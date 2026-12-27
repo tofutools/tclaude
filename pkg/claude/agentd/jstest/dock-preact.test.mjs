@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 function section(calls) {
   return {
@@ -103,6 +104,7 @@ test('Dock keeps keyed cards, disclosure and an open menu stable across snapshot
 });
 
 test('Profile cards show complete details in a non-reflowing tooltip', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createDockState }, { Dock }] = await Promise.all([
     harness.importDashboardModule('js/dock-state.js'),
@@ -217,7 +219,7 @@ test('Profile cards show complete details in a non-reflowing tooltip', async (t)
   await harness.act(() => harness.fireEvent(card, 'mouseleave'));
   assert.ok(tooltip.classList.contains('open'), 'the details outlive a brief slip off the card');
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/hover-popover.js');
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+  await harness.act(() => pass(HOVER_CLOSE_MS + 20));
   assert.equal(tooltip.classList.contains('open'), false, 'leaving the card closes the tooltip after the grace');
   await harness.act(() => harness.fireEvent(card, 'focusin'));
   assert.ok(tooltip.classList.contains('open'), 'keyboard focus opens the same details region');

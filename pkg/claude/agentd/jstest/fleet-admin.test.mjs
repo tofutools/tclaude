@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { comboKeys, comboChoose, comboLabels, comboPick } from './combobox-helpers.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const FP_FORGE = 'k7q2-mx9d-4hpa-zz31-0e8c';
 const FP_NEW = 'w5ze-a3nq-9c1b-77f0-d2aa';
@@ -2749,9 +2750,10 @@ test('a node never set up opens Fleet on the setup guide and joins a hub from it
 });
 
 // The preview is debounced; give it its timer and the daemon's answer.
-const settle = (s) => s.harness.act(() => new Promise((r) => setTimeout(r, 200)));
+const settle = (s) => s.harness.act(() => pass(200));
 
 test('a pasted join code previews what the daemon would apply and joins in one confirmation', async (t) => {
+  holdClock(t);
   const s = await setup(t, { statusFn: freshStatus });
   await s.show();
   assert.equal(s.q('#fleet-setup-code-join'), null, 'no join-code button before a code');
@@ -2789,6 +2791,7 @@ test('a bare invite pasted as a join code moves to the invite field', async (t) 
 });
 
 test('a refused node can rejoin with a new join code, which names the hub it replaces', async (t) => {
+  holdClock(t);
   const s = await setup(t, { statusFn: () => ({ ...joinedStatus(), hub: { state: 'refused', last_error: 'invite already used' } }) });
   await s.show();
   await typeInto(s, s.q('#fleet-setup-reinvite'), 'tchj_MOVE');

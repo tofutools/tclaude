@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 function installHosts(harness) {
   const nav = harness.document.body.appendChild(harness.document.createElement('nav'));
@@ -164,6 +165,7 @@ test('a collapsed tab stack carries the alert of the tabs it hides', async (t) =
 });
 
 test('the quick reader mounts on its own body-level host and answers every surface', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { HumanNotificationReader } =
     await harness.importDashboardModule('js/human-notification-reader-island.js');
@@ -179,7 +181,7 @@ test('the quick reader mounts on its own body-level host and answers every surfa
   t.after(() => launcher.remove());
   const mounted = await harness.mount(harness.html`
     <${HumanNotificationReader} state=${state} actions=${{ reportError: () => {} }}
-      closeAnimationMs=${10} />
+      closeAnimationMs=${100} />
   `);
   assertAbsent(mounted.container.querySelector('.human-notification-drawer'));
 
@@ -206,7 +208,7 @@ test('the quick reader mounts on its own body-level host and answers every surfa
     'closing plays the exit animation instead of vanishing');
   assertSameNode(harness.document.activeElement, launcher,
     'closing hands focus back to whatever raised the reader');
-  await harness.act(async () => { await new Promise((done) => setTimeout(done, 40)); });
+  await harness.act(async () => { await pass(100); });
   assertAbsent(mounted.container.querySelector('.human-notification-drawer'));
 
   // Escape belongs to whoever already handled it — a live terminal, say.
@@ -252,12 +254,13 @@ test('the quick reader mounts on its own body-level host and answers every surfa
   assert.equal(retaken.dataset.messageId, '41', 'and it shows the new notification');
   assert.ok(retaken.contains(harness.document.activeElement),
     'a reopen that reuses the mounted panel still moves focus into it');
-  await harness.act(async () => { await new Promise((done) => setTimeout(done, 40)); });
+  await harness.act(async () => { await pass(100); });
   assert.ok(mounted.container.querySelector('.human-notification-drawer'),
     'and the cancelled exit does not fire late and close the reopened panel');
 });
 
 test('a dismissed panel stops competing for Escape, and reduced motion skips the hold', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { HumanNotificationReader } =
     await harness.importDashboardModule('js/human-notification-reader-island.js');
@@ -283,7 +286,7 @@ test('a dismissed panel stops competing for Escape, and reduced motion skips the
 
   const mounted = await harness.mount(harness.html`
     <${HumanNotificationReader} state=${state} actions=${{ reportError: () => {} }}
-      closeAnimationMs=${10} />
+      closeAnimationMs=${100} />
   `);
   await open();
   assert.equal(escape().defaultPrevented, true, 'the open panel owns Escape');
@@ -292,7 +295,7 @@ test('a dismissed panel stops competing for Escape, and reduced motion skips the
   // else the operator meant it for, so the sliding-out panel must not eat it.
   assert.equal(escape().defaultPrevented, false,
     'a panel that is sliding out no longer consumes Escape');
-  await harness.act(async () => { await new Promise((done) => setTimeout(done, 40)); });
+  await harness.act(async () => { await pass(100); });
 
   // Reduced motion: there is no exit animation to wait for, so holding the
   // panel there for the animation's duration would just read as a hang.
@@ -322,6 +325,7 @@ test('the reader ignores an open request that names no message', async (t) => {
 });
 
 test('a link or Back opens the quick reader on the notification the URL names, and closes it', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { HumanNotificationReader } = await harness.importDashboardModule('js/human-notification-reader-island.js');
   const overlays = await harness.importDashboardModule('js/overlay-routes.js');
@@ -331,11 +335,11 @@ test('a link or Back opens the quick reader on the notification the URL names, a
   globalThis.fetch = async () => ({ ok: true });
   t.after(() => { globalThis.fetch = savedFetch; });
   const mounted = await harness.mount(harness.html`
-    <${HumanNotificationReader} state=${state} actions=${{ reportError: () => {} }} closeAnimationMs=${10} />`);
+    <${HumanNotificationReader} state=${state} actions=${{ reportError: () => {} }} closeAnimationMs=${100} />`);
   await harness.act(() => overlays.restoreOverlays({ notification: 'agt_one:42' }));
   assert.equal(mounted.container.querySelector('.human-notification-drawer')?.dataset.messageId, '42');
   await harness.act(() => overlays.restoreOverlays({}));
-  await harness.act(async () => { await new Promise((done) => setTimeout(done, 40)); });
+  await harness.act(async () => { await pass(100); });
   assertAbsent(mounted.container.querySelector('.human-notification-drawer'));
 });
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 // A channel's row as the Chat tab has it, with a field to write in. stored is what is remembered.
 async function row(t, { item = '', stored = {}, phone = false, counts = { matched: 3, total: 72 } } = {}) {
@@ -110,10 +111,11 @@ test('Ctrl+F switches the row on, and is the browser’s where there is no chann
 });
 
 test('words that were typed just now do not bring back a row that was put away', async (t) => {
+  holdClock(t);
   const { state, field, click, type, again } = await row(t);
   await type('menu');
   await click('.chat-search-button');
-  await new Promise((done) => { setTimeout(done, 350); });
+  await pass(350);
   await again();
   assert.equal(field(), null);
   assert.equal(state.filter.value, '');

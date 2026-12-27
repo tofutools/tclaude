@@ -6,7 +6,8 @@ import { fetchUnsandboxedAutonomy } from './unsandboxed-autonomy.js';
 import { announceNodeChanged, nodeFetch, nodeSnapshot, nodeUpload } from './node-api.js';
 import { trackedUpload } from './transfers.js';
 import { uploadSpawnFiles } from './spawn-upload.js';
-import { threadAction } from './chat-start-model.js';
+import { loadChatPlaces } from './chat-start-field.js';
+import { placesThere, threadAction } from './chat-start-model.js';
 
 const EFFORT_KEY = 'tclaude.dash.spawn.modelEffort';
 const AUTOFOCUS_KEY = 'tclaude.dash.spawn.autofocus';
@@ -442,10 +443,10 @@ export function createAgentSpawnActions(dependencies = {}) {
 
     // stay leaves the page that is open in front of the new terminal. On a phone a
     // terminal covers the page, so there it is not opened.
-    async complete(payload, draft, { stay = false } = {}) {
+    async complete(payload, draft, { stay = false, machine = '' } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
       // One toast holds one message, so what went wrong with the briefing is part of the last.
-      const action = threadAction(payload);
+      const action = threadAction(payload, undefined, machine);
       const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note, ...(action ? [{ action }] : []));
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
@@ -525,6 +526,9 @@ function createNodeSpawnActions(dependencies, { node = '', nodeId = '', name = '
   });
   return Object.freeze({
     ...base,
+    async loadChatPlaces(group) {
+      return nodeId ? placesThere(await jsonRequest(api, `/api/spawn-options/${encodeURIComponent(group)}`)) : loadChatPlaces(group, api);
+    },
     async spawn(request) {
       // The node would open the new agent's window on its own desktop.
       const { auto_focus: _focus, auto_focus_web: _web, ...body } = request.body || {};
@@ -534,7 +538,7 @@ function createNodeSpawnActions(dependencies, { node = '', nodeId = '', name = '
       return base.spawn({ ...request, url, body: { ...body, auto_focus: false } });
     },
     async complete(payload, draft) {
-      await base.complete(payload, { ...draft, autoFocus: false });
+      await base.complete(payload, { ...draft, autoFocus: false }, { machine: globalThis.__tclaudeRemoteNode?.id ? '' : nodeId });
       const agent = payload?.agent_id || '';
       if (draft.autoFocus && agent && nodeId) {
         // The node lists a new agent's session within a few seconds.

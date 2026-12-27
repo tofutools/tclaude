@@ -779,7 +779,9 @@ export function selectSpawnGroup(draft, groupName, context) {
   return {
     ...draft,
     group: text(groupName),
-    chatThread: startNow(text(draft.chatThread), text(groupName) === draft.group, draft.chatIn),
+    // On another machine a thread is open only through the group's own link.
+    ...(context.chatAway && text(groupName) !== draft.group ? { chatThread: '', chatIn: null }
+      : { chatThread: startNow(text(draft.chatThread), text(groupName) === draft.group, draft.chatIn) }),
     cwd,
     cwdOrigin: replaceCwd && nextCwd ? 'group' : replaceCwd ? '' : draft.cwdOrigin,
     wtRepo: draft.wtRepoEdited ? draft.wtRepo : cwd,
@@ -1326,7 +1328,7 @@ export function buildSpawnRequest(draft, context, worktreeSelection, attachmentP
   // response then lets the dashboard attach the new pane in the Terminals tab.
   if (draft.autoFocus && context.defaultTerminal === 'web') body.auto_focus_web = true;
   // Not with the chat off or for another machine, and a shell cannot read it.
-  if (context.chat && draft.harness !== 'shell') Object.assign(body, chatStartBody(draft.chatThread));
+  if (context.chat && draft.harness !== 'shell') Object.assign(body, chatStartBody(draft.chatThread, context.chatPlaces));
   if (draft.profile) body.profile = draft.profile;
   if (attachmentPaths.length) body.attachments = [...attachmentPaths];
   if (draft.effort) body.effort = draft.effort;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { comboChoose, comboKeys, comboPick } from './combobox-helpers.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const harnesses = [{
   name: 'claude', display_name: 'Claude Code',
@@ -79,6 +80,7 @@ test('remote spawn allowances, lock reasons and request mapping', async (t) => {
 });
 
 test('the spawn dialog opened on a peer keeps every control and disables what the peer decides', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }, remoteMod] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -107,7 +109,7 @@ test('the spawn dialog opened on a peer keeps every control and disables what th
   const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${(m) => notes.push(m)} />`, host);
   state.open({ groupName: 'build', remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, snapshot: { groups: [{ name: 'build', default_cwd: '/srv/build' }], harnesses } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
 
   const q = (sel) => host.querySelector(sel);
@@ -160,11 +162,11 @@ test('the spawn dialog opened on a peer keeps every control and disables what th
   assert.equal(q('#agent-spawn-queue').disabled, true);
   assert.match(q('#agent-spawn-queue').title, /Queued spawns wait on this node/);
   await harness.act(() => harness.fireEvent(brief, 'keydown', { key: 'Enter', ctrlKey: true, shiftKey: true }));
-  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  await harness.act(() => pass(50));
   assert.deepEqual(sent, [], 'the queue shortcut sends nothing');
   assert.equal(q('#agent-spawn-error')?.textContent || '', '');
   await harness.act(() => q('#agent-spawn-submit').click());
-  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  await harness.act(() => pass(50));
   await flush(harness);
   assert.equal(q('#agent-spawn-error')?.textContent || '', '');
   assert.deepEqual(sent, [['build', { brief: 'port the parser', name: 'parser', model: 'opus' }]]);
@@ -173,6 +175,7 @@ test('the spawn dialog opened on a peer keeps every control and disables what th
 });
 
 test('a remote spawn sends only the launch settings the operator set, not harness pre-fills', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }, remoteMod] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -201,13 +204,13 @@ test('a remote spawn sends only the launch settings the operator set, not harnes
   const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
   state.open({ groupName: 'build', remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, snapshot: { groups: [{ name: 'build' }], harnesses: [...harnesses, codex] } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
 
   const q = (sel) => host.querySelector(sel);
   const submit = async () => {
     await harness.act(() => q('#agent-spawn-submit').click());
-    await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+    await harness.act(() => pass(50));
     await flush(harness);
     assert.equal(q('#agent-spawn-error')?.textContent || '', '');
   };
@@ -234,7 +237,7 @@ test('a remote spawn sends only the launch settings the operator set, not harnes
   const mounted2 = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host2);
   state.open({ groupName: 'build', remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, snapshot: { groups: [{ name: 'build' }], harnesses: [...harnesses, codex] } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
   const q2 = (sel) => host2.querySelector(sel);
   for (const [sel, value, event] of [['#agent-spawn-init-msg', 'port the parser', 'input'], ['#agent-spawn-model', 'opus', 'change'], ['#agent-spawn-harness', 'codex', 'change'],
@@ -245,7 +248,7 @@ test('a remote spawn sends only the launch settings the operator set, not harnes
     await flush(harness);
   }
   await harness.act(() => q2('#agent-spawn-submit').click());
-  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  await harness.act(() => pass(50));
   await flush(harness);
   assert.deepEqual(sent, [['build', { brief: 'port the parser', name: 'port-the-parser', harness: 'codex', effort: 'low' }]],
     'the model the harness change replaced is not an override; switching to a custom model keeps the chosen effort');
@@ -253,6 +256,7 @@ test('a remote spawn sends only the launch settings the operator set, not harnes
 });
 
 test('a peer that lends its catalogs pre-fills the dialog with what it applies, and offers both libraries', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }, remoteMod] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -307,7 +311,7 @@ test('a peer that lends its catalogs pre-fills the dialog with what it applies, 
   const open = async (extra = {}) => {
     state.open({ groupName: 'build', ...extra, remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, catalogs, peerFetch, snapshot: { groups: [{ name: 'build' }], harnesses } } });
     await flush(harness);
-    await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+    await harness.act(() => pass(400));
     await flush(harness);
   };
   await open();
@@ -321,7 +325,7 @@ test('a peer that lends its catalogs pre-fills the dialog with what it applies, 
   };
   const submit = async () => {
     await harness.act(() => q('#agent-spawn-submit').click());
-    await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+    await harness.act(() => pass(50));
     await flush(harness);
     assert.equal(q('#agent-spawn-error')?.textContent || '', '');
   };
@@ -414,7 +418,7 @@ test('a peer that lends its catalogs pre-fills the dialog with what it applies, 
   });
   state.open({ groupName: 'build', remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options: grouped, catalogs, peerFetch, snapshot: { groups: [{ name: 'build' }], harnesses } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
   assert.equal(val('#agent-spawn-load-profile'), 'reviewer');
   assert.equal(val('#agent-spawn-model'), 'opus');
@@ -423,6 +427,7 @@ test('a peer that lends its catalogs pre-fills the dialog with what it applies, 
 });
 
 test('an unrestricted peer opens the dialog like a local spawn', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }, remoteMod] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -464,7 +469,7 @@ test('an unrestricted peer opens the dialog like a local spawn', async (t) => {
   // the catalog.
   state.open({ groupName: 'build', remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, catalogs, peerFetch, snapshot: { groups: [{ name: 'build', default_prompts: ['house-rules'] }], harnesses: [] } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
   const q = (sel) => host.querySelector(sel);
 
@@ -504,7 +509,7 @@ test('an unrestricted peer opens the dialog like a local spawn', async (t) => {
   await set('.sbx-env-value', 'fast');
   await harness.act(() => chip.click()); await flush(harness);
   await harness.act(() => q('#agent-spawn-submit').click());
-  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  await harness.act(() => pass(50));
   await flush(harness);
   assert.equal(q('#agent-spawn-error')?.textContent || '', '');
   assert.deepEqual(sent.pop(), {
@@ -540,4 +545,58 @@ test('a remote spawn takes its worktree from the submit and names the prompt set
   await mod.createRemoteSpawnActions({}, blind, { peerFetch: async () => { throw new Error('no fetch'); } })
     .spawn({ body: { initial_message: 'go' }, explicit: ['promptRefs'], promptRefs: ['local:mine'], prompts: ['Mine.'] });
   assert.deepEqual(sent.pop(), { brief: 'Mine.\n\ngo' }, 'the peer keeps applying its own defaults');
+});
+
+const PLACES = { group: 'build', default: 'ch_main', places: [{ id: 'ch_main', name: 'main', group: 'build', kind: 'main' }, { id: 'ch_plans', name: 'plans', group: 'build', kind: 'topic' }] };
+
+test('a request takes the place of its brief in the chat there, where the peer named channels', async (t) => {
+  const harness = await createPreactHarness(t);
+  const mod = await harness.importDashboardModule('js/agent-spawn-remote.js');
+  const opens = (chat) => mod.normalizeRemoteSpawnOptions({ approval: 'automatic', overrides: {}, chat });
+  const sent = (extra, chat = PLACES) => mod.remoteSpawnBody({ body: { initial_message: 'go', ...extra } }, [], opens(chat));
+  assert.deepEqual(sent({}), { brief: 'go', chat: {} }, "the group's channel");
+  assert.deepEqual(sent({ chat_channel: 'ch_plans' }).chat, { channel: 'ch_plans' });
+  assert.deepEqual(sent({ chat_channel: 'none' }), { brief: 'go' });
+  assert.deepEqual(sent({ chat_channel: 'ch_plans' }, undefined).chat, { channel: 'ch_plans' });
+  assert.equal(opens(null).chat, null);
+  assert.deepEqual(mod.remoteSpawnBody({ body: { initial_message: 'go', chat_channel: 'ch_plans' } }, [], opens(null)), { brief: 'go' }, 'an older tclaude is not asked');
+  assert.equal(opens({ ...PLACES, places: [] }).chat, null);
+});
+
+test('the dialog for a peer has its channels, and says who reads the brief', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ AgentSpawnApp }, { createAgentSpawnState }, mod] = await Promise.all([
+    harness.importDashboardModule('js/agent-spawn-island.js'),
+    harness.importDashboardModule('js/agent-spawn-state.js'),
+    harness.importDashboardModule('js/agent-spawn-remote.js'),
+  ]);
+  const sent = [];
+  const api = { spawn: async (group, body) => { sent.push(body); return { id: 9, status: 'approved' }; } };
+  const actions = { autoFocusDefault: () => true, confirmAutoName: async () => true, openProfileEditor: () => {}, openPermissions: () => {} };
+  const state = createAgentSpawnState({ getSnapshot: () => ({ groups: [], harnesses: [], chat: true }) });
+  harness.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
+  const q = (sel) => host.querySelector(sel);
+  const open = async (chat, from) => {
+    const options = mod.normalizeRemoteSpawnOptions({ approval: 'automatic', overrides: {}, chat });
+    state.open({ groupName: 'build', from, remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, snapshot: { groups: [{ name: 'build' }], harnesses } } });
+    await flush(harness);
+    await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+    await flush(harness);
+  };
+  await open(null);
+  assert.equal(q('#agent-spawn-chat-thread'), null, 'nothing to choose without channels');
+  await open(PLACES, { thread: { id: 'po_here', title: 'A thread of this machine' } });
+  const field = q('#agent-spawn-chat-thread');
+  assert.equal(field.disabled, false);
+  assert.deepEqual([...field.querySelectorAll('option')].map((o) => o.getAttribute('value') || ''), ['', 'none', 'ch_plans'], 'no thread of this machine');
+  assert.match(q('.chat-start-readers').textContent, /Everybody who can read the channel can read the message/);
+  setValue(field, 'ch_plans'); await harness.act(() => harness.fireEvent(field, 'change'));
+  const brief = q('#agent-spawn-init-msg'); setValue(brief, 'port the parser'); await harness.act(() => harness.fireEvent(brief, 'input'));
+  const name = q('#agent-spawn-name'); setValue(name, 'parser'); await harness.act(() => harness.fireEvent(name, 'input'));
+  await harness.act(() => q('#agent-spawn-submit').click());
+  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  assert.deepEqual(sent, [{ brief: 'port the parser', name: 'parser', chat: { channel: 'ch_plans' } }]);
+  await mounted.unmount();
 });

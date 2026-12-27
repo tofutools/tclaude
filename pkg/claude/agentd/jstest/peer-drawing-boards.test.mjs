@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass, wait } from './held-clock.mjs';
 
-const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const respond = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const OFFSET = 40;
 
@@ -75,6 +75,7 @@ async function mount(t, { group = 'crew', locked = false, patch = () => respond(
 const tool = (root, label) => root.querySelector(`.drawing-board-toolbar [aria-label="${label}"]`);
 
 test('a drawing board this node writes on the peer edits there, with no undo, snapshot, view or events', async (t) => {
+  holdClock(t);
   const { harness, island, root, calls, drag } = await mount(t);
   const banner = root.querySelector('.drawing-board-peer-banner');
   assert.match(banner.textContent, /Remote drawing board on lab-b · group crew · you can edit/);
@@ -86,7 +87,7 @@ test('a drawing board this node writes on the peer edits there, with no undo, sn
   await drag([300, 300], [380, 360]);
   await harness.act(() => wait(island.DRAWING_BOARD_FLUSH_MS + 20));
   assert.equal(calls.filter((c) => c.startsWith('PATCH')).length, 1, 'the new shape is saved on the peer');
-  await harness.act(() => wait(2700));
+  await harness.act(() => pass(2700));
   assert.deepEqual(calls.filter((c) => !c.startsWith('GET') && !c.startsWith('PATCH')), [], 'no view, snapshot or events call');
 });
 
@@ -110,6 +111,7 @@ test('a drawing board its peer\'s operator locked is read-only here', async (t) 
 });
 
 test('an edit the peer refuses turns the drawing board read-only instead of retrying', async (t) => {
+  holdClock(t);
   let patches = 0;
   const { harness, island, root, notes, drag } = await mount(t, {
     patch: () => { patches++; return respond({ message: 'resource_locked: the drawing board is locked' }, 403); },
@@ -120,7 +122,7 @@ test('an edit the peer refuses turns the drawing board read-only instead of retr
   assert.equal(patches, 1);
   assert.match(root.querySelector('.drawing-board-peer-banner').textContent, /read-only \(lab-b refused an edit\)/);
   assert.match(notes.at(-1)[0], /^lab-b refused your edit, so the drawing board is read-only here/);
-  await harness.act(() => wait(2200));
+  await harness.act(() => pass(2200));
   assert.equal(patches, 1, 'no retry');
 });
 

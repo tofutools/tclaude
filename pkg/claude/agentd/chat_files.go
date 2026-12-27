@@ -47,6 +47,10 @@ type chatPostFiles struct {
 	token string
 	// staged are files of such uploads, each with its path (daemonStaged). They stay there.
 	staged []string
+	// sent are files of another machine's post, which came before it.
+	sent []chatFileOffer
+	// used are the staged ones of these.
+	used []string
 
 	dir    string
 	stored []db.ChatFile
@@ -97,7 +101,7 @@ func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode f
 }
 
 func (f *chatPostFiles) any() bool {
-	return f.parts != nil || f.token != "" || len(f.payload) > 0 || len(f.staged) > 0
+	return f.parts != nil || f.token != "" || len(f.payload) > 0 || len(f.staged) > 0 || len(f.sent) > 0
 }
 
 func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
@@ -132,6 +136,9 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 			f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
 		}
 		return true
+	}
+	if len(f.sent) > 0 {
+		return f.storeSent(w, by)
 	}
 	if len(f.staged) > 0 {
 		if err := f.storeStaged(); err != nil {
@@ -284,6 +291,11 @@ func (f *chatPostFiles) finish() {
 		_ = os.RemoveAll(f.dir)
 	} else if f.kept && f.token != "" {
 		_ = removeDaemonStagedAttachmentBatch(filepath.Join(spawnAttachmentsBaseDir(), f.token))
+	}
+	if f.kept {
+		for _, path := range f.used {
+			_ = os.Remove(path)
+		}
 	}
 	if f.body != nil {
 		// A sender that is still sending reads the answer only then.

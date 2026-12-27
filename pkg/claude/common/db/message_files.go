@@ -12,7 +12,7 @@ const messageFilesOfAgents = `SELECT a.storage_path AS path, a.size_bytes AS siz
 		FROM agent_message_attachments a JOIN agent_messages m ON m.id = a.message_id
 		WHERE m.from_agent <> '' AND NOT EXISTS (SELECT 1 FROM operator_agent_messages o WHERE o.message_id = m.id)
 	UNION SELECT f.storage_path, f.size_bytes, p.author FROM chat_post_files f JOIN chat_posts p ON p.id = f.post_id
-		WHERE p.author <> '` + ChatOperator + `' AND f.storage_path <> ''`
+		WHERE p.author <> '` + ChatOperator + `' AND p.author NOT LIKE '` + chatElsewherePrefix + `%' AND f.storage_path <> ''`
 
 // SentFile is a stored file that counts for whoever sent it.
 type SentFile struct {
@@ -32,6 +32,16 @@ func MessageFilesOfAgents(agentID string) ([]SentFile, error) {
 		return nil, err
 	}
 	return queryRows(d, scanSentFile, `SELECT path, size, agent = ? FROM (`+messageFilesOfAgents+`)`, agentID)
+}
+
+// ChatFilesFromMachine returns the files on posts here that somebody of another machine wrote.
+func ChatFilesFromMachine(machine string) ([]SentFile, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanSentFile, `SELECT f.storage_path, f.size_bytes, 1 FROM chat_post_files f JOIN chat_posts p ON p.id = f.post_id
+		WHERE f.storage_path <> '' AND (p.author = ?1 OR p.author LIKE ?1 || '/agent:%')`, ChatElsewhere{Machine: machine}.String())
 }
 
 // MessageFilesOfSize returns where files of that size lie, those on notifications too. Many

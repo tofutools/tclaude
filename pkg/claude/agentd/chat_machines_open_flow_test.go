@@ -348,7 +348,8 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	l, err = db.GetFederationGroupLink(link)
 	require.NoError(t, err)
 	assert.False(t, l.ChannelsTold)
-	tellOfLinks(t)
+	// Accepting can still go on, and a link that changes meanwhile is told of the next time.
+	fedEventually(t, "they are told of it", func() bool { tellOfLinks(t); return len(messagesAbout(t, linksOpen)) > 0 })
 	require.Len(t, messagesAbout(t, linksOpen), 1)
 	assert.Contains(t, messagesAbout(t, linksOpen)[0], link, "of that one alone")
 	assert.True(t, linkOpens(t, link))

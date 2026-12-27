@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 function prefs() {
   const values = new Map();
@@ -56,6 +57,7 @@ function page(name = 'Daily summary') {
 }
 
 test('Jobs island renders reactively and preserves keyed DOM/focus across polls', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createJobsState }, { JobsApp, JobsBadge }] = await Promise.all([
     harness.importDashboardModule('js/jobs-state.js'),
@@ -153,7 +155,7 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
 
   await harness.input(filter, 'cron');
   assert.equal(state.query.value, 'cron');
-  await new Promise((resolve) => setTimeout(resolve, 275));
+  await pass(275);
   assert.ok(calls.includes('refresh'));
 
   await harness.act(() => harness.fireEvent(nextPage, 'click'));

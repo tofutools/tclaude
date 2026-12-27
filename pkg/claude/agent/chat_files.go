@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -130,4 +132,43 @@ func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, dest)
 	}
 	return rcOK
+}
+
+// chatSendingPause is between two questions how far a post is.
+var chatSendingPause = time.Second
+
+// waitForChatFiles waits for a post with files that is on its way to another machine, and returns
+// the answer to it. Any other answer is returned as it is.
+func waitForChatFiles(raw json.RawMessage, stderr io.Writer) (json.RawMessage, error) {
+	var way struct {
+		Sending bool   `json:"sending"`
+		Key     string `json:"key"`
+	}
+	if json.Unmarshal(raw, &way) != nil || !way.Sending {
+		return raw, nil
+	}
+	told := time.Now()
+	for {
+		var is struct {
+			State, Code, Error string
+			Post               json.RawMessage
+			Sent               int64 `json:"sent_bytes"`
+			Size               int64 `json:"size_bytes"`
+		}
+		err := DaemonRequest(http.MethodGet, "/v1/chat/sending?key="+url.QueryEscape(way.Key), nil, &is, DaemonOpts{})
+		if err != nil {
+			return nil, fmt.Errorf("%w (the post may still arrive; send it again with --key %s, and it is there once)", err, way.Key)
+		}
+		switch is.State {
+		case "sent":
+			return is.Post, nil
+		case "failed":
+			return nil, &DaemonError{Status: http.StatusConflict, Code: is.Code, Msg: is.Error + ". Send it again: what has arrived of the files is kept there for an hour (with --key " + way.Key + " in the chat, it is there once)"}
+		}
+		if time.Since(told) > 10*time.Second {
+			told = time.Now()
+			fmt.Fprintf(stderr, "sending: %s of %s\n", humanSize(is.Sent), humanSize(is.Size))
+		}
+		time.Sleep(chatSendingPause)
+	}
 }

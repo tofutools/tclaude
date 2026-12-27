@@ -1853,7 +1853,7 @@ function TerminalTabs({
   }, [confirmsReload]);
 
   // The last open tab closing leaves an empty section behind; move on to
-  // Groups unless config says to stay (terminal-close-nav.js). Only the
+  // Groups or Chat unless config says to stay (terminal-close-nav.js). Only the
   // has-panes -> no-panes edge counts, so loading with no terminals or
   // unticking a node in a fused scope never switches tabs. It waits a task and
   // re-checks: a pop-out reattach closes and reopens the same pane, and must

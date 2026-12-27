@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const load = async (t, file) => (await createPreactHarness(t)).importDashboardModule(`js/${file}.js`);
 const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
@@ -230,6 +231,7 @@ test('the answer that was found stays with a reaction, and follows a change of t
 const rowFilter = (more) => ({ item: '', open: true, searching: true, asked: { current: false }, people: [], onWords: more.onFilter, onToggle() {}, onSearch() {}, ...more });
 
 test('a switch right after typing keeps both, and a half typed year asks for nothing', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { ChannelSearch } = await harness.importDashboardModule('js/chat-tab-search-row.js');
   const { h } = harness.preact;
@@ -248,7 +250,7 @@ test('a switch right after typing keeps both, and a half typed year asks for not
     await harness.act(() => [...container.querySelectorAll('[role="menuitemradio"]')].find((one) => one.textContent.endsWith(label)).click());
   };
   await pick('chat-filter-done', 'Hide done threads');
-  await new Promise((done) => { setTimeout(done, 350); });
+  await pass(350);
   assert.deepEqual(said, ['q=violet&open=1']);
   await pick('chat-filter-last', 'From … to …');
   await type('chat-filter-from', '0002-12-01', 'change');
