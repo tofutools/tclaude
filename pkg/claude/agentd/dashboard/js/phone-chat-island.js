@@ -22,6 +22,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { useChannelMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
+import { WaitingThread } from './chat-tab-waiting-far.js';
 import { ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, mayReact, placeThere } from './chat-tab-elsewhere.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
@@ -144,13 +145,20 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
-function WaitingScreen({ state, picks, confirms, actions, active }) {
+function WaitingThreadScreen({ state, writing, active }) {
+  const back = () => state.show({ page: CHAT_WAITING });
+  const { node } = state.merged.shownNodes.value.find((one) => state.merged.item.value.endsWith(`@${one.node.id}`)) || {};
+  usePhonePage({ title: 'Thread', sub: node?.name || '', routed: true, onBack: () => toParent(chatLocation(CHAT_WAITING), back) }, active);
+  return html`<${WaitingThread} key=${state.merged.item.value} merged=${state.merged} writing=${writing} here=${state.here} onBack=${back} />`;
+}
+
+function WaitingScreen({ state, picks, farPicks, confirms, actions, active }) {
   const onClick = usePostClicks(true); // a tap on a row, as on a post
   usePhonePage({
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} onClick=${onClick} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} phone merged=${state.merged} farPicks=${farPicks} onClick=${onClick} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function SearchScreen({ state, snapshot, finder, active }) {
@@ -314,7 +322,8 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} onOwnCard=${(own) => showCard(cardOfChannel(own))} onMenu=${menuAt} />`
-      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
+      : state.page.value === CHAT_WAITING && state.merged?.item.value ? html`<${WaitingThreadScreen} state=${state} writing=${writing} active=${up} />`
+      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} farPicks=${shared.farPicks} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
       : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} filter=${filterThere} active=${up} />`

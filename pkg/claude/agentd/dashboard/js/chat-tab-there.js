@@ -110,9 +110,11 @@ function ThereRow({ row, onOpen, onRemove }) {
   </li>`;
 }
 
-export function WaitingThere({ there, onOpen, notify, first = false }) {
+// once leaves out what the list has already.
+export function WaitingThere({ there, onOpen, notify, first = false, once = (rows) => rows }) {
   const [busy, setBusy] = useState(false);
-  const { rows, more } = there.view.value;
+  const { rows: all, more } = there.view.value;
+  const rows = once(all);
   if (!rows.length) return null;
   const tell = (work) => async (...args) => { try { await work(...args); } catch (error) { notify(error.message, true); } };
   const showMore = async () => { setBusy(true); await tell(there.more)(); setBusy(false); };

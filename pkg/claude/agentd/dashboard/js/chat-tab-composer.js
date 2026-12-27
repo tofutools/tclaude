@@ -28,8 +28,8 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. limits are for its files. phone is the field
 // on a phone: Enter starts a line there, there is a button for the camera, and what the agents
-// do stands in the box. On a computer that is below it, in a space that is always kept.
-export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, limits = FILE_LIMITS, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onSpawn = null }) {
+// do stands in the box. plain: words alone, and nobody to name or ask. On a computer that is below it, in a space that is always kept.
+export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, limits = FILE_LIMITS, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onSpawn = null, plain = false }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -127,9 +127,9 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       ${phone && actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Take a photo" aria-label="Take a photo" onClick=${() => camera.current.click()}>📷<//>
         <input ref=${camera} name="chat-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photo to attach"
           onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
-      <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
+      ${!plain && html`<${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
-        onClick=${() => change({ asking: !asking, ask: '' })}>?<span class="chat-word"> Ask</span><//>
+        onClick=${() => change({ asking: !asking, ask: '' })}>?<span class="chat-word"> Ask</span><//>`}
       <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} aria-label=${busy ? 'Sending…' : null} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy && !oneLine ? 'Sending…' : 'Send'}<//>
       ${onSpawn && html`<${Button} size="sm" class="chat-spawn-with" disabled=${busy} title="Start a new agent with this (Ctrl+Shift+Enter or ⌘ Shift+Enter). It opens the form first." onClick=${spawn}><${SpawnIcon} /><span class="chat-spawn-word">Spawn</span><//>`}
     </div>

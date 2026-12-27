@@ -40,7 +40,7 @@ const LOST_MOST = 20;
 export const machineOf = (address) => address.slice(address.indexOf('@') + 1);
 
 // The answers after which nobody knows whether a post is there.
-const UNSURE = ['peer_unreachable', 'peer_invalid_response', 'peer_failed'];
+export const UNSURE = ['peer_unreachable', 'peer_invalid_response', 'peer_failed'];
 const SILENT = [...UNSURE, 'peer_busy'];
 
 // whyNot is what a refused reading says here: the daemon's words are for a terminal.
@@ -89,7 +89,8 @@ export const itemThere = ({ channel = '', thread = '' }) => (channel && thread ?
 
 // createReading keeps one thing that is open, by its address. tick is for as long as
 // somebody sees it, and reads when it is time.
-function createReading({ read, now }) {
+// plain makes a page of its answer.
+export function createReading({ read, now, plain = plainThread }) {
   const address = signal('');
   const feed = signal(null);
   const readAt = signal(0); // when the machine answered last
@@ -134,7 +135,7 @@ function createReading({ read, now }) {
       if (!next) return;
       const people = new Map();
       const { signal: ended } = ending = new AbortController();
-      feed.value = createFeed(async (part) => plainThread(await read(next, part, ended), people));
+      feed.value = createFeed(async (part) => plain(await read(next, part, ended), people));
     },
   };
 }
