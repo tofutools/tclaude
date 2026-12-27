@@ -203,7 +203,7 @@ export function ArchivedBlock({ load, channels, row, at = 0 }) {
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState({ phase: 'loading', rows: [], total: 0, error: null });
   const [again, setAgain] = useState(0);
-  const has = channels.map(({ id }) => id).sort().join(' ');
+  const has = channels.filter((channel) => !isDirect(channel)).map(({ id }) => id).sort().join(' ');
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
