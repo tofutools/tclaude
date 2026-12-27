@@ -190,21 +190,20 @@ func addedGrants(was, is []conferredGrant) []conferredGrant {
 
 // checkDefaultPermissions says whether caller has what slugs adds to the list that every
 // agent has.
-func checkDefaultPermissions(caller string, slugs []string) error {
+func checkDefaultPermissions(caller string, slugs []string) (added []conferredGrant, _ error) {
 	if caller == "" {
-		return nil
+		return nil, nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var added []conferredGrant
 	for _, slug := range slugs {
 		if !cfg.HasDefaultPermission(slug) {
 			added = append(added, conferredGrant{Slug: slug})
 		}
 	}
-	return checkGrantAttenuation(caller, grantConferee{}, added)
+	return added, checkGrantAttenuation(caller, grantConferee{}, added)
 }
 
 // deniedUnder is a right that granter is denied and that umbrella would give, "" for none.

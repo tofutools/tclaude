@@ -166,6 +166,18 @@ func TestProfileReapplyGrants_AgentReapplierConferral(t *testing.T) {
 	got, _ := agentGrants(t, a.ConvID)
 	assert.Equal(t, map[string]string{agentd.PermHumanNotify: db.PermEffectGrant}, got, "a refused re-apply changes nothing")
 
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	h := &chatFlow{t: t, f: f}
+	rec := h.askHuman(caller, http.MethodPost, "/v1/spawn-profiles/worker/reapply", map[string]any{"agent_id": a.AgentID})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, a.AgentID)
+	assert.Contains(t, (*shown)[0].Body, "- "+agentd.PermHumanClipboard)
+	got, _ = agentGrants(t, a.ConvID)
+	assert.Contains(t, got, agentd.PermHumanClipboard, "approved")
+
 	patchProfile(t, f, "worker", map[string]any{"permission_overrides": map[string]string{agentd.PermHumanNotify: "deny"}})
 	code, raw = reapply()
 	require.Equal(t, http.StatusOK, code, "narrowing needs no authority: %s", raw)

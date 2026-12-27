@@ -102,6 +102,27 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
 			return routeOf(r.PathValue("name"), (*rightsSummary).profile)
 		}
+	case "POST /v1/spawn-profiles/import":
+		return routeOf("", func(s *rightsSummary, body *profileImportRequest) error {
+			return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+				_, fail := importProfiles(caller, profileImportRequestEnvelope(*body), body.Decisions, plan)
+				return fail
+			})
+		})
+	case "POST /v1/templates/import":
+		return routeOf("", func(s *rightsSummary, body *templateExportEnvelope) error { return s.template(r, *body) })
+	case "POST /v1/starters/{name}/install":
+		route := routeOf(group, func(s *rightsSummary, _ *struct{}) error {
+			starter, err := getStarter(s.named)
+			if err != nil || starter == nil {
+				return errUnclearRequest{"there is no starter " + quoted(s.named)}
+			}
+			return s.template(r, starter.Envelope)
+		})
+		route.noBody = "{}"
+		return route
+	case "POST /v1/config-bundle/import":
+		return routeOf("", func(s *rightsSummary, body *configBundleRequest) error { return s.bundle(r, *body) })
 	case "POST /v1/library/rename":
 		return routeOf("", (*rightsSummary).rename)
 	}

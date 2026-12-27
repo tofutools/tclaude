@@ -367,7 +367,7 @@ func sanitizeImportedTemplate(body templateJSON) (templateJSON, []string) {
 // a hard failure. It runs BEFORE recreateMissingRoles, because a role's own
 // validation checks its referenced profile exists (buildRoleFromJSON), so the
 // profiles must be in place before the roles that name them.
-func recreateMissingProfiles(caller string, profiles []spawnProfileJSON) ([]string, *spawnFailure) {
+func recreateMissingProfiles(caller string, profiles []spawnProfileJSON, handOut *handOutPlan) ([]string, *spawnFailure) {
 	warnings := []string{}
 	for _, pj := range profiles {
 		name := strings.TrimSpace(pj.Name)
@@ -390,9 +390,9 @@ func recreateMissingProfiles(caller string, profiles []spawnProfileJSON) ([]stri
 				name, fail.Msg))
 			continue
 		}
-		if fail := profileConferralFailure(nil, caller, nil, p, "", libraryProfileReach); fail != nil {
+		if fail := handOut.profile(profileEditFailure(nil, caller, nil, p), caller, nil, p, libraryReach); fail != nil {
 			warnings = append(warnings, fmt.Sprintf(
-				"embedded spawn profile %q was not imported: %s", name, fail.Msg))
+				"embedded spawn profile %q was not imported: %s (an import with --ask-human asks the human for it)", name, fail.Msg))
 			continue
 		}
 		if _, err := db.CreateSpawnProfile(p); errors.Is(err, db.ErrSpawnProfileNameTaken) {
@@ -433,7 +433,7 @@ func recreateMissingProfiles(caller string, profiles []spawnProfileJSON) ([]stri
 //     template that fails later validation leaves the added roles behind; that
 //     is benign (roles stand alone, and a re-import is idempotent — "kept
 //     local").
-func recreateMissingRoles(caller string, roles []roleJSON) ([]string, *spawnFailure) {
+func recreateMissingRoles(caller string, roles []roleJSON, handOut *handOutPlan) ([]string, *spawnFailure) {
 	warnings := []string{}
 	for _, rj := range roles {
 		name := strings.TrimSpace(rj.Name)
@@ -456,9 +456,9 @@ func recreateMissingRoles(caller string, roles []roleJSON) ([]string, *spawnFail
 				name, fail.Msg))
 			continue
 		}
-		if fail := roleConferralFailure(caller, nil, rl); fail != nil {
+		if fail := handOut.role(roleConferralFailure(caller, nil, rl), nil, rl); fail != nil {
 			warnings = append(warnings, fmt.Sprintf(
-				"embedded role %q was not imported: %s", name, fail.Msg))
+				"embedded role %q was not imported: %s (an import with --ask-human asks the human for it)", name, fail.Msg))
 			continue
 		}
 		if _, err := db.CreateRole(rl); errors.Is(err, db.ErrRoleNameTaken) {
@@ -532,7 +532,10 @@ func handleTemplateImport(w http.ResponseWriter, r *http.Request) {
 	asName := strings.TrimSpace(r.URL.Query().Get("as"))
 	update := r.URL.Query().Get("update") == "true"
 
-	res, existed, fail := importTemplateEnvelope(caller, env, asName, update, httpTemplateOwnerScopesGate(w, r))
+	res, existed, fail, answered := importTemplateFor(w, r, caller, env, asName, update)
+	if answered {
+		return
+	}
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
@@ -553,6 +556,80 @@ func handleTemplateImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, res)
 }
 
+// importTemplateFor is importTemplateEnvelope for a request. An agent that says to ask the human
+// is asked for with the embedded roles and profiles that it may not add itself; without that
+// they are left out, with a warning.
+func importTemplateFor(w http.ResponseWriter, r *http.Request, caller string, env templateExportEnvelope, asName string, update bool) (
+	res templateImportResult, existed bool, fail *spawnFailure, answered bool) {
+	run := func(plan *handOutPlan) *spawnFailure {
+		var fail *spawnFailure
+		res, existed, fail = importTemplateEnvelope(caller, env, asName, update, httpTemplateOwnerScopesGate(w, r), plan)
+		return fail
+	}
+	if caller == "" || parseAskHumanHeader(r) <= 0 {
+		fail = run(nil)
+		return res, existed, fail, false
+	}
+	fail, answered = runHandOutPlan(w, r, caller, run)
+	return res, existed, fail, answered
+}
+
+// judgeEmbedded collects in plan what the embedded roles and profiles give that are missing
+// here, before anything is written. It fails when that needs the operator.
+func judgeEmbedded(caller, template string, update bool, env templateExportEnvelope, plan *handOutPlan) *spawnFailure {
+	io := func(err error) *spawnFailure { return &spawnFailure{http.StatusInternalServerError, "io", err.Error()} }
+	if existing, err := db.GetGroupTemplate(strings.TrimSpace(template)); err != nil {
+		return io(err)
+	} else if existing != nil && !update {
+		return nil // refused for that, or skipped
+	}
+	roles := map[string]*db.Role{}
+	for _, rj := range env.Roles {
+		rl, fail := buildRoleFromJSON(rj)
+		if fail != nil {
+			continue // left out with a warning
+		}
+		if existing, err := db.GetRole(rl.Name); err != nil {
+			return io(err)
+		} else if existing != nil {
+			continue
+		}
+		if fail := plan.role(roleConferralFailure(caller, nil, rl), nil, rl); fail != nil {
+			return fail
+		}
+		roles[rl.Name] = rl
+	}
+	for _, pj := range env.Profiles {
+		bare := pj
+		bare.RoleRef, bare.RoleRefs, bare.PromptRefs = "", nil, nil
+		p, fail := buildProfileFromJSON(bare)
+		if fail != nil {
+			continue
+		}
+		if existing, err := db.GetSpawnProfile(p.Name); err != nil {
+			return io(err)
+		} else if existing != nil {
+			continue
+		}
+		judged, err := withRoleGrants(p, profileRefs(pj), func(name string) (*db.Role, error) {
+			if rl := roles[name]; rl != nil {
+				return rl, nil
+			}
+			return db.GetRole(name)
+		})
+		if err != nil {
+			return io(err)
+		}
+		if profileRelaunchRowsFailure(caller, nil, judged, "") != nil {
+			continue // likewise
+		}
+		if fail := plan.profile(profileEditFailure(nil, caller, nil, judged), caller, nil, judged, libraryReach); fail != nil {
+			return fail
+		}
+	}
+	return plan.refusal
+}
+
 // importTemplateEnvelope is the shared portable-import pipeline: it version-
 // gates one task-force envelope, re-creates any embedded role that is MISSING
 // locally (never overwriting an existing one — sacred edits), sanitizes the
@@ -567,7 +644,7 @@ func handleTemplateImport(w http.ResponseWriter, r *http.Request) {
 // write — the caller decides what the collision means: /v1/templates/import
 // reports a 409, a starter install reports a friendly skip. This is the single
 // importer both paths share (JOH-246) — there is no second import path.
-func importTemplateEnvelope(caller string, env templateExportEnvelope, asName string, update bool, ownerScopesGate templateOwnerScopesGate) (templateImportResult, bool, *spawnFailure) {
+func importTemplateEnvelope(caller string, env templateExportEnvelope, asName string, update bool, ownerScopesGate templateOwnerScopesGate, handOut *handOutPlan) (templateImportResult, bool, *spawnFailure) {
 	if strings.TrimSpace(env.Format) != templateExportFormat {
 		return templateImportResult{}, false, &spawnFailure{http.StatusBadRequest, "invalid_format", fmt.Sprintf(
 			"not a tclaude task-force export (format=%q, expected %q)", env.Format, templateExportFormat)}
@@ -593,9 +670,16 @@ func importTemplateEnvelope(caller string, env templateExportEnvelope, asName st
 		body.Name = asName
 	}
 
+	if handOut != nil && handOut.approved == nil {
+		if fail := judgeEmbedded(caller, body.Name, update, env, handOut); fail != nil {
+			return templateImportResult{}, false, fail
+		}
+		handOut.settle()
+	}
+
 	// Re-create embedded roles first because an embedded spawn profile may
 	// select one through role_ref. Existing roles are never overwritten.
-	roleWarnings, rfail := recreateMissingRoles(caller, env.Roles)
+	roleWarnings, rfail := recreateMissingRoles(caller, env.Roles, handOut)
 	if rfail != nil {
 		return templateImportResult{}, false, rfail
 	}
@@ -608,7 +692,7 @@ func importTemplateEnvelope(caller string, env templateExportEnvelope, asName st
 	// Re-create any embedded spawn profile that is missing locally before the
 	// sanitize pass checks agent profile references. Existing profiles are never
 	// overwritten (sacred edits).
-	profileWarnings, pfail := recreateMissingProfiles(caller, env.Profiles)
+	profileWarnings, pfail := recreateMissingProfiles(caller, env.Profiles, handOut)
 	if pfail != nil {
 		return templateImportResult{}, false, pfail
 	}

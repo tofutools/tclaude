@@ -222,7 +222,10 @@ func handleStarterInstall(w http.ResponseWriter, r *http.Request) {
 	// Starters never overwrite: install is skip-or-rename, so update is always
 	// false. importTemplateEnvelope leaves an existing template untouched and
 	// reports the collision; we turn that into a friendly skip.
-	res, existed, fail := importTemplateEnvelope(caller, s.Envelope, asName, false, httpTemplateOwnerScopesGate(w, r))
+	res, existed, fail, answered := importTemplateFor(w, r, caller, s.Envelope, asName, false)
+	if answered {
+		return
+	}
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return

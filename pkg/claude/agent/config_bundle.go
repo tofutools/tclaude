@@ -31,6 +31,7 @@ type configImportParams struct {
 	Apply     bool     `long:"apply" help:"Apply the previewed changes."`
 	Replace   bool     `long:"replace" help:"Explicitly overwrite conflicting items."`
 	JSON      bool     `long:"json" help:"Print machine-readable preview with before/after values."`
+	AskHuman  string   `long:"ask-human" optional:"true" help:"With --apply, when the bundle gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 // ConfigCmd exposes operator setup transfer independently of federation.
@@ -39,7 +40,10 @@ func ConfigCmd() *cobra.Command {
 		boa.CmdT[configExportParams]{Use: "export", Short: "Export a portable config bundle", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *configExportParams, _ *cobra.Command, _ []string) {
 			configExit(runConfigExport(p, cliStdout, cliStderr))
 		}}.ToCobra(),
-		boa.CmdT[configImportParams]{Use: "import", Short: "Preview and selectively apply a config bundle", Long: "Defaults to preview, including before/after values and security tags. Use --apply to write; conflicts require --replace. Sections: roles, saved-prompts, sandbox-profiles, profiles, templates, process-templates, default-permissions, config. Agents need config.import, which permits changing agent authority.", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *configImportParams, _ *cobra.Command, _ []string) {
+		boa.CmdT[configImportParams]{Use: "import", Short: "Preview and selectively apply a config bundle", Long: "Defaults to preview, including before/after values and security tags. Use --apply to write; conflicts require --replace. Sections: roles, saved-prompts, sandbox-profiles, profiles, templates, process-templates, default-permissions, config. Agents need config.import, which permits changing agent authority.", ParamEnrich: common.DefaultParamEnricher(), InitFuncCtx: func(ctx *boa.HookContext, p *configImportParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		}, RunFunc: func(p *configImportParams, _ *cobra.Command, _ []string) {
 			configExit(runConfigImport(p, os.Stdin, cliStdout, cliStderr))
 		}}.ToCobra(),
 		configGetCmd(),
@@ -131,6 +135,10 @@ func runConfigImport(p *configImportParams, stdin io.Reader, out, stderr io.Writ
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stderr, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	in := map[string]any{"bundle": b, "only": p.Only, "skip": p.Skip, "values": values, "apply": p.Apply, "replace": p.Replace, "keep_paths": p.KeepPaths}
 	var response struct {
 		Changes []struct {
@@ -144,8 +152,9 @@ func runConfigImport(p *configImportParams, stdin io.Reader, out, stderr io.Writ
 		Applied         []string                   `json:"applied"`
 		Warnings        []string                   `json:"warnings"`
 		SecurityChanges int                        `json:"security_changes"`
+		NeedsHuman      string                     `json:"needs_human,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/config-bundle/import", in, &response, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPost, "/v1/config-bundle/import", in, &response, DaemonOpts{AskHuman: ask}); err != nil {
 		printConfigBundleError(stderr, err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -167,6 +176,9 @@ func runConfigImport(p *configImportParams, stdin io.Reader, out, stderr io.Writ
 	fmt.Fprintf(out, "Security changes: %d (permissions, sandbox policy, or launch authority).\n", response.SecurityChanges)
 	for _, u := range response.Unresolved {
 		fmt.Fprintf(out, "Unresolved %s %s (original: %q): --set %s=value or --keep-paths\n", u.Item, u.Field, u.Original, u.Name)
+	}
+	if response.NeedsHuman != "" {
+		fmt.Fprintf(out, "Warning: %s\n", response.NeedsHuman)
 	}
 	for _, warning := range response.Warnings {
 		fmt.Fprintf(out, "Warning: %s\n", warning)

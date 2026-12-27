@@ -168,6 +168,22 @@ type configBundleRequest struct {
 	Apply     bool                `json:"apply,omitempty"`
 	Replace   bool                `json:"replace,omitempty"`
 }
+
+// prepare selects the items and fills in the values. An error comes with its code.
+func (in *configBundleRequest) prepare() (unresolved []configbundle.Placeholder, kind string, err error) {
+	if err := in.Bundle.Validate(); err != nil {
+		return nil, "format", err
+	}
+	if err := in.Bundle.Select(in.Only, in.Skip); err != nil {
+		return nil, "selector", err
+	}
+	if in.KeepPaths {
+		in.Values = in.Bundle.KeepPaths(in.Values)
+	}
+	unresolved, err = in.Bundle.Resolve(in.Values)
+	return unresolved, "values", err
+}
+
 type configBundleChange struct {
 	Item     string          `json:"item"`
 	Path     string          `json:"path,omitempty"`
@@ -182,6 +198,7 @@ type configBundlePreview struct {
 	Applied         []string                   `json:"applied"`
 	Warnings        []string                   `json:"warnings,omitempty"`
 	SecurityChanges int                        `json:"security_changes"`
+	NeedsHuman      string                     `json:"needs_human,omitempty"`
 	sandboxApplied  bool
 }
 
@@ -222,22 +239,21 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "json", err.Error())
 		return
 	}
-	if err := in.Bundle.Validate(); err != nil {
-		writeError(w, 400, "format", err.Error())
-		return
-	}
-	if err := in.Bundle.Select(in.Only, in.Skip); err != nil {
-		writeError(w, 400, "selector", err.Error())
-		return
-	}
-	if in.KeepPaths {
-		in.Values = in.Bundle.KeepPaths(in.Values)
-	}
-	unresolved, err := in.Bundle.Resolve(in.Values)
+	unresolved, kind, err := in.prepare()
 	if err != nil {
-		writeError(w, 400, "values", err.Error())
+		writeError(w, 400, kind, err.Error())
 		return
 	}
+	plan := &handOutPlan{}
+	if importConfigBundle(w, r, caller, in, unresolved, plan) || !plan.ask(w, r, caller) {
+		return
+	}
+	importConfigBundle(w, r, caller, in, unresolved, plan)
+}
+
+// importConfigBundle previews or applies the bundle and answers the request. It is not done when
+// the bundle gives what caller may not by itself: nothing is written then, and plan has it.
+func importConfigBundle(w http.ResponseWriter, r *http.Request, caller string, in configBundleRequest, unresolved []configbundle.Placeholder, plan *handOutPlan) (done bool) {
 	// Serialize bundle writers and re-read conflicts at apply time. Component
 	// writers retain their own database uniqueness/CAS checks.
 	bundleImportMu.Lock()
@@ -245,7 +261,7 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 	local, err := collectConfigBundle(r)
 	if err != nil {
 		writeError(w, 500, "preview", err.Error())
-		return
+		return true
 	}
 	preview := configBundlePreview{Changes: []configBundleChange{}, Unresolved: unresolved, Applied: []string{}}
 	// Never send local secrets in the diff. Before values use the same projection
@@ -258,7 +274,7 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := local.Prepare(); err != nil {
 		writeError(w, 500, "preview", err.Error())
-		return
+		return true
 	}
 	var actions []func() error
 	conflict := false
@@ -287,19 +303,19 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 			}
 			// Bind the plan now. Unresolved items remain visible but cannot apply.
 			if len(unresolved) == 0 {
-				action, err := planConfigBundleItem(r, caller, section, item, in.Replace, &preview, &in.Bundle)
+				action, err := planConfigBundleItem(r, caller, section, item, in.Replace, &preview, &in.Bundle, plan)
 				var locked *resourceLockedError
 				if errors.As(err, &locked) {
 					// A preview shows the change; applying it is refused.
 					if in.Apply {
 						writeResourceLocked(w, locked.what)
-						return
+						return true
 					}
 					continue
 				}
 				if err != nil {
 					writeError(w, 400, "invalid_item", c.Item+": "+err.Error())
-					return
+					return true
 				}
 				actions = append(actions, action)
 			}
@@ -308,20 +324,27 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 	if in.Apply {
 		if expected, ok := r.Context().Value(boardPreviewHashKey{}).(string); ok && expected != boardPreviewHash(preview) {
 			writeError(w, 409, "preview_changed", "local configuration changed; preview again")
-			return
+			return true
 		}
 	}
 	if !in.Apply {
+		if plan.open() {
+			preview.NeedsHuman = "applying this gives more than you may give yourself: " + plan.refusal.Msg +
+				" (apply it with " + askHumanHint + " to ask the human for all of it via popup)"
+		}
 		writeJSON(w, 200, preview)
-		return
+		return true
 	}
 	if len(unresolved) > 0 {
 		writeJSON(w, 409, map[string]any{"error": "resolve placeholders with --set name=value before applying", "code": "unresolved_placeholders", "preview": preview})
-		return
+		return true
 	}
 	if conflict {
 		writeJSON(w, 409, map[string]any{"error": "conflicting items require --replace or exclusion with --skip", "code": "conflict", "preview": preview})
-		return
+		return true
+	}
+	if plan.stops() {
+		return false
 	}
 	n := 0
 	for _, c := range preview.Changes {
@@ -330,12 +353,13 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := actions[n](); err != nil {
 			writeJSON(w, 409, map[string]any{"error": c.Item + ": " + err.Error(), "code": "apply_failed", "preview": preview})
-			return
+			return true
 		}
 		n++
 		preview.Applied = append(preview.Applied, c.Item)
 	}
 	writeJSON(w, 200, preview)
+	return true
 }
 func jsonEqual(a, b []byte) bool {
 	var x, y any
@@ -346,6 +370,23 @@ func jsonEqual(a, b []byte) bool {
 	ya, _ := json.Marshal(y)
 	return bytes.Equal(xa, ya)
 }
+
+// bundledRole is a role as it is once the bundle is applied: by its item, else the stored one.
+func bundledRole(selected *configbundle.Bundle, name string) (*db.Role, error) {
+	for _, item := range selected.Sections["roles"] {
+		if item.Name != name {
+			continue
+		}
+		var v roleJSON
+		if err := json.Unmarshal(item.Value, &v); err != nil {
+			return nil, err
+		}
+		role, fail := buildRoleFromJSON(v)
+		return role, bundleFailure(fail)
+	}
+	return db.GetRole(name)
+}
+
 func bundleFailure(f *spawnFailure) error {
 	if f == nil {
 		return nil
@@ -353,7 +394,7 @@ func bundleFailure(f *spawnFailure) error {
 	return errors.New(f.Msg)
 }
 
-func planConfigBundleItem(r *http.Request, caller, section string, item configbundle.Item, replace bool, preview *configBundlePreview, selected *configbundle.Bundle) (func() error, error) {
+func planConfigBundleItem(r *http.Request, caller, section string, item configbundle.Item, replace bool, preview *configBundlePreview, selected *configbundle.Bundle, plan *handOutPlan) (func() error, error) {
 	switch section {
 	case "roles":
 		var v roleJSON
@@ -373,7 +414,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 		if err != nil {
 			return nil, err
 		}
-		if fail := roleConferralFailure(caller, current, p); fail != nil {
+		if fail := plan.role(roleConferralFailure(caller, current, p), current, p); fail != nil {
 			return nil, bundleFailure(fail)
 		}
 		return func() error {
@@ -462,8 +503,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 		}
 		// Judge its overrides and is_owner at planning, before any item
 		// applies; a replace is judged against the profile it replaces. The
-		// grants of the roles it names are judged with their own items, and
-		// once more when importProfiles applies it.
+		// roles it names give what they do here, or by their own item.
 		var before *db.SpawnProfile
 		if replace {
 			current, err := db.GetSpawnProfile(item.Name)
@@ -472,7 +512,13 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			}
 			before = current
 		}
-		if fail := profileEditFailure(r, caller, before, judged); fail != nil {
+		full, err := withRoleGrants(judged, profileRefs(env.Profiles[0]), func(name string) (*db.Role, error) {
+			return bundledRole(selected, name)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if fail := plan.profile(profileEditFailure(r, caller, before, full), caller, before, full, libraryReach); fail != nil {
 			return nil, bundleFailure(fail)
 		}
 		action := "create"
@@ -480,7 +526,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			action = "overwrite"
 		}
 		return func() error {
-			_, fail := importProfiles(caller, env, []profileImportDecision{{Name: item.Name, Action: action}})
+			_, fail := importProfiles("", env, []profileImportDecision{{Name: item.Name, Action: action}}, nil) // judged above
 			return bundleFailure(fail)
 		}, nil
 	case "sandbox-profiles":
@@ -647,7 +693,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			}
 		}
 		return func() error {
-			res, exists, fail := importTemplateEnvelope(caller, env, "", replace, gate)
+			res, exists, fail := importTemplateEnvelope(caller, env, "", replace, gate, nil)
 			preview.Warnings = append(preview.Warnings, res.Warnings...)
 			if fail != nil {
 				return bundleFailure(fail)
@@ -710,8 +756,11 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 				return nil, fmt.Errorf("unknown permission %q", perm)
 			}
 		}
-		if err := checkDefaultPermissions(caller, perms); err != nil {
-			return nil, err
+		if added, err := checkDefaultPermissions(caller, perms); err != nil {
+			if fail := plan.collect(&spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()},
+				"Every agent, by the default list\n"+sayGrants(added)); fail != nil {
+				return nil, bundleFailure(fail)
+			}
 		}
 		return func() error {
 			cfg, err := config.Load()

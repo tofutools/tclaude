@@ -3,6 +3,7 @@ package agentd
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 
@@ -110,6 +111,51 @@ func (s *rightsSummary) role(body *roleJSON) error {
 		return unclear(fail)
 	}
 	return s.birth(sayRole(before, after))
+}
+
+// planned says what an import gives that the caller may not by itself, by a dry run of its plan.
+// It adds nothing when there is no such thing.
+func (s *rightsSummary) planned(r *http.Request, run func(caller string, plan *handOutPlan) *spawnFailure) error {
+	caller := ""
+	if p := peerFromContext(r.Context()); p != nil {
+		caller = p.ConvID
+	}
+	plan := &handOutPlan{dry: true}
+	if fail := run(caller, plan); fail != nil && !plan.open() {
+		return unclear(fail)
+	}
+	if !plan.open() {
+		return nil
+	}
+	return s.birth(strings.Join(plan.says, "\n"))
+}
+
+func (s *rightsSummary) template(r *http.Request, env templateExportEnvelope) error {
+	name := env.Template.Name
+	if as := strings.TrimSpace(r.URL.Query().Get("as")); as != "" {
+		name = as
+	}
+	env.Profiles = normalizeLegacyProfileDisabledState(env.Profiles, env.FormatVersion, 3)
+	return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+		return judgeEmbedded(caller, name, r.URL.Query().Get("update") == "true", env, plan)
+	})
+}
+
+func (s *rightsSummary) bundle(r *http.Request, in configBundleRequest) error {
+	if !in.Apply {
+		return nil
+	}
+	return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+		unresolved, kind, err := in.prepare()
+		if err != nil {
+			return &spawnFailure{http.StatusBadRequest, kind, err.Error()}
+		}
+		answer := httptest.NewRecorder()
+		if importConfigBundle(answer, r, caller, in, unresolved, plan) {
+			return &spawnFailure{answer.Code, "invalid_item", answer.Body.String()}
+		}
+		return nil
+	})
 }
 
 func (s *rightsSummary) rename(body *libraryRenameReq) error {
