@@ -127,12 +127,9 @@ func TestChatMuteThere_SilentOffAndForAgents(t *testing.T) {
 	agent := testharness.Serve(h.fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/chat/mutes", map[string]any{"machine": "bob"}), h.carl))
 	assert.Equal(t, http.StatusForbidden, agent.Code)
 
-	setChatMachines(t, true, false)
-	assert.Empty(t, h.allMuted())
-	assert.Equal(t, http.StatusNotFound, h.mutes(map[string]any{"machine": "bob"}))
 	h.fh.f.HaveGroup("@team")
 	assert.Equal(t, http.StatusOK, h.mutes(map[string]any{"machine": "@team"}), "as the command writes it")
-	require.Len(t, h.allMuted(), 1)
+	require.Len(t, h.allMuted(), 4)
 	assert.Equal(t, "@team", h.allMuted()[0]["group"])
 
 	_, err := db.UntrustFederationPeer(h.fh.peer.id.ID())

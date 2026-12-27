@@ -214,7 +214,7 @@ func TestChatNotices_TheOperatorThere(t *testing.T) {
 			rec := testharness.Serve(h.fh.f.Mux, req)
 			assert.Equal(t, http.StatusNotFound, rec.Code, why+": "+rec.Body.String())
 			assert.Contains(t, rec.Body.String(), "both links have to open the chat channels", why)
-			assert.Empty(t, h.here(conv, map[string]any{"channel": "ch:web/plans", "body": "@operator@bob"}).ToldThere, why)
+			assert.Empty(t, h.here(conv, map[string]any{"channel": "ch:web/plans", "body": "look, @operator@bob"}).ToldThere, why)
 		}
 	}
 	d, err := db.Open()
@@ -240,7 +240,7 @@ func TestChatNotices_TheOperatorThere(t *testing.T) {
 	// Over a link from here for owners alone, only an owner can.
 	_, err = d.Exec(`UPDATE federation_group_links SET mode = 'owners->members' WHERE direction = 'out'`)
 	require.NoError(t, err)
-	byCarl := map[string]any{"channel": "ch:web/plans", "body": "@operator@bob"}
+	byCarl := map[string]any{"channel": "ch:web/plans", "body": "look, @operator@bob"}
 	assert.Empty(t, h.here(h.carl, byCarl).ToldThere, "a member")
 	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, h.carl, "test"))
 	assert.Len(t, h.here(h.carl, byCarl).ToldThere, 1, "an owner")

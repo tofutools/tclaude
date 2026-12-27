@@ -194,7 +194,7 @@ func TestChatMachines_TheSwitchAtALink(t *testing.T) {
 	assert.Equal(t, false, shown())
 	assert.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, g.Name, in.ID), "the others stay")
 	assert.Equal(t, http.StatusOK, set(true))
-	setChatMachines(t, true, false)
+	setChatMachines(t, false, true)
 	assert.Nil(t, shown())
 	assert.Equal(t, http.StatusBadRequest, set(false))
 }
