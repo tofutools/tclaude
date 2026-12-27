@@ -635,6 +635,8 @@ federation_route_proxies.route_id
 federation_seen.envelope_id
 federation_seen.from_instance
 federation_spawn_requests.brief
+federation_spawn_requests.chat
+federation_spawn_requests.chat_result
 federation_spawn_requests.credentials
 federation_spawn_requests.envelope_id
 federation_spawn_requests.from_agent

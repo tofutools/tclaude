@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"regexp"
@@ -127,6 +128,24 @@ func ChatNameElsewhere(participant string) (name string, err error) {
 		err = nil
 	}
 	return name, err
+}
+
+// ChatAuthorElsewhere is somebody on another machine who wrote here, by the name of their newest post.
+type ChatAuthorElsewhere struct{ ID, Name string }
+
+// ListChatAuthorsElsewhere lists everybody on other machines who wrote in the channel, or with ""
+// anywhere here. It stops when ctx ends.
+func ListChatAuthorsElsewhere(ctx context.Context, channel string) ([]ChatAuthorElsewhere, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	// Of a group with MAX, SQLite gives the other columns from the row that has it.
+	return queryRows(untilDone{ctx, d}, func(s rowScanner) (a ChatAuthorElsewhere, err error) {
+		var newest int64
+		return a, s.Scan(&a.ID, &a.Name, &newest)
+	}, `SELECT author, author_name, MAX(n) FROM chat_posts WHERE author >= ?1 AND author < ?2 AND (?3 = '' OR channel_id = ?3) GROUP BY author`,
+		chatElsewherePrefix, strings.TrimSuffix(chatElsewherePrefix, ":")+";", channel)
 }
 
 // ChatPostedFrom counts what a machine has posted since, and the bytes of its texts.

@@ -547,7 +547,7 @@ test('a cross-node row names the machine at its switch for the chat channels', a
   ] }));
   await harness.act(() => state.openManager());
   const button = (id) => host.querySelector(`[data-key="link-${id}"] .link-channels`);
-  assert.match(button('xlink_1').title, /^Agents of alpha also .* channels of bob:builders, and from a later version on react there .*\. Click for messages only\.$/);
+  assert.match(button('xlink_1').title, /^Agents of alpha also .* channels of bob:builders, and from a later version on open and send files there, react, and .*\. Click for messages only\.$/);
   assert.match(button('xlink_2').title, /channels of alpha to agents of bob:builders too/);
   await harness.act(() => button('xlink_2').click());
   assert.deepEqual(set, [{ id: 'xlink_2', scope: 'alpha', on: true }]);

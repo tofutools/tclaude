@@ -28,7 +28,7 @@ func (k chatCallerKind) String() string {
 }
 
 // chatCaller is who a chat request comes from, or for whom tclaude asks or posts by itself.
-// theOperator, operatorElsewhere, agentHere and chatCallerOf alone make one (servePeerChat adds the name).
+// theOperator, operatorElsewhere, agentElsewhere, agentHere and chatCallerOf alone make one (servePeerChat adds the name).
 type chatCaller struct {
 	kind chatCallerKind
 	// Conv is the conversation of an agent here, "" for everybody else.
@@ -52,6 +52,16 @@ func theOperator() chatCaller { return chatCaller{kind: chatOperatorHere, ID: db
 // operatorElsewhere is the operator of the linked machine with this instance id.
 func operatorElsewhere(machine string) chatCaller {
 	return chatCaller{kind: chatOperatorElsewhere, ID: peerPrincipal(nil, machine)}
+}
+
+// agentElsewhere is the agent with this id on the linked machine, and with this name there, or
+// nobody when that cannot be the id of one.
+func agentElsewhere(machine, id, name string) chatCaller {
+	who := db.ChatElsewhere{Machine: machine, Agent: id}.String()
+	if is, ok := db.ParseChatElsewhere(who); !ok || is.Agent == "" {
+		return chatCaller{}
+	}
+	return chatCaller{kind: chatAgentElsewhere, ID: who, Name: name}
 }
 
 // agentHere is the agent with this conversation and id, or nobody when one is missing.

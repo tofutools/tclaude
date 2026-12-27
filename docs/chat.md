@@ -318,10 +318,15 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   as such: only the laptop says so, and an agent should not take it as their word.
 - Posts, channels and agents have `@laptop` behind their ids, so that each can be copied into the
   next command. In a post `@bob@laptop` names Bob there.
-- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread`, the
-  filters and reactions don't work there yet, and are refused by name.
-  A link covers reactions too, and marking as done the threads that one began or is asked in.
-  Both come with a later version, and nobody is told of the link again then.
+- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread` and
+  reactions don't work there yet, and are refused by name.
+  A link covers opening and sending files too, reactions, and marking as done the threads that one
+  began or is asked in. These come with a later version, and nobody is told of the link again then.
+- **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
+  `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
+  nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows
+  it. A search over everything leaves other machines out. A machine searches there twice at once and
+  for 2 seconds at most; one that is stopped says so.
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
   is something travels; the text is read there when it is shown.
@@ -866,8 +871,7 @@ shell, a one-shot run, when it may not use the chat, or when the group's channel
 in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
 `channel` and `url`, or `direct`, with the `reason`. A start without a text or files makes no thread. Nor do
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
-starts, and those that a [spawn request](federation-work.md#remote-spawn-requests) from another
-machine starts.
+starts.
 
 **From another machine**: the operator of a fully trusted machine
 who starts an agent here gets a thread here too, by `operator@laptop`, while a
@@ -877,6 +881,8 @@ directly (without a text it would have none, and is not started), and `reason` i
 Such a post counts towards the machine's limits. Files go to the agent and not on the post, a
 board task is not linked, and nobody there can let an agent into a private channel. Nobody confirms over a link that a thread
 is done, so the agent marks one that began there done itself. If the start fails, the machine that asked is told.
+A [spawn request](federation-work.md#the-brief-as-a-chat-thread) from another machine, by its
+operator or an agent, gets a thread by the same rights.
 
 In the API: `chat_channel` or `chat_thread` in the request that starts an agent, and
 `chat_start_channel` in the group's settings.
@@ -1381,10 +1387,18 @@ everywhere in the Chat tab, also while you write. Esc puts the cursor back where
 
 ### Filtering a channel in the dashboard
 
-**▽ Filter** at the top of a channel opens a row with what to show: words, done threads, by
-whom, days, what is for you or new, and posts with files. All that is on must fit. It goes
-through the whole channel, not only what is loaded. Words are searched in the first post and in the answers
-of its thread, by the rules of the [search](#search). A post that is there because of an answer
+Under the top of a channel is its search. It shows the posts that have all the words, in the
+first post or in an answer of its thread, by the rules of the [search](#search), and says how
+many. The words are marked in the posts. <kbd>Ctrl</kbd> <kbd>F</kbd> (<kbd>⌘</kbd> <kbd>F</kbd> on macOS) goes to it, also while you
+write; pressed again there, it opens the browser's own search. The keys can be changed under Config ›
+Keyboard. <kbd>Esc</kbd> empties the field, and a second one leads back to where you were writing.
+**🔍** at the top puts the row away or shows it, for all channels: the computer and the phone
+remember that each for themselves, and on the phone it is off at first. Words that you typed go
+when you put it away. A channel on another machine has no search yet.
+
+**▽ Filter** beside it, or at the top when the search is put away, opens a row with what to show:
+done threads, by whom, days, what is for you or new, and posts with files. All that is on must fit,
+the words too. Both go through the whole channel, not only what is loaded. A post that is there because of an answer
 shows that answer in a line under it, and a click on it opens the thread there.
 
 Done threads can be shown, hidden, or hidden once they are done for more than a number of days:
@@ -1396,11 +1410,12 @@ loaded. They are about different things: the days about when something was writt
 about when a thread was done.
 
 The row says how many posts fit, and how many new ones are hidden. What is hidden is not
-marked as read, but for what is in done threads, which counts as nothing new. **Clear** shows everything. Which done threads are hidden is remembered for each channel, on
+marked as read, but for what is in done threads, which counts as nothing new. **Clear** switches the
+filter off and leaves the words. Which done threads are hidden is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows, and so does the post of the thread that is open beside the
-channel, until you close that. On a phone the button is **▽** in the top bar.
+channel, until you close that. On a phone the buttons are **🔍** and **▽** in the top bar.
 
 ### Links and previews in the dashboard
 

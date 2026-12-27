@@ -226,13 +226,16 @@ test('the answer that was found stays with a reaction, and follows a change of t
   assert.equal(other.view.value.posts[0].found.post, 'b');
 });
 
+// What useFilter gives the row, with the menus open.
+const rowFilter = (more) => ({ item: '', open: true, searching: true, asked: { current: false }, people: [], onWords: more.onFilter, onToggle() {}, onSearch() {}, ...more });
+
 test('a switch right after typing keeps both, and a half typed year asks for nothing', async (t) => {
   const harness = await createPreactHarness(t);
-  const { FilterRow } = await harness.importDashboardModule('js/chat-tab-filter.js');
+  const { ChannelSearch } = await harness.importDashboardModule('js/chat-tab-search-row.js');
   const { h } = harness.preact;
   const said = [];
   let item = '';
-  const mounted = await harness.mount(h(FilterRow, { item, channel: { address: 'ch:g/a' }, onFilter: (next) => { item = next; said.push(next); } }));
+  const mounted = await harness.mount(h(ChannelSearch, { filter: rowFilter({ item, onFilter: (next) => { item = next; said.push(next); } }), channel: { address: 'ch:g/a', name: 'a' } }));
   const { container } = mounted;
   const type = async (name, value, event) => {
     const field = container.querySelector(`[name="${name}"]`);
@@ -256,10 +259,10 @@ test('a switch right after typing keeps both, and a half typed year asks for not
 
 test('the two menus set one choice each, also a number of one’s own', async (t) => {
   const harness = await createPreactHarness(t);
-  const { FilterRow } = await harness.importDashboardModule('js/chat-tab-filter.js');
+  const { ChannelSearch } = await harness.importDashboardModule('js/chat-tab-search-row.js');
   const { h } = harness.preact;
   let item = '';
-  const row = () => h(FilterRow, { item, channel: { address: 'ch:g/a' }, onFilter: (next) => { item = next; } });
+  const row = () => h(ChannelSearch, { filter: rowFilter({ item, onFilter: (next) => { item = next; } }), channel: { address: 'ch:g/a', name: 'a' } });
   const mounted = await harness.mount(row());
   const { container } = mounted;
   const button = (name) => container.querySelector(`[data-choice="chat-filter-${name}"]`);

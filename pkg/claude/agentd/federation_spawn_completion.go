@@ -92,7 +92,12 @@ func reconcileFederationSpawns() {
 				if actor, _ := db.GetAgent(req.ResultAgent); actor != nil && actor.CurrentConvID != "" {
 					name = agent.TitleFor(actor.CurrentConvID)
 				}
-				if err := queueSpawnResult(req, p, proto.SpawnResultPayload{Status: proto.SpawnApproved, Agent: req.ResultAgent, Name: name}); err == nil {
+				// It may have been written after the list was read.
+				chat := req.ChatResult
+				if now, err := db.GetFederationSpawnRequest(req.ID); err == nil && now != nil {
+					chat = now.ChatResult
+				}
+				if err := queueSpawnResult(req, p, proto.SpawnResultPayload{Status: proto.SpawnApproved, Agent: req.ResultAgent, Name: name, Chat: chat}); err == nil {
 					_ = db.MarkFederationSpawnResultSent(req.ID)
 				}
 			}

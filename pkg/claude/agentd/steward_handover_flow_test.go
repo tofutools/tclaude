@@ -166,6 +166,81 @@ func TestStewardHandover_RosterSwitchIsReversible(t *testing.T) {
 	assert.Equal(t, "grant", stewardOverride(t, handoverOther, agentd.PermAgentRename), "its own grant outlives the role")
 }
 
+// Scenario: a Steward is called steward in the lists, not scribe, whether it was summoned, handed
+// the role, or there before the word. What it is recognised by stays as it is stored.
+func TestSteward_TheRoleSaysSteward(t *testing.T) {
+	const marker = "Reusable scribe scope: steward/"
+	require.Equal(t, marker, db.StewardMemberDescr)
+	s := newStewardHandoverFlow(t)
+	summoned := s.summon()
+	g, err := db.GetAgentGroupByName("steward")
+	require.NoError(t, err)
+	stored := func(conv string) *db.AgentGroupMember {
+		t.Helper()
+		m, err := db.FindMemberInGroup(g.ID, conv)
+		require.NoError(t, err)
+		require.NotNil(t, m)
+		return m
+	}
+	assert.Equal(t, "steward", stored(summoned).Role)
+	assert.Equal(t, marker, stored(summoned).Descr)
+	s.mustHandover(handoverWorker, "roster")
+	assert.Equal(t, "steward", stored(handoverWorker).Role)
+	assert.Equal(t, marker, stored(handoverWorker).Descr)
+
+	type row struct{ Role, Descr string }
+	shown := func() row {
+		t.Helper()
+		rec := testharness.Serve(s.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/groups/steward/members", nil)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out []struct {
+			ConvID string `json:"conv_id"`
+			Role   string `json:"role"`
+			Descr  string `json:"descr"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+		for _, m := range out {
+			if m.ConvID == handoverWorker {
+				return row{m.Role, m.Descr}
+			}
+		}
+		return row{}
+	}
+	assert.Equal(t, row{"steward", "Steward of this machine"}, shown())
+	rec := testharness.Serve(s.dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
+	assert.Contains(t, rec.Body.String(), `"descr":"Steward of this machine"`)
+	assert.NotContains(t, rec.Body.String(), marker)
+	require.NoError(t, db.GrantAgentPermission(handoverWorker, agentd.PermSelfIntrospect, "test"))
+	rec = testharness.Serve(s.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/whoami/full", nil), handoverWorker))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "Steward of this machine")
+	assert.NotContains(t, rec.Body.String(), marker)
+
+	// One from before is renamed when the daemon starts; a role that somebody wrote stays.
+	set := func(role string) {
+		t.Helper()
+		_, err := db.UpdateAgentGroupMember(g.ID, handoverWorker, &role, nil)
+		require.NoError(t, err)
+	}
+	set("scribe")
+	agentd.ReconcileStewardAccessForTest()
+	assert.Equal(t, "steward", stored(handoverWorker).Role)
+	set("chief of staff")
+	agentd.ReconcileStewardAccessForTest()
+	assert.Equal(t, "chief of staff", stored(handoverWorker).Role)
+
+	// An editor that sends back the description it was shown changes nothing.
+	edit := testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/steward/members/"+handoverWorker, map[string]any{"descr": "Steward of this machine"})
+	rec = testharness.Serve(s.f.Mux, agentd.AsHumanPeer(edit))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, marker, stored(handoverWorker).Descr)
+	add := testharness.JSONRequest(t, http.MethodPost, "/v1/groups/steward/members", map[string]any{"conv": handoverWorker, "role": "steward", "descr": "Steward of this machine"})
+	rec = testharness.Serve(s.f.Mux, agentd.AsHumanPeer(add))
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	assert.Equal(t, marker, stored(handoverWorker).Descr)
+	assert.Equal(t, handoverWorker, s.addressee(handoverWorker))
+}
+
 func activeOf(seats map[string]string) string {
 	for agentID, seat := range seats {
 		if seat == "active" {

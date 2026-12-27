@@ -556,11 +556,21 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	return out, false, nil
 }
 
+// scribeRole and stewardRole are what the members' lists call such an agent. No code goes by
+// them; a schedule or a standing order that the operator limited to a role does.
+const (
+	scribeRole  = "scribe"
+	stewardRole = "steward"
+)
+
 func scribeScopeRole(scopeKey string) string {
-	if scopeKey == "" {
+	switch scopeKey {
+	case "":
 		return ""
+	case stewardScopeKind + "/":
+		return stewardRole
 	}
-	return "scribe"
+	return scribeRole
 }
 
 func scribeScopeDescr(scopeKey string) string {
@@ -568,6 +578,14 @@ func scribeScopeDescr(scopeKey string) string {
 		return ""
 	}
 	return scribeScopeDescrPrefix + scopeKey
+}
+
+// storedMemberDescr is db.ShownMemberDescr the other way, for what comes back from a reader.
+func storedMemberDescr(g *db.AgentGroup, descr string) string {
+	if strings.TrimSpace(descr) == db.StewardShownDescr && g.Name == stewardGroupName && isScribeGroup(g) {
+		return db.StewardMemberDescr
+	}
+	return descr
 }
 
 // reuseScopedScribe returns the one alive, active, permission-compatible
@@ -611,11 +629,15 @@ func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]d
 				return nil, &spawnFailure{http.StatusInternalServerError, "task_ref", "refresh reusable scribe task reference: " + err.Error()}
 			}
 		}
+		subject := "Scribe scope refreshed"
+		if scribeScopeRole(scopeKey) == stewardRole {
+			subject = "Steward brief refreshed"
+		}
 		_, err = queueAgentMessage(&db.AgentMessage{
 			GroupID:      g.ID,
 			FromConv:     "",
 			ToConv:       member.ConvID,
-			Subject:      "Scribe scope refreshed",
+			Subject:      subject,
 			Body:         brief,
 			ToRecipients: []string{member.ConvID},
 		})

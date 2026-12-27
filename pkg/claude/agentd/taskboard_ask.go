@@ -173,19 +173,20 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	if m.OperatorAuthored {
 		by = theOperator()
 	}
-	payloads, size := taskAttachmentPayloads(files), int64(0)
-	for _, p := range payloads {
-		size += int64(len(p.Data))
+	rows, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), taskAttachmentPayloads(files))
+	if err != nil {
+		return 0, err
+	}
+	var paths []string
+	for _, row := range rows {
+		paths = append(paths, row.StoragePath)
 	}
 	chatFilesMu.Lock()
 	defer chatFilesMu.Unlock()
-	if err := checkMessageFileQuota(by, size, len(payloads)); err != nil {
+	if err := checkMessageFileQuota(by, paths, 0, len(paths)); err != nil {
+		_ = os.RemoveAll(dir)
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return 0, nil
-	}
-	rows, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), payloads)
-	if err != nil {
-		return 0, err
 	}
 	id, _, err := queueRegularAgentMessageWithAttachments(m, rows)
 	if err != nil {

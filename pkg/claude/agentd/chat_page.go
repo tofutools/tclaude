@@ -303,7 +303,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 		return
 	}
 	if ask.filter != nil {
-		if err := ask.filter.addFound(found.posts); err != nil {
+		if err := ask.filter.addFound(r.Context(), found.posts); err != nil {
 			writeChatError(w, err)
 			return
 		}

@@ -195,6 +195,19 @@ type SpawnRequestPayload struct {
 	Name             string `json:"name,omitempty"`
 	Role             string `json:"role,omitempty"`
 	Brief            string `json:"brief"`
+	// Chat asks for the brief as a thread in the receiver's chat, nil for none. It is sent only
+	// to a node whose catalog has SpawnThreads.
+	Chat *SpawnChatPlace `json:"chat,omitempty"`
+}
+
+// SpawnChatPlace is where a spawn request's brief is to stand in the receiver's chat: in a channel,
+// in a thread that is there, or with neither where the group has its new agents' tasks.
+type SpawnChatPlace struct {
+	Channel string `json:"channel,omitempty"`
+	Thread  string `json:"thread,omitempty"`
+	// Groups are the identities (grp_…) of the receiver's groups in whose channels the sender may
+	// post by a link: which of its agents a link is for, only the sender's node knows.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // Spawn result statuses.
@@ -209,6 +222,15 @@ type SpawnResultPayload struct {
 	Agent  string `json:"agent,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Chat says what became of the request's Chat, nil when it had none.
+	Chat *SpawnChatResult `json:"chat,omitempty"`
+}
+
+// SpawnChatResult has the thread that a brief stands in, or without one the reason why not.
+type SpawnChatResult struct {
+	Thread  string `json:"thread,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // Ack statuses.
@@ -283,6 +305,8 @@ type CatalogPayload struct {
 	PeerViewAgents bool `json:"peer_view_agents,omitempty"`
 	// ChatNotices: the node tells its agents and its operator of posts elsewhere (KindChatNotice).
 	ChatNotices bool `json:"chat_notices,omitempty"`
+	// SpawnThreads: the node takes SpawnRequestPayload.Chat.
+	SpawnThreads bool `json:"spawn_threads,omitempty"`
 	// PAFVersions lists the PAF versions (MAJOR.MINOR) this peer imports
 	// agent transfers in. A sender writes the newest version both share
 	// (paf.NegotiateVersion), and agent bundle v1 when they share none.

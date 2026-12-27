@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -191,6 +192,11 @@ func TestRelaunchHandBackHelperProcess(t *testing.T) {
 }
 
 func TestRelaunchWaitStopsOnASignalDuringTheHandBack(t *testing.T) {
+	// A shell starts what it runs in the background with SIGINT ignored, the helper would inherit
+	// that and wait forever. What is caught here is at its default in the helper.
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, syscall.SIGINT)
+	defer signal.Stop(caught)
 	runs := filepath.Join(testutil.CanonicalTempDir(t), "runs")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRelaunchHandBackHelperProcess$")
 	cmd.Env = append(os.Environ(), "TCLAUDE_TEST_RELAUNCH_HANDBACK="+runs)
