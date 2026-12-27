@@ -728,7 +728,7 @@ test('a post whose answer was lost is there once after sending it again', async 
   });
   await field(page).fill('Only one of me');
   await field(page).press('Enter');
-  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('may be there already');
+  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('No connection. It\'s safe to send it again');
   await written(field(page)).toBe('Only one of me');
   await field(page).press('Enter');
   await written(field(page)).toBe('');

@@ -115,6 +115,12 @@ test('a post that was stored and deleted before it is sent again is sent anew', 
   await drafts.send('c', {}, async ({ key }) => { keys.push(key); throw new Error('down'); });
   assert.equal(await drafts.send('c', {}, async ({ key }) => { keys.push(key); return key === 'key-1' ? { deleted_at: 'then' } : {}; }), true);
   assert.deepEqual(keys, ['key-1', 'key-1', 'key-2']);
+  const said = async (error) => { drafts.change('d', { text: 'x' }); await drafts.send('d', {}, async () => { throw Object.assign(error, { unsure: true }); }); return drafts.of('d').value.error; };
+  assert.equal(await said(new TypeError('Failed to fetch')), "No connection. It's safe to send it again: it is posted only once.");
+  drafts.addFiles('d', () => [{ id: 1, size: 1, file: new File(['a'], 'a') }]);
+  assert.equal(drafts.of('d').value.error, '', 'with a file it is another post');
+  drafts.addFiles('d', () => []);
+  assert.match(await said(Object.assign(new Error('HTTP 502'), { status: 502 })), /^No proper answer came \(HTTP 502\)\. It's safe/);
   assert.equal(drafts.of('c').value.text, '');
 });
 

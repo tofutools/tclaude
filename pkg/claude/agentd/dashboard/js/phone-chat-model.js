@@ -14,11 +14,13 @@ const write = (store, key, value) => {
 };
 
 const TEXTS = 'tclaude.phone.chat.drafts';
+const TRIED = 'tclaude.phone.chat.tried';
 const TEXTS_KEPT = 50;
 const FILES = 'tclaude.phone.chat.files';
 
 // keptDrafts are the drafts of chat-tab-drafts.js whose texts and files outlive the
-// page: a phone drops an app that is out of sight. Whom it asks is not kept.
+// page: a phone drops an app that is out of sight. Whom it asks is not kept. The key of a post
+// that was not confirmed is, when it has no files: sent again it is still posted once.
 export function keptDrafts(store, drafts = createDrafts(), files = createFileStore(), { wait = 3000 } = {}) {
   files.prune?.().catch(() => {});
   const names = {
@@ -38,10 +40,19 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
     if (!watched.has(at)) {
       watched.add(at);
       const kept = new Map(read(store, TEXTS, [])).get(at);
-      if (kept) drafts.change(at, { text: kept });
+      if (kept) drafts.change(at, { text: kept, tried: new Map(read(store, TRIED, [])).get(at) || {} });
       let last = kept || '';
+      let lastTried = draft.peek().tried;
       effect(() => {
-        const { text } = draft.value;
+        const { text, tried } = draft.value;
+        if (tried !== lastTried) {
+          lastTried = tried;
+          const plain = Object.entries(tried).filter(([what]) => !JSON.parse(what)[2].length);
+          const all = new Map(read(store, TRIED, []));
+          all.delete(at);
+          if (plain.length) all.set(at, Object.fromEntries(plain));
+          write(store, TRIED, [...all].slice(-TEXTS_KEPT));
+        }
         if (text === last) return;
         last = text;
         const texts = new Map(read(store, TEXTS, []));
