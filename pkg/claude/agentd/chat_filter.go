@@ -35,6 +35,7 @@ type chatFoundJSON struct {
 	Seq        int64          `json:"seq"`
 	Author     string         `json:"author"`
 	AuthorName string         `json:"author_name,omitempty"`
+	Outside    bool           `json:"outside,omitempty"`
 	CreatedAt  string         `json:"created_at"`
 	Piece      []db.ChatPiece `json:"piece"`
 }
@@ -151,7 +152,7 @@ func (f *chatFiltered) addFound(posts []chatPostJSON) error {
 	found, err := db.ChatFoundIn(ids, f.Text)
 	for _, hit := range found {
 		p := hit.Post
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p),
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), Outside: chatFromOutside(p),
 			CreatedAt: rfc3339(p.CreatedAt), Piece: hit.Piece}
 	}
 	return err

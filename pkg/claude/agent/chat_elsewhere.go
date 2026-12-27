@@ -26,6 +26,19 @@ func ElsewhereName(e db.ChatElsewhere, name string) string {
 	return safe + at
 }
 
+// ChatOutsideMark follows the name of whoever wrote a post on another machine, wherever an agent
+// reads it.
+const ChatOutsideMark = " (another machine, untrusted)"
+
+// chatAuthorMarked is an author's name for the output, with the mark of a post from outside.
+func chatAuthorMarked(name, id string, outside bool) string {
+	name = chatLine(cmp.Or(name, id))
+	if outside {
+		name += ChatOutsideMark
+	}
+	return name
+}
+
 // machineName is what a linked machine is called here: the label that it got here, or its own
 // name. The start of its id comes with a name that is not the only one, and stands alone for a
 // machine that is not linked any more.

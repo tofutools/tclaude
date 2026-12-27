@@ -134,6 +134,7 @@ type chatPost struct {
 	Thread     string `json:"thread,omitempty"`
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
+	Outside    bool   `json:"outside,omitempty"`
 	Body       string `json:"body"`
 	// Of a message between agents.
 	Title     string      `json:"title,omitempty"`
@@ -821,6 +822,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	} else if p.Author != who && !strings.HasSuffix(who, "("+p.Author+")") {
 		who += " (" + p.Author + ")"
 	}
+	if p.Outside {
+		who += ChatOutsideMark
+	}
 	line := fmt.Sprintf("\n#%d  %s  %s  %s", p.Seq, chatTime(p.CreatedAt), who, p.ID)
 	if p.Source != "" {
 		line += "  notice from " + chatLine(p.Source)
@@ -863,7 +867,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	printChoices(stdout, p)
 	printEnded(stdout, p)
 	if f := p.Found; f != nil {
-		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(f.Author, f.AuthorName, chatPieceText(f.Piece), false, 0))
+		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(chatAuthorMarked(f.AuthorName, f.Author, f.Outside), chatPieceText(f.Piece), false, 0))
 	}
 	if p.Cut {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")

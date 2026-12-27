@@ -76,6 +76,7 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 				ID         string   `json:"id"`
 				Author     string   `json:"author"`
 				AuthorName string   `json:"author_name,omitempty"`
+				Outside    bool     `json:"outside,omitempty"`
 				Body       string   `json:"body"`
 				CreatedAt  string   `json:"created_at"`
 				DeletedAt  string   `json:"deleted_at,omitempty"`
@@ -104,9 +105,9 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 		if t.First.TaskFor != nil && t.First.DeletedAt == "" {
 			fmt.Fprintln(stdout, "  "+cmp.Or(t.Start, t.First.TaskFor).String())
 		}
-		fmt.Fprintln(stdout, "  "+chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
+		fmt.Fprintln(stdout, "  "+chatOnePost(chatAuthorMarked(t.First.AuthorName, t.First.Author, t.First.Outside), t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if l := t.Last; l != nil {
-			fmt.Fprintln(stdout, "  last: "+chatOnePost(l.Author, l.AuthorName, l.Body, l.DeletedAt != "", len(l.Files)))
+			fmt.Fprintln(stdout, "  last: "+chatOnePost(chatAuthorMarked(l.AuthorName, l.Author, l.Outside), l.Body, l.DeletedAt != "", len(l.Files)))
 		}
 	}
 	fmt.Fprintln(stdout, "\nRead one: tclaude agent chat thread <po_…>")
@@ -117,10 +118,7 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 }
 
 // chatOnePost is a post in one line.
-func chatOnePost(author, name, body string, deleted bool, files int) string {
-	if name != "" {
-		author = name
-	}
+func chatOnePost(author, body string, deleted bool, files int) string {
 	text := []rune(chatLine(body))
 	switch {
 	case deleted:
@@ -130,5 +128,5 @@ func chatOnePost(author, name, body string, deleted bool, files int) string {
 	case len(text) == 0 && files > 0:
 		text = []rune(fmt.Sprintf("(files: %d)", files))
 	}
-	return chatLine(author) + ": " + string(text)
+	return author + ": " + string(text)
 }

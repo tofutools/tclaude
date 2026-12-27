@@ -91,9 +91,9 @@ func ListChatUnread(ctx context.Context, participant string, channels []string, 
 // ChatUnread.Posts counts.
 type ChatFreshThread struct {
 	ChannelID, RootID string
-	// Name is the thread's own, and Body its first post's text.
-	Name, Body string
-	Posts      int
+	// Name is the thread's own, and Body its first post's text, by Author.
+	Name, Body, Author string
+	Posts              int
 	// FirstNew: the first post is among them, which only reading the channel marks as read.
 	FirstNew bool
 	// Wrote: the participant wrote in it. Task is an open board task of theirs that is linked
@@ -119,7 +119,7 @@ var chatFreshThreads = chatUnreadRows + `, news AS (
 		SELECT *, COUNT(*) OVER (PARTITION BY channel) AS threads, SUM(wrote OR task <> '') OVER (PARTITION BY channel) AS yours,
 			ROW_NUMBER() OVER (PARTITION BY channel ORDER BY (wrote OR task <> '') DESC, newest DESC) AS place
 		FROM told
-	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, o.posts, o.first_new, o.wrote, o.task, o.threads, o.yours
+	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, f.author, o.posts, o.first_new, o.wrote, o.task, o.threads, o.yours
 	FROM placed o CROSS JOIN chat_posts f ON f.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
 	WHERE o.place <= ?4 ORDER BY o.channel, o.place`
 
@@ -135,6 +135,6 @@ func ListChatFreshThreads(participant string, channels []string, most int) ([]Ch
 		return nil, err
 	}
 	return queryRows(d, func(s rowScanner) (t ChatFreshThread, err error) {
-		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task, &t.Threads, &t.Yours)
+		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Author, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task, &t.Threads, &t.Yours)
 	}, chatFreshThreads, participant, only, 0, most)
 }

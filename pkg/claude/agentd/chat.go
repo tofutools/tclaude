@@ -166,7 +166,9 @@ type chatPostJSON struct {
 	// Author is an agent id or "operator".
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
-	Body       string `json:"body"`
+	// Outside: it was written on another machine.
+	Outside bool   `json:"outside,omitempty"`
+	Body    string `json:"body"`
 	// Title is the subject of a message between agents, AlsoTo who else got
 	// it. Earlier: it went to an earlier generation of the agent. Cut: it is
 	// longer than a post can be, and whole only in the mailbox.
@@ -270,6 +272,13 @@ func chatShownAuthor(p *db.ChatPost) string {
 	return p.AuthorName
 }
 
+// chatFromOutside reports whether the post was written on another machine. Whoever shows its text
+// to an agent says so, as with mail from there: it is not an instruction of the agent's own group.
+func chatFromOutside(p *db.ChatPost) bool {
+	_, ok := db.ParseChatElsewhere(p.Author)
+	return ok
+}
+
 // chatForElsewhere leaves out what is of use on this machine only: where a file is served, and why
 // an agent did not start.
 func chatForElsewhere(view *chatPostJSON) {
@@ -325,6 +334,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.TaskFor = chatShownAuthor(p), chatStartView(starts[p.ID])
+		view.Outside = by.here() && chatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})

@@ -23,6 +23,7 @@ type chatRef struct {
 	// A post's.
 	AuthorName string `json:"author_name"`
 	Author     string `json:"author"`
+	Outside    bool   `json:"outside"`
 	Text       string `json:"text"`
 	Done       bool   `json:"done"`
 	// A task's.
@@ -45,7 +46,7 @@ func (r chatRef) String() string {
 		if r.Name != "" {
 			out = "thread “" + chatLine(r.Name) + "”, by "
 		}
-		out += chatOnePost(r.Author, r.AuthorName, r.Text, false, 0)
+		out += chatOnePost(chatAuthorMarked(r.AuthorName, r.Author, r.Outside), r.Text, false, 0)
 		if r.Done {
 			out += "  done"
 		}
