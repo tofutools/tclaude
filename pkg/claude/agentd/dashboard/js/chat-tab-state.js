@@ -10,7 +10,7 @@ import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
 import { NO_MUTES } from './chat-tab-mute.js';
-import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
+import { filterItem, filterParams, readFilter, rememberedOf } from './chat-tab-filter.js';
 import { createThreadPRs } from './chat-tab-prs.js';
 import { createRefs } from './chat-tab-refs.js';
 import { createElsewhere } from './chat-tab-elsewhere.js';
@@ -23,7 +23,7 @@ import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} }, now = Date.now, prefs = null }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { get: () => '', set: () => {} }, now = Date.now, prefs = null }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -48,15 +48,16 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const focus = signal(null);
   const via = signal(null);
   // filter is what the open channel shows (chat-tab-filter.js), and filtering whether its
-  // row is open. closedIn remembers in which channels done threads are hidden.
+  // row is open. closedIn remembers which done threads are hidden in each channel.
   const filter = signal('');
   const filtering = signal(false);
   // Up to where the open channel was read when it was opened. null: the list, which says
   // it, is not there yet.
   let newAfter = null;
-  const readChannel = (channel, item) => async (part) => {
+  // Days count from when the channel is loaded, so that all its pages are of one filter.
+  const readChannel = (channel, item, loaded = now()) => async (part) => {
     if (readFilter(item).mine && newAfter === null) await loadList();
-    return api.history(channel, part, filterParams(item, newAfter));
+    return api.history(channel, part, filterParams(item, newAfter, loaded));
   };
   // A post of the operator's own stays when it does not fit, but not a done one when those
   // are hidden.
@@ -325,9 +326,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // show opens a channel, and a thread beside it; or a page in their place. at is a
   // post to open it at, { post, seq }: in the thread, or else in the channel. item is what
   // a page of kept shows, and again reads that anew. closing: it only closes the thread.
-  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null, closing = false }, { correction = false, silent = false, chosen = !correction && !silent } = {}) {
+  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: wished = null, closing = false }, { correction = false, silent = false, chosen = !correction && !silent } = {}) {
     const channel = idOf(named);
     const before = open.peek();
+    // An address can have anything, such as 1000 days.
+    const asked = wished === null ? null : filterItem(readFilter(wished));
     const same = before.channel === channel && before.thread === thread && page.peek() === next;
     if (channel && !closing && !(silent && before.channel === channel)) opens.value += 1;
     if (channel && chosen && !closing) picked.value = { channel };
@@ -360,7 +363,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         wasCovered = false;
         channelFeed.peek()?.close();
         // A post that a hit opened may not fit: then all is shown.
-        const remembered = closedIn.has(channel) && !(at && !thread) ? ONLY_OPEN : '';
+        const remembered = at && !thread ? '' : closedIn.get(channel);
         filter.value = channel ? asked ?? remembered : '';
         filtering.value = false;
         newAfter = list.peek().channels.find((entry) => entry.id === channel)?.read_seq ?? null;
@@ -387,7 +390,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     }
     for (const feed of feeds()) if (feed.needsSync()) void feed.sync(versionNow());
     if (!silent) announce(chatLocation(channel || next, thread || item, filter.peek()), correction);
-    else if (channel && filter.peek() !== (asked || '')) announce(chatLocation(channel, thread, filter.peek()), true);
+    else if (channel && filter.peek() !== (wished || '')) announce(chatLocation(channel, thread, filter.peek()), true);
     if (next === CHAT_WAITING) void loadList();
     if (next === CHAT_ELSEWHERE && shown.peek()) elsewhere.tick();
   }
@@ -396,9 +399,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   function setFilter(item, { silent = false } = {}) {
     const { channel, thread } = open.peek();
     if (!channel || item === filter.peek()) return;
-    // Only what the operator does to that one switch is remembered, and not what a link has.
-    const hides = readFilter(item).open;
-    if (!silent && hides !== readFilter(filter.peek()).open) closedIn.set(channel, hides);
+    // Only what the operator does to that one choice is remembered, and not what a link has.
+    const kept = rememberedOf(item);
+    if (!silent && kept !== rememberedOf(filter.peek())) closedIn.set(channel, kept);
     channelFeed.peek()?.close();
     batch(() => {
       filter.value = item;

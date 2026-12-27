@@ -14,7 +14,7 @@ import (
 
 // The filter at the top of a channel (docs/chat.md "Filter", db/chat_filter.go).
 
-var chatFilterParams = []string{"q", "by", "from_time", "to_time", "open", "files", "for_me", "new_after"}
+var chatFilterParams = []string{"q", "by", "from_time", "to_time", "open", "done_since", "files", "for_me", "new_after"}
 
 // chatFilterJSON is what a filtered page says of the whole channel.
 type chatFilterJSON struct {
@@ -76,6 +76,9 @@ func chatFilterOf(r *http.Request, by chatCaller, c *db.ChatChannel, rootID stri
 		return nil, err
 	}
 	if f.Until, err = chatFilterTime(q, "to_time"); err != nil {
+		return nil, err
+	}
+	if f.DoneSince, err = chatFilterTime(q, "done_since"); err != nil {
 		return nil, err
 	}
 	for name, into := range map[string]*bool{"open": &f.Open, "files": &f.Files, "for_me": &f.ForMe} {

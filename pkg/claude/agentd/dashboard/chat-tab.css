@@ -140,6 +140,12 @@ span.chat-tree-fold { cursor: default; }
 .chat-archived-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .chat-read-only.chat-is-archived { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-read-only.chat-reads-along { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--along-bg); color: var(--along-text); }
+.chat-news-group { display: inline-flex; }
+.chat-news-group > :not(:first-child) { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.chat-news-group > :not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chat-tab .chat-news-way { color: var(--ui-warn-text); border-color: var(--chat-you); }
+.chat-news-count:empty { display: none; }
+.chat-news-count { display: inline-flex; align-items: center; padding: 0 8px; border: 1px solid var(--chat-you); color: var(--ui-warn-text); font-size: 12.5px; white-space: nowrap; }
 .chat-tab .chat-thread-news { gap: 0; white-space: pre; color: var(--ui-warn-text); border-color: var(--chat-you); }
 .chat-head { container-type: inline-size; }
 .chat-tab .chat-head .chat-think-done { margin-left: auto; }
@@ -147,7 +153,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-head-slim { display: none; }
 @container (max-width: 460px) { .chat-head-wide { display: none; } .chat-head-slim { display: inline; } }
 @container (max-width: 560px) {
-  .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where, .chat-threads-button span { display: none; }
+  .chat-facts:has(~ .chat-news-group), .chat-thread-news-where, .chat-threads-button span, .chat-head:has(.chat-news-group) .chat-filter-word { display: none; }
 }
 .chat-tab .chat-threads-button { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
@@ -223,6 +229,11 @@ span.chat-tree-fold { cursor: default; }
 .chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .chat-scroll:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-scroll-content { padding: 8px 0 14px; }
+/* The marks of threads with news, over the scroll bar (chat-tab-news.js). */
+.chat-marks { position: absolute; top: 0; bottom: 0; right: 0; width: 16px; pointer-events: none; }
+.chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
+.chat-marks > button::after { content: ""; position: absolute; top: 5px; right: 1px; width: 12px; height: 4px; border-radius: 2px; background: var(--chat-you); }
+.chat-marks > button:hover::after { top: 4px; height: 6px; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 /* Over the posts, so that nothing moves when it comes and goes. */
 /* A thread's first post in short, while it is scrolled away (chat-tab-posts.js). */
@@ -541,6 +552,10 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
+.chat-composer { container-type: inline-size; }
+.chat-composer .chat-spawn-with { display: inline-flex; align-items: center; gap: 6px; border-color: var(--ui-success-line); background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); color: #3fb950; }
+.chat-composer .chat-spawn-with:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-success-line) 26%, transparent); }
+@container (max-width: 520px) { .chat-spawn-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* The buttons beside the text, while that is one line (chat-tab-one-line.js). */
 .chat-one-line { flex-direction: row; align-items: center; padding: 5px 6px 5px 10px; }
 .chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; position: static; }
@@ -782,8 +797,16 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
 /* The button that opens the filter, and the list of whom, look switched on (ui.css) while
    something is set. They are no toggles, so they have no aria-pressed. */
-.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
+.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active, .chat-pick-button.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
 .ui-btn.chat-filter-button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
+.chat-pick-arrow { margin-left: 5px; color: var(--ui-muted); }
+.chat-pick-button.active .chat-pick-arrow { color: inherit; }
+.chat-pick-tick { flex: none; width: 14px; color: var(--ui-on); }
+.chat-pick-menu [data-chosen][role], .chat-pick-own[data-on] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-pick-menu .chat-pick-own { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 4px; color: var(--ui-text); font-size: 12px; }
+.chat-pick-menu .ui-menu-heading { font-size: 12px; letter-spacing: normal; text-transform: none; }
+.chat-pick-own .ui-input { width: 48px; text-align: center; }
+.chat-pick-wrong { color: var(--ui-danger-text); }
 .chat-filter-new { color: var(--ui-focus); font-weight: 600; }
 .chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
 .chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }

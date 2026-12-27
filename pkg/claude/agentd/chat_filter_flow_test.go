@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -121,6 +122,57 @@ func seqOf(t *testing.T, post string) string {
 	p, err := db.GetChatPost(post)
 	require.NoError(t, err)
 	return strconv.FormatInt(p.Seq, 10)
+}
+
+// Scenario: threads that were done long ago are left out. It counts from when each was marked, and
+// what is open always shows.
+func TestChatFilter_DoneSince(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	now := time.Now()
+	daysAgo := func(n int) time.Time { return now.AddDate(0, 0, -n) }
+	mark := func(id string, done bool) {
+		t.Helper()
+		_, err := db.SetChatThreadDone(id, db.ChatOperator, done)
+		require.NoError(t, err)
+	}
+	markedAt := func(id string, at time.Time) {
+		t.Helper()
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE chat_threads SET updated_at = ? WHERE root_id = ?`, at.UnixNano(), id)
+		require.NoError(t, err)
+	}
+	thread := func(text string, days int) string {
+		t.Helper()
+		id := h.say(chatAnn, text).ID
+		mark(id, true)
+		markedAt(id, daysAgo(days))
+		return id
+	}
+	h.setPostTime(h.say(chatAnn, "old and open").ID, "2020-03-01T12:00:00Z")
+	thread("done 6 days ago", 6)
+	thread("done 8 days ago", 8)
+	h.send(chatBob, map[string]any{"thread": thread("answered since", 8), "body": "thanks"})
+	mark(thread("open again", 8), false)
+	again := thread("done again", 8)
+	mark(again, false)
+	mark(again, true)
+
+	week := daysAgo(7).UTC().Format(time.RFC3339Nano)
+	get := func(q url.Values) []string {
+		t.Helper()
+		page := h.filtered("", main, q)
+		assert.Equal(t, 6, page.Filter.Total)
+		return page.texts()
+	}
+	assert.Equal(t, []string{"old and open", "done 6 days ago", "open again", "done again"}, get(url.Values{"done_since": {week}}))
+	assert.Equal(t, []string{"old and open", "open again"}, get(url.Values{"done_since": {week}, "open": {"1"}}), "nothing that is done")
+	assert.Equal(t, []string{"done 6 days ago", "open again", "done again"}, get(url.Values{"done_since": {week}, "from_time": {week}}), "each does its own")
+	assert.Equal(t, []string{"done 6 days ago"}, get(url.Values{"done_since": {week}, "q": {"6"}}))
+	for _, bad := range []string{"7", "last week", "1000d"} {
+		assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodGet, "/v1/chat/history?"+url.Values{"channel": {main}, "done_since": {bad}}.Encode(), nil).Code, bad)
+	}
 }
 
 // Scenario: pages of what fits, and what changes while the filter is on.

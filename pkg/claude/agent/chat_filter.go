@@ -4,26 +4,35 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // ChatFilterParams leave only some of a channel's threads. Exported, or its flags are not
 // bound.
 type ChatFilterParams struct {
-	Grep  string `long:"grep" short:"-" optional:"true" help:"Only threads with these words in the first post or an answer: all in one post, a phrase in \"quotes\""`
-	By    string `long:"by" short:"-" optional:"true" help:"Only threads that this one wrote in: a name, agent id, operator, or me"`
-	Open  bool   `long:"open" short:"-" help:"Only threads that are not done"`
-	Files bool   `long:"files" short:"-" help:"Only threads with a file"`
-	ForMe bool   `long:"for-me" short:"-" help:"Only threads that name you, or wait for you to answer or to confirm"`
+	Grep      string `long:"grep" short:"-" optional:"true" help:"Only threads with these words in the first post or an answer: all in one post, a phrase in \"quotes\""`
+	By        string `long:"by" short:"-" optional:"true" help:"Only threads that this one wrote in: a name, agent id, operator, or me"`
+	Open      bool   `long:"open" short:"-" help:"Only threads that are not done"`
+	DoneSince string `long:"done-since" short:"-" optional:"true" help:"Leave out threads that were marked as done before this time, written as for --since: 7d for a week ago"`
+	Files     bool   `long:"files" short:"-" help:"Only threads with a file"`
+	ForMe     bool   `long:"for-me" short:"-" help:"Only threads that name you, or wait for you to answer or to confirm"`
 }
 
 func (p *ChatFilterParams) any() bool {
-	return p.Grep != "" || p.By != "" || p.Open || p.Files || p.ForMe
+	return p.Grep != "" || p.By != "" || p.Open || p.DoneSince != "" || p.Files || p.ForMe
 }
 
 // set adds the filter to the request. The times are then about answers too.
-func (p *ChatFilterParams) set(q url.Values) {
+func (p *ChatFilterParams) set(q url.Values) error {
 	if !p.any() {
-		return
+		return nil
+	}
+	if p.DoneSince != "" {
+		t, err := parseWhen(p.DoneSince, time.Now())
+		if err != nil {
+			return fmt.Errorf("--done-since: %w", err)
+		}
+		q.Set("done_since", t.UTC().Format(time.RFC3339Nano))
 	}
 	for name, value := range map[string]string{"q": p.Grep, "by": p.By, "from_time": q.Get("since"), "to_time": q.Get("until")} {
 		if value != "" {
@@ -37,6 +46,7 @@ func (p *ChatFilterParams) set(q url.Values) {
 			q.Set(name, "1")
 		}
 	}
+	return nil
 }
 
 // again are the flags for another page.
@@ -45,7 +55,7 @@ func (p *chatHistoryParams) again() string {
 	if !f.any() {
 		return out
 	}
-	for _, x := range [][2]string{{"--grep", f.Grep}, {"--by", f.By}, {"--since", p.Since}, {"--until", p.Until}} {
+	for _, x := range [][2]string{{"--grep", f.Grep}, {"--by", f.By}, {"--since", p.Since}, {"--until", p.Until}, {"--done-since", f.DoneSince}} {
 		if x[1] != "" {
 			out += " " + x[0] + " " + chatArg(x[1])
 		}

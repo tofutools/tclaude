@@ -94,7 +94,7 @@ test('on the phone the top bar says where it is, and the band whom it waits for'
   const { root, phonePage, unmount } = await setup(t, { phone: true });
   assert.equal(phonePage.value.title, 'Which day?');
   assert.equal(phonePage.value.sub, '# plans in web · laptop');
-  assert.deepEqual(phonePage.value.actions, []);
+  assert.deepEqual(phonePage.value.actions.map(({ key }) => key), ['mute']);
   assert.match(root.querySelector('.chat-outside').textContent, /another machine.*waiting for you, says laptop/s);
   await unmount();
 });

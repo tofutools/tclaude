@@ -55,6 +55,14 @@ export function createDrafts({ uuid = randomUUID } = {}) {
     refuse: (at, error) => set(at, { error, again: false }),
     // With another file it is another post.
     addFiles: (at, update) => edit(at, { files: update(of(at).peek().files), ...(of(at).peek().again ? { error: '', again: false } : {}) }),
+    // took empties the field after its text and files went into the form for a new agent, unless
+    // something else was written meanwhile.
+    took(at, given) {
+      const draft = of(at).peek();
+      if (draft.busy || draft.text !== given.text || draft.files !== given.files) return;
+      of(at).value = EMPTY;
+      for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
+    },
     // send sends it with post({ channel, thread, body, ask, files, key }), which
     // answers the post.
     // The same post sent again after a failure has the same key, so that it is

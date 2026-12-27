@@ -466,7 +466,7 @@ test('the card of a single link says it too, and nothing when the link carries m
     controller.messageCountText = () => '1 pending';
     const mounted = await harness.mount(harness.html`<${MailApp} controller=${controller} />`);
     const text = mounted.container.querySelector('.access-reader-body').textContent;
-    assert.match(text, /exactly this edge and mode/);
+    assert.ok(text.includes(`exactly this edge and mode, ${opens ? 'and the chat channels below' : 'nothing broader'}.`));
     assert.equal(text.includes(`${OPENS} ${ONLY}`), !!opens);
     assert.equal(text.includes('Chat channels'), !!opens);
     await mounted.unmount();

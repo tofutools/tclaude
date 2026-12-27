@@ -30,7 +30,7 @@ func dashReq(t *testing.T, method, path string, body any) *http.Request {
 
 // requestExport POSTs the dashboard create endpoint and returns the new job id.
 // The job comes back in the leading 'cloning' phase (the daemon is spawning the
-// isolated summary-writer clone in the background).
+// isolated summary-writer clone in the background), or in the next one.
 func requestExport(t *testing.T, dash http.Handler, conv string, body map[string]any) int64 {
 	t.Helper()
 	rec := testharness.Serve(dash, dashReq(t, http.MethodPost,
@@ -44,7 +44,8 @@ func requestExport(t *testing.T, dash http.Handler, conv string, body map[string
 	testharness.DecodeJSON(t, rec, &created)
 	require.Positive(t, created.ID)
 	require.Equal(t, conv, created.ConvID, "job stays keyed on the ORIGINAL conv")
-	require.Equal(t, "cloning", created.Status, "export starts in the cloning phase")
+	// The clone starts in the background, and can be up before the answer reads the job.
+	require.Contains(t, []string{"cloning", "requested"}, created.Status, "export has begun")
 	return created.ID
 }
 

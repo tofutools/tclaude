@@ -8,7 +8,7 @@ const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resol
 
 test('a filter goes into the address and comes back, and the daemon gets whole days', async (t) => {
   const { filterItem, filterParams, readFilter } = await load(t, 'chat-tab-filter');
-  const filter = { q: 'a & b', by: 'agt_1', from: '2026-12-21', to: '2026-12-24', open: true, mine: true, files: true };
+  const filter = { q: 'a & b', by: 'agt_1', from: '2026-12-21', to: '2026-12-24', open: true, mine: true, files: true, done: 0, last: 0 };
   assert.deepEqual(readFilter(filterItem(filter)), filter);
   assert.equal(filterItem(readFilter('')), '');
   const params = filterParams(filterItem(filter), 7);
@@ -16,6 +16,36 @@ test('a filter goes into the address and comes back, and the daemon gets whole d
   assert.equal(params.to_time, new Date(2026, 11, 25).toISOString(), 'the last day is in it');
   assert.deepEqual([params.q, params.by, params.open, params.files, params.for_me, params.new_after], ['a & b', 'agt_1', 1, 1, 1, 7]);
   assert.deepEqual(filterParams(''), {});
+});
+
+test('days stand as numbers in the address and count from when the channel is loaded', async (t) => {
+  const { filterItem, filterParams, filterParts, readFilter } = await load(t, 'chat-tab-filter');
+  const now = new Date(2026, 11, 27, 15, 30).getTime();
+  const item = filterItem({ done: 7, last: 14 });
+  assert.equal(item, 'done=7&last=14');
+  assert.deepEqual(filterParams(item, null, now), { from_time: new Date(2026, 11, 14).toISOString(), done_since: new Date(2026, 11, 20, 15, 30).toISOString() }, 'today and 13 days before it');
+  assert.equal(filterParams('last=1', null, now).from_time, new Date(2026, 11, 27).toISOString());
+  assert.deepEqual(filterParts(item), ['done hidden after 7 days', 'last 14 days']);
+  assert.deepEqual(filterParts('done=1&last=1'), ['done hidden after 1 day', 'today']);
+  for (const wrong of ['0', '-3', '1.5', 'week', '366', '1000', '']) assert.equal(filterItem(readFilter(`done=${wrong}&last=${wrong}`)), '', wrong);
+  assert.equal(filterItem(readFilter('open=1&done=7')), 'open=1');
+  assert.equal(filterItem(readFilter('from=2026-12-01&last=7')), 'last=7');
+});
+
+test('what is remembered of done threads: all of them as before, or after some days', async (t) => {
+  const { createClosed, rowStays } = await load(t, 'chat-tab-filter');
+  const kept = { ch_old: 1, ch_odd: '1000d' };
+  const closed = createClosed({ getItem: () => JSON.stringify(kept), mergeItem: (key, patch) => { assert.equal(key, 'tclaude.dash.chat.noclosed'); Object.assign(kept, patch); } });
+  assert.equal(closed.get('ch_old'), 'open=1');
+  assert.equal(closed.get('ch_none'), '');
+  closed.set('ch_a', 'q=x&done=1');
+  assert.equal(kept.ch_a, '1d');
+  assert.equal(closed.get('ch_a'), 'done=1', 'one day is not all');
+  closed.set('ch_a', 'open=1');
+  assert.equal(kept.ch_a, 1);
+  closed.set('ch_a', '');
+  assert.equal(kept.ch_a, null);
+  assert.deepEqual(['', 'open=1', 'done=7', 'done=7&last=7', 'last=7'].map(rowStays), [false, false, false, true, true]);
 });
 
 test('the address of a channel carries its filter, and other tabs do not take it', async (t) => {
@@ -51,7 +81,7 @@ async function chat(t, { closed = {}, first = null } = {}) {
   const state = createChatState({
     api, live: { isOpen: () => true, start() {}, stop() {} }, timers: { setTimeout: () => 1, clearTimeout() {} },
     announce: (location, correction) => said.push([location.params?.filter || '', !!correction]),
-    closedIn: { has: (id) => !!closed[id], set: (id, on) => { closed[id] = on; } },
+    closedIn: { get: (id) => closed[id] || '', set: (id, item) => { closed[id] = item; } },
   });
   if (first) state.restore(first);
   state.setShown(true);
@@ -77,7 +107,7 @@ test('closed threads stay hidden in that channel; the rest ends when it is left'
   await settle();
   assert.deepEqual(said.at(-1), ['q=x&open=1', true], 'no step for Back');
   assert.deepEqual(ids(), [1, 3, 4]);
-  assert.equal(closed.ch_a, true);
+  assert.equal(closed.ch_a, 'open=1');
   state.show({ channel: 'ch_b' });
   assert.equal(state.filter.value, '');
   state.show({ channel: 'ch_a' });
@@ -85,11 +115,26 @@ test('closed threads stay hidden in that channel; the rest ends when it is left'
   state.show({ channel: 'ch_b' });
   state.show({ channel: 'ch_a', at: { post: 'po_2', seq: 2 } });
   assert.equal(state.filter.value, '', 'a hit that may not fit is shown');
-  assert.equal(closed.ch_a, true);
+  assert.equal(closed.ch_a, 'open=1');
+});
+
+test('done threads stay hidden after some days in that channel, and the days end when it is left', async (t) => {
+  const { state, asked, closed, said } = await chat(t);
+  state.show({ channel: 'ch_a' });
+  state.setFilter('done=7&last=14');
+  assert.equal(closed.ch_a, 'done=7');
+  await settle();
+  assert.deepEqual(Object.keys(asked.at(-1)[1]), ['from_time', 'done_since']);
+  state.show({ channel: 'ch_b' });
+  state.show({ channel: 'ch_a' });
+  assert.equal(state.filter.value, 'done=7');
+  state.restore({ tab: 'chat', selection: 'ch_b', params: { filter: 'done=1000' } });
+  assert.equal(state.filter.value, '');
+  assert.deepEqual(said.at(-1), ['', true], 'the address is put right');
 });
 
 test('a thread beside it keeps the filter, and a link brings its own', async (t) => {
-  const { state } = await chat(t, { closed: { ch_a: true } });
+  const { state } = await chat(t, { closed: { ch_a: 'open=1' } });
   state.restore({ tab: 'chat', selection: 'ch_a', params: { filter: 'files=1' } });
   assert.equal(state.filter.value, 'files=1');
   state.show({ channel: 'ch_a', thread: 'po_1' });
@@ -134,13 +179,13 @@ test('what is sent from a channel that was left is not measured by another one',
 });
 
 test('a link and a hit leave alone what is remembered of done threads', async (t) => {
-  const { state, closed } = await chat(t, { closed: { ch_a: true } });
+  const { state, closed } = await chat(t, { closed: { ch_a: 'open=1' } });
   state.show({ channel: 'ch_b' });
   state.show({ channel: 'ch_a', at: { post: 'po_2', seq: 2 } });
   state.setFilter('files=1');
-  assert.equal(closed.ch_a, true);
+  assert.equal(closed.ch_a, 'open=1');
   state.restore({ tab: 'chat', selection: 'ch_a', params: { filter: 'q=y' } });
-  assert.equal(closed.ch_a, true);
+  assert.equal(closed.ch_a, 'open=1');
 });
 
 test('hidden answers that were read elsewhere are counted anew', async (t) => {
@@ -195,12 +240,81 @@ test('a switch right after typing keeps both, and a half typed year asks for not
     await harness.act(() => field.dispatchEvent(new harness.window.Event(event, { bubbles: true })));
   };
   await type('chat-filter-words', 'violet', 'input');
-  await harness.act(() => [...container.querySelectorAll('button')].find((one) => one.textContent === 'Hide done').click());
+  const pick = async (menu, label) => {
+    await harness.act(() => container.querySelector(`[data-choice="${menu}"]`).click());
+    await harness.act(() => [...container.querySelectorAll('[role="menuitemradio"]')].find((one) => one.textContent.endsWith(label)).click());
+  };
+  await pick('chat-filter-done', 'Hide done threads');
   await new Promise((done) => { setTimeout(done, 350); });
   assert.deepEqual(said, ['q=violet&open=1']);
-  await harness.act(() => [...container.querySelectorAll('button')].find((one) => one.textContent === 'Any day').click());
+  await pick('chat-filter-last', 'From … to …');
   await type('chat-filter-from', '0002-12-01', 'change');
   assert.equal(said.length, 1);
   await type('chat-filter-from', '2026-12-01', 'change');
   assert.match(said.at(-1), /from=2026-12-01/);
+});
+
+test('the two menus set one choice each, also a number of one’s own', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { FilterRow } = await harness.importDashboardModule('js/chat-tab-filter.js');
+  const { h } = harness.preact;
+  let item = '';
+  const row = () => h(FilterRow, { item, channel: { address: 'ch:g/a' }, onFilter: (next) => { item = next; } });
+  const mounted = await harness.mount(row());
+  const { container } = mounted;
+  const button = (name) => container.querySelector(`[data-choice="chat-filter-${name}"]`);
+  const says = (name) => button(name).textContent.replace('▾', '');
+  const open = (name) => harness.act(() => button(name).click());
+  const items = () => [...container.querySelectorAll('[role="menuitemradio"]')];
+  const pick = async (label) => { await harness.act(() => items().find((one) => one.textContent.endsWith(label)).click()); await mounted.rerender(row()); };
+  const field = () => container.querySelector('.chat-pick-own input');
+  const type = async (value) => { field().value = value; await harness.act(() => field().dispatchEvent(new harness.window.Event('input', { bubbles: true }))); };
+  const key = async (name, on = field()) => { await harness.act(() => on.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: name }))); await mounted.rerender(row()); };
+  assert.deepEqual([says('done'), says('last')], ['Done shown', 'Any day']);
+
+  await open('done');
+  assert.deepEqual(items().map((one) => one.textContent), ['✓Show done threads', 'Hide done threads', '1 day', '3 days', '7 days', '30 days']);
+  await pick('7 days');
+  assert.equal(item, 'done=7');
+  assert.equal(says('done'), 'Done hidden after 7 days');
+  assert.ok(button('done').classList.contains('active'));
+  assert.equal(container.querySelector('[role="menu"]'), null);
+
+  await open('last');
+  await type('14');
+  await key('Enter');
+  assert.equal(item, 'done=7&last=14', 'each does its own');
+  assert.equal(says('last'), 'Last 14 days');
+  await open('last');
+  assert.equal(field().value, '14');
+  for (const wrong of ['0', 'abc', '1000', '366']) {
+    await type(wrong);
+    await key('Enter');
+    assert.equal(field().getAttribute('aria-invalid'), 'true', wrong);
+    assert.equal(item, 'done=7&last=14');
+  }
+  await type('20');
+  await key('Escape');
+  assert.equal(container.querySelector('[role="menu"]'), null);
+  assert.equal(item, 'done=7&last=14', 'Escape leaves it as it was');
+  await open('last');
+  await type('20');
+  await harness.act(() => harness.document.body.dispatchEvent(new harness.window.Event('pointerdown', { bubbles: true })));
+  await mounted.rerender(row());
+  assert.equal(item, 'done=7&last=20', 'leaving it sets it');
+
+  await open('last');
+  await pick('From … to …');
+  assert.equal(item, 'done=7');
+  assert.ok(container.querySelector('[name="chat-filter-from"]'));
+  await open('last');
+  await pick('Today');
+  assert.equal(item, 'done=7&last=1');
+  assert.equal(container.querySelector('[name="chat-filter-from"]'), null);
+  await open('done');
+  await pick('Hide done threads');
+  assert.equal(item, 'open=1&last=1');
+  await open('done');
+  await pick('Show done threads');
+  assert.equal(item, 'last=1');
 });
