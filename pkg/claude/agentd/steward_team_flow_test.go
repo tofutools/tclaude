@@ -97,7 +97,7 @@ func TestStewardTeam(t *testing.T) {
 	withRights := map[string]any{"name": "w1", "profile": "rights"}
 	refused := send(false, "/v1/groups/task/spawn", withRights)
 	require.Equal(t, http.StatusForbidden, refused.Code)
-	assert.Contains(t, refused.Body.String(), "--ask-human", "a refusal says how to ask")
+	assert.Contains(t, refused.Body.String(), "X-Tclaude-Ask-Human", "a refusal says how to ask; the command says --ask-human for it")
 	worker := do(1, "/v1/groups/task/spawn", withRights)["conv_id"].(string)
 	slugs, err := db.ListAgentPermissionsForConv(worker)
 	require.NoError(t, err)
