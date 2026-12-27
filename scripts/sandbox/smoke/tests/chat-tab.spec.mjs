@@ -48,8 +48,14 @@ const says = (where, body) => asAgent('POST', 'posts', { ...(where.startsWith('p
 
 const needsAgent = () => test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
 
+// settled waits for payments-fix, which is stuck in its terminal: the page says so a second after it
+// is opened, and then a row comes into the list and a line below the posts. What was measured
+// before that is somewhere else after it.
+const settled = (page) => expect(page.locator('.chat-channel-stuck, .phone-chat-stuck'), 'the list says that an agent is stuck').toHaveCount(1);
+
 async function open(page, name) {
   await page.goto('/chat');
+  await settled(page);
   await channel(page, name).click();
   await expect(channel(page, name)).toHaveAttribute('aria-current', 'page');
 }
@@ -504,6 +510,7 @@ test('on a phone: a channel, its end, a post that is held, a thread, its first p
     await phone.screenshot({ path: info.outputPath(`${name}.png`) });
   };
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   const post = (body) => phone.evaluate(async (given) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(given) })).json()).id, body);
   for (let n = 1; n <= 12; n += 1) await post({ channel: 'ch:webshop/design', body: `Egret ${n} stands in the reeds.\n\nIt waits.` });
   const thread = await post({ channel: 'ch:webshop/design', body: 'Where do the **egrets** sleep?' });
@@ -558,27 +565,56 @@ test('on a phone: a finger that begins on a button over the posts scrolls them, 
   const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   await send(phone, 'design', Array.from({ length: 25 }, (_, n) => `Heron ${n} looks for fish.\n\nIt waits.`));
   await phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('design', { exact: true }) }).tap();
   await expect(phone.getByText('Heron 24 looks for fish.')).toBeInViewport();
   const box = scroll(phone);
-  const top = () => box.evaluate((of) => of.scrollTop);
   await box.evaluate((of) => { of.scrollTop -= 900; });
   await send(phone, 'design', ['A heron flies off.']);
   const cdp = await context.newCDPSession(phone);
+  const finger = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  // down puts the finger on a button, and says where, and where the list was. What comes in below the
+  // posts meanwhile, such as the line of an agent that waits, moves the button away from where it
+  // was measured.
+  const down = async (button, name) => {
+    await expect(button, `${name} is there`).toBeVisible();
+    let at;
+    let was;
+    await expect(async () => {
+      const { x, y, width, height } = await button.boundingBox();
+      at = { x: x + width / 2, y: y + height / 2 };
+      await box.evaluate((of) => { window.touched = null; addEventListener('touchstart', ({ target }) => { window.touched = { target, top: of.scrollTop }; }, { capture: true, once: true, passive: true }); });
+      await finger('touchStart', at);
+      const touched = await button.evaluate((of) => ({ on: of.contains(window.touched?.target), top: window.touched?.top }));
+      if (!touched.on) await finger('touchCancel');
+      expect(touched.on, `the finger is on ${name}`).toBe(true);
+      was = touched.top;
+    }).toPass({ timeout: 10000 });
+    return { at, was };
+  };
+  // stands waits until the list stands still, and says where.
+  const stands = () => box.evaluate((of) => new Promise((done, fail) => {
+    const until = performance.now() + 10000;
+    let last = NaN;
+    let same = 0;
+    const look = () => {
+      same = of.scrollTop === last ? same + 1 : 0;
+      last = of.scrollTop;
+      if (same >= 15) done(last);
+      else if (performance.now() > until) fail(new Error(`the list still moves after 10 s, at ${last}`));
+      else requestAnimationFrame(look);
+    };
+    look();
+  }));
   for (const over of ['.chat-newer', '.chat-over button']) {
-    const button = phone.locator(`.chat-channel-pane ${over}`).first();
-    await expect(button).toBeVisible();
-    const { x, y, width, height } = await button.boundingBox();
-    const was = await top();
-    const finger = (type, down = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2, y: y + height / 2 + down }] });
-    // It coasts on after the finger is gone, and a tap in that time only stops it.
-    await box.evaluate((of) => { window.stands = new Promise((done) => { of.addEventListener('scrollend', done, { once: true }); }); });
-    await finger('touchStart');
-    for (let down = 20; down <= 200; down += 20) await finger('touchMove', down);
+    const { at, was } = await down(phone.locator(`.chat-channel-pane ${over}`).first(), over);
+    for (let by = 20; by <= 200; by += 20) await finger('touchMove', { ...at, y: at.y + by });
+    // The finger rests before it is taken away. Otherwise the list coasts on, the further the faster
+    // the moves came, up to where older posts load; and a tap in that time only stops it.
+    const now = await stands();
     await finger('touchEnd');
-    await phone.evaluate(() => window.stands.then(() => {}));
-    expect(was - await top(), over).toBeGreaterThan(100);
+    expect(was - now, `how far a swipe on ${over} scrolls`).toBeGreaterThan(100);
   }
   await phone.locator('.chat-channel-pane .chat-newer').tap();
   await expect(phone.getByText('A heron flies off.')).toBeInViewport();
@@ -1686,6 +1722,7 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   await open(page, 'releases');
   const phone = await (await phoneOf(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
   await expect(row).toBeVisible();
   await expect(row).not.toHaveClass(/phone-chat-new/);
@@ -2111,7 +2148,15 @@ test('channels and groups are moved by dragging and from the menu, and keep thei
   if (!await channel(page, 'design').count()) await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
   await expect(channel(page, 'releases')).toBeVisible();
   expect(await isBefore('design', 'releases')).toBe(true);
-  await channel(page, 'releases').dragTo(channel(page, 'design'), { targetPosition: { x: 40, y: 3 } });
+  // What is held and where it would go is looked at before it is let go: a row that comes into the
+  // list meanwhile moves the others, and the mouse would be on another one.
+  const row = (name) => page.locator('.chat-tree-row').filter({ has: channel(page, name) });
+  await channel(page, 'releases').hover();
+  await page.mouse.down();
+  for (const x of [40, 44]) await channel(page, 'design').hover({ position: { x, y: 3 } });
+  await expect(row('releases'), 'releases is held').toHaveClass(/chat-dragged/);
+  await expect(row('design'), 'it goes before design').toHaveClass(/chat-drop-before/);
+  await page.mouse.up();
   await expect.poll(() => isBefore('releases', 'design')).toBe(true);
   await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
 
