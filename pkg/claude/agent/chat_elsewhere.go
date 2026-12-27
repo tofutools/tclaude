@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -19,7 +20,7 @@ func ElsewhereName(e db.ChatElsewhere, name string) string {
 		return db.ChatOperator + at
 	}
 	safe := proto.SafeName(name, false)
-	if safe == "" || PassesForOperator(name) || PassesForOperator(safe) {
+	if strings.TrimSpace(name) == "" || PassesForOperator(name) || PassesForOperator(safe) {
 		safe = ShortAgentID(e.Agent, "")
 	}
 	return safe + at
@@ -54,10 +55,11 @@ func machineName(machine string) string {
 }
 
 func machineCalled(p db.FederationPeer) string {
-	if name := proto.SafeName(p.Label, false); name != "" {
-		return name
+	name := cmp.Or(strings.TrimSpace(p.Label), strings.TrimSpace(p.Name))
+	if name == "" {
+		return "" // SafeName would make it "unknown"
 	}
-	return proto.SafeName(p.Name, false)
+	return proto.SafeName(name, false)
 }
 
 // passesForElsewhere reports whether a name reads like that of somebody on another machine: an

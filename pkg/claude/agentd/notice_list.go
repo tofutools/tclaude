@@ -181,6 +181,17 @@ func noticeField(s string, most int) string {
 	return s
 }
 
+// noticeName is a name for a notice. Of one on another machine the agent's part is cut, so that
+// the machine stays.
+func noticeName(name string, most int) string {
+	at := strings.LastIndex(name, "@")
+	if at < 0 || len([]rune(name)) <= most {
+		return noticeField(name, most)
+	}
+	machine := noticeField(name[at:], 40)
+	return noticeField(name[:at], max(12, most-len([]rune(machine)))) + machine
+}
+
 func noticeTime(t, now time.Time) string {
 	t, now = t.Local(), now.Local()
 	if t.Format(time.DateOnly) == now.Format(time.DateOnly) {
@@ -192,7 +203,7 @@ func noticeTime(t, now time.Time) string {
 func (i *waitingItem) line(now time.Time) string {
 	// The id is kept whole behind a name that is cut.
 	name, id, hasID := strings.Cut(i.fromNotice, " (")
-	name = noticeField(name, noticeNameMax)
+	name = noticeName(name, noticeNameMax)
 	from := name
 	if hasID {
 		from += " (" + noticeField(id, 40)

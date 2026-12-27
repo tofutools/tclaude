@@ -204,7 +204,7 @@ func reactionName(who chatParticipant) string {
 		return "the operator"
 	}
 	if _, ok := db.ParseChatElsewhere(who.ID); ok {
-		return noticeField(who.Name, 2*noticeNameMax)
+		return noticeName(who.Name, 2*noticeNameMax)
 	}
 	id := noticeField(who.ID, 40)
 	if len(id) > 12 {

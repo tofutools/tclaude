@@ -41,9 +41,11 @@ func TestChatElsewhere_NamesMeanOneOnly(t *testing.T) {
 	}
 	assert.Equal(t, "ann@box two ("+twin[:13]+")", name(twin, id, "ann"))
 	assert.Equal(t, "ann@Box-Two ("+other[:13]+")", name(other, id, "ann"))
+	nameless := linkedMachine(t, "", "")
+	assert.Equal(t, "ann@"+nameless[:13], name(nameless, id, "ann"))
 	assert.Equal(t, "ann@"+gone.ID()[:13], name(gone.ID(), id, "ann"), "a machine that is not linked")
 
-	for _, called := range []string{"operator@laptop", "ann@laptop", "ann @ Laptop", "ann＠laptop", "ann@" + laptop, "operator@anywhere"} {
+	for _, called := range []string{"operator@laptop", "ann@laptop", "ann @ Laptop", "ann＠laptop", "ann@" + laptop, "operator@anywhere", "ann@box two"} {
 		assert.True(t, agent.PassesForOperator(called), "%q", called)
 	}
 	for _, called := range []string{"ann", "laptop", "mail ann@example.com", "ann at laptop"} {
@@ -162,4 +164,11 @@ func TestChatElsewhere_InAnImportedFile(t *testing.T) {
 	assert.Equal(t, "cat", last.AuthorName)
 	assert.True(t, strings.HasPrefix(last.Author, "agt_"), last.Author)
 	assert.NotContains(t, []string{ann, chatAgentID(t, res.ConvRemaps[teamAnn])}, last.Author)
+}
+
+// Where a notice has to cut a name, the machine stays.
+func TestChatElsewhere_ALongNameKeepsItsMachine(t *testing.T) {
+	assert.Equal(t, "a-very-long-agent-nam…@laptop", agentd.NoticeNameForTest("a-very-long-agent-name-that-goes-on@laptop", 29))
+	assert.Equal(t, "ann@laptop", agentd.NoticeNameForTest("ann@laptop", 29))
+	assert.Equal(t, "a-very-long-agent-name-that-…", agentd.NoticeNameForTest("a-very-long-agent-name-that-goes-on", 29))
 }
