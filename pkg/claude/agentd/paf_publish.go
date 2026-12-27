@@ -82,6 +82,7 @@ func handlePAFPublish(w http.ResponseWriter, r *http.Request) {
 	}
 	want := q.Get("content_digest")
 	if want == "" {
+		auditNothingDone(r)
 		writeJSON(w, 200, map[string]any{"report": p.Report, "summary": p.Summary})
 		return
 	}
@@ -112,6 +113,7 @@ func handlePAFPublish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "archive", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("paf.publish", "", "", "", "content_digest="+p.Summary.Digest+" key="+key.KeyID, 200)
 	w.Header().Set("Content-Type", paf.MediaType)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))

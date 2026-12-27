@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // Every route that can change something is recorded in the audit trail, or is
@@ -23,6 +25,9 @@ import (
 // prefix (/v1, /api) is left out, as in auditRoutes.
 var auditExceptions = map[string][]string{
 	"asks or shows something and changes nothing": {
+		"POST paf/redact",
+		"POST pages/{name}/dom",
+		"POST pages/{name}/snapshot/watch/{session}/capture",
 		"POST agent-bundle/summary",
 		"POST browse-directories",
 		"POST cron/explain",
@@ -46,6 +51,7 @@ var auditExceptions = map[string][]string{
 		"POST whoami/seance",
 	},
 	"a program sends it by itself, again and again": {
+		"POST routes/channel",
 		"POST companion/capture/{id}",
 		"POST companion/presence",
 		"POST companion/view",
@@ -70,6 +76,11 @@ var auditExceptions = map[string][]string{
 		"POST models/request/{path...}",
 	},
 	"what the dashboard shows, and its windows": {
+		"POST cost-factor",
+		"POST costs/ignore",
+		"POST push/test",
+		"POST usage-history/point",
+		"POST usage-history/reset",
 		"POST agent-windows",
 		"POST chat/read",
 		"POST dashboard/prefs",
@@ -83,235 +94,56 @@ var auditExceptions = map[string][]string{
 		"POST slop/channel",
 		"POST slop/volumes",
 	},
+	"the chat keeps it itself": {
+		"PATCH chat/questions",
+		"POST chat/direct",
+		"POST chat/waiting/drop",
+		"POST chat/wakes",
+	},
+	"puts a file ready for an action that is recorded itself": {
+		"POST federation/peer-upload/{node}",
+		"POST federation/terminal-attachments",
+		"POST peer-downloads",
+		"POST peer-upload/{node}",
+		"POST peer-uploads",
+		"POST peer-uploads/finish",
+		"POST queued-spawns/{id}/stage-attachments",
+		"POST spawn-attachments",
+		"POST terminal-attachments",
+	},
+	"a drawing board keeps its own history, and its sessions are who is there": {
+		"DELETE drawing-boards/{id}/session",
+		"PATCH drawing-boards/{id}",
+		"POST drawing-boards/{id}/session",
+		"POST drawing-boards/{id}/undo",
+	},
+	"points at something on the operator's screen, or fills in a form there that the operator sends": {
+		"DELETE dashboard/marks",
+		"DELETE dashboard/marks/{id}",
+		"POST companion/marks/dismiss",
+		"POST companion/marks/{id}/acknowledge",
+		"POST companion/marks/{id}/dismiss",
+		"POST companion/marks/{id}/reply",
+		"POST dashboard/cue",
+		"POST dashboard/fill",
+		"POST dashboard/marks",
+	},
+	"recorded by what it asks the other machine for, see forwardedAuditRoute": {
+		"DELETE federation/peer/{node}/{tail...}",
+		"DELETE peer/{node}/{tail...}",
+		"PATCH federation/peer/{node}/{tail...}",
+		"PATCH peer/{node}/{tail...}",
+		"POST federation/peer/{node}/{tail...}",
+		"POST peer/{node}/{tail...}",
+		"PUT federation/peer/{node}/{tail...}",
+		"PUT peer/{node}/{tail...}",
+	},
 	"signs a browser in": {
 		"POST login",
 	},
 	"the second half of a message to the operator, which is recorded": {
 		"POST notify-human/file-proofs",
 	},
-}
-
-// auditStillOpen are routes that will be recorded and are not yet. The list
-// only gets shorter: a new route is never added here.
-var auditStillOpen = []string{
-	"DELETE agent-generations/{conv}",
-	"DELETE agent/aliases/{alias}",
-	"DELETE agent/{agent}/exports",
-	"DELETE dashboard/marks",
-	"DELETE dashboard/marks/{id}",
-	"DELETE drawing-boards/{id}/session",
-	"DELETE drawing-boards/{id}/sessions",
-	"DELETE export-jobs/{id}",
-	"DELETE federation/boards/{board}/snapshots/{item}/{version}",
-	"DELETE federation/peer/{node}/{tail...}",
-	"DELETE federation/repos/{name}",
-	"DELETE groups/{name}/resources/{id}",
-	"DELETE groups/{name}/standing-orders/{id}",
-	"DELETE groups/{name}/taskboard/columns/{slug}",
-	"DELETE instructions/{kind}",
-	"DELETE peer/{node}/{tail...}",
-	"DELETE process/groups/{group}/processes/{templateId}",
-	"DELETE process/snippets/{id}",
-	"DELETE profiles/{id}",
-	"DELETE push/devices/{id}",
-	"DELETE resilience/held/{peer}",
-	"DELETE resilience/policies/{id}",
-	"DELETE routes/host/{lease}",
-	"DELETE routes/leases/{lease}",
-	"DELETE routes/{route}",
-	"DELETE saved-prompts/{name}",
-	"DELETE snapshots/{name}",
-	"DELETE standing-orders/{id}",
-	"DELETE taskboard/tasks/{id}/attachments/{aid}",
-	"DELETE taskboard/tasks/{id}/comments/{cid}",
-	"DELETE templates/{name}",
-	"DELETE triggers/{id}",
-	"DELETE usage/fleet-limits/{id}",
-	"DELETE usage/limits/{id}",
-	"DELETE usage/profiles/{ref}",
-	"DELETE wheels/{id}",
-	"DELETE wheels/{id}/entries/{entry}",
-	"PATCH chat/questions",
-	"PATCH config",
-	"PATCH drawing-boards/{id}",
-	"PATCH federation/peer/{node}/{tail...}",
-	"PATCH groups/{name}/taskboard/columns/{slug}",
-	"PATCH peer/{node}/{tail...}",
-	"PATCH process/snippets/{id}",
-	"PATCH saved-prompts/{name}",
-	"PATCH standing-orders/{id}",
-	"PATCH taskboard/tasks/{id}/comments/{cid}",
-	"PATCH templates/{name}",
-	"PATCH triggers/{id}",
-	"PATCH wheels/{id}",
-	"POST agent-bundle/import",
-	"POST agent/aliases",
-	"POST agent/{agent}/dir",
-	"POST agent/{agent}/export",
-	"POST agent/{agent}/fast-mode/disable",
-	"POST agent/{agent}/fast-mode/enable",
-	"POST agent/{agent}/tags",
-	"POST agent/{agent}/task",
-	"POST broker-refusals/dismiss",
-	"POST chat/direct",
-	"POST chat/waiting/drop",
-	"POST chat/wakes",
-	"POST companion/marks/dismiss",
-	"POST companion/marks/{id}/acknowledge",
-	"POST companion/marks/{id}/dismiss",
-	"POST companion/marks/{id}/reply",
-	"POST config",
-	"POST config-bundle/import",
-	"POST cost-factor",
-	"POST costs/ignore",
-	"POST create-directory",
-	"POST cron/{id}/disable",
-	"POST cron/{id}/enable",
-	"POST cron/{id}/run-now",
-	"POST dashboard/cue",
-	"POST dashboard/fill",
-	"POST dashboard/marks",
-	"POST delete-directory",
-	"POST drawing-boards",
-	"POST drawing-boards/{id}/copy",
-	"POST drawing-boards/{id}/participants",
-	"POST drawing-boards/{id}/session",
-	"POST drawing-boards/{id}/undo",
-	"POST export-jobs/{id}/artifact",
-	"POST federation/boards/{board}/items",
-	"POST federation/boards/{board}/items/{item}/versions/{version}/fetch",
-	"POST federation/boards/{board}/items/{item}/versions/{version}/import",
-	"POST federation/boards/{board}/snapshots",
-	"POST federation/boards/{board}/snapshots/{item}/{version}/fetch",
-	"POST federation/boards/{board}/snapshots/{item}/{version}/import",
-	"POST federation/bundle-offers/{id}/decline",
-	"POST federation/bundle-offers/{id}/fetch",
-	"POST federation/bundle-offers/{id}/import",
-	"POST federation/node-labels",
-	"POST federation/nodes/health",
-	"POST federation/nodes/health/silence",
-	"POST federation/offer-config",
-	"POST federation/peer-upload/{node}",
-	"POST federation/peer/{node}/{tail...}",
-	"POST federation/repos",
-	"POST federation/routes/open",
-	"POST federation/terminal-attachments",
-	"POST groups/{name}/process/advance",
-	"POST groups/{name}/rebrief",
-	"POST groups/{name}/standing-orders/{id}",
-	"POST groups/{name}/taskboard/archive-closed",
-	"POST groups/{name}/taskboard/archive-done",
-	"POST groups/{name}/taskboard/ask",
-	"POST groups/{name}/taskboard/columns",
-	"POST groups/{name}/taskboard/columns/{slug}/state",
-	"POST human-messages/clear",
-	"POST human-messages/delete",
-	"POST human-messages/dismiss",
-	"POST human-messages/reply",
-	"POST instructions/{kind}",
-	"POST knowledge/source",
-	"POST library/rename",
-	"POST notifications",
-	"POST notify-human/dismiss",
-	"POST open-prs/tracked-authors",
-	"POST orphaned-dependents",
-	"POST paf/consent",
-	"POST paf/publish",
-	"POST paf/redact",
-	"POST pages/{name}/dom",
-	"POST pages/{name}/snapshot/watch/{session}/capture",
-	"POST peer-downloads",
-	"POST peer-upload/{node}",
-	"POST peer-uploads",
-	"POST peer-uploads/finish",
-	"POST peer/{node}/{tail...}",
-	"POST pending/delete/{id}",
-	"POST process/builtins/{id}/use",
-	"POST process/groups/{group}/processes",
-	"POST process/import",
-	"POST process/snippets",
-	"POST process/templates",
-	"POST process/templates/{id}",
-	"POST process/templates/{id}/listing",
-	"POST profiles",
-	"POST profiles/{id}/share",
-	"POST push/config",
-	"POST push/devices",
-	"POST push/key",
-	"POST push/reset-keys",
-	"POST push/test",
-	"POST queued-spawns/{id}/stage-attachments",
-	"POST rename-directory",
-	"POST resilience/held/{peer}/{offer}/import",
-	"POST resilience/policies",
-	"POST resilience/policies/{id}/run",
-	"POST resilience/recalls",
-	"POST resilience/recalls/{id}/import",
-	"POST routes",
-	"POST routes/channel",
-	"POST routes/open",
-	"POST routes/publish",
-	"POST routes/{route}",
-	"POST routes/{route}/host",
-	"POST routes/{route}/{action}",
-	"POST saved-prompts",
-	"POST snapshots",
-	"POST snapshots/prune",
-	"POST spawn-attachments",
-	"POST standing-orders",
-	"POST standing-orders/{id}/disable",
-	"POST standing-orders/{id}/enable",
-	"POST starters/{name}/install",
-	"POST taskboard/tasks/{id}/answer",
-	"POST taskboard/tasks/{id}/archive",
-	"POST taskboard/tasks/{id}/attachments",
-	"POST taskboard/tasks/{id}/comments",
-	"POST taskboard/tasks/{id}/drawings",
-	"POST taskboard/tasks/{id}/questions",
-	"POST taskboard/tasks/{id}/questions/{n}/answer",
-	"POST taskboard/tasks/{id}/reopen",
-	"POST taskboard/tasks/{id}/start",
-	"POST taskboard/tasks/{id}/unarchive",
-	"POST templates",
-	"POST templates/from-group",
-	"POST templates/import",
-	"POST term/{conv}",
-	"POST terminal-attachments",
-	"POST triggers",
-	"POST triggers/{id}/disable",
-	"POST triggers/{id}/enable",
-	"POST usage-history/point",
-	"POST usage-history/reset",
-	"POST usage/agents/{selector}/adjust",
-	"POST usage/fleet-limits",
-	"POST usage/limits",
-	"POST usage/profiles",
-	"POST wheels",
-	"POST wheels/{id}/draw",
-	"POST wheels/{id}/entries",
-	"POST whoami/dir",
-	"POST whoami/dir/repair",
-	"POST whoami/tags",
-	"POST whoami/task",
-	"POST whoami/teleport/report",
-	"POST worktrees/discard",
-	"POST worktrees/prepare",
-	"PUT agent/{agent}/tags",
-	"PUT claude-settings/default-model",
-	"PUT federation/boards/updates",
-	"PUT federation/boards/{board}/items/{item}/pin",
-	"PUT federation/peer/{node}/{tail...}",
-	"PUT federation/repos/{name}",
-	"PUT groups/{name}/parent",
-	"PUT groups/{name}/spawn-harness-policy",
-	"PUT peer/{node}/{tail...}",
-	"PUT relaunch-policy",
-	"PUT spawn-harness-policy",
-	"PUT usage/assignments",
-	"PUT usage/fleet-limits/{id}",
-	"PUT usage/limits/{id}",
-	"PUT usage/profiles/{ref}",
-	"PUT whoami/tags",
 }
 
 // auditPathOnlyNames are the captures a row does not keep: its path has the
@@ -763,10 +595,6 @@ func TestAudit_EveryChangingRouteIsRecordedOrExcepted(t *testing.T) {
 			excepted[key] = reason
 		}
 	}
-	open := map[string]bool{}
-	for _, key := range auditStillOpen {
-		open[key] = true
-	}
 	served := map[string]bool{}
 	var missing []string
 	for _, request := range changingRequests(t) {
@@ -775,9 +603,9 @@ func TestAudit_EveryChangingRouteIsRecordedOrExcepted(t *testing.T) {
 		method, path, _ := strings.Cut(request, " ")
 		verb := auditVerbFor(method, path)
 		switch {
-		case verb != "" && (excepted[key] != "" || open[key]):
-			t.Errorf("%s is recorded as %s; take it off the lists here", key, verb)
-		case verb == "" && excepted[key] == "" && !open[key] && !slices.Contains(missing, key):
+		case verb != "" && excepted[key] != "":
+			t.Errorf("%s is recorded as %s; take it off the exceptions here", key, verb)
+		case verb == "" && excepted[key] == "" && !slices.Contains(missing, key):
 			missing = append(missing, key)
 		}
 	}
@@ -801,15 +629,12 @@ func TestAudit_EveryChangingRouteIsRecordedOrExcepted(t *testing.T) {
 	for key := range excepted {
 		assert.True(t, served[key], "excepted, but no route: %s", key)
 	}
-	for key := range open {
-		assert.True(t, served[key], "still open, but no route: %s", key)
-	}
 }
 
 // TestAudit_PathKeepsOnlyKnownNames: what a row keeps of a path is decided here
 // for each name in braces.
 func TestAudit_PathKeepsOnlyKnownNames(t *testing.T) {
-	for _, route := range auditRoutes {
+	for _, route := range slices.Concat(auditRoutes, auditSocketRoutes) {
 		for _, tok := range route.segs {
 			if !strings.HasPrefix(tok, "{") {
 				continue
@@ -825,4 +650,74 @@ func TestAudit_PathKeepsOnlyKnownNames(t *testing.T) {
 	route, _, _, ok = matchAuditRoute(http.MethodDelete, "/v1/plugins/my%20plugin")
 	require.True(t, ok)
 	assert.Equal(t, "/v1/plugins/my%20plugin", auditRowPath(route, "/v1/plugins/my%20plugin"))
+}
+
+// TestAudit_ForwardedRequests: what is sent on to a linked machine is recorded
+// here exactly when this machine would record the same request made to itself.
+func TestAudit_ForwardedRequests(t *testing.T) {
+	setupTestDB(t)
+	for _, prefix := range []string{"/api/peer/bob/", "/v1/federation/peer/bob/"} {
+		route, _, _, ok := matchAuditRoute(http.MethodPost, prefix+"v1/process/runs/run_1/pause")
+		require.True(t, ok)
+		assert.Equal(t, "federation.peer.request", route.verb)
+		assert.Equal(t, "/peer/bob/v1/process/runs/run_1/pause", auditRowPath(route, prefix+"v1/process/runs/run_1/pause"))
+		fields := auditFields{}
+		route.describe(&auditCtx{fields: &fields})
+		assert.Equal(t, "process.run.pause", fields.Detail)
+		assert.Equal(t, "machine bob", fields.TargetLabel)
+
+		route, _, _, ok = matchAuditRoute(http.MethodDelete, prefix+"federation/hub/invites/abc123")
+		require.True(t, ok)
+		assert.NotContains(t, auditRowPath(route, prefix+"federation/hub/invites/abc123"), "abc123")
+
+		for _, read := range []string{"v1/process/validate", "dashboard/prefs", "no/such/route"} {
+			_, _, _, ok = matchAuditRoute(http.MethodPost, prefix+read)
+			assert.False(t, ok, read)
+		}
+		_, _, _, ok = matchAuditRoute(http.MethodGet, prefix+"v1/process/runs/run_1")
+		assert.False(t, ok, "a read is not recorded")
+	}
+}
+
+// TestAudit_SocketsThatTakeInput: the GETs that open a terminal are few and
+// listed by hand, since a GET does not say that it opens one.
+func TestAudit_SocketsThatTakeInput(t *testing.T) {
+	resetTestDB(t)
+	dash := http.NewServeMux()
+	registerDashboardRoutes(dash)
+	patterns := muxPatterns(t, dash)
+	for path, verb := range map[string]string{
+		"/api/term-ws/":        "terminal.open",
+		"/api/group-term-ws/":  "terminal.open",
+		"/api/open-window-ws/": "terminal.attach",
+		"/api/spawn-focus-ws/": "terminal.attach",
+		"/api/tui/attach-ws/":  "terminal.attach",
+	} {
+		assert.Contains(t, patterns, path)
+		assert.Equal(t, verb, auditVerbFor(http.MethodGet, path+"x"))
+	}
+}
+
+// A terminal's row is there while it is open, once; a refused one gets the
+// middleware's.
+func TestAudit_OpenedTerminalIsRecordedAtItsStart(t *testing.T) {
+	resetTestDB(t)
+	rows := func() []db.AuditLogEntry {
+		list, err := db.ListAuditLog(db.AuditLogFilter{Verb: "terminal.open"})
+		require.NoError(t, err)
+		return list
+	}
+	serve := func(h http.HandlerFunc) {
+		auditRequests(h).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/group-term-ws/dev?token=secret", nil))
+	}
+	serve(func(_ http.ResponseWriter, r *http.Request) {
+		auditOpened(r)
+		require.Len(t, rows(), 1)
+	})
+	require.Len(t, rows(), 1)
+	assert.Equal(t, "dev", rows()[0].GroupName)
+	assert.Equal(t, "/api/group-term-ws/dev", rows()[0].Path)
+	serve(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no such group", http.StatusNotFound) })
+	require.Len(t, rows(), 2)
+	assert.Equal(t, http.StatusNotFound, rows()[0].Status)
 }

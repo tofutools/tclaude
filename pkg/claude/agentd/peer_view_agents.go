@@ -480,6 +480,7 @@ func servePeerViewForAgent(w http.ResponseWriter, r *http.Request, caller, node 
 		if !audit {
 			return
 		}
+		auditRowWritten(r)
 		_, _ = db.InsertAuditLog(db.AuditLogEntry{At: time.Now(), ActorKind: db.AuditActorAgent, ActorConv: caller, ActorAgent: agentID, ActorLabel: principal.Name,
 			Verb: "federation.peer_view.agent.out", Detail: fmt.Sprintf("peer=%s route=%s", peerRef, route), Method: r.Method, Status: status, Source: "federation"})
 	}()

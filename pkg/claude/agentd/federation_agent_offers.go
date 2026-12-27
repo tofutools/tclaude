@@ -730,7 +730,10 @@ func importFederationAgentOffer(w http.ResponseWriter, r *http.Request, o *db.Fe
 	response["landing"] = landing.Preview
 	response["cwd"] = landing.Preview.Cwd
 	if in.Apply {
+		auditRowWritten(r)
 		recordFederationAudit("agent.landing", o.Peer, o.ImportAgent, g.Name, fmt.Sprintf("offer=%s cwd=%q reason=%s", o.Descriptor.ID, landing.Preview.Cwd, landing.Preview.Reason), rec.Code)
+	} else {
+		auditNothingDone(r)
 	}
 	if o.Descriptor.Teleport != nil {
 		response["credentials"], _ = pendingTeleportCredentials(o.Peer, o.Descriptor.Teleport.Credentials)

@@ -187,6 +187,7 @@ func handleDashboardConfigPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dryRun {
+		auditNothingDone(r)
 		writeJSON(w, http.StatusOK, map[string]any{"raw": string(raw)})
 		return
 	}

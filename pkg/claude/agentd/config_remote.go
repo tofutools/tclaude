@@ -297,6 +297,7 @@ func serveConfigChange(w http.ResponseWriter, r *http.Request, c configCaller) {
 	}
 	var err error
 	if dryRun {
+		auditNothingDone(r)
 		cfg, loadErr := config.Load()
 		err = mutate(cfg, loadErr)
 	} else {
@@ -309,6 +310,7 @@ func serveConfigChange(w http.ResponseWriter, r *http.Request, c configCaller) {
 			label = "refused (dry run): "
 		}
 		if !c.local {
+			auditRowWritten(r)
 			recordFederationAudit("federation.node.config", c.actor, "", "", label+refusal.Error(), refusal.status)
 		}
 		writeJSON(w, refusal.status, refusal.body)
@@ -328,6 +330,7 @@ func serveConfigChange(w http.ResponseWriter, r *http.Request, c configCaller) {
 		return
 	}
 	if !c.local {
+		auditRowWritten(r)
 		recordFederationAudit("federation.node.config", c.actor, "", "", "changed: "+strings.Join(changed, ","), http.StatusOK)
 	}
 	_ = session.SyncClaudeCleanupPeriod(result)

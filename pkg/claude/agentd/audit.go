@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -79,6 +80,8 @@ type auditResult struct {
 	// settled says that the middleware writes no row of its own: the handler
 	// wrote one, or the request turned out to change nothing.
 	settled bool
+	// record writes the middleware's row at once (auditOpened).
+	record func(status int)
 }
 
 type auditResultContextKey struct{}
@@ -112,6 +115,15 @@ func auditRowWritten(r *http.Request) { settleAudit(r) }
 // auditNothingDone tells the middleware that the request changed nothing: it
 // asked what a change would do, or only put off a decision.
 func auditNothingDone(r *http.Request) { settleAudit(r) }
+
+// auditOpened writes the row of a request that stays open, such as a terminal,
+// at its start.
+func auditOpened(r *http.Request) {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && !result.settled && result.record != nil {
+		result.record(http.StatusOK)
+		result.settled = true
+	}
+}
 
 func settleAudit(r *http.Request) {
 	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
@@ -201,6 +213,11 @@ type auditRoute struct {
 	// payloads, so the saving would be theoretical and the change would touch
 	// three surfaces this branch has no other reason to.
 	pathOnly bool
+	// refusedOnly: the thing keeps a history of its own of what was done, so a
+	// row is written only for a request that was refused or failed.
+	refusedOnly bool
+	// path, when set, is what a row stores as the path.
+	path string
 	// target names the capture that is the thing acted on. Its value becomes
 	// the row's target.
 	target string
@@ -223,6 +240,20 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPatch, segs: []string{"about", "{conv}"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
 	{method: http.MethodPost, segs: []string{"about", "{conv}", "picture"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "prs"}, verb: "present-pr", describe: describeAgentTarget},
+	// Agents: before the patterns below that take any verb.
+	{method: http.MethodDelete, segs: []string{"agent", "aliases", "{alias}"}, verb: "alias.delete", pathOnly: true, target: "alias"},
+	{method: http.MethodDelete, segs: []string{"agent", "{conv}", "exports"}, verb: "export.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "export"}, verb: "export.request", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "dir"}, verb: "terminal.open", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "fast-mode", "enable"}, verb: "fast-mode.enable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "fast-mode", "disable"}, verb: "fast-mode.disable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "tags"}, verb: "tags.set", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"agent", "{conv}", "tags"}, verb: "tags.set", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "task"}, verb: "task-link.set", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "tags"}, verb: "tags.set", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"whoami", "tags"}, verb: "tags.set", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "task"}, verb: "task-link.set", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "dir"}, verb: "terminal.open", pathOnly: true},
 	// Before the patterns below that take any verb.
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "teleport"}, verb: "teleport.send", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"whoami", "teleport"}, verb: "teleport.send", pathOnly: true},
@@ -554,6 +585,187 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"background-terminals", "kill"}, verb: "terminal.kill", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"shells", "kill"}, verb: "terminal.kill", pathOnly: true},
 
+	// More about agents, and what they leave behind.
+	{method: http.MethodPost, segs: []string{"agent", "aliases"}, verb: "alias.set", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"agent-generations", "{conv}"}, verb: "agent.generation.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"pending", "delete", "{label}"}, verb: "spawn.pending.delete", pathOnly: true, target: "label"},
+	{method: http.MethodDelete, segs: []string{"export-jobs", "{id}"}, verb: "export.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"export-jobs", "{id}", "artifact"}, verb: "export.submit", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "dir", "repair"}, verb: "directory.repair", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "teleport", "report"}, verb: "teleport.report", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent-bundle", "import"}, verb: "agent-bundle.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"orphaned-dependents"}, verb: "dependents.cleanup", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"term", "{conv}"}, verb: "terminal.open", pathOnly: true},
+
+	// Groups.
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "process", "advance"}, verb: "group.process.advance", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "rebrief"}, verb: "group.rebrief", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"groups", "{name}", "parent"}, verb: "group.parent", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"groups", "{name}", "spawn-harness-policy"}, verb: "spawn-harness-policy.group", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"spawn-harness-policy"}, verb: "spawn-harness-policy.default", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"relaunch-policy"}, verb: "relaunch-policy", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"groups", "{name}", "resources", "{id}"}, verb: "group.resource.delete", pathOnly: true},
+
+	// Task board. A board keeps its own history of who did what to a task,
+	// longer than this trail does, so only a refused try is recorded here.
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "columns"}, verb: "taskboard.column.add", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"groups", "{name}", "taskboard", "columns", "{column}"}, verb: "taskboard.column.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"groups", "{name}", "taskboard", "columns", "{column}"}, verb: "taskboard.column.remove", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "columns", "{column}", "state"}, verb: "taskboard.column.state", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "ask"}, verb: "taskboard.ask", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "archive-closed"}, verb: "taskboard.archive", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "archive-done"}, verb: "taskboard.archive", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "archive"}, verb: "taskboard.archive", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "unarchive"}, verb: "taskboard.unarchive", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "start"}, verb: "taskboard.start", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "reopen"}, verb: "taskboard.reopen", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "comments"}, verb: "taskboard.comment", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPatch, segs: []string{"taskboard", "tasks", "{id}", "comments", "{cid}"}, verb: "taskboard.comment.edit", pathOnly: true, refusedOnly: true},
+	{method: http.MethodDelete, segs: []string{"taskboard", "tasks", "{id}", "comments", "{cid}"}, verb: "taskboard.comment.delete", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "attachments"}, verb: "taskboard.attach", pathOnly: true, refusedOnly: true},
+	{method: http.MethodDelete, segs: []string{"taskboard", "tasks", "{id}", "attachments", "{aid}"}, verb: "taskboard.detach", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "drawings"}, verb: "taskboard.attach", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "questions"}, verb: "taskboard.question", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "questions", "{n}", "answer"}, verb: "taskboard.answer", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "answer"}, verb: "taskboard.answer", pathOnly: true, refusedOnly: true},
+
+	// What runs on a schedule or on an event.
+	{method: http.MethodPost, segs: []string{"cron", "{id}", "enable"}, verb: "cron.enable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"cron", "{id}", "disable"}, verb: "cron.disable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"cron", "{id}", "run-now"}, verb: "cron.run-now", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"triggers"}, verb: "trigger.create", describe: describeNamed("trigger")},
+	{method: http.MethodPatch, segs: []string{"triggers", "{id}"}, verb: "trigger.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"triggers", "{id}"}, verb: "trigger.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"triggers", "{id}", "enable"}, verb: "trigger.enable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"triggers", "{id}", "disable"}, verb: "trigger.disable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"standing-orders"}, verb: "standing-order.create", describe: describeNamed("standing-order")},
+	{method: http.MethodPatch, segs: []string{"standing-orders", "{id}"}, verb: "standing-order.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"standing-orders", "{id}"}, verb: "standing-order.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"standing-orders", "{id}", "enable"}, verb: "standing-order.enable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"standing-orders", "{id}", "disable"}, verb: "standing-order.disable", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "standing-orders", "{id}"}, verb: "standing-order.group.add", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"groups", "{name}", "standing-orders", "{id}"}, verb: "standing-order.group.remove", pathOnly: true},
+
+	// The library: templates, prompts, processes, snapshots, wheels.
+	{method: http.MethodPost, segs: []string{"templates"}, verb: "template.create", describe: describeNamed("template")},
+	{method: http.MethodPatch, segs: []string{"templates", "{template}"}, verb: "template.update", pathOnly: true, target: "template"},
+	{method: http.MethodDelete, segs: []string{"templates", "{template}"}, verb: "template.delete", pathOnly: true, target: "template"},
+	{method: http.MethodPost, segs: []string{"templates", "from-group"}, verb: "template.from-group", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"templates", "import"}, verb: "template.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"saved-prompts"}, verb: "saved-prompt.create", describe: describeNamed("saved-prompt")},
+	{method: http.MethodPatch, segs: []string{"saved-prompts", "{prompt}"}, verb: "saved-prompt.update", pathOnly: true, target: "prompt"},
+	{method: http.MethodDelete, segs: []string{"saved-prompts", "{prompt}"}, verb: "saved-prompt.delete", pathOnly: true, target: "prompt"},
+	{method: http.MethodPost, segs: []string{"snapshots"}, verb: "snapshot.create", describe: describeNamed("snapshot")},
+	{method: http.MethodPost, segs: []string{"snapshots", "prune"}, verb: "snapshot.prune", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"snapshots", "{snapshot}"}, verb: "snapshot.delete", pathOnly: true, target: "snapshot"},
+	{method: http.MethodPost, segs: []string{"starters", "{starter}", "install"}, verb: "starter.install", pathOnly: true, target: "starter"},
+	{method: http.MethodPost, segs: []string{"instructions", "{kind}"}, verb: "instruction.save", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"instructions", "{kind}"}, verb: "instruction.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"library", "rename"}, verb: "library.rename", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"config-bundle", "import"}, verb: "config-bundle.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"knowledge", "source"}, verb: "knowledge.source", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "templates"}, verb: "process.template.save", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "templates", "{template}"}, verb: "process.template.save", pathOnly: true, target: "template"},
+	{method: http.MethodPost, segs: []string{"process", "templates", "{template}", "listing"}, verb: "process.template.listing", pathOnly: true, target: "template"},
+	{method: http.MethodPost, segs: []string{"process", "import"}, verb: "process.template.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "builtins", "{builtin}", "use"}, verb: "process.builtin.use", pathOnly: true, target: "builtin"},
+	{method: http.MethodPost, segs: []string{"process", "groups", "{name}", "processes"}, verb: "process.group.pin", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"process", "groups", "{name}", "processes", "{template}"}, verb: "process.group.unpin", pathOnly: true, target: "template"},
+	{method: http.MethodPost, segs: []string{"process", "snippets"}, verb: "process.snippet.create", describe: describeNamed("snippet")},
+	{method: http.MethodPatch, segs: []string{"process", "snippets", "{id}"}, verb: "process.snippet.rename", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"process", "snippets", "{id}"}, verb: "process.snippet.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"drawing-boards"}, verb: "drawing-board.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"drawing-boards", "{id}", "copy"}, verb: "drawing-board.copy", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"drawing-boards", "{id}", "participants"}, verb: "drawing-board.participants", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"drawing-boards", "{id}", "sessions"}, verb: "drawing-board.sessions.end", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"wheels"}, verb: "wheel.create", describe: describeNamed("wheel")},
+	{method: http.MethodPatch, segs: []string{"wheels", "{id}"}, verb: "wheel.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"wheels", "{id}"}, verb: "wheel.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"wheels", "{id}", "entries"}, verb: "wheel.entry.add", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"wheels", "{id}", "entries", "{entry}"}, verb: "wheel.entry.remove", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"wheels", "{id}", "draw"}, verb: "wheel.draw", pathOnly: true, refusedOnly: true},
+
+	// Settings and limits of this machine.
+	{method: http.MethodPost, segs: []string{"config"}, verb: "config.save", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"config"}, verb: "config.save", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"claude-settings", "default-model"}, verb: "claude-settings.default-model", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"notifications"}, verb: "config.notifications", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"open-prs", "tracked-authors"}, verb: "config.tracked-authors", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"usage", "limits"}, verb: "usage.limit.create", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"usage", "limits", "{id}"}, verb: "usage.limit.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"usage", "limits", "{id}"}, verb: "usage.limit.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"usage", "fleet-limits"}, verb: "usage.fleet-limit.create", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"usage", "fleet-limits", "{id}"}, verb: "usage.fleet-limit.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"usage", "fleet-limits", "{id}"}, verb: "usage.fleet-limit.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"usage", "profiles"}, verb: "usage.profile.create", describe: describeNamed("usage-profile")},
+	{method: http.MethodPut, segs: []string{"usage", "profiles", "{ref}"}, verb: "usage.profile.update", pathOnly: true, target: "ref"},
+	{method: http.MethodDelete, segs: []string{"usage", "profiles", "{ref}"}, verb: "usage.profile.delete", pathOnly: true, target: "ref"},
+	{method: http.MethodPut, segs: []string{"usage", "assignments"}, verb: "usage.assignments", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"usage", "agents", "{conv}", "adjust"}, verb: "usage.adjust", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"push", "config"}, verb: "push.config", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"push", "devices"}, verb: "push.device.add", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"push", "devices", "{id}"}, verb: "push.device.remove", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"push", "key"}, verb: "push.key", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"push", "reset-keys"}, verb: "push.key.reset", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"profiles"}, verb: "profiling.start", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"profiles", "{id}"}, verb: "profiling.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"profiles", "{id}", "share"}, verb: "profiling.share", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"create-directory"}, verb: "directory.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"rename-directory"}, verb: "directory.rename", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"delete-directory"}, verb: "directory.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"worktrees", "prepare"}, verb: "worktree.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"worktrees", "discard"}, verb: "worktree.discard", pathOnly: true},
+
+	// The operator's inbox.
+	{method: http.MethodPost, segs: []string{"human-messages", "clear"}, verb: "human-messages.clear", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"human-messages", "delete"}, verb: "human-messages.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"human-messages", "reply"}, verb: "human-messages.reply", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"human-messages", "dismiss"}, verb: "decision.dismiss", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"notify-human", "dismiss"}, verb: "decision.dismiss", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"broker-refusals", "dismiss"}, verb: "broker-refusals.dismiss", pathOnly: true},
+
+	// Ports of agents that others reach.
+	{method: http.MethodPost, segs: []string{"routes"}, verb: "route.publish", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "publish"}, verb: "route.publish", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "open"}, verb: "route.open", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"routes", "{route}"}, verb: "route.withdraw", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "{route}"}, verb: "route.open", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "{route}", "host"}, verb: "route.host.open", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"routes", "host", "{lease}"}, verb: "route.host.close", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"routes", "leases", "{lease}"}, verb: "route.close", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "{route}", "{action}"}, verb: "route.action", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "routes", "open"}, verb: "route.open", pathOnly: true},
+
+	// Linked machines, and copies kept on them.
+	{method: http.MethodPost, segs: []string{"federation", "repos"}, verb: "federation.repo.set", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "repos", "{repo}"}, verb: "federation.repo.set", pathOnly: true, target: "repo"},
+	{method: http.MethodDelete, segs: []string{"federation", "repos", "{repo}"}, verb: "federation.repo.disable", pathOnly: true, target: "repo"},
+	{method: http.MethodPost, segs: []string{"federation", "node-labels"}, verb: "federation.node-labels", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "nodes", "health"}, verb: "federation.health.config", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "nodes", "health", "silence"}, verb: "federation.health.silence", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "offer-config"}, verb: "federation.offer-config", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "bundle-offers", "{id}", "fetch"}, verb: "federation.bundle.fetch", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "bundle-offers", "{id}", "import"}, verb: "federation.bundle.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "bundle-offers", "{id}", "decline"}, verb: "federation.bundle.decline", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "boards", "updates"}, verb: "board.updates", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "items"}, verb: "board.item.publish", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "boards", "{board}", "items", "{item}", "pin"}, verb: "board.item.pin", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "items", "{item}", "versions", "{version}", "fetch"}, verb: "board.item.fetch", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "items", "{item}", "versions", "{version}", "import"}, verb: "board.item.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "snapshots"}, verb: "board.snapshot.publish", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "boards", "{board}", "snapshots", "{item}", "{version}"}, verb: "board.snapshot.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "snapshots", "{item}", "{version}", "fetch"}, verb: "board.snapshot.fetch", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "snapshots", "{item}", "{version}", "import"}, verb: "board.snapshot.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"resilience", "policies"}, verb: "resilience.policy.set", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"resilience", "policies", "{id}"}, verb: "resilience.policy.remove", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"resilience", "policies", "{id}", "run"}, verb: "resilience.policy.run", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"resilience", "held", "{peer}"}, verb: "resilience.held.remove", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"resilience", "held", "{peer}", "{offer}", "import"}, verb: "resilience.recover", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"resilience", "recalls"}, verb: "resilience.recall", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"resilience", "recalls", "{id}", "import"}, verb: "resilience.recover", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"paf", "consent"}, verb: "paf.consent", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"paf", "publish"}, verb: "paf.publish", pathOnly: true},
+
 	// Sudo (time-bounded elevation).
 	{method: http.MethodPost, segs: []string{"sudo"}, verb: "sudo.grant", describe: describeSudo},
 	{method: http.MethodPost, segs: []string{"sudo", "{id}", "extend"}, verb: "sudo.extend"},
@@ -877,6 +1089,9 @@ func auditRequests(h http.Handler) http.Handler {
 			rec.capture = &responseBody
 			rec.captureLimit = auditSpawnSnapshotMax
 		}
+		if ok {
+			result.record = func(status int) { recordAuditRow(r, route, vars, body, result, status, source) }
+		}
 		h.ServeHTTP(rec, r)
 		if ok {
 			if captureResponse {
@@ -886,7 +1101,7 @@ func auditRequests(h http.Handler) http.Handler {
 			if result.requestBody != nil {
 				body = result.requestBody
 			}
-			if !result.settled {
+			if !result.settled && (!route.refusedOnly || rec.code >= http.StatusBadRequest) {
 				recordAuditRow(r, route, vars, body, result, rec.code, source)
 			}
 		}
@@ -930,11 +1145,25 @@ func isMutatingMethod(m string) bool {
 // against auditRoutes. ok=false means "not audited".
 var httpGatewayAuditRoute = auditRoute{verb: "http.gateway", pathOnly: true}
 
+// auditSocketRoutes are the GETs that open a terminal which takes input. Their
+// row is written when the terminal opens (auditOpened), not when it closes; a
+// refused one is recorded like any other request.
+var auditSocketRoutes = []auditRoute{
+	{method: http.MethodGet, segs: []string{"term-ws", "{conv}"}, verb: "terminal.open", pathOnly: true},
+	{method: http.MethodGet, segs: []string{"group-term-ws", "{name}"}, verb: "terminal.open", pathOnly: true},
+	{method: http.MethodGet, segs: []string{"open-window-ws", "{conv}"}, verb: "terminal.attach", pathOnly: true},
+	{method: http.MethodGet, segs: []string{"spawn-focus-ws", "{label}"}, verb: "terminal.attach", pathOnly: true, target: "label"},
+	{method: http.MethodGet, segs: []string{"tui", "attach-ws", "{conv}"}, verb: "terminal.attach", pathOnly: true},
+}
+
 func matchAuditRoute(method, path string) (route *auditRoute, vars map[string]string, source string, ok bool) {
 	if strings.HasPrefix(path, "/v1/http/proxy/") {
 		return &httpGatewayAuditRoute, nil, db.AuditSourceCLI, true
 	}
-	if !isMutatingMethod(method) {
+	routes := auditRoutes
+	if method == http.MethodGet {
+		routes = auditSocketRoutes
+	} else if !isMutatingMethod(method) {
 		return nil, nil, "", false
 	}
 	segs := splitPathSegments(path)
@@ -950,8 +1179,14 @@ func matchAuditRoute(method, path string) (route *auditRoute, vars map[string]st
 		return nil, nil, "", false
 	}
 	rest := canonicalizeAuditSegs(segs[1:])
-	for i := range auditRoutes {
-		rt := &auditRoutes[i]
+	if node, tail, ok := forwardedRequest(rest); ok && method != http.MethodGet {
+		if route = forwardedAuditRoute(method, node, tail); route == nil {
+			return nil, nil, "", false
+		}
+		return route, nil, source, true
+	}
+	for i := range routes {
+		rt := &routes[i]
 		if rt.method != "" && rt.method != method {
 			continue
 		}
@@ -960,6 +1195,50 @@ func matchAuditRoute(method, path string) (route *auditRoute, vars map[string]st
 		}
 	}
 	return nil, nil, "", false
+}
+
+// forwardedRequest splits what is sent on to a linked machine into the machine
+// and the request to it: [federation] peer {node} {tail...}.
+func forwardedRequest(segs []string) (node, tail string, ok bool) {
+	if segs[0] == "federation" {
+		segs = segs[1:]
+	}
+	if len(segs) < 3 || segs[0] != "peer" {
+		return "", "", false
+	}
+	return segs[1], strings.Join(segs[2:], "/"), true
+}
+
+// forwardedAuditRoute is the entry for a request to a linked machine: recorded
+// here if this machine would record the same request made to itself. The other
+// machine's own trail says what came of it there.
+func forwardedAuditRoute(method, node, tail string) *auditRoute {
+	path := peerProxyPath(tail)
+	inner, vars, _, ok := matchAuditRoute(method, path)
+	if !ok {
+		return nil
+	}
+	fields := auditFields{Verb: cmp.Or(inner.verb, vars["verb"])}
+	if inner.verb == "" && inner.describe != nil {
+		inner.describe(&auditCtx{vars: vars, fields: &fields})
+	}
+	if fields.Verb == "" {
+		return nil
+	}
+	if u, err := url.PathUnescape(node); err == nil {
+		node = u
+	}
+	return &auditRoute{
+		verb: "federation.peer.request", pathOnly: true, refusedOnly: inner.refusedOnly,
+		path: "/peer/" + url.PathEscape(node) + auditRowPath(inner, path),
+		describe: func(c *auditCtx) {
+			c.fields.TargetLabel = auditClip("machine "+node, 120)
+			c.fields.Detail = fields.Verb
+			if p, err := resolveFederationPeerOpt(node, false); err == nil && p != nil {
+				c.fields.TargetLabel = auditClip("machine "+peerDisplay(p), 120)
+			}
+		},
+	}
 }
 
 // canonicalizeAuditSegs folds the two dashboard route spellings onto
@@ -1159,11 +1438,15 @@ var auditPathKept = map[string]bool{
 	"node": true, "resource": true, "action": true, "process": true,
 	"amendment": true, "concern": true, "idx": true, "instance": true, "board": true,
 	"plugin": true, "template": true, "snapshot": true, "profile": true, "role": true, "node-group": true, "gateway": true,
+	"aid": true, "alias": true, "builtin": true, "cid": true, "column": true, "entry": true, "item": true, "kind": true, "label": true, "lease": true, "n": true, "offer": true, "peer": true, "prompt": true, "ref": true, "repo": true, "route": true, "starter": true, "version": true,
 }
 
 // auditRowPath is the request's path as a row stores it. The query is never
 // part of it.
 func auditRowPath(route *auditRoute, path string) string {
+	if route.path != "" {
+		return route.path
+	}
 	projected, changed := projectSafeHTTPLogPath(path)
 	segs := splitPathSegments(path)
 	if changed || len(segs) != len(route.segs)+1 {

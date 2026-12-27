@@ -878,6 +878,7 @@ func runPTYOverWS(w http.ResponseWriter, r *http.Request, shellCommand, detachSe
 		return
 	}
 	defer func() { _ = conn.Close() }()
+	auditOpened(r)
 
 	// One goroutine owns conn reads for the whole connection so frames can be
 	// consumed both before the PTY exists (the initial-size wait below) and

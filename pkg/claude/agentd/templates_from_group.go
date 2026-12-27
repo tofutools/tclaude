@@ -98,6 +98,7 @@ func handleTemplateFromGroup(w http.ResponseWriter, r *http.Request) {
 	// which only applies when re-snapshotting a stored template). Same response
 	// shape as a real create so the client reads it identically.
 	if body.Preview {
+		auditNothingDone(r)
 		t, _, observedNotChosen := snapshotGroupTemplate(body.TemplateName, g, members, ownerSet, nil)
 		if body.NoBoardOptions {
 			t.TaskboardJSON = ""

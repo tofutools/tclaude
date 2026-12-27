@@ -401,6 +401,7 @@ func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if q.Get("apply") != "1" {
+		auditNothingDone(r)
 		writeProcessJSON(w, http.StatusOK, view)
 		return
 	}

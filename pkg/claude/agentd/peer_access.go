@@ -331,6 +331,9 @@ func registerFederationAccessRequestRoutes(mux *http.ServeMux) {
 func auditPeerAccessProxy(r *http.Request, peer, phase string, status int, body []byte) {
 	tail := r.PathValue("tail")
 	if r.Method == http.MethodPost && tail == "peer-access-requests" {
+		if phase == "result" {
+			auditRowWritten(r)
+		}
 		recordFederationAudit("federation.access.out", "operator", "", "", fmt.Sprintf("peer=%s phase=%s", peer, phase), status)
 		return
 	}

@@ -29,6 +29,7 @@ func auditNodeRunProxy(r *http.Request, peer string, body []byte, status int, re
 				j.ExitCode = -1
 			}
 		}
+		auditRowWritten(r)
 		recordNodeRunAudit(j, "sent")
 	}
 	if r.Method == http.MethodGet && strings.HasPrefix(tail, "node/run/jobs/") && !strings.HasSuffix(tail, "/logs") && status == 200 {

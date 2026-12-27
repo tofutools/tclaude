@@ -330,6 +330,7 @@ func importConfigBundle(w http.ResponseWriter, r *http.Request, caller string, i
 		}
 	}
 	if !in.Apply {
+		auditNothingDone(r)
 		if plan.open() {
 			preview.NeedsHuman = "applying this gives more than you may give yourself: " + plan.refusal.Msg +
 				" (apply it with " + askHumanHint + " to ask the human for all of it via popup)"

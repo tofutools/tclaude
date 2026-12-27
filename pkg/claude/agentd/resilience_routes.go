@@ -152,6 +152,7 @@ func handleResiliencePolicySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "policy", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("resilience.policy.set", audit, "", dest.Board, fmt.Sprintf("policy=%s target=%s to=%s every=%s keep=%d", p.ID, p.Target, dest, every, p.Keep), 200)
 	writeJSON(w, 200, p)
 }
@@ -306,6 +307,7 @@ func handleResilienceHeldRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := removeHeldPeer(peer)
+	auditRowWritten(r)
 	recordFederationAudit("resilience.held.remove", peer, "", "", fmt.Sprintf("removed=%d", n), 200)
 	writeJSON(w, 200, map[string]any{"peer": peer, "removed": n})
 }
