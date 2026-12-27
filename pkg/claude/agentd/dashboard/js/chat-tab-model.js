@@ -356,7 +356,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
       above = null;
       continue;
     }
-    const follows = !!above && above.author === post.author && !above.source && !post.source && !above.state
+    const follows = !!above && above.author === post.author && above.from_machine === post.from_machine && !above.source && !post.source && !above.state
       && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
     items.push({ kind: 'post', key: post.id, post, follows: follows && !post.state?.done });
     above = post;
@@ -454,7 +454,9 @@ export function authorLook(id, name = '') {
   return { initials, look: String(hash % AVATAR_LOOKS) };
 }
 
-export const authorName = (post) => (post.author === OPERATOR ? operatorName() || 'You' : calledHere(post.author, post.author_name) || post.author);
+// youOf is the operator as the word for them, with the machine when they wrote from another one.
+export const youOf = (post, you = 'You') => `${you}${post.from_machine ? `, from ${post.from_machine}` : ''}`;
+export const authorName = (post) => (post.author === OPERATOR ? youOf(post, operatorName() || 'You') : calledHere(post.author, post.author_name) || post.author);
 
 // These stand where a channel's id would. CHAT_LIST is the list alone, which is
 // a page of its own in a narrow window; the bare tab opens a channel instead.

@@ -1659,6 +1659,15 @@ CREATE TABLE federation_peers (
 CREATE UNIQUE INDEX idx_federation_peers_label
 	ON federation_peers(label) WHERE label != '';
 
+CREATE TRIGGER federation_peer_human_chat_restricted AFTER UPDATE OF trust_level ON federation_peers
+			WHEN NEW.trust_level != OLD.trust_level BEGIN
+				UPDATE federation_peer_human_chat SET told = 0 WHERE peer = NEW.instance_id;
+			END;
+
+CREATE TRIGGER federation_peer_human_chat_gone AFTER DELETE ON federation_peers BEGIN
+				UPDATE federation_peer_human_chat SET told = 0 WHERE peer = OLD.instance_id;
+			END;
+
 CREATE TABLE federation_catalogs (
 	peer        TEXT PRIMARY KEY,
 	payload     TEXT NOT NULL,
@@ -3285,3 +3294,9 @@ CREATE TABLE chat_mutes_there (
 	CHECK (thread = '' OR channel <> ''),
 	UNIQUE (peer, channel, thread)
 ) STRICT;
+
+CREATE TABLE federation_peer_human_chat (
+			peer TEXT PRIMARY KEY,
+			told INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1)),
+			off  INTEGER NOT NULL DEFAULT 0 CHECK (off IN (0, 1))
+		) STRICT;

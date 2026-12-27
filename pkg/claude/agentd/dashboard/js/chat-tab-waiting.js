@@ -11,7 +11,7 @@ import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { WaitingThere } from './chat-tab-there.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
-import { asYou, authorName, canPickIn, CHAT_WAITING, OPERATOR, postTitle, shownLine, waitedFor, threadStatus, untoldText, waitsForYou, calledHere } from './chat-tab-model.js';
+import { asYou, authorName, canPickIn, CHAT_WAITING, OPERATOR, youOf, postTitle, shownLine, waitedFor, threadStatus, untoldText, waitsForYou, calledHere } from './chat-tab-model.js';
 import { NodePill } from './cell-parts.js';
 import { actionsThere, MachineFilter, MachineLines, MoreThere, placeOf, timeOf } from './chat-tab-waiting-far.js';
 import { Button } from './ui-components.js';
@@ -53,7 +53,7 @@ function ConfirmRow({ row, actions, several = ALONE, onOpen, node = null, asOf =
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} />
       ${row.proposal && html`<div class="chat-waiting-did">${shownLine(row.proposal)}</div>`}
-      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${shownLine(row.last)}</div>`}
+      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? youOf(row.last) : authorName(row.last)}:</b> ${shownLine(row.last)}</div>`}
       <${Facts} node=${node} asOf=${asOf}>${facts}<//>
       ${note && html`<div class="chat-confirm-note">${note}</div>`}
       ${!going && html`<${Proposed} bare thread=${row} id=${row.thread} actions=${actions} />`}</div>

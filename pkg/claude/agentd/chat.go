@@ -170,6 +170,8 @@ type chatPostJSON struct {
 	// Author is an agent id or "operator".
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
+	// FromMachine is the linked machine from which this machine's operator wrote it.
+	FromMachine string `json:"from_machine,omitempty"`
 	// Outside: it was written on another machine.
 	Outside bool   `json:"outside,omitempty"`
 	Body    string `json:"body"`
@@ -257,13 +259,31 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	return out
 }
 
+// chatOperatorFrom begins the name of the operator at a post that they wrote on another machine.
+const chatOperatorFrom = db.ChatOperator + ", from "
+
+// chatOperatorAt says from which machine the operator wrote the post, as ", from hub", or "".
+func chatOperatorAt(p *db.ChatPost) string {
+	if at := chatOperatorMachine(p); at != "" {
+		return ", from " + at
+	}
+	return ""
+}
+
+func chatOperatorMachine(p *db.ChatPost) string {
+	if at, ok := strings.CutPrefix(p.AuthorName, chatOperatorFrom); ok && p.Author == db.ChatOperator {
+		return at
+	}
+	return ""
+}
+
 // chatShownAuthor is what the author was called, "" for an agent whose name passes for the
 // operator's: a post from before such a name was left out. The operator is called as now, and
 // whoever is on another machine with that machine's name.
 func chatShownAuthor(p *db.ChatPost) string {
 	switch p.Author {
 	case db.ChatOperator:
-		return operatorCalled()
+		return operatorCalled() + chatOperatorAt(p)
 	case db.ChatImportedOperator:
 		return p.Author
 	}
@@ -274,6 +294,15 @@ func chatShownAuthor(p *db.ChatPost) string {
 		return ""
 	}
 	return p.AuthorName
+}
+
+// chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
+// post. What a machine is called here is nothing for another one.
+func chatAuthorFor(by chatCaller, p *db.ChatPost) (name, machine string) {
+	if !by.here() && p.Author == db.ChatOperator {
+		return operatorCalled(), ""
+	}
+	return chatShownAuthor(p), chatOperatorMachine(p)
 }
 
 // chatFromOutside reports whether the post was written on another machine. Whoever shows its text
@@ -354,7 +383,8 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
-		view.AuthorName, view.TaskFor = chatShownAuthor(p), chatStartView(starts[p.ID])
+		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
+		view.TaskFor = chatStartView(starts[p.ID])
 		view.Outside = by.here() && chatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {

@@ -179,6 +179,8 @@ type chatPostBody struct {
 	propose, reopen bool
 	// confirm closes it with Done only while it is proposed.
 	confirm bool
+	// seen goes with confirm: the highest version that was read (db.ConfirmChatThread).
+	seen int64
 	// ends is a question that the post ends, and endWhy why (handleChatQuestionEnd).
 	ends, endWhy string
 	// start says for which new agent the post is a task. That its author may post here was
@@ -393,6 +395,8 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		name = chatAgentName(by.Conv)
 	} else if !by.here() {
 		name = by.Name
+	} else if by.At != "" {
+		name = chatOperatorFrom + by.At
 	}
 	ids, names := chatNamesOf(named)
 	if ask.ID != "" && names[ask.ID] == "" {
@@ -423,9 +427,21 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if !retry && !by.here() && !chatPeerMayStore(w, r, by, c, len(sent.wakes), len(text)) {
 		return sent, false
 	}
+	if !retry && by.atMachine != "" {
+		wakes := len(sent.wakes)
+		for _, n := range sent.notices {
+			// Those who are in the thread only have a limit that a large thread goes on with.
+			if n.Why != db.ChatWakeThread {
+				wakes++
+			}
+		}
+		if !chatPeerMayWake(w, by.atMachine, wakes) {
+			return sent, false
+		}
+	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
+		Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel, sent.done = c, body.Done
 	if mail != nil {

@@ -26,8 +26,8 @@ import (
 //   - An archived group's channels can still be read by its members and
 //     owners, though the group confers nothing else then.
 //
-// Other machines have no access yet, not even a fully trusted one. Whose a request is says
-// chatCallerOf.
+// Somebody on a linked machine has what a link gives (chat_machines.go), and its operator what
+// waits for the operator here (peer_human_chat.go). Whose a request is says chatCallerOf.
 
 const (
 	PermChatRead           = "chat.read"

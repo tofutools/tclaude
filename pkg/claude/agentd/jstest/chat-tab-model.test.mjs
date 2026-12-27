@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, postLine, shownLine, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, authorName, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, postLine, shownLine, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -46,6 +46,12 @@ test('posts are taken in by id, newest reading first, whatever order they come i
   assert.equal(takePosts(shown, [post(6, { state: { version: 12, replies: 1 } })])[1].state.replies, 1, 'a reply changes the first post through its thread');
   assert.deepEqual(takePosts(shown, [post(2, { version: 20 })], 5).map((p) => p.seq), [5, 6], 'a changed post from before what is loaded waits for its page');
   assert.deepEqual(takePosts(shown, [post(2)]).map((p) => p.seq), [2, 5, 6], 'an older page goes on top');
+});
+
+test('what the operator wrote on another machine says so, also right below a post from here', () => {
+  const at = '2026-01-01T10:00:00Z';
+  const posts = [{}, { from_machine: 'hub' }, { from_machine: 'hub' }].map((more, i) => ({ id: `po_${i}`, seq: i + 1, author: 'operator', body: 'x', created_at: at, ...more }));
+  assert.deepEqual(timeline(posts).filter((i) => i.kind === 'post').map((i) => [authorName(i.post), i.follows]), [['You', false], ['You, from hub', false], ['You, from hub', true]]);
 });
 
 test('a channel reads by day, with following posts joined and notices folded', () => {
