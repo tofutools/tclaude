@@ -732,6 +732,9 @@ func runServe(p *serveParams) error {
 	// restored from a backup none of it may run before the operator releases
 	// the hold (restore_hold.go).
 	startWork := func() error {
+		// Before the first link is up, so that nothing is asked of this machine meanwhile.
+		tellOfLinkChannelsNow()
+		go runLinkChannelsNotice(cronStop)
 		startFederation()
 		startBoardUpdateChecker(cronStop)
 		startResilienceScheduler(cronStop)

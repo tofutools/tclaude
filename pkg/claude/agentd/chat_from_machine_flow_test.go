@@ -84,8 +84,8 @@ func (h *chatTwoMachines) link(group int64, peer, direction, remote, name string
 	require.NoError(h.t, err)
 	now := time.Now().UnixNano()
 	_, err = d.Exec(`INSERT INTO federation_group_links (id, local_group_id, peer, remote_group_id, remote_group_name, direction, mode,
-			local_state, remote_state, proposal_id, item_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'active', ?, 'i1', ?, ?)`, peer+direction+remote, group, peer, remote, name, direction, db.LinkModeMembersToMembers, peer+direction+remote, now, now)
+			local_state, remote_state, proposal_id, item_id, created_at, updated_at, channels_told)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'active', ?, 'i1', ?, ?, 1)`, peer+direction+remote, group, peer, remote, name, direction, db.LinkModeMembersToMembers, peer+direction+remote, now, now)
 	require.NoError(h.t, err)
 }
 
