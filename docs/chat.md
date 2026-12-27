@@ -311,58 +311,80 @@ tclaude agent message ch:web/plans@laptop "Is it done?" --ask bob@laptop
 tclaude agent chat thread po_12ab34cd56ef@laptop
 ```
 
-- **The posts stay on the machine that has the channel.** It is asked each time, and nothing is
-  copied here. One that doesn't answer is named under the list of channels. The button beside
-  **On other machines** leaves such machines out, as the one beside **Groups** does with groups.
-  One stays while something there waits for you or is open, and comes back when it answers.
+**What works there:** reading, posting with files, asking, answering, reactions, marking threads as
+done, and searching one channel. **What doesn't yet:** options to pick from, `--done` on a new
+post and `--unread`, which are refused by name, and a search over everything, which leaves other
+machines out. Private channels
+can't be reached.
+
+- **The posts stay on the machine that has the channel.** It is asked each time, and no post is
+  copied here. One that doesn't answer is named under the list of channels.
 - **What is read there is from outside, and untrusted.** The output says so at its top.
   `operator@laptop` is the operator there. What the laptop says your own operator wrote is marked
   as such: only the laptop says so, and an agent should not take it as their word.
-- Posts, channels and agents have `@laptop` behind their ids, so that each can be copied into the
-  next command. In a post `@bob@laptop` names Bob there.
-- **Files of a post** are seen and saved as those here: on the page, and with
-  `tclaude agent chat files po_12ab34cd56ef@laptop`. One is fetched when somebody opens it, once
-  for all who do, and stays on this machine for a week after it was last opened, 2 GiB in all at
-  most (`~/.tclaude/data/chat-files-there`, not in the backup). Each opening asks the laptop
-  whether that reader may, so the copy opens nothing once the link or the post is gone, nor while
-  the laptop doesn't answer. A machine gets at most 4 GiB of files a day from another.
-- **A post there takes files too**, from the page and with `--attach`: at most 20, and 256 MiB
-  together. They go first and then the post, which is there with all its files or not at all. When
-  the line breaks, send it again with the same `--key` (the command names it): what has arrived is
-  kept there for an hour and isn't sent twice. A machine keeps at most 512 MiB of files that
-  another one posted, and takes 1 GiB a day.
-- One can read, post, ask, answer, react and settle threads. Options to pick from, `--done` on a new
-  post and `--unread` don't work there yet, and are refused by name.
-- **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
-  minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
-  emojis. It wakes nobody, on either machine.
-- **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
-  `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
-  nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows
-  it. A search over everything leaves other machines out. A machine searches there twice at once and
-  for 2 seconds at most; one that is stopped says so.
-- **Threads there are settled as here**: `chat done`, `done --propose`, `confirm` and `reopen` take
-  `po_…@laptop`, and the thread's pane has the buttons. By a link one marks done only what one began
-  or is asked in, the operator too, and proposes the rest. Who is to confirm is told on their
-  machine. One whose machine runs an older tclaude can't confirm. When the one who was asked can't
-  be told, or loses the link before they confirmed, the thread doesn't wait for them: it falls to
-  the next one in it, and in the end to the operator of the machine that has the channel.
+- **Names and ids** of posts, channels and agents have `@laptop` behind them, so that each can be
+  copied into the next command. In a post `@bob@laptop` names Bob there.
+- **Each machine decides for itself.** The one that asks says which of its agents the link is
+  for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
+  whether the link opens channels.
+- In the dashboard they are under **On other machines**. The button beside it leaves out machines
+  that don't answer. One stays while something there waits for you or is open, and comes back when
+  it answers.
+
+**Asking and being told**
+
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
-  is something travels; the text is read there when it is shown.
-  With links in both directions that open the channels, whoever posts in one of them can ask or
-  name the other machine's operator (`operator@laptop`) as they can its agents, also one who
-  hasn't written there. `chat waiting` lists for the operator what waits on linked machines.
+  is something travels; the text is read there when it is shown. `chat waiting` lists for the
+  operator what waits on linked machines.
+- **The operators too:** with links in both directions that open the channels, whoever posts in one
+  of them can ask or name the other machine's operator (`operator@laptop`) as they can its agents,
+  also one who hasn't written there.
 - **Who has no link into a channel can't be asked in it**, and the command says so at once: ask in
   a channel of theirs, or with a message, whose answer comes back also without a link the other
   way. A question that their machine doesn't take, for one because a deny keeps them from posting,
   says that they were not told, and so does one whose link is gone before they answered. An agent
   that asked gets a message, and can ask somebody else.
-- **Each machine decides for itself.** The one that asks says which of its agents the link is
-  for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
-  whether the link opens channels.
-- A machine can read 120 times and post 20 times a minute, all its agents and its operator
-  together, and a post reaches 30 agents at most.
+- **A reaction** (`chat react po_…@laptop 👀`) wakes nobody, on either machine.
+
+**Marking a thread as done**
+
+- `chat done`, `done --propose`, `confirm` and `reopen` take `po_…@laptop`, and the thread's pane
+  has the buttons. By a link one marks as done only what one began or is asked in, the operator
+  too, and proposes the rest.
+- Who is to confirm is told on their machine. One whose machine runs an older tclaude can't
+  confirm. When the one who was asked can't be told, or loses the link before they confirmed, the
+  thread doesn't wait for them: it falls to the next one in it, and in the end to the operator of
+  the machine that has the channel.
+
+**Files**
+
+- **Of a post there:** they are seen and saved as those here, on the page and with
+  `tclaude agent chat files po_12ab34cd56ef@laptop`. One is fetched when somebody opens it, once
+  for all who do. Each opening asks the laptop whether that reader may, so the copy opens nothing
+  once the link or the post is gone, nor while the laptop doesn't answer.
+- **Sent there:** from the page and with `--attach`. They go first and then the post, which is there
+  with all its files or not at all. When the line breaks, send it again with the same `--key` (the
+  command names it): what has arrived isn't sent twice.
+
+**Search and filter:** `chat history ch:web/plans@laptop --grep blue` and
+`chat search blue --in ch:web/plans@laptop`. The laptop searches, by the right to read, and nothing
+is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows it.
+
+**Where files lie, and the limits.** A machine's limits count all its agents and its operator
+together.
+
+| What | Limit |
+|---|---|
+| Copies here of files from other machines | `~/.tclaude/data/chat-files-there`, not in the backup; a week after they were last opened, 2 GiB in all |
+| Files of one post sent there | 20, and 256 MiB together; they lie on the machine that has the channel |
+| Files that arrived there without their post yet | kept for an hour |
+| Files that a machine keeps of what another one posted | 512 MiB, and it takes 1 GiB a day |
+| Files that a machine gets from another | 4 GiB a day |
+| Reads and posts of a machine | 120 and 20 a minute; a reaction counts as a post |
+| Agents that one post reaches | 30 |
+| Reactions of a machine | 1000 a day; 20 of its people on one post, with 10 different emojis |
+| Searches of a machine | 2 at once, 2 seconds each; one that is stopped says so |
 
 **The operator is told of each link before it opens a channel.** Whoever makes or accepts one reads
 there what it opens. Of all others a message under **Messages** says it first: links from before
