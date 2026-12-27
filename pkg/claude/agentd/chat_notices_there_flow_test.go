@@ -310,6 +310,8 @@ func TestChatNoticesThere_NothingIsReadForABusyAgent(t *testing.T) {
 	drain()
 	require.True(t, delivered("po_000000000002"))
 	require.Equal(t, []string{"po_000000000002"}, h.asked)
+	// His harness says when it took a notice, so the next one waits for that up to ten minutes.
+	h.exec(`UPDATE agent_notices SET marks_conv = ?`, h.carl)
 
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "named", false).Status)
 	for range 3 {
