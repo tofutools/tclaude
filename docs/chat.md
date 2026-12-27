@@ -794,8 +794,7 @@ shell, a one-shot run, when it may not use the chat, or when the group's channel
 in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
 `channel` and `url`, or `direct`, with the `reason`. A start without a text or files makes no thread. Nor do
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
-starts, and those that a [spawn request](federation-work.md#remote-spawn-requests) from another
-machine starts.
+starts.
 
 **From another machine**, with `features.chat_machines`: the operator of a fully trusted machine
 who starts an agent here gets a thread here too, by `operator@laptop`, while a
@@ -805,6 +804,8 @@ directly (without a text it would have none, and is not started), and `reason` i
 Such a post counts towards the machine's limits. Files go to the agent and not on the post, a
 board task is not linked, and nobody there can let an agent into a private channel. Nobody confirms over a link that a thread
 is done, so the agent marks one that began there done itself. If the start fails, the machine that asked is told.
+A [spawn request](federation-work.md#the-brief-as-a-chat-thread) from another machine, by its
+operator or an agent, gets a thread by the same rights.
 
 In the API: `chat_channel` or `chat_thread` in the request that starts an agent, and
 `chat_start_channel` in the group's settings.

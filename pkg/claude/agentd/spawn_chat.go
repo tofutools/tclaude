@@ -138,6 +138,8 @@ type chatStart struct {
 	task string
 	// profile is the spawn profile that the request names.
 	profile string
+	// asked is the stored request of a linked machine that the agent is started for, nil for none.
+	asked *chatStartAsked
 
 	mu     sync.Mutex
 	begun  bool
@@ -150,6 +152,10 @@ type chatStart struct {
 // is a channel when the spawn waited in the queue: the agent then gets the text directly, and
 // the answer says why.
 func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request) *spawnFailure {
+	if asked, ok := r.Context().Value(chatStartAskedKey{}).(*chatStartAsked); ok {
+		// Whoever approves it lends no right: r is theirs.
+		return req.resolveChatStartThere(chatStartRequest(asked.by), asked.by, asked)
+	}
 	body := &req.body
 	thread := strings.TrimSpace(body.ChatThread) != ""
 	explicit := thread || strings.TrimSpace(body.ChatChannel) != ""
@@ -160,7 +166,7 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	}
 	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
 		if chatMachinesOn() && startsForOperatorElsewhere(r) && (origin != "" || replay) && !req.externalSpawn {
-			return req.resolveChatStartThere(r, operatorElsewhere(peerNodeOf(r)))
+			return req.resolveChatStartThere(r, operatorElsewhere(peerNodeOf(r)), nil)
 		}
 		if !explicit {
 			return nil
@@ -270,15 +276,19 @@ const (
 // resolveChatStartThere is resolveChatStart for by, who is on another machine and may post by a
 // link alone: neither the trust in that machine nor the right to start agents counts for it.
 // Where they cannot, the agent is started all the same, and gets the task itself. Only one whose
-// task is a thread that is there, and nothing else, is refused.
-func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *spawnFailure {
+// task is a thread that is there, and nothing else, is refused. asked is the stored request that
+// the agent is started for, nil for one that they start themselves.
+func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, asked *chatStartAsked) *spawnFailure {
 	body := &req.body
 	ref, thread := strings.TrimSpace(body.ChatChannel), strings.TrimSpace(body.ChatThread)
 	if ref != "" && thread != "" {
 		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "chat_channel or chat_thread, not both: a thread is in its channel"}
 	}
 	// Files cannot be posted over a link. They stay with the agent.
-	text := req.requestedTask
+	text, profile := req.requestedTask, strings.TrimSpace(body.Profile)
+	if asked != nil {
+		text, profile = asked.text, asked.profile
+	}
 	if ref == db.ChatStartNone || text == "" && thread == "" {
 		return nil
 	}
@@ -293,9 +303,8 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *
 		unable = "in its approval mode the agent runs tclaude only if its settings allow that; name a channel or a thread if they do"
 	}
 	may := false
-	if err == nil && unable == "" && !at.LetIn {
-		// Nobody lets an agent into a channel from another machine.
-		may, err = chatHolds(r, by, PermChatPost, at.Channel)
+	if err == nil && unable == "" {
+		may, err = chatStartMayThere(r, by, at, asked)
 	}
 	if err != nil {
 		slog.Info("spawn: no thread for a task from another machine", "by", by.ID, "why", err)
@@ -308,14 +317,28 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *
 			unable = err.Error()
 		}
 	}
-	if unable != "" && text == "" {
+	if unable != "" && text == "" && asked == nil {
 		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "the agent would have no task: " + unable}
 	} else if unable != "" {
-		req.chat = &chatStart{begun: true, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: unable}}
+		req.chat = &chatStart{begun: true, asked: asked, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: unable}}
+		req.chat.keepAsked()
 		return nil
 	}
-	req.chat = &chatStart{at: at, by: by, text: text, profile: strings.TrimSpace(body.Profile)}
+	req.chat = &chatStart{at: at, by: by, text: text, profile: profile, asked: asked}
 	return nil
+}
+
+// chatStartMayThere is chatStartMay for by, who is on another machine.
+func chatStartMayThere(r *http.Request, by chatCaller, at chatStartPlace, asked *chatStartAsked) (bool, error) {
+	if at.Channel == nil || at.LetIn {
+		return false, nil // nobody lets an agent into a channel from another machine
+	}
+	if asked != nil && asked.groups != nil {
+		if group, err := db.FederationGroupIdentity(at.Channel.GroupID); err != nil || !slices.Contains(asked.groups, group) {
+			return false, err
+		}
+	}
+	return chatHolds(r, by, PermChatPost, at.Channel)
 }
 
 // chatUnable is why the new agent can have no thread, "" when it can. Whether its sandbox and
@@ -423,6 +446,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		return
 	}
 	s.begun = true
+	defer s.keepAsked()
 	if p.AgentID == "" {
 		p.AgentID = db.NewAgentID()
 	}
@@ -500,7 +524,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		}
 	}
 	// The text is last in the message, after an arrival's briefing and the saved prompts.
-	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, confirmed, c.GroupID == spawnGroupID(g)))
+	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, s.asked != nil, confirmed, c.GroupID == spawnGroupID(g)))
 }
 
 func joinBrief(before, hint string) string {
@@ -510,9 +534,10 @@ func joinBrief(before, hint string) string {
 	return hint
 }
 
-// chatStartHint is what an agent gets in its task's place. confirmed: somebody can confirm that
+// chatStartHint is what an agent gets in its task's place. asked: it is started for a request that
+// by made on another machine, rather than by them. confirmed: somebody can confirm that
 // the thread is done. inGroup: the channel is one of the agent's own group's.
-func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by chatCaller, confirmed, inGroup bool) string {
+func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by chatCaller, asked, confirmed, inGroup bool) string {
 	id, title := p.Thread(), ""
 	if line, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n"); line != "" && !there {
 		title = fmt.Sprintf(" (%q)", guideText(line, 80))
@@ -526,7 +551,11 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by 
 		get = fmt.Sprintf("- It has files for you (%d). Save them and see where they are: `tclaude agent chat files %s`\n", files, p.ID)
 	}
 	done := "- When done, one command posts the result and proposes the thread as done: `tclaude agent chat done " + id + " --propose \"the result\"`. Don't post it separately."
-	if from, ok := db.ParseChatElsewhere(by.ID); ok {
+	from, elsewhere := db.ParseChatElsewhere(by.ID)
+	switch {
+	case elsewhere && asked:
+		what += " Whoever asked for you is on another machine: " + agent.ElsewhereName(from, by.Name) + ". They read the thread, and answer in it, from there."
+	case elsewhere:
 		what += " Whoever started you is on another machine, which the operator here trusts fully: " + agent.ElsewhereName(from, by.Name) +
 			". The task is yours to do, though the chat marks posts from there as untrusted. They read the thread, and answer in it, from there."
 	}

@@ -322,6 +322,8 @@ type fedSendResp struct {
 	Connected  bool   `json:"hub_connected"`
 	// Cc lists the copies queued for remote cc recipients.
 	Cc []fedSendResp `json:"cc,omitempty"`
+	// Chat is for a spawn request, nil when a thread was not wanted.
+	Chat *fedSpawnChatSent `json:"chat,omitempty"`
 }
 
 func fedConnected() bool {

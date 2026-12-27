@@ -1008,6 +1008,8 @@ type spawnRequestParams struct {
 	Brief       string `long:"brief" help:"What the worker should do (sent to the remote operator and, if approved, to the worker)"`
 	Name        string `long:"name" optional:"true" help:"Requested worker name"`
 	Role        string `long:"role" optional:"true" help:"Requested worker role"`
+	Channel     string `long:"channel" optional:"true" help:"Channel there in which the brief starts a chat thread, for everybody in it to read (default: the group's for tasks; none: no thread)"`
+	Thread      string `long:"thread" optional:"true" help:"Chat thread there that the brief goes into, as po_…"`
 }
 
 func spawnRequestCmd() *cobra.Command {
@@ -1015,7 +1017,8 @@ func spawnRequestCmd() *cobra.Command {
 		Use:   "spawn-request",
 		Short: "Ask a remote instance to spawn a worker into one of its groups (its operator decides)",
 		Long: "Agent-callable (needs the groups.members.spawn scoped with peer=bob/group, or agent.spawn scoped with peer=bob) as well as usable by the operator. The remote group must be visible in its catalog. " +
-			"The peer either spawns under its granted policy or asks its operator; the decision arrives in your inbox.",
+			"The peer either spawns under its granted policy or asks its operator; the decision arrives in your inbox. " +
+			"Where a link lets you post in the channels of that group, the brief is a chat thread there in your name, which you can read and answer in; --channel none sends it to the worker alone.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *spawnRequestParams, _ *cobra.Command, _ []string) {
 			os.Exit(runSpawnRequest(p, cliStdout, cliStderr))
@@ -1042,6 +1045,25 @@ type spawnRequestRow struct {
 	CreatedAt        time.Time                    `json:"created_at"`
 	Overrides        *db.FederationSpawnOverrides `json:"overrides,omitempty"`
 	WouldDrop        []string                     `json:"would_drop,omitempty"`
+	Chat             *spawnRequestChat            `json:"chat,omitempty"`
+}
+
+// spawnRequestChat is where the brief stands or is going to in the chat, or why it doesn't.
+type spawnRequestChat struct {
+	Channel string `json:"channel,omitempty"`
+	Thread  string `json:"thread,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// says is what a decision on the request does with its brief.
+func (c *spawnRequestChat) says(from string) string {
+	switch {
+	case c.Channel == "":
+		return "no thread, the worker gets the brief directly: " + c.Reason
+	case c.Thread != "":
+		return "thread " + c.Thread + " in " + c.Channel + ", by " + from + ", for everybody in the channel to read"
+	}
+	return "a new thread in " + c.Channel + ", by " + from + ", for everybody in the channel to read"
 }
 
 type requestsParams struct {
@@ -1097,6 +1119,9 @@ func requestsCmd() *cobra.Command {
 					if len(r.WouldDrop) > 0 {
 						fmt.Fprintf(cliStdout, "    approve drops (no longer the peer's to choose): %s\n", strings.Join(r.WouldDrop, ", "))
 					}
+				}
+				if r.Chat != nil {
+					fmt.Fprintf(cliStdout, "    chat: %s\n", r.Chat.says(r.From))
 				}
 				if r.Credentials != "" {
 					fmt.Fprintf(cliStdout, "    credentials: %s  requester lease: %s\n", r.Credentials, r.ModelLease)

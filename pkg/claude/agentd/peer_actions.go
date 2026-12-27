@@ -386,6 +386,11 @@ func servePeerSpawn(w http.ResponseWriter, r *http.Request, v *peerView, rule pe
 		// ClaudeSubscriptionToken is the requesting operator's own Claude
 		// subscription token for the worker; never stored.
 		ClaudeSubscriptionToken string `json:"claude_subscription_token,omitempty"`
+		// Chat asks for the brief as a thread in the chat here, as in an envelope.
+		Chat *struct {
+			Channel string `json:"channel,omitempty"`
+			Thread  string `json:"thread,omitempty"`
+		} `json:"chat,omitempty"`
 	}
 	if !decodePeerActionLimit(w, r, &body, 64<<10) {
 		return
@@ -419,7 +424,18 @@ func servePeerSpawn(w http.ResponseWriter, r *http.Request, v *peerView, rule pe
 		writeError(w, 409, "harness_profile_conflict", err.Error()+"; choose that harness or leave the harness blank")
 		return
 	}
-	req := &db.FederationSpawnRequest{FromInstance: v.peer.InstanceID, FromName: "operator", EnvelopeID: proto.NewEnvelopeID(), GroupID: g.ID, GroupName: g.Name, Name: proto.SafeName(body.Name, false), Role: proto.SafeName(body.Role, false), Brief: body.Brief, Profile: body.Profile, Overrides: overrides, ExpiresAt: time.Now().Add(fedSpawnTTL)}
+	var place *proto.SpawnChatPlace
+	if body.Chat != nil {
+		place, err = fedSpawnChatPlaceIn(&proto.SpawnChatPlace{Channel: body.Chat.Channel, Thread: body.Chat.Thread})
+		if err == nil && v.agent != nil {
+			err = errors.New("an agent asks for a thread with a spawn request of its own")
+		}
+		if err != nil {
+			writeError(w, 400, "invalid_arg", err.Error())
+			return
+		}
+	}
+	req := &db.FederationSpawnRequest{Chat: place, FromInstance: v.peer.InstanceID, FromName: "operator", EnvelopeID: proto.NewEnvelopeID(), GroupID: g.ID, GroupName: g.Name, Name: proto.SafeName(body.Name, false), Role: proto.SafeName(body.Role, false), Brief: body.Brief, Profile: body.Profile, Overrides: overrides, ExpiresAt: time.Now().Add(fedSpawnTTL)}
 	if body.ClaudeSubscriptionToken != "" {
 		if overrides.Harness != "" && overrides.Harness != harness.DefaultName {
 			writeError(w, 400, "claude_subscription", "a Claude subscription runs a Claude Code worker only")
