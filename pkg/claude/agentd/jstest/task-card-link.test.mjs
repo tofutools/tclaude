@@ -246,3 +246,15 @@ for (const kind of ['task', 'card']) {
     assert.equal(m.routes.overlayParams()[kind], '');
   });
 }
+
+test('a linked node that does not let its boards be read has none to show either', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createTaskboardContextSource } = await harness.importDashboardModule('js/taskboard-context.js');
+  let status = 403;
+  const source = createTaskboardContextSource({ fetchImpl: async () => ({ ok: status === 200, status, json: async () => ({ groups: [] }) }) });
+  await source.refresh();
+  assert.deepEqual([source.status.value, source.refused.value], ['error', true]);
+  status = 502;
+  await source.refresh();
+  assert.deepEqual([source.status.value, source.refused.value], ['error', false]);
+});

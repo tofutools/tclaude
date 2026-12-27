@@ -17,8 +17,8 @@ const until = async (check, what) => {
 
 async function setup(t, { groups = null, fleet = null, listing = null, refresh = null } = {}) {
   const harness = await createPreactHarness(t);
-  const [route, overlays, { registerFeatureState }, { createGroupsState, buildGroupsView }, { setFusedGroupListing }, { shellState }, { dashboardState }] = await Promise.all(
-    ['task-route', 'overlay-routes', 'feature-state-registry', 'groups-state', 'group-order', 'shell-state', 'snapshot-store'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
+  const [route, overlays, { registerFeatureState }, { createGroupsState, buildGroupsView }, { setFusedGroupListing }, { shellState }, { dashboardState }, { setSelfNode }] = await Promise.all(
+    ['task-route', 'overlay-routes', 'feature-state-registry', 'groups-state', 'group-order', 'shell-state', 'snapshot-store', 'node-api'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   const kept = new Map([['tclaude.dash.filter.groups', 'zzz']]);
   const prefs = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); }, removeItem: (key) => { kept.delete(key); } };
   const state = createGroupsState({ prefs, resetOffsets: () => {}, reorder: (list) => list });
@@ -27,11 +27,12 @@ async function setup(t, { groups = null, fleet = null, listing = null, refresh =
   dashboardState.activeTab.value = 'groups';
   const undo = [registerFeatureState('groups', state)];
   const scope = harness.signals.signal(fleet);
+  setSelfNode(fleet ? 'inst_desk0001' : '');
   if (fleet) undo.push(registerFeatureState('fleet', { view: scope }));
   if (refresh) undo.push(registerFeatureState('groups-actions', { refresh: () => refresh(state) }));
   const merged = { current: listing };
   undo.push(setFusedGroupListing(() => merged.current));
-  t.after(() => { overlays.restoreOverlays({}); undo.forEach((fn) => fn?.()); dashboardState.activeTab.value = 'groups'; });
+  t.after(() => { overlays.restoreOverlays({}); undo.forEach((fn) => fn?.()); setSelfNode(''); dashboardState.activeTab.value = 'groups'; });
   const before = shellState.toast.value.id;
   const said = () => (shellState.toast.value.id === before ? '' : shellState.toast.value.message);
   return { buildGroupsView, route, overlays, state, kept, said, dashboardState, merged, scope, shown: () => state.view.value.groups.map((g) => g.name) };
@@ -39,6 +40,8 @@ async function setup(t, { groups = null, fleet = null, listing = null, refresh =
 
 const peers = (extra = {}) => ({ statusLoaded: true, fused: 'all', fleet: { self: { id: 'inst_desk0001', name: 'desk', local: true, online: true }, peers: [{ id: HUB, name: 'hub', online: true, ...extra }] } });
 const hubNode = { id: HUB, name: 'hub' };
+const deskNode = { id: 'inst_desk0001', name: 'desk', local: true, page: true };
+const soon = () => Date.now() + 60_000;
 
 for (const kind of ['task', 'card']) {
   test(`a link to a ${kind} shows the group that the filter hides until the tab is left, and the filter stays`, async (t) => {
@@ -88,10 +91,10 @@ test('the operator\'s own filter ends the hold', async (t) => {
 
 for (const [what, fleet, listing, says] of [
   ['is offline', peers({ online: false }), { groups: [], fleet_nodes: [{ node: hubNode, loaded: false }] }, 'hub is offline, so its group “crew” can\'t be shown.'],
-  ['doesn\'t answer', peers(), { groups: [], fleet_nodes: [{ node: hubNode, loaded: false, failure: { status: 502 } }] }, 'hub doesn\'t answer, so its group “crew” can\'t be shown.'],
-  ['has no such group', peers(), { groups: [group('ops@hub', { fleet_node: hubNode })], fleet_nodes: [{ node: hubNode, loaded: true }] }, 'There is no group “crew” on hub.'],
+  ['doesn\'t answer', peers(), { groups: [], fleet_nodes: [{ node: hubNode, loaded: false, failure: { status: 502 }, failures: 2 }] }, 'hub doesn\'t answer, so its group “crew” can\'t be shown.'],
+  ['has no such group', peers(), { groups: [group('ops@hub', { fleet_node: hubNode })], fleet_nodes: [{ node: hubNode, loaded: true, receivedAt: soon() }] }, 'There is no group “crew” on hub.'],
   ['is not on the page', { ...peers(), fused: null }, null, 'The group “crew” is on hub, which this page doesn\'t show. Pick hub at the top.'],
-  ['is not linked', { ...peers(), fleet: null }, null, 'The group “crew” is on a node that isn\'t linked here.'],
+  ['is not linked', { ...peers(), fleet: { ...peers().fleet, peers: [] } }, null, 'The group “crew” is on a node that isn\'t linked here.'],
 ]) {
   test(`a link to a task on a node that ${what} says so`, async (t) => {
     const m = await setup(t, { groups: [group('crew')], fleet, listing });
@@ -116,4 +119,58 @@ test('a linked node\'s group is waited for, unfolded when it comes, and listed i
   await until(() => renders > asked, 'the unfolding');
   assert.deepEqual(m.buildGroupsView(m.merged.current, {}, 'zzz', (list) => list, m.state.held.value).groups.map((g) => g.name), ['crew@hub']);
   assert.equal(m.said(), '');
+});
+
+// quiet lets the link be looked for a few times more, and nothing may be said of it.
+const quiet = async (m, value) => {
+  const end = Date.now() + 450;
+  await until(() => Date.now() > end, 'some looks');
+  assert.equal(m.said(), '');
+  assert.equal(m.route.formatTaskRoute(m.route.taskRoute.value), value);
+};
+
+test('several nodes: a group of the page\'s own node is unfolded once the list has it', async (t) => {
+  const crew = group('crew@desk', { fleet_node: deskNode });
+  const m = await setup(t, { groups: [group('crew')], fleet: { ...peers(), statusLoaded: false, fleet: null } });
+  let renders = 0;
+  t.after(m.state.renderRevision.subscribe(() => { renders += 1; }));
+  m.overlays.restoreOverlays({ task: 'tk_1:crew' });
+  await quiet(m, 'tk_1:crew');
+  const asked = renders;
+  m.merged.current = { groups: [crew], fleet_nodes: [{ node: deskNode, loaded: true, receivedAt: 0 }] };
+  m.scope.value = peers();
+  await until(() => renders > asked, 'the unfolding');
+  assert.deepEqual(m.buildGroupsView(m.merged.current, {}, 'zzz', (list) => list, m.state.held.value).groups.map((g) => g.name), ['crew@desk']);
+});
+
+test('several nodes without the page\'s own: a link to a group of it says so', async (t) => {
+  const m = await setup(t, { groups: [group('crew')], fleet: { ...peers(), fused: [HUB, 'inst_lab00001'] }, listing: { groups: [], fleet_nodes: [] } });
+  m.overlays.restoreOverlays({ task: 'tk_1:crew' });
+  await until(m.said, 'the notice');
+  assert.equal(m.said(), 'The group “crew” is on desk, which this page doesn\'t show. Pick desk at the top.');
+});
+
+for (const [what, fleet, node] of [
+  ['the fleet', { ...peers(), fleet: null }, null],
+  ['a node', peers(), { node: hubNode, loaded: false, failure: { status: 502 }, failures: 1 }],
+  ['an older list, without the group,', peers(), { node: hubNode, loaded: true, receivedAt: 1 }],
+]) {
+  test(`one failed or old read of ${what} says nothing of a link`, async (t) => {
+    const m = await setup(t, { groups: [], fleet, listing: { groups: [], fleet_nodes: node ? [node] : [] } });
+    m.overlays.restoreOverlays({ task: `tk_1@${HUB}:crew` });
+    await quiet(m, `tk_1@${HUB}:crew`);
+  });
+}
+
+test('in another tab nothing is held or said, and back in Groups the link goes on', async (t) => {
+  const m = await setup(t, { groups: [], fleet: peers(), listing: { groups: [], fleet_nodes: [{ node: hubNode, loaded: false }] } });
+  m.overlays.restoreOverlays({ task: `tk_1@${HUB}:crew` });
+  await until(() => m.state.held.value, 'the hold');
+  m.dashboardState.activeTab.value = 'chat';
+  m.merged.current = { groups: [], fleet_nodes: [{ node: hubNode, loaded: true, receivedAt: soon() }] };
+  await quiet(m, `tk_1@${HUB}:crew`);
+  assert.equal(m.state.held.value, null);
+  m.dashboardState.activeTab.value = 'groups';
+  await until(m.said, 'the notice');
+  assert.equal(m.said(), 'There is no group “crew” on hub.');
 });

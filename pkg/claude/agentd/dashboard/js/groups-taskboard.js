@@ -977,9 +977,9 @@ function useLinkWithoutBoard(group, source, has) {
   const node = group.fleet_node && !group.fleet_node.local ? group.fleet_node.id : '';
   const task = taskRoute.value;
   const link = has ? null : cardOn(shownCard.value, group) || (task && task.group === group.name && (task.node || '') === node ? task : null);
-  const status = source.status?.value;
+  const known = source.status?.value === 'ready' || source.status?.value === 'unavailable' || !!source.refused?.value;
   useEffect(() => {
-    if (!link || at.current === link || (status !== 'ready' && status !== 'unavailable')) return;
+    if (!link || at.current === link || !known) return;
     // The board may be newer than what was read.
     void Promise.resolve(source.refresh?.()).catch(() => {}).then(() => {
       const still = shownCard.peek() === link || taskRoute.peek() === link;
@@ -988,7 +988,7 @@ function useLinkWithoutBoard(group, source, has) {
       if (shownCard.peek() === link) dropCard(); else dropTaskRoute(link);
       shellToast(`There is no Task board of “${group.name}” to show here.`, true);
     });
-  }, [link, status]);
+  }, [link, known]);
 }
 
 // TaskboardRows is the open section's list: the queue, the Ideas band, the
