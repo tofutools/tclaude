@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"

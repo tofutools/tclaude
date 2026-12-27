@@ -110,6 +110,23 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 	}
 }
 
+// Scenario: the machine is unlinked while its spawn waits, and linked anew before its turn. What
+// it asked for under the old link does not launch.
+func TestSpawnQueue_ANewLinkStartsNothingOfTheOldOne(t *testing.T) {
+	fh := newFedHarness(t)
+	occupant := trustedMachineQueues(t, fh)
+	p, err := db.GetFederationPeer(fh.peer.id.ID())
+	require.NoError(t, err)
+	_, err = db.UntrustFederationPeer(p.InstanceID)
+	require.NoError(t, err)
+	require.NoError(t, db.TrustFederationPeer(*p))
+	fh.f.MarkOffline(occupant)
+	agentd.RunSpawnQueueForTest()
+	e := queueOutcome(t)
+	assert.Equal(t, db.SpawnQueueFailed, e.State)
+	assert.Equal(t, db.SpawnQueuePeerUnlinked, e.Reason)
+}
+
 // Scenario: the spawn carries the other operator's Claude subscription. The token is never
 // stored, so the spawn does not wait without it.
 func TestSpawnQueue_ASpawnWithASubscriptionDoesNotWait(t *testing.T) {

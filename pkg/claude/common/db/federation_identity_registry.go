@@ -35,6 +35,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	// A question asked of a peer that rotates is still answered by it.
 	{"federation_peer_questions", "peer", IdentityRebind},
 	{"agent_cron_jobs", "owner_peer", IdentityRebind},
+	{"spawn_queue", "requester_peer", IdentityRebind},
 	{"sandbox_profile_peer_owners", "peer", IdentityRebind},
 	{"federation_peer_access_requests", "peer", IdentityRebind},
 	{"federation_auto_workers", "peer", IdentityRebind},

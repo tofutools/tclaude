@@ -517,7 +517,7 @@ func spawnQueueReplayRequest(e *db.SpawnQueueEntry, g *db.AgentGroup) (*http.Req
 			return nil, "cannot read the requesting machine: " + err.Error()
 		}
 		if p == nil {
-			return nil, "the requesting machine was unlinked while the spawn waited"
+			return nil, db.SpawnQueuePeerUnlinked
 		}
 		if !db.FederationPeerUnrestricted(e.RequesterPeer) {
 			return nil, "the requesting machine lost its unrestricted trust while the spawn waited"

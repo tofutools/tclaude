@@ -83,6 +83,10 @@ func UntrustFederationPeer(instanceID string) (bool, error) {
 	if err := deletePeerCronJobsTx(tx, instanceID); err != nil {
 		return false, err
 	}
+	// Nor does a spawn that it has waiting outlast the link: linked anew, it asks anew.
+	if err := failPeerQueuedSpawnsTx(tx, instanceID); err != nil {
+		return false, err
+	}
 	for _, q := range []string{
 		`DELETE FROM federation_peer_grants WHERE peer=?`,
 		`DELETE FROM federation_catalogs WHERE peer=?`,
@@ -853,6 +857,18 @@ func MarkFederationEnvelopeSeen(fromInstance, envelopeID string, expiresAt time.
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// SpawnQueuePeerUnlinked is why a spawn of a machine that was unlinked did not launch.
+const SpawnQueuePeerUnlinked = "the requesting machine was unlinked while the spawn waited"
+
+func failPeerQueuedSpawnsTx(tx *sql.Tx, instanceID string) error {
+	if ok, err := txTableExists(tx, "spawn_queue"); err != nil || !ok {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE spawn_queue SET state=?, reason=?, request_body=NULL, updated_at=? WHERE requester_peer=? AND state=?`,
+		SpawnQueueFailed, SpawnQueuePeerUnlinked, dbTime(time.Now()), instanceID, SpawnQueueQueued)
+	return err
 }
 
 // deletePeerCronJobsTx removes the cron jobs a linked peer scheduled here.
