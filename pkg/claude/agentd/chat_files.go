@@ -254,9 +254,9 @@ func copyStagedFile(base, path, to string) (int64, error) {
 
 // checkMessageFileQuota refuses files that would take the agents' files in messages and in the
 // chat past the limits: the new ones at paths, or announced bytes that are not there yet. Bytes
-// count once however often a file was sent, files with each message. They are the limits of notify-human's files, counted apart, so that
-// neither fills up the other. The operator's own files do not count. What is there already
-// stays, also when it is more than the limit.
+// count once however often a file was sent, files with each message. They are the limits of
+// notify-human's files, counted apart, so that neither fills up the other. The operator's own
+// files do not count. What is there already stays, also when it is more than the limit.
 func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files int) error {
 	if by.operator() {
 		return nil
