@@ -10,7 +10,7 @@ import { effect } from '@preact/signals';
 import { rowOf } from './chat-tab-folds.js';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey, waitingCount } from './chat-tab-model.js';
+import { CHAT_ELSEWHERE, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey, waitingCount } from './chat-tab-model.js';
 import { clearStatus, ProfileDialog } from './chat-tab-profile.js';
 import { remoteNodeID } from './fleet-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
@@ -34,6 +34,7 @@ import { asked, PostMenu, postMenu } from './chat-tab-post-menu.js';
 import { RenameDialog } from './chat-tab-rename.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
+import { ElsewherePane } from './chat-tab-elsewhere.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { createPresence } from './chat-tab-presence.js';
 import { usePostClicks } from './chat-tab-post-click.js';
@@ -184,7 +185,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
         ?.querySelector('.chat-thread-chip, .chat-post-reply, .chat-folded-replies, .chat-folded-line')?.focus();
     };
   }, [thread]);
-  return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" style=${widths.style} data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); if (over && event.target.closest?.('.chat-post') && !event.target.closest('a, button, [data-card-click]')) setOver(''); }}>
+  return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" style=${widths.style} data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : state.elsewhere?.feed.value ? 'elsewhere' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); if (over && event.target.closest?.('.chat-post') && !event.target.closest('a, button, [data-card-click]')) setOver(''); }}>
     <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || state.page.value} waiting=${waitingCount(snapshot.value?.chat)} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} onClose=${actions.closeDirect} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
@@ -193,6 +194,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} confirms=${writing.confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} confirms=${writing.confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
+      : state.page.value === CHAT_ELSEWHERE && state.elsewhere.feed.value ? html`<${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} mute=${state.list.value.mutes?.threads.find((one) => one.thread === threadView?.first?.id)} onMute=${actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
     ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} vacant=${vacant}

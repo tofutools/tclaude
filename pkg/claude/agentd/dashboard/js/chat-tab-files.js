@@ -20,7 +20,7 @@ export function PostFiles({ post }) {
   const [broken, setBroken] = useState([]); // pictures that do not load go by name
   const files = post.files || [];
   if (!files.length) return null;
-  const pictures = files.filter((file) => isPicture(file) && !broken.includes(file.id));
+  const pictures = files.filter((file) => file.url && isPicture(file) && !broken.includes(file.id));
   const others = files.filter((file) => !pictures.includes(file));
   return html`<div class="chat-files">
     ${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
@@ -28,8 +28,8 @@ export function PostFiles({ post }) {
     ${others.map((file) => html`<div class="chat-file ui-card ui-inset" key=${file.id}>
       <span class="chat-file-name" title=${file.filename}>📄 ${middleCut(file.filename)}</span>
       <span class="chat-file-rest"><small>${formatAttachmentSize(file.size_bytes)}</small>
-      ${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
-      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a></span>
+      ${!file.url ? html`<small>stays on that machine</small>` : html`${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
+      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>`}</span>
     </div>`)}
     ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}

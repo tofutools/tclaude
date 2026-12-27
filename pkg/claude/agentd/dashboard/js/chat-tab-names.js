@@ -16,7 +16,8 @@ const html = htm.bind(h);
 // keeps up to date; group is that of the open one;
 // operator is what the operator calls themselves, '' for nothing;
 // load() reads the rest of the channels; lately() are the ids of who wrote or was named.
-export const NamesContext = createContext({ all: new Map(), listed: new Map(), group: '', operator: '', load() {}, lately: () => [] });
+export const NO_NAMES = { all: new Map(), listed: new Map(), group: '', operator: '', load() {}, lately: () => [] };
+export const NamesContext = createContext(NO_NAMES);
 
 function useById(channels) {
   const now = channels.map((channel) => [channel.id, channel.name, channel.group, channel.private, channel.archived_at].join(' ')).join('\n');

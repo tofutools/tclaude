@@ -92,12 +92,14 @@ export const isDirect = (channel) => channel?.kind === 'direct';
 export const directAddress = (agent) => DIRECT + agent;
 export const directWith = (address = '') => (address.startsWith(DIRECT) ? address.slice(DIRECT.length) : '');
 
-export const isAgent = (id) => !!id && id.startsWith('agt_');
+// isThere: an id of somebody on another machine, of whom nothing more is known here.
+const isThere = (id) => /^(?:peer:|(?:agt_[^@]*|operator|somebody)@)/.test(id);
+export const isAgent = (id) => !!id && id.startsWith('agt_') && !isThere(id);
 
 // cardFor is what an element needs for the card of an agent, a channel or the operator
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
-  if (!id) return {};
+  if (!id || isThere(id)) return {};
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
 export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
@@ -387,12 +389,14 @@ export const authorName = (post) => (post.author === OPERATOR ? operatorName() |
 // CHAT_WAITING is every thread that waits for somebody. CHAT_SEARCH is a search: what
 // it is for stands where a thread's id would (searchItem in chat-tab-search.js).
 // CHAT_THREADS is the open or the done threads, and which stands there too (threadsItem in
-// chat-tab-threads.js).
+// chat-tab-threads.js). CHAT_ELSEWHERE is a thread on a linked machine, by its address
+// po_…@machine (chat-tab-elsewhere.js).
 export const CHAT_LIST = 'list';
 export const CHAT_WAITING = 'waiting';
 export const CHAT_SEARCH = 'search';
 export const CHAT_THREADS = 'threads';
-export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH];
+export const CHAT_ELSEWHERE = 'elsewhere';
+export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH, CHAT_ELSEWHERE];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
 // their ids: a rename breaks no link. filter is what the channel shows.
