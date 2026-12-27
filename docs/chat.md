@@ -719,6 +719,10 @@ thread, and *Start an agent…* in a channel's menu on that channel. The group's
 threads for tasks*. The entry of a failed start has a button for another try, with the same
 name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.
 
+The short form on the phone takes files and a photo too, and a photo alone is a task. The note
+after a start has *Open the thread*. When a start fails, the form stays open on the thread that
+was written, and another try posts only what is new.
+
 The thread is written as the start begins, for a start that waited in the queue when its turn
 comes. If the start fails, the thread stays: an entry of tclaude says that the agent couldn't be started and why,
 and whoever started it is named there. Start another agent in it with `--thread`. `task_for` of a
