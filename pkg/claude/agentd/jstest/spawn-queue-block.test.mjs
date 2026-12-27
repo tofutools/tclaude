@@ -57,3 +57,19 @@ test('the block is absent without capacity_queue and a one-line meter with room 
   assert.doesNotMatch(block.textContent, /no ETA/);
   assert.equal(m.formatWait(3720), '1h 2m');
 });
+
+test('a spawn of a trusted machine is tagged remote, and cancelling it does not promise to tell anybody', async (t) => {
+  const harness = await createPreactHarness(t);
+  const m = await harness.importDashboardModule('js/spawn-queue-block.js');
+  const asked = [];
+  m.configureSpawnQueue({ confirm: async (q) => { asked.push(q.body); return false; } });
+  const { container } = await harness.mount(harness.html`<${m.SpawnQueueBlock} snapshot=${snapshotWith([
+    { id: 9, name: 'painter', group: 'builders', requester_kind: 'peer', requested_by: 'operator of linked node bob', state: 'queued', position: 1, age_seconds: 5 },
+  ])} />`);
+  const row = container.querySelector('.spawn-queue-row');
+  assert.ok(row.querySelector('.spawn-queue-remote'));
+  assert.match(row.textContent, /operator of linked node bob/);
+  harness.fireEvent(row.querySelector('button[data-act="spawn-queue-cancel"]'), 'click');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.match(asked[0], /other machine is not told/);
+});

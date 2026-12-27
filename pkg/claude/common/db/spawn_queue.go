@@ -24,6 +24,9 @@ const (
 	// SpawnRequesterFederation is a remote peer's spawn request, held in
 	// federation_spawn_requests (FedRequestID) rather than as a request body.
 	SpawnRequesterFederation = "federation"
+	// SpawnRequesterPeer is the operator of a linked machine (RequesterPeer), at the spawn
+	// dialog that this machine lets it use as its own.
+	SpawnRequesterPeer = "peer"
 )
 
 // ErrSpawnQueueFull is returned when capacity.max_queued entries already wait.
@@ -41,6 +44,8 @@ type SpawnQueueEntry struct {
 	RequesterAgent  string
 	RequesterName   string
 	RequesterMember bool
+	// RequesterPeer is the instance id of the machine of a SpawnRequesterPeer.
+	RequesterPeer string
 	// ProofDirs are the launch directories the requester proved it can write
 	// when the spawn was queued; the launch re-checks them as canonical paths.
 	ProofDirs     []string
@@ -134,9 +139,9 @@ func insertSpawnQueueEntryTx(tx *sql.Tx, e *SpawnQueueEntry, body string, maxQue
 		stored = nil
 	}
 	res, err := tx.Exec(`INSERT INTO spawn_queue (group_id, name, requester_kind, requester_agent, requester_name,
-			requester_member, request_body, proof_dirs, state, fed_request_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.GroupID, e.Name, e.RequesterKind, e.RequesterAgent, e.RequesterName, e.RequesterMember,
+			requester_member, requester_peer, request_body, proof_dirs, state, fed_request_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.GroupID, e.Name, e.RequesterKind, e.RequesterAgent, e.RequesterName, e.RequesterMember, e.RequesterPeer,
 		stored, dirs, SpawnQueueQueued, e.FedRequestID, dbTime(now), dbTime(now))
 	if err != nil {
 		return 0, 0, err
@@ -149,14 +154,14 @@ func insertSpawnQueueEntryTx(tx *sql.Tx, e *SpawnQueueEntry, body string, maxQue
 }
 
 const spawnQueueColumns = `q.id, q.group_id, COALESCE(g.name, ''), q.name, q.requester_kind, q.requester_agent,
-	q.requester_name, q.requester_member, q.proof_dirs, q.state, q.reason, q.reserved_agent, q.fed_request_id, q.created_at, q.updated_at`
+	q.requester_name, q.requester_member, q.requester_peer, q.proof_dirs, q.state, q.reason, q.reserved_agent, q.fed_request_id, q.created_at, q.updated_at`
 
 func scanSpawnQueueEntry(row interface{ Scan(...any) error }) (*SpawnQueueEntry, error) {
 	var e SpawnQueueEntry
 	var dirs string
 	var created, updated dbTimestamp
 	if err := row.Scan(&e.ID, &e.GroupID, &e.GroupName, &e.Name, &e.RequesterKind, &e.RequesterAgent,
-		&e.RequesterName, &e.RequesterMember, &dirs, &e.State, &e.Reason, &e.ReservedAgent, &e.FedRequestID, &created, &updated); err != nil {
+		&e.RequesterName, &e.RequesterMember, &e.RequesterPeer, &dirs, &e.State, &e.Reason, &e.ReservedAgent, &e.FedRequestID, &created, &updated); err != nil {
 		return nil, err
 	}
 	if dirs != "" {

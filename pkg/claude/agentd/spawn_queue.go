@@ -125,6 +125,9 @@ func queueSpawnIfFull(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 		entry.RequesterAgent = a.AgentID
 		entry.RequesterName = backgroundConvTitle(c.spawnerConv)
 		entry.RequesterMember = convInGroup(c.spawnerConv, g.ID)
+	case requestFromPeerNode(r):
+		entry.RequesterKind, entry.RequesterPeer = db.SpawnRequesterPeer, peerNodeOf(r)
+		entry.RequesterName = "operator of " + peerRequesterLabel(entry.RequesterPeer)
 	case origin == "dashboard":
 		entry.RequesterKind, entry.RequesterName = db.SpawnRequesterDashboard, "operator (dashboard)"
 	default:
@@ -167,6 +170,10 @@ func spawnNotQueueable(r *http.Request, c spawnQueueCandidate) string {
 		return "external steward spawns are not queued"
 	case peerGrantFromRequest(r) != nil:
 		return "spawns on behalf of a federation peer are not queued"
+	case requestFromPeerNode(r) && peerNodeOf(r) == "":
+		return "it comes from another machine, and which one is not known"
+	case claudeSubscriptionForSpawn(r.Context()).token != "":
+		return "it carries a Claude subscription token, which is never stored"
 	case c.sudoGrant != 0:
 		return "it was authorized by a sudo grant use"
 	case c.birthAsked:
@@ -503,6 +510,20 @@ func spawnQueueReplayRequest(e *db.SpawnQueueEntry, g *db.AgentGroup) (*http.Req
 			return nil, "the requesting agent left group " + g.Name + " while the spawn waited"
 		}
 		req = req.WithContext(context.WithValue(req.Context(), peerKey{}, &peer{PID: -1, ConvID: a.CurrentConvID, HasClaudeAncestor: true}))
+	case db.SpawnRequesterPeer:
+		// Trust is asked now, as on each request of the machine.
+		p, err := db.GetFederationPeer(e.RequesterPeer)
+		if err != nil {
+			return nil, "cannot read the requesting machine: " + err.Error()
+		}
+		if p == nil {
+			return nil, "the requesting machine was unlinked while the spawn waited"
+		}
+		if !db.FederationPeerUnrestricted(e.RequesterPeer) {
+			return nil, "the requesting machine lost its unrestricted trust while the spawn waited"
+		}
+		req = req.WithContext(context.WithValue(withImportForwarded(req.Context()), remoteAuthedCtxKey{}, true))
+		req = asDashboardSpawnPeer(withPeerNode(req, e.RequesterPeer))
 	case db.SpawnRequesterDashboard:
 		req = asDashboardSpawnPeer(req)
 	case db.SpawnRequesterHuman:
@@ -532,20 +553,24 @@ func finishSpawnQueueEntry(e *db.SpawnQueueEntry, state, reason, agentID string)
 		return
 	}
 	auditSpawnQueueOutcome(e, state, reason, agentID)
-	label := fmt.Sprintf("queued spawn #%d", e.ID)
+	whose, label := "Your", fmt.Sprintf("queued spawn #%d", e.ID)
+	if e.RequesterKind == db.SpawnRequesterPeer {
+		// This machine's operator reads it.
+		whose, label = "The", label+" of the "+e.RequesterName
+	}
 	if e.Name != "" {
 		label += fmt.Sprintf(" (%q)", e.Name)
 	}
 	var subject, body string
 	if state == db.SpawnQueueLaunched {
 		subject = "Queued spawn launched"
-		body = fmt.Sprintf("Your %s in group %q launched: %s.", label, e.GroupName, reason)
+		body = fmt.Sprintf("%s %s in group %q launched: %s.", whose, label, e.GroupName, reason)
 		if agentID != "" {
 			body += fmt.Sprintf(" Agent: %s.", agentID)
 		}
 	} else {
 		subject = "Queued spawn failed"
-		body = fmt.Sprintf("Your %s in group %q did not launch: %s.", label, e.GroupName, reason)
+		body = fmt.Sprintf("%s %s in group %q did not launch: %s.", whose, label, e.GroupName, reason)
 	}
 	if e.RequesterKind == db.SpawnRequesterAgent {
 		a, err := db.GetAgent(e.RequesterAgent)
@@ -775,8 +800,12 @@ func auditSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string
 		// The deferred effect of the command that queued it, so the same surface.
 		Source: db.AuditSourceCLI,
 	}
-	if e.RequesterKind == db.SpawnRequesterDashboard {
+	switch e.RequesterKind {
+	case db.SpawnRequesterDashboard:
 		entry.Source = db.AuditSourceDashboard
+	case db.SpawnRequesterPeer:
+		// As recordFederationAudit names it for what the machine does at once.
+		entry.ActorKind, entry.ActorLabel, entry.Source = db.AuditActorSystem, "remote:operator@"+e.RequesterPeer, "federation"
 	}
 	if agentID != "" {
 		if a, err := db.GetAgent(agentID); err == nil && a != nil {

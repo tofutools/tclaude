@@ -368,8 +368,10 @@ replays the stored request as the original requester, so permissions, group
 membership, group state and profiles are checked again at launch time. A
 requester agent that was retired, or that left the target group while its
 spawn waited, fails the entry with that reason; no other identity stands in.
+The same holds for a linked instance that lost its unrestricted trust.
 The requester is told the outcome: an agent through its inbox, the operator
-in the dashboard Messages tab.
+in the dashboard Messages tab, where the outcome of a linked instance's spawn
+is told too.
 
 A spawn that holds one-time authority cannot wait and is refused even in
 queue mode: one approved by a single human `--ask-human` decision, one

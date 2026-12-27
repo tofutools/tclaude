@@ -143,6 +143,20 @@ func requestFromPeerNode(r *http.Request) bool {
 	return peer || peerGrantFromRequest(r) != nil || peerActionFromRequest(r) != nil
 }
 
+type peerNodeKey struct{}
+
+// withPeerNode says which linked machine the request comes from. It gives no right.
+func withPeerNode(r *http.Request, instanceID string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), peerNodeKey{}, instanceID))
+}
+
+// peerNodeOf is the instance id of the linked machine that the request comes from, "" for a
+// request of this machine.
+func peerNodeOf(r *http.Request) string {
+	id, _ := r.Context().Value(peerNodeKey{}).(string)
+	return id
+}
+
 // peerScopeCatalogue lists what a peer= matcher may name: each trusted peer
 // node-wide, then each group its latest catalogue shows this node. A group
 // is in that catalogue only when the peer grants this node something there,
