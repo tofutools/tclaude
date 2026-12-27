@@ -982,7 +982,7 @@ func TestSteward_ReconcileAddsANewSlugAndKeepsRemovalsAndDenies(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	conv := c.summon()
 	accessMail := func() []*db.AgentMessage {
-		messages, err := db.ListUndeliveredAgentMessagesFor(conv)
+		messages, err := db.ListAgentMessagesForConv(conv, 100) // also what is delivered by now
 		require.NoError(t, err)
 		var out []*db.AgentMessage
 		for _, message := range messages {
