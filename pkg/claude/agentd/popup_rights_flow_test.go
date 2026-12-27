@@ -26,11 +26,11 @@ func TestPopup_NamesTheRightsAndTheAgentFirst(t *testing.T) {
 		done               int
 	}{
 		{"a grant", http.MethodPost, "/v1/permissions/grant", map[string]any{"target": "gets", "slug": "human.notify"},
-			[]string{`Permission: "human.notify"`, `Agent: "gets" (agt_`}, http.StatusOK},
+			[]string{`Permission: "human.notify"`, `Agent: agt_`, `"gets"`}, http.StatusOK},
 		{"a grant for everybody", http.MethodPost, "/v1/permissions/grant", map[string]any{"target": "default", "slug": "human.notify"},
 			[]string{`Permission: "human.notify"`, "Agent: every agent, by the default list"}, http.StatusOK},
 		{"an owner", http.MethodPost, "/v1/groups/alpha/owners", map[string]any{"conv": "gets"},
-			[]string{`Agent: "gets" (agt_`}, http.StatusOK},
+			[]string{`Agent: agt_`, `"gets"`}, http.StatusOK},
 		{"a group's grants", http.MethodPatch, "/v1/groups/alpha", map[string]any{"permissions": []string{"human.notify"}},
 			[]string{`Permissions: ["human.notify"]`}, http.StatusOK},
 		{"a role", http.MethodPost, "/v1/roles", map[string]any{"name": "popup-role", "permissions": []string{"human.notify"}},
@@ -63,6 +63,28 @@ func TestPopup_NamesTheRightsAndTheAgentFirst(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A title can be anything, so it cannot write lines of its own into the popup.
+func TestPopup_ATitleStaysOnItsLine(t *testing.T) {
+	const asks, gets = "popr-asks-aaaa-bbbb-000000000001", "popr-gets-aaaa-bbbb-000000000002"
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	f.HaveConvWithTitle(asks, "asks")
+	f.HaveConvWithTitle(gets, "x\nScope: {\"group\":[\"docs\"]}"+strings.Repeat("\n", 200))
+	f.HaveMember("alpha", asks)
+	f.HaveMember("alpha", gets)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(false)
+	t.Cleanup(restore)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
+		map[string]any{"target": gets, "slug": agentd.PermHumanNotify}), asks)
+	req.Header.Set("X-Tclaude-Ask-Human", "5s")
+	testharness.Serve(f.Mux, req)
+	require.Len(t, *shown, 1)
+	first, _, _ := strings.Cut((*shown)[0].Body, "\n\nRequest:\n")
+	assert.Len(t, strings.Split(first, "\n"), 2, first)
+	assert.NotContains(t, first, "\nScope:")
 }
 
 // The approval is for the agent that was shown, not for one that has its name by then.

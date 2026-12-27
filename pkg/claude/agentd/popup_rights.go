@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -71,25 +70,38 @@ func rightsFacts(r *http.Request, body []byte) string {
 		}
 		switch {
 		case err != nil:
-			lines = append(lines, "Agent: "+strconv.Quote(name)+", which names no agent now")
+			lines = append(lines, "Agent: "+strconv.Quote(clipRunes(name, 80))+", which names no agent now")
 		case target.Sentinel:
 			id = targetSentinelDefault
 			lines = append(lines, "Agent: every agent, by the default list")
 		default:
 			id = target.identity()
-			lines = append(lines, fmt.Sprintf("Agent: %s (%s)", strconv.Quote(target.ConvTitle), id))
+			lines = append(lines, "Agent: "+sayAgent(id, target.ConvTitle))
 		}
 		*r = *r.WithContext(context.WithValue(r.Context(), shownTargetKey{}, id))
 	}
+	say("Scope", in.Scope)
 	say("Makes a group owner", in.IsOwner)
 	say("Permissions", in.Permissions)
 	say("Permissions", in.PermissionOverrides)
 	say("What the group's owners have, limited to", in.OwnerScopes)
-	say("Scope", in.Scope)
 	say("Role", in.RoleRef)
 	say("Roles", in.RoleRefs)
 	say("Spawn profile", in.Profile)
 	return strings.Join(lines, "\n")
+}
+
+// sayAgent names an agent to the operator: its id, and its title on one line. A title can be
+// anything, the first words of a conversation too, so it is quoted and cut.
+func sayAgent(id, title string) string {
+	return id + " " + strconv.Quote(clipRunes(title, 80))
+}
+
+func clipRunes(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most-1]) + "…"
+	}
+	return s
 }
 
 type shownTargetKey struct{}
