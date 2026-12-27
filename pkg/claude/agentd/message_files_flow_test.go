@@ -101,8 +101,9 @@ func TestMessageFiles_LargeAndStoredOnce(t *testing.T) {
 	assert.True(t, bytes.Equal(data, got), "the other message keeps it")
 }
 
-// Scenario: files count for the agent that sent them, in messages and in the chat together,
-// and a direct message, which is both, once. A refusal says how much that is.
+// Scenario: files count for the agent that sent them, in messages and in the chat together: the
+// bytes of the same one once, however often it is sent, also at the limit. Another one is refused
+// there, and the refusal says how much there is.
 func TestMessageFiles_CountTogether(t *testing.T) {
 	h := newChatFileFlow(t)
 	path, data := bigFile(t, "log.bin", "0123456789")
@@ -112,49 +113,57 @@ func TestMessageFiles_CountTogether(t *testing.T) {
 	_, errs, rc = h.cli(chatAnn, "post", "ch:alpha", "look", "--attach", path)
 	require.Zero(t, rc, errs)
 	used := h.storedFiles()
-	assert.Equal(t, int64(2*len(data)), used.AgentsBytes)
+	assert.Equal(t, int64(len(data)), used.AgentsBytes)
 	assert.Equal(t, int64(2), used.AgentsFiles)
 
 	t.Cleanup(agentd.SetAttachmentLimitsForTest(1<<30, 1<<30))
-	agentd.SetAttachmentLimitsForTest(int64(2*len(data))+1000, 1<<30)
-	before := len(inboxOf(t, chatBob))
+	agentd.SetAttachmentLimitsForTest(int64(len(data))+1000, 1<<30)
 	_, errs, rc = h.cli(chatAnn, "message", "bob", "again", "--attach", path)
+	require.Zero(t, rc, errs)
+	assert.Equal(t, int64(len(data)), h.storedFiles().AgentsBytes)
+	before := len(inboxOf(t, chatBob))
+	other, _ := bigFile(t, "other.bin", "abcdefghij")
+	_, errs, rc = h.cli(chatAnn, "message", "bob", "another", "--attach", other)
 	assert.NotZero(t, rc)
-	assert.Contains(t, errs, "this agent has 1.4 MiB")
+	assert.Contains(t, errs, "this agent has 700 KiB")
 	assert.Contains(t, errs, "tclaude agent files ls")
 	assert.Len(t, inboxOf(t, chatBob), before, "nothing is sent")
 	// More than the limit is there already: it stays, and what has no files goes on.
 	agentd.SetAttachmentLimitsForTest(10, 10)
 	_, errs, rc = h.cli(chatAnn, "message", "bob", "only text")
 	assert.Zero(t, rc, errs)
-	assert.Equal(t, int64(2), h.storedFiles().AgentsFiles)
+	assert.Equal(t, int64(3), h.storedFiles().AgentsFiles)
 }
 
-// Scenario: a file with cc counts for each recipient, also when the limit is checked. Its bytes
-// are there once, and the operator hears that when removing one.
-func TestMessageFiles_CountForEachRecipient(t *testing.T) {
+// Scenario: the bytes of a file with cc are there once and count once. In the number of files it
+// counts for each recipient. The operator sees that they are one, also when removing one.
+func TestMessageFiles_OnceForAllRecipients(t *testing.T) {
 	h := newChatFileFlow(t)
 	h.f.HaveMember("alpha", chatEve)
 	path, data := bigFile(t, "film.mp4", "frame ")
 	t.Cleanup(agentd.SetAttachmentLimitsForTest(1<<30, 1<<30))
-	agentd.SetAttachmentLimitsForTest(int64(2*len(data))-1, 1<<30)
+	agentd.SetAttachmentLimitsForTest(int64(len(data))-1, 1<<30)
 	_, errs, rc := h.cli(chatAnn, "message", "bob", "look", "--cc", "eve", "--attach", path)
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "quota is full")
 	assert.Empty(t, inboxOf(t, chatBob))
 
-	agentd.SetAttachmentLimitsForTest(int64(2*len(data)), 1<<30)
+	agentd.SetAttachmentLimitsForTest(int64(len(data)), 1<<30)
 	_, errs, rc = h.cli(chatAnn, "message", "bob", "look", "--cc", "eve", "--attach", path)
 	require.Zero(t, rc, errs)
 	files := h.storedFiles()
-	assert.Equal(t, int64(2*len(data)), files.AgentsBytes)
+	assert.Equal(t, int64(len(data)), files.AgentsBytes)
+	assert.Equal(t, int64(2), files.AgentsFiles)
 	require.Len(t, files.Files, 2)
-	out, errs, rc := h.cli("", "stored-files", "rm", files.Files[0].ID)
+	out, errs, rc := h.cli("", "stored-files", "ls")
 	require.Zero(t, rc, errs)
-	assert.Contains(t, out, "on another message or post")
+	assert.Contains(t, out, "stored once with 1 more")
+	out, errs, rc = h.cli("", "stored-files", "rm", files.Files[0].ID)
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "on another message, post or notification")
 	out, errs, rc = h.cli("", "stored-files", "rm", files.Files[1].ID)
 	require.Zero(t, rc, errs)
-	assert.NotContains(t, out, "on another message or post")
+	assert.NotContains(t, out, "on another message, post or notification")
 }
 
 // Scenario: a name with an "@" is still an agent on this machine, which takes large files. When

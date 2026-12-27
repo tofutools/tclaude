@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -110,7 +111,8 @@ func handleMessageAttachment(w http.ResponseWriter, r *http.Request, messageStr,
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	// No time: that of a file which is stored once for several is when it was last sent.
+	http.ServeContent(w, r, "", time.Time{}, f)
 }
 
 // migrateLegacyMessageAttachments moves stored files out of the agent-visible

@@ -362,7 +362,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	agentID, _ := db.AgentIDForConv(callerConv)
 	humanMessageAttachmentsMu.Lock()
-	err = checkHumanMessageAttachmentQuota(agentID, callerConv, max(r.ContentLength, 0), 1)
+	err = checkHumanMessageAttachmentQuota(agentID, callerConv, nil, max(r.ContentLength, 0))
 	humanMessageAttachmentsMu.Unlock()
 	if err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
@@ -381,7 +381,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	if multipartBoundary == "" {
 		attachments, err = receiveSingleNotifyHumanAttachment(capped, incoming, meta.Name, singleContentType)
 	} else {
-		attachments, err = receiveMultipartNotifyHumanAttachments(multipart.NewReader(capped, multipartBoundary), incoming, nil)
+		attachments, err = receiveMultipartNotifyHumanAttachments(multipart.NewReader(capped, multipartBoundary), incoming)
 	}
 	stopUploadTimer()
 	if err != nil {
@@ -394,13 +394,13 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	// truncated referenced file after a system crash if directory durability
 	// lagged.
 	_ = syncDirectory(incoming)
-	var written int64
+	var paths []string
 	for _, a := range attachments {
-		written += a.SizeBytes
+		paths = append(paths, a.StoragePath)
 	}
 	humanMessageAttachmentsMu.Lock()
 	defer humanMessageAttachmentsMu.Unlock()
-	if err := checkHumanMessageAttachmentQuota(agentID, callerConv, written, len(attachments)); err != nil {
+	if err := checkHumanMessageAttachmentQuota(agentID, callerConv, paths, 0); err != nil {
 		removeStoredAttachmentFiles(attachments)
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return
@@ -457,14 +457,14 @@ func notifyHumanMultipartBoundary(contentType string) (string, error) {
 }
 
 func receiveSingleNotifyHumanAttachment(body io.Reader, incoming, name, contentType string) ([]*db.HumanMessageAttachment, error) {
-	a, err := storeNotifyHumanAttachment(body, incoming, name, contentType, nil)
+	a, err := storeNotifyHumanAttachment(body, incoming, name, contentType)
 	if a == nil {
 		return nil, err
 	}
 	return []*db.HumanMessageAttachment{a}, err
 }
 
-func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming string, share func(path string, size int64) bool) ([]*db.HumanMessageAttachment, error) {
+func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming string) ([]*db.HumanMessageAttachment, error) {
 	var out []*db.HumanMessageAttachment
 	for {
 		part, err := reader.NextPart()
@@ -489,7 +489,7 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 			_ = part.Close()
 			return out, fmt.Errorf("%w: %w", errBadNotifyHumanUpload, err)
 		}
-		a, storeErr := storeNotifyHumanAttachment(part, incoming, sanitizeExportFilename(part.FileName()), contentType, share)
+		a, storeErr := storeNotifyHumanAttachment(part, incoming, sanitizeExportFilename(part.FileName()), contentType)
 		_ = part.Close()
 		if a != nil {
 			out = append(out, a)
@@ -507,9 +507,8 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 // storeNotifyHumanAttachment streams one artifact into the daemon's private
 // directory and returns its (not yet committed) metadata. A non-nil attachment
 // is returned even alongside an error so the caller can clean up the partial
-// file it names. share, unless nil, may put a file that is stored already in the place of the
-// new one, which then need not reach the disk.
-func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType string, share func(path string, size int64) bool) (*db.HumanMessageAttachment, error) {
+// file it names. One that is stored already need not reach the disk again.
+func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType string) (*db.HumanMessageAttachment, error) {
 	f, err := os.CreateTemp(incoming, "artifact-*")
 	if err != nil {
 		return nil, fmt.Errorf("create attachment file: %w", err)
@@ -517,7 +516,7 @@ func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType stri
 	a := &db.HumanMessageAttachment{Filename: name, ContentType: declaredType, StoragePath: f.Name()}
 	if err = f.Chmod(0o600); err == nil {
 		a.SizeBytes, err = io.Copy(f, src)
-		if err == nil && (share == nil || !share(f.Name(), a.SizeBytes)) {
+		if err == nil && !shareStoredFile(f.Name(), a.SizeBytes) {
 			err = f.Sync()
 		}
 	}
@@ -582,26 +581,15 @@ func normalizeHumanMessageAttachmentContentType(raw string) (string, error) {
 	return canonical, nil
 }
 
-// checkHumanMessageAttachmentQuota rejects an upload of incoming bytes spread
-// over incomingFiles new rows when it would push the daemon-wide or per-sender
-// storage past its limit.
-func checkHumanMessageAttachmentQuota(agentID, convID string, incoming int64, incomingFiles int) error {
-	totalBytes, senderBytes, totalCount, senderCount, err := db.HumanMessageAttachmentUsage(agentID, convID)
+// checkHumanMessageAttachmentQuota rejects an upload that would push the daemon-wide or
+// per-sender storage past its limit: the new files at paths, or announced bytes that are not
+// there yet. Bytes count once however often a file was sent, files with each notification.
+func checkHumanMessageAttachmentQuota(agentID, convID string, paths []string, announced int64) error {
+	sent, err := db.SentHumanMessageFiles(agentID, convID)
 	if err != nil {
 		return fmt.Errorf("check attachment quota: %w", err)
 	}
-	if incomingFiles < 1 {
-		incomingFiles = 1
-	}
-	return humanMessageAttachmentLimits.check(
-		attachmentLimits{
-			attachmentBytesPerAgent: senderBytes, attachmentBytesTotal: totalBytes,
-			attachmentFilesPerAgent: int64(senderCount), attachmentFilesTotal: int64(totalCount),
-		},
-		attachmentLimits{
-			attachmentBytesPerAgent: incoming, attachmentBytesTotal: incoming,
-			attachmentFilesPerAgent: int64(incomingFiles), attachmentFilesTotal: int64(incomingFiles),
-		})
+	return checkStoredFiles(sent, paths, announced, max(1, len(paths)))
 }
 
 func writeHumanMessageAttachmentQuotaError(w http.ResponseWriter, err error) {

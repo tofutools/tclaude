@@ -226,28 +226,15 @@ func ListHumanMessageAttachments() ([]*HumanMessageAttachment, error) {
 		FROM human_message_attachments`)
 }
 
-// HumanMessageAttachmentUsage reports stored bytes and row counts globally and
-// for one stable agent (falling back to a conversation id for legacy/non-agent
-// senders). Count quotas prevent zero/tiny files from exhausting DB rows/inodes.
-func HumanMessageAttachmentUsage(agentID, convID string) (totalBytes, senderBytes int64, totalCount, senderCount int, err error) {
+// SentHumanMessageFiles returns the files on notifications, with whether one sender sent them:
+// a stable agent, or a conversation id for legacy and non-agent senders.
+func SentHumanMessageFiles(agentID, convID string) ([]SentFile, error) {
 	d, err := Open()
 	if err != nil {
-		return 0, 0, 0, 0, err
+		return nil, err
 	}
-	if err := d.QueryRow(`SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM human_message_attachments`).
-		Scan(&totalBytes, &totalCount); err != nil {
-		return 0, 0, 0, 0, err
-	}
-	if agentID != "" {
-		err = d.QueryRow(`SELECT COALESCE(SUM(a.size_bytes), 0), COUNT(*)
-			FROM human_message_attachments a JOIN human_messages m ON m.id = a.message_id
-			WHERE m.from_agent = ?`, agentID).Scan(&senderBytes, &senderCount)
-	} else {
-		err = d.QueryRow(`SELECT COALESCE(SUM(a.size_bytes), 0), COUNT(*)
-			FROM human_message_attachments a JOIN human_messages m ON m.id = a.message_id
-			WHERE m.from_conv = ?`, convID).Scan(&senderBytes, &senderCount)
-	}
-	return totalBytes, senderBytes, totalCount, senderCount, err
+	return queryRows(d, scanSentFile, `SELECT a.storage_path, a.size_bytes, CASE WHEN ?1 <> '' THEN m.from_agent = ?1 ELSE m.from_conv = ?2 END
+		FROM human_message_attachments a JOIN human_messages m ON m.id = a.message_id`, agentID, convID)
 }
 
 // DeleteHumanMessageAttachment removes one attachment's stale metadata by its

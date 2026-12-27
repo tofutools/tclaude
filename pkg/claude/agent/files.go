@@ -55,6 +55,7 @@ type storedMessageFile struct {
 	MessageID int64  `json:"message_id,omitempty"`
 	Post      string `json:"post,omitempty"`
 	SentAt    string `json:"sent_at"`
+	Alike     int    `json:"alike,omitempty"`
 }
 
 func runFilesLs(p *filesLsParams, stdout, stderr io.Writer) int {
@@ -90,6 +91,9 @@ func runFilesLs(p *filesLsParams, stdout, stderr io.Writer) int {
 		if f.Post != "" {
 			where += "  post " + f.Post
 		}
+		if f.Alike > 0 {
+			where += fmt.Sprintf("  stored once with %d more", f.Alike)
+		}
 		fmt.Fprintf(stdout, "\n%s  %s  from %s  %s%s\n  %s\n", humanBytes(int(f.SizeBytes)), chatLine(f.Name), chatLine(f.AgentName), chatTime(f.SentAt), where, chatLine(f.ID))
 	}
 	if rest := len(out.Files) - len(shown); rest > 0 {
@@ -116,7 +120,7 @@ func runFilesRm(p *filesRmParams, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Removed %s (%s).\n", chatLine(out.Name), humanBytes(int(out.SizeBytes)))
 		if out.Shared {
-			fmt.Fprintln(stdout, "  The same bytes are on another message or post; the disk has the space back when that file goes too.")
+			fmt.Fprintln(stdout, "  The same bytes are on another message, post or notification; the disk has the space back when that file goes too.")
 		}
 	}
 	return rcOK
