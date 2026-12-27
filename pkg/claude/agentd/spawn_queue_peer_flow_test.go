@@ -65,7 +65,8 @@ func TestSpawnQueue_ATrustedMachinesSpawnStaysItsOwn(t *testing.T) {
 	mail := queueMailToMachine(t, fh)
 	assert.Equal(t, "Queued spawn launched", mail.Subject)
 	assert.Contains(t, mail.Body, `The spawn ("waiter") that you asked for in group "crew"`)
-	assert.Contains(t, mail.Body, "launched as agt_")
+	assert.Contains(t, mail.Body, "is through: launched as ")
+	assert.Contains(t, mail.Body, "agt_")
 
 	rows, err := db.ListAuditLog(db.AuditLogFilter{Limit: 100})
 	require.NoError(t, err)
@@ -207,28 +208,15 @@ func queueMailToMachine(t *testing.T, fh *fedHarness) (mail proto.MailPayload) {
 }
 
 // Scenario: the operator here cancels a spawn that the other machine's operator asked for, and
-// that one reads it. When they cancel it themselves, nobody writes to them.
+// that one reads it.
 func TestSpawnQueue_ACancelledSpawnIsToldToItsMachine(t *testing.T) {
-	for name, own := range map[string]bool{"here": false, "by themselves": true} {
-		t.Run(name, func(t *testing.T) {
-			fh := newFedHarness(t)
-			trustedMachineQueues(t, fh)
-			path := fmt.Sprintf("/api/spawn-queue/%d", queueOutcome(t).ID)
-			as := agentd.BuildDashboardHandlerForTest()
-			if own {
-				as = agentd.PeerViewHandler(fh.peer.id.ID())
-			}
-			rec := testharness.Serve(as, testharness.JSONRequest(t, http.MethodDelete, path, nil))
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			if !own {
-				mail := queueMailToMachine(t, fh)
-				assert.Equal(t, "Queued spawn cancelled", mail.Subject)
-				assert.Contains(t, mail.Body, "was cancelled here and will not launch")
-				return
-			}
-			outbox, err := db.ListFederationOutbox(50)
-			require.NoError(t, err)
-			assert.False(t, slices.ContainsFunc(outbox, func(row db.FederationOutboxRow) bool { return row.Kind == proto.KindOperatorMail }))
-		})
-	}
+	fh := newFedHarness(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	trustedMachineQueues(t, fh)
+	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodDelete,
+		fmt.Sprintf("/api/spawn-queue/%d", queueOutcome(t).ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	mail := queueMailToMachine(t, fh)
+	assert.Equal(t, "Queued spawn cancelled", mail.Subject)
+	assert.Contains(t, mail.Body, "was cancelled here and will not launch")
 }

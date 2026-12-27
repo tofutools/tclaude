@@ -619,9 +619,10 @@ func tellSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string)
 	}
 	if e.RequesterKind == db.SpawnRequesterPeer {
 		if state == db.SpawnQueueLaunched {
-			outcome := "launched"
-			if agentID != "" {
-				outcome += " as " + agentID
+			// Also when the launch is not confirmed yet, or the agent has no brief.
+			outcome := "is through: " + reason
+			if agentID != "" && !strings.Contains(reason, agentID) {
+				outcome += " (agent " + agentID + ")"
 			}
 			tellSpawnQueueMachine(e, subject, outcome)
 		} else {
@@ -828,7 +829,7 @@ func handleSpawnQueueCancel(w http.ResponseWriter, r *http.Request) {
 	if e.FedRequestID != 0 {
 		endQueuedFederationRequest(e.FedRequestID, "cancelled while queued for capacity")
 	}
-	if e.RequesterKind == db.SpawnRequesterPeer && peerNodeOf(r) != e.RequesterPeer {
+	if e.RequesterKind == db.SpawnRequesterPeer {
 		tellSpawnQueueMachine(e, "Queued spawn cancelled", "was cancelled here and will not launch")
 	}
 	slog.Info("spawn queue entry cancelled", "queue_id", id, "by", cmp.Or(short8(conv), "operator"))

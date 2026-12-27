@@ -58,7 +58,7 @@ test('the block is absent without capacity_queue and a one-line meter with room 
   assert.equal(m.formatWait(3720), '1h 2m');
 });
 
-test('a spawn of a trusted machine is tagged remote, and cancelling it does not promise to tell anybody', async (t) => {
+test('a spawn of a trusted machine is tagged remote, and cancelling it says that its operator is told', async (t) => {
   const harness = await createPreactHarness(t);
   const m = await harness.importDashboardModule('js/spawn-queue-block.js');
   const asked = [];
