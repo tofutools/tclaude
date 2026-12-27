@@ -87,6 +87,9 @@ func MailboxCounts() (map[string]MailboxCount, error) {
 		if err := outRows.Scan(&conv, &total, &maxCreated); err != nil {
 			return nil, err
 		}
+		if ImportedSender(conv) {
+			continue // no agent, and the same name in every imported group
+		}
 		c := out[conv]
 		c.Out = total
 		out[conv] = c

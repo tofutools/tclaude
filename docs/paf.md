@@ -191,8 +191,9 @@ preview and the reply list the affected messages by archived id.
 Mail from the source's operator lands from "operator (imported)", whoever imports
 the file, because an agent reads operator mail as the word of this node's human.
 The file marks such mail with `operator_authored`, and the preview and the reply
-list it by archived id. Other mail without a sender is tclaude's own, such as a
-startup context, and lands from "tclaude (imported)". A file written before that
+list it by archived id. Other mail without a sender lands from "tclaude
+(imported)": tclaude's own, such as a startup context, and mail that a linked
+machine had sent there, whose text says so itself. A file written before that
 mark existed does not say which of the two it is, so all of it lands as
 tclaude's. Nobody can be answered at either name. Restoring a backup of tclaude is no import and
 keeps the senders.

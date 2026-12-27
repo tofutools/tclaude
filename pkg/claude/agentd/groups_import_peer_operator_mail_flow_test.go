@@ -119,6 +119,9 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 		assert.False(t, m.OperatorAuthored)
 		assert.False(t, m.Read)
 	}
+	for _, box := range getMailboxes(t, dashHandlerForTest(t)) {
+		assert.False(t, db.ImportedSender(box.ID), "no folder of its own: %s", box.ID)
+	}
 	alive, err := db.FindSessionsByConvID(agentConv)
 	require.NoError(t, err)
 	assert.Empty(t, alive, "unread mail starts nobody")
@@ -156,4 +159,22 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 		agentd.FlushUndeliveredForTest(agentConv)
 		return h.f.World.Tmux.WaitForSendKeys("tclaude-spwn-imported:0.0", "from "+db.ChatImportedOperator, 200*time.Millisecond)
 	}, 30*time.Second, 10*time.Millisecond, "the nudge names the sender")
+}
+
+func TestGroupImport_NoAgentIsTheFilesOperator(t *testing.T) {
+	h := newPeerProcessHarness(t)
+	archive := rewriteZipEntry(t, operatorMailSquad(t, h), "manifest.json", func(raw []byte) []byte {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(raw, &m))
+		m["cron_jobs"] = []any{map[string]any{"id": 1, "name": "nightly", "owner_conv": db.ChatImportedOperator, "interval_seconds": 60, "created_at": "2026-01-01T00:00:00Z"}}
+		out, err := json.Marshal(m)
+		require.NoError(t, err)
+		return out
+	})
+	rec := importArchive(h.f, archive, t.TempDir(), "squad2")
+	assert.NotEqual(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "is no conversation")
+	id, err := db.AgentIDForConv(db.ChatImportedOperator)
+	require.NoError(t, err)
+	assert.Empty(t, id)
 }

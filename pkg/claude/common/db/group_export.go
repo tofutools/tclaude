@@ -754,6 +754,9 @@ func (c *importCtx) permissionScope(slug, raw string) (string, error) {
 // actor route through here so that by the time enrollments() replays archived
 // metadata, createdActors is complete — see the importCtx.createdActors note.
 func (c *importCtx) ensureActor(conv, via string) (string, error) {
+	if ImportedSender(conv) {
+		return "", fmt.Errorf("%q is no conversation", conv)
+	}
 	pre, err := c.checkConversationCollision(conv)
 	if err != nil {
 		return "", err

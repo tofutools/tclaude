@@ -50,6 +50,9 @@ func GroupMessageParticipantsAll() (map[int64][]string, error) {
 		if err := rows.Scan(&g, &conv); err != nil {
 			return nil, err
 		}
+		if ImportedSender(conv) {
+			continue
+		}
 		out[g] = append(out[g], conv)
 	}
 	return out, rows.Err()
