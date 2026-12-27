@@ -109,7 +109,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 		}
 		_ = db.NoteGroupTaskCloned(t.ID, actor, fmt.Sprintf("to %s in %s", out.ID, target.Name))
 		setAuditDetail(r, fmt.Sprintf("cloned %s to %s as %s", t.ID, target.Name, out.ID))
-		writeTaskboardTransfer(w, target, out, taskboardTransferResult{Group: target.Name, From: g.Name, Clone: true})
+		writeTaskboardTransfer(w, r, target, out, taskboardTransferResult{Group: target.Name, From: g.Name, Clone: true})
 		return
 	}
 	// The operator holds tasks on every board of this node.
@@ -167,7 +167,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	n.others(fmt.Sprintf("moved to %s by %s", target.Name, taskboardCallerName(r)), "", boardopts.RecipientAssignee)
 	moved, note := finishTaskboardLimit(r, target, hit, res.Task)
 	setAuditDetail(r, fmt.Sprintf("moved %s from %s to %s", t.ID, g.Name, target.Name))
-	writeTaskboardTransfer(w, target, moved, taskboardTransferResult{Group: target.Name, From: g.Name,
+	writeTaskboardTransfer(w, r, target, moved, taskboardTransferResult{Group: target.Name, From: g.Name,
 		DroppedDeps: res.DroppedDeps, DroppedDependents: res.DroppedDependents, Unassigned: res.Unassigned, Limit: note})
 }
 
@@ -198,8 +198,8 @@ func requireTaskboardTransfer(w http.ResponseWriter, r *http.Request, t *db.Grou
 	return ok && requireTaskboardUnlocked(w, r, g)
 }
 
-func writeTaskboardTransfer(w http.ResponseWriter, g *db.AgentGroup, t *db.GroupTask, out taskboardTransferResult) {
-	views, err := taskboardViews(g.Name, []*db.GroupTask{t})
+func writeTaskboardTransfer(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, out taskboardTransferResult) {
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -325,7 +325,7 @@ func handleTaskboardTransferIn(w http.ResponseWriter, r *http.Request, g *db.Age
 	}
 	setAuditGroup(r, g.Name)
 	setAuditDetail(r, fmt.Sprintf("%s%s as %s", verb, body.Origin.String(), out.ID))
-	writeTaskboardTask(w, http.StatusCreated, g, out)
+	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }
 
 // POST /v1/taskboard/tasks/{id}/moved-away {"to": {node, group, task}} — the
@@ -382,5 +382,5 @@ func handleTaskboardMovedAway(w http.ResponseWriter, r *http.Request, t *db.Grou
 	}
 	n.others(fmt.Sprintf("moved to %s by %s", body.To.String(), taskboardCallerName(r)), "", boardopts.RecipientAssignee)
 	setAuditDetail(r, fmt.Sprintf("%s %s", t.ID, note))
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }

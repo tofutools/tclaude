@@ -244,7 +244,7 @@ func handleTaskboardImport(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		if k := taskboardRefKey(it.kind, it.refURL, it.refLabel); k != "" {
 			seen[k] = t.ID
 		}
-		if views, err := taskboardViews(g.Name, []*db.GroupTask{t}); err == nil {
+		if views, err := taskboardViews(r, g.Name, []*db.GroupTask{t}); err == nil {
 			results[i].Task = &views[0]
 		} else {
 			// Created all the same: report the task without its derived fields.

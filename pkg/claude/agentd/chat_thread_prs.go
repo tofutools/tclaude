@@ -93,9 +93,9 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 			prs[i].State, prs[i].Checks = states[key].state, checks[key]
 			if by.operator() {
 				prs[i].Title, prs[i].Reviews = titles[key], reviews[key]
-			} else if r := reviews[key]; r != nil {
+			} else {
 				// Who reviewed it is no more for an agent than the title is.
-				prs[i].Reviews = &prReviewSummary{Decision: r.Decision, Approved: r.Approved, ChangesRequested: r.ChangesRequested, FetchedAt: r.FetchedAt}
+				prs[i].Reviews = reviews[key].counts()
 			}
 		}
 	}
