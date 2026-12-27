@@ -210,6 +210,9 @@ func rebindFederationIdentityTx(tx *sql.Tx, old, next string, newKey, pinnedKey 
 	if _, err := tx.Exec(`DELETE FROM federation_peer_agent_views WHERE peer=? AND EXISTS (SELECT 1 FROM federation_peer_agent_views WHERE peer=?)`, next, old); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM federation_peer_human_chat WHERE peer=? AND EXISTS (SELECT 1 FROM federation_peer_human_chat WHERE peer=?)`, next, old); err != nil {
+		return err
+	}
 	for _, r := range FederationIdentityColumns {
 		if r.Rule != IdentityRebind || r.Column != "peer" {
 			continue

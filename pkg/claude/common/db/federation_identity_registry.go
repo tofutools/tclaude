@@ -32,6 +32,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"federation_route_proxies", "peer", IdentityClose},
 	{"federation_peer_grants", "peer", IdentityRebind},
 	{"federation_peer_agent_views", "peer", IdentityRebind},
+	{"federation_peer_human_chat", "peer", IdentityRebind},
 	// A question asked of a peer that rotates is still answered by it.
 	{"federation_peer_questions", "peer", IdentityRebind},
 	{"agent_cron_jobs", "owner_peer", IdentityRebind},
