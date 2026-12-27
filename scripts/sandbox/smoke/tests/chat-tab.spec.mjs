@@ -617,7 +617,7 @@ test('the list marks what is new, the same in every window, until it was open', 
     const { replies } = await ask(`threads?post=${question.id}`);
     for (const post of [question, replies.find((reply) => reply.body.startsWith('@operator'))]) await ask('read', { post: post.id, unread: true });
   });
-  const count = (one) => channel(one, 'webshop').locator('.ui-badge');
+  const count = (one) => channel(one, 'webshop').locator('.ui-badge:not(.chat-stuck-count)');
   for (const one of [page, other]) {
     await expect(channel(one, 'webshop')).toHaveClass(/chat-channel-new/);
     await expect(count(one)).toHaveText('2');
@@ -1166,10 +1166,17 @@ test('the details of an agent and of a channel, by right-click, click and keyboa
 
   // A pointer that rests on a picture opens it too, and takes it along when it leaves.
   await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
-  await page.locator('.chat-post .chat-avatar[data-card^="agt_"]').last().hover();
+  await page.locator('.chat-post:not(:has(> .chat-stuck)) > .chat-avatar[data-card^="agt_"]').last().hover();
   await expect(card).toContainText('Runs on');
   await card.hover();
   await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
+  await expect(card).toHaveCount(0);
+
+  // One that is stuck in its terminal says that instead.
+  await page.getByRole('button', { name: /^payments-fix is stuck in its terminal/ }).last().hover();
+  await expect(card).toContainText('payments-fix needs you in its terminal');
+  await expect(card.getByRole('button', { name: 'Open terminal' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 
   await channel(page, 'design').click({ button: 'right' });
