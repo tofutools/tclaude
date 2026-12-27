@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
-import { Avatar } from './chat-tab-posts.js';
+import { Avatar, TaskFor } from './chat-tab-posts.js';
 import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postLine, threadStatus, unreadOf } from './chat-tab-model.js';
 import { useConfirms } from './chat-tab-confirms.js';
 import { ChannelNames } from './chat-tab-names.js';
@@ -172,6 +172,7 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${title} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
+      ${!first.deleted_at && first.task_for && html`<span class="chat-thread-line"><${TaskFor} start=${row.start || first.task_for} plain /></span>`}
       ${did && html`<span class="chat-thread-line"><span class="chat-thread-last"><b>${authorName(did)}:</b> ${postLine(did)}</span></span>`}
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>

@@ -208,19 +208,81 @@ func taskboardBrief(g *db.AgentGroup, t *db.GroupTask, by string) string {
 	return b.String()
 }
 
+// validateTaskboardNote checks the words of whoever assigns a task; it may have none.
+func validateTaskboardNote(note string) (string, error) {
+	if strings.TrimSpace(note) == "" {
+		return "", nil
+	}
+	return validateTaskComment(note)
+}
+
+// taskboardWithNote puts the assigner's words before the message about the task.
+func taskboardWithNote(r *http.Request, by, note, message string) string {
+	if note == "" {
+		return message
+	}
+	banner := ""
+	if author := taskboardPeerAuthor(r); author != "" {
+		banner = peerFollowUpBanner(author)
+	}
+	return fmt.Sprintf("%s%s writes:\n\n%s\n\n---\n%s", banner, by, note, message)
+}
+
+// recordTaskboardNote keeps the assigner's words as a comment on the task. mail sends them as
+// one, for when no message about the assignment had them.
+func recordTaskboardNote(r *http.Request, g *db.AgentGroup, t *db.GroupTask, note string, mail bool) {
+	if note == "" {
+		return
+	}
+	c, _, err := db.AddGroupTaskComment(db.NewGroupTaskComment{TaskID: t.ID, Actor: taskboardCommentAuthor(r), Body: note})
+	if err != nil {
+		slog.Warn("taskboard: the assigner's words could not be kept as a comment", "task", t.ID, "error", err)
+		return
+	}
+	if mail {
+		mailTaskboardComment(r, g, t, c)
+	}
+}
+
+// taskboardNotYours says who has a task that the caller reported on, and what to do instead.
+func taskboardNotYours(t *db.GroupTask) string {
+	comment := fmt.Sprintf("say what you did in a comment: tclaude agent taskboard comment add %s \"…\"", t.ID)
+	switch {
+	case t.Status == db.GroupTaskDone || t.Status == db.GroupTaskDropped:
+		return fmt.Sprintf("task %s is not yours, and is already %s; %s", t.ID, t.Status, comment)
+	case t.AssigneeID != "":
+		return fmt.Sprintf("task %s is not yours: %s has it now; %s", t.ID, taskboardAgentLabel(t.AssigneeID), comment)
+	case t.Status == db.GroupTaskOpen && !t.IsEpic():
+		return fmt.Sprintf("task %s is not yours: nobody has it now; take it and report again: tclaude agent taskboard take %s; or %s", t.ID, t.ID, comment)
+	default:
+		return fmt.Sprintf("task %s is not yours: nobody has it now; %s", t.ID, comment)
+	}
+}
+
 // POST /v1/taskboard/tasks/{id}/assign {"to": "<agent>"} — assign the task to
 // an active member of its group; {"to": ""} (or the caller itself) takes it.
 // The task starts (in progress) unless "start": false: then its assignee
-// holds it in "stage" (idea or next; its own stage when omitted).
+// holds it in "stage" (idea or next; its own stage when omitted). "note" are
+// the assigner's words: first in the assignee's message, and a comment.
 func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup) {
 	var body struct {
 		To    string `json:"to"`
 		Start *bool  `json:"start"`
 		Stage string `json:"stage"`
+		Note  string `json:"note"`
 		// OverLimit lets the operator start the task in a full In progress.
 		OverLimit bool `json:"over_limit"`
 	}
 	if !decodeTaskboardBody(w, r, &body) {
+		return
+	}
+	words, err := validateTaskboardNote(body.Note)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
+	// The words stay on the task as a comment, so they need what a comment needs.
+	if words != "" && !requireTaskboardCommenter(w, r, g) {
 		return
 	}
 	hold := ""
@@ -299,7 +361,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	out, note := queueTaskboardLimit(r, g, hit, out)
-	told := map[string]bool{}
+	told, sent := map[string]bool{}, false
 	setAuditTargetConv(r, targetConv)
 	if take {
 		setAuditDetail(r, "took "+t.ID)
@@ -311,8 +373,8 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		by := taskboardCallerName(r)
 		n := newTaskboardNotice(r, g, out, boardopts.EventStarted)
 		n.told = told
-		n.mail(boardopts.RecipientAssignee, target, targetConv,
-			taskboardSubject(g, out, "started for you by "+by), taskboardLinked(g, out, taskboardBrief(g, out, by)))
+		sent = n.mail(boardopts.RecipientAssignee, target, targetConv,
+			taskboardSubject(g, out, "started for you by "+by), taskboardWithNote(r, by, words, taskboardLinked(g, out, taskboardBrief(g, out, by))))
 		n.others(fmt.Sprintf("started for %s by %s", taskboardAgentLabel(target), by), "", boardopts.RecipientAssignee)
 	}
 	if before != target {
@@ -334,13 +396,13 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		case take, target == db.OperatorAssignee:
 		case note.queued():
 			subject, text := taskboardQueuedNote(g, out, by, note)
-			n.mail(boardopts.RecipientAssignee, target, targetConv, subject, text)
+			sent = n.mail(boardopts.RecipientAssignee, target, targetConv, subject, taskboardWithNote(r, by, words, text))
 		case hold != "":
 			subject, text := taskboardHeldNote(g, out, by)
-			n.mail(boardopts.RecipientAssignee, target, targetConv, subject, text)
+			sent = n.mail(boardopts.RecipientAssignee, target, targetConv, subject, taskboardWithNote(r, by, words, text))
 		default:
-			n.mail(boardopts.RecipientAssignee, target, targetConv,
-				taskboardSubject(g, out, "assigned to you by "+by), taskboardLinked(g, out, taskboardBrief(g, out, by)))
+			sent = n.mail(boardopts.RecipientAssignee, target, targetConv,
+				taskboardSubject(g, out, "assigned to you by "+by), taskboardWithNote(r, by, words, taskboardLinked(g, out, taskboardBrief(g, out, by))))
 		}
 		what := fmt.Sprintf("assigned to %s by %s", taskboardAgentLabel(target), by)
 		if take {
@@ -355,6 +417,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 				boardopts.RecipientAssignee)
 		}
 	}
+	recordTaskboardNote(r, g, out, words, !sent)
 	announceTaskboardLimit(r, g, out, note, told)
 	writeTaskboardTaskLimit(w, http.StatusOK, g, out, note, startTaskProcessOnStart(r, g, out))
 }
@@ -458,7 +521,10 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	rep, err := db.ReportGroupTask(t.ID, self, outcome, note, taskboardActor(r))
 	if errors.Is(err, db.ErrGroupTaskNotAssignee) {
 		setAuditDetail(r, "refused: not the assignee of "+t.ID)
-		writeError(w, http.StatusConflict, "not_assignee", err.Error())
+		if now, err := db.GetGroupTask(t.ID); err == nil && now != nil {
+			t = now
+		}
+		writeError(w, http.StatusConflict, "not_assignee", taskboardNotYours(t))
 		return
 	}
 	if err != nil {

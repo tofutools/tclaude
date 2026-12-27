@@ -213,7 +213,7 @@ read model:
 (`add`, `remove`, `move`, `update-member`, `rename`, `rm`), groups carry a family
 of settings verbs — `set-context`, `set-default-dir`,
 `set-default-profile`, `set-environment`, `set-descr`, `set-max-members`,
-`set-notifications`, `set-owner-scopes`, `set-remote-control` — plus
+`set-notifications`, `set-owner-scopes`, `set-remote-control`, `set-task-channel` — plus
 `archive`/`unarchive`, `clone`, bulk `stop`/`resume`/`retire`, `rebrief`,
 `export`/`import` (human-only by default; `groups.export` and `groups.import`), persistent `attachment` reference links,
 and `nest` (dashboard tree cosmetics only — nesting inherits nothing).
@@ -403,18 +403,28 @@ the *from* group message members of the *to* group without co-membership.
 It creates the reverse edge (*to* → *from*, same mode) too by default; pass
 `--one-way` (or `--bidir=false`) for a single direction. The dashboard's link
 dialogs, desktop and phone, likewise start with the reverse link ticked.
-The reverse edge needs `groups.link.add` on *to* (owning *to* is enough): an
-owner of *from* alone gets the forward edge and a `reverse_error`. For a
+The reverse edge needs `groups.link.add` on *to* as well: an agent that has it
+for *from* alone gets the forward edge and a `reverse_error`. For a
 cross-node link the reverse is a request the peer's operator approves.
 The daemon API stays explicit: `POST /v1/groups/{name}/links` creates the
 reverse edge only when the body has `"bidir": true`.
-The owner of the *from* group can create the link without holding the
-link slug. `groups why-can-i-message <target>` explains which path — shared
+
+**Owning a group does not let an agent link it.** Making a link or changing its mode takes the
+operator or `groups.link.add`. An owner who wants one adds `--ask-human`: what the operator
+approves is made, both ways if asked, chat channels too. To let an owner do it alone, grant it
+to that agent:
+
+```bash
+tclaude agent permissions grant <agent> groups.link.add --scope group=myteam
+```
+
+The owner of the *from* group can still remove its links, and an owner of either group can close
+the chat channels of one. Links that exist stay. `groups why-can-i-message <target>` explains which path — shared
 group, ownership, or link — authorizes a given send.
 
 While the [chat](chat.md) is on, a link between two groups on this machine can also open the *to*
-group's open channels to the same agents, never its private ones. That takes the operator or a
-say in the *to* group; else the link carries messages only: see
+group's open channels to the same agents, never its private ones. That takes the operator or
+`groups.link.add` for the *to* group too; else the link carries messages only: see
 [Channels of a linked group](chat.md#channels-of-a-linked-group).
 
 ## Messaging
@@ -494,7 +504,9 @@ oldest first, without their texts:
 `tclaude agent inbox status` shows an agent the same list whenever it asks, uncut, and
 marks nothing as read. Below it are the channels with something new that was not meant
 for the agent, each with up to three of the threads that it is in: first those that the agent
-wrote in, or that have an open task of its own, then the newest. `--json` has everything in full. While the chat is on,
+wrote in, or that have an open task of its own, then the newest. Of more threads it says how
+many there are. The command prints the first 50 of each list, and the threads of the first ten
+channels; `--all` prints the rest, and `--json` has it too. While the chat is on,
 `tclaude agent chat status` is the same command.
 
 Not held back: the first message at the start, the context after a compaction, a

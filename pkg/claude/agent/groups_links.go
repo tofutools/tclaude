@@ -50,9 +50,10 @@ func groupsLinkCmd() *cobra.Command {
 		Long: "An inter-group link enables `tclaude agent message` from one " +
 			"group's members (or owners) to another group's members, without " +
 			"requiring co-membership or owner bridging. Links are directional. " +
-			"Mutating subcommands need permission slugs `groups.link.add` / " +
-			"`groups.link.remove` — an owner of the FROM group passes without the " +
-			"slug. Read subcommands are open.",
+			"Making or changing a link needs the permission `groups.link.add`, which owning a " +
+			"group does not give; without it, --ask-human asks the operator for the one link. " +
+			"Removing one needs `groups.link.remove`, which an owner of the FROM group has. " +
+			"Read subcommands are open.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{
 			groupsLinkLsCmd(),
@@ -203,7 +204,7 @@ func groupsLinkAddCmd() *cobra.Command {
 	return boa.CmdT[groupsLinkAddParams]{
 		Use:         "add",
 		Short:       "Add an inter-group communication link",
-		Long:        "Members of FROM may message members of TO (subject to mode). The reverse link (TO → FROM, same mode) is created too unless --one-way (or --bidir=false) is passed. Requires `groups.link.add` for agents not owning the FROM group.",
+		Long:        "Members of FROM may message members of TO (subject to mode). The reverse link (TO → FROM, same mode) is created too unless --one-way (or --bidir=false) is passed. An agent needs `groups.link.add` for FROM, also as its owner, or --ask-human.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *groupsLinkAddParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
@@ -340,7 +341,7 @@ func groupsLinkSetModeCmd() *cobra.Command {
 	return boa.CmdT[groupsLinkSetModeParams]{
 		Use:         "set-mode",
 		Short:       "Change the mode of an existing link",
-		Long:        "Only the link's mode is mutable; from/to are immutable (re-pointing an edge is delete + re-add). Requires `groups.link.add` for agents not owning the FROM group.",
+		Long:        "Only the link's mode is mutable; from/to are immutable (re-pointing an edge is delete + re-add). An agent needs `groups.link.add`, also as an owner, or --ask-human.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *groupsLinkSetModeParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
@@ -400,7 +401,7 @@ func groupsLinkSetCmd() *cobra.Command {
 		Short: "Turn a link's chat channels, or a cross-node link's member visibility or messaging, on or off",
 		Long: "--channels on has a link on this machine also open the open chat channels of the " +
 			"group it leads to, for the agents that may message its members; off leaves messages " +
-			"only. On takes `groups.link.add` for that group, which its owners have.\n\nA cross-node link lets its members message each other and see each " +
+			"only. On takes `groups.link.add` for that group; off, an owner of either group can.\n\nA cross-node link lets its members message each other and see each " +
 			"other's member lists (read-only: names, roles, agent ids and runtime " +
 			"status, as agents.status.read for that group). Each node holds its own " +
 			"half of each: on an outbound link, this node's members send and see; " +

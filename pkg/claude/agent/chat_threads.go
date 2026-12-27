@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"maps"
@@ -34,6 +35,8 @@ type chatThread struct {
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
+	// Start is the newest start of an agent in it.
+	Start *chatStarted `json:"start,omitempty"`
 	// Tasks are its board tasks.
 	Tasks []chatThreadTask `json:"tasks,omitempty"`
 	// Proposed: By thinks that it is done, and To is to confirm it.
@@ -64,6 +67,9 @@ func (t chatThread) String() string {
 	}
 	if t.Proposed != nil {
 		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
+	}
+	if t.Start != nil && t.Start.State == "failed" {
+		out += "  @" + chatLine(t.Start.Name) + " couldn't be started"
 	}
 	out += t.taskWords()
 	return out
@@ -371,6 +377,9 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		if t.WaitsFor != nil {
 			waits = chatLine(t.WaitsFor.Name)
 		}
+		if t.First.TaskFor != nil {
+			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
+		}
 		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
 	}
 	if moreAsked > 0 {
@@ -461,4 +470,23 @@ func runChatPostDelete(p *chatPostDeleteParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Deleted #%d (%s).\n", out.Seq, out.ID)
 	return rcOK
+}
+
+// chatStarted says for whom a post is a task, and how the start of that agent went.
+type chatStarted struct {
+	chatNamed
+	// State is "starting", "running" or "failed", and Why the reason of the last.
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+}
+
+func (s *chatStarted) String() string {
+	out := "Task for @" + chatLine(s.Name) + " (" + s.ID + ")"
+	switch s.State {
+	case "starting":
+		return out + ", which is starting"
+	case "failed":
+		return out + ", which couldn't be started: " + chatLine(s.Why)
+	}
+	return out
 }

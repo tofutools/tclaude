@@ -423,6 +423,7 @@ var scopedSlugEnforcementPaths = map[string]string{
 	PermGroupsSettingsMaxMembers:          "requireGroupPermission — fills ActionContext{Group}",
 	PermGroupsSettingsNotifications:       "requireGroupPermission — fills ActionContext{Group}",
 	PermGroupsSettingsRemoteControlPolicy: "requireGroupPermission — fills ActionContext{Group}",
+	PermGroupsSettingsTaskChannel:         "requireGroupPermission — fills ActionContext{Group}",
 	PermGroupsSettingsMemberPermissions:   "requireGroupPermission — fills ActionContext{Group}",
 	PermGroupsSettingsOwnerScopes:         "requireGroupPermission — fills ActionContext{Group}",
 	PermGroupsMembersAdd:                  "requireGroupPermission — fills ActionContext{Group}",

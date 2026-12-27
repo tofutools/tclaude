@@ -175,3 +175,16 @@ test('a new name shows at once in a row far down, and nothing else moves', async
   assert.equal(threads.view.value.rows[1].name, '');
   assert.equal(calls.length, 1);
 });
+
+test('a row says for whom a thread is a task, and that its agent could not be started', async (t) => {
+  const { calls, threads, ThreadsPane, html, mount } = await setup(t);
+  threads.open('');
+  const task = (id, state, why) => ({ id, name: 'worker', state, why });
+  const first = (id, start) => ({ ...row(id, 1).first, task_for: start });
+  const failed = task('agt_1234567890', 'failed', 'it did not come up in time');
+  await calls[0].answer([row('a', 9, { first: first('a', failed), start: failed }), row('b', 8, { first: first('b', task('agt_2', 'running')) }), row('c', 7)]);
+  const view = await mount(html`<${ThreadsPane} threads=${threads} channels=${[channel]} places=${[channel]} onShow=${() => {}} onOpen=${() => {}} onBack=${() => {}} />`);
+  const lines = [...view.container.querySelectorAll('.chat-thread-row')].map((one) => one.querySelector('.chat-task-for')?.textContent);
+  assert.deepEqual(lines, ["Task for @worker (agt_12345678) couldn't be started: it did not come up in time", 'Task for @worker (agt_2)', undefined]);
+  await view.unmount();
+});

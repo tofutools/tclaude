@@ -1128,6 +1128,8 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		Process string `json:"process"`
 		// Thread is a post (po_…) of the chat thread that gets the task (`add --thread`).
 		Thread string `json:"thread"`
+		// Note are the assigner's words, as in an assign.
+		Note string `json:"note"`
 	}
 	// A multipart create carries its files beside the JSON (a "task" part);
 	// the task and its files land in one transaction.
@@ -1155,7 +1157,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if len(body.Refs) > 0 || len(body.Lines) > 0 {
 		if body.Title != "" || body.Body != "" || body.Ref != "" || body.RefLabel != "" || len(body.AddRefs) > 0 || len(body.After) > 0 ||
 			body.Position != (taskboardPositionBody{}) || body.ResolveRef || body.Status != "" || body.BlockReason != "" || body.To != "" || body.Mine || body.Blocks != "" || body.Start != nil || body.Question != nil || len(files) > 0 ||
-			body.Kind != "" || body.Parent != "" || body.Thread != "" {
+			body.Kind != "" || body.Parent != "" || body.Thread != "" || body.Note != "" {
 			writeError(w, http.StatusBadRequest, "invalid_arg",
 				"an import (refs or lines) takes only stage; title, body, ref, after, position and files are for one task")
 			return
@@ -1266,6 +1268,14 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	}
 	if ownOnly && to == "" {
 		to, _ = callerAgentID(r)
+	}
+	words, err := validateTaskboardNote(body.Note)
+	if err == nil && words != "" && to == "" {
+		err = errors.New("a note is for whoever is assigned the task (to); without one, write it in the body")
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
 	}
 	var assignee, assigneeConv string
 	if to != "" {
@@ -1418,6 +1428,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	}
 	// Someone else's new task is briefed as an assign is; work logged as
 	// done tells nobody.
+	sent := t.Status == db.GroupTaskDone
 	if assignee != "" && assignee != db.OperatorAssignee && t.Status != db.GroupTaskDone {
 		self, _ := callerAgentID(r)
 		by := taskboardCallerName(r)
@@ -1426,16 +1437,17 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 			setAuditTargetConv(r, assigneeConv)
 			if note.queued() && t.QueuedFor == db.QueueLaneInProgress {
 				subject, text := taskboardQueuedNote(g, t, by, note)
-				n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, text)
+				sent = n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, taskboardWithNote(r, by, words, text))
 			} else if !t.Started() {
 				subject, text := taskboardHeldNote(g, t, by)
-				n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, text)
+				sent = n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, taskboardWithNote(r, by, words, text))
 			} else {
 				brief := taskboardBrief(g, t, by)
 				if t.Status == db.GroupTaskBlocked {
 					brief = "It starts blocked: " + t.BlockReason + "\n" + brief
 				}
-				n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, taskboardSubject(g, t, "assigned to you by "+by), taskboardLinked(g, t, brief))
+				sent = n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, taskboardSubject(g, t, "assigned to you by "+by),
+					taskboardWithNote(r, by, words, taskboardLinked(g, t, brief)))
 			}
 		}
 		n.others(fmt.Sprintf("added and assigned to %s by %s", taskboardAgentLabel(assignee), by), "", boardopts.RecipientAssignee)
@@ -1443,6 +1455,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	} else {
 		announceTaskboardLimit(r, g, t, note, nil)
 	}
+	recordTaskboardNote(r, g, t, words, !sent)
 	writeTaskboardTaskLinked(w, r, http.StatusCreated, g, t, note, started)
 }
 

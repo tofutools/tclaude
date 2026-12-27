@@ -218,6 +218,7 @@ var slugFederationReach = map[string]FedReach{
 	PermGroupsSettingsMaxMembers:          {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
 	PermGroupsSettingsNotifications:       {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
 	PermGroupsSettingsRemoteControlPolicy: {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
+	PermGroupsSettingsTaskChannel:         {Kind: FedLocal, Why: peerChatWhy},
 	PermGroupsSettingsMemberPermissions:   {Kind: FedPeerGroup, Cap: "member_permissions", SelfGate: true, Sensitive: true},
 	PermGroupsSettingsOwnerScopes:         {Kind: FedPeerGroup, Cap: "owner_scopes", SelfGate: true, Sensitive: true},
 	PermGroupsMembersAdd:                  {Kind: FedPeerGroup, Cap: "members_add", Sensitive: true},

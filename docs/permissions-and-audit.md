@@ -111,7 +111,9 @@ manager pattern and the slugs it checks.
 ### What ownership contributes
 
 Owning an active group structurally contributes grants scoped to that group:
-the `groups.*` roster/settings/link/attachment/nest/archive/schedule slugs,
+the `groups.*` roster/settings/attachment/nest/archive/schedule slugs,
+`groups.link.remove` (but not `groups.link.add`: see
+[Inter-group links](agents-and-groups.md#inter-group-links)),
 the read slugs `groups.context.read` and `groups.settings.read` (what
 `groups show` shows of the group), and the `groups.members.<verb>` manager
 slugs, `process.runs.start` (binding

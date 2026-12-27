@@ -223,7 +223,7 @@ tclaude agent taskboard drop <task> [--reason "parked in awb"]
 tclaude agent taskboard done <task>
 tclaude agent taskboard reopen <task> [--next|--idea|--stage <custom column>] [--assignee <agent>|operator|--unassign]
 
-tclaude agent taskboard assign <task> --to <agent>|operator
+tclaude agent taskboard assign <task> --to <agent>|operator [--note "…"]
 tclaude agent taskboard unassign <task>
 tclaude agent taskboard take <task>
 tclaude agent taskboard release <task>
@@ -582,6 +582,10 @@ assignee](#the-operator-as-an-assignee)).
   assigned to someone else cannot be taken: that is `taskboard.assign`'s
   reassign. `release` gives back a task that is assigned to you. It never
   takes a task away from someone else.
+- `assign --note "…"` and `add --assignee <agent> --note "…"` put your own words
+  first in the message that the assignee gets: what is urgent, what to look at
+  first. They stay as a comment on the task, and need the right to write one. So no
+  second message is needed.
 - `unassign` takes a task back from its assignee. The assignee is told by inbox
   mail.
 - `report done` closes the task. `report failed` counts a failure and gives the
@@ -590,7 +594,7 @@ assignee](#the-operator-as-an-assignee)).
   every report.
 - Only the current assignee can report. A report from someone who has been
   unassigned, or whose task was reassigned, is refused with `not_assignee`
-  (409). Sending the same report twice is acknowledged without being applied
+  (409), which says who has the task now and what you can do instead. Sending the same report twice is acknowledged without being applied
   again. `--task` may be left out when exactly one live task is assigned to you.
 - An assignment never retires, releases or stops the agent. `done` leaves the
   agent where it is, ready to take the next task. Retiring an agent unassigns

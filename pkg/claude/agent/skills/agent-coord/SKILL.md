@@ -370,6 +370,14 @@ echo discloses the skip. Other launch flags never infer or pin the vendor.
 > Omitting them inherits whatever default profile is set, including a different
 > vendor.
 
+With the group's chat on, your `--initial-message` or `--file` becomes a thread by you, "Task for
+@name", and the new agent is told to read it there: write it so that others in the channel can
+follow. The spawn output names the thread; the agent answers there, not by mail. Choose the
+channel with `--thread-in ch:…` (`none` gives the agent the text directly), or start the agent in
+a thread that is there with `--thread po_…`. If the start fails the thread stays: try again with
+`--thread`, not with the same text once more. "Thread: none" in the output is no error, see "A
+task for a new agent" in the agent-chat skill.
+
 Inspect the defaults before you spawn:
 
 ```bash

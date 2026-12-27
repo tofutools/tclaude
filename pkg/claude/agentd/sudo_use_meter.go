@@ -47,6 +47,7 @@ var countableSudoSlugs = []string{
 	PermGroupsSettingsDescription, PermGroupsSettingsDefaultDir, PermGroupsSettingsDefaultContext,
 	PermGroupsSettingsEnvironment, PermGroupsSettingsDefaultSpawnTarget, PermGroupsSettingsDefaultProfile,
 	PermGroupsSettingsMaxMembers, PermGroupsSettingsNotifications, PermGroupsSettingsRemoteControlPolicy,
+	PermGroupsSettingsTaskChannel,
 	PermGroupsSettingsMemberPermissions, PermGroupsSettingsOwnerScopes,
 
 	PermMessageDirect, PermHumanNotify, PermHumanClipboard, PermDashboardFormsCapture, PermDashboardFormsFill,

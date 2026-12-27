@@ -196,10 +196,31 @@ type chatPostJSON struct {
 	Asked *chatAskedJSON `json:"question,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReactionJSON `json:"reactions,omitempty"`
+	// TaskFor is the agent that was started with this post as its task.
+	TaskFor *chatStartJSON `json:"task_for,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
 	// Found is the answer that fits a channel's filter, when the post itself does not.
 	Found *chatFoundJSON `json:"found,omitempty"`
+}
+
+// chatStartJSON says for whom a post is a task, and in a thread's state for whom its newest is.
+type chatStartJSON struct {
+	chatParticipant
+	// State is "starting", "running" or "failed", and Why the reason of the last.
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+}
+
+func chatStartView(s *db.ChatStart) *chatStartJSON {
+	if s == nil {
+		return nil
+	}
+	who := chatParticipant{ID: s.Agent, Name: chatParticipantName(s.Agent)}
+	if who.Name == s.Agent && s.Name != "" {
+		who.Name = s.Name
+	}
+	return &chatStartJSON{chatParticipant: who, State: s.State, Why: s.Why}
 }
 
 func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
@@ -254,13 +275,17 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	starts, err := db.ChatStartsOf(posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
-		view.AuthorName = chatShownAuthor(p)
+		view.AuthorName, view.TaskFor = chatShownAuthor(p), chatStartView(starts[p.ID])
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})

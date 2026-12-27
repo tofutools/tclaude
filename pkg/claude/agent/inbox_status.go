@@ -12,7 +12,7 @@ import (
 )
 
 type inboxStatusParams struct {
-	JSON   bool   `long:"json" help:"Print as JSON, with nothing cut"`
+	JSON   bool   `long:"json" help:"Print the daemon's answer as JSON: all messages and channels, and of each channel the first 3 threads and how many there are"`
 	Target string `long:"target" optional:"true" help:"Look at another agent's inbox (title / prefix / conv-id)."`
 	All    bool   `long:"all" help:"Print all of it, not only the first 50"`
 }
@@ -78,8 +78,8 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "New in your channels:")
 	}
 	channels, moreChannels := chatFirst(out.Channels, p.All)
-	for _, c := range channels {
-		c.print(stdout)
+	for i, c := range channels {
+		c.print(stdout, p.All || i < inboxStatusWithThreads)
 	}
 	if moreChannels > 0 {
 		fmt.Fprintf(stdout, "  … and %d more channels: tclaude agent chat status --all\n", moreChannels)
@@ -110,31 +110,31 @@ type inboxStatusChannel struct {
 		Wrote  bool   `json:"you_wrote"`
 		Task   string `json:"your_task"`
 	} `json:"threads"`
+	ThreadCount    int `json:"thread_count"`
+	ThreadsWithYou int `json:"threads_with_you"`
 }
 
-// inboxStatusThreads is how many of a channel's threads are shown.
-const inboxStatusThreads = 3
+// inboxStatusWithThreads is how many channels are shown with their threads. The others are a
+// line each.
+const inboxStatusWithThreads = 10
 
-func (c inboxStatusChannel) print(stdout io.Writer) {
+func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
 	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
-	yours := 0
-	for _, t := range c.Threads {
-		if t.Wrote || t.Task != "" {
-			yours++
-		}
-	}
-	if len(c.Threads) > inboxStatusThreads {
-		line += fmt.Sprintf(" in %d threads", len(c.Threads))
-		if yours > 0 {
-			line += fmt.Sprintf(", %d with you in it", yours)
+	more := c.ThreadCount - len(c.Threads)
+	switch {
+	case !withThreads && c.ThreadCount == 1 && c.ThreadsWithYou == 1:
+		line += " in a thread with you in it"
+	case more > 0 || !withThreads && c.ThreadsWithYou > 0:
+		line += fmt.Sprintf(" in %d threads", c.ThreadCount)
+		if c.ThreadsWithYou > 0 {
+			line += fmt.Sprintf(", %d with you in it", c.ThreadsWithYou)
 		}
 	}
 	fmt.Fprintln(stdout, line+"  → "+c.Read)
-	for i, t := range c.Threads {
-		if i == inboxStatusThreads {
-			fmt.Fprintf(stdout, "    … and %d more\n", len(c.Threads)-i)
-			break
-		}
+	if !withThreads {
+		return
+	}
+	for _, t := range c.Threads {
 		line := fmt.Sprintf("    %s  %s new", t.Thread, chatNewCount(t.Posts))
 		if t.Wrote {
 			line += "  you wrote there"
@@ -142,13 +142,12 @@ func (c inboxStatusChannel) print(stdout io.Writer) {
 		if t.Task != "" {
 			line += "  your task " + chatLine(t.Task)
 		}
-		title := []rune(chatLine(t.Title))
-		if len(title) > 80 {
-			title = append(title[:79], '…')
-		}
-		if len(title) > 0 {
-			line += "  “" + string(title) + "”"
+		if title := chatLine(t.Title); title != "" {
+			line += "  “" + title + "”"
 		}
 		fmt.Fprintln(stdout, line)
+	}
+	if more > 0 {
+		fmt.Fprintf(stdout, "    … and %d more\n", more)
 	}
 }
