@@ -73,7 +73,7 @@ test('the list, the channel and a thread beside it', async (t) => {
 
   await harness.act(() => links[1].click());
   await settle();
-  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members, 1 online · made by ann.*What is broken.*Nothing here yet/s);
+  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members, 1 online · made by ann.*What is broken.*Nothing here yet\. Write to all here, or name an agent with @ to wake it\./s);
   await mounted.unmount();
 });
 
@@ -1222,7 +1222,7 @@ test('a channel\'s card spawns an agent into that channel', async (t) => {
   const spawned = [];
   const { root, card, right, press, mounted } = await carded(t, { spawn: (channel) => spawned.push(channel.id) });
   await right([...root.querySelectorAll('.chat-list .chat-channel')].find((row) => /bugs/.test(row.textContent)));
-  await press('Spawn agent…');
+  await press('Start an agent…');
   assert.deepEqual(spawned, ['ch_2']);
   assert.equal(card(), null);
   await mounted.unmount();

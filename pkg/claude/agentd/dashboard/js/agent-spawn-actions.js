@@ -5,6 +5,8 @@ import { revealGroupPath, setFusedSectionOpen } from './groups-fused-sections.js
 import { fetchUnsandboxedAutonomy } from './unsandboxed-autonomy.js';
 import { announceNodeChanged, nodeFetch, nodeSnapshot, nodeUpload } from './node-api.js';
 import { trackedUpload } from './transfers.js';
+import { uploadSpawnFiles } from './spawn-upload.js';
+import { threadAction } from './chat-start-model.js';
 
 const EFFORT_KEY = 'tclaude.dash.spawn.modelEffort';
 const AUTOFOCUS_KEY = 'tclaude.dash.spawn.autofocus';
@@ -310,20 +312,7 @@ export function createAgentSpawnActions(dependencies = {}) {
       return fetchUnsandboxedAutonomy(fetchImpl, input);
     },
 
-    async uploadAttachments(attachments) {
-      if (!attachments?.length) return [];
-      const form = new FormData();
-      for (const attachment of attachments) {
-        form.append('file', attachment.file, attachment.name);
-      }
-      const files = attachments.map((attachment) => ({ name: attachment.name, size: attachment.file.size }));
-      const response = await uploadImpl('/api/spawn-attachments', { body: form, files, title: 'Uploading attachments' });
-      if (!response.ok) {
-        throw new Error(`attachment upload failed: ${(await responseText(response)) || `HTTP ${response.status}`}`);
-      }
-      const payload = await response.json();
-      return (payload.files || []).map((file) => file.path);
-    },
+    uploadAttachments: (attachments) => uploadSpawnFiles(attachments, uploadImpl),
 
     // Best-effort telemetry after completion: never hold the dialog open or
     // turn a successful spawn into an error if diagnostic reporting fails.
@@ -456,7 +445,8 @@ export function createAgentSpawnActions(dependencies = {}) {
     async complete(payload, draft, { stay = false } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
       // One toast holds one message, so what went wrong with the briefing is part of the last.
-      const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note);
+      const action = threadAction(payload);
+      const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note, ...(action ? [{ action }] : []));
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;

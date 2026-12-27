@@ -506,8 +506,11 @@ func isValidFollowUp(s string) bool {
 // render, and cap the length at agent.MaxInitialMessageBytes.
 //
 // An empty string is valid — it simply means "no initial message".
-func isValidInitialMessage(s string) bool {
-	if len(s) > agent.MaxInitialMessageBytes {
+func isValidInitialMessage(s string) bool { return validFollowUp(s, agent.MaxInitialMessageBytes) }
+
+// validFollowUp is the same rule with another limit in bytes.
+func validFollowUp(s string, limit int) bool {
+	if len(s) > limit {
 		return false
 	}
 	for _, r := range s {

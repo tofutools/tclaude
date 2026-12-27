@@ -45,7 +45,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
   return [
     can.edit && { key: 'edit', label: editLabel(can), run: () => onManage('edit') },
     can.invite && { key: 'invite', label: 'Add agents…', run: () => onManage('invite') },
-    can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Spawn agent…`, run: () => actions.spawn(channel) },
+    can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Start an agent…`, run: () => actions.spawn(channel) },
     can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
     can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
     ...muteItems({ channel, actions, onMute: () => onManage('mute') }),

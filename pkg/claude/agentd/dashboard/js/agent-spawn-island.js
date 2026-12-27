@@ -1,5 +1,5 @@
 import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { chatStartHint, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
+import { chatStartHint, isThreadID, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -215,6 +215,9 @@ function SettingOptions({ setting, optionLabel = null }) {
   }));
 }
 
+// withPreviews are files that the opener had, with thumbnails of this dialog's own.
+const withPreviews = (files) => (files || []).map((entry) => ({ ...entry, url: (entry.file.type || '').startsWith('image/') ? URL.createObjectURL(entry.file) : '' }));
+
 // storedQueuedAttachments lists a reopened queued spawn's stored attachments
 // as dialog attachment entries (no File: they stay on the daemon).
 function storedQueuedAttachments(queued) {
@@ -380,7 +383,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
   const [sandboxInfo, setSandboxInfo] = useState([]);
   // A local attachment carries the picked File; a queued spawn's stored one
   // only its name and size, and is re-staged from the queue at launch.
-  const [attachments, setAttachments] = useState(() => storedQueuedAttachments(queued));
+  const [attachments, setAttachments] = useState(() => [...storedQueuedAttachments(queued), ...withPreviews(current.options.attachments)]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // Busy with a queue save rather than a launch: the Spawn button must not
@@ -1011,7 +1014,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     const submitTiming = {};
     const markTiming = (stage) => { submitTiming[stage] = performance.now() - clickedAt; };
     let next = draft;
-    const validation = validateSpawnDraft(next, context);
+    const validation = validateSpawnDraft(next, context, attachments.length);
     if (validation) {
       setError(validation);
       if (validation.includes('name') || validation.includes('description')) nameRef.current?.focus();
@@ -1165,7 +1168,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     submitLock.current = true;
     const release = () => { submitLock.current = false; };
     let next = draft;
-    const validation = validateSpawnDraft(next, context);
+    const validation = validateSpawnDraft(next, context, attachments.length);
     if (validation) {
       setError(validation);
       if (validation.includes('name') || validation.includes('description')) nameRef.current?.focus();
@@ -1374,7 +1377,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Initial msg</span>
       <textarea id="agent-spawn-init-msg" rows="4" value=${draft.initialMessage} disabled=${busy}
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
-        placeholder="optional — the new agent's task, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
+        placeholder=${chatPlaces && draft.harness !== 'shell' && isThreadID(draft.chatThread) ? 'optional — the thread is its task' : "optional — the new agent's task, newlines preserved (≤16384 bytes)"} spellcheck="false"></textarea>
     </label>
     ${chatPlaces && draft.harness !== 'shell' && html`<label class="cron-create-row" id="agent-spawn-chat-thread-row">
       <span class="cron-create-label">Chat thread</span>

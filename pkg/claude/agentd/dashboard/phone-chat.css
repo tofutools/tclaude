@@ -213,7 +213,9 @@
 :root[data-layout="phone"] .chat-who-chip { padding: 0 0 0 12px; border-radius: 20px; font-size: 15px; }
 :root[data-layout="phone"] .chat-who-off { min-width: 40px; min-height: 40px; }
 :root[data-layout="phone"] .chat-who .filter-combobox .filter-combobox-input { min-height: 40px; font-size: 16px; }
-:root[data-layout="phone"] .chat-who .filter-combobox .add-member-row { min-height: 44px; align-items: center; font-size: 15px; }
+:root[data-layout="phone"] :is(.chat-who, .chat-ask, .agent-picker-touch) .filter-combobox .add-member-row { min-height: 44px; align-items: center; font-size: 15px; }
+:root[data-layout="phone"] :is(.chat-ask, .agent-picker-touch) .filter-combobox .filter-combobox-input { min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .add-member-foot-touch label { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
 
 /* The board tasks of a thread, for a finger: two rows each. */
 :root[data-layout="phone"] .chat-tasks { font-size: 14px; }

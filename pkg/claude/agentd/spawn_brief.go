@@ -1,10 +1,12 @@
 package agentd
 
 import (
+	"log/slog"
 	"strings"
 	"unicode/utf8"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -54,11 +56,74 @@ func (p *spawnParams) runsTclaude(h *harness.Harness) harness.Runs {
 // inlineCap is how many characters of briefing go into the agent's first prompt. Launch and
 // enrollment both ask it, and must get the same answer.
 func (p *spawnParams) inlineCap(h *harness.Harness, contextBody string) int {
+	return launchInlineCap(p.runsTclaude(h), contextBody)
+}
+
+func launchInlineCap(runs harness.Runs, body string) int {
 	limit := spawnInlineMaxChars()
-	if p.runsTclaude(h) != harness.RunsYes && spawnBriefFitsArgument(contextBody) {
-		limit = max(limit, utf8.RuneCountInString(strings.TrimSpace(contextBody)))
+	if runs != harness.RunsYes && spawnBriefFitsArgument(body) {
+		limit = max(limit, utf8.RuneCountInString(strings.TrimSpace(body)))
 	}
 	return limit
+}
+
+// handoffInlineCap is the same for the handoff to a clone or to a reincarnated agent.
+func handoffInlineCap(args *clcommon.SpawnArgs, handoff string) int {
+	runs := harness.RunsYes
+	if h, err := harness.Resolve(args.Harness); err == nil && !h.UsesCommandInput() {
+		runs = launchRunsTclaude(h, args.Sandbox, args.SandboxImplementation, args.Approval, args.ToolGovernance)
+	}
+	limit := launchInlineCap(runs, handoff)
+	if runs == harness.RunsNot && !spawnBriefingFitsLaunch(handoff, limit) {
+		slog.Warn("handoff: too long for the first prompt of an agent that cannot read its inbox", "conv", args.SessionID, "label", args.Label)
+	}
+	return limit
+}
+
+// wholeMailMaxChars bounds what is pasted into the pane of an agent that cannot read its inbox.
+const wholeMailMaxChars = 48 * 1024
+
+// recipientReadsInbox is convReadsInbox for the conversation that the recipient is in now.
+func recipientReadsInbox(m *db.AgentMessage) bool {
+	conv := m.ToConv
+	if m.ToAgent != "" && !m.PinGen {
+		if head, err := db.CurrentConvForAgent(m.ToAgent); err == nil && head != "" {
+			conv = head
+		}
+	}
+	return convReadsInbox(conv)
+}
+
+// convReadsInbox reports whether the agent of a running conversation can surely run tclaude, and
+// so read its inbox. One that nothing is known of is taken to.
+func convReadsInbox(convID string) bool {
+	sess, err := db.FindSessionByConvID(convID)
+	if err != nil || sess == nil {
+		return true
+	}
+	h, err := harness.Resolve(sess.Harness)
+	if err != nil || h.UsesCommandInput() {
+		return true
+	}
+	tools := ""
+	if h.ToolGovernance != nil {
+		if profile, err := db.AgentRelaunchProfileForConv(convID); err == nil && profile != nil && profile.ToolGovernance != nil {
+			tools = *profile.ToolGovernance
+		}
+	}
+	// A mode that is not one of the harness's says nothing about the agent.
+	mode, approval := sess.HarnessBuiltinMode, sess.ApprovalPolicy
+	if h.Sandbox != nil {
+		if _, err := h.Sandbox.ValidateMode(mode); err != nil {
+			mode = ""
+		}
+	}
+	if h.Approval != nil {
+		if _, err := h.Approval.ValidatePolicy(approval); err != nil {
+			approval = ""
+		}
+	}
+	return launchRunsTclaude(h, mode, sess.SandboxImplementation, approval, tools) == harness.RunsYes
 }
 
 // briefNote says that the agent was only pointed at its briefing and cannot follow, or perhaps

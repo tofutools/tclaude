@@ -1238,7 +1238,8 @@ export function spawnDraftIsDirty(draft, baseline, attachmentCount = 0) {
   return contextFeaturesKey(draft.contextFeatures) !== contextFeaturesKey(baseline.contextFeatures);
 }
 
-export function validateSpawnDraft(draft, context) {
+// files is how many are attached: they are a task too.
+export function validateSpawnDraft(draft, context, files = 0) {
   if (!text(draft.group)) return 'group is required';
   const rawName = text(draft.name).trim();
   if (rawName && !SPAWN_NAME_VALID.test(rawName) && !context.normalizeNames) {
@@ -1247,7 +1248,7 @@ export function validateSpawnDraft(draft, context) {
   const usableName = context.normalizeNames ? normalizeSpawnName(rawName) : rawName;
   // In a thread that is there, what is said in it is the task.
   const inThread = context.chat && draft.harness !== 'shell' && isThreadID(draft.chatThread);
-  if (!usableName && !text(draft.descr).trim() && !deriveSpawnNameFromMessage(draft.initialMessage) && !inThread) {
+  if (!usableName && !text(draft.descr).trim() && !deriveSpawnNameFromMessage(draft.initialMessage) && !inThread && !(files && draft.harness !== 'shell')) {
     return 'give the agent a name or an initial description';
   }
   if (draft.worktree === WT_NEW && !text(draft.worktreeBranch).trim()) {

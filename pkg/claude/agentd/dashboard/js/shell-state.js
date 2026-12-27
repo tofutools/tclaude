@@ -32,7 +32,7 @@ export function createShellState({ setTimer = setTimeout, clearTimer = clearTime
     toastTimer = setTimer(() => {
       toastTimer = null;
       if (toast.value.id === next.id) toast.value = { ...toast.value, visible: false };
-    }, next.action ? 8000 : next.message.length > 120 ? 10000 : 3000);
+    }, next.message.length > 120 ? 10000 : next.action ? 8000 : 3000);
   }
 
   function dismissToast(id) {

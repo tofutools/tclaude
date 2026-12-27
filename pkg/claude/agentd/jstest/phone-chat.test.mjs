@@ -86,7 +86,8 @@ test('a tap on a post opens its thread over the channel, and ‹ goes back', asy
   assert.equal(phonePage.value.title, '# web');
   assert.match(phonePage.value.sub, /1 member, 1 online/);
   await tap(postRow('po_1'));
-  assert.equal(phonePage.value.title, 'Thread');
+  assert.equal(phonePage.value.title, postRow('po_1').querySelector('.chat-body, .markdown-document, p')?.textContent.trim().split('\n')[0], 'the thread is named by its first line');
+  assert.equal(phonePage.value.sub, '# web');
   assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
   assert.equal(root.querySelector('.phone-chat-posts').hidden, true, 'the channel stays under it');
   await harness.act(() => phonePage.value.onBack());
@@ -165,6 +166,31 @@ test('Enter starts a line, and a text outlives the page', async (t) => {
   again.change('ch_1', { text: '' });
   assert.equal(store.getItem('tclaude.phone.chat.drafts'), '[]');
   await h.mounted.unmount();
+});
+
+test('a post that was not confirmed has the same key after the page was reloaded', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
+  const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
+  const texts = new Map();
+  const store = { getItem: (key) => texts.get(key) ?? null, setItem: (key, value) => texts.set(key, value) };
+  let n = 0;
+  const open = () => keptDrafts(store, createDrafts({ uuid: () => `key-${++n}` }), { load: async () => [], save: async () => {} });
+  const keys = [];
+  const send = (drafts, fails) => drafts.send('ch_1', {}, async ({ key }) => { keys.push(key); if (fails) throw Object.assign(new Error('lost'), { unsure: true }); return {}; });
+  let drafts = open();
+  drafts.of('ch_1');
+  drafts.change('ch_1', { text: 'once' });
+  await send(drafts, true);
+  drafts = open();
+  drafts.of('ch_1');
+  await send(drafts, false);
+  assert.deepEqual(keys, ['key-1', 'key-1']);
+  drafts = open();
+  drafts.of('ch_1');
+  drafts.change('ch_1', { text: 'once' });
+  await send(drafts, false);
+  assert.equal(keys[2], 'key-2', 'the same words later are a new post');
 });
 
 test('the files of a draft come back too, and one that does not is named', async (t) => {

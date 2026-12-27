@@ -43,12 +43,12 @@ test('＋ Agent on Agents\' group headers and Now\'s Active head opens the spawn
 
   const head = page.locator('.phone-agents-head', { has: page.locator('[data-agent-add]') }).first();
   const group = (await head.locator('.phone-agents-name').textContent()).trim();
-  const add = head.getByRole('button', { name: `New agent in ${group}` });
+  const add = head.getByRole('button', { name: `Start an agent in ${group}` });
   await expect(add).toHaveText('＋ Agent');
   await expect(add.locator('xpath=following-sibling::button[1]')).toHaveText('Board ›');
   await add.click();
   const sheet = page.locator('.phone-sheet[role=dialog]');
-  await expect(sheet).toHaveAttribute('aria-label', 'New agent');
+  await expect(sheet).toHaveAttribute('aria-label', 'Start an agent');
   await expect(sheet.locator('select').first()).toHaveValue(group);
   await shot(page, 'agents-sheet');
   await page.keyboard.press('Escape');
@@ -58,7 +58,7 @@ test('＋ Agent on Agents\' group headers and Now\'s Active head opens the spawn
   const nowAdd = page.locator('.phone-section[aria-label="Active"], .phone-section[aria-label="Online"]').locator('[data-agent-add]');
   await expect(nowAdd).toHaveText('＋ Agent');
   await nowAdd.click();
-  await expect(sheet).toHaveAttribute('aria-label', 'New agent');
+  await expect(sheet).toHaveAttribute('aria-label', 'Start an agent');
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });

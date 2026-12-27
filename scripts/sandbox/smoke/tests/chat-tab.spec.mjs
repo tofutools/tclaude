@@ -728,7 +728,7 @@ test('a post whose answer was lost is there once after sending it again', async 
   });
   await field(page).fill('Only one of me');
   await field(page).press('Enter');
-  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('may be there already');
+  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('No connection. It\'s safe to send it again');
   await written(field(page)).toBe('Only one of me');
   await field(page).press('Enter');
   await written(field(page)).toBe('');
@@ -1439,7 +1439,7 @@ test('an agent is spawned from a private channel, invited to it, and the chat st
   await page.route('**/api/groups/webshop/spawn', (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { agent_id: made.agent, conv_id: 'conv-made-up', label: 'made-up', focus_mode: 'browser', focus_ws: '/api/spawn-focus-ws/made-up' } }); });
   await channel(page, 'spawn-here').click();
   await page.getByRole('button', { name: 'More about this channel' }).click();
-  await page.getByRole('menuitem', { name: 'Spawn agent…' }).click();
+  await page.getByRole('menuitem', { name: 'Start an agent…' }).click();
   const dialog = page.locator('#agent-spawn-modal');
   await expect(dialog.locator('#agent-spawn-meta')).toHaveText('joining group: webshop');
   await expect(dialog.locator('#agent-spawn-from')).toContainText('spawn-here is private');

@@ -93,6 +93,10 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
   return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
+// nothingYet says what one does in a channel where nobody has written.
+const nothingYet = (channel) => (!canWrite(channel) ? 'Nothing here yet.'
+  : isDirect(channel) ? 'Nothing here yet. The agent gets what you write.' : 'Nothing here yet. Write to all here, or name an agent with @ to wake it.');
+
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
 export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, openPost = null, opening = null, takeFocus = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
@@ -118,7 +122,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} opening=${opening} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
-      empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : 'Nothing here yet.'}</p>`} />
+      empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : nothingYet(channel)}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} takeFocus=${takeFocus} />`}
   </section>`;
 }

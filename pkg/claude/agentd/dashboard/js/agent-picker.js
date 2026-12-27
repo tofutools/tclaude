@@ -11,12 +11,12 @@
 //                      or job
 
 import { Fragment, h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
 import { FilterCombobox } from './filter-combobox.js';
-import { ChoiceCombobox } from './choice-combobox.js';
+import { CHOICE_CAP, ChoiceCombobox } from './choice-combobox.js';
 import { GroupCombobox } from './group-picker.js';
 import { agentCandidates, groupMembers, groupsForPicker } from './message-access-dialog-model.js';
 import { peopleOrder } from './people-order.js';
@@ -48,8 +48,9 @@ const agentKey = (agent) => agent.agent_id || agent.key || agent.conv_id;
 // agentPickerItem is one agent (a snapshot agent, or a group member) as a
 // FilterCombobox item. It sits under its first group, and is found by its
 // title, ids, groups, roles and descriptions. identity 'conv' keys it by its
-// conversation id, else by its agent id; sudo marks active sudo grants.
-export function agentPickerItem(agent, { identity = 'agent', sudo = null, group = '' } = {}) {
+// conversation id, else by its agent id; sudo marks active sudo grants. bare leaves out the id
+// and the groups.
+export function agentPickerItem(agent, { identity = 'agent', sudo = null, group = '', bare = false } = {}) {
   const memberships = agent.memberships || [];
   const groups = [...new Set([...memberships.map((item) => item.group), ...(agent.groups || []), group].filter(Boolean))];
   const key = identity === 'conv' ? agent.conv_id : agentKey(agent);
@@ -57,15 +58,23 @@ export function agentPickerItem(agent, { identity = 'agent', sudo = null, group 
   return {
     key,
     label: agent.title || '(unnamed)',
-    hint: shortAgentId(agent.agent_id || agent.key, agent.conv_id),
+    hint: bare ? '' : shortAgentId(agent.agent_id || agent.key, agent.conv_id),
     group: groups[0] || '',
     keywords: [agent.agent_id, agent.conv_id, ...groups, ...memberships.flatMap((item) => [item.role, item.descr])].filter(Boolean).join(' '),
     // A list that does not say who is online (an {id, label} choice) shows no dot.
     lead: agent.online === undefined ? null : html`<span class=${agent.online ? 'online' : 'offline'} title=${agent.online ? 'online' : 'offline'}>${agent.online ? '●' : '○'}</span>`,
-    tail: html`${agent.note ? html`<small class="muted">${agent.note}</small>` : null}${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}${groups.length
+    tail: html`${agent.note ? html`<small class="muted">${agent.note}</small>` : null}${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}${groups.length && !bare
       ? html`<span class="groups-tag" title=${idTooltip(agent.agent_id || agent.key, agent.conv_id)}><span class="theme-copy-regular">in:</span><span class="theme-copy-wizard">parties:</span> ${groups.join(', ')}</span>` : null}`,
   };
 }
+
+// unlike says for an agent whether it is the only one of its name in agents: a short list names
+// it by that alone.
+const unlike = (agents) => {
+  const names = new Map();
+  for (const { title } of agents) names.set(title, (names.get(title) || 0) + 1);
+  return ({ title }) => !!title && names.get(title) === 1;
+};
 
 // choiceAgents turns { id, label } (or { id, title }) choices, the shape
 // several dialogs list agents in, into the agents AgentCombobox takes.
@@ -74,38 +83,43 @@ export function choiceAgents(choices = []) {
 }
 
 // agentPickerItems are the snapshot's agents a picker offers: the online
-// ones, or every one with includeOffline.
-export function agentPickerItems(snapshot, { includeOffline = false, identity = 'agent', sudo = null } = {}) {
+// ones, or every one with includeOffline. short names the id and the groups only of namesakes.
+export function agentPickerItems(snapshot, { includeOffline = false, identity = 'agent', sudo = null, short = false } = {}) {
   const order = peopleOrder();
   const of = (agent) => ({ id: agentKey(agent), name: agent.title || '', online: !!agent.online, groups: agent.groups });
-  return agentCandidates(snapshot, { includeOffline }).sort((a, b) => order(of(a), of(b))).map((agent) => agentPickerItem(agent, { identity, sudo }));
+  const agents = agentCandidates(snapshot, { includeOffline }).sort((a, b) => order(of(a), of(b)));
+  const bare = short ? unlike(agents) : () => false;
+  return agents.map((agent) => agentPickerItem(agent, { identity, sudo, bare: bare(agent) }));
 }
 
 // AgentPickerDialog is the 🔍 dialog. onChoose gets the picked agent's id (its
 // conversation id for descriptor.identity 'conv'); onClose means none.
-//   descriptor: { title, identity?, showSudo?, includeOfflineHint? }
+//   descriptor: { title, identity?, showSudo?, includeOfflineHint?, touch? }; touch is for a
+//   finger: a short list, no words about keys, and no keyboard over it before one taps the field
 //   sudo: the active sudo grants by agent, shown when descriptor.showSudo
 export function AgentPickerDialog({ descriptor, snapshot, onChoose, onClose, confirmDiscard, sudo = null }) {
   const [includeOffline, setIncludeOffline] = useState(false);
   const steady = useSteady(includeOffline, ({ key }) => key);
   const items = useMemo(() => steady(agentPickerItems(snapshot, {
-    includeOffline, identity: descriptor.identity, sudo: descriptor.showSudo ? sudo : null,
-  })), [snapshot, includeOffline, descriptor.identity, descriptor.showSudo, sudo]);
+    includeOffline, identity: descriptor.identity, sudo: descriptor.showSudo ? sudo : null, short: descriptor.touch,
+  })), [snapshot, includeOffline, descriptor.identity, descriptor.showSudo, descriptor.touch, sudo]);
+  const { touch } = descriptor;
+  const offline = useRef(null); // takes the first focus of a finger's list: it opens no keyboard
   return html`<${Dialog} id="cron-pick-target-modal" dialogClass="add-member-modal" onClose=${onClose}
-    dirty=${false} blocked=${false} confirmDiscard=${confirmDiscard} title=${html`${descriptor.title} <span class="muted"><${Words} plain="— pick agent" wizard="— pick hero"/></span>`}>
-    <div class="agent-picker">
+    dirty=${false} blocked=${false} initialFocusRef=${touch ? offline : undefined} confirmDiscard=${confirmDiscard} title=${touch ? descriptor.title : html`${descriptor.title} <span class="muted"><${Words} plain="— pick agent" wizard="— pick hero"/></span>`}>
+    <div class=${`agent-picker${touch ? ' agent-picker-touch' : ''}`}>
       <${FilterCombobox} id="cron-pick-target-list" inputId="cron-pick-target-search" items=${items} value="" multi=${false}
-        alwaysOpen autoFocus cap=${PICKER_CAP} ariaLabel="Filter agents"
-        placeholder="Filter by title / role / descr / conv-id / group…"
-        emptyHint=${`No matching conversations. ${includeOffline ? '(Try a different filter.)' : '(Try ticking “Include offline / archived” for a wider pool.)'}`}
+        alwaysOpen autoFocus=${!touch} cap=${PICKER_CAP} ariaLabel="Filter agents"
+        placeholder=${touch ? 'Find an agent' : 'Filter by title / role / descr / conv-id / group…'}
+        emptyHint=${touch ? `No agent found.${includeOffline ? '' : ' “Offline agents too” shows more.'}` : `No matching conversations. ${includeOffline ? '(Try a different filter.)' : '(Try ticking “Include offline / archived” for a wider pool.)'}`}
         onChange=${(key) => { if (key) onChoose(key); }} />
     </div>
-    <div class="add-member-foot">
+    <div class=${`add-member-foot${touch ? ' add-member-foot-touch' : ''}`}>
       <label title=${descriptor.includeOfflineHint || 'Include offline / archived agents'}>
-        <input id="cron-pick-target-all" type="checkbox" checked=${includeOffline}
-          onChange=${(event) => setIncludeOffline(event.currentTarget.checked)} />Include offline / archived
+        <input id="cron-pick-target-all" ref=${offline} type="checkbox" checked=${includeOffline}
+          onChange=${(event) => setIncludeOffline(event.currentTarget.checked)} />${touch ? 'Offline agents too' : 'Include offline / archived'}
       </label>
-      <span class="spacer"></span><span><kbd>↑↓</kbd> nav · <kbd>Enter</kbd> pick · <kbd>Esc</kbd> close</span>
+      ${!touch && html`<span class="spacer"></span><span><kbd>↑↓</kbd> nav · <kbd>Enter</kbd> pick · <kbd>Esc</kbd> close</span>`}
     </div>
   </${Dialog}>`;
 }
@@ -113,12 +127,18 @@ export function AgentPickerDialog({ descriptor, snapshot, onChoose, onClose, con
 // AgentCombobox is an in-form choice of one agent from agents (snapshot
 // agents or group members): ChoiceCombobox over them, × to clear it, and a
 // value no agent has stays, marked missing. group names the group agents are
-// members of, when they do not say (a group's members). Every other prop is
+// members of, when they do not say (a group's members). short names the id and the groups only of
+// namesakes. Every other prop is
 // ChoiceCombobox's (ariaLabel, disabled, attrs, …).
 export function AgentCombobox({
-  agents, group = '', placeholder = 'Type to find an agent…', emptyHint = 'No agents.', ariaLabel = 'Find an agent', ...props
+  agents, group = '', short = false, placeholder = 'Type to find an agent…', emptyHint = 'No agents.', ariaLabel = 'Find an agent', ...props
 }) {
-  const items = useMemo(() => agents.map((agent) => agentPickerItem(agent, { group })), [agents, group]);
+  const items = useMemo(() => {
+    const bare = short ? unlike(agents) : () => false;
+    // Past the cap the groups are what one narrows by.
+    const flat = short && agents.length <= CHOICE_CAP;
+    return agents.map((agent) => ({ ...agentPickerItem(agent, { group, bare: bare(agent) }), ...(flat ? { group: '' } : {}) }));
+  }, [agents, group, short]);
   return html`<${ChoiceCombobox} ...${props} className="agent-combobox" clearable items=${items}
     placeholder=${placeholder} emptyHint=${emptyHint} ariaLabel=${ariaLabel} />`;
 }

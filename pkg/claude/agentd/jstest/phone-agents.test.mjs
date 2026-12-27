@@ -450,7 +450,7 @@ test('after a failed start the sheet stands on its thread, and does not post the
   const spawn = async () => { await harness.fireEvent(form, 'submit'); await settle(harness); };
   await harness.input(form.querySelector('textarea'), 'Paint the shed\nin red');
   await spawn();
-  assert.equal(shellState.toast.value.message, 'Could not spawn: the launch failed');
+  assert.equal(shellState.toast.value.message, 'Could not start it: the launch failed');
   const select = form.querySelector('#phone-spawn-chat-thread');
   assert.deepEqual([select.options[0].value, select.options[0].textContent], ['po_7', 'In the thread: Paint the shed']);
   assert.match(form.querySelector('.ui-hint').textContent, /not post it again/);
@@ -461,6 +461,45 @@ test('after a failed start the sheet stands on its thread, and does not post the
   assert.deepEqual(sent, [{ initial_message: 'Paint the shed\nin red' }, { initial_message: '', chat_thread: 'po_7' }, { initial_message: 'Paint it blue', chat_thread: 'po_7' }]);
   await harness.act(() => [...form.querySelectorAll('button')].find((b) => /All options/.test(b.textContent)).click());
   assert.equal(full[0][1].from.thread.id, 'po_7', 'the long form knows it too');
+});
+
+test('a photo alone is a task, and the note after it opens the thread', async (t) => {
+  const { harness, state, c } = await setup(t, {});
+  const { SpawnSheet } = await harness.importDashboardModule('js/phone-agents-island.js');
+  const { openPhoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  const { shellState } = await harness.importDashboardModule('js/shell-state.js');
+  const { threadAction } = await harness.importDashboardModule('js/chat-start-model.js');
+  const sent = [];
+  const uploads = [];
+  let refuse = true;
+  const answer = { agent_id: 'agt_n', chat: { state: 'posted', thread: 'po_9', url: 'http://127.0.0.1:1/chat/ch_1/po_9' } };
+  const fetchImpl = async (url, init) => {
+    if (!init?.body) return new Response('{}', { status: 404 });
+    sent.push(JSON.parse(init.body));
+    return refuse ? new Response(JSON.stringify({ error: 'no', chat: { thread: 'po_9' } }), { status: 500 }) : new Response(JSON.stringify(answer), { status: 200 });
+  };
+  const uploadFiles = async (files) => { uploads.push(files.map(({ name }) => name)); return files.map(({ name }) => `/up/${name}`); };
+  await harness.act(() => openPhoneSheet({ label: 'x', Body: SpawnSheet, props: { state, group: 'steward', fetchImpl, uploadFiles, openFull: () => {} } }));
+  const form = c.querySelector('.phone-sheet form');
+  const start = async () => { await harness.fireEvent(form, 'submit'); await settle(harness); };
+  assert.equal(form.querySelector('[type=submit]').disabled, true);
+  const input = form.querySelector('input[name=spawn-photo]');
+  assert.equal(input.getAttribute('capture'), 'environment');
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'IMG_1.jpg', { lastModified: 5 })] });
+  await harness.fireEvent(input, 'change');
+  assert.equal(form.querySelector('.att-name').textContent, 'IMG_1.jpg');
+  assert.equal(form.querySelector('[type=submit]').disabled, false);
+  await start();
+  refuse = false;
+  await start();
+  assert.deepEqual(uploads, [['IMG_1.jpg'], []], 'another try does not post the photo again');
+  assert.deepEqual(sent, [{ initial_message: '', attachments: ['/up/IMG_1.jpg'] }, { initial_message: '', chat_thread: 'po_9' }]);
+  assert.equal(c.querySelector('.phone-sheet form'), null);
+  assert.equal(shellState.toast.value.action.label, 'Open the thread');
+  const went = [];
+  threadAction(answer, (path) => went.push(path)).run();
+  assert.deepEqual(went, ['/chat/ch_1/po_9']);
+  assert.equal(threadAction({ chat: { state: 'direct' } }), null);
 });
 
 test('a refused spawn keeps the sheet open', async (t) => {
@@ -510,7 +549,7 @@ test('a group header\'s ＋ Agent opens the spawn sheet on that group; Ungrouped
   const heads = [...c.querySelectorAll('.phone-agents-head')];
   const add = (group) => heads.find((h) => h.querySelector('.phone-agents-name')?.textContent === group)?.querySelector('[data-agent-add]');
   assert.equal(add('webshop').textContent, '＋ Agent');
-  assert.equal(add('webshop').getAttribute('aria-label'), 'New agent in webshop');
+  assert.equal(add('webshop').getAttribute('aria-label'), 'Start an agent in webshop');
   assert.equal(add('webshop').nextElementSibling.textContent, 'Board ›', 'beside Board ›, before it');
   assert.equal(add('Ungrouped'), null, 'no group, no ＋');
   await tap(add('steward'));

@@ -253,12 +253,14 @@ export function spawnChoices(snapshot) {
 // desktop form normalizes it) and a profile when one is picked. What it
 // leaves out the daemon fills from the group's default profile and
 // directory, as for `tclaude agent spawn`, the profile's agent name among it.
-export function spawnBody({ prompt = '', name = '', profile = '', chatThread = '' } = {}) {
-  // In a thread that is there no text is said too: else the daemon takes the profile's as a second task.
-  const body = { ...(prompt || isThreadID(chatThread) ? { initial_message: String(prompt) } : {}), ...chatStartBody(chatThread) };
+export function spawnBody({ prompt = '', name = '', profile = '', chatThread = '', files = [] } = {}) {
+  // Without words the thread or the files are the task, which is said: else the daemon takes the
+  // profile's text as a second one.
+  const body = { ...(prompt || files.length || isThreadID(chatThread) ? { initial_message: String(prompt) } : {}), ...chatStartBody(chatThread) };
   const named = normalizeSpawnName(name);
   if (named) body.name = named;
   if (profile) body.profile = profile;
+  if (files.length) body.attachments = [...files];
   return body;
 }
 
