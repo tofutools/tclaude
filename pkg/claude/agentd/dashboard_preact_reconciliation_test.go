@@ -183,13 +183,12 @@ func TestDashboardDelegatedActionsHaveLiveProducers(t *testing.T) {
 	}
 }
 
-// The animation synchronizers now run over keyed Preact nodes. They must only
-// restamp when an animation identity changes, otherwise each snapshot publish
-// visibly restarts the bot or wizard orbit.
+// The orbit synchronizer runs over keyed Preact nodes. It must only restamp
+// when an animation identity changes, otherwise each snapshot publish visibly
+// restarts the wizard orbit.
 func TestDashboardPreactAnimationStampsStable(t *testing.T) {
 	for _, needle := range []string{
 		"const sig = cs.animationName + ' ' + period;",
-		"if (botStampSig.get(el) === sig && el.style.animationDelay) continue;",
 		"orbitStampSig.delete(pill);",
 	} {
 		if !dashboardSourceContains(dashboardAssets, needle) {

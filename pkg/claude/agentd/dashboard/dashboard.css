@@ -3251,8 +3251,8 @@ body.wizard .activity-hover-group h3 { color: var(--ui-wizard-gold); }
 .spr-error  { background-image: url(sprites/error_0.png);  animation: spr-error  0.7s step-end infinite paused; }
 .spr-idle   { background-image: url(sprites/idle_0.png); }
 .spr-static { background-image: url(sprites/bot.png); }
-.actbot-sprite.actbot-crashed .actbot-spr { transform: rotate(90deg); filter: grayscale(0.5); }
-.actbot-sprite.actbot-offline .actbot-spr { filter: grayscale(1); }
+.actbot-sprite.actbot-crashed .actbot-spr { transform: rotate(90deg); filter: grayscale(0.5) drop-shadow(var(--bot-glow, 0 0 0 transparent)); }
+.actbot-sprite.actbot-offline .actbot-spr { filter: grayscale(1) drop-shadow(var(--bot-glow, 0 0 0 transparent)); }
 
 @keyframes spr-dance {
   0%     { background-image: url(sprites/dance_0.png); }
