@@ -62,6 +62,28 @@ test('Download asks the other machine first', async (t) => {
   assert.match(container.textContent, /The file is not there any more/);
 });
 
+test('View asks first too: a machine that is away is no damaged file', async (t) => {
+  const file = { ...picture, filename: 'plan.md', previewable: false, markdown: true };
+  let away = true;
+  const { harness, container, asked, click } = await draw(t, file, { answer: () => (away ? new Response(JSON.stringify({ error: 'laptop does not answer' }), { status: 424 }) : new Response('# The plan')) });
+  await click('.chat-file-rest button');
+  assert.deepEqual(asked, [[file.url, 'bytes=0-0']]);
+  assert.match(container.textContent, /laptop does not answer/);
+  assert.equal(harness.document.querySelector('.markdown-preview-stage'), null);
+  away = false;
+  await click('.chat-file-rest button');
+  assert.ok(harness.document.querySelector('.markdown-preview-stage'));
+  assert.doesNotMatch(container.querySelector('.chat-file-rest').textContent, /does not answer/);
+});
+
+test('a picture that came and cannot be shown goes by its name', async (t) => {
+  const { harness, container, settle } = await draw(t, picture);
+  await harness.act(() => harness.fireEvent(container.querySelector('img'), 'error'));
+  await settle();
+  assert.equal(container.querySelector('.chat-picture'), null);
+  assert.match(container.querySelector('.chat-file').textContent, /shop\.png.*Download/s);
+});
+
 test('a file of this machine is a plain link and picture', async (t) => {
   const { container, asked } = await draw(t, { ...picture, url: '/v1/chat/posts/po_1/files/12' }, { id: 'po_1' });
   assert.equal(container.querySelector('.chat-picture-there'), null);

@@ -470,3 +470,39 @@ func TestChatPeer_PiecesOverTheRealLineFreeTheirPlace(t *testing.T) {
 		require.True(t, bytes.Equal(data, piece.Data))
 	}
 }
+
+// Scenario: the page asks for the first byte before it opens or saves a file, and the viewer asks
+// for the head. Both say whether it comes. What came with the first byte is not fetched again, and
+// a laptop that is away is told of as that.
+func TestChatFilesThere_ThePageAsksFirst(t *testing.T) {
+	h := newChatFilesBetween(t)
+	// One piece: a fetch that goes on by itself would meet the test on the other machine.
+	data := someBytes(512 << 10)
+	_, path := h.posted("film.bin", data)
+	ask := func(method string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		if method == http.MethodGet {
+			req.Header.Set("Range", "bytes=0-0")
+		}
+		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(req))
+	}
+	head := ask(http.MethodHead)
+	assert.Equal(t, http.StatusOK, head.Code)
+	assert.Zero(t, h.pieces(), "the head fetches nothing")
+
+	first := ask(http.MethodGet)
+	assert.Equal(t, http.StatusPartialContent, first.Code)
+	assert.Equal(t, data[:1], first.Body.Bytes())
+	rec := h.open("", path)
+	assert.True(t, bytes.Equal(data, rec.Body.Bytes()))
+	assert.Equal(t, 1, h.pieces())
+
+	h.answer = func(url.Values, *httptest.ResponseRecorder) *httptest.ResponseRecorder { return nil }
+	assert.Equal(t, http.StatusFailedDependency, ask(http.MethodHead).Code)
+	refused := ask(http.MethodGet)
+	assert.Equal(t, http.StatusFailedDependency, refused.Code)
+	var why struct{ Code, Error string }
+	require.NoError(t, json.Unmarshal(refused.Body.Bytes(), &why))
+	assert.Equal(t, "peer_unreachable", why.Code)
+	assert.NotEmpty(t, why.Error)
+}

@@ -1336,6 +1336,8 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.
+- A picture of a post on another machine loads once you see it, up to 10 MB, on the phone up to
+  2 MB; a larger one on a click. A file that doesn't come says why, and a click tries again.
 - A file that an agent names by its path, and has shown that it can read, is a download
   link under the post, with its size; a film or sound can be played there. The file stays
   where it is: one that is gone, or has changed since, says so when you click it.

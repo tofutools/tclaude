@@ -2,7 +2,7 @@
 // crosses to here the first time, so nothing is loaded before somebody sees it.
 //
 //   PictureThere   loads in view, up to a size by itself and above that on a click
-//   DownloadThere  asks first, so that a refusal is a sentence and not a broken file
+//   ButtonsThere   View and Download ask first, so that a refusal is a sentence and not a broken file
 
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -77,7 +77,8 @@ export const placeOf = ({ width, height }) => {
 };
 
 // alone: a picture beside others is a tile, which has its size already.
-export function PictureThere({ file, alone, onView }) {
+// onBroken: it came, and is no picture that a browser shows.
+export function PictureThere({ file, alone, onView, onBroken }) {
   const box = useRef(null);
   const seen = useSeen(box);
   const [asked, setAsked] = useState(false);
@@ -88,7 +89,7 @@ export function PictureThere({ file, alone, onView }) {
   const loads = asked || (seen && small);
   const have = useProgress(file, loads && !here && !why);
   const size = formatAttachmentSize(file.size_bytes);
-  const failed = async () => setWhy(await whyNot(file.url) || 'The picture cannot be shown.');
+  const failed = async () => { const reason = await whyNot(file.url); if (reason) setWhy(reason); else onBroken(); };
   const click = () => {
     if (here) onView(file);
     else if (why) { setWhy(''); setAsked(true); setTurn((now) => now + 1); } else setAsked(true);
@@ -101,19 +102,23 @@ export function PictureThere({ file, alone, onView }) {
   </button>`;
 }
 
-export function DownloadThere({ file }) {
+export function ButtonsThere({ file, onView }) {
   const [asking, setAsking] = useState(false);
   const [why, setWhy] = useState('');
-  const save = async () => {
+  const first = (then) => async () => {
     setAsking(true);
     const reason = await whyNot(file.url);
     setAsking(false);
     setWhy(reason);
-    if (reason) return;
-    const link = Object.assign(document.createElement('a'), { href: file.url, download: file.filename });
-    document.body.append(link);
-    link.click();
-    link.remove();
+    if (!reason) then(file);
   };
-  return html`<${Button} size="sm" disabled=${asking} onClick=${save}>Download<//>${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
+  return html`${onView && html`<${Button} size="sm" disabled=${asking} onClick=${first(onView)}>View<//>`}
+    <${Button} size="sm" disabled=${asking} onClick=${first(save)}>Download<//>${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
+}
+
+function save(file) {
+  const link = Object.assign(document.createElement('a'), { href: file.url, download: file.filename });
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
