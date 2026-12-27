@@ -1775,11 +1775,22 @@ test('the top of a channel and of a thread beside it takes more rows, and no but
       const tab = document.querySelector('.chat-tab');
       const head = document.querySelector(`.chat-${which}-pane .chat-head`);
       const shown = [];
+      // What is cut away by a part around it is neither seen nor clicked.
+      const seen = (part, until) => {
+        let { left, right, top, bottom } = part.getBoundingClientRect();
+        for (let over = part.parentElement; over && over !== until; over = over.parentElement) {
+          if (getComputedStyle(over).overflowX === 'visible') continue;
+          const box = over.getBoundingClientRect();
+          [left, right, top, bottom] = [Math.max(left, box.left), Math.min(right, box.right), Math.max(top, box.top), Math.min(bottom, box.bottom)];
+        }
+        return { left, right, top, bottom };
+      };
       for (let width = 240; width <= 900; width += 20) {
         tab.style.gridTemplateColumns = which === 'thread' ? `200px minmax(0, 1fr) ${width}px` : `200px ${width}px minmax(0, 1fr)`;
         await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
         const box = head.getBoundingClientRect();
-        const parts = [...head.querySelectorAll('button, .chat-title, .ui-tag')].filter((part) => part.getClientRects().length).map((part) => [part, part.getBoundingClientRect()]);
+        const parts = [...head.querySelectorAll('button, .chat-title, .ui-tag')].filter((part) => part.getClientRects().length)
+          .map((part) => [part, seen(part, head)]).filter(([, at]) => at.right > at.left && at.bottom > at.top);
         for (const [part, at] of parts) {
           const text = `${part.getAttribute('aria-label') || part.textContent} at ${width}`;
           if (at.left < box.left - 1 || at.right > box.right + 1 || at.bottom > box.bottom + 1) throw new Error(`${text} is out of its pane`);
