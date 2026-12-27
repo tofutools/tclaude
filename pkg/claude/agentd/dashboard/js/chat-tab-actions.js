@@ -4,7 +4,7 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
-import { directAddress, isDirect, postLine } from './chat-tab-model.js';
+import { directAddress, isDirect, postLine, shownLine } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { muteText } from './chat-tab-mute.js';
 import { threadAction } from './chat-start-model.js';
@@ -78,7 +78,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     const group = spawnGroup(channel, snapshot());
     if (!group) { notify('No agent can be started from here.', true); return; }
     const root = state.threadFeed.peek()?.view.peek().first;
-    const from = spawnFrom({ channel, thread: thread ? { id: thread, title: root?.id === thread ? postLine(root) : '' } : null, snapshot, add, notify });
+    const from = spawnFrom({ channel, thread: thread ? { id: thread, title: root?.id === thread ? shownLine(root) : '' } : null, snapshot, add, notify });
     const onSpawned = (answer) => {
       void from.onSpawned?.(answer);
       taken();
