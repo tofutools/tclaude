@@ -990,6 +990,7 @@ spawn_queue.reason
 spawn_queue.requester_agent
 spawn_queue.requester_kind
 spawn_queue.requester_name
+spawn_queue.requester_peer
 spawn_queue.reserved_agent
 spawn_queue.state
 spend_alerts.period

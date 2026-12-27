@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -141,6 +142,20 @@ func resourceScopeCatalogue(r *http.Request) ([]permissionScopeValueItem, error)
 func requestFromPeerNode(r *http.Request) bool {
 	peer, _ := r.Context().Value(remoteAuthedCtxKey{}).(bool)
 	return peer || peerGrantFromRequest(r) != nil || peerActionFromRequest(r) != nil
+}
+
+type peerNodeKey struct{}
+
+// withPeerNode says which linked machine the request comes from. It gives no right.
+func withPeerNode(r *http.Request, instanceID string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), peerNodeKey{}, instanceID))
+}
+
+// peerNodeOf is the instance id of the linked machine that the request comes from, "" for a
+// request of this machine.
+func peerNodeOf(r *http.Request) string {
+	id, _ := r.Context().Value(peerNodeKey{}).(string)
+	return id
 }
 
 // peerScopeCatalogue lists what a peer= matcher may name: each trusted peer

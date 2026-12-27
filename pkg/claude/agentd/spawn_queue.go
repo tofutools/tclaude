@@ -125,6 +125,9 @@ func queueSpawnIfFull(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 		entry.RequesterAgent = a.AgentID
 		entry.RequesterName = backgroundConvTitle(c.spawnerConv)
 		entry.RequesterMember = convInGroup(c.spawnerConv, g.ID)
+	case requestFromPeerNode(r):
+		entry.RequesterKind, entry.RequesterPeer = db.SpawnRequesterPeer, peerNodeOf(r)
+		entry.RequesterName = "operator of " + peerRequesterLabel(entry.RequesterPeer)
 	case origin == "dashboard":
 		entry.RequesterKind, entry.RequesterName = db.SpawnRequesterDashboard, "operator (dashboard)"
 	default:
@@ -167,6 +170,10 @@ func spawnNotQueueable(r *http.Request, c spawnQueueCandidate) string {
 		return "external steward spawns are not queued"
 	case peerGrantFromRequest(r) != nil:
 		return "spawns on behalf of a federation peer are not queued"
+	case requestFromPeerNode(r) && peerNodeOf(r) == "":
+		return "it comes from another machine, and which one is not known"
+	case claudeSubscriptionForSpawn(r.Context()).token != "":
+		return "it carries a Claude subscription token, which is never stored"
 	case c.sudoGrant != 0:
 		return "it was authorized by a sudo grant use"
 	case c.birthAsked:
@@ -503,6 +510,24 @@ func spawnQueueReplayRequest(e *db.SpawnQueueEntry, g *db.AgentGroup) (*http.Req
 			return nil, "the requesting agent left group " + g.Name + " while the spawn waited"
 		}
 		req = req.WithContext(context.WithValue(req.Context(), peerKey{}, &peer{PID: -1, ConvID: a.CurrentConvID, HasClaudeAncestor: true}))
+	case db.SpawnRequesterPeer:
+		// Trust is asked now, as on each request of the machine, and none comes while
+		// federation is off.
+		if cfg, err := config.Load(); err != nil || cfg.Federation == nil || !cfg.Federation.Enabled {
+			return nil, "federation was off when its turn came"
+		}
+		p, err := db.GetFederationPeer(e.RequesterPeer)
+		if err != nil {
+			return nil, "cannot read the requesting machine: " + err.Error()
+		}
+		if p == nil {
+			return nil, db.SpawnQueuePeerUnlinked
+		}
+		if !db.FederationPeerUnrestricted(e.RequesterPeer) {
+			return nil, "the requesting machine lost its unrestricted trust while the spawn waited"
+		}
+		req = req.WithContext(context.WithValue(withImportForwarded(req.Context()), remoteAuthedCtxKey{}, true))
+		req = asDashboardSpawnPeer(withPeerNode(req, e.RequesterPeer))
 	case db.SpawnRequesterDashboard:
 		req = asDashboardSpawnPeer(req)
 	case db.SpawnRequesterHuman:
@@ -522,9 +547,34 @@ func finishSpawnQueueEntry(e *db.SpawnQueueEntry, state, reason, agentID string)
 		slog.Warn("spawn queue: finish failed", "queue_id", e.ID, "error", err)
 		return
 	}
-	if !ended {
-		return
+	if ended {
+		tellSpawnQueueOutcome(e, state, reason, agentID)
 	}
+}
+
+// queuedSpawnsOfPeer are the spawns of a linked machine's operator that wait.
+func queuedSpawnsOfPeer(instanceID string) []*db.SpawnQueueEntry {
+	entries, err := db.ListSpawnQueue(false)
+	if err != nil {
+		slog.Warn("spawn queue: list failed", "error", err)
+	}
+	return slices.DeleteFunc(entries, func(e *db.SpawnQueueEntry) bool { return e.RequesterPeer != instanceID })
+}
+
+// tellSpawnsEndedByUnlink tells of those of the spawns that ended with their machine's link.
+func tellSpawnsEndedByUnlink(waited []*db.SpawnQueueEntry) {
+	for _, e := range waited {
+		now, err := db.GetSpawnQueueEntry(e.ID)
+		if err == nil && now != nil && now.State == db.SpawnQueueFailed && now.Reason == db.SpawnQueuePeerUnlinked {
+			tellSpawnQueueOutcome(e, now.State, now.Reason, "")
+		}
+	}
+	if len(waited) > 0 {
+		kickSpawnQueue()
+	}
+}
+
+func tellSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string) {
 	slog.Info("spawn queue entry ended", "queue_id", e.ID, "group", e.GroupName, "name", e.Name, "state", state, "reason", reason)
 	// A remote requester hears the outcome of its request as a spawn result,
 	// and the request has its own federation audit trail.
@@ -532,20 +582,24 @@ func finishSpawnQueueEntry(e *db.SpawnQueueEntry, state, reason, agentID string)
 		return
 	}
 	auditSpawnQueueOutcome(e, state, reason, agentID)
-	label := fmt.Sprintf("queued spawn #%d", e.ID)
+	whose, label := "Your", fmt.Sprintf("queued spawn #%d", e.ID)
+	if e.RequesterKind == db.SpawnRequesterPeer {
+		// This machine's operator reads it.
+		whose, label = "The", label+" of the "+e.RequesterName
+	}
 	if e.Name != "" {
 		label += fmt.Sprintf(" (%q)", e.Name)
 	}
 	var subject, body string
 	if state == db.SpawnQueueLaunched {
 		subject = "Queued spawn launched"
-		body = fmt.Sprintf("Your %s in group %q launched: %s.", label, e.GroupName, reason)
+		body = fmt.Sprintf("%s %s in group %q launched: %s.", whose, label, e.GroupName, reason)
 		if agentID != "" {
 			body += fmt.Sprintf(" Agent: %s.", agentID)
 		}
 	} else {
 		subject = "Queued spawn failed"
-		body = fmt.Sprintf("Your %s in group %q did not launch: %s.", label, e.GroupName, reason)
+		body = fmt.Sprintf("%s %s in group %q did not launch: %s.", whose, label, e.GroupName, reason)
 	}
 	if e.RequesterKind == db.SpawnRequesterAgent {
 		a, err := db.GetAgent(e.RequesterAgent)
@@ -775,8 +829,12 @@ func auditSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string
 		// The deferred effect of the command that queued it, so the same surface.
 		Source: db.AuditSourceCLI,
 	}
-	if e.RequesterKind == db.SpawnRequesterDashboard {
+	switch e.RequesterKind {
+	case db.SpawnRequesterDashboard:
 		entry.Source = db.AuditSourceDashboard
+	case db.SpawnRequesterPeer:
+		// As recordFederationAudit names it for what the machine does at once.
+		entry.ActorKind, entry.ActorLabel, entry.Source = db.AuditActorSystem, "remote:operator@"+e.RequesterPeer, "federation"
 	}
 	if agentID != "" {
 		if a, err := db.GetAgent(agentID); err == nil && a != nil {

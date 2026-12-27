@@ -2401,7 +2401,7 @@ CREATE TABLE spawn_queue (
 		reserved_agent   TEXT NOT NULL DEFAULT '',
 		created_at       INTEGER NOT NULL,
 		updated_at       INTEGER NOT NULL
-	, fed_request_id INTEGER NOT NULL DEFAULT 0) STRICT;
+	, fed_request_id INTEGER NOT NULL DEFAULT 0, requester_peer TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_spawn_queue_state ON spawn_queue (state, id);
 

@@ -667,9 +667,18 @@ It cannot be approved while it waits: when it reaches the head and capacity
 frees, it becomes an ordinary pending request, which automatic policy launches
 or the operator decides. Denying it in `federation requests deny`, or
 cancelling it with `agent queue rm`, ends both and tells the requester. A
-queued request still expires with its envelope. Peer-view spawns and
-automatically placed requests are never queued: they are refused with
+queued request still expires with its envelope. Peer-view spawns under grants
+and automatically placed requests are never queued: they are refused with
 `node_busy`, the latter so placement can try the next candidate.
+
+A spawn from the dialog of a peer with unrestricted trust waits in the queue
+as a local one does, and stays that peer's: the queue lists its operator as the
+requester, and the audit log names it when the spawn launches. Trust is asked
+again then: a peer that lost its unrestricted trust while the spawn waited
+fails the entry with that reason, and so does federation being off. Unlinking a
+peer ends its waiting spawns at once. A spawn that carries the
+operator's own Claude subscription is refused instead of queued, since the
+token is never stored.
 
 Nodes advertise `spawn_when_full` and their queued spawn count. Placement
 skips a node with queued spawns, since a new request would wait behind them.

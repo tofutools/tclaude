@@ -925,10 +925,12 @@ func handleFederationUntrust(w http.ResponseWriter, r *http.Request) {
 	}
 	finish := lockAwayAuthorityMutation(p.InstanceID)
 	defer finish()
+	waited := queuedSpawnsOfPeer(p.InstanceID)
 	if _, err := db.UntrustFederationPeer(p.InstanceID); err != nil {
 		writeFedErr(w, err)
 		return
 	}
+	tellSpawnsEndedByUnlink(waited)
 	setAuditTargetLabel(r, p.InstanceID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": p.InstanceID})
 }
