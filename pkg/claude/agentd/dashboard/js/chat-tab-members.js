@@ -112,6 +112,13 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, onPro
   ].filter(Boolean);
 }
 
+// terminalOf is what opens an agent's terminal, as the first item on its card does; null when
+// it does not run here.
+export function terminalOf({ agent, id, name, group, actions }) {
+  const item = agentItems({ agent, id, name, group, actions }).find(({ key, main }) => main && (key === 'terminal' || key === 'focus'));
+  return item ? item.run : null;
+}
+
 // opensCard is what makes a button open an agent's card: the page's (chat-tab-card.js), or
 // onCard where that is a sheet.
 const opensCard = ({ id, name }, onCard) => ({ 'data-card': id, 'data-card-name': name, 'aria-haspopup': 'dialog', ...(onCard ? { onClick: () => onCard({ id, name }) } : { 'data-card-click': '' }) });

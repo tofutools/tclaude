@@ -563,6 +563,24 @@ test('who is offline is said at the field, and starting them is offered under th
   await mounted.unmount();
 });
 
+test('the line under a post for one that cannot answer opens its terminal from the page', async (t) => {
+  const opened = [];
+  const actions = { ...noActions, notify() {}, wakes: async () => ({ wakes: [] }), terminal: (agent, group) => opened.push([agent.agent_id, group]),
+    send: async () => ({ id: 'po_1', wakes: [{ id: 'agt_b', name: 'bob', online: true, mute: 'answer' }] }) };
+  const { harness, root, settle, snapshot, mounted } = await setup(t, { actions });
+  const field = root.querySelector('.chat-channel-pane textarea');
+  await harness.act(() => { field.value = 'look here'; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => { root.querySelector('.chat-channel-pane .chat-composer .ui-btn-primary, .chat-channel-pane .chat-composer button[type="submit"]').click(); });
+  await settle();
+  assert.match(root.querySelector('.chat-cannot').textContent, /^bob can read this but can't answer here/);
+  assert.equal(root.querySelector('.chat-cannot button'), null, 'it is not running');
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_b', title: 'bob', online: true }] }; });
+  await settle();
+  await harness.act(() => { root.querySelector('.chat-cannot button').click(); });
+  assert.equal(opened[0][0], 'agt_b');
+  await mounted.unmount();
+});
+
 test('an agent is offered once in a channel, until it was online', async (t) => {
   const harness = await createPreactHarness(t);
   const { createOffline, offlineText } = await harness.importDashboardModule('js/chat-tab-offline.js');

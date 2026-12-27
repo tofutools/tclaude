@@ -274,7 +274,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post:hover, .chat-post:focus-within { background: color-mix(in srgb, var(--ui-bg) 45%, transparent); }
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
 .chat-tab[data-click-opens]:not(:has(.chat-edit, .chat-words-line input:not(:placeholder-shown))) .chat-post-opens { cursor: pointer; }
-.chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
+.chat-post-opens :is(.chat-offer, .chat-cannot, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
 /* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
 .chat-done-run { padding-inline: 16px; }
@@ -496,6 +496,9 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-ed-language::placeholder { color: var(--ui-muted); opacity: .6; }
 .chat-ed-language:focus { outline: none; color: var(--ui-text); }
 .chat-offline { color: var(--ui-muted); font-size: 12.5px; }
+.chat-cannot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.chat-cannot-name { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-cannot-name:hover { text-decoration: underline; }
 .chat-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 5px 5px 10px; border-left: 3px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
 .chat-absent { border-left-color: var(--ui-focus); }
 .chat-absent b { color: var(--ui-text); font-weight: 600; }

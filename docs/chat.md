@@ -562,7 +562,8 @@ gets the post whole, up to 48 K characters, and before it what it has not seen o
 thread: in one that it has not been in the first post and the newest answers, as many as
 fit, with how many are left out. It cannot answer in the chat either. A line under the post
 says so to whoever wrote it, on the page only for the last such post in a place, and says
-when the post could not be given whole. In the answer to a post it is `mute` in `wakes`:
+when the post could not be given whole. **Open terminal** beside it opens the agent's
+terminal, as its card does; of several agents each name does. In the answer to a post it is `mute` in `wakes`:
 `answer` when it can read but not answer, `read` when it got only a pointer.
 
 Several posts at once come as [one summary](agents-and-groups.md#one-notice-at-a-time),

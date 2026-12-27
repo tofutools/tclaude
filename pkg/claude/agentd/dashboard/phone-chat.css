@@ -88,10 +88,13 @@
    the field, and under a post whose agents can be started. */
 :root[data-layout="phone"] .phone-chat-agent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 12px; border-bottom: 1px solid var(--phone-line); }
 :root[data-layout="phone"] .phone-chat-agent:empty { display: none; }
-:root[data-layout="phone"] .phone-chat :is(.phone-chat-agent, .chat-offer) .ui-btn { min-width: var(--phone-tap); max-width: 100%; min-height: var(--phone-tap); font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+:root[data-layout="phone"] .phone-chat :is(.phone-chat-agent, .chat-offer, .chat-cannot) .ui-btn { min-width: var(--phone-tap); max-width: 100%; min-height: var(--phone-tap); font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
 /* Its two parts have a space between them (chat-tab.css). */
 :root[data-layout="phone"] .phone-chat .phone-chat-agent .chat-thread-news { white-space: pre-wrap; }
 :root[data-layout="phone"] .phone-chat :is(.chat-offer, .chat-offline) { font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-cannot-name { position: relative; min-height: var(--phone-tap); }
+/* A short name takes a finger too, without a gap in the line. */
+:root[data-layout="phone"] .phone-chat .chat-cannot-name::before { content: ""; position: absolute; inset: 0 -9px; }
 :root[data-layout="phone"] .phone-chat .chat-offer > [role="status"] { flex: 1 0 100%; }
 /* Who is not in the channel: ✕ is at the end of the sentence, and the choices are a row below it. */
 :root[data-layout="phone"] .phone-chat .chat-absent:has(.chat-offer-close) > [role="status"] { flex: 1 0 calc(100% - var(--phone-tap) - 8px); max-width: calc(100% - var(--phone-tap) - 8px); }
