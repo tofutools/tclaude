@@ -142,7 +142,8 @@ export function ManagementOverlay({
         (event.ctrlKey || event.metaKey)
       ) {
         event.preventDefault();
-        hotkey();
+        // A key that is still held from what opened the dialog submits nothing.
+        if (!event.repeat) hotkey();
       }
     };
     dialog.addEventListener('keydown', handleKeyDown);

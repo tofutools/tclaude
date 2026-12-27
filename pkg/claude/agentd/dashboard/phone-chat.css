@@ -226,6 +226,8 @@
 :root[data-layout="phone"] .chat-filter-chips { flex: 1 0 100%; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 :root[data-layout="phone"] .chat-filter-chips > * { flex: none; }
 :root[data-layout="phone"] .chat-filter-chips :is(button, select, input), :root[data-layout="phone"] .chat-filter-clear { min-height: 40px; }
+:root[data-layout="phone"] .chat-pick-menu :is(.ui-menu-item, .chat-pick-own) { min-height: 40px; font-size: 15px; }
+:root[data-layout="phone"] .chat-pick-own .ui-input { width: 64px; min-height: 36px; font-size: 16px; }
 :root[data-layout="phone"] .chat-found-answer { font-size: 13px; }
 
 :root[data-layout="phone"] .chat-ref-close { width: 40px; height: 40px; top: 0; right: 0; }

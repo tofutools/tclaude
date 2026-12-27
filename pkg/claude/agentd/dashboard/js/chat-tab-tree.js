@@ -146,10 +146,8 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
   // What the list is made of (useGroupTree), and all groups there are. Its rows are made
   // anew for each move: a menu can be ahead of the list.
   let shown = { of: {}, groups: [], current: '' };
-  // all: those with nobody online are shown for now.
-  const all = signal(false);
   const onlineOnly = () => prefs.getItem(ONLINE) === '1';
-  const listed = (nodes, current) => (onlineOnly() && !all.value ? withSomebody(nodes, current).roots : nodes);
+  const listed = (nodes, current) => (onlineOnly() ? withSomebody(nodes, current).roots : nodes);
   const roots = () => [freeNode({ ...shown.of, prefs }), ...groupNodes({ ...shown.of, prefs })];
   const move = (of, anchor, before) => {
     moveBeside(of, anchor, before, { roots: roots(), groups: shown.groups, prefs });
@@ -161,8 +159,7 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
     isOpen,
     shows(of, groups, current) { shown = { of, groups, current }; },
     onlineOnly,
-    all,
-    setOnlineOnly(on) { all.value = false; prefs.setItem(ONLINE, on ? '1' : '0'); changed(); },
+    setOnlineOnly(on) { prefs.setItem(ONLINE, on ? '1' : '0'); changed(); },
     // move puts a group or channel ({ group } or { channel }) beside another one, and
     // moves are the entries of its menu that do it.
     move,
@@ -229,8 +226,8 @@ export function useFolds(prefs) {
 }
 
 // useGroupTree gives the roots and, for each of them that the list has (listed), its rows, and
-// free, those in no group. away are the groups with nobody online, while they are left out or
-// could be. opened is the channel that is open, current the one that has a row in any case.
+// free, those in no group. away are the groups with nobody online, left out or not. opened is the
+// channel that is open, current the one that has a row in any case.
 export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current = '', opened = current }) {
   void folds.changes.value;
   // As the Groups tab has them: one with an agent on its way is open there.
@@ -239,8 +236,8 @@ export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current 
   const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
   const free = useMemo(() => freeNode({ channels, prefs }), [channels, order]);
   folds.shows({ channels, groups, mutes }, snapshot?.groups || [], opened);
-  const some = folds.onlineOnly() ? withSomebody(roots, opened) : { roots, away: [] };
-  const listed = folds.all.value ? roots : some.roots;
+  const some = withSomebody(roots, opened);
+  const listed = folds.onlineOnly() ? some.roots : roots;
   return { roots, listed, away: some.away, free, some: roots.some(foldable), trees: listed.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 
@@ -254,7 +251,8 @@ export function SyncButton({ folds, roots }) {
       : 'Off: this list has a folding and an order of its own. Click to have those of the Groups tab.'}><${SyncIcon} /><//>`;
 }
 
-// OnlineButton leaves out the groups with nobody online, and AwayLine says at the end how many.
+// OnlineButton leaves out the groups with nobody online. AwayLine says at the end how many they
+// are, and has the same switch.
 export const onlineText = (on) => (on ? 'On: only groups with somebody online, or with something new. Click to see all groups.' : 'Click to see only groups with somebody online.');
 export function OnlineButton({ folds }) {
   void folds.changes.value;
@@ -263,9 +261,10 @@ export function OnlineButton({ folds }) {
 }
 
 export function AwayLine({ folds, away }) {
+  void folds.changes.value;
   if (!away.length) return null;
-  const all = folds.all.value;
-  return html`<p class="chat-away" title=${away.join(', ')}>${all ? `${away.length} with nobody online` : `${away.length} more, nobody online`} · <button data-ui-exempt type="button" onClick=${() => { folds.all.value = !all; }}>${all ? 'Hide' : 'Show'}</button></p>`;
+  const on = folds.onlineOnly();
+  return html`<p class="chat-away" title=${away.join(', ')}>${on ? `${away.length} more, nobody online` : `${away.length} with nobody online`} · <button data-ui-exempt type="button" onClick=${() => folds.setOnlineOnly(!on)}>${on ? 'Show' : 'Hide'}</button></p>`;
 }
 
 // treeKey does what the left and right arrow do in a tree: fold and unfold, and go to the

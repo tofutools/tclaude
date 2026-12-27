@@ -541,6 +541,10 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
+.chat-composer { container-type: inline-size; }
+.chat-composer .chat-spawn-with { display: inline-flex; align-items: center; gap: 6px; border-color: var(--ui-success-line); background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); color: #3fb950; }
+.chat-composer .chat-spawn-with:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-success-line) 26%, transparent); }
+@container (max-width: 520px) { .chat-spawn-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* The buttons beside the text, while that is one line (chat-tab-one-line.js). */
 .chat-one-line { flex-direction: row; align-items: center; padding: 5px 6px 5px 10px; }
 .chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; position: static; }
@@ -782,8 +786,16 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
 /* The button that opens the filter, and the list of whom, look switched on (ui.css) while
    something is set. They are no toggles, so they have no aria-pressed. */
-.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
+.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active, .chat-pick-button.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
 .ui-btn.chat-filter-button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
+.chat-pick-arrow { margin-left: 5px; color: var(--ui-muted); }
+.chat-pick-button.active .chat-pick-arrow { color: inherit; }
+.chat-pick-tick { flex: none; width: 14px; color: var(--ui-on); }
+.chat-pick-menu [data-chosen][role], .chat-pick-own[data-on] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-pick-menu .chat-pick-own { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 4px; color: var(--ui-text); font-size: 12px; }
+.chat-pick-menu .ui-menu-heading { font-size: 12px; letter-spacing: normal; text-transform: none; }
+.chat-pick-own .ui-input { width: 48px; text-align: center; }
+.chat-pick-wrong { color: var(--ui-danger-text); }
 .chat-filter-new { color: var(--ui-focus); font-weight: 600; }
 .chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
 .chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }

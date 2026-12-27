@@ -43,8 +43,8 @@ type chatStartPlace struct {
 
 // chatStartPlaceOf says where the thread with the task of an agent goes that the request spawns
 // into the group. It posts nothing, and does not check whether the caller may post there: that
-// is chatStartMay.
-func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agent.SpawnRequest) (at chatStartPlace, err error) {
+// is chatStartMay. free: a channel in no group will do, which only a spawn that names it can have.
+func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agent.SpawnRequest, free bool) (at chatStartPlace, err error) {
 	ref, thread := strings.TrimSpace(in.ChatChannel), strings.TrimSpace(in.ChatThread)
 	refuse := func(why string) error {
 		return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: why}
@@ -91,7 +91,7 @@ func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agen
 		}
 		reaches = reaches && !c.Private
 	}
-	if !reaches && at.Thread == "" {
+	if !reaches && at.Thread == "" && (!free || at.Default || c.GroupID != 0) {
 		return at, refuse(chatAddress(c) + " is no channel of group " + g.Name + ", nor open to it by a link")
 	}
 	at.LetIn = !reaches || c.Private
@@ -216,7 +216,7 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 		}
 		return refuse(http.StatusForbidden, "auth", "tclaude cannot tell who asks for the agent, so its task cannot be posted in anybody's name")
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body)
+	at, err := chatStartPlaceOf(r, by, req.g, body, true)
 	if unable != "" {
 		// Where no thread was wanted there is nothing to say.
 		if err != nil || at.Channel != nil {
@@ -292,7 +292,7 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, a
 	if ref == db.ChatStartNone || text == "" && thread == "" {
 		return nil
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body)
+	at, err := chatStartPlaceOf(r, by, req.g, body, false)
 	if err == nil && at.Channel == nil && asked == nil {
 		return nil
 	}
@@ -373,7 +373,7 @@ func (req *spawnRequest) sayChatStart(r *http.Request, identity launchIdentity) 
 	if err != nil || !by.agent() {
 		return "", err
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body)
+	at, err := chatStartPlaceOf(r, by, req.g, body, true)
 	if at.Default {
 		// The group's default is never a reason to refuse a spawn.
 		if err != nil || at.Channel == nil {
@@ -801,7 +801,7 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
 		return "", false
 	}
-	at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: ref})
+	at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: ref}, false)
 	if err != nil {
 		writeChatError(w, err)
 		return "", false

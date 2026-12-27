@@ -119,7 +119,7 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 	if err == nil && g != nil {
 		r := chatStartRequest(asked.by)
 		var at chatStartPlace
-		if at, err = chatStartPlaceOf(r, asked.by, g, place); err == nil {
+		if at, err = chatStartPlaceOf(r, asked.by, g, place, false); err == nil {
 			var may bool
 			if may, err = chatStartMayThere(r, asked.by, at, asked); err == nil && may {
 				return &fedSpawnChatJSON{Channel: chatAddress(at.Channel), Thread: at.Thread, By: by}
