@@ -2095,6 +2095,7 @@ func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *spawnOutcome) ma
 	}
 	if outcome.BriefNote != "" {
 		resp["brief_note"] = outcome.BriefNote
+		resolvedLaunch.Warnings = append(resolvedLaunch.Warnings, outcome.BriefNote)
 	}
 	// FocusMode is only ever non-empty when the caller asked for auto-focus.
 	// "browser" means the dashboard explicitly targeted a web terminal or

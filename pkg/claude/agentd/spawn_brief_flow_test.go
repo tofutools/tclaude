@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -66,10 +67,16 @@ func TestSpawn_ABriefingTooLongForTheStartLineIsSaid(t *testing.T) {
 	brief := strings.Repeat("'", agent.MaxInitialMessageBytes)
 	spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "one", "harness": "codex", "sandbox": harness.SandboxReadOnly, "initial_message": brief})
 	require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
-	assert.Contains(t, briefNoteOf(t, spawn.Raw), "it has no task")
+	assert.Contains(t, briefNoteOf(t, spawn.Raw), "has not got its startup briefing")
 	spawn = f.AsHuman().SpawnWith("crew", map[string]any{"name": "two", "harness": "codex", "initial_message": brief})
 	require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
 	assert.Empty(t, briefNoteOf(t, spawn.Raw), "it reads its inbox")
+	spawn = f.AsHuman().SpawnWith("crew", map[string]any{"name": "three", "approval": "dontAsk", "sandbox": "off", "initial_message": brief})
+	require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
+	assert.Contains(t, briefNoteOf(t, spawn.Raw), "only if your settings allow")
+	var out agent.SpawnResponse
+	require.NoError(t, json.Unmarshal(spawn.Raw, &out))
+	assert.Contains(t, out.Resolved.Warnings, out.BriefNote, "where the CLI and the console show it")
 }
 
 // Scenario: such a Codex agent waits at a startup gate, so it is enrolled later, by the sweeper.
@@ -93,5 +100,19 @@ func TestSpawn_AWholeBriefingIsNotRepeatedByTheSweeper(t *testing.T) {
 	assert.False(t, msg.ReadAt.IsZero())
 	for _, sent := range f.World.Tmux.Sent() {
 		assert.NotContains(t, sent.Text, "inbox read")
+	}
+}
+
+// Scenario: with the old way of typing the welcome, the briefing is never in the prompt. The
+// answer says so for an agent that cannot read its inbox, however short the briefing is.
+func TestSpawn_ATypedWelcomeSaysThatTheBriefingIsNotRead(t *testing.T) {
+	f := newFlow(t)
+	legacy := true
+	require.NoError(t, config.Save(&config.Config{Agent: &config.AgentConfig{SpawnLegacyInjection: &legacy}}))
+	f.HaveGroup("crew")
+	for approval, want := range map[string]bool{"read-only": true, "ask": false} {
+		spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "pi-" + approval, "harness": "pi", "approval": approval, "initial_message": "Paint the shed."})
+		require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
+		assert.Equal(t, want, briefNoteOf(t, spawn.Raw) != "", approval)
 	}
 }

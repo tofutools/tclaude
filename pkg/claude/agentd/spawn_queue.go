@@ -415,7 +415,11 @@ func launchSpawnQueueHead(e *db.SpawnQueueEntry) bool {
 	}
 	if res.OK() {
 		out, _ := res.Response()
-		finishSpawnQueueEntry(e, db.SpawnQueueLaunched, "launched as "+cmp.Or(out.AgentID, reserved), cmp.Or(out.AgentID, reserved))
+		detail := "launched as " + cmp.Or(out.AgentID, reserved)
+		if out.BriefNote != "" {
+			detail += ". " + out.BriefNote
+		}
+		finishSpawnQueueEntry(e, db.SpawnQueueLaunched, detail, cmp.Or(out.AgentID, reserved))
 		return true
 	}
 	code, refusal := res.Refusal()

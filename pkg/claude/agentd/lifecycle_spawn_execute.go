@@ -124,7 +124,11 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 		// changed between them).
 		if outcome.Resolved == nil {
 			outcome.Resolved = resolveLaunchProvenance(p)
-			outcome.BriefNote = p.briefNote(groupName)
+			if outcome.BriefNote = p.briefNote(groupName); outcome.BriefNote != "" {
+				outcome.Resolved.Warnings = append(outcome.Resolved.Warnings, outcome.BriefNote)
+				// Triggers, schedules and processes show nobody the answer.
+				slog.Warn("spawn: the agent has not got its briefing", "agent", outcome.AgentID, "conv", outcome.ConvID, "group", groupName, "note", outcome.BriefNote)
+			}
 		}
 		// And the Copilot drive is additionally LOGGED, because the echo above only
 		// reaches an operator on callers that render it. The template deploy does;

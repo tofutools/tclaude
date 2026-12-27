@@ -57,7 +57,8 @@ type SpawnResponse struct {
 	// Chat says where the agent finds its task; nil without a thread, and with a daemon from
 	// before threads for tasks.
 	Chat *SpawnChat `json:"chat,omitempty"`
-	// BriefNote says that the agent cannot get at its briefing, and what to do.
+	// BriefNote says that the agent cannot get at its briefing, and what to do. It is among
+	// Resolved.Warnings too.
 	BriefNote string `json:"brief_note,omitempty"`
 
 	// Queued is set when the instance was at capacity and the spawn now waits
@@ -2348,9 +2349,6 @@ func (r *spawnRun) report() bool {
 		} else {
 			fmt.Fprintf(r.stdout, "  Thread:  none, the agent has its task directly: %s\n", chatLine(c.Reason))
 		}
-	}
-	if note := r.resp.BriefNote; note != "" {
-		fmt.Fprintf(r.stdout, "  Brief:   %s\n", chatLine(note))
 	}
 	// Echo the resolved launch shape + provenance so a spawn that inherited a
 	// default profile's harness/model (the TCL-304 incident) is visible at a

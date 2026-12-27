@@ -11,19 +11,25 @@ import (
 // The startup briefing of an agent that cannot run tclaude. Others are pointed at their inbox
 // when it is long; such an agent could not follow, so it gets all of it in its first prompt.
 
-// spawnBriefMaxArg bounds what such a briefing may take as an argument of the launch. Linux
-// takes at most 128 KiB in one argument, and the environment and the sandbox's rules are in the
-// same one.
-const spawnBriefMaxArg = 80 * 1024
+// Linux takes at most 128 KiB in one argument. The environment is in the same one as the prompt,
+// and so are the sandbox's rules, for which some is kept free.
+const (
+	spawnBriefMaxArg    = 80 * 1024
+	spawnBriefSharedArg = 112 * 1024
+)
 
-const spawnBriefOutOfReach = "The briefing is too long for the agent's first prompt, and in its sandbox or approval mode the agent cannot read its inbox: it has no task. Start it with a shorter one, or attach the rest as a file."
+const (
+	spawnBriefUnread = "The agent has not got its startup briefing: that is in its inbox, which it cannot read in its sandbox or approval mode. Give it the task in its terminal, or start it again with a shorter one."
+	spawnBriefUnsure = "The agent was pointed at its inbox for its startup briefing, and can read it only if your settings allow it to run tclaude. If they do not, give it the task in its terminal."
+)
 
 // spawnBriefFitsArgument measures the text as the launch passes it on: quoted for the harness's
 // command, and again for the shell of each wrapper around that.
 func spawnBriefFitsArgument(contextBody string) bool {
+	limit := min(spawnBriefMaxArg, spawnBriefSharedArg-len(clcommon.BuildEnvExports(nil)))
 	quoted := contextBody
 	for range 3 {
-		if quoted = clcommon.ShellQuoteArg(quoted); len(quoted) > spawnBriefMaxArg {
+		if quoted = clcommon.ShellQuoteArg(quoted); len(quoted) > limit {
 			return false
 		}
 	}
@@ -55,15 +61,25 @@ func (p *spawnParams) inlineCap(h *harness.Harness, contextBody string) int {
 	return limit
 }
 
-// briefNote says that the agent cannot get at its briefing, "" when it can.
+// briefNote says that the agent was only pointed at its briefing and cannot follow, or perhaps
+// not; "" when it has it.
 func (p *spawnParams) briefNote(groupName string) string {
 	h, err := harness.Resolve(p.Harness)
-	if err != nil || p.runsTclaude(h) != harness.RunsNot {
+	if err != nil {
 		return ""
 	}
+	runs := p.runsTclaude(h)
 	body := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
-	if spawnBriefingFitsLaunch(body, p.inlineCap(h, body)) {
+	if runs == harness.RunsYes || body == "" {
 		return ""
 	}
-	return spawnBriefOutOfReach
+	// Without a launch, and with the old way of typing the welcome, nothing is in a prompt.
+	prompted := !p.NoLaunch && (h.NeedsSpawnSeed() || !spawnUsesLegacyInjection())
+	switch {
+	case prompted && spawnBriefingFitsLaunch(body, p.inlineCap(h, body)):
+		return ""
+	case runs == harness.RunsIfAllowed:
+		return spawnBriefUnsure
+	}
+	return spawnBriefUnread
 }

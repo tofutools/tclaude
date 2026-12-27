@@ -166,7 +166,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       });
       if (!response.ok) throw new Error((await response.text().catch(() => '')).trim() || `HTTP ${response.status}`);
       const out = await response.json().catch(() => ({}));
-      shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Spawned ${body.name || 'an agent'} in ${group}`);
+      shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Spawned ${body.name || 'an agent'} in ${group}${out?.brief_note ? `. ${out.brief_note}` : ''}`, !!out?.brief_note);
       void from?.onSpawned?.(out);
       close();
     } catch (cause) {

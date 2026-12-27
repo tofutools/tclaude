@@ -647,6 +647,13 @@ test('agent-spawn actions preserve effort memory, HTTP errors, upload retry inpu
   assert.ok(webCompletionCalls.some(([kind, message]) => kind === 'notify'
     && /opened in Terminals tab/.test(message)));
 
+  for (const autoFocus of [true, false]) {
+    await actions.complete({ ...payload, brief_note: 'Its briefing is in its inbox.' }, { name: 'worker', group: 'alpha', autoFocus });
+    const [, message, isError] = calls.filter(([kind]) => kind === 'notify').at(-1);
+    assert.match(message, /spawned worker.*Its briefing is in its inbox/, 'the last toast has the note');
+    assert.equal(isError, true);
+  }
+
   paneResult = Promise.resolve(null);
   const beforeMissingPane = calls.length;
   await actions.complete(payload, { name: 'missing-pane', group: 'alpha', autoFocus: true });
