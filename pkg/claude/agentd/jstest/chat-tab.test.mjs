@@ -720,7 +720,7 @@ test('what agents do is at their names and under the field, and the members are 
   await settle();
   const dot = root.querySelector('.chat-post-head .chat-dot');
   assert.deepEqual([dot.getAttribute('aria-label'), dot.className], ['working: Bash', 'chat-dot chat-dot-working state-working']);
-  assert.equal(root.querySelector('.chat-activity').textContent, '◆ cleo waits for a permission · ann is working: Bash');
+  assert.deepEqual([...root.querySelectorAll('.chat-activity')].map((one) => one.textContent), ['! cleo asks for a permission', '· ann is working: Bash']);
   assert.equal(root.querySelector('.chat-members'), null);
   const button = root.querySelector('.chat-channel-pane .chat-members-button');
   assert.equal(button.getAttribute('aria-label'), 'Members, 5');
@@ -798,6 +798,52 @@ test('a thread puts the member list away where they do not both fit, and gives i
   await mounted.unmount();
 });
 
+test('an agent that is stuck in its terminal is marked in the list, in the feed and in the members, and has a page', async (t) => {
+  holdClock(t);
+  const did = [];
+  const { harness, snapshot, state, settle, root, mounted } = await setup(t, { actions: { ...noActions, terminal: (one, group) => did.push([one.agent_id, group]) } });
+  const now = async (status, detail = '') => {
+    const ann = agent('agt_a', 'ann', status, detail);
+    await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [ann, crew[1]], groups: [{ name: 'web', members: [ann, crew[1]] }] }; });
+  };
+  const row = () => root.querySelector('.chat-channel-stuck');
+  await now('awaiting_permission', 'Bash');
+  assert.equal(root.querySelector('.chat-stuck'), null, 'not at once: it may be answered by itself');
+  await now('working', 'Bash');
+  await harness.act(() => pass(1100));
+  assert.equal(row(), null);
+  await now('awaiting_permission', 'Bash');
+  await harness.act(() => pass(1100));
+  await settle();
+  assert.match(row().textContent, /Stuck in a terminal\s*1/);
+  const group = root.querySelector('.chat-group .chat-channel');
+  assert.equal(group.querySelector('.chat-stuck-count').textContent, '! 1');
+  assert.match(group.getAttribute('aria-label'), /1 agent is stuck in a terminal/);
+  await harness.act(() => root.querySelector('.chat-scroll .chat-stuck').click());
+  await harness.act(() => root.querySelector('.chat-below .chat-stuck-open').click());
+  assert.deepEqual(did, [['agt_a', 'web'], ['agt_a', 'web']]);
+  assert.deepEqual([root.querySelector('.chat-card'), root.querySelector('.chat-thread-pane')], [null, null], 'the click is for the terminal alone');
+  await harness.act(() => root.querySelector('.chat-channel-pane .chat-members-button').click());
+  assert.match(root.querySelector('.chat-member-stuck').textContent, /permission: Bash/);
+  assert.ok(root.querySelector('.chat-member-stuck > .chat-stuck'));
+
+  await harness.act(() => row().click());
+  await settle();
+  assert.equal(state.page.value, 'stuck');
+  const page = root.querySelector('[aria-label="Stuck in a terminal"]');
+  await harness.act(() => getByRole(page, 'button', { name: 'Open the terminal of ann' }).click());
+  assert.equal(did.length, 3);
+  // It stays while it is open, and says that nobody is.
+  await now('working');
+  await harness.act(() => pass(1100));
+  assert.match(page.textContent, /No agent is stuck in its terminal/);
+  assert.ok(row());
+  await harness.act(() => root.querySelector('.chat-channel-threads').click());
+  await settle();
+  assert.equal(row(), null);
+  await mounted.unmount();
+});
+
 test('the line under a field names a few and counts many', async (t) => {
   const harness = await createPreactHarness(t);
   const { activityOf, agentStatus } = await harness.importDashboardModule('js/chat-tab-agents.js');
@@ -806,7 +852,7 @@ test('the line under a field names a few and counts many', async (t) => {
   assert.deepEqual(of('working', 'main_agent_idle'), ['', 'a and b are working']);
   assert.deepEqual(of('working', 'working', 'working'), ['', 'a, b and c are working']);
   assert.deepEqual(of('working', 'working', 'working', 'working', 'awaiting_input'), ['e waits for input', '4 agents are working']);
-  assert.deepEqual(of('awaiting_input', 'awaiting_permission'), ['a and b wait for you', '']);
+  assert.deepEqual(of('awaiting_input', 'awaiting_permission'), ['a and b wait for you in their terminals', '']);
 });
 
 test('Start in the panel starts the agent, with the real actions, and says what fails', async (t) => {

@@ -130,6 +130,13 @@
 :root[data-layout="phone"] .phone-chat .chat-waiting-remove { margin-left: auto; }
 :root[data-layout="phone"] .phone-chat .chat-confirm-tick { padding: 14px; margin: -8px -14px -8px -14px; }
 :root[data-layout="phone"] .phone-chat .chat-threads .chat-confirm-tick { margin: 0 0 0 -14px; }
+:root[data-layout="phone"] .phone-chat .chat-stuck-row { gap: 12px; padding: 12px; font-size: 16px; }
+:root[data-layout="phone"] .phone-chat .chat-stuck-message { display: none; }
+:root[data-layout="phone"] :is(.phone-chat, .phone-chat-about) :is(.chat-stuck-row > .ui-btn, .chat-stuck-bar > .ui-btn) { min-height: var(--phone-tap); padding: 0 14px; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-stuck-bar { font-size: 15px; }
+/* A finger needs more than the picture. */
+:root[data-layout="phone"] .chat-stuck::after { content: ""; position: absolute; inset: -5px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member-stuck > .chat-stuck { top: 13px; }
 
 /* A question of the chat in Now (js/phone-chat-now.js) */
 :root[data-layout="phone"] .phone-chat-question { display: block; width: 100%; padding: 0; background: none; border: 0; color: var(--ui-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const at = (minute) => new Date(2026, 5, 16, 10, minute).toISOString();
 const post = (seq, extra = {}) => ({ id: `po_${seq}`, seq, version: seq, author: 'agt_a', author_name: 'ann', body: `post ${seq}`, created_at: at(seq), ...extra });
@@ -604,5 +605,39 @@ test('admins behind ⓘ: the sheet follows the channel, and an agent\'s closes b
   await admins(['agt_a']);
   await press('Remove as admin');
   assert.deepEqual(asked, [['ch_2', 'agt_a', true, false], ['ch_2', 'agt_a', false, false], ['ch_2', 'agt_a', false, false]]);
+  await mounted.unmount();
+});
+
+test('a stuck agent has a bar over the field, and a page from the list', async (t) => {
+  holdClock(t);
+  const { harness, root, row, tap, settle, state, snapshot, actions, mounted } = await setup(t);
+  const did = [];
+  actions.terminal = (agent, group) => did.push([agent.agent_id, group]);
+  const now = async (status) => {
+    const ann = { agent_id: 'agt_a', title: 'ann', online: true, state: { status, status_detail: 'Bash' }, groups: ['web'] };
+    await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [ann], groups: [{ name: 'web', members: [ann] }] }; });
+    await harness.act(() => pass(1100));
+    await settle();
+  };
+  assert.equal(row('Stuck in a terminal'), undefined);
+  await now('awaiting_permission');
+  assert.match(row('ann').getAttribute('aria-label'), /stuck in its terminal: asks for a permission: Bash/);
+  assert.match(row('web').getAttribute('aria-label'), /1 agent is stuck in a terminal/);
+  await tap(row('web'));
+  const bar = root.querySelector('.chat-stuck-bar');
+  assert.match(bar.textContent, /ann asks for a permission: Bash/);
+  assert.equal(root.querySelector('.chat-below .chat-stuck-open'), null, 'said once');
+  await tap(getByRole(bar, 'button', { name: 'Open terminal' }));
+  await tap(root.querySelector('.chat-scroll .chat-stuck'));
+  assert.deepEqual(did, [['agt_a', 'web'], ['agt_a', 'web']]);
+  assert.equal(state.open.value.thread, '', 'the tap opens no thread');
+  await harness.act(() => state.show({ page: 'list' }));
+  await settle();
+  await tap(row('Stuck in a terminal'));
+  assert.equal(state.page.value, 'stuck');
+  await tap(getByRole(root, 'button', { name: 'Open the terminal of ann' }));
+  assert.equal(did.length, 3);
+  await now('working');
+  assert.match(root.textContent, /No agent is stuck in its terminal/);
   await mounted.unmount();
 });

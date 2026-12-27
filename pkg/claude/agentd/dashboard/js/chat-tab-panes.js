@@ -14,6 +14,7 @@ import { aboutOf, statusWords } from './faces.js';
 import { Arrows, threadPlaces, useJump } from './chat-tab-news.js';
 import { alongText, canWrite, cardForChannel, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
+import { StuckBar } from './chat-tab-stuck.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
 import { FilterButton, rowStays, withoutWords } from './chat-tab-filter.js';
@@ -102,7 +103,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
     return text.trim() && html`<div class="chat-unsent">${channel.along ? 'Not sent' : 'Not confirmed'}: <span>${text}</span></div>`;
   };
   if (channel.along && !channel.read_only) {
-    return html`${writing.about && html`<div class="chat-below"><${Activity} about=${writing.about} onMembers=${writing.onMembers} /></div>`}<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
+    return html`${writing.about && html`${writing.phone && html`<${StuckBar} about=${writing.about} />`}<div class="chat-below"><${Activity} about=${writing.about} onMembers=${writing.onMembers} bar=${!!writing.phone} /></div>`}<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
       ${!thread && channel.along !== 'direct' && html`<${Button} size="sm" onClick=${() => writing.actions.join(channel)}>Join<//>`}</div>`;
   }
   if (!canWrite(channel)) {

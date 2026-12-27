@@ -3,15 +3,17 @@
 // groups with their channels.
 
 import { h } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useContext, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
+import { StuckContext } from './chat-tab-agents.js';
+import { StuckCount, stuckIn, stuckText } from './chat-tab-stuck.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { TabName } from './agent-group-prefix-view.js';
 import { DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_ELSEWHERE, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
+import { CHAT_ELSEWHERE, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { machineMute, MuteBell, muteText } from './chat-tab-mute.js';
 import { listedMachines, machineRows, MachinesButton, offText, SilentLine, useMachineFolds } from './chat-tab-machines.js';
 import { AwayLine, foldable, NO_CHANNELS, OnlineButton, useGroupTree } from './chat-tab-tree.js';
@@ -26,11 +28,12 @@ import { Check, Input, Switch } from './ui-components.js';
 const html = htm.bind(h);
 
 // Held, a row opens the card of its channel or agent (onCard).
-function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded = null }) {
+function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded = null, stuck = 0 }) {
+  const its = useContext(StuckContext)?.by.get(directWith(channel.address));
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
   const { isNew, hasPosts, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [fullName(channel), channel.steward && 'the Steward', hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, its && `stuck in its terminal: ${its.says}`, stuckText(stuck), channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${channel.mute ? ' phone-chat-muted' : ''}`} href=${toPath(locationOf(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
@@ -38,6 +41,7 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
     <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
+    <${StuckCount} count=${stuck} word=${its?.word} text=${its ? `Stuck in its terminal: ${its.says}` : undefined} />
     ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}
   </a>`;
 }
@@ -50,9 +54,10 @@ function GroupRow({ row: { depth, node, channel, open, hidden }, folds, onGroup,
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
   const toggle = () => folds.setOpen(node, !open);
+  const stuck = stuckIn(node, open, useContext(StuckContext)?.by);
   return html`<div class="phone-chat-main" style=${depth ? `--depth: ${depth}` : null}>
-    ${shown ? html`<${Row} channel=${shown} hidden=${hidden} ...${rest} />`
-      : html`<div ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${node.mute ? ' phone-chat-muted' : ''}`} onClick=${toggle}><span class="phone-chat-name">${name}</span><${MuteBell} mute=${node.mute} />${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>`}
+    ${shown ? html`<${Row} channel=${shown} hidden=${hidden} stuck=${stuck} ...${rest} />`
+      : html`<div ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${node.mute ? ' phone-chat-muted' : ''}`} onClick=${toggle}><span class="phone-chat-name">${name}</span><${MuteBell} mute=${node.mute} /><${StuckCount} count=${stuck} />${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>`}
     ${node && foldable(node) && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${open} aria-label=${`What is in ${name}`} onClick=${toggle}><${Chevron} size=${18} /></button>`}
   </div>`;
 }
@@ -84,6 +89,7 @@ function Heading({ text, what, onNew = null, children }) {
 export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onNewFree, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup, onMuteMachine = null }) {
   const list = state.list.value;
   const along = state.along.value;
+  const stuck = useContext(StuckContext);
   const waiting = waitingCount(snapshot?.chat) + countThere.value;
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const { roots, away, free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, opened: state.open.value.channel });
@@ -107,6 +113,8 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         <a class=${`phone-chat-row${waiting ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(CHAT_WAITING))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_WAITING }); }}>
           <span class="chat-channel-mark" aria-hidden="true">◆</span><span class="phone-chat-name">Waiting for you</span>
           <${ForYouCount} count=${waiting} text=${waitingText(waiting)} /></a>
+        ${stuck?.all.length > 0 && html`<a class="phone-chat-row phone-chat-new phone-chat-stuck" href=${toPath(chatLocation(CHAT_STUCK))} onClick=${(event) => { event.preventDefault(); stuck.toPage(); }}>
+          <span class="chat-stuck-sign" aria-hidden="true">!</span><span class="phone-chat-name">Stuck in a terminal</span><span class="ui-badge chat-stuck-count" aria-label=${stuckText(stuck.all.length)}>${stuck.all.length}</span></a>`}
         <a class="phone-chat-row" href=${toPath(chatLocation(CHAT_THREADS))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_THREADS, again: true }); }}>
           <span class="chat-channel-mark" aria-hidden="true">☰</span><span class="phone-chat-name">Threads</span></a>
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}

@@ -4,7 +4,8 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { AgentsContext, agentsById } from './chat-tab-agents.js';
+import { AgentsContext, agentsById, StuckContext } from './chat-tab-agents.js';
+import { useStuck } from './chat-tab-stuck-page.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
@@ -219,13 +220,14 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
   const { members: here, pending, vacant } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const members = withWriters(here, posts, agents);
   const [query, setQuery] = useState('');
+  const stuck = useStuck({ snapshot, actions, group: channel.group, leave: close });
   const can = allowedIn(channel, snapshot.value);
   // A form takes this sheet's place, for Back's sake as the agent's menu does.
   const form = (what) => () => openChannelForm(what, { channel, snapshot, actions });
   const act = (run) => () => { close(); void run(channel); };
   const takeOut = can.invite ? (member) => actions.takeOut(channel, member) : null;
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
-  return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
+  return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><${StuckContext.Provider} value=${stuck}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value, members.map(({ id }) => id))}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
@@ -244,7 +246,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
       can.leave && { key: 'leave', label: 'Leave', tone: 'no', onClick: act(actions.leave) },
     ].filter(Boolean)} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
-  </div><//><//>`;
+  </div><//><//><//>`;
 }
 
 export function openChannelSheet(props) {

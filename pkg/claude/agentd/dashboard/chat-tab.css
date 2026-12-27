@@ -646,6 +646,44 @@ button.chat-activity:hover { color: var(--ui-text); }
 /* The same red as the sign at the name: amber is for what is asked of the operator here. */
 .chat-tab .chat-activity-waits { background: none; }
 
+/* An agent that is stuck in its terminal (js/chat-tab-stuck.js): red is for this alone. */
+:is(.chat-tab, .phone-chat-about) .ui-badge.chat-stuck-count { flex: none; background: #b62324; color: #fff; white-space: nowrap; }
+.chat-channel > .chat-stuck-count + .ui-badge { margin-left: 0; }
+.chat-stuck-sign { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #da3633; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.chat-channel-stuck { align-items: center; color: var(--ui-text-strong); }
+.chat-channel-stuck .chat-stuck-sign { margin: 0 -2px; }
+/* Over the picture, which stays what it is. The corner with the harness stays free. */
+.chat-post > .chat-stuck { grid-column: 1; grid-row: 1; align-self: start; width: 34px; height: 34px; }
+.chat-post:has(> .chat-stuck) > .chat-avatar { grid-column: 1; grid-row: 1; }
+.chat-post > .chat-stuck ~ .chat-post-main { grid-column: 2; grid-row: 1; }
+.chat-stuck, .chat-stuck-ring { z-index: 1; box-sizing: border-box; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: 0 0 0 2px #f85149; }
+.chat-stuck { position: relative; cursor: pointer; }
+.chat-stuck:hover { background: color-mix(in srgb, #f85149 25%, transparent); }
+.chat-stuck:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
+:is(.chat-stuck, .chat-stuck-ring) > span { position: absolute; top: -7px; right: -7px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #da3633; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.chat-stuck-words { color: var(--ui-danger-text); }
+.chat-member-stuck { position: relative; border-radius: 5px; background: color-mix(in srgb, var(--ui-danger-bg) 55%, transparent); }
+.chat-member-stuck > .chat-stuck { position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; }
+.chat-stuck-card { padding-bottom: 12px; }
+.chat-stuck-card > p { margin: 8px 0; }
+.chat-stuck-buttons { display: flex; gap: 8px; }
+.chat-activity .chat-stuck-sign { width: 14px; height: 14px; font-size: 10px; vertical-align: 1px; }
+.chat-activity-stuck { display: flex; align-items: center; gap: 8px; }
+.chat-activity-stuck > .chat-activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-activity-stuck > .chat-activity:first-child { flex: 0 1 auto; font-weight: 600; }
+.chat-activity-stuck > .chat-activity:last-child { flex: 0 100 auto; }
+.ui-btn.chat-stuck-open { flex: none; border-color: #f85149; background: #b62324; color: #fff; }
+.ui-btn.chat-stuck-open:hover:not(:disabled) { background: #da3633; color: #fff; }
+.chat-below .chat-stuck-open { min-height: 0; height: 20px; padding: 0 8px; font-size: 12px; line-height: 18px; }
+.chat-stuck-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid #f85149; border-radius: 6px; background: var(--ui-bg); }
+.chat-stuck-face { position: relative; flex: none; }
+.chat-stuck-ring { position: absolute; inset: 0; pointer-events: none; }
+.chat-stuck-about { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.chat-stuck-about small { color: var(--ui-muted); font-size: 12.5px; }
+.chat-stuck-row > .ui-btn { flex: none; }
+.chat-stuck-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid #f85149; background: var(--ui-danger-bg); color: var(--ui-text-strong); }
+.chat-stuck-says { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
 /* The members, at the right */
 .chat-tab .chat-members-button { white-space: nowrap; }
 .chat-members { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; width: min(var(--chat-members-width, 290px), 100%); border-left: 1px solid var(--chat-line); background: var(--ui-field-bg); box-shadow: -8px 0 24px rgb(0 0 0 / 35%); }

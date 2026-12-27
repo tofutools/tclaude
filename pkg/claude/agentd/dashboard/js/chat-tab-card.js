@@ -97,7 +97,7 @@ export function cardEvents(open, menu = () => false, again = () => false) {
 
 // hoverEvents are those for the pointer that rests on an agent's picture or its name, not on
 // the rest of a row. rest(element, id, place) has the element whose card it is.
-const RESTS = '.chat-avatar[data-card], [data-card-click]:not(.chat-member-row), .chat-member-name strong';
+const RESTS = '.chat-avatar[data-card], .chat-stuck, [data-card-click]:not(.chat-member-row), .chat-member-name strong';
 export function hoverEvents(rest, leave) {
   const agentAt = (event) => {
     const on = event.target.closest?.(RESTS);
