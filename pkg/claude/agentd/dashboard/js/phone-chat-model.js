@@ -19,14 +19,16 @@ const FILES = 'tclaude.phone.chat.files';
 
 // keptDrafts are the drafts of chat-tab-drafts.js whose texts and files outlive the
 // page: a phone drops an app that is out of sight. Whom it asks is not kept.
-export function keptDrafts(store, drafts = createDrafts(), files = createFileStore()) {
+export function keptDrafts(store, drafts = createDrafts(), files = createFileStore(), { wait = 3000 } = {}) {
+  files.prune?.().catch(() => {});
   const names = {
-    get: (at) => new Map(read(store, FILES, [])).get(at) || [],
+    // The first version kept names alone: those files are named as gone.
+    get: (at) => (new Map(read(store, FILES, [])).get(at) || []).map((one) => (one.name ? one : { id: one, name: one })),
     set: (at, list) => {
       const all = new Map(read(store, FILES, []));
       all.delete(at);
       if (list.length) all.set(at, list);
-      write(store, FILES, [...all]);
+      write(store, FILES, [...all].slice(-TEXTS_KEPT));
     },
   };
   const watched = new Set();
@@ -47,15 +49,39 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
         if (text.trim()) texts.set(at, text);
         write(store, TEXTS, [...texts].slice(-TEXTS_KEPT));
       });
-      const back = keepFiles({ at, draft, drafts, store: files, names, effect });
-      if (back) loading.set(at, back.finally(() => loading.delete(at)));
+      const reading = keepFiles({ at, draft, drafts, store: files, names, effect });
+      if (reading) {
+        loading.set(at, reading);
+        void reading.back.then(() => loading.delete(at));
+      }
     }
     return draft;
   };
-  // A post waits for its files that are still being read. When one is missing it says so, and
-  // is not sent without it.
+  // A post waits for its files that are still being read. It does not go when one is missing, or
+  // when the text was changed meanwhile. When the browser takes too long, the next one goes
+  // without them.
   const send = async (at, ...rest) => {
-    if (loading.has(at) && !await loading.get(at)) return false;
+    const reading = loading.get(at);
+    if (reading?.late) {
+      loading.delete(at);
+      reading.forget();
+    } else if (reading) {
+      const { text } = of(at).peek();
+      drafts.refuse(at, 'Reading the attached files…');
+      let timer;
+      const back = await Promise.race([reading.back, new Promise((resolve) => { timer = setTimeout(resolve, wait, 'late'); })]);
+      clearTimeout(timer);
+      if (back === 'late') {
+        reading.late = true;
+        drafts.refuse(at, 'Not sent: the attached files are still being read. Send again to post without them.');
+        return false;
+      }
+      if (!back) return false;
+      if (of(at).peek().text !== text) {
+        drafts.refuse(at, 'Not sent: the text was changed while the files were read.');
+        return false;
+      }
+    }
     return drafts.send(at, ...rest);
   };
   return { ...drafts, of, send };
