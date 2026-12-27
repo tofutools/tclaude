@@ -131,6 +131,8 @@ func (h *chatFlow) listed(conv, query string) (out chatListed) {
 // Without a number they are all there.
 func TestChatList_DirectMessagesInPages(t *testing.T) {
 	h := newChatFlow(t)
+	h.f.HaveConvWithTitle(chatCat, "cat")
+	h.f.HaveMember("alpha", chatCat)
 	h.mustPost(chatAnn, "dm:bob", "one")
 	h.mustPost(chatAnn, "dm:cat", "two")
 	h.mustPost(chatBob, "dm:cat", "three")
