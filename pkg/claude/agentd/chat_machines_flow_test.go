@@ -204,16 +204,21 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
 	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
+	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
+	fedEventually(t, "catalog", func() bool {
+		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		return strings.Contains(raw, linkRemoteGroup)
+	})
 	into := func(mode string) proto.ProposalItem {
 		return proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: g.Name,
 			Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: mode, Status: "pending"}
 	}
-	decide := func(id string, body map[string]any) {
+	decide := func(t *testing.T, id string, body map[string]any) {
 		t.Helper()
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+id+"/decision", body)
 		require.Less(t, rec.Code, 300, rec.Body.String())
 	}
-	active := func(id string) {
+	active := func(t *testing.T, id string) {
 		t.Helper()
 		fedEventually(t, "the link is active here", func() bool {
 			l, _ := db.GetFederationGroupLink(id)
@@ -230,7 +235,7 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		require.True(t, linkChannelsOff(t, link), "nobody here agreed yet")
 		require.Equal(t, http.StatusConflict, fedHuman(t, f, http.MethodPatch, "/v1/groups/"+g.Name+"/links/"+link, map[string]any{"channels": true}).Code)
 		item.Mode = db.LinkModeOwnersToMembers
-		decide(first.ID, map[string]any{"revision": 1, "decision": "counter", "items": []proto.ProposalItem{item}})
+		decide(t, first.ID, map[string]any{"revision": 1, "decision": "counter", "items": []proto.ProposalItem{item}})
 		var next proto.PeerProposalPayload
 		fedEventually(t, "our counter at the peer", func() bool {
 			agentd.FlushFederationOutboxForTest()
@@ -243,17 +248,12 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		})
 		id := sendProposalControl(p, proto.KindPeerProposalDecision, proto.PeerProposalDecisionPayload{ID: next.ID, Revision: 2, RevisionHash: proposalDigest(t, next), Decision: "accept", ItemIDs: []string{item.ID}, AppliedIDs: []string{item.ID}})
 		require.Equal(t, proto.AckAccepted, fedAckOf(t, p, id).Status)
-		active(link)
+		active(t, link)
 		assert.False(t, linkChannelsOff(t, link))
 	})
 
 	t.Run("the other machine counters", func(t *testing.T) {
 		source := f.HaveGroup("our-side")
-		sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
-		fedEventually(t, "catalog", func() bool {
-			raw, _, _ := db.GetFederationCatalog(p.id.ID())
-			return strings.Contains(raw, linkRemoteGroup)
-		})
 		rec := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers})
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		var ours proto.PeerProposalPayload
@@ -278,8 +278,8 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		for _, item := range counter.Items {
 			ids = append(ids, item.ID)
 		}
-		decide(ours.ID, map[string]any{"revision": 2, "decision": "accept", "item_ids": ids})
-		active(link)
+		decide(t, ours.ID, map[string]any{"revision": 2, "decision": "accept", "item_ids": ids})
+		active(t, link)
 		assert.False(t, linkChannelsOff(t, link))
 	})
 }
