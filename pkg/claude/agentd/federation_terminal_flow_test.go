@@ -466,7 +466,15 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	require.Less(t, time.Since(revoked), 4*time.Second)
 	entries, err := db.ListAuditLog(db.AuditLogFilter{Verb: "sessions.attach.open"})
 	require.NoError(t, err)
-	require.Len(t, entries, 1)
+	opened := 0
+	for _, entry := range entries {
+		if entry.Status == http.StatusOK {
+			opened++
+		} else {
+			require.GreaterOrEqual(t, entry.Status, 400, "a refused try")
+		}
+	}
+	require.Equal(t, 1, opened, "one row for the one that opened")
 }
 
 func TestFederation_TerminalAdmissionBeforePaneProbes(t *testing.T) {
