@@ -255,6 +255,9 @@ var peerViewLocalRoutes = []string{
 	"GET /api/permissions/scope-values",
 	// What a number typed there would limit, judged by all that the agent has.
 	"GET /api/permissions/limit",
+	// Where each permission of an agent comes from, and the grants that hold one back.
+	"POST /api/permissions/sources",
+	"GET /api/permissions/held-back",
 	"/api/power-on",
 	"/api/pr-checks",
 	"/api/pr-details",

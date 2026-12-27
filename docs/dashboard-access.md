@@ -12,8 +12,38 @@ in [Messages › 🔐 Access requests](dashboard-messages.md#access-requests).
 The top of the tab lists the defaults every agent gets, from `config.json`. Below
 are permanent grants and denies per agent.
 
-Each permission has three states: **Default**, **Grant** and **Deny**. A deny is a
-veto. The dialog shows where each effective permission comes from, with 👑 marking
+When grants from before grants added up still hold an agent or a group back, a line
+says how many have one. **Show** lists them, each with what it holds back and **Let it
+add**. **Don't show again** puts the line away for good; the grants stay as they are.
+See [A grant adds, only Deny takes away](permissions-and-audit.md#a-grant-adds-only-deny-takes-away).
+
+### The permissions of one agent
+
+**Permissions…** in an agent's menu opens on what the agent may do in the end. Each
+permission has tags that say where it comes from: *its own*, a group, *member of* or
+*owner of* a group, *every agent* for the defaults, or sudo. A scope stands beside it.
+
+- **＋ Add a permission** finds one by its name or by what it does. One that takes a scope
+  opens with its settings.
+- **Deny** takes a permission away, also what the groups and the defaults give. It stays
+  in the list, crossed out, with who gives it, and **Allow again** lifts the deny.
+  Under **All**, one that the agent doesn't have can be denied too, for what a group may
+  give it later.
+- **Remove** takes away a grant of the agent's own.
+- **Edit…** has the settings of its own grant: the scope, a number, whether it adds to what
+  the groups and the defaults give or counts in place of that, and **Deny**.
+- A grant that holds the agent back says *in place of* what, with **Let it add**.
+
+The tabs show what it may do, what is its own, what is denied, or every permission.
+**More filters** narrows by read or write, ⚠ risky, and 👑 what owning a group can give.
+Before you save, the list already shows how it will be, as the daemon works it out. Saving
+sends only what you changed.
+
+### The other permission editors
+
+The editors of a group, a role, a spawn, a spawn profile and the Steward, and that of an
+agent on a linked machine, list every permission with three states: **Default**, **Grant**
+and **Deny**. A deny is a veto. They show where each permission comes from, with 👑 marking
 what ownership gives and 👥 what membership gives. Some permissions can be narrowed
 with a scope.
 

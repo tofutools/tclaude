@@ -20,7 +20,8 @@ import { relTime, shortAgentId } from './helpers.js';
 import { PhoneApprovalCard } from './phone-approval.js';
 import { PhoneGrant, grantFor } from './phone-grant.js';
 import { createMessageAccessDialogActions } from './message-access-dialog-actions.js';
-import { DesktopOnlyNote } from './phone-desktop-only.js';
+import { HeldBackNotice } from './access-held-back.js';
+import { openPermEditModal } from './message-access-dialog-controller.js';
 import { usePhoneBar } from './phone-page.js';
 import { ChipRow, Empty, ErrorNote, Section } from './phone-ui.js';
 import { Button, Input } from './ui-components.js';
@@ -108,6 +109,7 @@ function Agents({ current }) {
   if (!current.permissions) return html`<${Empty}>Permissions are not in the latest snapshot.<//>`;
   const count = current.defaults.length;
   return html`<div class="phone-access-agents">
+    <${HeldBackNotice} snapshot=${current.snapshot} />
     <button data-ui-exempt type="button" class="phone-access-defaults" aria-expanded=${defaults ? 'true' : 'false'}
       onClick=${() => setDefaults(!defaults)}>Everyone: ${count} default slug${count === 1 ? '' : 's'}
       <span aria-hidden="true">${defaults ? '⌄' : '›'}</span></button>
@@ -119,8 +121,8 @@ function Agents({ current }) {
           <span class="phone-access-name">${row.title} <span class="phone-access-id">· ${shortAgentId(row.agentId, row.convId)}</span></span>
           <span class="phone-access-tags"><${SlugTags} slugs=${row.granted} /><${SlugTags} slugs=${row.denied} denied=${true} /></span>
         </div>
+        <${Button} size="sm" aria-label=${`Permissions of ${row.title}`} onClick=${() => openPermEditModal(row.convId, row.title)}>Edit…<//>
       </li>`)}</ul>`}
-    <${DesktopOnlyNote} what="Editing per-agent overrides is" />
   </div>`;
 }
 

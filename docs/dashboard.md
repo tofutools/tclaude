@@ -411,8 +411,9 @@ or the phone's Back returns to the list. A link to a section, such as
   Now. It opens here while any request waits.
 - **Sudo**: active sudo grants with the time left and **Revoke**. **+ Grant
   sudo** grants a new one.
-- **Agents**: each agent's grants and denials beyond the defaults. You can only
-  read them here; to change them, use **Permissions…** in the agent's menu.
+- **Agents**: each agent's grants and denials beyond the defaults. **Edit…** opens
+  [its permissions](dashboard-access.md#the-permissions-of-one-agent), as
+  **Permissions…** in the agent's menu does.
 - **Slugs**: the permission slug registry, with a search.
 
 **Usage** (under **More**) has the same three views as on the desktop, as
