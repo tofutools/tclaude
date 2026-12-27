@@ -2223,6 +2223,40 @@ test('a reopened queued spawn restores its draft, saves on Ctrl+Enter, and launc
   mounted.cleanup();
 });
 
+test('after a failed start the dialog stands on its thread, and posts only what is new', async (t) => {
+  const log = [];
+  const places = { group: 'alpha', default: 'ch_a', places: [{ id: 'ch_a', name: 'alpha', group: 'alpha', kind: 'main' }] };
+  const failed = Object.assign(new Error('the launch failed'), { status: 500, body: { chat: { state: 'posted', thread: 'po_7' } } });
+  const mounted = await mountSpawn(t, { ...queueActions(log), loadChatPlaces: async () => places, uploadAttachments: async (files) => files.map(({ name }) => `/up/${name}`),
+    spawn: async ({ body }) => { log.push(['spawn', body.initial_message, body.chat_thread, body.attachments]); throw failed; } }, { chat: {} });
+  const { harness, host, state } = mounted;
+  state.open({ groupName: 'alpha', name: 'painter', initialMessage: 'Paint the shed\nin red' });
+  await flush(harness);
+  await settleWorktrees(harness);
+  const attach = async (name, lastModified = 1000) => {
+    const input = host.querySelector('#agent-spawn-attach-input');
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], name, { lastModified })] });
+    await harness.fireEvent(input, 'change');
+    await flush(harness);
+  };
+  const spawn = async () => { host.querySelector('#agent-spawn-submit').click(); await flush(harness); };
+  await attach('red.txt');
+  await spawn();
+  const select = host.querySelector('#agent-spawn-chat-thread');
+  assert.equal(select.options[0].textContent, 'In the thread: Paint the shed');
+  assert.match(host.querySelector('#agent-spawn-chat-thread-hint').textContent, /not post it again/);
+  await spawn();
+  await attach('blue.txt');
+  await spawn();
+  host.querySelector('.att-remove').click();
+  await flush(harness);
+  await attach('red.txt', 2000);
+  await spawn();
+  assert.deepEqual(log.filter(([kind]) => kind === 'spawn').map(([, ...rest]) => rest), [
+    ['Paint the shed\nin red', undefined, ['/up/red.txt']], ['', 'po_7', undefined], ['', 'po_7', ['/up/blue.txt']], ['', 'po_7', ['/up/red.txt']]], 'a corrected file is new, though it has the name and the size');
+  mounted.cleanup();
+});
+
 test('a queued start in a thread keeps the thread, also when it is opened again', async (t) => {
   const log = [];
   const places = { group: 'alpha', default: 'ch_a', places: [{ id: 'ch_a', name: 'alpha', group: 'alpha', kind: 'main' }] };

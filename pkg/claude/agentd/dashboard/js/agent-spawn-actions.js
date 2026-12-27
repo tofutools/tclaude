@@ -24,6 +24,7 @@ async function responseError(response, prefix = '') {
   const error = new Error(prefix ? `${prefix}${message}` : message);
   error.status = response.status;
   if (body?.code) error.code = body.code;
+  if (body) error.body = body;
   return error;
 }
 

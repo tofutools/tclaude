@@ -27,8 +27,31 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   ];
 }
 
-// files is how many are attached, null where none can be.
-export const chatStartHint = (value, hasText, answer, files = null) => {
+// A start that failed keeps its thread, and what was sent with it stands there. The form stays
+// open on that thread, { id, title, sent: { text, files } }, for another try, which posts only
+// what is new.
+const fileMark = ({ name, size, file }) => ({ name, size, ...(file?.lastModified ? { at: file.lastModified } : {}) });
+// A file from the queue has no time.
+const sameFile = (one, other) => one.name === other.name && one.size === other.size && (!one.at || !other.at || one.at === other.at);
+
+export function threadOfFailure(error, { text = '', files = [], before = null }) {
+  const id = error?.body?.chat?.thread;
+  if (!id) return null;
+  const same = before?.id === id ? before : null;
+  return {
+    id, title: same?.title || text.trim().split('\n', 1)[0].slice(0, 80),
+    sent: { text: text.trim() || same?.sent?.text || '', files: [...(same?.sent?.files || []), ...files.map(fileMark)] },
+  };
+}
+
+const sentIn = (value, thread) => (thread && thread.id === value ? thread.sent : null);
+export const newText = (text, value, thread) => (sentIn(value, thread)?.text && sentIn(value, thread).text === text.trim() ? '' : text);
+export const newFiles = (files, value, thread) => files.filter((file) => !sentIn(value, thread)?.files.some((sent) => sameFile(sent, fileMark(file))));
+
+// files is how many are attached, null where none can be. again is for a form with nothing new
+// after a start that failed.
+export const chatStartHint = (value, hasText, answer, files = null, again = false) => {
+  if (again) return 'The task is in this thread already. Another try does not post it again.';
   if (isThreadID(value)) return 'The agent reads all of the thread. A message here becomes a post in it.';
   if (value === NO_THREAD || (!value && answer?.default === NO_THREAD)) return 'The agent gets the message directly. Nobody sees it in the chat.';
   return hasText ? `${files ? 'The message and the files start' : 'The message starts'} a thread there, as a task for the new agent.` : files === null ? 'Write a message to start a thread with it.' : 'Write a message or attach files to start a thread with them.';
@@ -43,3 +66,6 @@ export const carriedStart = (from, chosen) => chosen ?? (from?.thread?.id || fro
 // startNow is the choice as it counts for a group: a channel is only one of the group it was
 // chosen in, a thread is one for every group.
 export const startNow = (value, sameGroup) => (sameGroup || value === NO_THREAD || isThreadID(value) ? value : '');
+
+// nothingNew is whether a form that failed would only try again.
+export const nothingNew = (text, files, value, thread) => !!sentIn(value, thread) && !newText(text, value, thread).trim() && !newFiles(files, value, thread).length;
