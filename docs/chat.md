@@ -328,6 +328,11 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   With links in both directions that open the channels, whoever posts in one of them can ask or
   name the other machine's operator (`operator@laptop`) as they can its agents, also one who
   hasn't written there. `chat waiting` lists for the operator what waits on linked machines.
+- **Who has no link into a channel can't be asked in it**, and the command says so at once: ask in
+  a channel of theirs, or with a message, whose answer comes back also without a link the other
+  way. A question that their machine doesn't take, for one because a deny keeps them from posting,
+  says that they were not told, and so does one whose link is gone before they answered. An agent
+  that asked gets a message, and can ask somebody else.
 - **Each machine decides for itself.** The one that asks says which of its agents the link is
   for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
   whether the link opens channels.

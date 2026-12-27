@@ -370,6 +370,7 @@ chat_threads.task_id
 chat_threads.title
 chat_threads.updated_by
 chat_threads.waits_for
+chat_threads.waits_untold
 chat_threads_there.participant
 chat_threads_there.peer
 chat_threads_there.thread

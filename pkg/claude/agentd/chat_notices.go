@@ -238,6 +238,7 @@ func (rt *fedRuntime) flushChatNotices(now time.Time) {
 	if !chatEnabled() {
 		return
 	}
+	settleChatUntold(now)
 	// One that can't go out now doesn't hold up those after it.
 	after := int64(0)
 	for {

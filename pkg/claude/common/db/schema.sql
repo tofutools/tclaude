@@ -3009,7 +3009,7 @@ CREATE TABLE chat_threads (
 	updated_by TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL,
 	version    INTEGER NOT NULL
-, listed_at INTEGER NOT NULL DEFAULT 0, proposed_by TEXT NOT NULL DEFAULT '', proposed_to TEXT NOT NULL DEFAULT '', proposed_post TEXT NOT NULL DEFAULT '', proposed_at INTEGER) STRICT;
+, listed_at INTEGER NOT NULL DEFAULT 0, proposed_by TEXT NOT NULL DEFAULT '', proposed_to TEXT NOT NULL DEFAULT '', proposed_post TEXT NOT NULL DEFAULT '', proposed_at INTEGER, waits_untold TEXT NOT NULL DEFAULT '' CHECK(waits_untold IN ('', 'refused', 'closed'))) STRICT;
 
 CREATE INDEX idx_chat_threads_channel ON chat_threads(channel_id, version);
 

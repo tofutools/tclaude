@@ -32,6 +32,7 @@ type chatThread struct {
 	LastAt    string     `json:"last_at,omitempty"`
 	Done      bool       `json:"done"`
 	WaitsFor  *chatNamed `json:"waits_for,omitempty"`
+	Untold    string     `json:"waits_untold,omitempty"`
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
@@ -61,6 +62,17 @@ type chatThread struct {
 	} `json:"posted,omitempty"`
 }
 
+// untold says that whoever it waits for, on another machine, will not answer, "" when they can.
+func (t chatThread) untold() string {
+	switch t.Untold {
+	case "":
+		return ""
+	case "closed":
+		return ", who can't read it any more"
+	}
+	return ", who was not told"
+}
+
 func (t chatThread) String() string {
 	out := ""
 	if t.Name != "" {
@@ -76,7 +88,7 @@ func (t chatThread) String() string {
 		out += "  done"
 	}
 	if t.WaitsFor != nil {
-		out += "  waits for " + chatLine(t.WaitsFor.Name)
+		out += "  waits for " + chatLine(t.WaitsFor.Name) + t.untold()
 	}
 	if t.Proposed != nil {
 		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
@@ -218,6 +230,10 @@ func (p chatPosted) printNames(stdout io.Writer) {
 		}
 		if word == "@operator" {
 			fmt.Fprintln(stdout, "@operator does not reach the operator here: they are not in this channel. Ask with --ask operator; to a private channel you can add them.")
+			continue
+		}
+		if strings.Contains(strings.TrimPrefix(word, "@"), "@") {
+			fmt.Fprintf(stdout, "%s is not told: nobody of that name on another machine can read this channel. Write to them in a channel of theirs, or a message.\n", chatLine(word))
 			continue
 		}
 		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
@@ -460,7 +476,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		}
 		waits := ""
 		if t.WaitsFor != nil {
-			waits = chatLine(t.WaitsFor.Name)
+			waits = chatLine(t.WaitsFor.Name) + t.untold()
 		}
 		if t.First.TaskFor != nil {
 			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
