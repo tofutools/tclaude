@@ -9,15 +9,23 @@
 // board that holds that task opens its form (groups-taskboard.js
 // TaskboardRows), and the board announces the form opening and closing.
 //
+// /groups?card=<the same> is its sibling that opens nothing: the board shows
+// the task's card, outlined for a moment. What hides the card (a fold, a
+// filter, a hidden column) is out of the way for as long as the address asks
+// for it, and what the operator has remembered of these stays as it is.
+//
 // The id and the node come first and the group last, as is: an id (tk_…)
 // and a node (inst_…) have a fixed alphabet, a group name may hold ':' or
 // '@'.
 
 import { createContext } from 'preact';
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { announceOverlay, registerOverlayRoute } from './overlay-routes.js';
 import { revealDropTarget } from './drop-landing.js';
+import { featureState } from './feature-state-registry.js';
+import { holdFolds, releaseFolds } from './groups-fused-sections.js';
 import { writeClipboard } from './insecure-origin.js';
+import { dashboardState } from './snapshot-store.js';
 
 const TASK_ID = /^tk_[0-9a-z]+$/;
 const NODE_ID = /^inst_[0-9a-z]+$/;
@@ -44,7 +52,19 @@ export function formatTaskRoute({ taskId, node = '', group }) {
 // peer's own view (remote-node.js) the page is that node's, so the link keeps
 // node=, as every location there does (nav-history.js preservedQuery).
 export function taskPath(target) {
-  const query = new URLSearchParams({ task: formatTaskRoute(target) });
+  return groupsPath({ task: formatTaskRoute(target) });
+}
+
+// cardPath is the path that shows a task's card on its board and opens
+// nothing. The phone's Board is a view of its own (phone-history.js).
+export function cardPath(target) {
+  return groupsPath({ card: formatTaskRoute(target), ...(onPhone() ? { own: 'board' } : {}) });
+}
+
+export const onPhone = () => globalThis.document?.documentElement?.dataset?.layout === 'phone';
+
+function groupsPath(params) {
+  const query = new URLSearchParams(params);
   const remote = globalThis.__tclaudeRemoteNode?.id;
   if (remote) query.set('node', remote);
   return `/groups?${query}`;
@@ -106,13 +126,54 @@ export function dropTaskRoute(target) {
 
 // A link (or Back/Forward) asks for a task: unfold its group and Task board
 // so the board draws it, and let the board open the form.
+function askTask(target) {
+  taskRoute.value = target;
+  if (!target) return;
+  try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard' }); } catch (_) { /* a link must never break the page */ }
+}
+
 registerOverlayRoute('task', {
   value: () => (taskRoute.value ? formatTaskRoute(taskRoute.value) : ''),
-  restore: (value) => {
-    const target = parseTaskRoute(value);
-    taskRoute.value = target;
-    if (target) {
-      try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard' }); } catch (_) { /* a link must never break the page */ }
-    }
-  },
+  restore: (value) => askTask(parseTaskRoute(value)),
 });
+
+// shownCard is the card that the location asks a board to show, with n to
+// tell one ask from the next, or null. A board that went there sets played:
+// one that is drawn again meanwhile stays where the operator is.
+export const shownCard = signal(null);
+let asks = 0;
+
+function setShownCard(target) {
+  const released = releaseFolds();
+  if (target && !onPhone()) {
+    try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard', prefs: holdFolds }); } catch (_) { /* a link must never break the page */ }
+  } else if (released) featureState('groups')?.rerender?.();
+  shownCard.value = target ? { ...target, n: ++asks } : null;
+}
+
+// leaveCard lets go of the card: its view was left.
+export function leaveCard() {
+  if (shownCard.peek()) setShownCard(null);
+}
+
+// dropCard takes the card out of the location in place; its board can't show it.
+export function dropCard() {
+  leaveCard();
+  announceOverlay({ replace: true });
+}
+
+// openCardAsTask opens the form of a task that its board can't show, in
+// place of the card, as a link to the task does.
+export function openCardAsTask(target) {
+  setShownCard(null);
+  askTask(target);
+  announceOverlay({ replace: true });
+}
+
+registerOverlayRoute('card', {
+  value: () => (shownCard.peek() ? formatTaskRoute(shownCard.peek()) : ''),
+  restore: (value) => setShownCard(parseTaskRoute(value)),
+});
+
+// Another tab ends it, before the router records the way there.
+effect(() => { if (dashboardState.activeTab.value !== 'groups') leaveCard(); });

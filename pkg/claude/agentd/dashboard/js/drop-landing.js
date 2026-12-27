@@ -164,13 +164,14 @@ function scrollTo(el) {
   try { el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) {}
 }
 
-// blip plays the landing over an element, following it while it plays.
-export function blip(el, { failed = false } = {}) {
+// blip plays the landing over an element, following it while it plays; look
+// and ms are for another mark than the landing's.
+export function blip(el, { failed = false, look = 'drop-landing-blip', ms = BLIP_MS } = {}) {
   const overlay = document.createElement('div');
-  overlay.className = `drop-landing drop-landing-blip${failed ? ' failed' : ''}`;
+  overlay.className = `drop-landing ${look}${failed ? ' failed' : ''}`;
   overlayLayer().appendChild(overlay);
   const tracker = track(overlay, () => (visible(el) ? el : null));
-  setTimeout(() => { tracker.stop(); overlay.remove(); }, BLIP_MS);
+  setTimeout(() => { tracker.stop(); overlay.remove(); }, ms);
 }
 
 // waitFor polls `find` until it yields, then hands it on; at the deadline it

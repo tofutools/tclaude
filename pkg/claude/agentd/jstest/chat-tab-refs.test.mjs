@@ -20,6 +20,7 @@ test('an address of this dashboard is the thing it opens, and no other address i
   assert.equal(refOf(`${here}/chat/ch_01234567/${POST}`, here), POST);
   assert.equal(refOf(`${here}/chat/ch_01234567`, here), 'ch_01234567');
   assert.equal(refOf(`${here}/groups?task=${TASK}%3Aweb`, here), TASK);
+  assert.equal(refOf(`${here}/groups?card=${TASK}%3Aweb`, here), TASK);
   for (const other of [`https://example.com/chat/ch_01234567/${POST}`, `${here}/chat/waiting`, `${here}/chat/threads/ch_01234567`, `${here}/chat/ch_01234567?filter=q%3Dx`, `${here}/groups?task=${TASK}%3Aweb&node=inst_1`, `${here}/groups`, 'notes.md', '']) assert.equal(refOf(other, here), '');
 });
 

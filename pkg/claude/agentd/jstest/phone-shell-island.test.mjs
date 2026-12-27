@@ -580,3 +580,40 @@ test('a floating terminal keeps the view and its nav, and a nav pick leaves it o
   await tap(navItem('Now'));
   assert.equal(closed, 2, 'a docked one closes');
 });
+
+globalThis.requestAnimationFrame ??= (fn) => setTimeout(() => fn(Date.now()), 16);
+globalThis.cancelAnimationFrame ??= (id) => clearTimeout(id);
+
+// A link to a task's card (task-route.js), as the router restores one: with the view that it
+// names, or without, as one from a computer.
+for (const [from, params] of [['the phone', { own: 'board' }], ['a computer', {}]]) {
+  test(`a link to a task's card, from ${from}: the Board comes up at its column, the card outlined and focused`, async (t) => {
+    const { harness, shell, mounted, navItem, tap } = await setup(t, { startOnNow: false });
+    harness.document.documentElement.dataset.layout = 'phone';
+    const proto = harness.window.HTMLElement.prototype;
+    const rects = Object.getOwnPropertyDescriptor(proto, 'getClientRects');
+    proto.getClientRects = () => [{}];
+    const routes = await harness.importDashboardModule('js/overlay-routes.js');
+    const { shownCard, leaveCard } = await harness.importDashboardModule('js/task-route.js');
+    const { boardTask } = await harness.importDashboardModule('js/phone-board.js');
+    t.after(() => {
+      leaveCard();
+      delete harness.document.documentElement.dataset.layout;
+      if (rects) Object.defineProperty(proto, 'getClientRects', rects); else delete proto.getClientRects;
+    });
+    const go = (card) => harness.act(() => routes.restoreOverlays({ card, ...params }));
+    const settle = () => harness.act(() => new Promise((r) => setTimeout(r, 40)));
+    await go('tk_1:webshop');
+    await settle();
+    assert.equal(shell.view.value, 'board');
+    assert.equal(harness.document.activeElement.className, 'phone-board-open');
+    assert.ok(harness.document.querySelector('.card-shown'));
+    assert.equal(boardTask.value, null, 'its page stays closed');
+    await tap(navItem('Mail'));
+    assert.equal(shownCard.value, null, 'and it ends with the Board');
+    await go('tk_9:webshop');
+    await settle();
+    assert.deepEqual([boardTask.value, shownCard.value], [{ id: 'tk_9', group: 'webshop' }, null], 'one without a card opens its page');
+    assert.ok(mounted.container);
+  });
+}

@@ -594,7 +594,7 @@ export function useCellReveal(cells, limit, setOpen, grouping = null) {
     for (const [key, cellList] of cells) {
       const column = key.slice(key.indexOf('|') + 1);
       const list = groupedCell(cellList, !!grouping?.has(column) && groupable({ key: column })).list;
-      if (list.slice(limit).some((task) => task.id === want.taskId)) setOpen((now) => (now[key] ? now : { ...now, [key]: true }));
+      if (list.slice(limit).some((task) => task.id === want.taskId)) setOpen((now) => (now[key] ? now : { ...now, [key]: true }), { keep: want.keep !== false });
     }
   }, [want?.seq]);
 }

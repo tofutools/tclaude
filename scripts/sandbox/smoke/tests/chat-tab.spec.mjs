@@ -2000,8 +2000,19 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(form).toHaveCount(0);
   await expect(thread.locator('.chat-task')).toContainText('The ribbon is to be teal.');
   await expect(thread.locator('.chat-task-stage')).toHaveText('Idea');
+  // Its line goes to the card on the board, Back leads here again, and Enter on the card opens it.
   await thread.locator('.chat-task-line').click();
+  await expect(page).toHaveURL(/\/(groups)?\?card=tk_[0-9a-z]+(:|%3A)webshop/);
+  const card = page.locator('.tb-card').filter({ hasText: 'The ribbon is to be teal.' });
+  await expect(card.locator('.tb-title')).toBeFocused();
+  await expect(card).toBeInViewport();
   const edit = page.locator('#taskboard-edit-modal');
+  await expect(edit).toHaveCount(0);
+  await page.goBack();
+  await expect(thread.locator('.chat-task-line')).toBeInViewport();
+  await thread.locator('.chat-task-line').click();
+  await expect(card.locator('.tb-title')).toBeFocused();
+  await page.keyboard.press('Enter');
   await edit.locator('.task-threads a').click();
   await expect(page).toHaveURL(/\/chat\/ch_[0-9a-f]+\/po_/);
   await expect(page.locator('.chat-thread-pane')).toContainText('The ribbon is to be teal.');

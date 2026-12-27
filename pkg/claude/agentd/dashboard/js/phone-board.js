@@ -26,10 +26,12 @@ import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { createTaskboardApi, localLimitHooks } from './taskboard-actions.js';
 import { newCommentKey } from './groups-taskboard-comments.js';
 import {
-  DONE, boardColumns, cardView, columnMoves, columnSections, defaultColumn, positionMoves, sectionPeers,
+  DONE, boardColumns, cardColumn, cardView, columnMoves, columnSections, defaultColumn, positionMoves, sectionPeers,
 } from './phone-board-model.js';
 import { TaskPage, boardWrite } from './phone-task-page.js';
 import { openPhoneRun } from './phone-task-links.js';
+import { dropCard, leaveCard, shownCard } from './task-route.js';
+import { showCard } from './cross-links.js';
 import { processContext } from './process-context.js';
 import { TaskRunLine, WillFollowLine, taskRunOf } from './process-task-run.js';
 import { PROSE } from './phone-prose.js';
@@ -216,7 +218,7 @@ export function BoardView({ source, state, actions, fetchImpl = globalThis.fetch
     return () => document.removeEventListener('tclaude:snapshot', poll);
   }, []);
   // The task page goes with the board: coming back to Board shows the board.
-  useEffect(() => () => { boardTask.value = null; }, []);
+  useEffect(() => () => { boardTask.value = null; leaveCard(); }, []);
   const status = source.status.value;
   const context = source.context.value;
   const groups = boardGroups(context);
@@ -230,6 +232,23 @@ export function BoardView({ source, state, actions, fetchImpl = globalThis.fetch
   const column = columns.find((c) => c.key === pick.column && pick.group === group)?.key || (entry ? defaultColumn(entry) : 'next');
   const setPick = (next) => { boardPick.value = { group, column, ...next }; };
   const open = boardTask.value;
+  // A link to a task's card (task-route.js): its board and column, then the
+  // card. One with no card here (parked, dropped, archived) opens its page.
+  const card = shownCard.value;
+  const target = card && !card.node ? cardColumn((context?.groups || []).find((g) => g.group === card.group), card.taskId) : '';
+  const [readFor, setReadFor] = useState(0);
+  useEffect(() => {
+    if (!card || !context || card.played) return;
+    // A new task may not be read yet.
+    if (!target && readFor !== card.n) { void Promise.resolve(source.refresh?.()).catch(() => {}).then(() => setReadFor(card.n)); return; }
+    card.played = true;
+    const page = () => { if (shownCard.peek()?.n !== card.n) return; dropCard(); openBoardTask(card.taskId, card.group); };
+    if (!target) { page(); return; }
+    boardTask.value = null;
+    boardPick.value = { group: card.group, column: target };
+    showCard(() => { const el = document.querySelector(`.phone-board-card[data-task-id="${card.taskId}"]`); return el ? { el } : null; },
+      { missing: page, focus: (el) => el.querySelector('.phone-board-open') });
+  }, [card?.n, !!context, target, readFor]);
   const answering = useRef(false);
 
   const openSheet = (label, Body, props) => openPhoneSheet({ label, Body, props: { api, source, ...props } });

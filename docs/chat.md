@@ -1486,9 +1486,14 @@ channel, until you close that. On a phone the buttons are **🔍** and **▽** i
 
 An id in a post (`po_…`, `tk_…`, `ch_…`, `agt_…`) shows as the thing it is: a task with its
 title and where it stands, a post with its author and beginning, a channel, an agent. So does
-a link of this dashboard to one. A click goes there: to the post in its thread, to the task on
-its board, to the channel; an agent opens its card. Point at a post or a task to see more of it;
+a link of this dashboard to one. A click goes there: to the post in its thread, to the task's card
+on its board, to the channel; an agent opens its card. Point at a post or a task to see more of it;
 on a phone, hold it. What changes, such as a task's column, changes in the text too.
+
+A task's card is highlighted for a moment, and Enter opens the task; Back leads to the chat again.
+The lines with a thread's tasks do the same. A task that has no card on the board, such as an
+archived one, opens at once, and so does every task with Config → **Chat** → **Open a task from
+the chat right away**.
 
 An id or link that stands alone on a line has a preview under the post, three at most. **✕**
 closes one for good.

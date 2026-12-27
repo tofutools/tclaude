@@ -82,12 +82,13 @@ function liveEpicIds(tasks = []) {
 
 // boardEntry is the entry the board's views draw: the epics out of the
 // stage columns (an idea epic stays, in Ideas), and with the filter set to
-// hide, only the tasks it shows. A closed epic leaves the history too.
-export function boardEntry(entry, filter = {}) {
+// hide, only the tasks it shows, and shown, the one a link asks for. A
+// closed epic leaves the history too.
+export function boardEntry(entry, filter = {}, shown = '') {
   if (!entry) return entry;
   const epic = filter.epic || '';
   const epics = liveEpicIds(entry.tasks);
-  const keep = (task) => (!isEpic(task) || (task.stage === 'idea' && live(task))) && (!filter.hide || epicMatches(task, epic, epics));
+  const keep = (task) => (!isEpic(task) || (task.stage === 'idea' && live(task))) && (!filter.hide || task.id === shown || epicMatches(task, epic, epics));
   const tasks = (entry.tasks || []).filter(keep);
   const closed = (entry.closed || []).filter(keep);
   if (tasks.length === (entry.tasks || []).length && closed.length === (entry.closed || []).length) return entry;

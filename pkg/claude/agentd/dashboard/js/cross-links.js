@@ -54,7 +54,8 @@ function boardSection(shown) {
 function findTask({ shown, group, node, taskId }, fallback) {
   const section = boardSection(shown);
   if (section) {
-    const el = [...section.querySelectorAll(`[data-task-id="${esc(taskId)}"]`)].find(visible);
+    // An epic has no card: it is in the strip, or the head of its lane.
+    const el = ['task-id', 'epic', 'epic-lane'].flatMap((name) => [...section.querySelectorAll(`[data-${name}="${esc(taskId)}"]`)]).find(visible);
     if (el) return { el, folded: false };
     if (!fallback) return null;
     // A lanes cell holds it past its cap: its "+ n more" says so.
@@ -81,9 +82,10 @@ function scrollToEl(el) {
 // (a MutationObserver), not on a timer, so the scroll follows the render
 // that draws the target. At the deadline it settles for what the fallback
 // finds. A newer click cancels the one still waiting; past the deadline, a
-// fallback that finds nothing either ends the wait.
+// fallback that finds nothing either ends the wait. mark is what it plays
+// there, and missing runs when nothing was found.
 let landing = 0;
-function land(find) {
+function land(find, { mark = blip, missing = null } = {}) {
   const mine = ++landing;
   let finished = false;
   let observer = null;
@@ -96,7 +98,7 @@ function land(find) {
     if (frame) cancelAnimationFrame(frame);
     if (!hit) return;
     scrollToEl(hit.el);
-    blip(hit.el);
+    mark(hit.el);
   };
   const stale = () => !live() || mine !== landing;
   const look = () => {
@@ -115,7 +117,10 @@ function land(find) {
   }
   deadline = setTimeout(() => {
     if (finished) return;
-    finish(stale() ? null : find(false) || find(true));
+    if (stale()) { finish(null); return; }
+    const hit = find(false) || find(true);
+    finish(hit);
+    if (!hit) missing?.();
   }, FIND_MS);
 }
 
@@ -149,6 +154,29 @@ export function jumpToTask(target) {
     taskRevealRequest.value = { taskId: target.taskId, seq, at: Date.now() };
     land((fallback) => findTask(target, fallback));
   } catch (_) { /* a link must never break the page */ }
+}
+
+// CARD_MS is how long the outline of a card stays that a link showed.
+export const CARD_MS = 2200;
+
+// showCard goes to what find() yields once it is drawn, outlines it for a
+// moment and gives focus(el) the focus, so that Enter opens it, unless a
+// dialog is up. shown runs then, and missing when it does not come.
+export function showCard(find, { focus, shown = null, missing = null }) {
+  if (!live()) return;
+  land((fallback) => (fallback ? null : find()), { missing, mark: (el) => {
+    blip(el, { look: 'card-shown', ms: CARD_MS });
+    if (![...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(visible)) focus(el)?.focus?.({ preventScroll: true });
+    shown?.();
+  } });
+}
+
+// showTaskCard shows a task whose board is drawn already, and changes
+// nothing that is remembered: {shown, group, node, taskId}.
+export function showTaskCard(target, { shown, missing }) {
+  seq += 1;
+  taskRevealRequest.value = { taskId: target.taskId, seq, at: Date.now(), keep: false };
+  showCard(() => findTask(target, false), { shown, missing, focus: (el) => el.querySelector('.tb-title, .tb-epic-name, .tb-epic-lane-open') });
 }
 
 // --- hover: outline the target, or what hides it ---

@@ -14,7 +14,7 @@ import { restsOn, useHoverCard } from './chat-tab-hover.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
 import { dashPrefs } from './prefs.js';
-import { taskPath } from './task-route.js';
+import { cardPath, taskPath } from './task-route.js';
 
 const html = htm.bind(h);
 
@@ -52,7 +52,7 @@ export function refOf(href, origin = globalThis.location?.origin) {
   if (tab === 'chat' && CHAT_PAGES.includes(rest[0])) return '';
   let id = '';
   if (tab === 'chat') id = rest.findLast(Boolean) || '';
-  else if (tab === 'groups') id = (url.searchParams.get('task') || '').split(':')[0];
+  else if (tab === 'groups') id = (url.searchParams.get('task') || url.searchParams.get('card') || '').split(':')[0];
   return isRef(id) ? id : '';
 }
 
@@ -174,9 +174,10 @@ export function RefDetails({ thing }) {
     <p class="chat-ref-facts">${[thing.replies ? `${thing.replies} ${thing.replies === 1 ? 'reply' : 'replies'}` : '', thing.done && 'done'].filter(Boolean).join(' · ')}</p>`;
 }
 
-// openRef goes to a thing: a post in its thread, a task on its board.
-export function openRef(thing, show) {
-  if (thing.kind === 'task') navigateToPath(taskPath({ taskId: thing.id, group: thing.group }));
+// openRef goes to a thing: a post in its thread, a task to its card on the board, or with
+// opensTask (chat.click_opens_task) into its form.
+export function openRef(thing, show, opensTask = false) {
+  if (thing.kind === 'task') navigateToPath((opensTask ? taskPath : cardPath)({ taskId: thing.id, group: thing.group }));
   else if (thing.kind === 'channel') show({ channel: thing.id });
   else if (thing.kind === 'post') show({ channel: thing.channel.id, thread: thing.thread || thing.id, ...(thing.thread && thing.seq ? { at: { post: thing.id, seq: thing.seq } } : {}) });
 }
@@ -187,9 +188,9 @@ const WAIT_CARD_MS = 300;
 
 // useRefs is the context's value. What the live connection does not tell of, such as the
 // state of a pull request, is asked for now and then while the page is seen.
-export function useRefs(state, find, { few = 3 } = {}) {
+export function useRefs(state, find, { few = 3, opensTask = () => false } = {}) {
   const hover = useHoverCard(WAIT_CARD_MS);
-  const value = useMemo(() => (state.refs ? { refs: state.refs, prs: state.prs, few, find, open: (thing) => openRef(thing, state.show), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
+  const value = useMemo(() => (state.refs ? { refs: state.refs, prs: state.prs, few, find, open: (thing) => openRef(thing, state.show, opensTask()), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
   useEffect(() => {
     if (!state.refs) return undefined;
     const timer = globalThis.setInterval(() => { if (state.here()) state.refs.changed({ all: true }); }, AGAIN_MS);

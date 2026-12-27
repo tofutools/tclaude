@@ -13,13 +13,29 @@ function prefKey(group, section) {
   return `tclaude.dash.groups.fused.${section}.${group}`;
 }
 
+// held are the folds that a link opened to show what is in them, for as long
+// as the address asks for it (task-route.js). They read as open, and what is
+// remembered stays as it was. holdFolds takes them in place of the prefs;
+// the operator's own choice ends the hold on its fold.
+const held = new Set();
+export const holdFolds = { getItem: () => null, setItem: (key) => { held.add(key); } };
+export const foldHeld = (key) => held.has(key);
+export function releaseFolds() {
+  if (!held.size) return false;
+  held.clear();
+  announceFusedSections();
+  return true;
+}
+
 // fusedSectionOpen is the remembered choice, or `auto` when there is none.
 export function fusedSectionOpen(group, section, auto, prefs = dashPrefs) {
+  if (held.has(prefKey(group, section))) return true;
   const saved = prefs.getItem(prefKey(group, section));
   return saved === null ? auto : saved === '1';
 }
 
 export function setFusedSectionOpen(group, section, open, prefs = dashPrefs) {
+  held.delete(prefKey(group, section));
   prefs.setItem(prefKey(group, section), open ? '1' : '0');
 }
 
@@ -27,6 +43,7 @@ export function setFusedSectionOpen(group, section, open, prefs = dashPrefs) {
 // `key` is the box's data-group-key, group@node in the fused view. A box
 // set from outside it redraws on announceFusedSections.
 export function setGroupBoxOpen(key, open, prefs = dashPrefs) {
+  held.delete(`tclaude.dash.group.${key}`);
   prefs.setItem(`tclaude.dash.group.${key}`, open ? '1' : '0');
 }
 

@@ -38,6 +38,8 @@ import { SearchSheet } from './phone-search.js';
 import { NowView } from './phone-now.js';
 import { BoardView, boardRequest, openBoardTask } from './phone-board.js';
 import { MoreMenu } from './phone-more.js';
+import { announceOverlay } from './overlay-routes.js';
+import { shownCard } from './task-route.js';
 import { pendingAccessCount, syncAppBadge } from './phone-access-alerts.js';
 import { remoteNodeID } from './fleet-model.js';
 import { navBadge, navShown, terminalDock } from './phone-nav-toggle.js';
@@ -251,6 +253,16 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     closePhoneSheet();
     shell.view.value = 'board';
   }, [boardAsk, shell]);
+
+  // A link to a task's card that names no view (one from a computer) is the
+  // Board's. The address says so in place: Back is not a step to the same.
+  const cardAsk = shownCard.value?.n;
+  useEffect(() => {
+    if (!cardAsk || shell.view.peek() === 'board') return;
+    closePhoneSheet();
+    shell.view.value = 'board';
+    announceOverlay({ replace: true });
+  }, [cardAsk, shell]);
 
   // A tab's pushed page goes when its tab does (the view takes it down when
   // it goes inactive; clearing it here as well covers a view that does not).

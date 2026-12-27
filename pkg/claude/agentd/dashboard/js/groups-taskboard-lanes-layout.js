@@ -201,15 +201,20 @@ export function setOpenCells(group, view, open) {
 // useOpenCells is a view's open cells as [open, setOpen], stored per group
 // and view, so a cell stays open until "Show less" closes it: opening a
 // task's editor, which unmounts the board, or a reload keeps it. setOpen
-// takes a value or an updater, as useState's does.
+// takes a value or an updater, as useState's does; with keep: false what it
+// opens is open on the page and not stored.
 export function useOpenCells(group, view) {
-  const [state, setState] = useState(() => ({ group, view, open: openCells(group, view) }));
-  const current = (s) => (s.group === group && s.view === view ? s.open : openCells(group, view));
-  const setOpen = (next) => setState((s) => {
-    const now = current(s);
+  const [state, setState] = useState(() => ({ group, view, open: openCells(group, view), passing: [] }));
+  const current = (s) => (s.group === group && s.view === view ? s : { open: openCells(group, view), passing: [] });
+  const setOpen = (next, { keep = true } = {}) => setState((s) => {
+    const { open: now, passing } = current(s);
     const open = typeof next === 'function' ? next(now) : next;
-    if (open !== now) setOpenCells(group, view, open);
-    return { group, view, open };
+    if (open === now) return { group, view, open, passing };
+    const changed = Object.keys({ ...now, ...open }).filter((key) => !!open[key] !== !!now[key]);
+    if (!keep) return { group, view, open, passing: [...passing, ...changed] };
+    const still = passing.filter((key) => !changed.includes(key));
+    setOpenCells(group, view, Object.fromEntries(Object.entries(open).filter(([key]) => !still.includes(key))));
+    return { group, view, open, passing: still };
   });
-  return [current(state), setOpen];
+  return [current(state).open, setOpen];
 }

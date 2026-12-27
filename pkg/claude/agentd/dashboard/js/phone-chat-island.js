@@ -267,7 +267,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const row = useSearchSwitch(prefs, true);
   const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row });
   const filterThere = useFilter(state.elsewhere, { row });
-  const things = useRefs(state, state.findRefs, { few: 2 });
+  const things = useRefs(state, state.findRefs, { few: 2, opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
   const linkTo = linking.value;
   useEffect(() => {
     if (!linkTo) return;

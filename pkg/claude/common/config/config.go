@@ -269,6 +269,9 @@ type ChatConfig struct {
 	// ClickOpensThread: a click anywhere on a post in a channel opens its thread. On by
 	// default: only an explicit false turns it off.
 	ClickOpensThread *bool `json:"click_opens_thread,omitempty"`
+	// ClickOpensTask: a click on a task in the chat opens it, where it otherwise goes to
+	// the task's card on the board.
+	ClickOpensTask bool `json:"click_opens_task,omitempty"`
 	// FormatOnPhone: the field to write in draws lists, code and bold while one types on
 	// the phone too, as it does elsewhere.
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
@@ -311,6 +314,11 @@ func (c *Config) ChatUndoSeconds() int {
 // ChatClickOpensThread reports whether chat.click_opens_thread is on.
 func (c *Config) ChatClickOpensThread() bool {
 	return c == nil || c.Chat == nil || c.Chat.ClickOpensThread == nil || *c.Chat.ClickOpensThread
+}
+
+// ChatClickOpensTask reports whether chat.click_opens_task is on.
+func (c *Config) ChatClickOpensTask() bool {
+	return c != nil && c.Chat != nil && c.Chat.ClickOpensTask
 }
 
 // ChatSmileys reports whether chat.smileys is on.

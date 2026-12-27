@@ -1,5 +1,6 @@
 import { groupActivityPlacement } from './group-tree-activity.js';
 import { isAwayPlaceholder } from './agent-presence.js';
+import { foldHeld } from './groups-fused-sections.js';
 
 // Build the defensive Groups tree without creating markup. The incoming order
 // is already the operator's persisted order. Missing/filtered parents become
@@ -45,6 +46,7 @@ export function buildGroupTree(groups, isOpen) {
 }
 
 export function realGroupOpen(group, prefs) {
+  if (foldHeld(`tclaude.dash.group.${group.name}`)) return true;
   const saved = prefs.getItem(`tclaude.dash.group.${group.name}`);
   return saved === '1' || ((group.pending || []).length > 0 && saved !== '0');
 }
