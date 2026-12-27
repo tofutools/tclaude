@@ -307,6 +307,7 @@ func TestStatuslineBroker_ReturnsTheRowsPinnedWindow(t *testing.T) {
 func TestStatuslineBroker_RateLimitIsShadowUntilTheOperatorEnablesIt(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	t.Cleanup(agentd.ResetBrokerLimiterForTest())
+	t.Cleanup(agentd.FreezeBrokerLimiterClockForTest())
 
 	f := newFlow(t)
 	callerPID := layerProcTree(t)
