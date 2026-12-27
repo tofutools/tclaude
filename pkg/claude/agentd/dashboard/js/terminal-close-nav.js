@@ -1,13 +1,35 @@
 // What the dashboard does when its last open terminal or drawing board tab closes. An
 // empty Terminals tab has nothing to act on, so by default the operator is moved
-// to Groups; config dashboard.stay_on_terminals_after_last_close keeps them put.
+// to Groups, or to Chat if that was in view later; config dashboard.stay_on_terminals_after_last_close keeps them put.
 // The dashboard snapshot refreshes the setting each poll (refresh.js).
 //
 // This is an in-page tab switch through the nav anchor — the same route a
 // click takes, so history and per-tab side effects stay owned by
-// nav-history.js — not a browser navigation, so nothing can block it.
+// nav-history.js — not a browser navigation, so nothing can block it. It takes
+// the place of the empty tab's history entry, which Back would else lead to.
+
+import { effect } from '@preact/signals';
+import { navTabShown } from './nav-tab-visibility.js';
+
+const GROUPS = 'groups';
+const CHAT = 'chat';
+const LAST_KEY = 'tclaude.dash.last-of-groups-and-chat';
 
 let stay = false;
+let last = '';
+
+const read = () => { try { return globalThis.sessionStorage?.getItem(LAST_KEY) || ''; } catch { return ''; } };
+
+// followGroupsAndChat notes which of the two was in view last, for this browser tab also over a
+// reload. The router calls it once the first tab is open: until then activeTab says Groups
+// whatever the address is.
+export function followGroupsAndChat(activeTab) {
+  return effect(() => {
+    if (activeTab.value !== GROUPS && activeTab.value !== CHAT) return;
+    last = activeTab.value;
+    try { globalThis.sessionStorage?.setItem(LAST_KEY, last); } catch { /* it holds until a reload */ }
+  });
+}
 
 export function setStayOnTerminalsAfterLastClose(value) {
   stay = !!value;
@@ -27,9 +49,13 @@ export function leaveTerminalsAfterLastClose({ stayHere = false, documentRef = g
     detail: { location: { tab: 'terminals' }, correction: true },
   }));
   if (stay || stayHere) return false;
-  const groups = documentRef.querySelector('nav [data-tab="groups"]');
-  if (!groups) return false;
-  groups.click();
-  groups.focus();
+  const tab = (name) => documentRef.querySelector(`nav [data-tab="${name}"]`);
+  const chat = (last || read()) === CHAT ? tab(CHAT) : null;
+  const to = chat && navTabShown(chat) ? chat : tab(GROUPS);
+  if (!to) return false;
+  documentRef.dispatchEvent(new CustomEvent('tclaude:replace-navigation', { detail: { go: () => to.click() } }));
+  // Without a router nobody took it.
+  if (!to.classList.contains('active')) to.click();
+  to.focus();
   return true;
 }

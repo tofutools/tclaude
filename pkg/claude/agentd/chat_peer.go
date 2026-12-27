@@ -48,8 +48,10 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"GET /v1/groups/{name}/chat/search":   handlePeerChatSearch,
 	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
 
-	"POST /v1/groups/{name}/chat/reactions": handlePeerChatReaction,
-	"POST /v1/groups/{name}/chat/threads":   handlePeerChatThreadState,
+	"POST /v1/groups/{name}/chat/files":       handlePeerChatFileOffer,
+	"POST /v1/groups/{name}/chat/files/piece": handlePeerChatFilePiece,
+	"POST /v1/groups/{name}/chat/reactions":   handlePeerChatReaction,
+	"POST /v1/groups/{name}/chat/threads":     handlePeerChatThreadState,
 }
 
 func addPeerChatRules(rules map[string]peerViewRule) {
@@ -76,7 +78,12 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 		return
 	}
 	machine := v.peer.InstanceID
-	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/chat/files") {
+	if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
+		if !chatPeerSentPieces.allow(machine) {
+			chatPeerLimited(w, fmt.Sprintf("has sent pieces of files here %d times in the last minute", chatPeerSentPiecesPerMinute), time.Minute)
+			return
+		}
+	} else if strings.HasSuffix(r.URL.Path, "/chat/files") {
 		if !chatPeerPieces.allow(machine) {
 			chatPeerLimited(w, fmt.Sprintf("has asked for files here %d times in the last minute", chatPeerPiecesPerMinute), time.Minute)
 			return
@@ -307,32 +314,44 @@ func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, g
 		Body    string `json:"body"`
 		Key     string `json:"key"`
 		Ask     string `json:"ask"`
+		// Files came before the post (chat_peer_files_taken.go).
+		Files []chatFileOffer `json:"files"`
 	}
 	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
 		return
 	}
 	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask}
-	if body.Thread != "" {
-		_, c, err := resolveChatPost(r, by, body.Thread)
-		if err == nil && c.GroupID != g.ID {
-			err = chatNoPost(proto.SafeName(body.Thread, false))
-		}
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
+	c, ok := chatPeerPostChannel(w, r, by, g, body.Channel, body.Thread)
+	if !ok {
+		return
 	}
-	if body.Channel != "" || body.Thread == "" {
-		c, err := chatPeerChannel(r, by, g, body.Channel)
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
+	if body.Channel != "" {
 		post.Channel = c.ID
 	}
-	if sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{}); ok {
+	files := &chatPostFiles{sent: body.Files}
+	defer files.finish()
+	if sent, ok := sendChatPost(w, r, by, post, files); ok {
 		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
 	}
+}
+
+// chatPeerPostChannel is the channel that a post is for: by its id or its name in the group, or as
+// that of the thread. It has answered when there is none.
+func chatPeerPostChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup, channel, thread string) (c *db.ChatChannel, ok bool) {
+	var err error
+	if thread != "" {
+		if _, c, err = resolveChatPost(r, by, thread); err == nil && c.GroupID != g.ID {
+			err = chatNoPost(proto.SafeName(thread, false))
+		}
+	}
+	if err == nil && (channel != "" || thread == "") {
+		c, err = chatPeerChannel(r, by, g, channel)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return nil, false
+	}
+	return c, true
 }
 
 // handlePeerChatReaction puts somebody's own reaction on a post in the group, or takes it back.
@@ -469,6 +488,15 @@ func peerChatPostPath(path string) bool {
 		if isThreads {
 			group = threads
 		}
+	}
+	return ok && group != "" && !strings.Contains(group, "/")
+}
+
+// peerChatPiecePath reports whether path is the route that takes a piece of a file.
+func peerChatPiecePath(path string) bool {
+	group, ok := strings.CutPrefix(path, "/v1/groups/")
+	if ok {
+		group, ok = strings.CutSuffix(group, "/chat/files/piece")
 	}
 	return ok && group != "" && !strings.Contains(group, "/")
 }

@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass, waitUntil } from './held-clock.mjs';
 
 const PR = 'https://github.com/tofutools/tclaude/pull/2151';
 
@@ -30,7 +31,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function leave(harness, root) {
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
   await harness.act(() => { harness.fireEvent(root, 'mouseleave'); });
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+  await harness.act(() => pass(HOVER_CLOSE_MS + 20));
 }
 
 test('the CI badge summarizes checks and opens a panel on hover', async (t) => {
@@ -372,6 +373,7 @@ test('the panel is placed against the usable area, flipping above when that is w
 });
 
 test('the panel fetches only while it is open', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRChecksBadge } = await harness.importDashboardModule('js/pr-checks-hover.js');
   const calls = stubFetch(t, () => ({
@@ -426,7 +428,7 @@ test('the panel fetches only while it is open', async (t) => {
     await leave(harness, root);
     assert.equal(mounted.container.querySelector('.ci-panel'), null);
     const settled = calls.length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await harness.act(() => pass(20_000));
     assert.equal(calls.length, settled, 'no polling continues after the pointer leaves');
   } finally {
     await mounted.unmount();
@@ -434,6 +436,7 @@ test('the panel fetches only while it is open', async (t) => {
 });
 
 test('a running check ticks locally between polls', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRChecksBadge } = await harness.importDashboardModule('js/pr-checks-hover.js');
   stubFetch(t, () => ({
@@ -459,11 +462,6 @@ test('a running check ticks locally between polls', async (t) => {
     return id;
   };
   globalThis.clearInterval = (id) => intervals.delete(id);
-  t.after(() => {
-    Date.now = savedNow;
-    globalThis.setInterval = savedSetInterval;
-    globalThis.clearInterval = savedClearInterval;
-  });
 
   const mounted = await harness.mount(harness.html`
     <${PRChecksBadge} url=${PR} prNumber=${2166}
@@ -479,11 +477,9 @@ test('a running check ticks locally between polls', async (t) => {
     assert.equal(time(), '3m 30s');
     assert.ok(mounted.container.querySelector('.ci-check-icon').classList.contains('ci-check-running'),
       'a started pending check receives the spinner class');
-    // Preact deliberately schedules passive effects after paint; let that
-    // queue flush before inspecting the interval it installed.
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    await harness.act(async () => {});
-    assert.equal(intervals.size, 1, 'one local clock runs while a started check is pending');
+    // Preact deliberately schedules passive effects after paint, and one of them installs the interval.
+    await waitUntil(() => intervals.size > 0, 'one local clock runs while a started check is pending', () => harness.act(() => new Promise((resolve) => setTimeout(resolve, 5))));
+    assert.equal(intervals.size, 1);
 
     now += 1000;
     await harness.act(() => { [...intervals.values()][0](); });
@@ -492,6 +488,9 @@ test('a running check ticks locally between polls', async (t) => {
     await leave(harness, root);
     assert.equal(intervals.size, 0, 'closing the popover stops its local clock');
   } finally {
+    Date.now = savedNow;
+    globalThis.setInterval = savedSetInterval;
+    globalThis.clearInterval = savedClearInterval;
     await mounted.unmount();
   }
 });
@@ -503,6 +502,7 @@ test('a running check ticks locally between polls', async (t) => {
 // unnoticed. Stub the two layout reads the component makes and assert the
 // wiring itself.
 test('the measured panel is positioned and follows the viewport', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRChecksBadge } = await harness.importDashboardModule('js/pr-checks-hover.js');
   stubFetch(t, () => ({ summary: {}, checks: [], resolved: false }));

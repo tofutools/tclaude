@@ -357,6 +357,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Subject     string                    `json:"subject,omitempty"`
 		Body        string                    `json:"body"`
 		Attachments []proto.AttachmentPayload `json:"attachments,omitempty"`
+		// Later is as in chatPostBody.
+		Later bool `json:"later,omitempty"`
 	}
 	files, ok := readMessageRequest(w, r, &body)
 	if !ok {
@@ -377,7 +379,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
-	if answerChatThere(w, r, myID, orig, body.Body, files) {
+	if answerChatThere(w, r, myID, orig, body.Body, body.Later, files) {
 		return
 	}
 	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {

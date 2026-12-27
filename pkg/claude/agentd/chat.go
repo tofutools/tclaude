@@ -51,6 +51,7 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/reactions", handleChatReactionAdd},
 	{"DELETE /v1/chat/reactions", handleChatReactionRemove},
 	{"GET /v1/chat/emojis", handleChatEmojis},
+	{"GET /v1/chat/sending", handleChatSending},
 	{"GET /v1/chat/posts/{post}/files", handleChatFiles},
 	{"GET /v1/chat/posts/{post}/files/{file}", handleChatFile},
 	{"GET /v1/chat/threads", handleChatThread},

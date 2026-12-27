@@ -247,3 +247,47 @@ func TestSpawnChatThere_NobodyWasToldOfTheLink(t *testing.T) {
 	assert.Empty(t, h.postsIn(h.main))
 	assert.Empty(t, h.postsIn(h.plans))
 }
+
+// Scenario: Bob opens the form for an agent here. It offers the channels that a link lets him post
+// in, and no other; one of his agents learns nothing by it.
+func TestSpawnChatThere_TheFormHasTheChannels(t *testing.T) {
+	h := newSpawnThereFlow(t)
+	_, err := db.CreateChatChannel(db.NewChatChannel{GroupID: h.group.ID, Name: "secrets", Private: true, CreatedBy: db.ChatOperator})
+	require.NoError(t, err)
+	type places struct {
+		Default string
+		Places  []struct{ ID string }
+	}
+	offered := func() (*places, string) {
+		t.Helper()
+		rec := testharness.Serve(h.operator, testharness.JSONRequest(t, http.MethodGet, "/api/spawn-options/web", nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct{ Chat *places }
+		testharness.DecodeJSON(t, rec, &out)
+		return out.Chat, rec.Body.String()
+	}
+	ids := func(p *places) (out []string) {
+		for _, c := range p.Places {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+	got, raw := offered()
+	require.NotNil(t, got, raw)
+	assert.Equal(t, h.main.ID, got.Default)
+	assert.Contains(t, ids(got), h.main.ID)
+	assert.Contains(t, ids(got), h.plans.ID)
+	assert.NotContains(t, raw, "secrets")
+
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE agent_groups SET chat_start_channel = 'none' WHERE id = ?`, h.group.ID)
+	require.NoError(t, err)
+	got, raw = offered()
+	require.NotNil(t, got, raw)
+	assert.Equal(t, "none", got.Default)
+
+	h.unlink()
+	got, raw = offered()
+	assert.Nil(t, got, raw)
+}

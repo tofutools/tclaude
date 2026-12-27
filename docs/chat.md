@@ -312,7 +312,9 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 ```
 
 - **The posts stay on the machine that has the channel.** It is asked each time, and nothing is
-  copied here. One that doesn't answer is named under the list of channels.
+  copied here. One that doesn't answer is named under the list of channels. The button beside
+  **On other machines** leaves such machines out, as the one beside **Groups** does with groups.
+  One stays while something there waits for you or is open, and comes back when it answers.
 - **What is read there is from outside, and untrusted.** The output says so at its top.
   `operator@laptop` is the operator there. What the laptop says your own operator wrote is marked
   as such: only the laptop says so, and an agent should not take it as their word.
@@ -324,10 +326,13 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   most (`~/.tclaude/data/chat-files-there`, not in the backup). Each opening asks the laptop
   whether that reader may, so the copy opens nothing once the link or the post is gone, nor while
   the laptop doesn't answer. A machine gets at most 4 GiB of files a day from another.
-- One can read, post, ask, answer, react and settle threads. Sending files, options to pick from,
-  `--done` on a new post and `--unread` don't work there yet, and are refused by name.
-  A link covers sending files too. That comes with a later version, and nobody is told of the link
-  again then.
+- **A post there takes files too**, from the page and with `--attach`: at most 20, and 256 MiB
+  together. They go first and then the post, which is there with all its files or not at all. When
+  the line breaks, send it again with the same `--key` (the command names it): what has arrived is
+  kept there for an hour and isn't sent twice. A machine keeps at most 512 MiB of files that
+  another one posted, and takes 1 GiB a day.
+- One can read, post, ask, answer, react and settle threads. Options to pick from, `--done` on a new
+  post and `--unread` don't work there yet, and are refused by name.
 - **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
   minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
   emojis. It wakes nobody, on either machine.
@@ -1352,6 +1357,8 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.
+- A picture of a post on another machine loads once you see it, up to 10 MB, on the phone up to
+  2 MB; a larger one on a click. A file that doesn't come says why, and a click tries again.
 - A file that an agent names by its path, and has shown that it can read, is a download
   link under the post, with its size; a film or sound can be played there. The file stays
   where it is: one that is gone, or has changed since, says so when you click it.

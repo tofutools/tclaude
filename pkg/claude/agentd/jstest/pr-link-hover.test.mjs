@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const PR = 'https://github.com/tofutools/tclaude/pull/3090';
 const MR = 'https://gitlab.example.test:8929/acme/sub/app/-/merge_requests/7';
@@ -14,7 +15,7 @@ const MR = 'https://gitlab.example.test:8929/acme/sub/app/-/merge_requests/7';
 async function leave(harness, root) {
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
   await harness.act(() => { harness.fireEvent(root, 'mouseleave'); });
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+  await harness.act(() => pass(HOVER_CLOSE_MS + 20));
 }
 
 test('diff blocks split five ways with a block for each non-zero side', async (t) => {
@@ -28,6 +29,7 @@ test('diff blocks split five ways with a block for each non-zero side', async (t
 });
 
 test('hovering the PR link opens a details card', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRLinkHover } = await harness.importDashboardModule('js/pr-link-hover.js');
   const saved = globalThis.fetch;
@@ -76,14 +78,14 @@ test('hovering the PR link opens a details card', async (t) => {
     assert.equal(panel.querySelector('.prd-state').textContent, 'Draft');
     assert.deepEqual(calls, [], 'the full read waits for the pointer to rest');
 
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 550)));
+    await harness.act(() => pass(550));
     await harness.act(async () => {});
     panel = mounted.container.querySelector('.prd-panel');
     assert.equal(calls[0], `/api/pr-details?url=${encodeURIComponent(PR)}`);
     assert.match(panel.textContent, /Fetching details/);
 
     // The daemon said a read was in flight; the card asks again and paints it.
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    await harness.act(() => pass(800));
     await harness.act(async () => {});
     panel = mounted.container.querySelector('.prd-panel');
     assert.equal(calls.length, 2);
@@ -102,7 +104,7 @@ test('hovering the PR link opens a details card', async (t) => {
     assert.deepEqual(links, [PR, `${PR}/files`]);
 
     // A resolved card stops polling.
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    await harness.act(() => pass(800));
     assert.equal(calls.length, 2, 'a resolved card does not keep polling');
 
     await leave(harness, root);
@@ -141,6 +143,7 @@ test('pull and merge requests get a card; any other link stays plain', async (t)
 });
 
 test('a merge request\'s card names its project and GitLab\'s tabs', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRLinkHover } = await harness.importDashboardModule('js/pr-link-hover.js');
   const saved = globalThis.fetch;
@@ -170,7 +173,7 @@ test('a merge request\'s card names its project and GitLab\'s tabs', async (t) =
     assert.equal(panel.querySelector('.prd-repo a').getAttribute('href'), 'https://gitlab.example.test:8929/acme/sub/app');
     assert.match(panel.querySelector('.prd-title').textContent, /Manual CTAD\s+!7/);
 
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 550)));
+    await harness.act(() => pass(550));
     await harness.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     panel = mounted.container.querySelector('.prd-panel');
     assert.equal(calls[0], `/api/pr-details?url=${encodeURIComponent(MR)}`, 'asked for by its canonical URL');
@@ -186,6 +189,7 @@ test('a merge request\'s card names its project and GitLab\'s tabs', async (t) =
 });
 
 test('sweeping the pointer across a PR link fetches nothing', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRLinkHover } = await harness.importDashboardModule('js/pr-link-hover.js');
   const saved = globalThis.fetch;
@@ -198,9 +202,9 @@ test('sweeping the pointer across a PR link fetches nothing', async (t) => {
   try {
     const root = mounted.container.querySelector('.prd-hover');
     await harness.act(() => { harness.fireEvent(root, 'mouseenter'); });
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await harness.act(() => pass(200));
     await harness.act(() => { harness.fireEvent(root, 'mouseleave'); });
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    await harness.act(() => pass(500));
     assert.deepEqual(calls, []);
   } finally {
     await mounted.unmount();

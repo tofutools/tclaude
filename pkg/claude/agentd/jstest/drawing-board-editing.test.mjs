@@ -5,8 +5,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, wait } from './held-clock.mjs';
 
-const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+holdClock();
+
 const ok = (body, status = 200) => ({ ok: true, status, json: async () => body });
 
 // The view starts at (-40, -40): client = drawing board + 40.

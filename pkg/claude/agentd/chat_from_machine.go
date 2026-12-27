@@ -272,8 +272,8 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, "too_many_wakes": http.StatusConflict, "reaction_limit": http.StatusConflict,
-	"not_proposed": http.StatusConflict, "changed_meanwhile": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, chatFileMissing: http.StatusConflict, "too_many_wakes": http.StatusConflict, "reaction_limit": http.StatusConflict, "auth": http.StatusForbidden,
+	"not_proposed": http.StatusConflict, "changed_meanwhile": http.StatusConflict,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -558,10 +558,8 @@ func chatMembersThere(w http.ResponseWriter, r *http.Request, by chatCaller, the
 }
 
 // chatPostUnfit is what a post on another machine can't have yet, "" when there is nothing.
-func chatPostUnfit(body chatPostBody, files *chatPostFiles) string {
+func chatPostUnfit(body chatPostBody) string {
 	switch {
-	case files.any() || body.AttachmentToken != "":
-		return "files"
 	case len(body.Options) > 0 || body.Multi || body.Recommend != 0:
 		return "options to pick from"
 	case len(body.Pick) > 0 || body.Question != "":
@@ -591,10 +589,10 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		writeError(w, http.StatusBadRequest, "invalid_arg", message)
 		return true
 	}
-	if unfit := chatPostUnfit(body, files); unfit != "" {
+	if unfit := chatPostUnfit(body); unfit != "" {
 		return bad("a post on another machine can't have " + unfit)
 	}
-	there, send := channel, map[string]string{"key": body.Key}
+	there, send := channel, map[string]any{"key": body.Key}
 	switch {
 	case channel == nil && body.Channel != "", channel != nil && thread != nil && channel.peer.InstanceID != thread.peer.InstanceID:
 		return bad("the thread " + proto.StripControls(body.Thread) + " is not in " + proto.StripControls(body.Channel))
@@ -608,10 +606,12 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		}
 	}
 	ref := chatMachineRef(there.peer)
-	if send["ask"], err = chatAskedThere(there.peer, ref, body.Ask); err != nil {
+	ask, err := chatAskedThere(there.peer, ref, body.Ask)
+	if err != nil {
 		writeChatError(w, err)
 		return true
 	}
+	send["ask"] = ask
 	send["body"] = chatNamesThere(body.Body, ref)
 	groups, err := there.groups(r, by, PermChatPost)
 	if err != nil {
@@ -624,16 +624,48 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		writeChatError(w, err)
 		return true
 	}
+	done = sync.OnceFunc(done)
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
 	defer cancel()
-	g, err := chatGroupOf(ctx, groups, by, send["channel"], send["thread"])
+	g, err := chatGroupOf(ctx, groups, by, chatWord(send["channel"]), chatWord(send["thread"]))
 	if err != nil {
 		writeChatError(w, err)
 		return true
 	}
+	if files.any() {
+		done() // files have a limit of their own
+		still := func(ctx context.Context) error {
+			now, err := there.groups(r.WithContext(ctx), by, PermChatPost)
+			if err == nil && !slices.ContainsFunc(now, func(one chatGroupThere) bool { return one.id == g.id }) {
+				err = there.none()
+			}
+			return err
+		}
+		sendChatFilesThere(w, r, by, g, still, body, send, files)
+		return true
+	}
+	out, err := postChatThere(ctx, by, g, body, send)
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	writeJSON(w, http.StatusOK, out)
+	return true
+}
+
+func chatWord(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// postChatThere has the other machine store the post, and returns what is answered here.
+func postChatThere(ctx context.Context, by chatCaller, g chatGroupThere, body chatPostBody, send map[string]any) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, chatMachineWait)
+	defer cancel()
 	var posted chatPostedFromThere
-	if err = g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted); err == nil {
+	err := g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted)
+	if err == nil {
 		var out map[string]any
 		if out, err = newChatMachineView(g, by).posted(posted); err == nil {
 			// Only now: it is there, also when this is a second try.
@@ -648,13 +680,11 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			if body.reply {
 				out["chat"] = true
 			}
-			writeJSON(w, http.StatusOK, out)
-			return true
+			return out, nil
 		}
 	}
 	sayChatUnsure(err, body.Key)
-	writeChatError(w, err)
-	return true
+	return nil, err
 }
 
 // sayChatUnsure adds to an error after which nobody knows whether the post is there how it is sent again.

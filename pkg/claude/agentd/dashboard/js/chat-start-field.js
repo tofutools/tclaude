@@ -9,7 +9,7 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { chatStartHint, NO_THREAD, noThread, placeOptions } from './chat-start-model.js';
+import { chatStartHint, NO_THREAD, noThread, placeOptions, whoReads } from './chat-start-model.js';
 import { HelpDisclosure } from './help-field.js';
 import { requestJSON } from './request-json.js';
 import { Select } from './ui-components.js';
@@ -47,10 +47,12 @@ export function ChatStartSelect({ id, answer, value, thread = null, disabled = f
 // files is how many are attached, again whether a form that failed has nothing new. open and
 // setOpen say which help of the form shows, by its field's id.
 export function ChatStartField({ id, answer, value, thread, hasText, files, again, open, setOpen, ...rest }) {
-  return html`<div class="spawn-field-with-help chat-start-field">
+  const readers = whoReads(value, hasText, answer);
+  return html`<div class="chat-start-field"><div class="spawn-field-with-help">
     <${ChatStartSelect} id=${id} answer=${answer} value=${value} thread=${thread} describedBy=${`${id}-hint`} ...${rest} />
     <${HelpDisclosure} id=${id} label="Chat thread" hover help=${chatStartHint(value, hasText, answer, files, again)} warn=${noThread(value, hasText, again)} open=${open === id} setOpen=${setOpen} />
-  </div>`;
+  </div>
+  ${readers && html`<div class="spawn-field-hint ui-hint chat-start-readers">${readers}</div>`}</div>`;
 }
 
 export function ChatPlaceSetting({ id, answer, value, onChange }) {

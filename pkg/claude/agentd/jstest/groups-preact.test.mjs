@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 function memoryPrefs(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -69,6 +70,7 @@ async function mountGroups(t, harness, groups, actions, prefsInitial = {}) {
 }
 
 test('opaque slop host safely retakes nested-root ownership after an imperative pull', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/dashboard.js', `
     export const lastSnapshot = { groups: [], ungrouped: [] };
@@ -104,7 +106,7 @@ test('opaque slop host safely retakes nested-root ownership after an imperative 
 
   // Exercise the old pull's complete 900ms settle + 1800ms restore window.
   // Neither delayed callback may overwrite the newer status/conv identity.
-  await new Promise((resolve) => setTimeout(resolve, 2850));
+  await pass(2850);
   assert.equal(machine.dataset.status, 'idle');
   assert.equal(machine.dataset.conv, 'new-conv');
   assert.equal(machine.querySelectorAll('.slop-reels-root').length, 1);
@@ -159,6 +161,7 @@ test('activity status hides app-server provenance but keeps meaningful details',
 });
 
 test('stale jackpot hold cleanup cannot mark or overwrite a newer slop identity', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/dashboard.js', `
     export const lastSnapshot = { groups: [], ungrouped: [] };
@@ -179,7 +182,7 @@ test('stale jackpot hold cleanup cannot mark or overwrite a newer slop identity'
 
   const machine = mounted.container.querySelector('.slop-machine');
   harness.fireEvent(machine, 'click', { button: 0 });
-  await new Promise((resolve) => setTimeout(resolve, 950));
+  await pass(950);
   assert.equal(machine.dataset.status, 'pull-stopped');
   assert.equal(machine.classList.contains('slop-pull-win'), true,
     'the forced jackpot enters its imperative hold phase');
@@ -192,7 +195,7 @@ test('stale jackpot hold cleanup cannot mark or overwrite a newer slop identity'
   assert.equal(machine.classList.contains('slop-pull-win'), true,
     'Preact intentionally leaves the unchanged imperative class for token cleanup');
 
-  await new Promise((resolve) => setTimeout(resolve, 1850));
+  await pass(1850);
   assert.equal(machine.classList.contains('slop-pull-win'), false,
     'the current stale token clears its win class even after losing DOM ownership');
   assert.equal(machine.dataset.status, 'idle');
@@ -332,6 +335,7 @@ test('Groups hover state follows semantic keys across polls and clears on disapp
 });
 
 test('Groups controls own query, visibility, columns, badge and dropdown behavior', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createGroupsState }, { GroupsControls }] = await Promise.all([
     harness.importDashboardModule('js/groups-state.js'),
@@ -405,7 +409,7 @@ test('Groups controls own query, visibility, columns, badge and dropdown behavio
   assert.equal(hiddenRole, true);
   assert.equal(mounted.container.querySelector('#filter-groups-view-badge').textContent, '2');
 
-  await new Promise((resolve) => setTimeout(resolve, 275));
+  await pass(275);
   assert.equal(refreshes, 1, 'query and visibility changes share one debounced refresh');
   await harness.act(() => harness.fireEvent(harness.document.body, 'keydown', { key: 'Escape' }));
   assert.equal(view.getAttribute('aria-expanded'), 'false');

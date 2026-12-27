@@ -3,11 +3,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installFastClock, waitUntil } from './fast-clock.mjs';
+import { holdClock, pass, waitUntil } from './held-clock.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { LIVE_POLL_MS, changeList, freshNodeIds, inlineHelpNote, mergeIncoming } from '../dashboard/js/groups-mini-live.js';
 
-installFastClock(0.05);
+holdClock();
 
 function view(nodes, { name = 'Ship it', hash = 'h1', rev = 'a' } = {}) {
   const ids = Object.keys(nodes);
@@ -125,7 +125,7 @@ async function mountEditor(t, api, props = {}) {
 }
 
 const waitFor = (harness, condition, message) =>
-  waitUntil(condition, message, () => harness.act(() => new Promise((resolve) => setTimeout(resolve, 20))));
+  waitUntil(condition, message, () => harness.act(() => pass(100)));
 
 test('an agent\'s save shows up in the open inline editor, says who, and undo takes it out and saves', async (t) => {
   let head = view(BASE_NODES);
@@ -221,6 +221,24 @@ function casApi(start) {
   return api;
 }
 
+test('a starter that comes after an agent\'s first step does not replace it', async (t) => {
+  const EMPTY = { start: { type: 'start' }, done: { type: 'end', result: 'success' } };
+  const api = casApi(view(EMPTY));
+  api.listBuiltins = async () => [{ id: 'ship', name: 'Ship a change' }];
+  let answer;
+  api.getBuiltin = () => new Promise((resolve) => { answer = resolve; });
+  const said = [];
+  const { harness, root } = await mountEditor(t, api, { view: view(EMPTY), stored: view(EMPTY), notify: (text) => said.push(text) });
+  await waitFor(harness, () => root.querySelector('[data-mini-builtin="ship"]'), 'the starters are offered');
+  await harness.act(async () => { root.querySelector('[data-mini-builtin="ship"]').click(); });
+  api.head = view({ start: { type: 'start' }, review: agentStep('Review it'), done: { type: 'end', result: 'success' } }, { hash: 'h2', rev: 'b' });
+  await waitFor(harness, () => root.querySelector('[data-process-node="review"]'), 'the agent\'s step comes in');
+  await harness.act(async () => { answer(view(BASE_NODES)); });
+  assert.ok(root.querySelector('[data-process-node="review"]'), 'it stays');
+  assert.equal(root.querySelector('[data-process-node="build"]'), null);
+  assert.match(said.at(-1), /got its first steps meanwhile/);
+});
+
 test('a merge waits while the operator is typing in a field, so nothing they typed is reset', async (t) => {
   const api = casApi(view(BASE_NODES));
   const { harness, root } = await mountEditor(t, api);
@@ -229,8 +247,8 @@ test('a merge waits while the operator is typing in a field, so nothing they typ
   asks.focus();
   await harness.act(async () => { asks.value = 'Build it, half typed'; harness.fireEvent(asks, 'input'); });
   api.head = view({ ...BASE_NODES, done: { type: 'end', result: 'success', name: 'Shipped' } }, { hash: 'h2', rev: 'b' });
-  // Absence: let several poll intervals pass (on the fast clock).
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 3 * 2000)));
+  // Absence: let several poll intervals pass.
+  await harness.act(() => pass(3 * 2000));
   assert.equal(root.querySelector('[data-mini-notice]'), null, 'no merge while typing');
   assert.equal(asks.value, 'Build it, half typed');
   asks.blur();
@@ -268,7 +286,7 @@ test('a save refused for a version that cannot be read stops and says so, rather
   await waitFor(harness, () => root.querySelector('[data-mini-autosave="failed"]') || root.querySelector('.gq-error'), 'it gives up and says so');
   const saves = api.saves.length;
   assert.ok(saves <= 4, `a bounded number of refused saves (${saves})`);
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 3000)));
+  await harness.act(() => pass(3000));
   assert.equal(api.saves.length, saves, 'and no more after it stopped');
 });
 
@@ -293,7 +311,7 @@ test('a re-render while the operator types in a step field keeps what they typed
     // Snapshot polls re-render the editor; poll and autosave clocks pass.
     for (let i = 0; i < 3; i += 1) {
       await mounted.rerender(editor([]));
-      await harness.act(() => new Promise((resolve) => setTimeout(resolve, 2000)));
+      await harness.act(() => pass(2000));
     }
     assert.equal(root.querySelector(`[data-mini-inspector="build"] ${selector}`).value, typed, `${selector}: what was typed survives the re-renders`);
     await harness.act(async () => { harness.fireEvent(field, 'change'); field.blur(); });

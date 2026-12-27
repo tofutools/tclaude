@@ -91,9 +91,15 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		"subject": subject,
 		"body":    body,
 	}
+	if len(attach) > 0 {
+		payload["later"] = true // only matters for an answer to another machine
+	}
 	rc, err := sendMessageWithFiles(fmt.Sprintf("/v1/messages/%d/reply", id), payload, attach, nil, &raw, stderr)
 	if rc != rcOK {
 		return rc
+	}
+	if err == nil && len(attach) > 0 {
+		raw, err = waitForChatFiles(raw, stderr)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)

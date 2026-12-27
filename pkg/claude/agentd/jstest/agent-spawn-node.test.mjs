@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys } from './combobox-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const NODE = 'inst_forge0001';
 const harnesses = [{
@@ -52,6 +53,7 @@ test("a node's spawn actions send every request to that node and keep this machi
 });
 
 test("the spawn dialog on another node is the local dialog over that node's snapshot", async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -77,7 +79,7 @@ test("the spawn dialog on another node is the local dialog over that node's snap
   const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
   state.open({ groupName: 'build', target: { node: NODE, nodeId: NODE, name: 'forge', snapshot: { groups: [{ name: 'build' }], harnesses } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 300)));
+  await harness.act(() => pass(300));
   await flush(harness);
   const q = (sel) => host.querySelector(sel);
   assert.match(q('#agent-spawn-title').textContent, /on forge/);
@@ -237,5 +239,58 @@ test("a failed sandbox preview says why on submit and loads again", async (t) =>
   await submit();
   await until(() => spawned.length > 0, 'the spawn');
   assert.deepEqual(spawned, ['groups/build/spawn'], 'the reloaded preview lets the spawn through');
+  await mounted.unmount();
+});
+
+test("a node's own dialog asks it for the channels, and opens the thread there", async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createAgentSpawnActions } = await harness.importDashboardModule('js/agent-spawn-actions.js');
+  const places = { group: 'build', default: 'none', places: [{ id: 'ch_plans', name: 'plans', group: 'build', kind: 'topic' }] };
+  const calls = []; const notes = [];
+  let chat = places;
+  const fetchImpl = async (url) => { calls.push(String(url)); return respond({ chat }); };
+  const actions = createAgentSpawnActions({ fetchImpl, notify: (...note) => notes.push(note) }).forNode({ node: NODE, nodeId: NODE, name: 'forge' });
+  assert.deepEqual(await actions.loadChatPlaces('build'), { ...places, there: true });
+  assert.deepEqual(calls, [`/api/peer/${NODE}/spawn-options/build`]);
+  chat = undefined;
+  assert.equal(await actions.loadChatPlaces('build'), null, 'an older tclaude has none');
+  await actions.complete({ agent_id: 'agt_new1', chat: { thread: 'po_1' } }, { name: 'w', group: 'build' });
+  assert.equal(notes[0][2].action.label, 'Open the thread', 'though the answer has no address');
+});
+
+test('a second try on another node has the files again, and its thread only in the same group', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ AgentSpawnApp }, { createAgentSpawnState }, { selectSpawnGroup }] = await Promise.all([
+    harness.importDashboardModule('js/agent-spawn-island.js'),
+    harness.importDashboardModule('js/agent-spawn-state.js'),
+    harness.importDashboardModule('js/agent-spawn-model.js'),
+  ]);
+  const sent = [];
+  const fetchImpl = async (url) => respond(String(url).includes('/worktrees') ? { is_repo: false, worktrees: [], branches: [] } : /profiles|prompts/.test(String(url)) ? [] : {});
+  const { createAgentSpawnActions } = await harness.importDashboardModule('js/agent-spawn-actions.js');
+  const forge = createAgentSpawnActions({ fetchImpl, loadProfiles: async () => [] }).forNode({ node: NODE, nodeId: NODE, name: 'forge' });
+  const own = { ...forge,
+    uploadAttachments: async (files) => files.map((f) => `/tmp/${f.name}`),
+    spawn: async (request) => { sent.push(request.body); throw Object.assign(new Error('cannot run it'), { body: { chat: { thread: 'po_first' } } }); } };
+  const state = createAgentSpawnState({ getSnapshot: () => ({ groups: [], harnesses }) });
+  harness.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${{ forNode: () => own }} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
+  state.open({ groupName: 'build', name: 'w', initialMessage: 'port it', attachments: [{ id: 'a', name: 'plan.txt', size: 3, file: { name: 'plan.txt', size: 3 } }],
+    target: { node: NODE, nodeId: NODE, name: 'forge', snapshot: { groups: [{ name: 'build' }], harnesses } } });
+  const settle = async () => { await flush(harness); await harness.act(() => new Promise((r) => setTimeout(r, 300))); await flush(harness); };
+  await settle();
+  // A click before the form has loaded is refused with a word.
+  for (let tries = 0; sent.length < 2 && tries < 20; tries += 1) {
+    await harness.act(() => host.querySelector('#agent-spawn-submit').click());
+    await settle();
+  }
+  assert.equal(sent.length, 2, host.querySelector('#agent-spawn-error')?.textContent);
+  assert.equal(sent[1].chat_thread, 'po_first');
+  assert.deepEqual(sent.map((body) => body.attachments), [['/tmp/plan.txt'], ['/tmp/plan.txt']], 'the files are not in that thread');
+  const failed = { group: 'build', chatThread: 'po_first', chatIn: { id: 'po_first', sent: { text: 'port it', files: [] } }, cwd: '' };
+  const other = selectSpawnGroup(failed, 'ops', { groups: [], chatAway: true });
+  assert.deepEqual([other.chatThread, other.chatIn], ['', null], 'the task goes along whole');
+  assert.equal(selectSpawnGroup(failed, 'ops', { groups: [] }).chatThread, 'po_first', 'here a thread is for every group');
   await mounted.unmount();
 });

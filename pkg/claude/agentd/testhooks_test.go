@@ -837,15 +837,35 @@ func ResetChatPeerLimitsForTest() {
 	chatPeerReacts.mu.Lock()
 	clear(chatPeerReacts.days)
 	chatPeerReacts.mu.Unlock()
-	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces} {
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces, chatPeerSentPieces} {
 		l.mu.Lock()
 		clear(l.at)
 		l.mu.Unlock()
 	}
-	chatGivenFiles.mu.Lock()
-	clear(chatGivenFiles.hours)
-	chatGivenFiles.mu.Unlock()
+	for _, g := range []*chatGiven{chatGivenFiles, chatTakenFiles} {
+		g.mu.Lock()
+		clear(g.hours)
+		g.mu.Unlock()
+	}
 }
+
+// SetChatFilesTakenForTest sets how much of a machine's files is kept here, and taken in a day.
+func SetChatFilesTakenForTest(kept, perDay int64) func() {
+	chatTakenFiles.mu.Lock()
+	defer chatTakenFiles.mu.Unlock()
+	wasKept, wasDay := chatPeerKeptMost, chatTakenFiles.perDay
+	chatPeerKeptMost, chatTakenFiles.perDay = kept, perDay
+	return func() { chatPeerKeptMost, chatTakenFiles.perDay = wasKept, wasDay }
+}
+
+// SetChatSendingRunForTest has run start what sends a post with files to another machine.
+func SetChatSendingRunForTest(run func(func())) func() {
+	was := chatSendingRun
+	chatSendingRun = run
+	return func() { chatSendingRun = was }
+}
+
+func TidyChatFilesOnTheWayForTest() { tidyChatFilesOnTheWay() }
 
 // SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
 func SetChatGivenPerDayForTest(bytes int64) func() {

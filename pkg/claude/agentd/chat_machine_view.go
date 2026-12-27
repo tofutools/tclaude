@@ -56,17 +56,18 @@ type chatPageFromThere struct {
 }
 
 type chatPostedFromThere struct {
-	ID         string            `json:"id"`
-	Seq        int64             `json:"seq"`
-	Thread     string            `json:"thread"`
-	ChannelID  string            `json:"channel_id"`
-	Name       string            `json:"channel_name"`
-	Kind       string            `json:"kind"`
-	Created    bool              `json:"created"`
-	DeletedAt  string            `json:"deleted_at"`
-	Mentioned  []chatParticipant `json:"mentioned"`
-	Unresolved []string          `json:"unresolved"`
-	Channels   []agent.ChatLink  `json:"channels"`
+	ID         string                             `json:"id"`
+	Seq        int64                              `json:"seq"`
+	Thread     string                             `json:"thread"`
+	ChannelID  string                             `json:"channel_id"`
+	Name       string                             `json:"channel_name"`
+	Kind       string                             `json:"kind"`
+	Created    bool                               `json:"created"`
+	DeletedAt  string                             `json:"deleted_at"`
+	Mentioned  []chatParticipant                  `json:"mentioned"`
+	Unresolved []string                           `json:"unresolved"`
+	Channels   []agent.ChatLink                   `json:"channels"`
+	Files      []*dashboardHumanMessageAttachment `json:"files"`
 	Told       []struct {
 		chatParticipant
 		Why string `json:"why"`
@@ -85,6 +86,7 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 	out := map[string]any{"channel": channel, "more": in.More, "older": in.Older, "newer": in.Newer, "first_seq": in.FirstSeq, "last_seq": in.LastSeq,
 		"machine": v.ref, "outside": chatOutsideNote(v.ref)}
 	if v.files = in.Files; v.files != nil {
+		v.files = &chatFilesCanJSON{Open: in.Files.Open, MaxBytes: max(0, in.Files.MaxBytes), MaxAllBytes: max(0, in.Files.MaxAllBytes), MaxFiles: max(0, in.Files.MaxFiles)}
 		out["files"] = v.files
 	}
 	if in.NextChangedAfter != 0 {
@@ -172,6 +174,10 @@ func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error)
 	}
 	if links := v.links(in.Channels); len(links) > 0 {
 		out["channels"] = links
+	}
+	if len(in.Files) > 0 {
+		v.files = &chatFilesCan // it has just taken them
+		out["files"] = v.filesOf(in.ID, in.Files)
 	}
 	if at := chatOutsideTime(in.DeletedAt); at != "" {
 		out["deleted_at"] = at
