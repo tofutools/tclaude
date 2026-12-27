@@ -1026,14 +1026,17 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		added := addedGrants(has, conferred)
 		refusal := checkGrantAttenuation(u.caller, grantConferee{}, added)
 		var opens []conferredGrant
+		next := slices.Clone(u.normalizedPermissions)
 		if u.caller != "" || peer != nil {
-			next := slices.Clone(u.normalizedPermissions)
 			for i, grant := range next {
 				if grant.Scope == "" && !grant.ScopeSpecified {
 					next[i].Scope = stored[grant.Slug].Scope
 				}
 			}
-			opens = groupHeldBackGrants(rows, next)
+			if opens, err = groupHeldBackGrants(u.g, rows, next); err != nil {
+				writeError(w, http.StatusInternalServerError, "io", err.Error())
+				return false
+			}
 		}
 		if refusal == nil {
 			refusal = checkHeldBack(u.caller, grantConferee{}, opens)
@@ -1049,7 +1052,11 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		if u.caller != "" {
 			// The operator's answer can have taken a while.
 			now, err := db.ListAgentGroupPermissionRows(u.g.ID)
-			if err != nil || !slices.EqualFunc(now, rows, func(a, b db.AgentGroupPermission) bool {
+			var opensNow []conferredGrant
+			if err == nil {
+				opensNow, err = groupHeldBackGrants(u.g, rows, next)
+			}
+			if err != nil || len(opensNow) > 0 && sayGrants(opensNow) != sayGrants(opens) || !slices.EqualFunc(now, rows, func(a, b db.AgentGroupPermission) bool {
 				return a.Slug == b.Slug && a.ScopeJSON == b.ScopeJSON && a.Rule == b.Rule
 			}) {
 				writeError(w, http.StatusConflict, "changed", "what the group gives was changed after this was approved; nothing was changed now, ask again")

@@ -115,7 +115,7 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 	case "/v1/permissions/grant":
 		return routeOf("Permission", (*rightsSummary).grant)
 	case "/v1/permissions/deny":
-		return routeOf("Denies the permission", (*rightsSummary).grant)
+		return routeOf("Denies the permission", (*rightsSummary).deny)
 	case "/v1/permissions/revoke":
 		return routeOf("", (*rightsSummary).revoke)
 	case "PATCH /v1/groups/{name}":
@@ -409,6 +409,13 @@ func changedMeanwhile(w http.ResponseWriter, target *resolvedTarget, slug string
 	return true
 }
 
+// deny says what is denied. It lets nothing through.
+func (s *rightsSummary) deny(body *permissionsMutateReq) error {
+	s.add("%s: %s", s.named, quoted(body.Slug))
+	s.add("Agent: %s", s.target(body.Target, true))
+	return nil
+}
+
 func (s *rightsSummary) grant(body *permissionsMutateReq) error {
 	s.add("%s: %s", s.named, quoted(body.Slug))
 	s.add("Agent: %s", s.target(body.Target, true))
@@ -529,7 +536,7 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 			return errUnclearRequest{clipRunes(fail.Msg, 200)}
 		}
 		s.add("For every member of the group %s, now and later, in place of what they have by it", quoted(s.named))
-		rows, err := groupGrantRows(s.named)
+		g, rows, err := groupGrantRows(s.named)
 		if err != nil {
 			return errUnclearRequest{"what the group gives now cannot be read"}
 		}
@@ -576,7 +583,11 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 		s.list("Without the limit that is there now", unlimited)
 		s.list("Beside what the default list gives", adds)
 		s.list("Instead of what the default list gives", holds)
-		if opens := groupHeldBackGrants(rows, next); len(opens) > 0 {
+		opens, err := groupHeldBackGrants(g, rows, next)
+		if err != nil {
+			return errUnclearRequest{"what the group holds back cannot be read"}
+		}
+		if len(opens) > 0 {
 			s.shown.opens = sayGrants(opens)
 			s.add("With it they get what the group's grants hold back now:")
 			for _, line := range strings.Split(s.shown.opens, "\n") {
@@ -610,12 +621,13 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 }
 
 // groupGrantRows is what a group gives its members now, nil for no such group.
-func groupGrantRows(group string) ([]db.AgentGroupPermission, error) {
+func groupGrantRows(group string) (*db.AgentGroup, []db.AgentGroupPermission, error) {
 	g, err := db.GetAgentGroupByName(group)
 	if err != nil || g == nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return db.ListAgentGroupPermissionRows(g.ID)
+	rows, err := db.ListAgentGroupPermissionRows(g.ID)
+	return g, rows, err
 }
 
 // keepShownLimits gives each grant that is a name alone, and so keeps its limit, the one that

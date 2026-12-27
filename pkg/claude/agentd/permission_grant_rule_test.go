@@ -381,3 +381,202 @@ func ChatOwnLimitForTest(conv string) (int, error) {
 	}
 	return *n, nil
 }
+
+// When an own grant is replaced or taken away, what is judged beside it is what the agent may
+// do afterwards and could not before: nothing is left out, and nothing is named that brings
+// nothing. For each pair of own entries, beside all that groups, the defaults and an umbrella
+// give, on this node, on a peer and on one with unrestricted trust. To take a deny away is not
+// part of it.
+func TestGrantRule_WhatAChangeLetsThroughIsTheDifference(t *testing.T) {
+	setupTestDB(t)
+	slug, umbrella := ruleSlugs(t)
+	const free = "p-free"
+	require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: free, PubKey: []byte("k"), Label: free, TrustLevel: db.FederationTrustUnrestricted}))
+	require.True(t, db.FederationPeerUnrestricted(free))
+	actions := append(slices.Clone(ruleActions), ActionContext{RemotePeer: "p1"}, ActionContext{RemotePeer: "p2"}, ActionContext{RemotePeer: free})
+	allowed := func(src permSources, byDefault bool, actx ActionContext) bool {
+		if actx.RemotePeer != "" {
+			return verdictAllows(resolveRemotePermissionVerdictForActionFrom(nil, src, slug, actx), actx)
+		}
+		return verdictAllows(resolveEffectivePermissionVerdictFrom(localPermissionSources(src), slug, byDefault, false), actx)
+	}
+	covers := func(raw string, actx ActionContext) bool {
+		if raw == "" {
+			return actx.RemotePeer == "" || actx.RemotePeer == free
+		}
+		return scopeAllows(raw, actx)
+	}
+	var owns []*overridePermSource
+	var beside []ruleCase
+	eachRuleCase([]db.GrantRule{db.GrantRuleUnset, db.GrantAdds}, true, func(c ruleCase) {
+		if len(c.sudo) > 0 {
+			return
+		}
+		if len(c.groups) == 0 && !c.byDefault && c.umbrella == nil && c.umbrellaGroup == nil {
+			owns = append(owns, c.own)
+		}
+		if c.own == nil {
+			beside = append(beside, c)
+		}
+	})
+	owns = append(owns, &overridePermSource{Effect: db.PermEffectGrant, ScopeJSON: `{"peer":["p2"]}`, Rule: db.GrantAdds},
+		&overridePermSource{Effect: db.PermEffectGrant, ScopeJSON: `{"group":["a","b"]}`},
+		&overridePermSource{Effect: db.PermEffectGrant, ScopeJSON: `{"group":["a","b"]}`, Rule: db.GrantAdds})
+	pairs, opening := 0, 0
+	for _, byDefault := range []bool{false, true} {
+		cfg := &config.Config{Agent: &config.AgentConfig{DefaultPermissions: []string{}}}
+		if byDefault {
+			cfg.Agent.DefaultPermissions = []string{slug}
+		}
+		require.NoError(t, config.Save(cfg))
+		for _, c := range beside {
+			if c.byDefault != byDefault {
+				continue
+			}
+			may := make([][]bool, len(owns))
+			sources := make([]permSources, len(owns))
+			for i, own := range owns {
+				c.own = own
+				sources[i] = c.sources(slug, umbrella)
+				for _, actx := range actions {
+					may[i] = append(may[i], allowed(sources[i], byDefault, actx))
+				}
+			}
+			for i, before := range owns {
+				for j, after := range owns {
+					if before == nil || after != nil && after.Effect == db.PermEffectDeny || after == nil && before.Effect == db.PermEffectDeny {
+						continue
+					}
+					var next []string
+					if after != nil {
+						next = []string{after.ScopeJSON}
+					}
+					opens := openedGrants(sources[i], sources[j], slug, next)
+					pairs++
+					useful := map[conferredGrant]bool{}
+					for k, actx := range actions {
+						if !may[j][k] || may[i][k] {
+							continue
+						}
+						judged := after != nil && covers(after.ScopeJSON, actx)
+						for _, grant := range opens {
+							if covers(grant.Scope, actx) {
+								judged, useful[grant] = true, true
+							}
+						}
+						if !judged {
+							c.own = before
+							t.Fatalf("%s, then own=%+v: %+v is allowed now, and only %+v judged", c, after, actx, opens)
+						}
+					}
+					if len(opens) > 0 {
+						opening++
+					}
+					for _, grant := range opens {
+						if _, err := permissionScopeForEval(grant.Scope); err == nil && !useful[grant] {
+							c.own = before
+							t.Fatalf("%s, then own=%+v: %+v is judged and brings nothing", c, after, grant)
+						}
+					}
+				}
+			}
+		}
+	}
+	require.Greater(t, pairs, 10000)
+	require.Greater(t, opening, 1000)
+	require.Greater(t, pairs-opening, 1000)
+}
+
+// The same for the rows of a group, that of the permission and that of its umbrella, which one
+// save changes: what a member may do then and could not before is judged as an added grant, or
+// as what a row held back.
+func TestGrantRule_WhatAGroupsChangeLetsThroughIsJudged(t *testing.T) {
+	setupTestDB(t)
+	slug, umbrella := ruleSlugs(t)
+	const free = "p-free"
+	require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: free, PubKey: []byte("k"), Label: free, TrustLevel: db.FederationTrustUnrestricted}))
+	actions := append(slices.Clone(ruleActions), ActionContext{RemotePeer: "p1"}, ActionContext{RemotePeer: "p2"}, ActionContext{RemotePeer: free})
+	covers := func(raw string, actx ActionContext) bool {
+		if raw == "" {
+			return actx.RemotePeer == "" || actx.RemotePeer == free
+		}
+		return scopeAllows(raw, actx)
+	}
+	var sets [][]db.PermissionGrant
+	var own []*db.PermissionGrant
+	for _, scope := range []string{"", ruleScopeA, ruleScopeB, `{"group":["a","b"]}`, ruleScopePeer, `{"peer":["p2"]}`} {
+		own = append(own, &db.PermissionGrant{Slug: slug, Scope: scope})
+		if scope != "" {
+			own = append(own, &db.PermissionGrant{Slug: slug, Scope: scope, Rule: db.GrantAdds})
+		}
+	}
+	for _, row := range append(own, nil) {
+		for _, above := range []*db.PermissionGrant{nil, {Slug: umbrella}, {Slug: umbrella, Scope: ruleScopeB}} {
+			var set []db.PermissionGrant
+			for _, grant := range []*db.PermissionGrant{row, above} {
+				if grant != nil {
+					set = append(set, *grant)
+				}
+			}
+			sets = append(sets, set)
+		}
+	}
+	pairs := 0
+	for _, byDefault := range []bool{false, true} {
+		cfg := &config.Config{Agent: &config.AgentConfig{DefaultPermissions: []string{}}}
+		if byDefault {
+			cfg.Agent.DefaultPermissions = []string{slug}
+		}
+		require.NoError(t, config.Save(cfg))
+		allowed := func(set []db.PermissionGrant, actx ActionContext) bool {
+			src := permSources{resolvable: true}
+			for _, grant := range set {
+				src.addGroupGrant(grant.Slug, grant.Scope, grant.Rule)
+			}
+			if actx.RemotePeer != "" {
+				return verdictAllows(resolveRemotePermissionVerdictForActionFrom(nil, src, slug, actx), actx)
+			}
+			return verdictAllows(resolveEffectivePermissionVerdictFrom(localPermissionSources(src), slug, byDefault, false), actx)
+		}
+		for _, before := range sets {
+			var rows []db.AgentGroupPermission
+			var had []conferredGrant
+			for _, grant := range before {
+				rows = append(rows, db.AgentGroupPermission{Slug: grant.Slug, ScopeJSON: grant.Scope, Rule: grant.Rule})
+				had = append(had, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
+			}
+			for _, after := range sets {
+				var gives []conferredGrant
+				for _, grant := range after {
+					gives = append(gives, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
+				}
+				opens, err := groupHeldBackGrants(nil, rows, after)
+				require.NoError(t, err)
+				pairs++
+				judged := append(addedGrants(had, gives), opens...)
+				for _, actx := range actions {
+					if allowed(after, actx) && !allowed(before, actx) &&
+						!slices.ContainsFunc(judged, func(grant conferredGrant) bool { return covers(grant.Scope, actx) }) {
+						t.Fatalf("%+v, then %+v, default %v: %+v is allowed now, and only %+v judged", before, after, byDefault, actx, judged)
+					}
+				}
+			}
+		}
+	}
+	require.Greater(t, pairs, 2000)
+}
+
+// A grant without a scope reaches no peer with restricted trust, and gives the config's number
+// of channels in no group. What goes further is added.
+func TestAddedGrants_BeyondOneWithoutAScope(t *testing.T) {
+	setupTestDB(t)
+	added := func(slug, was, is string) bool {
+		return len(addedGrants([]conferredGrant{{Slug: slug, Scope: was}}, []conferredGrant{{Slug: slug, Scope: is}})) > 0
+	}
+	assert.True(t, added(PermMessageDirect, "", ruleScopePeer))
+	assert.False(t, added(PermMessageDirect, ruleScopePeer, ruleScopePeer))
+	assert.False(t, added(PermGroupsMembersSpawn, "", ruleScopeA))
+	assert.True(t, added(PermChatChannelsCreateUngrouped, "", `{"max":["20"]}`))
+	assert.False(t, added(PermChatChannelsCreateUngrouped, "", `{"max":["3"]}`))
+	assert.False(t, added(PermChatChannelsCreate, "", `{"max":["20"]}`))
+}

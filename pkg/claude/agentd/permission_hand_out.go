@@ -179,13 +179,31 @@ func addedGrants(was, is []conferredGrant) []conferredGrant {
 				continue
 			}
 			oldScope, oldErr := permissionScopeForEval(old.Scope)
-			had = err == nil && oldErr == nil && permissionScopeCovers(oldScope, scope)
+			had = err == nil && oldErr == nil && permissionScopeCovers(oldScope, scope) &&
+				!givesMoreThanUnscoped(grant.Slug, oldScope, scope)
 		}
 		if !had {
 			out = append(out, grant)
 		}
 	}
 	return out
+}
+
+// givesMoreThanUnscoped reports whether scope reaches further than a grant without one, old:
+// to peers with restricted trust, which that does not reach, or to a number of channels in no
+// group that is above the config's.
+func givesMoreThanUnscoped(slug string, old, scope PermissionScope) bool {
+	if len(old) > 0 {
+		return false
+	}
+	if len(scope[ScopeDimPeer]) > 0 {
+		return true
+	}
+	if slug != PermChatChannelsCreateUngrouped || len(scope[ScopeDimMax]) == 0 {
+		return false
+	}
+	cfg, _ := config.LoadShared()
+	return permissionScopeCount(scope[ScopeDimMax][0]) > cfg.ChatMaxChannelsPerAgent()
 }
 
 // checkDefaultPermissions says whether caller has what slugs adds to the list that every

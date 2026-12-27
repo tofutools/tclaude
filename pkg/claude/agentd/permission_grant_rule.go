@@ -50,20 +50,20 @@ func ruleAfter(stored db.PermissionOverride, scope string, given db.GrantRule) d
 // each kind is compared by itself.
 func openedGrants(before, after permSources, slug string, next []string) []conferredGrant {
 	var out []conferredGrant
-	compare := func(before, after permSources) {
-		had := standingGrants(before, slug)
-		if slices.Contains(had, conferredGrant{Slug: slug}) {
-			return
+	compare := func(before, after permSources, standing func(permSources, string) []conferredGrant) {
+		known := standing(before, slug)
+		for _, scope := range next {
+			known = append(known, conferredGrant{Slug: slug, Scope: scope})
 		}
-		for _, grant := range standingGrants(after, slug) {
-			if !slices.Contains(had, grant) && !slices.Contains(next, grant.Scope) && !slices.Contains(out, grant) {
+		for _, grant := range addedGrants(known, standing(after, slug)) {
+			if !slices.Contains(out, grant) {
 				out = append(out, grant)
 			}
 		}
 	}
-	compare(localPermissionSources(before), localPermissionSources(after))
+	compare(localPermissionSources(before), localPermissionSources(after), standingGrants)
 	if slices.Contains(permissionScopeDimsForSlug(slug), ScopeDimPeer) {
-		compare(peerPermissionSources(before), peerPermissionSources(after))
+		compare(peerPermissionSources(before), peerPermissionSources(after), standingPeerGrants)
 	}
 	return out
 }
@@ -101,6 +101,9 @@ func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferr
 	if !ok || own.Effect == db.PermEffectDeny && next == nil {
 		return nil, nil
 	}
+	if _, err := config.LoadShared(); err != nil {
+		return nil, fmt.Errorf("read the default permissions: %w", err)
+	}
 	before, err := loadPermSourcesWithReadPolicy(convID, true)
 	if err != nil {
 		return nil, err
@@ -116,24 +119,64 @@ func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferr
 	return openedGrants(before, after, slug, given), nil
 }
 
-// groupHeldBackGrants is heldBackGrants for the grants of a group: what each
-// member gets of the defaults, or of an umbrella that the group has, when rows
-// become next.
-func groupHeldBackGrants(rows []db.AgentGroupPermission, next []db.PermissionGrant) []conferredGrant {
-	before, after := permSources{resolvable: true}, permSources{resolvable: true}
-	given := map[string][]string{}
-	for _, row := range rows {
-		before.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+// groupHeldBackGrants is heldBackGrants for the grants of a group, nil for one
+// that is not there: what each member, now and later, gets of the defaults, or of
+// an umbrella, when rows become next.
+func groupHeldBackGrants(g *db.AgentGroup, rows []db.AgentGroupPermission, next []db.PermissionGrant) ([]conferredGrant, error) {
+	if _, err := config.LoadShared(); err != nil {
+		return nil, fmt.Errorf("read the default permissions: %w", err)
 	}
+	given := map[string][]string{}
+	var nextRows []db.AgentGroupPermission
 	for _, grant := range next {
-		after.addGroupGrant(grant.Slug, grant.Scope, grant.Rule)
 		given[grant.Slug] = append(given[grant.Slug], grant.Scope)
+		nextRows = append(nextRows, db.AgentGroupPermission{Slug: grant.Slug, ScopeJSON: grant.Scope, Rule: grant.Rule})
 	}
 	var out []conferredGrant
-	for _, row := range rows {
-		out = append(out, openedGrants(before, after, row.Slug, given[row.Slug])...)
+	compare := func(src permSources) {
+		before, after := src.withGroupRows(g, rows), src.withGroupRows(g, nextRows)
+		for _, row := range rows {
+			for _, grant := range openedGrants(before, after, row.Slug, given[row.Slug]) {
+				if !slices.Contains(out, grant) {
+					out = append(out, grant)
+				}
+			}
+		}
 	}
-	return out
+	compare(permSources{resolvable: true})
+	if g == nil || !slices.ContainsFunc(rows, func(row db.AgentGroupPermission) bool { return row.Rule.HoldsBack(row.ScopeJSON) }) {
+		return out, nil
+	}
+	// A member can have an umbrella of its own, or by another group.
+	members, err := db.ListAgentGroupMembers(g.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
+		src, err := loadPermSourcesWithReadPolicy(member.ConvID, true)
+		if err != nil {
+			return nil, err
+		}
+		compare(src)
+	}
+	return out, nil
+}
+
+// withGroupRows is src with rows as all that g gives.
+func (src permSources) withGroupRows(g *db.AgentGroup, rows []db.AgentGroupPermission) permSources {
+	all := src.groupRows
+	src.group, src.groupAdds, src.groupRows = nil, nil, nil
+	for _, others := range all {
+		for _, row := range others {
+			if g == nil || row.GroupID != g.ID {
+				src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+			}
+		}
+	}
+	for _, row := range rows {
+		src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+	}
+	return src
 }
 
 // checkHeldBack is checkGrantAttenuation for heldBackGrants.
@@ -152,12 +195,22 @@ func sayHeldBack(says string, opens []conferredGrant) string {
 	return says + "\nIt gets with that what its grant holds back now:\n" + sayGrants(opens)
 }
 
-// standingGrants is what src gives of slug, sudo left out.
+// standingGrants is what src gives of slug on this node, sudo left out.
 func standingGrants(src permSources, slug string) []conferredGrant {
 	src.sudo = nil
 	cfg, _ := config.LoadShared()
-	v := resolveEffectivePermissionVerdictFrom(src, slug,
-		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
+	return grantsOf(resolveEffectivePermissionVerdictFrom(src, slug,
+		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug))), slug)
+}
+
+// standingPeerGrants is standingGrants for peers, where an umbrella does not count.
+func standingPeerGrants(src permSources, slug string) []conferredGrant {
+	src.sudo = nil
+	cfg, _ := config.LoadShared()
+	return grantsOf(resolvePermissionVerdictFrom(src, slug, cfg.HasDefaultPermission(slug)), slug)
+}
+
+func grantsOf(v permVerdict, slug string) []conferredGrant {
 	var out []conferredGrant
 	for _, tier := range v.tiers() {
 		if tier.Resolution != permAllow {

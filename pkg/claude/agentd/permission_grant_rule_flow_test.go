@@ -120,6 +120,9 @@ func TestGrantRule_LettingThroughIsGiving(t *testing.T) {
 	h.f.HaveMember("rich", handWorker)
 	hold := func(row db.PermissionOverride) {
 		t.Helper()
+		// A write without a rule keeps that of a grant with the same scope.
+		_, err := db.RevokeAgentPermission(handWorker, ruleSlug)
+		require.NoError(t, err)
 		require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, row, "test"))
 	}
 	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(db.GrantAdds), "test"))
@@ -519,4 +522,22 @@ func TestGrantRule_AHigherNumberCountsForUngroupedChannels(t *testing.T) {
 		assert.Equal(t, want, limit(), rule)
 	}
 	_ = h
+}
+
+// What a group's row holds back can also be an umbrella that a member has of its own.
+func TestGrantRule_AGroupsGrantHoldsBackAMembersUmbrella(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions)
+	h.f.HaveMember("rich", handWorker)
+	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug, Scope: ruleAlpha})
+	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(db.GrantInstead), "test"))
+	drop := func() int {
+		return h.call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{}}).Code
+	}
+	require.NoError(t, db.SetAgentPermission(handWorker, agentd.PermGroupsAdmin,
+		db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"group":["rich"]}`}, "test"))
+	assert.Equal(t, http.StatusForbidden, drop())
+	assert.Equal(t, ruleAlpha, groupRowOf(t, "rich", ruleSlug).ScopeJSON)
+	_, err := db.RevokeAgentPermission(handWorker, agentd.PermGroupsAdmin)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, drop())
 }
