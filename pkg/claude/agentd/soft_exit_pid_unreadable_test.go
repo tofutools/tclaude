@@ -11,6 +11,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // pidUnreadableTmux models the pane injectSoftExit's pid-unreadable branch
@@ -97,7 +98,7 @@ func TestInjectSoftExit_PidUnreadableRetainsDeliveredIntentThroughWindow(t *test
 	// The pid-unreadable branch runs synchronously inside injectSoftExit; the
 	// 1s observer window comfortably outlasts this 200ms probe, so any clear
 	// observed here is the instant-clear regression, not the bounded cleanup.
-	assert.Never(t, func() bool { return readIntent() == "" },
+	testutil.Never(t, func() bool { return readIntent() == "" },
 		200*time.Millisecond, 10*time.Millisecond,
 		"an unreadable pane pid must not instantly clear the delivered exit's intent")
 

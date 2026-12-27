@@ -177,7 +177,7 @@ func TestResilience_FailedReplacementKeepsPreviousSnapshot(t *testing.T) {
 		o, _ := db.GetFederationBundleOffer("in", p.id.ID(), second.ID)
 		return o != nil && o.State == "ready"
 	})
-	require.Never(t, func() bool {
+	testutil.Never(t, func() bool {
 		h := fedHeld(t, f).Held
 		return len(h) != 1 || h[0].Offer != first.ID
 	}, time.Second, 50*time.Millisecond, "the previous snapshot stays held")
