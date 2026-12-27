@@ -125,6 +125,8 @@ type chatChannelJSON struct {
 	Closed   bool   `json:"closed,omitempty"`
 	RecentAt string `json:"recent_at,omitempty"`
 	Waits    bool   `json:"waits,omitempty"`
+	// Machine is the linked machine that the channel is on, "" for this one.
+	Machine string `json:"machine,omitempty"`
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
@@ -430,7 +432,8 @@ func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
 
 // handleChatChannels lists the channels that the caller can read, all of them
 // or those in ?group=. ?archived=1 adds archived ones, and for the
-// operator what is kept of deleted groups.
+// operator what is kept of deleted groups. ?machines=1 adds those that links open on other
+// machines, and in machines_silent which of them don't answer.
 func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	archived := r.URL.Query().Get("archived") == "1"
 	// What the operator is not in is left out unless they ask for it.
@@ -565,6 +568,18 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
 	}
 	answer := map[string]any{"channels": out}
+	// Other machines are asked only by who asks for them: this list is read often.
+	if r.URL.Query().Get("machines") == "1" && name == "" {
+		there, silent, err := chatChannelsThere(r, by)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		answer["channels"] = append(out, there...)
+		if len(silent) > 0 {
+			answer["machines_silent"] = silent
+		}
+	}
 	if by.operator() {
 		if err := addChatMutes(answer); err != nil {
 			writeChatError(w, err)
@@ -761,6 +776,13 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 
 // handleChatHistory serves a page of a channel's posts, the oldest first.
 func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if there, err := chatIsThere(by, r.URL.Query().Get("channel")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatPageThere(w, r, by, there, "history", "channel")
+		return
+	}
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)

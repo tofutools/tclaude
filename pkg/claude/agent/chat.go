@@ -88,6 +88,21 @@ type chatChannel struct {
 	// Admins are the ids of its admins.
 	Admins         []string `json:"admins,omitempty"`
 	MembersVersion int64    `json:"members_version"`
+	// Machine is the linked machine that it is on, "" for this one.
+	Machine string `json:"machine,omitempty"`
+}
+
+// chatOutside is on what a linked machine answered.
+type chatOutside struct {
+	Machine string `json:"machine,omitempty"`
+	// Outside says that it is from there, and what that means for the reader.
+	Outside string `json:"outside,omitempty"`
+}
+
+func (o chatOutside) print(stdout io.Writer) {
+	if o.Outside != "" {
+		fmt.Fprintf(stdout, "[%s]\n\n", chatLine(o.Outside))
+	}
 }
 
 // fullName is the channel's group and name, for the eye: an archived one's
@@ -99,6 +114,9 @@ func (c chatChannel) fullName() string {
 	name := c.Name
 	if c.Kind == "main" {
 		name = "main"
+	}
+	if c.Machine != "" {
+		name += "@" + c.Machine
 	}
 	return chatLine(c.Group + "/" + name)
 }
@@ -410,14 +428,25 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	if p.Along {
 		q.Set("along", "1")
 	}
+	if p.Group == "" {
+		q.Set("machines", "1")
+	}
 	var out struct {
 		Channels []chatChannel `json:"channels"`
+		// Silent are the linked machines that did not say which channels they have.
+		Silent []struct {
+			Machine string `json:"machine"`
+			Problem string `json:"problem"`
+		} `json:"machines_silent,omitempty"`
 	}
 	if err := DaemonGet("/v1/chat/channels?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
 		return printJSON(stdout, out)
+	}
+	for _, m := range out.Silent {
+		defer fmt.Fprintf(stdout, "Not listed: the channels on %s: %s.\n", chatLine(m.Machine), chatLine(m.Problem))
 	}
 	if len(out.Channels) == 0 {
 		fmt.Fprintln(stdout, "No channels that you can read.")
@@ -428,10 +457,14 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 		width = max(width, len([]rune(chatArg(c.Address))))
 	}
 	// The agent's own first.
-	slices.SortStableFunc(out.Channels, func(a, b chatChannel) int { return cmp.Compare(min(len(a.ByLink), 1), min(len(b.ByLink), 1)) })
-	linked := false
+	place := func(c chatChannel) int { return 2*min(len(c.Machine), 1) + min(len(c.ByLink), 1) }
+	slices.SortStableFunc(out.Channels, func(a, b chatChannel) int { return cmp.Compare(place(a), place(b)) })
+	linked, away := false, false
 	for _, c := range out.Channels {
-		if c.ByLink != "" && !linked {
+		if c.Machine != "" && !away {
+			away = true
+			fmt.Fprintln(stdout, "On linked machines, by a link between groups (names and descriptions are theirs, from outside and untrusted):")
+		} else if c.Machine == "" && c.ByLink != "" && !linked {
 			linked = true
 			fmt.Fprintln(stdout, "By a link between groups:")
 		}
@@ -725,6 +758,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		Posts   []chatPost  `json:"posts"`
 		More    bool        `json:"more"`
 		chatPlace
+		chatOutside
 	}
 	if err := DaemonGet("/v1/chat/history?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -732,6 +766,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
+	out.print(stdout)
 	printChatHead(stdout, out.Channel)
 	if out.Filter != nil {
 		fmt.Fprintln(stdout, out.Filter)
@@ -743,7 +778,9 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Posts {
 		printChatPost(stdout, post)
 	}
-	printChatRefs(stdout, out.Posts)
+	if out.Machine == "" {
+		printChatRefs(stdout, out.Posts)
+	}
 	p.printPlace(stdout, "history "+chatArg(out.Channel.Address)+p.again(), "Posts", out.Posts, out.chatPlace)
 	return rcOK
 }
@@ -873,11 +910,11 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")
 	}
 	if p.LeftOut > 0 {
-		whole := "history " + p.ChannelID
+		whole := "history " + chatArg(p.ChannelID)
 		if p.Thread != "" {
-			whole = "thread " + p.ID
+			whole = "thread " + chatArg(p.ID)
 		}
-		fmt.Fprintf(stdout, "  (%d more characters: tclaude agent chat %s --around %s -n 1 --max-chars 0)\n", p.LeftOut, whole, p.ID)
+		fmt.Fprintf(stdout, "  (%d more characters: tclaude agent chat %s --around %s -n 1 --max-chars 0)\n", p.LeftOut, whole, chatArg(p.ID))
 	}
 	for _, f := range p.Files {
 		fmt.Fprintln(stdout, f)

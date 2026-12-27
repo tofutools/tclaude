@@ -497,6 +497,9 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirs
 		}
 		return c, nil
 	}
+	if err := chatOnlyThere(ref); err != nil && by.here() {
+		return nil, err
+	}
 	if db.IsChatChannelID(name) {
 		c, err := db.GetChatChannel(name)
 		if errors.Is(err, db.ErrChatChannelNotFound) {
