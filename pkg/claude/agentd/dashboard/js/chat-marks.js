@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { createChatAPI } from './chat-tab-api.js';
-import { asYou, chatLocation, postTitle, unreadOf, waitedFor } from './chat-tab-model.js';
+import { asYou, chatLocation, postTitle, unreadOf, waitedFor, calledHere } from './chat-tab-model.js';
 import { NARROW } from './chat-tab-state.js';
 import { fleetOwnName } from './fleet-merged-model.js';
 import { useDismissablePopover } from './hover-popover.js';
@@ -78,7 +78,7 @@ function NewsRow({ row, onOpen }) {
   return html`<li><${ChatLink} class="chat-news-row" onOpen=${onOpen} to=${newsLocation({ ...row, post: post.id })}>
     <span class="chat-news-facts">${row.private ? '🔒' : '#'} ${row.channel_name} · ${waitedFor(post.created_at)}${row.new > 1 ? ` · ${row.new} new` : ''}
       ${row.waits ? html` <span class=${chipClass({ you: true })}>◆ waiting for you</span>` : row.named ? html` <span class=${chipClass({ you: true })}>@you</span>` : null}</span>
-    <span class="chat-news-text"><strong>${post.author_name || post.author}</strong> ${text}</span>
+    <span class="chat-news-text"><strong>${calledHere(post.author, post.author_name) || post.author}</strong> ${text}</span>
   <//></li>`;
 }
 

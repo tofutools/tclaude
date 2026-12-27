@@ -6,7 +6,7 @@
 import { createContext, h } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { clockTime, dayLabel, isDirect, OPERATOR } from './chat-tab-model.js';
+import { clockTime, dayLabel, isDirect, OPERATOR, calledHere } from './chat-tab-model.js';
 import { Button, Input, Select } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -79,7 +79,7 @@ export function FoundAnswer({ post }) {
   const { found } = post;
   if (!found) return null;
   return html`<button data-ui-exempt type="button" class="chat-found-answer" title="Open the thread at this answer" onClick=${(event) => { event.stopPropagation(); context?.onFound({ thread: post.id, post: found.post, seq: found.seq }); }}>
-    <span>↳ ${found.author === OPERATOR ? 'You' : found.author_name || found.author}, ${dayLabel(found.created_at) === 'Today' ? '' : `${dayLabel(found.created_at)} `}${clockTime(found.created_at)}: </span>${(found.piece || []).map(({ text, match }, index) => (match ? html`<mark key=${index}>${text}</mark>` : text))}</button>`;
+    <span>↳ ${found.author === OPERATOR ? 'You' : calledHere(found.author, found.author_name) || found.author}, ${dayLabel(found.created_at) === 'Today' ? '' : `${dayLabel(found.created_at)} `}${clockTime(found.created_at)}: </span>${(found.piece || []).map(({ text, match }, index) => (match ? html`<mark key=${index}>${text}</mark>` : text))}</button>`;
 }
 
 // FilterButton opens the row. With the row closed it says what is on, and what is new

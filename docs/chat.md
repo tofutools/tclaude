@@ -223,7 +223,9 @@ for it; those standing by are not, nor is a Steward from before there were seats
 made the Steward in the dashboard. What was written before an agent took the seat does not
 count as new for it.
 
-The members' list has the agent's name with "as the Steward", and `@steward` names it. The role
+The members' list has the agent's name with "as the Steward", and `@steward` names it, as does
+its name without the ending that a Steward gets (`@Stewie` for `Stewie-c9a6bc94`), unless somebody
+in the channel is called that. The dashboard shows the Steward by this short name. The role
 can be there [from the start](#who-is-in-it-from-the-start) (`--member steward`), but cannot be
 invited or be an admin. The operator adds it or takes it out, and so does an admin of the
 channel, which to add it must be allowed to message who is the Steward then. An agent whose name
@@ -846,7 +848,17 @@ shell, a one-shot run, when it may not use the chat, or when the group's channel
 in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
 `channel` and `url`, or `direct`, with the `reason`. A start without a text or files makes no thread. Nor do
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
-starts, and for now those started on another machine.
+starts, and those that a [spawn request](federation-work.md#remote-spawn-requests) from another
+machine starts.
+
+**From another machine**, with `features.chat_machines`: the operator of a fully trusted machine
+who starts an agent here gets a thread here too, by `operator@laptop`, while a
+[link](#channels-of-a-linked-group) lets them post in that channel. The trust alone does not. A
+channel or thread that they cannot post in does not keep the agent from starting: it gets its task
+directly (without a text it would have none, and is not started), and `reason` is the same whether the place is private, not there or not open to them.
+Such a post counts towards the machine's limits. Files go to the agent and not on the post, a
+board task is not linked, and nobody there can let an agent into a private channel. Nobody confirms over a link that a thread
+is done, so the agent marks one that began there done itself. If the start fails, the machine that asked is told.
 
 In the API: `chat_channel` or `chat_thread` in the request that starts an agent, and
 `chat_start_channel` in the group's settings.
