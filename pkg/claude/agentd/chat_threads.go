@@ -23,10 +23,13 @@ type chatThreadJSON struct {
 	LastAt  string `json:"last_at,omitempty"`
 	Done    bool   `json:"done"`
 	// WaitsFor was asked and has not answered.
-	WaitsFor  *chatParticipant `json:"waits_for,omitempty"`
-	UpdatedBy string           `json:"updated_by,omitempty"`
-	UpdatedAt string           `json:"updated_at,omitempty"`
-	Version   int64            `json:"version,omitempty"`
+	WaitsFor *chatParticipant `json:"waits_for,omitempty"`
+	// Untold is why they will not answer, when they are on another machine: "refused", they were
+	// not told, or "closed", the channel is not open to them any more.
+	Untold    string `json:"waits_untold,omitempty"`
+	UpdatedBy string `json:"updated_by,omitempty"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+	Version   int64  `json:"version,omitempty"`
 	// Proposed: somebody thinks that it is done, and somebody else is to confirm it.
 	Proposed *chatProposalJSON `json:"proposed,omitempty"`
 	// Start is the newest start of an agent in it.
@@ -46,6 +49,7 @@ func chatThreadView(t db.ChatThread) chatThreadJSON {
 		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version, Proposed: chatProposalOf(t), Start: chatStartView(t.Start)}
 	if t.WaitsFor != "" {
 		out.WaitsFor = &chatParticipant{ID: t.WaitsFor, Name: chatParticipantName(t.WaitsFor)}
+		out.Untold = t.Untold
 	}
 	return out
 }

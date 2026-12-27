@@ -605,7 +605,7 @@ func resolveChatParticipant(r *http.Request, by chatCaller, ref string, c *db.Ch
 	}
 	if names.elsewhere != nil && strings.Contains(name, "@") {
 		return chatParticipant{}, &chatRefError{status: http.StatusNotFound, code: "not_found",
-			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or their group and this one be linked in both directions; for its operator, both links have to open the chat channels"}
+			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or their group and this one be linked in both directions; for its operator, both links have to open the chat channels. Ask them in a channel of theirs that you can read, or with a message"}
 	}
 	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !isOperatorsName(name) {
 		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",
