@@ -35,3 +35,14 @@ func TestInboxStatusChannel_InOneLine(t *testing.T) {
 	assert.Equal(t, first, one.String())
 	assert.Equal(t, first+"    po_1  2 new  “One”\n    po_2  1 new  “Two”\n    po_3  1 new  “Three”\n    … and 2 more\n", all.String())
 }
+
+// A daemon that was not restarted after an update sends all threads, uncut and uncounted.
+func TestInboxStatusChannel_OfAnOlderDaemon(t *testing.T) {
+	c := inboxStatusChannel{Channel: "ch:alpha/main", Posts: 5, Read: "READ"}
+	thread := `{"thread":"po_1","title":"` + strings.Repeat("x", 200) + `","posts":1,"you_wrote":true}`
+	require.NoError(t, json.Unmarshal([]byte("["+strings.Repeat(thread+",", 4)+thread+"]"), &c.Threads))
+	var out strings.Builder
+	c.print(&out, true)
+	line := "    po_1  1 new  you wrote there  “" + strings.Repeat("x", 79) + "…”\n"
+	assert.Equal(t, "  ch:alpha/main  5 new in 5 threads, 5 with you in it  → READ\n"+strings.Repeat(line, 3)+"    … and 2 more\n", out.String())
+}
