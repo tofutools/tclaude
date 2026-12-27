@@ -221,6 +221,24 @@ function casApi(start) {
   return api;
 }
 
+test('a starter that comes after an agent\'s first step does not replace it', async (t) => {
+  const EMPTY = { start: { type: 'start' }, done: { type: 'end', result: 'success' } };
+  const api = casApi(view(EMPTY));
+  api.listBuiltins = async () => [{ id: 'ship', name: 'Ship a change' }];
+  let answer;
+  api.getBuiltin = () => new Promise((resolve) => { answer = resolve; });
+  const said = [];
+  const { harness, root } = await mountEditor(t, api, { view: view(EMPTY), stored: view(EMPTY), notify: (text) => said.push(text) });
+  await waitFor(harness, () => root.querySelector('[data-mini-builtin="ship"]'), 'the starters are offered');
+  await harness.act(async () => { root.querySelector('[data-mini-builtin="ship"]').click(); });
+  api.head = view({ start: { type: 'start' }, review: agentStep('Review it'), done: { type: 'end', result: 'success' } }, { hash: 'h2', rev: 'b' });
+  await waitFor(harness, () => root.querySelector('[data-process-node="review"]'), 'the agent\'s step comes in');
+  await harness.act(async () => { answer(view(BASE_NODES)); });
+  assert.ok(root.querySelector('[data-process-node="review"]'), 'it stays');
+  assert.equal(root.querySelector('[data-process-node="build"]'), null);
+  assert.match(said.at(-1), /got its first steps meanwhile/);
+});
+
 test('a merge waits while the operator is typing in a field, so nothing they typed is reset', async (t) => {
   const api = casApi(view(BASE_NODES));
   const { harness, root } = await mountEditor(t, api);

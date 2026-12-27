@@ -998,10 +998,16 @@ export function MiniGraphEditor({
   // graph, under this draft's id, named after it while still untitled.
   const startFrom = (from, label) => {
     if (!from?.template) return;
-    const keep = draft.template.name && draft.template.name !== UNTITLED_PROCESS;
-    const next = keep ? draft.template.name : (label || from.template.name || UNTITLED_PROCESS);
+    // It took a request to get it, in which an agent's first steps may have come in.
+    const now = viewOf(model.current);
+    if (Object.values(now.template.nodes || {}).some(isStep)) {
+      notify(`${now.template.name || name} got its first steps meanwhile, so they were kept.`);
+      return;
+    }
+    const keep = now.template.name && now.template.name !== UNTITLED_PROCESS;
+    const next = keep ? now.template.name : (label || from.template.name || UNTITLED_PROCESS);
     setTitle(next);
-    apply({ view: { template: { ...from.template, id: draft.template.id, name: next }, edges: from.edges || [], layout: from.layout || {} } });
+    apply({ view: { template: { ...from.template, id: now.template.id, name: next }, edges: from.edges || [], layout: from.layout || {} } });
   };
   // Closing a draft keeps it (saved first). ✕ drops a droppable one, named
   // or not; Save keeps a named one, as asked.

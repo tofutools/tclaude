@@ -29,6 +29,8 @@ import { registerStepBack } from './nav-back.js';
 import './agent-route.js';
 import { withCostsPeriod } from './usage-hub-state.js';
 import { navTabShown } from './nav-tab-visibility.js';
+import { followGroupsAndChat } from './terminal-close-nav.js';
+import { dashboardState } from './snapshot-store.js';
 import {
   DEFAULT_TAB, OVERLAY_PARAMS, normalizeLocation, initialState, current, locEquals,
   push, replaceCurrent, toPath, toQuery, fromPath, isKnownPath, resolvePopstate,
@@ -535,9 +537,17 @@ function recordCurrentLocation(event) {
   if (!ready) return;
   const announced = event?.detail?.location;
   const loc = withOverlays(announced ? normalizeLocation(announced) : activeLocationFromDOM());
-  if (event?.detail?.correction) { correct(loc); return; }
+  if (event?.detail?.correction || replacing) { correct(loc); return; }
   if (applying) return;
   record(loc);
+}
+
+// replaceNavigation has a tab click take the place of the current entry: the page itself moves
+// off a tab that has nothing left (terminal-close-nav.js).
+let replacing = false;
+function replaceNavigation(event) {
+  replacing = true;
+  try { event.detail.go(); } finally { replacing = false; }
 }
 
 // reconcileLocation corrects the URL after an INVOLUNTARY re-location — a tab
@@ -715,6 +725,8 @@ export function initNavHistory() {
   // `tclaude:navigated` after they update their view — record them as user
   // navigation, so their deep paths update just like a top-level tab switch.
   document.addEventListener('tclaude:navigated', recordCurrentLocation);
+  document.addEventListener('tclaude:replace-navigation', replaceNavigation);
+  followGroupsAndChat(dashboardState.activeTab);
 
   // Each snapshot poll fires `tclaude:snapshot`; reconcile the URL then, so an
   // involuntary tab switch (a tab auto-hiding) corrects the address bar without
