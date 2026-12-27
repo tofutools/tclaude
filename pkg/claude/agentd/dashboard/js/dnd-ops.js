@@ -506,7 +506,7 @@ export function createDndOps({
   // virtual Retired group. The agent is reinstated — its retired flag
   // is cleared, making it an active agent again. Retire stripped the
   // agent's old group memberships and grants and reinstate does not
-  // restore them, so the agent starts fresh: when targetGroup is given
+  // restore them; its denies stand. When targetGroup is given
   // (dropped onto a real group) it is then added to that group; when
   // null (dropped onto Ungrouped) it joins no group and lands in the
   // Ungrouped virtual group on the next snapshot.
@@ -519,10 +519,10 @@ export function createDndOps({
       body: targetGroup
         ? `Reinstate the retired agent "${label}" and add it to group `
           + `"${targetGroup}". Group memberships and permission grants stripped `
-          + `when it was retired are NOT restored — it starts fresh.`
+          + `when it was retired are NOT restored. What it was denied stays denied.`
         : `Reinstate the retired agent "${label}" as an active, ungrouped agent. `
           + `Group memberships and permission grants stripped when it was retired `
-          + `are NOT restored — it starts fresh.`,
+          + `are NOT restored. What it was denied stays denied.`,
       meta: label,
       okLabel: 'Reinstate',
     });

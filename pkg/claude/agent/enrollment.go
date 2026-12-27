@@ -66,9 +66,10 @@ func runPromote(p *promoteParams, stdout, stderr io.Writer) int {
 	}
 	path := "/v1/agent/" + url.PathEscape(selector) + "/promote"
 	var resp struct {
-		ConvID     string `json:"conv_id"`
-		PriorState string `json:"prior_state"`
-		State      string `json:"state"`
+		ConvID     string   `json:"conv_id"`
+		PriorState string   `json:"prior_state"`
+		State      string   `json:"state"`
+		Denied     []string `json:"denied"`
 	}
 	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -79,6 +80,7 @@ func runPromote(p *promoteParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s: already an active agent — no change\n", short(resp.ConvID))
 	case "retired":
 		fmt.Fprintf(stdout, "%s: reinstated (was retired) → active agent\n", short(resp.ConvID))
+		sayStillDenied(stdout, resp.Denied)
 	default:
 		fmt.Fprintf(stdout, "%s: promoted → active agent\n", short(resp.ConvID))
 	}
@@ -285,13 +287,22 @@ func runReinstate(p *reinstateParams, stdout, stderr io.Writer) int {
 	}
 	path := "/v1/agent/" + url.PathEscape(selector) + "/reinstate"
 	var resp struct {
-		ConvID string `json:"conv_id"`
-		State  string `json:"state"`
+		ConvID string   `json:"conv_id"`
+		State  string   `json:"state"`
+		Denied []string `json:"denied"`
 	}
 	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	fmt.Fprintf(stdout, "%s: reinstated → active agent\n", short(resp.ConvID))
+	sayStillDenied(stdout, resp.Denied)
 	return rcOK
+}
+
+// sayStillDenied names the denies that stood through a retirement.
+func sayStillDenied(stdout io.Writer, denied []string) {
+	if len(denied) > 0 {
+		fmt.Fprintf(stdout, "Still denied, as before it was retired: %s\n", strings.Join(denied, ", "))
+	}
 }

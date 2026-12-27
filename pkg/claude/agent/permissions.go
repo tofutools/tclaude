@@ -404,6 +404,16 @@ func renderEffectivePerms(p *permissionsLsParams, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stdout, "%s (%s) — effective permissions [%s]:\n",
 			shortAgentID(resp.AgentID, resp.TargetKey), resp.Title, resp.Source)
 	}
+	var denied []string
+	for slug, sources := range resp.Sources {
+		if slices.ContainsFunc(sources, func(s permissionSource) bool { return s.Effect == "deny" && s.Slug == "" }) {
+			denied = append(denied, slug)
+		}
+	}
+	slices.Sort(denied)
+	if len(denied) > 0 {
+		defer fmt.Fprintf(stdout, "Denied: %s\n", strings.Join(denied, ", "))
+	}
 	if len(resp.Effective) == 0 {
 		fmt.Fprintln(stdout, "  (none)")
 		return rcOK

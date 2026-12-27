@@ -414,8 +414,9 @@ func TestRealTmuxLaunchWrapperChildSignalsAreExitCodesNotPaneSignals(t *testing.
 		var evidence PaneExitEvidence
 		var err error
 		for time.Now().Before(deadline) {
+			// tmux can show the pane as dead before it has the exit status.
 			evidence, err = InspectDeadTmuxSessionPane(name)
-			if err == nil {
+			if err == nil && (evidence.ExitCode != nil || evidence.Signal != "") {
 				break
 			}
 			time.Sleep(10 * time.Millisecond)

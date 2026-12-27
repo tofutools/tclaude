@@ -727,7 +727,8 @@ a linked node, the dialog says the cascade happens on that node; keeping
 them is only possible from there.
 
 `reinstate <selector>` returns a retired agent to active status — old
-memberships and grants do **not** come back. Authorization is `agent.promote`: a
+memberships and grants do **not** come back. What the agent was denied stays
+denied, and the answer names it. While it is retired, only you can take a deny off it. Authorization is `agent.promote`: a
 retired agent is in no group, so owning one does not help.
 
 `delete <selector>` is the permanent wipe: all database rows, the

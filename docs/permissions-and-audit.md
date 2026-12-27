@@ -114,8 +114,11 @@ wider than its own. What it has by owning a group, by a group's grants, by the d
 by sudo counts, and what it is denied does not. The same holds for:
 
 - what a grant holds back ([below](#a-grant-adds-only-deny-takes-away)), when an agent
-  revokes that grant or lets it add. The one it is taken from gets more by it, so the agent
-  that does it needs that itself. The refusal says so
+  revokes that grant or lets it add, and what a deny holds back, when an agent takes it back or
+  grants something in its place. The one it is taken from gets more by it: what its groups and
+  the defaults give, and for a deny also what it has by owning groups and by being in them. The
+  agent that does it needs that itself. The refusal says so. For a permission that comes with
+  membership, being in the same group is enough
 - the permissions of a spawned agent, a role, a spawn profile or a group
 - making somebody an owner of a group: the agent needs what an owner of that group has
 - widening a group's owner scopes
@@ -299,7 +302,13 @@ tclaude agent permissions grant builder groups.members.spawn --scope group=dev -
 `grant` says in its answer what the new grant adds to, or holds back. The same grant again
 without `--instead` lets it add. A number (`--limit`) adds as well: when the agent has a higher
 one from elsewhere, the answer says that it limits nothing, and `--instead` holds the agent to
-it. A group's grant can hold back the defaults in the same way.
+it. A group's grant can hold back the defaults in the same way, for as long as an agent is in
+the group: when it leaves, or the group is deleted, the defaults count again. Whoever shall stay
+held back gets an entry of its own, with `--instead` or a deny.
+
+A deny takes the place of the agent's own grant. To take the deny back does not bring that grant
+back; `deny` says so when the grant had a scope. A retired agent keeps its denies, and they stand
+when it is reinstated.
 
 Grants with a scope from before tclaude had this choice hold back, as they always did, and
 so do those from an older file or an older linked machine. `permissions ls <agent>` lists

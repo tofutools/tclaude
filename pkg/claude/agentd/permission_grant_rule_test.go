@@ -449,7 +449,7 @@ func TestGrantRule_WhatAChangeLetsThroughIsTheDifference(t *testing.T) {
 			}
 			for i, before := range owns {
 				for j, after := range owns {
-					if before == nil || after != nil && after.Effect == db.PermEffectDeny || after == nil && before.Effect == db.PermEffectDeny {
+					if before == nil || after != nil && after.Effect == db.PermEffectDeny {
 						continue
 					}
 					var next []string
@@ -559,6 +559,13 @@ func TestGrantRule_WhatAGroupsChangeLetsThroughIsJudged(t *testing.T) {
 				require.NoError(t, err)
 				pairs++
 				judged := append(addedGrants(had, gives), opens...)
+				for _, grant := range opens {
+					if grant.Slug == slug && !slices.ContainsFunc(actions, func(actx ActionContext) bool {
+						return covers(grant.Scope, actx) && allowed(after, actx) && !allowed(before, actx)
+					}) {
+						t.Fatalf("%+v, then %+v, default %v: %+v is judged and brings nothing", before, after, byDefault, grant)
+					}
+				}
 				for _, actx := range actions {
 					if allowed(after, actx) && !allowed(before, actx) &&
 						!slices.ContainsFunc(judged, func(grant conferredGrant) bool { return covers(grant.Scope, actx) }) {

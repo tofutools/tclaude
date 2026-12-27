@@ -1633,6 +1633,12 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 	owner := ownerImpliedSlugsFor(res.ConvID)
 	effective, ownerAdded, provenance, source := effectivePermsFor(state, res.ConvID, owner)
 	resp.Sources = permissionSourcesFor(state, res.ConvID, owner)
+	if retired, _ := agentIsRetired(&resolvedTarget{Key: res.ConvID}); retired {
+		// Nothing counts for it now; its denies stand when it is reinstated.
+		for _, slug := range standingDenies(res.ConvID) {
+			resp.Sources[slug] = []permissionSource{{Source: string(permSourceOverride), Effect: db.PermEffectDeny}}
+		}
+	}
 	sort.Strings(effective)
 	sort.Strings(ownerAdded)
 	resp.Effective = effective
@@ -2255,6 +2261,11 @@ func handlePermissionsDeny(w http.ResponseWriter, r *http.Request) {
 	if approvedOtherTarget(w, r, target) {
 		return
 	}
+	replaced, err := ownRow(target, body.Slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
 	if err := db.SetAgentPermissionOverride(target.Key, body.Slug, db.PermEffectDeny, granterLabel(granter)); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -2269,6 +2280,7 @@ func handlePermissionsDeny(w http.ResponseWriter, r *http.Request) {
 		Slug:      body.Slug,
 		Effect:    db.PermEffectDeny,
 		Effective: slugs,
+		Notes:     denyNotes(replaced),
 	})
 }
 
@@ -2308,6 +2320,14 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !target.Sentinel && caller != "" {
+		// What the agent will have when it is reinstated isn't known now.
+		if retired, err := agentIsRetired(target); err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		} else if retired {
+			writeError(w, http.StatusConflict, "retired", retiredKeepsDenies)
+			return
+		}
 		own, err := ownRow(target, body.Slug)
 		var opens []conferredGrant
 		if err == nil {
@@ -2317,8 +2337,12 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
+		if shown := shownRightsOf(r); shown.row != nil && len(opens) > 0 && shown.opens != sayGrants(opens) {
+			refuseChanged(w)
+			return
+		}
 		if !mayHandOut(w, r, caller, PermPermissionsRevoke, checkHeldBack(caller, grantConferee{agentID: target.AgentID}, opens),
-			sayHeldBack(fmt.Sprintf("Takes away the own grant of %s from agent %s", body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
+			sayHeldBack(fmt.Sprintf("Takes away the own %s of %s from agent %s", map[bool]string{true: "deny", false: "grant"}[own.Effect == db.PermEffectDeny], body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
 			return
 		}
 		if changedMeanwhile(w, target, body.Slug, own, nil, opens) {
