@@ -1,6 +1,8 @@
 package agentd
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -61,11 +63,35 @@ func openedGrants(cfg *config.Config, before, after permSources, slug string, ne
 			}
 		}
 	}
-	compare(localPermissionSources(before), localPermissionSources(after), standingGrants)
+	if slug == PermRoutesPublish || slug == PermRoutesConsume {
+		// In a group, of all the groups' grants its own count alone.
+		groups := map[int64]bool{0: true}
+		for _, row := range slices.Concat(before.groupRows[slug], after.groupRows[slug]) {
+			groups[row.GroupID] = true
+		}
+		for _, id := range slices.Sorted(maps.Keys(groups)) {
+			compare(localPermissionSources(before.boundToGroup(slug, id)), localPermissionSources(after.boundToGroup(slug, id)), standingGrants)
+		}
+	} else {
+		compare(localPermissionSources(before), localPermissionSources(after), standingGrants)
+	}
 	if slices.Contains(permissionScopeDimsForSlug(slug), ScopeDimPeer) {
 		compare(peerPermissionSources(before), peerPermissionSources(after), standingPeerGrants)
 	}
 	return out
+}
+
+// boundToGroup is src with the grants of one group alone for slug.
+func (src permSources) boundToGroup(slug string, group int64) permSources {
+	src.group, src.groupAdds = maps.Clone(src.group), maps.Clone(src.groupAdds)
+	delete(src.group, slug)
+	delete(src.groupAdds, slug)
+	for _, row := range src.groupRows[slug] {
+		if row.GroupID == group {
+			src.addGroupGrant(slug, row.ScopeJSON, row.Rule)
+		}
+	}
+	return src
 }
 
 // peerPermissionSources is what of src can count on some peer: the grants for
@@ -90,15 +116,15 @@ func peerPermissionSources(src permSources) permSources {
 
 // heldBackGrants is what convID gets of slug when its own grant is replaced by
 // next, or taken away for nil, beyond next itself: what its groups, the defaults
-// and an umbrella give and its own grant holds back now. A deny counts when a
-// grant takes its place.
+// and an umbrella give and its own entry holds back now. Under a deny that is also
+// what it has by owning groups and by being in them.
 func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferredGrant, error) {
 	rows, err := agentPermissionOverrides(convID)
 	if err != nil {
 		return nil, err
 	}
 	own, ok := rows[slug]
-	if !ok || own.Effect == db.PermEffectDeny && next == nil {
+	if !ok {
 		return nil, nil
 	}
 	cfg, err := config.LoadShared()
@@ -117,7 +143,67 @@ func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferr
 		after.override[slug] = overridePermSource{Effect: next.Effect, ScopeJSON: next.Scope, Rule: next.Rule}
 		given = []string{next.Scope}
 	}
-	return openedGrants(cfg, before, after, slug, given), nil
+	out := openedGrants(cfg, before, after, slug, given)
+	if own.Effect != db.PermEffectDeny || next != nil && next.Effect == db.PermEffectDeny {
+		return out, nil
+	}
+	structural, err := structuralGrants(convID, slug)
+	if err != nil {
+		return nil, err
+	}
+	known := slices.Clone(out)
+	for _, raw := range given {
+		known = append(known, conferredGrant{Slug: slug, Scope: raw})
+		// Its own number holds against what ownership and membership give.
+		if scope, err := permissionScopeForEval(raw); err == nil && len(scope[ScopeDimMax]) > 0 {
+			scope = clonePermissionScope(scope)
+			delete(scope, ScopeDimMax)
+			known = append(known, conferredGrant{Slug: slug, Scope: scopeJSONOf(scope)})
+		}
+	}
+	return append(out, addedGrants(known, structural)...), nil
+}
+
+// structuralGrants is what convID has of slug by owning groups and by being in them.
+func structuralGrants(convID, slug string) ([]conferredGrant, error) {
+	var out []conferredGrant
+	add := func(scope PermissionScope) {
+		if grant := (conferredGrant{Slug: slug, Scope: scopeJSONOf(scope)}); !slices.Contains(out, grant) {
+			out = append(out, grant)
+		}
+	}
+	if entry, owns := ownerImpliedTierFor(convID)[slug]; owns {
+		if entry.Degraded {
+			return nil, errors.New("what the agent has by owning groups cannot be read")
+		}
+		if entry.Unrestricted {
+			add(nil)
+		}
+		for _, scope := range entry.Scopes {
+			add(scope)
+		}
+	}
+	if !IsMemberImpliedSlug(slug) {
+		return out, nil
+	}
+	groups, err := db.ListGroupsForConv(convID)
+	if err != nil {
+		return nil, fmt.Errorf("read the agent's groups: %w", err)
+	}
+	for _, g := range groups {
+		if !g.IsArchived() {
+			add(PermissionScope{ScopeDimGroup: {g.Name}})
+		}
+	}
+	return out, nil
+}
+
+func scopeJSONOf(scope PermissionScope) string {
+	if len(scope) == 0 {
+		return ""
+	}
+	raw, _ := json.Marshal(scope) // a map of lists of strings
+	return string(raw)
 }
 
 // groupHeldBackGrants is heldBackGrants for the grants of a group, nil for one
@@ -132,7 +218,11 @@ func groupHeldBackGrants(g *db.AgentGroup, rows []db.AgentGroupPermission, next 
 	var nextRows []db.AgentGroupPermission
 	for _, grant := range next {
 		given[grant.Slug] = append(given[grant.Slug], grant.Scope)
-		nextRows = append(nextRows, db.AgentGroupPermission{Slug: grant.Slug, ScopeJSON: grant.Scope, Rule: grant.Rule})
+		row := db.AgentGroupPermission{Slug: grant.Slug, ScopeJSON: grant.Scope, Rule: grant.Rule}
+		if g != nil {
+			row.GroupID = g.ID
+		}
+		nextRows = append(nextRows, row)
 	}
 	var out []conferredGrant
 	compare := func(src permSources) {
@@ -167,26 +257,89 @@ func groupHeldBackGrants(g *db.AgentGroup, rows []db.AgentGroupPermission, next 
 // withGroupRows is src with rows as all that g gives.
 func (src permSources) withGroupRows(g *db.AgentGroup, rows []db.AgentGroupPermission) permSources {
 	all := src.groupRows
-	src.group, src.groupAdds, src.groupRows = nil, nil, nil
+	src.group, src.groupAdds, src.groupRows = nil, nil, map[string][]db.AgentGroupPermission{}
+	add := func(row db.AgentGroupPermission) {
+		src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+		src.groupRows[row.Slug] = append(src.groupRows[row.Slug], row)
+	}
 	for _, others := range all {
 		for _, row := range others {
 			if g == nil || row.GroupID != g.ID {
-				src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+				add(row)
 			}
 		}
 	}
 	for _, row := range rows {
-		src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+		add(row)
 	}
 	return src
 }
 
 // checkHeldBack is checkGrantAttenuation for heldBackGrants.
 func checkHeldBack(granter string, conferee grantConferee, opens []conferredGrant) error {
+	opens, err := beyondOwnMembership(granter, opens)
+	if err != nil {
+		return err
+	}
 	if err := checkGrantAttenuation(granter, conferee, opens); err != nil {
-		return fmt.Errorf("this lets through what a grant holds back now, which counts as giving it: %w", err)
+		return fmt.Errorf("this lets through what a grant or a deny holds back now, which counts as giving it: %w", err)
 	}
 	return nil
+}
+
+// beyondOwnMembership leaves out of opens what granter has itself by being in the
+// same group. That is enough to let it through for another member, and gives
+// nothing to somebody outside.
+func beyondOwnMembership(granter string, opens []conferredGrant) ([]conferredGrant, error) {
+	if granter == "" {
+		return opens, nil
+	}
+	var out []conferredGrant
+	for _, grant := range opens {
+		scope, err := permissionScopeForEval(grant.Scope)
+		if err != nil || !IsMemberImpliedSlug(grant.Slug) || len(scope) != 1 || len(scope[ScopeDimGroup]) != 1 {
+			out = append(out, grant)
+			continue
+		}
+		member, err := memberOfAll(granter, scope[ScopeDimGroup])
+		if err != nil {
+			return nil, err
+		}
+		if !member || membershipLimited(granter, grant.Slug) {
+			out = append(out, grant)
+		}
+	}
+	return out, nil
+}
+
+func memberOfAll(convID string, names []string) (bool, error) {
+	groups, err := db.ListGroupsForConv(convID)
+	if err != nil {
+		return false, fmt.Errorf("read your groups: %w", err)
+	}
+	for _, name := range names {
+		if !slices.ContainsFunc(groups, func(g *db.AgentGroup) bool { return g.Name == name && !g.IsArchived() }) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// membershipLimited is whether a deny, or a number in a grant, limits what convID
+// has of slug by being in a group.
+func membershipLimited(convID, slug string) bool {
+	v := resolveEffectivePermissionVerdict(convID, slug, false, false).standing()
+	if v.Resolution == permDeny {
+		return true
+	}
+	for _, tier := range v.tiers() {
+		for _, raw := range tier.ScopeJSON {
+			if scope, err := permissionScopeForEval(raw); err != nil || len(scope[ScopeDimMax]) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sayHeldBack adds to says what heldBackGrants found.
@@ -194,7 +347,7 @@ func sayHeldBack(says string, opens []conferredGrant) string {
 	if len(opens) == 0 {
 		return says
 	}
-	return says + "\nIt gets with that what its grant holds back now:\n" + sayGrants(opens)
+	return says + "\nIt gets with that what is held back now:\n" + sayGrants(opens)
 }
 
 // standingGrants is what src gives of slug on this node, sudo left out.

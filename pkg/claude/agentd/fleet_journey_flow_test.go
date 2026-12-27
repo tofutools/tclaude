@@ -164,6 +164,7 @@ func startFixtureNode(t *testing.T, o fixtureNodeOptions) *journeyNode {
 		o.onStart(cmd.Process.Pid)
 	}
 	ready := make(chan string, 1)
+	running, ended := context.WithCancel(context.Background())
 	go func() {
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
@@ -175,6 +176,7 @@ func startFixtureNode(t *testing.T, o fixtureNodeOptions) *journeyNode {
 			}
 		}
 		close(ready)
+		ended()
 	}()
 	t.Cleanup(func() {
 		_ = stdin.Close()
@@ -187,12 +189,21 @@ func startFixtureNode(t *testing.T, o fixtureNodeOptions) *journeyNode {
 	select {
 	case url := <-ready:
 		require.NotEmpty(t, url, "instance did not start; see %s", logPath)
-		return &journeyNode{url: url, client: &http.Client{Timeout: 10 * time.Second}}
-	case <-time.After(30 * time.Second):
+		return &journeyNode{url: url, client: &http.Client{Transport: whileRunning{running}, Timeout: 2 * time.Minute}}
+	case <-time.After(2 * time.Minute): // one that died closes ready
 		_ = cmd.Process.Kill()
 		t.Fatal("journey instance startup timed out")
 		return nil
 	}
+}
+
+// whileRunning waits for the answer to a request for as long as the instance runs.
+type whileRunning struct{ running context.Context }
+
+func (w whileRunning) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(req.Context())
+	context.AfterFunc(w.running, cancel)
+	return http.DefaultTransport.RoundTrip(req.WithContext(ctx))
 }
 
 // status sends a request and returns its status code, for awaiting one.

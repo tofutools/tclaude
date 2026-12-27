@@ -140,7 +140,7 @@ func TestGrantRule_LettingThroughIsGiving(t *testing.T) {
 		for what, call := range map[string]func() (int, string){"adds": adds, "revoke": revoke} {
 			code, body := call()
 			assert.Equal(t, http.StatusForbidden, code, "%s, %s: %s", name, what, body)
-			assert.Contains(t, body, "lets through what a grant holds back")
+			assert.Contains(t, body, "lets through what a grant or a deny holds back")
 			assert.Equal(t, row, ownRowOf(t, handWorker, ruleSlug))
 		}
 	}

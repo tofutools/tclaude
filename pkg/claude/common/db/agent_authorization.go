@@ -214,7 +214,14 @@ func retireAgentAuthorization(convID, by, reason string, requireCurrent bool, op
 	}
 	out.StandingOrdersDisabled, _ = res.RowsAffected()
 
-	res, err = tx.Exec(`DELETE FROM agent_permissions WHERE agent_id = ?`, agentID)
+	// A deny outlives the retirement: it stands again when the agent is
+	// reinstated. A move to another node takes all, as the agent's entries are
+	// settled anew where it arrives.
+	kept := PermEffectDeny
+	if strings.HasPrefix(by, "system:federation-") {
+		kept = ""
+	}
+	res, err = tx.Exec(`DELETE FROM agent_permissions WHERE agent_id = ? AND effect <> ?`, agentID, kept)
 	if err != nil {
 		return RetireAgentAuthorizationOutcome{}, fmt.Errorf("revoke permission grants: %w", err)
 	}

@@ -320,7 +320,7 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	case effect == db.PermEffectDeny:
 		s.add("Lifts the deny of the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
-		s.add("It has the permission then wherever its groups, ownership or the default list give it")
+		return s.letsThrough(target, slug)
 	case effect == "":
 		s.add("Changes nothing: the agent has no grant or deny of its own of %s", quoted(slug))
 		s.add("Agent: %s", agent)
@@ -328,7 +328,9 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 		// Its own grant took the place of what it has from elsewhere.
 		s.add("Lifts the limit on the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
-		s.add("It has then what its groups, ownership or the default list give, which can be more")
+		if err := s.letsThrough(target, slug); err != nil {
+			return err
+		}
 		scope, err := permissionScopeForEval(raw)
 		if err != nil {
 			return errUnclearRequest{"the limit that the agent has cannot be read"}
@@ -345,6 +347,24 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 			}
 			return s.limit("Its own grant, which goes,", scope)
 		}
+	}
+	return nil
+}
+
+// letsThrough says what the agent gets when its own entry goes.
+func (s *rightsSummary) letsThrough(target *resolvedTarget, slug string) error {
+	opens, err := heldBackGrants(target.Key, slug, nil)
+	if err != nil {
+		return errUnclearRequest{"what the agent has cannot be read"}
+	}
+	if len(opens) == 0 {
+		s.add("It gets nothing more by that: its groups, ownership and the default list give no more now")
+		return nil
+	}
+	s.shown.opens = sayGrants(opens)
+	s.add("It gets by that, from its groups, ownership or the default list:")
+	for _, line := range strings.Split(s.shown.opens, "\n") {
+		s.add("%s", line)
 	}
 	return nil
 }
@@ -413,7 +433,28 @@ func changedMeanwhile(w http.ResponseWriter, target *resolvedTarget, slug string
 func (s *rightsSummary) deny(body *permissionsMutateReq) error {
 	s.add("%s: %s", s.named, quoted(body.Slug))
 	s.add("Agent: %s", s.target(body.Target, true))
+	if target, err := resolveTarget(body.Target); err == nil && !target.Sentinel {
+		own, err := ownRow(target, strings.TrimSpace(body.Slug))
+		if err != nil {
+			return errUnclearRequest{"what the agent has cannot be read"}
+		}
+		for _, note := range denyNotes(own) {
+			s.add("%s", note)
+		}
+	}
 	return nil
+}
+
+// denyNotes says what a deny takes the place of: a grant with a scope is gone then.
+func denyNotes(replaced db.PermissionOverride) []string {
+	if replaced.Effect != db.PermEffectGrant || replaced.Scope == "" {
+		return nil
+	}
+	limit := "with a scope that this build cannot read"
+	if scope, err := permissionScopeForEval(replaced.Scope); err == nil {
+		limit = sayLimit(scope)
+	}
+	return []string{"It takes the place of the agent's own grant, " + limit + ". To take the deny back does not bring that grant back."}
 }
 
 func (s *rightsSummary) grant(body *permissionsMutateReq) error {

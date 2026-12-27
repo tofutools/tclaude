@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -421,11 +423,15 @@ func handleAgentPromote(w http.ResponseWriter, r *http.Request, convID string) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"conv_id":     convID,
 		"prior_state": prior,
 		"state":       db.AgentStateActive,
-	})
+	}
+	if prior == db.AgentStateRetired {
+		addStandingDenies(out, convID)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleAgentReinstate serves POST /v1/agent/{selector}/reinstate —
@@ -451,10 +457,32 @@ func handleAgentReinstate(w http.ResponseWriter, r *http.Request, convID string)
 			fmt.Sprintf("conv %s is not retired (state: %s) — nothing to reinstate", short8(convID), state))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"conv_id": convID,
 		"state":   db.AgentStateActive,
-	})
+	}
+	addStandingDenies(out, convID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// addStandingDenies names in the answer to a reinstate what the agent is denied:
+// its denies stood through the retirement.
+func addStandingDenies(out map[string]any, convID string) {
+	rows, err := agentPermissionOverrides(convID)
+	if err != nil {
+		slog.Warn("reinstate: the agent's denies cannot be read", "conv", convID, "error", err)
+		return
+	}
+	var denied []string
+	for slug, row := range rows {
+		if row.Effect == db.PermEffectDeny {
+			denied = append(denied, slug)
+		}
+	}
+	if len(denied) > 0 {
+		slices.Sort(denied)
+		out["denied"] = denied
+	}
 }
 
 func reinstateAgentUnderLaunchLock(convID string) (bool, error) {

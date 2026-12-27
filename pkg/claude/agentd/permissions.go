@@ -2255,6 +2255,11 @@ func handlePermissionsDeny(w http.ResponseWriter, r *http.Request) {
 	if approvedOtherTarget(w, r, target) {
 		return
 	}
+	replaced, err := ownRow(target, body.Slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
 	if err := db.SetAgentPermissionOverride(target.Key, body.Slug, db.PermEffectDeny, granterLabel(granter)); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -2269,6 +2274,7 @@ func handlePermissionsDeny(w http.ResponseWriter, r *http.Request) {
 		Slug:      body.Slug,
 		Effect:    db.PermEffectDeny,
 		Effective: slugs,
+		Notes:     denyNotes(replaced),
 	})
 }
 
@@ -2317,8 +2323,12 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
+		if shown := shownRightsOf(r); shown.row != nil && len(opens) > 0 && shown.opens != sayGrants(opens) {
+			refuseChanged(w)
+			return
+		}
 		if !mayHandOut(w, r, caller, PermPermissionsRevoke, checkHeldBack(caller, grantConferee{agentID: target.AgentID}, opens),
-			sayHeldBack(fmt.Sprintf("Takes away the own grant of %s from agent %s", body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
+			sayHeldBack(fmt.Sprintf("Takes away the own %s of %s from agent %s", map[bool]string{true: "deny", false: "grant"}[own.Effect == db.PermEffectDeny], body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
 			return
 		}
 		if changedMeanwhile(w, target, body.Slug, own, nil, opens) {

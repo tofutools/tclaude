@@ -265,6 +265,9 @@ func startHistoryNode(t *testing.T, name, label string, extraEnv ...string) hist
 	cmd.Env = append(cmd.Env, extraEnv...)
 	cmd.Stdout, cmd.Stderr = log, log
 	require.NoError(t, cmd.Start())
+	exited := make(chan struct{})
+	var exitErr error
+	go func() { exitErr = cmd.Wait(); close(exited) }()
 	var node historyNode
 	t.Cleanup(func() {
 		if node.URL != "" {
@@ -273,19 +276,17 @@ func startHistoryNode(t *testing.T, name, label string, extraEnv ...string) hist
 				_ = resp.Body.Close()
 			}
 		}
-		finished := make(chan error, 1)
-		go func() { finished <- cmd.Wait() }()
 		select {
-		case err := <-finished:
+		case <-exited:
 			_ = log.Close()
-			if err != nil {
-				t.Errorf("%s node: %v", label, err)
+			if exitErr != nil {
+				t.Errorf("%s node: %v", label, exitErr)
 			}
 		// Federation shutdown drains in-flight sends (each may take 15s), as
 		// well as background reconciliation. Leave room under runner load.
-		case <-time.After(30 * time.Second):
+		case <-time.After(2 * time.Minute):
 			_ = cmd.Process.Kill()
-			<-finished
+			<-exited
 			_ = log.Close()
 			t.Errorf("%s node failed to shut down", label)
 		}
@@ -295,8 +296,17 @@ func startHistoryNode(t *testing.T, name, label string, extraEnv ...string) hist
 		}
 	})
 	// TestMain installs the parent binary's migrated template in each node.
-	// Only ordinary daemon setup remains inside the startup bound.
-	fedEventually(t, label+" node starts", func() bool { raw, e := os.ReadFile(infoPath); return e == nil && json.Unmarshal(raw, &node) == nil })
+	// Only ordinary daemon setup remains inside the startup bound, which is
+	// for a loaded machine: a node that died ends the wait at once.
+	fedEventuallyWithin(t, label+" node starts", 2*time.Minute, func() bool {
+		select {
+		case <-exited:
+			t.Fatalf("%s node ended before it was ready: %v", label, exitErr)
+		default:
+		}
+		raw, e := os.ReadFile(infoPath)
+		return e == nil && json.Unmarshal(raw, &node) == nil
+	})
 	return node
 }
 
