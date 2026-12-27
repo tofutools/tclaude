@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { agentsById } from './chat-tab-agents.js';
-import { channelItems } from './chat-tab-manage.js';
+import { channelItems, hasNews } from './chat-tab-manage.js';
 import { mailboxLine } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
@@ -185,12 +185,11 @@ export function groupCardItems({ group, node, actions, moves = [], onMute }) {
 
 export function channelCardItems({ channel, open, snapshot, actions, moves = [], onOpen, onThreads, onManage }) {
   const has = !isDirect(channel) && !!channel.group && !channel.group_deleted;
-  const news = channel.unread?.posts || channel.unread?.named || Object.keys({ ...channel.unread?.threads, ...channel.unread?.quiet }).length;
   return [[
     !open && { key: 'open', label: 'Open', run: () => onOpen(channel.id) },
     has && { key: 'groups', label: 'Show in Groups', run: () => actions.showGroup(channel.group) },
     channel.version > 0 && { key: 'threads', label: 'Threads', run: () => onThreads(threadsItem({ in: channel.id })) },
-    !!news && { key: 'read', label: 'Mark all read', run: () => actions.readAll(channel) },
+    hasNews(channel) && { key: 'read', label: 'Mark all read', run: () => actions.readAll(channel) },
     { key: 'link', label: 'Copy link', run: () => actions.copyLink(chatLocation(channel.id)) },
     ...moves,
   ].filter(Boolean), isDirect(channel) ? [] : channelItems({ channel, snapshot, actions, onManage })];

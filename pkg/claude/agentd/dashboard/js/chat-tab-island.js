@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { effect, untracked } from '@preact/signals';
 import { rowOf } from './chat-tab-folds.js';
+import { ShortContext, useShortFolds } from './chat-tab-short.js';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
 import { CHAT_ELSEWHERE, CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, locationOf, ownKey, rowPlace, waitingCount } from './chat-tab-model.js';
@@ -102,6 +103,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions, nameOf: finder?.nameOf });
   const picking = writing.reactions?.picking.value;
   const folds = useFolds(prefs);
+  const short = useShortFolds(prefs, snapshot.value);
   const widths = useWidths(prefs);
   const [making, setMaking] = useState('');
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
@@ -149,7 +151,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const [managing, setManaging] = useState(null);
   const manage = (what, channel = opened) => setManaging({ what, channel });
   const known = state.list.value.channels;
-  useChatCommands({ state, snapshot, finder, lately, opened, first: thread ? threadView?.first : null, writing, actions, notify: actions.notify, members: () => showMembers(true),
+  useChatCommands({ state, snapshot, finder, lately, opened, first: thread ? threadView?.first : null, writing, actions, folding: { short, feed, threadFeed }, notify: actions.notify, members: () => showMembers(true),
     make: (group) => setMaking(group === NO_GROUP ? 'free' : { group }), manage: (what, channel, how = '', thread = '') => setManaging(thread ? { what, thread } : { what, channel, how }) });
   // The card that is open: whose, where, and of what element.
   const cards = useHoverCard(AGENT_CARD_MS);
@@ -214,7 +216,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   }, [inPane]);
   const rootThere = state.elsewhere.thread.feed.value?.view.value.first?.id;
   const muteThere = { mute: state.list.value.mutes?.threads.find((one) => one.thread === rootThere), onMute: actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null };
-  return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><${StuckContext.Provider} value=${stuck}><div class="chat-tab" style=${widths.style} data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${inPane ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onStuck ? 'stuck' : onSearching ? 'search' : onThreads ? 'threads' : there.channel || there.thread ? 'elsewhere' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); if (over && event.target.closest?.('.chat-post') && !event.target.closest('a, button, [data-card-click]')) setOver(''); }}>
+  return html`<${ShortContext.Provider} value=${short}><${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><${StuckContext.Provider} value=${stuck}><div class="chat-tab" style=${widths.style} data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${inPane ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onStuck ? 'stuck' : onSearching ? 'search' : onThreads ? 'threads' : there.channel || there.thread ? 'elsewhere' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); if (over && event.target.closest?.('.chat-post') && !event.target.closest('a, button, [data-card-click]')) setOver(''); }}>
     <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || there.channel || (there.thread && state.elsewhere.thread.feed.value?.view.value.channel?.id) || state.page.value} machines=${state.machines?.list.value} openThere=${there.channel || there.thread} onMuteMachine=${actions.mute ? (machine) => setManaging({ what: 'mute', machine }) : null} waiting=${waitingCount(snapshot.value?.chat) + countThere.value} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(locationOf(id))}
       onOpen=${(id) => state.show(rowPlace(id))} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onMorePairs=${state.morePairs} onMoreDirect=${state.moreDirect} onJoin=${actions.join} onClose=${actions.closeDirect} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
@@ -254,7 +256,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     ${managing?.what === 'edit' && html`<${EditChannelDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
     ${managing?.what === 'mute' && html`<${MuteDialog} of=${managing} mutes=${state.list.value.mutes} actions=${actions} onClose=${closeManaging} />`}
     ${managing?.what === 'invite' && html`<${InviteDialog} how=${managing.how || 'add'} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
-  </div><//><//><//><//><//><//>`;
+  </div><//><//><//><//><//><//><//>`;
 }
 
 export function ChatBadge({ snapshot }) {

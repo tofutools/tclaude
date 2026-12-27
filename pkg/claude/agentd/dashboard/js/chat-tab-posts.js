@@ -18,6 +18,7 @@ import { Choices, Sending, withPicks } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
+import { FoldArrow, flowOf, newestOf, PlaceContext, readUpTo, ShortContext, useShort } from './chat-tab-short.js';
 import { toField } from './chat-tab-focus.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
 import { Proposed } from './chat-tab-propose.js';
@@ -54,8 +55,9 @@ export function TaskFor({ start, plain = false }) {
   return html`<span class=${`chat-task-for${start.state === 'failed' ? ' chat-task-failed' : ''}`}>Task for <span class="chat-mention" ...${plain ? cardFor(start.id, start.name) : nameCard(start.id, start.name)}>@${start.name}</span> <small title=${start.id}>(${start.id.slice(0, 12)})</small>${note && html` <span class="chat-task-start">${note}</span>`}</span>`;
 }
 
-// PostText needs a body and mentions, and the channels in it if any.
-export function PostText({ post }) {
+// PostText needs a body and mentions, and the channels in it if any. cut: only its first lines,
+// as one run of text (chat-tab-short.js).
+export function PostText({ post, cut = false }) {
   // The same post is the same text: a new snapshot redraws none of them.
   const you = operatorName();
   const steward = stewardNamed();
@@ -63,8 +65,8 @@ export function PostText({ post }) {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? mentionText(part) : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
-    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
-  }, [post, you, steward]);
+    return html`<${MarkdownDocument} source=${post.body} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
+  }, [post, you, steward, cut]);
 }
 
 // Avatar and the names have the author's card (chat-tab-card.js); in a row that leads
@@ -139,8 +141,8 @@ function StartFailed({ post, time, found, onAgain }) {
 }
 
 // PostRow is one post. writing ({ people, actions }) is there where the
-// operator can write; reactions alone where they can only react, and answers where they can confirm that the thread is done. found marks it for a moment. news are the channel's threads with answers for the operator.
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, answers = writing?.actions, news = null, found = false }) {
+// operator can write; reactions alone where they can only react, and answers where they can confirm that the thread is done. root: it is the first post in its thread's pane. found marks it for a moment. news are the channel's threads with answers for the operator.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, answers = writing?.actions, news = null, root = false, found = false }) {
   const [editing, setEditing] = useState(null);
   useChanging(post.id, !!editing);
   const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
@@ -154,25 +156,26 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   useLayoutEffect(() => (editing?.unfolded ? () => unfold(post.id, false) : undefined), [!!editing?.unfolded]);
   // One that a filter shows because of an answer says so, which a line has no room for.
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
+  const agents = useContext(AgentsContext);
+  // In the thread all of it stands.
+  const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
+  const short = useShort({ post, root, shown: !folded && !settled && !(editing && writing), led: found });
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   if (post.source === 'spawn' && !post.deleted_at) return html`<${StartFailed} post=${post} time=${time} found=${found} onAgain=${writing?.actions?.spawnAgain} />`;
   const replies = post.state?.replies || 0;
-  const agents = useContext(AgentsContext);
-  // In the thread all of it stands.
-  const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const { named, text } = unreadOf(news?.[post.id]);
   const state = withPicks(post.state, post.id, writing?.picks);
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing({}), react: reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
-    ${follows ? time : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
+    ${follows ? html`${time}<${FoldArrow} short=${short} />` : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}<${FoldArrow} short=${short} /></div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
-        : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
+        : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<div ref=${short.box}><${PostText} post=${post} cut=${short.cut} /></div>${!short.folded && html`<${RefPreviews} post=${post} />`}`}<${PostFiles} post=${post} names=${short.folded} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && !(settled && !editing) && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${post.question && !post.choices && !settled && !post.deleted_at && html`<${Ended} post=${post} picks=${writing?.picks} bare />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
@@ -343,8 +346,8 @@ function Anchor({ post, shown, domRef, onClick }) {
 // scrolled to when it is out of view. opening (useOpening) outlives the list, which
 // begins anew with another filter. sending are posts that are not there yet (sendingIn).
 // places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
-// the scroll bar.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
+// the scroll bar. of is the channel or thread that it is of, for what is folded there.
+export function PostList({ of = '', feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
@@ -364,7 +367,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // The first new post can be on a page that is not loaded yet.
   const hidden = !!fresh && fresh.upTo > fresh.after && older && posts[0]?.seq > fresh.after;
   const firstId = hidden ? '' : firstNew(posts, fresh)?.id || '';
-  useLayoutEffect(() => unfold(firstId), [firstId]);
+  const short = useContext(ShortContext);
+  // One that something leads to is seen whole, done or folded.
+  const reveal = (id) => { unfold(id); short?.show(id); };
+  useLayoutEffect(() => reveal(firstId), [firstId]);
+  // What was read when the list began can be folded by itself, and nothing that is read here.
+  const readTo = useRef(null);
+  if (fresh) readTo.current ??= readUpTo(fresh, posts);
+  const inPlace = useMemo(() => ({ place: of, readTo: readTo.current, newest: () => newestOf(feed) }), [of, readTo.current, feed]);
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
@@ -426,7 +436,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
     if (asking.current) return;
-    if (line) unfold(firstNew(feed.view.peek().posts, fresh)?.id);
+    if (line) reveal(firstNew(feed.view.peek().posts, fresh)?.id);
     goingToLine.current = !line && hidden && !feed.view.peek().error;
     if (goingToLine.current) void askForLine();
     if (!line) return;
@@ -493,7 +503,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
       if (id === null) return;
       if (!id) { await toEnd(); return; }
       filled.current = 0;
-      unfold(id);
+      reveal(id);
       atPost.current = id;
       atDay.current = true;
       place.current.atEnd = false;
@@ -522,7 +532,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
       filled.current = 0;
     }
     begun.current = true;
-    unfold(id);
+    reveal(id);
     jump.at.value = id;
     setLit(id);
     atPost.current = id;
@@ -562,7 +572,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   if (upRef) upRef.current = changeLast;
   // A post that is folded or unfolded stays where it is, also at the end of the list.
   const onFold = (event) => {
-    const row = event.target.closest('.chat-folded-line, .chat-fold')?.closest('[data-post]');
+    const row = event.target.closest('.chat-folded-line, .chat-fold, .chat-short')?.closest('[data-post]');
     if (!row) return;
     place.current = { ...place.current, atEnd: false, id: row.dataset.post, top: row.getBoundingClientRect().top - boxRef.current.getBoundingClientRect().top };
     folding.current = true;
@@ -637,7 +647,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     keep();
   }, [opening, isThere, !!open, folded]);
 
-  return html`<${NewestContext.Provider} value=${newest}><div class="chat-scroll-wrap">
+  return html`<${PlaceContext.Provider} value=${inPlace}><${NewestContext.Provider} value=${newest}><div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
       ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
@@ -658,5 +668,5 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     </div>
     ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
     ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
-  </div><//>`;
+  </div><//><//>`;
 }

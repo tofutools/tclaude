@@ -1262,6 +1262,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Enter or a click on the card's title opens it from there. A task with no card, such as an archived one, always opens.">
           <${Toggle} id="cfg-chat-click-opens-task" />
         </${Setting}>
+        <${Setting} title="Fold long posts by themselves" forId="cfg-chat-fold-long" k="chat.fold_long" badges=${['refresh']}
+          summary="Posts of more than 15 lines are folded to three once you've read them."
+          more="New ones are open, and are folded when you open the channel the next time. One that you unfold stays open. Any long post can be folded with the arrow beside its time.">
+          <${Toggle} id="cfg-chat-fold-long" />
+        </${Setting}>
         <${Setting} title="Direct messages in the list" forId="cfg-chat-direct-shown" k="chat.direct_shown" badges=${['refresh']}
           summary="How many direct messages the list shows, the most recent ones. Empty = 10. 0 = all."
           more="The rest unfolds below them. One with something new or waiting for you always shows. Those you closed do not count.">

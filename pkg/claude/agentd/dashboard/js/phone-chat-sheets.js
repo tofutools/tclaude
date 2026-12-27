@@ -203,6 +203,14 @@ function NewTaskSheet({ post, snapshot, group: suggested, actions, close }) {
 }
 export const openNewTaskSheet = (props) => openPhoneSheet({ label: 'New task', Body: NewTaskSheet, props });
 
+// FoldRow folds and unfolds all posts of what is open (allItems).
+export const FoldRow = ({ items, close }) => items.length > 0 && html`<${ButtonRow} buttons=${items.map(({ key, label, run }) => ({ key, label, onClick: () => { close(); run(); } }))} />`;
+
+function ThreadSheet({ items, close }) {
+  return html`<div class="phone-chat-card"><${SheetTitle}>This thread<//><${FoldRow} items=${items} close=${close} /></div>`;
+}
+export const openThreadSheet = (props) => openPhoneSheet({ label: 'More about this thread', Body: ThreadSheet, props });
+
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {
   if (what === 'mute') { openMuteSheet({ channel: props.channel }, props.actions); return; }
@@ -213,8 +221,8 @@ export function openChannelForm(what, props) {
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
 // loaded ones, for those who wrote and are gone. inThread are those of the open thread. now is the
 // open channel as it changes: its admins do while the sheet is open. onCard opens an agent's
-// sheet in this one's place.
-function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inThread = null, actions, onCard, onThreads, close }) {
+// sheet in this one's place. folding (allItems) is of what is open.
+function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inThread = null, folding = [], actions, onCard, onThreads, close }) {
   const agents = agentsById(snapshot.value);
   const channel = now?.value?.id === opened.id ? now.value : opened;
   const { members: here, pending, vacant } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
@@ -239,6 +247,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Start an agent…', onClick: () => actions.spawn(channel) }]} />`}
     <${MembersList} parts=${parts} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} vacant=${vacant}
       onTakeOut=${takeOut} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} onCard=${(agent) => onCard(agent, { current: channel, members: here, onTakeOut: here.some(({ id, invited, steward }) => id === agent.id && (invited || steward)) && takeOut ? () => takeOut(here.find(({ id }) => id === agent.id)) : null })} />
+    <${FoldRow} items=${folding} close=${close} />
     ${muteItems({ channel, actions, onMute: form('mute') }).map((item) => html`<${ButtonRow} key=${item.key} buttons=${[{ key: item.key, label: item.label, onClick: item.key === 'mute' ? item.run : act(item.run) }]} />`)}
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },

@@ -37,7 +37,20 @@ function FileRow({ file, there, onView }) {
 
 const save = (file) => downloadURL(file.url, { filename: file.filename });
 
-export function PostFiles({ post }) {
+// FileName is a file of a folded post (chat-tab-short.js): its name, which opens it, or saves
+// what cannot be shown.
+function FileName({ file, there, onView }) {
+  const { asking, why, first } = useAskFirst(file);
+  const views = !!viewerKind(file);
+  const open = () => (views ? onView(file) : save(file));
+  const name = html`${fileIcon(file)} ${middleCut(file.filename)}`;
+  if (!file.url) return html`<span class="chat-short-file" title=${`${file.filename}: stays on that machine`}>${name}</span>`;
+  return html`<button data-ui-exempt type="button" class="chat-short-file" title=${file.filename} aria-label=${`${views ? 'View' : 'Download'} ${file.filename}`} aria-busy=${asking ? 'true' : null} onClick=${there ? first('View', open) : open}>${name}</button>
+    ${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
+}
+
+// names: only their names, for a folded post.
+export function PostFiles({ post, names = false }) {
   const [viewing, setViewing] = useState(null);
   const [broken, setBroken] = useState([]); // pictures that do not load go by name
   const files = post.files || [];
@@ -46,10 +59,10 @@ export function PostFiles({ post }) {
   const goesByName = (file) => setBroken((ids) => [...ids, file.id]);
   const pictures = files.filter((file) => file.url && isPicture(file) && !broken.includes(file.id));
   const others = files.filter((file) => !pictures.includes(file));
-  return html`<div class="chat-files">
-    ${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => there ? html`<${PictureThere} key=${file.id} file=${file} alone=${pictures.length === 1} onView=${setViewing} onBroken=${() => goesByName(file)} />` : html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
+  return html`<div class=${names ? 'chat-short-files' : 'chat-files'}>
+    ${names ? files.map((file) => html`<${FileName} key=${file.id} file=${file} there=${there} onView=${setViewing} />`) : html`${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => there ? html`<${PictureThere} key=${file.id} file=${file} alone=${pictures.length === 1} onView=${setViewing} onBroken=${() => goesByName(file)} />` : html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
       aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" onError=${() => goesByName(file)} /></button>`)}</div>`}
-    ${others.map((file) => html`<${FileRow} key=${file.id} file=${file} there=${there} onView=${setViewing} />`)}
+    ${others.map((file) => html`<${FileRow} key=${file.id} file=${file} there=${there} onView=${setViewing} />`)}`}
     ${viewing && html`<${AttachmentViewer} source=${there ? { ...messageFileSource(`chat-${post.id}`), why: ({ url }) => whyNot(url) } : messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
   </div>`;

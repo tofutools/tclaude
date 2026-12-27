@@ -1430,6 +1430,23 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   thread; a question in it opens it again, and then it counts as any other.
   A search hit, a day you pick and the first new post unfold the post they lead to. A link
   opens the thread, with the whole post at its top.
+- **▾** beside the time of a long post folds it to three lines of its text, and **▸** unfolds it,
+  in a channel, a direct message and a thread. Lists, headings, code and tables run on in those
+  lines. Files and pictures become their names, which still open them, and all else stays:
+  title, tasks, pull requests, replies, reactions, and a question's options. The arrow is there
+  only when there is something to fold; on a post that follows another of the same author it
+  shows when you point at it. A done post is one line all the same; unfolded, it has both.
+  - What you fold stays so after a reload and on your other devices, for the last 500 posts. The
+    first post of a thread is folded in its thread by itself, so that a thread opens with all of it.
+  - **Fold all posts** and **Unfold all posts** are in the ⋯ menu of a channel, a direct message
+    and a thread, in the command palette for what is open, and an Alt+click on any arrow. On a
+    phone they are behind ⓘ or ⋯. They count up to the newest post, for older ones that load
+    later too; what comes after that is open. What you do with one post afterwards goes before it.
+  - With **Fold long posts by themselves** in Config › Chat, off by default, posts of more than 15
+    lines are folded once you have read them. New ones are open, and stay so until you open the
+    channel the next time. One that you unfold stays open.
+  - A search hit, the first new post and ↑ show the whole post they lead to, and what you had
+    folded is folded again later. The browser's own search finds only what is shown.
 - **I think it's done**, at the top of a thread that somebody else began, asks them to confirm
   it, with a few words if you like; **Mark done** beside it does it without asking. When
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**

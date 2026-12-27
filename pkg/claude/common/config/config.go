@@ -272,6 +272,9 @@ type ChatConfig struct {
 	// ClickOpensTask: a click on a task in the chat opens it, where it otherwise goes to
 	// the task's card on the board.
 	ClickOpensTask bool `json:"click_opens_task,omitempty"`
+	// FoldLong: a post of more than 15 lines is folded in the dashboard by itself once the
+	// operator has read it.
+	FoldLong bool `json:"fold_long,omitempty"`
 	// FormatOnPhone: the field to write in draws lists, code and bold while one types on
 	// the phone too, as it does elsewhere.
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
@@ -324,6 +327,11 @@ func (c *Config) ChatClickOpensTask() bool {
 // ChatSmileys reports whether chat.smileys is on.
 func (c *Config) ChatSmileys() bool {
 	return c == nil || c.Chat == nil || c.Chat.Smileys == nil || *c.Chat.Smileys
+}
+
+// ChatFoldLong reports whether chat.fold_long is on.
+func (c *Config) ChatFoldLong() bool {
+	return c != nil && c.Chat != nil && c.Chat.FoldLong
 }
 
 // ChatFormatOnPhone reports whether chat.format_on_phone is on.

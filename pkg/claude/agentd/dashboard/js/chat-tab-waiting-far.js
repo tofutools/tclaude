@@ -103,8 +103,8 @@ export function WaitingThread({ merged, writing, here, onBack, onClose = null })
     ${error && html`<div class="chat-silent" role="status"><p>${why}${ready && ` This is from ${timeOf(merged.reading.readAt.value)}.`}</p>
       ${error.code === 'not_found' ? html`<${Button} size="sm" onClick=${onBack}>Back to the list<//>` : html`<${Button} size="sm" disabled=${busy} busy=${busy} onClick=${merged.reading.check}>Try again<//>`}</div>`}
     ${!ready && !error && html`<div class="empty" role="status">Asking ${name}…</div>`}
-    ${ready && html`<${PostList} key=${address} feed=${plainFeed} here=${here} label="Replies" since=${first.created_at} endRef=${end} anchor=${first}
-        before=${html`<div class="chat-first"><${PostRow} post=${without(first)} /></div>`} />
+    ${ready && html`<${PostList} key=${address} of=${address} feed=${plainFeed} here=${here} label="Replies" since=${first.created_at} endRef=${end} anchor=${first}
+        before=${html`<div class="chat-first"><${PostRow} root post=${without(first)} /></div>`} />
       ${now && (row.proposed ? html`<div class="chat-waiting-now"><${Proposed} thread=${row} id=${address} actions=${actionsThere(merged, row, writing.actions.notify)} /></div>`
         : html`<div class="chat-waiting-now"><${Choices} key=${asked.id} post=${asked} picks=${writing.farPicks} /></div>`)}
       ${may ? html`<${Composer} key=${address} plain picks=${writing.farPicks} at=${address} thread=${address} people=${[]} members=${[]} actions=${actions} drafts=${writing.drafts} phone=${!!writing.phone} placeholder=${`Answer on ${name}`} onSend=${() => end.current?.()} />`
