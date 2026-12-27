@@ -203,15 +203,20 @@ func TestWheels_GroupWheelLockCASAndInUse(t *testing.T) {
 	w = decodeWheel(t, h.operator(http.MethodPatch, "/api/wheels/"+w.ID, map[string]any{"revision": edited.Revision, "enabled": true}), http.StatusOK)
 	require.Equal(t, http.StatusOK, h.operator(http.MethodPost, "/api/resource-locks", map[string]any{"kind": "wheel", "id": w.ID, "locked": false}).Code)
 
-	// An agent locks and unlocks it with groups.resources.lock, not without.
-	lock := func(locked bool) *httptest.ResponseRecorder {
-		return h.agent(member, http.MethodPost, "/v1/resource-locks", map[string]any{"kind": "wheel", "id": w.ID, "locked": locked})
-	}
-	require.Equal(t, http.StatusForbidden, lock(true).Code)
+	// The command locks it for the operator only: a locked wheel's entries go
+	// out as their own words. groups.resources.lock does not change that.
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(member, agentd.PermGroupsResourcesLock, db.PermEffectGrant, `{"group":["design"]}`, "test"))
-	require.Equal(t, http.StatusOK, lock(true).Code)
+	lock := func(locked bool) map[string]any { return map[string]any{"kind": "wheel", "id": w.ID, "locked": locked} }
+	require.Equal(t, http.StatusForbidden, h.agent(member, http.MethodPost, "/v1/resource-locks", lock(true)).Code)
+	assert.False(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
+	byCommand := func(locked bool) int {
+		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/resource-locks", lock(locked)))).Code
+	}
+	require.Equal(t, http.StatusOK, byCommand(true))
 	assert.True(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
-	require.Equal(t, http.StatusOK, lock(false).Code)
+	require.Equal(t, http.StatusOK, byCommand(false))
+	_, err = db.RevokeAgentPermission(member, agentd.PermGroupsResourcesLock)
+	require.NoError(t, err)
 
 	// A patch at a stale revision is refused with the wheel as it is now.
 	name := "daily standup"

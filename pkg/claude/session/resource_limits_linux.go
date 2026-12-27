@@ -548,8 +548,8 @@ func PrepareResourceCgroup(sessionID string, limits sandboxpolicy.ResourceLimits
 		// An accounting-only boundary wants every counter the delegation carries,
 		// but none of them is a ceiling: a controller this subtree lacks costs the
 		// operator visibility rather than enforcement, so it degrades rather than
-		// refusing. pids is included opportunistically — the documented
-		// `Delegate=cpu memory` does not carry it.
+		// refusing. pids is included opportunistically: an older unit
+		// with `Delegate=cpu memory` does not carry it.
 		for _, controller := range []string{"memory", "cpu", "pids"} {
 			if containsString(available, controller) {
 				wanted = append(wanted, controller)
