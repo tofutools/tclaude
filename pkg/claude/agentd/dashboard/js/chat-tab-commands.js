@@ -10,10 +10,11 @@ import { everywhere, searchItem } from './chat-tab-search.js';
 import { allowedIn } from './chat-tab-manage.js';
 import { muteItems } from './chat-tab-mute.js';
 import { NO_GROUP } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
 import { proposing } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
+import { stuckAgents } from './chat-tab-agents.js';
 import { navigateToPath } from './nav-history.js';
 import { toPath } from './nav-history-core.js';
 import { peopleOrder } from './people-order.js';
@@ -121,9 +122,11 @@ function threadCommands({ opened, first, mutes, writing, actions, does, wiz }) {
 // pageCommands are the chat's pages, and what is made of the text that is typed.
 export function pageCommands({ snapshot, does, wiz = plain }) {
   const count = waitingCount(snapshot?.chat);
+  const stuck = stuckAgents(snapshot).length;
   return {
     waiting: command({ id: 'chat-waiting', icon: '◆', label: wiz('Go to Waiting for you', 'Scry who awaits you'), hint: count ? `${count} in the chat` : 'nothing in the chat', keywords: 'chat waiting questions confirm for me', run: () => does.show({ page: CHAT_WAITING }) }),
     rest: [
+      ...(stuck ? [command({ id: 'chat-stuck', icon: '❗', label: wiz('Go to Stuck in a terminal', 'Scry who is spellbound'), hint: `${stuck} in the chat`, keywords: 'chat agents permission question blocked terminal', run: () => does.show({ page: CHAT_STUCK }) })] : []),
       command({ id: 'chat-threads', icon: '☰', label: wiz('Go to Threads', 'Scry the tales'), hint: 'in the chat', keywords: 'chat threads open list', run: () => does.show({ page: CHAT_THREADS, again: true }) }),
       command({ id: 'chat-settings', icon: '⚙', label: wiz('Go to Chat settings', 'Scry the parley settings'), hint: 'Config › Chat', keywords: 'config preferences options chat', run: () => does.settings() }),
       command({ forQuery: (query) => (POST.test(query) ? { icon: '💬', label: `Go to ${query}`, hint: 'the post, in its thread', top: true, run: () => does.post(query) } : null) }),

@@ -7,7 +7,8 @@ import { useContext, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
-import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
+import { AgentsContext, agentStatus, StatusDot, StuckContext } from './chat-tab-agents.js';
+import { StuckCount, stuckIn, stuckText } from './chat-tab-stuck.js';
 import { HarnessLogo } from './chat-tab-runs.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
@@ -21,7 +22,7 @@ import { Closable, DirectRows, fullName, StewardMark } from './chat-tab-direct.j
 import { MoreButton, SomeRows } from './chat-tab-more.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -51,11 +52,12 @@ const opens = (open) => (event) => {
   open();
 };
 
-function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = '', tree = null, hidden = null }) {
+function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = '', tree = null, hidden = null, stuck = 0 }) {
+  const its = useContext(StuckContext)?.by.get(directWith(channel.address));
   const status = agentStatus(useContext(AgentsContext).get(directWith(channel.address)));
   const { isNew, hasPosts, named, text } = newsOf(channel, hidden);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [fullName(channel), channel.steward && 'the Steward', hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, its ? `stuck in its terminal: ${its.says}` : status?.text, stuckText(stuck), channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${isNew ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
     ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint ? `${channel.name}: ${hint}` : (channel.prefix || channel.full) && fullName(channel), channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
@@ -64,6 +66,7 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
     <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
+    <${StuckCount} count=${stuck} word=${its?.word} text=${its ? `Stuck in its terminal: ${its.says}` : undefined} />
     <${ForYouCount} count=${named} text=${text} />
   </a>`;
 }
@@ -87,11 +90,12 @@ function GroupRow({ row, look, folds, arrows, ...rest }) {
   const toggle = () => folds.setOpen(node, !open);
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
+  const stuck = stuckIn(node, open, useContext(StuckContext)?.by);
   return html`<div ...${look(row)} role="none" style=${depth ? `--depth: ${depth}` : null}>
     ${arrows && (hasMore ? html`<button data-ui-exempt type="button" class="chat-tree-fold" tabindex="-1" aria-hidden="true" title=${`${open ? 'Fold' : 'Show what is in'} ${name}`} onClick=${toggle}><${DisclosureTri} open=${open} /></button>` : html`<span class="chat-tree-fold"></span>`)}
-    ${shown ? html`<${ChannelRow} channel=${shown} tree=${tree} hidden=${hidden} ...${rest} current=${shown.id === rest.current} />`
-      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${node.group}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
-        onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${MuteBell} mute=${node.mute} /><${ForYouCount} count=${named} text=${text} /></div>`}
+    ${shown ? html`<${ChannelRow} channel=${shown} tree=${tree} hidden=${hidden} stuck=${stuck} ...${rest} current=${shown.id === rest.current} />`
+      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${node.group}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text, stuckText(stuck)].filter(Boolean).join(', ')} onClick=${toggle}
+        onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${MuteBell} mute=${node.mute} /><${StuckCount} count=${stuck} /><${ForYouCount} count=${named} text=${text} /></div>`}
   </div>`;
 }
 
@@ -158,6 +162,7 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
   const { roots, listed, away, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
   const { on, look } = useListDrag({ rows: [...freeRows(free), ...trees.flatMap(({ rows }) => rows)], roots: [free, ...listed], folds });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
+  const stuck = useContext(StuckContext);
   const row = (channel) => html`<${ChannelRow} key=${channel.id} channel=${channel}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
   const heading = (text, what, onNew, more = null) => html`<div class="chat-list-heading"><h2 class="ui-eyebrow">${text}</h2>
@@ -172,6 +177,11 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
       <span class="chat-channel-name">Waiting for you</span>
       <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
     </a>
+    ${stuck && (stuck.all.length > 0 || current === CHAT_STUCK) && html`<a class="chat-channel chat-channel-stuck" href=${hrefOf(CHAT_STUCK)} onClick=${opens(stuck.toPage)} aria-current=${current === CHAT_STUCK ? 'page' : null}>
+      <span class="chat-stuck-sign" aria-hidden="true">!</span>
+      <span class="chat-channel-name">Stuck in a terminal</span>
+      ${stuck.all.length > 0 && html`<span class="ui-badge chat-stuck-count" title=${stuckText(stuck.all.length)} aria-label=${stuckText(stuck.all.length)}>${stuck.all.length}</span>`}
+    </a>`}
     <a class="chat-channel chat-channel-threads" href=${hrefOf(CHAT_THREADS)} onClick=${opens(onThreads)} aria-current=${current === CHAT_THREADS ? 'page' : null}>
       <span class="chat-channel-mark" aria-hidden="true">☰</span>
       <span class="chat-channel-name">Threads</span>

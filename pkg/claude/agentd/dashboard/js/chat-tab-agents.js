@@ -7,6 +7,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { calledHere } from './chat-tab-model.js';
 import { statusClass, statusInfo } from './agent-status.js';
+import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -41,6 +42,37 @@ export function agentStatus(agent) {
   return { kind: KINDS[className] || 'idle', text, title, detail: status === 'working' ? detail : '', className };
 }
 
+// StuckContext has who is stuck in a terminal, and opens it: { all, by, open, message, toPage }
+// (useStuck in chat-tab-stuck-page.js). Without it nothing in the chat leads there.
+export const StuckContext = createContext(null);
+
+const A_TOOL = /^(?:.* permission to use )?([\w.:-]{1,80}?)\.?$/;
+
+// stuckOf is on what an agent waits in its own terminal: { word, short, says, tool }, or null. A harness
+// says the tool, or a sentence that ends with it or has none.
+export function stuckOf(agent) {
+  if (agentStatus(agent)?.kind !== 'waits') return null;
+  const { status, detail } = statusInfo(agent.state, agent.online);
+  const its = A_TOOL.exec(detail)?.[1] || '';
+  if (status === 'awaiting_input' || its === 'AskUserQuestion') return { word: 'question', short: 'asks you a question', says: 'asks you a question' };
+  if (its === 'ExitPlanMode') return { word: 'plan', short: 'plan to approve', says: 'asks you to approve its plan' };
+  const tool = its && its !== 'permission' ? `: ${its}` : '';
+  return { word: 'permission', short: `permission${tool}`, says: `asks for a permission${tool}`, tool: tool.slice(2) };
+}
+
+// stuckAgents are all of them: [{ id, name, groups, … }].
+export const stuckAgents = (snapshot) => [...agentsById(snapshot).values()].flatMap((agent) => {
+  const its = stuckOf(agent);
+  return its ? [{ id: agent.agent_id, name: calledHere(agent.agent_id, agent.title) || agent.agent_id, groups: agent.groups || [], ...its }] : [];
+}).sort((a, b) => a.name.localeCompare(b.name));
+
+// StuckOpen is the button beside words that say who is stuck: to the terminal of the one, or to all.
+export function StuckOpen({ who }) {
+  const stuck = useContext(StuckContext);
+  if (!stuck || !who.length) return null;
+  return html`<${Button} size="sm" class="chat-stuck-open" onClick=${() => (who.length === 1 ? stuck.open(who[0]) : stuck.toPage())}>${who.length === 1 ? 'Open terminal' : 'Show them'}<//>`;
+}
+
 // StatusDot is the sign at an agent's name. Every kind has a shape of its own
 // (chat-tab.css), so that the colour is not the only sign. The words are on hover, and for a screen
 // reader unless they are said beside it (said).
@@ -61,15 +93,16 @@ export function activityOf(agents) {
   const works = by('working');
   const names = (those) => listed(those.map(({ name }) => name));
   return {
-    waits: waits.length === 1 ? `${names(waits)} ${waits[0].status.text}`
-      : waits.length >= COUNTED ? `${waits.length} agents wait for you` : waits.length ? `${names(waits)} wait for you` : '',
+    who: waits.flatMap(({ id }) => id || []),
+    waits: waits.length === 1 ? `${names(waits)} ${waits[0].stuck?.says || waits[0].status.text}`
+      : waits.length >= COUNTED ? `${waits.length} agents wait for you in their terminals` : waits.length ? `${names(waits)} wait for you in their terminals` : '',
     works: works.length === 1 ? `${names(works)} ${works[0].status.detail ? `is working: ${works[0].status.detail}` : 'is working'}`
       : works.length >= COUNTED ? `${works.length} agents are working` : works.length ? `${names(works)} are working` : '',
   };
 }
 
 // useCalm gives a text a second after it changed, as it is by then.
-function useCalm(value) {
+export function useCalm(value) {
   const [shown, setShown] = useState(value);
   const now = useRef(value);
   now.current = value;
@@ -84,11 +117,16 @@ function useCalm(value) {
 }
 
 // Activity is the line under a field, for the agents with these ids. A click opens
-// the members (onMembers).
-export function Activity({ about, onMembers = null }) {
+// the members (onMembers). With bar who waits is said over the field (StuckBar).
+export function Activity({ about, onMembers = null, bar = false }) {
   const agents = useContext(AgentsContext);
-  const { waits, works } = useCalm(activityOf(about.map((id) => agents.get(id)).filter(Boolean).map((agent) => ({ name: calledHere(agent.agent_id, agent.title), status: agentStatus(agent) }))));
+  const { waits: said, works, who } = useCalm(activityOf(about.map((id) => agents.get(id)).filter(Boolean).map((agent) => ({ id: agent.agent_id, name: calledHere(agent.agent_id, agent.title), status: agentStatus(agent), stuck: stuckOf(agent) }))));
+  const leads = !!useContext(StuckContext);
+  const waits = bar && leads ? '' : said;
   if (!waits && !works) return null;
-  const text = html`${waits && html`<span class="chat-activity-waits state-awaiting">◆ ${waits}</span>`}${waits && works && ' · '}${works && html`<span>${works}</span>`}`;
-  return onMembers ? html`<button data-ui-exempt type="button" class="chat-activity" title="Show the members" onClick=${onMembers}>${text}</button>` : html`<span class="chat-activity">${text}</span>`;
+  const first = waits && html`<span class="chat-activity-waits state-awaiting">${leads ? html`<span class="chat-stuck-sign" aria-hidden="true">!</span>` : '◆'} ${waits}</span>`;
+  const then = works && html`<span>${works}</span>`;
+  const line = (text) => (onMembers ? html`<button data-ui-exempt type="button" class="chat-activity" title="Show the members" onClick=${onMembers}>${text}</button>` : html`<span class="chat-activity">${text}</span>`);
+  if (!waits || !leads) return line(html`${first}${first && then && ' · '}${then}`);
+  return html`<div class="chat-activity-stuck">${line(first)}<${StuckOpen} who=${who} />${then && line(html`· ${then}`)}</div>`;
 }

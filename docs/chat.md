@@ -1205,7 +1205,10 @@ new question is both, and counts once.
   on a machine shows that one alone. A machine shows it by the rights `human.chat.read` and
   `human.chat.answer`. One that is away keeps its rows, with the time that they are from, and they
   can't be answered until it is back.
-- **Threads**, under it, lists the open threads, the newest answer first, those that are
+- **Stuck in a terminal** is there while an agent of any group waits in its own terminal, for a
+  permission or for an answer. Nothing that you write in the chat gets such an agent going again. The
+  page lists them all, each with **Open terminal** and, on a computer, **Message**.
+- **Threads**, under that, lists the open threads, the newest answer first, those that are
   proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
   leads there too. A row has the beginning, the last answer, whom the thread waits for, and
   how much in it is new for you. A click opens it beside its channel, and **‹ Threads**
@@ -1222,6 +1225,11 @@ new question is both, and counts once.
 - A sign at each agent's name says what it does, in the colours of the Groups view: a
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.
+- A red ring and a **!** are at the picture of an agent that is stuck in its terminal: at its newest
+  loaded post that shows a picture, and in the members. A click opens the terminal; rest on it for what the agent
+  asks for, such as "permission: Bash", and for **Message**. The list has a **!** at its direct message,
+  and at its group with how many there are; a folded group counts those under it. Amber stays for
+  what you are asked in the chat itself. A mark comes when the agent has waited a second.
 - **👑** is at the name of an agent that owns the channel's group: at its posts, in the
   members, on its card, and where you name or ask it. It says who owns the group now, also at old
   posts. A blue **shield** in the same places is at an admin of the channel; one that is both
@@ -1229,7 +1237,8 @@ new question is both, and counts once.
 - **Make admin** and **Remove as admin** are on an agent's card, in a channel
   that can have admins. Removing the last one asks first.
 - The line under a field says who of those a post there is for waits for you, and who
-  works: "ann waits for a permission · bob is working: Bash".
+  works: "ann asks for a permission: Bash · bob is working: Edit". Beside the first is **Open
+  terminal**, or **Show them** when several are stuck.
 - **👥**, at the top of a channel or thread, shows its members at the right, those who wait
   for you first, with what each does and how much waits for it. A click on one opens the
   agent's card, as a right-click does: write to it, open its terminal, start it, find it in
@@ -1548,7 +1557,9 @@ channel and to the list, and the phone's Back goes where you came from.
   much waits for an agent is there too, and beside it in the list; tap it for the
   details.
 - What the agents do is shown by the same signs as on the desktop, at their names and in
-  the line under the field.
+  the line under the field. While an agent there is stuck in its terminal, a red bar over the field
+  says so, with **Open terminal**. **Stuck in a terminal** is in the list here too: tap the picture
+  there for the agent's card, to write to it.
 - **ⓘ**, at the top of a channel or thread, shows who is there and what they do, with a
   field that finds them. Tap an agent to write to it, open its terminal, start it, or, with
   **More…**, for its whole menu. What **⋯** has on the desktop is there too.

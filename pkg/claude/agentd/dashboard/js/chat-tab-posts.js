@@ -17,7 +17,7 @@ import { Ended, Settled, settledText } from './chat-tab-question.js';
 import { Choices, Sending, withPicks } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
-import { DoneRun, FoldButton, FoldedPost, foldRuns, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
+import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
 import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
@@ -25,6 +25,7 @@ import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { AgentsContext, StatusDot } from './chat-tab-agents.js';
+import { NewestContext, NewestMark, useNewest } from './chat-tab-stuck.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { Marks, nextPlace } from './chat-tab-news.js';
@@ -152,7 +153,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
-    ${follows ? time : html`<${Avatar} post=${post} click />`}
+    ${follows ? time : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
@@ -583,6 +584,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // In a channel only: a thread's answers are not done by themselves.
   // Under a filter posts can follow each other here that do not in the channel: each has its line.
   const filtered = !!useContext(FilterContext)?.item;
+  const newest = useNewest(items, anchor, (post) => post.source === 'spawn' || (!!onThread && isLine(post)));
   const rows = onThread && !filtered ? foldRuns(items, { found }) : items;
   // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
   // for the opening only: when a page with it is loaded later, somebody is reading there.
@@ -603,7 +605,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     keep();
   }, [opening, isThere, !!open, folded]);
 
-  return html`<div class="chat-scroll-wrap">
+  return html`<${NewestContext.Provider} value=${newest}><div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
       ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
@@ -624,5 +626,5 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     </div>
     ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
     ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
-  </div>`;
+  </div><//>`;
 }

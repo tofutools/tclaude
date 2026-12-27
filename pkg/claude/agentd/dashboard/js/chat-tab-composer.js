@@ -19,6 +19,7 @@ import { OfflineLine } from './chat-tab-offline.js';
 import { peopleOrder } from './people-order.js';
 import { useSteady } from './use-steady.js';
 import { Activity } from './chat-tab-agents.js';
+import { StuckBar } from './chat-tab-stuck.js';
 import { SpawnIcon } from './spawn-icon.js';
 import { Button } from './ui-components.js';
 
@@ -107,8 +108,8 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const oneLine = useOneLine({ root, text: draft.text, busy, off: phone, under: draft.files.length > 0 || asking || !!error });
   const id = `chat-write-${at}`;
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
-  const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} />`}</div>`;
-  return html`<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
+  const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} bar=${phone} />`}</div>`;
+  return html`${phone && about && html`<${StuckBar} about=${about} />`}<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
