@@ -629,12 +629,12 @@ test('how much waits for an agent is beside it, and in full with a click', async
   await harness.act(() => state.refresh());
   await settle();
   const row = () => root.querySelector('.chat-direct .chat-channel');
-  assert.match(row().textContent, /bob\s*6 unread/);
+  assert.match(row().textContent, /bob\s*6 queued/);
   await harness.act(() => row().click());
   await settle();
   const head = root.querySelector('.chat-channel-pane .chat-head');
-  await harness.act(() => getByRole(head, 'button', { name: '6 unread' }).click());
-  assert.match(head.textContent, /20 received · 14 read · 6 unread: 2 not delivered yet, 4 delivered and not worked on · the oldest for 5 min/);
+  await harness.act(() => getByRole(head, 'button', { name: '6 queued' }).click());
+  assert.match(head.textContent, /20 received · 14 read · 6 queued: 2 not delivered yet, 4 delivered · the oldest for 5 min/);
   boxes = [{ ...box, away: true }];
   await harness.act(() => state.show({ channel: 'ch_1' }));
   await harness.act(() => state.show({ channel: 'dm_1' }));
@@ -648,12 +648,36 @@ test('how much waits for an agent is beside it, and in full with a click', async
   await mounted.unmount();
 });
 
+test('the card of an agent says its queue in full, and warns of the limit', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { AgentDetails } = await harness.importDashboardModule('js/chat-tab-card.js');
+  const mail = async (box) => {
+    const root = harness.document.createElement('div');
+    harness.document.body.append(root);
+    const mounted = await harness.mount(harness.html`<${AgentDetails} agent=${{ id: 'agt_b', name: 'bob' }} snapshot=${{ agents: [{ agent_id: 'agt_b', title: 'bob', online: true }] }} boxes=${{ limit: 10, by: box ? { agt_b: box } : {} }} onGroup=${() => {}} />`, root);
+    const key = [...root.querySelectorAll('.chat-card-rows dt')].find((dt) => dt.textContent === 'Mail');
+    const text = key.nextElementSibling.textContent;
+    await mounted.unmount();
+    return text;
+  };
+  assert.equal(await mail(null), 'nothing queued');
+  assert.equal(await mail({ waiting: 1, undelivered: 1, unprocessed: 1 }), '1 queued: 1 not delivered yet');
+  assert.equal(await mail({ waiting: 8, undelivered: 0, unprocessed: 8 }), 'nearly full, 8 of 10 · 8 queued: 8 delivered');
+  assert.equal(await mail({ waiting: 10, undelivered: 0, unprocessed: 10, full: true }), 'full, takes no more just now · 10 queued: 10 delivered');
+});
+
 test('a mailbox in words, and only the newest answer counts', async (t) => {
   const harness = await createPreactHarness(t);
-  const { createMailboxes, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
+  const { createMailboxes, mailboxFacts, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
   assert.equal(mailboxText(undefined, 10), '');
   assert.equal(mailboxText({ waiting: 0, unprocessed: 0 }, 10), '');
-  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 unread', 'notices of posts have no limit');
+  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 queued', 'notices of posts have no limit');
+  assert.equal(mailboxText({ waiting: 2, unprocessed: 2 }, 10), '', 'one in work and one behind it');
+  assert.equal(mailboxText({ waiting: 3, unprocessed: 3 }, 10), '3 queued');
+  assert.equal(mailboxText({ waiting: 3, unprocessed: 3 }, 3), 'nearly full, 3 of 3', 'the limit goes first');
+  assert.equal(mailboxText({ waiting: 1, unprocessed: 1, full: true }, 1), 'full, takes no more just now');
+  assert.equal(mailboxFacts({ waiting: 1, undelivered: 0 }), '1 queued: 1 delivered', 'in full from the first on');
+  assert.equal(mailboxFacts({ waiting: 0 }), 'nothing queued');
   assert.equal(mailboxText({ waiting: 8, unprocessed: 8 }, 10), 'nearly full, 8 of 10');
   const start = new Date(0).toISOString();
   assert.deepEqual([30000, 59 * 60000, 5 * 3600000, 72 * 3600000].map((ms) => ageText(start, ms)), ['less than a minute', '59 min', '5 h', '3 days']);

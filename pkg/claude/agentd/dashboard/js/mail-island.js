@@ -25,7 +25,7 @@ import { AwayAnswer, PEER_MAIL_EVENT, PeerMailHost, awayTicket, peerLabelOf, pee
 import { shellConfirm, shellToast } from './shell-state.js';
 import { remoteNodeID } from './fleet-model.js';
 import { ProposalReader } from './proposal-reader.js';
-import { proposalTurn } from './proposals-model.js';
+import { opensChannels, proposalTurn } from './proposals-model.js';
 
 // openPeerMail opens the peer mail dialog (peer operator mail goes out
 // through this node, so it is offered only on this node's own view).
@@ -360,6 +360,7 @@ function GroupLinkReader({ request, controller }) {
   const src = into ? `${peer}:${link.source_group || '?'}` : (link.source_group || '?');
   const dst = into ? (link.dest_group || '?') : `${peer}:${link.dest_group || '?'}`;
   const who = link.mode === 'owners->members' ? 'owners' : 'members';
+  const opens = opensChannels(request.proposal?.items, request.proposal?.state);
   return html`<${Fragment}>
     <div class="mail-reader-head">
       <div class="mail-subject">🌐 Cross-node link request${sent ? ' (sent)' : ''} <span class="mail-id">#${shortId(request.id)}</span></div>
@@ -381,6 +382,7 @@ function GroupLinkReader({ request, controller }) {
         <div class="access-row"><span class="access-k">Edge</span><span class="access-v mono">${src} → ${dst} · ${mode}</span></div>
         <div class="access-row"><span class="access-k">Approving authorizes</span><span class="access-v">exactly this edge and mode, nothing broader.</span></div>
         <div class="access-row"><span class="access-k">Revoke</span><span class="access-v">any time from Inter-group links; takes effect on this node immediately</span></div>`}
+      ${opens.length > 0 && html`<div class="access-row"><span class="access-k">Chat channels</span><span class="access-v">${opens.join(' ')}</span></div>`}
     </div></div>
     <div class="mail-reader-actions access-reader-actions">
       ${handled ? html`<${Fragment}><span class=${`access-outcome ${outcome.cls}`}>${outcome.txt}</span>${request.decided_at && html`<span class="access-decided-at">${relTime(request.decided_at)}</span>`}</${Fragment}>`

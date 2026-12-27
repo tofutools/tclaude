@@ -39,6 +39,7 @@ type dashboardTriggerMutation struct {
 type dashboardTriggerView struct {
 	*db.TriggerRule
 	Group       string                 `json:"group,omitempty"`
+	MadeBy      *db.MadeByView         `json:"made_by,omitempty"`
 	Firings     []db.TriggerFiring     `json:"firings,omitempty"`
 	DwellStates []db.TriggerDwellState `json:"dwell_states,omitempty"`
 }
@@ -282,7 +283,7 @@ func resolveDashboardTriggerGroup(raw string) (*db.AgentGroup, error) {
 
 func triggerView(rule *db.TriggerRule) dashboardTriggerView {
 	rule = withTriggerWheelNames(rule)
-	view := dashboardTriggerView{TriggerRule: rule}
+	view := dashboardTriggerView{TriggerRule: rule, MadeBy: rule.MadeBy.View()}
 	if rule.GroupID > 0 {
 		if g, _ := db.GetAgentGroupByID(rule.GroupID); g != nil {
 			view.Group = g.Name

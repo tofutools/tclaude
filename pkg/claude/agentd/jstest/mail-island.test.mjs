@@ -437,6 +437,42 @@ test('a peer proposal shows member counts, never names, and accepts a ticked sub
   await mounted.unmount();
 });
 
+const OPENS = 'Once the link is active, the agents of “alpha” on alice, and the operator there, can also read and post in the open chat channels of “builders”.';
+const ONLY = 'You can set it to messages only in the group’s Links once it is active.';
+
+test('a proposal says before it is accepted that a link opens chat channels, while the link is ticked', async (t) => {
+  const items = aliceProposal.items.map((item) => (item.kind === 'group_link' ? { ...item, opens_channels: OPENS } : item));
+  const { harness, mounted, root } = await mountProposal(t, { ...aliceProposal, items });
+  assert.equal(root.querySelector('.proposal-channels').textContent, `${OPENS} ${ONLY}`);
+  const tick = root.querySelector('[data-item="i3"] .proposal-tick');
+  tick.checked = false;
+  await harness.act(() => harness.fireEvent(tick, 'change'));
+  assertAbsent(root.querySelector('.proposal-channels'));
+  await mounted.unmount();
+  const over = await mountProposal(t, { ...aliceProposal, items, state: 'withdrawn', awaiting: '' });
+  assertAbsent(over.root.querySelector('.proposal-channels'));
+  await over.mounted.unmount();
+});
+
+test('the card of a single link says it too, and nothing when the link carries messages only', async (t) => {
+  for (const opens of [OPENS, undefined]) {
+    const harness = await createPreactHarness(t);
+    const { MailApp } = await harness.importDashboardModule('js/mail-island.js');
+    const request = { id: 'gl-9', purpose: 'group_link', origin_peer: 'inst_alice1', conv_title: 'alice', status: 'pending', created_at: '2026-07-12T00:00:00Z', deadline: '2026-07-13T00:00:00Z',
+      link: { id: 'xlink_9', direction: 'in', source_peer_label: 'alice', source_group: 'alpha', dest_group: 'builders', mode: 'members->members' },
+      proposal: { ...aliceProposal, items: [{ ...aliceProposal.items[2], opens_channels: opens }] } };
+    const controller = controllerFor(harness.signals.signal({ ...populated(), selected: 'access-requests', selectedMsgId: request.id, messages: [] }));
+    controller.messageView = () => ({ access: true, allAccess: [request], pendingAccess: [request], handledAccess: [], search: '' });
+    controller.messageCountText = () => '1 pending';
+    const mounted = await harness.mount(harness.html`<${MailApp} controller=${controller} />`);
+    const text = mounted.container.querySelector('.access-reader-body').textContent;
+    assert.match(text, /exactly this edge and mode/);
+    assert.equal(text.includes(`${OPENS} ${ONLY}`), !!opens);
+    assert.equal(text.includes('Chat channels'), !!opens);
+    await mounted.unmount();
+  }
+});
+
 test('changing a link mode turns the reply into a counter-proposal with the full item list', async (t) => {
   const { harness, mounted, root, decided } = await mountProposal(t, aliceProposal);
   const mode = root.querySelector('[data-item="i3"] .proposal-mode');

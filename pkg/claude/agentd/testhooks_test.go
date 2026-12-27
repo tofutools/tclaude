@@ -623,6 +623,14 @@ func SetUnknownIntentCleanupDelayForTest(d time.Duration) func() {
 	return func() { unknownIntentCleanupDelay = prev }
 }
 
+// SetAwaitUnknownIntentCleanupForTest replaces the wait of that window, so that a test ends it
+// itself once it has read what must still be there.
+func SetAwaitUnknownIntentCleanupForTest(wait func()) func() {
+	prev := awaitUnknownIntentCleanup
+	awaitUnknownIntentCleanup = wait
+	return func() { awaitUnknownIntentCleanup = prev }
+}
+
 // SetRemoteControlLinkGraceForTest sets how long after a launch or a switch
 // the "open" intent waits for a link before it cycles Remote Access, so a
 // test can make a fresh launch count as old. Returns a restore closure.

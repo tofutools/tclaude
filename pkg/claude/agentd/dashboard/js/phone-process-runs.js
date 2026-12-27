@@ -33,6 +33,7 @@ import {
   PersonStepOutputs, PersonStepText, filledOutputs, isPersonStep, missingOutputs, personChoiceLabel, personChoicePasses,
 } from './process-person-step.js';
 import { PROSE } from './phone-prose.js';
+import { madeByText } from './made-by.js';
 
 const html = htm.bind(h);
 
@@ -182,7 +183,7 @@ function RunRow({ item, waiting, onOpen }) {
     <button data-ui-exempt type="button" class="phone-run-open" onClick=${() => onOpen(run.runId)}>
       <span class="phone-run-text">
         <span class="phone-run-name">${runName(run)}</span>
-        <span class="phone-run-sub">${[where, runPosition(run)].filter(Boolean).join(' · ')}</span>
+        <span class="phone-run-sub">${[where, runPosition(run), madeByText(run)].filter(Boolean).join(' · ')}</span>
         ${runWaits(run, now).map((line) => html`<span key=${line.id} class="phone-run-wait" data-run-wait-line>${line.text}</span>`)}
         ${run.scope?.task && html`<span class="phone-run-task" data-run-task=${run.scope.task}>◈ for task: ${run.scope.taskTitle || run.scope.task}</span>`}
         ${run.concerns > 0 && html`<span class="phone-run-concerns" data-run-concerns=${run.concerns}>⚑ ${run.concernsForYou

@@ -957,7 +957,7 @@ func tmuxServerNotRunning(err error) bool {
 
 func scheduleUnknownIntentCleanup(target *lifecycleTarget, intentRef *db.SessionExitIntentRef) {
 	goBackground(func() {
-		time.Sleep(unknownIntentCleanupDelay)
+		awaitUnknownIntentCleanup()
 		clearFailedExitIntentTarget(intentRef, target.tmuxSession)
 	})
 	if unknownIntentCleanupScheduledForTest != nil {
@@ -970,7 +970,7 @@ func scheduleUnknownIntentCleanup(target *lifecycleTarget, intentRef *db.Session
 // ref carries no selected-target binding to key the target CAS on.
 func scheduleUnknownIntentCleanupCurrent(intentRef *db.SessionExitIntentRef) {
 	goBackground(func() {
-		time.Sleep(unknownIntentCleanupDelay)
+		awaitUnknownIntentCleanup()
 		clearFailedExitIntent(intentRef)
 	})
 	if unknownIntentCleanupScheduledForTest != nil {
@@ -1182,6 +1182,9 @@ var softExitRetryDelay = 1500 * time.Millisecond
 // Unknown cleanup must remain available for the reaper to observe exits when
 // hooks and immediate probes are unavailable.
 var unknownIntentCleanupDelay = 65 * time.Second
+
+// awaitUnknownIntentCleanup is the wait itself, which a test can hold.
+var awaitUnknownIntentCleanup = func() { time.Sleep(unknownIntentCleanupDelay) }
 
 // softExitMaxAttempts bounds the TOTAL number of soft-exit injections per
 // stop (the initial one + retries). The first retry recovers an /exit

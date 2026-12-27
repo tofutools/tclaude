@@ -87,11 +87,13 @@ type jobJSON struct {
 	// tclaude-paused rhythm from a hand-paused one — `task-force status`
 	// (JOH-346) renders it as "disabled (auto: group-retired)". omitempty:
 	// only the exceptional auto-disabled state serializes.
-	DisabledReason string   `json:"disabled_reason,omitempty"`
-	CreatedAt      string   `json:"created_at,omitempty"`
-	LastRunAt      string   `json:"last_run_at,omitempty"`
-	LastRunStatus  string   `json:"last_run_status,omitempty"`
-	Warnings       []string `json:"warnings,omitempty"`
+	DisabledReason string `json:"disabled_reason,omitempty"`
+	// MadeBy is the linked machine that set the job up here, or changed it last.
+	MadeBy        *db.MadeByView `json:"made_by,omitempty"`
+	CreatedAt     string         `json:"created_at,omitempty"`
+	LastRunAt     string         `json:"last_run_at,omitempty"`
+	LastRunStatus string         `json:"last_run_status,omitempty"`
+	Warnings      []string       `json:"warnings,omitempty"`
 }
 
 func toJobJSON(j *db.AgentCronJob) jobJSON {
@@ -126,6 +128,7 @@ func toJobJSON(j *db.AgentCronJob) jobJSON {
 		OwnerPeer:                  j.OwnerPeer,
 		OwnerPeerAgent:             j.OwnerPeerAgent,
 		DisabledReason:             j.DisabledReason,
+		MadeBy:                     j.MadeBy.View(),
 		LastRunStatus:              j.LastRunStatus,
 	}
 	// For a group-target job, resolve the group's display name so the

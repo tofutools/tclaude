@@ -26,7 +26,7 @@ async function until(harness, check, what) {
   assert.fail(`never happened: ${what}`);
 }
 
-function recorder(targets = null, refuse = '') {
+function recorder(targets = null, refuse = '', answer = {}) {
   const requests = [];
   const fetchImpl = async (url, init = {}) => {
     requests.push([init.method || 'GET', url, init.body ? JSON.parse(init.body) : null]);
@@ -34,7 +34,7 @@ function recorder(targets = null, refuse = '') {
       return targets ? { ok: true, status: 200, json: async () => targets } : { ok: false, status: 404, text: async () => '' };
     }
     if (refuse && init.method && init.method !== 'GET') return { ok: false, status: 403, text: async () => refuse };
-    return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => (init.method === 'POST' ? answer : {}) };
   };
   return { requests, fetchImpl, writes: () => requests.filter(([method]) => method !== 'GET') };
 }
@@ -46,12 +46,12 @@ function pick(harness, select, value) {
   return harness.act(() => select.dispatchEvent(new harness.window.Event('change', { bubbles: true })));
 }
 
-async function mount(t, { snapshot = SNAPSHOT, readOnly = false, targets = null, refuse = '' } = {}) {
+async function mount(t, { snapshot = SNAPSHOT, readOnly = false, targets = null, refuse = '', answer = {} } = {}) {
   const harness = await createPreactHarness(t);
   const mod = await harness.importDashboardModule('js/phone-group-links.js');
   const sheets = await harness.importDashboardModule('js/phone-sheet.js');
   t.after(() => sheets.closePhoneSheet());
-  const net = recorder(targets, refuse);
+  const net = recorder(targets, refuse, answer);
   const notes = [];
   let refreshed = 0;
   const deps = { fetchImpl: net.fetchImpl, refresh: async () => { refreshed += 1; }, notify: (text, error) => notes.push([text, !!error]) };
@@ -108,13 +108,16 @@ test('a refused add stays open with the server\'s reason', async (t) => {
 
 test('across nodes: a peer\'s shared group, its approval said before sending', async (t) => {
   const targets = { hub_connected: true, peers: [{ peer: 'peer-1', label: 'laptop', link_capable: true, groups: [{ id: 'g9', name: 'shared', auto: false }] }] };
-  const { harness, q, dialog, button, net } = await mount(t, { targets });
+  const { harness, q, dialog, button, net } = await mount(t, { targets, answer: { edges: [{ direction: 'out', state: 'pending', opens_channels: 'You can post there.' }] } });
+  const { shellState } = await harness.importDashboardModule('js/shell-state.js');
   await harness.act(() => q('.phone-links-add').click());
   await until(harness, () => dialog()?.querySelector('.phone-agents-seg'), 'the peer choice');
   await harness.act(() => [...dialog().querySelectorAll('.phone-agents-seg-btn')].find((b) => /Peer/.test(b.textContent)).click());
   assert.match(dialog().querySelector('[data-peer-note]').textContent, /Needs laptop's approval/);
   await harness.act(() => button('Send request').click());
   await until(harness, () => !dialog(), 'the sheet closes');
+  assert.match(shellState.confirmation.value.body, /^You can post there\./, 'the dialog says what the link opens too');
+  await harness.act(() => shellState.resolveConfirmation(true));
   assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to_peer: 'peer-1', to_group_id: 'g9', mode: 'members->members', bidir: true, member_visibility: true, messaging: true }]], 'a phone link gives member visibility by default, as the desktop dialog does');
 });
 

@@ -210,6 +210,30 @@ func awaitLadderThenRelease(t *testing.T, release func(), reached func() bool, w
 	release()
 }
 
+// holdIntentCleanup keeps the observer window open until the returned func is called, so that what
+// must still be there in it is read without a race against the clock.
+func holdIntentCleanup(t *testing.T) func() {
+	t.Helper()
+	open := make(chan struct{})
+	var once sync.Once
+	end := func() { once.Do(func() { close(open) }) }
+	cleanupAfterBackgroundDrain(t, agentd.SetAwaitUnknownIntentCleanupForTest(func() {
+		select {
+		case <-open:
+		case <-time.After(20 * time.Second): // the test failed before it ended the window
+		}
+	}))
+	return end
+}
+
+// awaitEscalationKill waits until the watchdog killed the pane. It writes the intent again just
+// before, and in production the observer window outlasts it, so a test ends the window after it.
+func awaitEscalationKill(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(f.World.Tmux.MutationTargets("kill-pane")) > 0 },
+		10*time.Second, time.Millisecond, "the watchdog never killed the wedged pane")
+}
+
 // watchIntentCleanupScheduled reports whether the ladder has scheduled its
 // bounded observer-window cleanup. A scenario that releases the parked
 // watchdog and then expects that cleanup must wait for THIS, not merely for
@@ -757,7 +781,7 @@ func TestSoftExit_DeliveredIntentObserverWindow(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFlow(t)
-			t.Cleanup(agentd.SetUnknownIntentCleanupDelayForTest(100 * time.Millisecond))
+			endWindow := holdIntentCleanup(t)
 			conv := "intent-" + tc.slug
 			sessionID := "spwn-intent-" + tc.slug
 			tmuxSession := "tmux-intent-" + tc.slug
@@ -819,6 +843,8 @@ func TestSoftExit_DeliveredIntentObserverWindow(t *testing.T) {
 			assert.NotEmpty(t, intentAt)
 			assert.Equal(t, tmuxSession, gotTmux)
 
+			awaitEscalationKill(t, f)
+			endWindow()
 			agentd.WaitForBackgroundForTest()
 			assert.Equal(t, tc.wantSends, countSoftExitAttempts(f, tmuxSession+":0.0"),
 				"background retry must not add sends after the expected terminal state")
@@ -966,7 +992,7 @@ func TestSoftExit_RetryUnknownAfterSessionGonePreservesReaperAttribution(t *test
 func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testing.T) {
 	const eventID = "evt_888888888888888888888888"
 	f := newFlow(t)
-	t.Cleanup(agentd.SetUnknownIntentCleanupDelayForTest(time.Second))
+	endWindow := holdIntentCleanup(t)
 	const conv = "sxjn-1111-2222-3333-4444"
 	const sessionID = "spwn-sxjn"
 	const tmuxSes = "tmux-sxjn"
@@ -1018,7 +1044,7 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 			FROM sessions WHERE id = ?`, sessionID).Scan(&intent, &gotEventID))
 		return intent, gotEventID
 	}
-	// The 1s observer window comfortably outlasts this 100ms probe: any
+	// The observer window is held open through this 100ms probe: any
 	// clear observed here is the instant-clear regression, not the bounded
 	// cleanup.
 	assert.Never(t, func() bool {
@@ -1030,6 +1056,8 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 	assert.Equal(t, db.AgentExitActionStop, intent)
 	assert.Equal(t, eventID, gotEventID)
 
+	awaitEscalationKill(t, f)
+	endWindow()
 	agentd.WaitForBackgroundForTest()
 	assert.Equal(t, 1, countSoftExitAttempts(f, tmuxSes+":0.0"),
 		"the failed re-send delivers no bytes and no further retries run")

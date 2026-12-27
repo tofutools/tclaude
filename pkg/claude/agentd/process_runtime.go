@@ -294,6 +294,8 @@ type processRunView struct {
 	// Paused says an operator paused the run: it plans no new agent turns or
 	// program commands until resumed, while in-flight attempts finish.
 	Paused *processRunPauseView `json:"paused,omitempty"`
+	// MadeBy is the linked machine that started the run here, or resumed it last.
+	MadeBy *db.MadeByView `json:"madeBy,omitempty"`
 	// ProgramBounds is, per executable program node, where its latest attempt
 	// ran as recorded when it was planned: working directory and sandbox, or
 	// unconfined. A node whose attempts ran unscoped is absent.
@@ -440,6 +442,7 @@ type processRunSummaryView struct {
 	StateVersion int64                `json:"stateVersion"`
 	Scope        processRunScopeView  `json:"scope"`
 	Paused       *processRunPauseView `json:"paused,omitempty"`
+	MadeBy       *db.MadeByView       `json:"madeBy,omitempty"`
 	CreatedAt    time.Time            `json:"createdAt"`
 	UpdatedAt    time.Time            `json:"updatedAt"`
 }
@@ -1158,6 +1161,7 @@ func handleProcessRunList(w http.ResponseWriter, r *http.Request) {
 			Status: engine.RunStatus(runs[i].Status), StateVersion: runs[i].StateVersion,
 			Scope:     processRunScopeViewOf(runs[i].Scope),
 			Paused:    processRunPauseViewOf(runs[i].Scope),
+			MadeBy:    runs[i].Scope.MadeBy.View(),
 			CreatedAt: runs[i].CreatedAt, UpdatedAt: runs[i].UpdatedAt,
 		})
 	}
@@ -2066,7 +2070,7 @@ func processRunViewWith(record *db.ProcessRun, accounted map[string]struct{}, cl
 		Draining: checkpoint.Status == engine.RunRunning && engine.Draining(checkpoint),
 		Failure:  checkpoint.Failure,
 		Blocked:  blocked, Scope: processRunScopeViewOf(record.Scope), Performers: performers,
-		Paused: processRunPauseViewOf(record.Scope), ProgramBounds: programBounds, Loops: loops,
+		Paused: processRunPauseViewOf(record.Scope), MadeBy: record.Scope.MadeBy.View(), ProgramBounds: programBounds, Loops: loops,
 		Gates: gates, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
 		Overseer: processRunOverseerViewOf(record.ID), Concerns: processRunConcernViews(record.ID),
 		Amendments: amendments, Amended: amended,

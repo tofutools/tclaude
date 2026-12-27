@@ -87,6 +87,7 @@ func chatMayName(c *ChatChannel, participants ...string) error {
 var chatElsewhereColumns = [][2]string{
 	{"chat_mentions", "participant"}, {"chat_threads", "waits_for"}, {"chat_posts", "asks"}, {"chat_notices", "participant"},
 	{"chat_posts", "author"}, {"chat_threads", "updated_by"}, {"chat_threads", "proposed_by"}, {"chat_reactions", "participant"},
+	{"chat_starts", "started_by"},
 }
 
 // rebindChatElsewhereTx makes what a machine's participants wrote theirs under its new identity.

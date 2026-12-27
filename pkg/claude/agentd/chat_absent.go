@@ -33,6 +33,10 @@ func chatOutside(r *http.Request, by chatCaller, c *db.ChatChannel, text string)
 	if err != nil {
 		return nil, err
 	}
+	steward, err := chatStewardShort(text)
+	if err != nil {
+		return nil, err
+	}
 	var shown func(conv string) bool
 	for _, a := range agents {
 		id, conv := a.AgentID, a.CurrentConvID
@@ -41,7 +45,7 @@ func chatOutside(r *http.Request, by chatCaller, c *db.ChatChannel, text string)
 		}
 		name := chatAgentName(conv)
 		folded := chatFold(name)
-		if (name == "" || !strings.Contains(text, "@"+folded)) && !strings.Contains(text, "@"+id) {
+		if (name == "" || !strings.Contains(text, "@"+folded)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
 			continue
 		}
 		if shown == nil {
@@ -62,6 +66,7 @@ func chatOutside(r *http.Request, by chatCaller, c *db.ChatChannel, text string)
 			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: name}, folded})
 		}
 	}
+	n.addShort(steward)
 	// Anybody else is not to be found by id either.
 	n.only = true
 	return n, nil
@@ -110,11 +115,16 @@ func chatNamesIt(p *db.ChatPost, c *db.ChatChannel, id string) (who chatParticip
 	if err != nil {
 		return who, false, err
 	}
-	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, nil, func() bool { return false }, func(string) (*chatNames, error) {
+	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, nil, func() bool { return false }, func(text string) (*chatNames, error) {
 		n := &chatNames{channel: c, reads: map[string]bool{id: true}, only: true}
 		if name := chatParticipantName(id); name != id {
 			n.roster = []chatRosterName{{chatParticipant{ID: id, Name: name}, chatFold(name)}}
 		}
+		steward, err := chatStewardShort(text)
+		if err != nil {
+			return nil, err
+		}
+		n.addShort(steward)
 		return n, nil
 	})
 	is := func(n chatParticipant) bool { return n.ID == id }

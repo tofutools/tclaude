@@ -199,6 +199,37 @@ func TestPeerSetups_ThePreviewListsAndChangesNothing(t *testing.T) {
 	assert.Empty(t, pausedNotices(t))
 }
 
+// Scenario: Automations and the run lists say which machine set something up here, and once the
+// trust in it was lowered, that it is paused for that. What the operator made has neither.
+func TestPeerSetups_TheListsSayWhoseItIs(t *testing.T) {
+	h, theirs, own := newMachineSetups(t)
+	here := onHere(t, h)
+	list := func(path string) string {
+		code, out := here(http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, code, out)
+		return out
+	}
+	const made = `"name":"bob","act":"made"`
+	for path, n := range map[string]int{"/v1/cron": 1, "/api/triggers": 1, "/api/jobs": 2, "/v1/process/runs/" + theirs.run: 1, "/v1/process/runs/" + own.run: 0} {
+		out := list(path)
+		assert.Equal(t, n, strings.Count(out, made), "%s: %s", path, out)
+		assert.NotContains(t, out, "trust-ended", path)
+	}
+	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
+	for path, reason := range map[string]string{"/v1/cron": `"disabled_reason":"trust-ended"`, "/api/triggers": `"disabled_reason":"trust-ended"`,
+		"/api/jobs": `"disabled_reason":"trust-ended"`, "/v1/process/runs/" + theirs.run: `"by":"system:trust-ended"`} {
+		out := list(path)
+		assert.Contains(t, out, made, path)
+		assert.Contains(t, out, reason, path)
+	}
+	assert.Contains(t, list("/v1/process/runs"), made)
+	h.grant(t, agentd.PermProcessRunsRead, "")
+	code, out := h.call(http.MethodGet, "/v1/process/runs", nil)
+	require.Equal(t, http.StatusOK, code, out)
+	assert.Contains(t, out, theirs.run)
+	assert.NotContains(t, out, "madeBy", "a restricted machine isn't told who set a run up here")
+}
+
 // Scenario: trusting the machine again switches nothing on. An agent can't switch on what was
 // paused with the trust; the operator can, and then it is the operator's own: the next end of the
 // trust leaves it alone. What the trusted machine switches on is its own again.

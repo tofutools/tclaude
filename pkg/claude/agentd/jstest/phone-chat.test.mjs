@@ -385,14 +385,14 @@ test('the bare address is Home, also on the way back from a channel', async (t) 
 
 test('an agent that is offline: what waits for it, and Start', async (t) => {
   const { root, row, tap, settle, mounted } = await setup(t, { away: true });
-  assert.equal(row('ann').getAttribute('aria-label'), 'ann, 4 unread');
-  assert.equal(row('ann').querySelector('.chat-mailbox').textContent, '4 unread');
+  assert.equal(row('ann').getAttribute('aria-label'), 'ann, 4 queued');
+  assert.equal(row('ann').querySelector('.chat-mailbox').textContent, '4 queued');
   await tap(row('ann'));
   const line = root.querySelector('.phone-chat-agent');
   for (let i = 0; i < 20 && line.childElementCount < 2; i += 1) await settle();
   assert.ok(getByRole(line, 'button', { name: 'Start ann' }));
-  await tap([...line.querySelectorAll('button')].find((button) => button.textContent === '4 unread'));
-  assert.match(line.textContent, /9 received · 5 read · 4 unread/);
+  await tap([...line.querySelectorAll('button')].find((button) => button.textContent === '4 queued'));
+  assert.match(line.textContent, /9 received · 5 read · 4 queued/);
   assert.match(root.querySelector('.chat-composer').parentElement.textContent, /ann is offline and gets this when it starts/);
   await mounted.unmount();
 });

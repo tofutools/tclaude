@@ -10,6 +10,7 @@ import { SpawnActionFields, TemplatePlaceholderChips } from './spawn-action-fiel
 import { groupScopeLabel, localStamp } from './cell-format.js';
 import { tableState } from './table-kit.js';
 import { DrawnEntry, MessageSource } from './wheels-ui.js';
+import { MadeBy } from './made-by.js';
 
 const html = htm.bind(h);
 const TRIGGER_SOURCES = Object.freeze([
@@ -235,7 +236,7 @@ function TriggerRow({ rule, selected, actions, onSelect, onEdit, onChanged }) {
         onSelect(rule.id);
       }} aria-expanded=${selected ? 'true' : 'false'}>
       <td class="trigger-disclosure">${selected ? '▾' : '▸'}</td>
-      <td><div class="rowname">${rule.name}</div><div class="muted">${ownerSummary(rule)}</div></td>
+      <td><div class="rowname">${rule.name}</div><div class="muted">${ownerSummary(rule)}</div><${MadeBy} item=${rule} /></td>
       <td><strong class="trigger-source">${rule.source}</strong><div class="muted">${whenSummary(rule).replace(`${rule.source} · `, '')}</div></td>
       <td><span class=${`ui-tag trigger-scope ${rule.scope}`}>${scopeSummary(rule)}</span></td>
       <td>${(rule.actions || []).map((action, index) => html`<div key=${index} class="trigger-action-chip">${actionSummary(action)}</div>`)}</td>

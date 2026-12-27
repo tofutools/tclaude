@@ -26,6 +26,7 @@ import { pageShares } from './peer-view-limits.js';
 import { groupScopeLabel, localStamp } from './cell-format.js';
 import { TableHead } from './table-kit.js';
 import { NodePill } from './cell-parts.js';
+import { MadeBy, pausedWithTrust } from './made-by.js';
 
 const html = htm.bind(h);
 
@@ -183,6 +184,7 @@ function CronRow({ job, actions, triggersEnabled }) {
       <div class="rowname">${job.name}</div>
       ${job.subject && html`<div class="muted">${job.subject}</div>`}
       <${CronActionSummary} job=${job} />
+      <${MadeBy} item=${job} />
       ${editBlocked && html`<div class="cron-feature-note">Triggers are off on this node · editing unavailable</div>`}
     </td>
     <td>
@@ -294,6 +296,7 @@ function StandingOrderRow({ order, actions }) {
       <div class="muted">revision ${order.revision || 1} · ${order.cadence || 'always'}
         ${Number(order.cooldown_seconds) > 0 ? ` · ${order.cooldown_seconds}s minimum interval` : ''}
         ${Number(order.debounce_seconds) > 0 ? ` · ${order.debounce_seconds}s trailing-edge debounce` : ''}</div>
+      <${MadeBy} item=${order} />
     </td>
     <td>
       <${StandingOrderTarget} order=${order} />
@@ -314,7 +317,7 @@ function StandingOrderRow({ order, actions }) {
       <${Button} size="sm" class=${order.enabled ? 'warn' : ''} onClick=${() => actions.toggleStandingOrder(order)}
         title=${order.enabled
           ? 'Disable this standing order'
-          : order.disabled_reason
+          : order.disabled_reason && !pausedWithTrust(order)
             ? `Re-enable and clear automatic marker: ${order.disabled_reason}`
             : 'Re-enable this standing order'}>
         ${order.enabled ? 'disable' : 'enable'}

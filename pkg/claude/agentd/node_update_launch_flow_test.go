@@ -41,9 +41,15 @@ func TestSelfUpdateKeepsTrackOfDaemonFlagsAndEnvironment(t *testing.T) {
 	}}, 200)
 
 	agentd.SelfUpdateScheduleTickForTest(window)
-	fedEventuallyWithin(t, "scheduled job to restart", 5*time.Second, func() bool {
+	// The job turns "restarting" before the scheduled run's outcome is recorded. Without that the
+	// restarted daemon tells nobody.
+	fedEventuallyWithin(t, "scheduled job to restart and record its outcome", 5*time.Second, func() bool {
 		j := svc.Status().Job
-		return j != nil && j.State == "restarting"
+		if j == nil || j.State != "restarting" {
+			return false
+		}
+		last := getSettings(t, f).LastScheduledRun
+		return last != nil && last.JobID == j.ID && last.Outcome == "restarting"
 	})
 	job := svc.Status().Job
 	require.Equal(t, "recorded", job.Launch.State)

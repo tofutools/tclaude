@@ -8,6 +8,7 @@ import { changeText, grantText, peerLabelFor, POOL_NAME_RE, profileSummary, UNRE
 import { PeerCombobox, namedItems } from './registry-picker.js';
 import { errText } from './cell-format.js';
 import { FaTable } from './fa-table.js';
+import { HasStopped, WillStop } from './fleet-admin-stops.js';
 
 const html = htm.bind(h);
 
@@ -21,6 +22,7 @@ export function ApplyDialog({ profile, peers, actions, poolNames = new Map(), on
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [stopped, setStopped] = useState(null);
   const row = peers.find((p) => p.id === peer) || null;
   const widens = profile.level === 'unrestricted' && row?.level !== 'unrestricted';
   useEffect(() => {
@@ -29,20 +31,27 @@ export function ApplyDialog({ profile, peers, actions, poolNames = new Map(), on
     setPlan(null); setChecked(false); setError('');
     actions.applyProfile(profile.name, { peer })
       .then((p) => { if (!off) setPlan(p); })
-      .catch((e) => { if (off) return; setError(errText(e)); if (e?.body?.plan) setPlan(e.body.plan); });
+      .catch((e) => { if (off) return; setError(errText(e)); if (e?.body?.plan) setPlan({ ...e.body.plan, unread: errText(e) }); });
     return () => { off = true; };
   }, [peer]);
   const changes = plan?.changes || [];
   const conflicts = plan?.conflicts || [];
+  const ends = profile.level !== 'unrestricted' && row?.level === 'unrestricted';
   const ready = plan?.preview_token && !conflicts.length && (!widens || checked);
   const apply = async () => {
     if (!ready || busy) return;
     setBusy(true); setError('');
     try {
-      await actions.applyProfile(profile.name, { peer, apply: true, previewToken: plan.preview_token, confirmFingerprint: widens ? row.fingerprint : '' });
-      onDone(`Applied ${profile.name} to ${row.label}`);
+      const done = await actions.applyProfile(profile.name, { peer, apply: true, previewToken: plan.preview_token, confirmFingerprint: widens ? row.fingerprint : '' });
+      if (ends && done?.stops?.length) setStopped(done.stops);
+      else onDone(`Applied ${profile.name} to ${row.label}`);
     } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
+  const finish = () => onDone(`Applied ${profile.name} to ${row.label}`);
+  if (stopped) return html`<${Dialog} id="fleet-apply-modal" onClose=${finish} title=${`${row.label} is now restricted`}>
+    <${HasStopped} stopped=${stopped} label=${row.label} />
+    <div class="modal-buttons"><span class="spacer"></span><${Button} variant="primary" id="fleet-apply-close" onClick=${finish}>Close</${Button}></div>
+  </${Dialog}>`;
   return html`<${Dialog} id="fleet-apply-modal" onClose=${onClose} blocked=${busy} title=${html`Apply profile ${profile.name}`}>
     <label class="cron-create-row"><span class="cron-create-label">To peer</span>
       <${PeerCombobox} id="fleet-apply-peer" value=${peer} ariaLabel="To peer"
@@ -54,6 +63,7 @@ export function ApplyDialog({ profile, peers, actions, poolNames = new Map(), on
       ${(plan.pools || []).filter((p) => (p.live_grants || []).length).map((p) => html`<div key=${p.id} class="fa-pool-grants">Via pool <b>${p.name}</b> it gets: ${p.live_grants.map((g, i) => html`${i ? ', ' : ''}<span class=${!g.scope && !g.group_name ? 'fa-warn' : ''}>${grantText(g)}</span>`)}</div>`)}
       ${conflicts.length > 0 && html`<div class="cron-create-error ui-error-box">Conflicts — resolve before applying: ${conflicts.join('; ')}</div>`}
     </div>`}
+    ${ends && plan && html`<${WillStop} stops=${{ items: plan.stops, older: plan.stops_older }} label=${row.label} unread=${plan.unread} />`}
     ${widens && html`<div class="fa-consequence" role="note"><b>${row.label} becomes unrestricted.</b> ${UNRESTRICTED_CONSEQUENCE}</div>
       <div class="fa-dl"><span class="fa-k">Fingerprint</span><code class="fa-wrap fa-fp-full">${row.fingerprint || '—'}</code></div>
       <label class="fa-ack"><input id="fleet-apply-ack" type="checkbox" checked=${checked} onChange=${(e) => setChecked(e.currentTarget.checked)} />

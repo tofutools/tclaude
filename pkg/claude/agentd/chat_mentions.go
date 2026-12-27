@@ -93,11 +93,11 @@ type chatRosterName struct {
 	folded string
 }
 
-// newChatNames resolves names in the channel. before are those that an edited
+// newChatNames resolves names of the text, which is folded, in the channel. before are those that an edited
 // post named: a name in it still means them, whatever they are called by now
 // and wherever they went. linked are chatLinkedNames's: a name that somebody in the channel
 // has is theirs.
-func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant) (*chatNames, error) {
+func newChatNames(text string, c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant) (*chatNames, error) {
 	roster, err := chatRoster(c)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,62 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParti
 			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: db.ChatSteward}, db.ChatSteward})
 		}
 	}
+	// So is the Steward's short name, for who can be named by the whole one.
+	steward, err := chatStewardShort(text)
+	if err != nil {
+		return nil, err
+	}
+	n.addShort(steward)
 	return n, nil
+}
+
+// addShort lets a name mean the Steward too, if its whole one can be used. A name that somebody
+// has, or that an edited post had for somebody, is theirs.
+func (n *chatNames) addShort(short chatRosterName) {
+	if short.ID != "" && slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.ID == short.ID }) &&
+		!slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.folded == short.folded }) {
+		n.roster = append(n.roster, short)
+	}
+}
+
+// chatStewardSuffix is what a Steward's agent has behind its name, which only tells it from the
+// Stewards before it (stewardName in dashboard/js/chat-tab-model.js).
+var chatStewardSuffix = regexp.MustCompile(`(?i)-[0-9a-f]{8}$`)
+
+// chatStewardShort is the agent that has the Steward's seat now, by its name without that suffix,
+// if the text, which is folded, has that name behind an "@". It is without an id when it has not,
+// and when any agent is really called so, or by a name that begins with it: that one is meant.
+func chatStewardShort(text string) (chatRosterName, error) {
+	id, err := db.ActiveStewardAgent()
+	if err != nil || id == "" {
+		return chatRosterName{}, err
+	}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return chatRosterName{}, err
+	}
+	whole := chatAgentName(conv)
+	short := chatStewardSuffix.ReplaceAllString(whole, "")
+	if short == "" || short == whole || agent.PassesForOperator(short) {
+		return chatRosterName{}, nil
+	}
+	steward := chatRosterName{chatParticipant{ID: id, Name: short}, chatFold(short)}
+	if !steward.in(id, text) {
+		return chatRosterName{}, nil
+	}
+	agents, err := db.ListActiveAgents()
+	if err != nil {
+		return chatRosterName{}, err
+	}
+	for _, a := range agents {
+		if a.AgentID == id || a.CurrentConvID == "" {
+			continue
+		}
+		if rest, is := strings.CutPrefix(chatFold(chatAgentName(a.CurrentConvID)), steward.folded); is && agent.ChatNameEnds(rest) {
+			return chatRosterName{}, nil
+		}
+	}
+	return steward, nil
 }
 
 func (n *chatNames) canRead(id string) bool {
@@ -241,6 +296,10 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 		}
 	}
 	text = chatFold(text)
+	steward, err := chatStewardShort(text)
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{by.ID: true}
 	out := []chatParticipant{}
 	for _, l := range links {
@@ -257,7 +316,7 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 				return nil, err
 			}
 			name := cmp.Or(chatAgentName(conv), id)
-			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) {
+			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
 				continue
 			}
 			seen[id] = true
@@ -276,6 +335,11 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 		}
 	}
 	return out, nil
+}
+
+// in reports whether the text, which is folded, has this name of the agent behind an "@".
+func (p chatRosterName) in(id, text string) bool {
+	return id != "" && p.ID == id && strings.Contains(text, "@"+p.folded)
 }
 
 // chatGroupConvs lists the conversations of a group's members and owners.
@@ -414,7 +478,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 	if !strings.Contains(body, "@") {
 		return out, nil
 	}
-	names, err := newChatNames(c, before, linked)
+	names, err := newChatNames(chatFold(body), c, before, linked)
 	if err != nil {
 		return out, err
 	}
@@ -508,7 +572,7 @@ func resolveChatParticipant(r *http.Request, by chatCaller, ref string, c *db.Ch
 	if err != nil {
 		return chatParticipant{}, err
 	}
-	names, err := newChatNames(c, nil, linked)
+	names, err := newChatNames("@"+name, c, nil, linked)
 	if err != nil {
 		return chatParticipant{}, err
 	}

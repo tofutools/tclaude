@@ -87,6 +87,7 @@ async function setup(t, { preview = { instance_id: 'inst_carol', fingerprint: FP
     trust: async (o) => { log.push(['trust', o]); return { ok: true }; },
     messagesOnly: async (link) => { log.push(['messagesOnly', link.id]); return { ok: true }; },
     untrust: async (id) => { log.push(['untrust', id]); return { ok: true }; },
+    previewUntrust: async (id) => { log.push(['previewUntrust', id]); return { stops: { items: [], older: false } }; },
     setHubEnabled: async (on) => { log.push(['hub', on]); return { ok: true }; },
     grants: async (target) => { log.push(['grants', target]); return target === 'inst_forge' ? [
       { peer: 'inst_forge', slug: 'groups.presence.read', scope: '' },
@@ -396,8 +397,10 @@ test('Unrestrict and Untrust confirm with the consequence before acting', async 
   await s.click(s.q('#fleet-level-submit'));
   assert.deepEqual(s.log.find((l) => l[0] === 'trust'), ['trust', { instance: 'inst_forge', level: 'unrestricted', confirmFingerprint: FP_FORGE }]);
   await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
-  assert.match(s.confirms.at(-1).body, /grant you gave it \(2\)/);
-  assert.match(s.confirms.at(-1).body, /as soon as you share the group with it/);
+  assert.match(s.q('#fleet-untrust-modal').textContent, /grant you gave it \(2\).*as soon as you share the group with it.*Nothing here is known to be set up by forge/s);
+  assert.ok(!s.log.some((l) => l[0] === 'untrust'), 'not before it is confirmed');
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
   assert.deepEqual(s.log.find((l) => l[0] === 'untrust'), ['untrust', 'inst_forge']);
   await s.click([...s.mounted.container.querySelectorAll('.fa-identity button')].find((b) => b.textContent === 'Disconnect'));
   assert.match(s.confirms.at(-1).body, /no peer can reach this node/);
@@ -490,7 +493,7 @@ test('Restrict works without links, and when they cannot be read', async (t) => 
   const s = await setup(t);
   await s.show();
   await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
-  assert.equal(s.q('#fleet-restrict-modal .fa-links'), null);
+  assert.equal(s.q('#fleet-restrict-modal [data-link]'), null);
   await s.click(s.q('#fleet-restrict-submit'));
   assert.equal(s.toasts.at(-1), 'lab is now restricted');
   s.actions.previewTrust = async () => { throw new Error('no answer'); };
@@ -524,6 +527,54 @@ test('a peer view hands fleet administration back to this node', async (t) => {
   const mounted = await harness.mount(harness.html`<${island.FleetAdmin} state=${state} actions=${actions} remote="inst_forge" switchHome=${() => homes.push(1)} timers=${fakeTimers()} />`);
   assert.equal(homes.length, 1); assert.equal(reads.length, 0, 'never reads this node\'s federation state into a peer page');
   await mounted.unmount(); state.dispose();
+});
+
+const STOPS = [
+  { kind: 'schedule', id: '4', name: 'nightly', act: 'made' }, { kind: 'schedule', id: '5', name: 'weekly', act: 'changed', off: true },
+  { kind: 'standing_order', id: '2', name: 'triage', act: 'enabled' }, { kind: 'run', id: 'run_1', name: `release@sha256:${'5f'.repeat(32)}`, act: 'made' }, { kind: 'spawn', id: '9', name: 'fixer', act: 'made' },
+];
+const words = (el) => el.textContent.replace(/\s+/g, ' ');
+
+test('Untrust and Restrict say what stops, and list it afterwards', async (t) => {
+  const s = await setup(t, { preview: { links: [], stops: { items: STOPS, older: true } } });
+  await s.show();
+  s.actions.previewUntrust = async () => ({ stops: { items: STOPS, older: false } });
+  s.actions.untrust = async () => ({ stopped: STOPS });
+  await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
+  const before = words(s.q('#fleet-untrust-modal .fa-stops'));
+  assert.match(before, /stops what forge set up here: 2 schedules, 1 standing order, 1 run, 1 agent waiting to start\./);
+  assert.match(before, /nightly.*weekly ?changed by forge \(off already\).*triage ?switched on by forge.*paused, not deleted.*Agents that it started stay\. ?$/);
+  assert.match(before, /run release \(run_1\)/);
+  assert.doesNotMatch(before, /sha256/);
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.match(words(s.q('#fleet-untrust-modal')), /no longer trusted.*Off now: what forge set up here.*release.*Switch on in Automations.*Not started any more:.*fixer/);
+  await s.click(s.q('#fleet-untrust-close'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
+
+  s.actions.trust = async () => ({ ok: true, stopped: [STOPS[0]] });
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  assert.match(words(s.q('#fleet-restrict-modal .fa-stops')), /from before it was kept who set it up/);
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.match(words(s.q('#fleet-restrict-modal')), /lab is now restricted.*Off now: what lab set up here.*nightly/);
+  await s.click(s.q('#fleet-restrict-close'));
+  assert.equal(s.toasts.at(-1), 'lab is now restricted');
+
+  s.actions.previewTrust = async () => ({ links: LINKS, stops: { items: STOPS } });
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  await s.check(s.q('[data-link="xlink_a"] input'));
+  await s.click(s.q('#fleet-restrict-submit'));
+  await s.click(s.q('#fleet-restrict-close'));
+  assert.equal(s.toasts.at(-1), 'lab is now restricted, 1 link set to messages only');
+});
+
+test('Untrust works when what stops cannot be read', async (t) => {
+  const s = await setup(t);
+  await s.show();
+  s.actions.previewUntrust = async () => { throw new Error('no answer'); };
+  await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
+  assert.match(words(s.q('.fa-stops-unread')), /could not be read \(no answer\)\. It is paused all the same/);
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
 });
 
 test('a level change refuses a peer untrusted elsewhere since the last poll', async (t) => {
@@ -942,6 +993,26 @@ test('profiles: default and apply preview the effect; applying unrestricted conf
   assert.deepEqual(s.log.filter((l) => l[0] === 'applyProfile').at(-1), ['applyProfile', 'ops-full', { peer: 'inst_forge', apply: true, previewToken: 'ptok', confirmFingerprint: FP_FORGE }]);
   await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="delete-profile"]'));
   assert.deepEqual(s.log.find((l) => l[0] === 'deleteProfile'), ['deleteProfile', 'test-rig']);
+});
+
+test('applying a restricted profile to an unrestricted peer says what stops', async (t) => {
+  const s = await setup(t);
+  await openProfiles(s, []);
+  s.actions.applyProfile = async () => ({ preview_token: 'ptok', changes: [{ item: 'trust_level', before: 'unrestricted', after: 'restricted', security: true }], security_changes: 1, stops: [STOPS[0]] });
+  await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="apply-profile"]'));
+  assert.equal(s.q('#fleet-apply-modal .fa-stops'), null, 'forge is restricted already');
+  await comboPick(s.harness, s.q('#fleet-apply-peer'), 'inst_lab');
+  for (let i = 0; i < 200 && !s.q('#fleet-apply-modal .fa-stops'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
+  assert.match(words(s.q('#fleet-apply-modal .fa-stops')), /stops what lab set up here: 1 schedule\..*nightly/);
+  await s.click(s.q('#fleet-apply-submit'));
+  assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Off now: what lab set up here.*nightly/);
+  await s.click(s.q('#fleet-apply-close'));
+  assert.equal(s.toasts.at(-1), 'Applied test-rig to lab');
+  s.actions.applyProfile = async () => { throw Object.assign(new Error('conflict'), { body: { plan: { changes: [], conflicts: ['x'] } } }); };
+  await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="apply-profile"]'));
+  await comboPick(s.harness, s.q('#fleet-apply-peer'), 'inst_lab');
+  for (let i = 0; i < 200 && !s.q('.fa-stops-unread'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
+  assert.match(words(s.q('.fa-stops-unread')), /could not be read \(conflict\)/, 'nothing found is not said when nothing was looked up');
 });
 
 test('audit reads newest-first metadata by peer and time window, and pages up to 1000', async (t) => {

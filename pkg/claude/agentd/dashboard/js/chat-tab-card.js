@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
-import { mailboxText } from './chat-tab-mailboxes.js';
+import { mailboxLine } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
 import { ProfileHead } from './chat-tab-card-head.js';
@@ -146,7 +146,7 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Runs on', runsOn(agent)?.text],
     ['PR', pr && link(pr.url, `#${pr.number} ${pr.title || ''}`)],
     ['Task', agent.task_ref_url && link(agent.task_ref_url, agent.task_ref_label || agent.task_ref_url)],
-    ['Mail', mailboxText(boxes.by[id], boxes.limit) || 'nothing unread'],
+    ['Mail', mailboxLine(boxes.by[id], boxes.limit)],
   ] : [];
   const rest = agent ? [
     ['Context', contextFigure(state)],

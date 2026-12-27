@@ -855,42 +855,44 @@ type dashboardLink struct {
 // dashboard can render a self-contained table without a second
 // fetch per row.
 type dashboardCronJob struct {
-	ID                         int64    `json:"id"`
-	Name                       string   `json:"name"`
-	OwnerAgent                 string   `json:"owner_agent,omitempty"`
-	OwnerConv                  string   `json:"owner_conv"`
-	OwnerLabel                 string   `json:"owner_label"`
-	TargetKind                 string   `json:"target_kind"`
-	TargetAgent                string   `json:"target_agent,omitempty"`
-	TargetConv                 string   `json:"target_conv,omitempty"`
-	TargetLabel                string   `json:"target_label,omitempty"`
-	GroupID                    int64    `json:"group_id"`
-	GroupName                  string   `json:"group_name,omitempty"`
-	TargetRole                 string   `json:"target_role,omitempty"`
-	IntervalSeconds            int64    `json:"interval_seconds"`
-	CronExpr                   string   `json:"cron_expr,omitempty"`
-	CronDesc                   string   `json:"cron_desc,omitempty"` // English rendering of CronExpr; best-effort, may be empty
-	Subject                    string   `json:"subject,omitempty"`
-	Body                       string   `json:"body"`
-	BodyWheelID                string   `json:"body_wheel_id,omitempty"`   // the wheel each firing draws from; "" = the fixed body
-	BodyWheelName              string   `json:"body_wheel_name,omitempty"` // its name, "" when gone
-	ActionKind                 string   `json:"action_kind"`
-	SpawnProfile               string   `json:"spawn_profile,omitempty"`
-	SpawnRoleRefs              []string `json:"spawn_roles,omitempty"`
-	SpawnNameTemplate          string   `json:"spawn_name_template,omitempty"`
-	SpawnInstructionTemplate   string   `json:"spawn_instruction_template,omitempty"`
-	SpawnConcurrencyPolicy     string   `json:"spawn_concurrency_policy,omitempty"`
-	SpawnMaxLiveWorkers        int      `json:"spawn_max_live_workers,omitempty"`
-	SpawnWorkerDeadlineSeconds int64    `json:"spawn_worker_deadline_seconds,omitempty"`
-	Enabled                    bool     `json:"enabled"`
-	RunImmediately             bool     `json:"run_immediately"`
-	QueueWhenOffline           bool     `json:"queue_when_offline"`
-	OperatorAuthored           bool     `json:"operator_authored,omitempty"`
-	OwnerPeer                  string   `json:"owner_peer,omitempty"`
-	CreatedAt                  string   `json:"created_at,omitempty"`
-	LastRunAt                  string   `json:"last_run_at,omitempty"`
-	LastRunStatus              string   `json:"last_run_status,omitempty"`
-	NextDueAt                  string   `json:"next_due_at,omitempty"`
+	ID                         int64          `json:"id"`
+	Name                       string         `json:"name"`
+	OwnerAgent                 string         `json:"owner_agent,omitempty"`
+	OwnerConv                  string         `json:"owner_conv"`
+	OwnerLabel                 string         `json:"owner_label"`
+	TargetKind                 string         `json:"target_kind"`
+	TargetAgent                string         `json:"target_agent,omitempty"`
+	TargetConv                 string         `json:"target_conv,omitempty"`
+	TargetLabel                string         `json:"target_label,omitempty"`
+	GroupID                    int64          `json:"group_id"`
+	GroupName                  string         `json:"group_name,omitempty"`
+	TargetRole                 string         `json:"target_role,omitempty"`
+	IntervalSeconds            int64          `json:"interval_seconds"`
+	CronExpr                   string         `json:"cron_expr,omitempty"`
+	CronDesc                   string         `json:"cron_desc,omitempty"` // English rendering of CronExpr; best-effort, may be empty
+	Subject                    string         `json:"subject,omitempty"`
+	Body                       string         `json:"body"`
+	BodyWheelID                string         `json:"body_wheel_id,omitempty"`   // the wheel each firing draws from; "" = the fixed body
+	BodyWheelName              string         `json:"body_wheel_name,omitempty"` // its name, "" when gone
+	ActionKind                 string         `json:"action_kind"`
+	SpawnProfile               string         `json:"spawn_profile,omitempty"`
+	SpawnRoleRefs              []string       `json:"spawn_roles,omitempty"`
+	SpawnNameTemplate          string         `json:"spawn_name_template,omitempty"`
+	SpawnInstructionTemplate   string         `json:"spawn_instruction_template,omitempty"`
+	SpawnConcurrencyPolicy     string         `json:"spawn_concurrency_policy,omitempty"`
+	SpawnMaxLiveWorkers        int            `json:"spawn_max_live_workers,omitempty"`
+	SpawnWorkerDeadlineSeconds int64          `json:"spawn_worker_deadline_seconds,omitempty"`
+	Enabled                    bool           `json:"enabled"`
+	RunImmediately             bool           `json:"run_immediately"`
+	QueueWhenOffline           bool           `json:"queue_when_offline"`
+	OperatorAuthored           bool           `json:"operator_authored,omitempty"`
+	OwnerPeer                  string         `json:"owner_peer,omitempty"`
+	DisabledReason             string         `json:"disabled_reason,omitempty"`
+	MadeBy                     *db.MadeByView `json:"made_by,omitempty"`
+	CreatedAt                  string         `json:"created_at,omitempty"`
+	LastRunAt                  string         `json:"last_run_at,omitempty"`
+	LastRunStatus              string         `json:"last_run_status,omitempty"`
+	NextDueAt                  string         `json:"next_due_at,omitempty"`
 }
 
 type snapshotPermissionsView struct {

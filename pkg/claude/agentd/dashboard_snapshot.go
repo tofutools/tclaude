@@ -472,6 +472,8 @@ func cronJobToView(j *db.AgentCronJob, groupNames map[int64]string) dashboardCro
 		OwnerAgent:                 j.OwnerAgent,
 		OwnerConv:                  j.OwnerConv,
 		OwnerLabel:                 labelForConv(j.OwnerConv),
+		DisabledReason:             j.DisabledReason,
+		MadeBy:                     j.MadeBy.View(),
 		TargetKind:                 j.TargetKind,
 		TargetAgent:                j.TargetAgent,
 		TargetConv:                 j.TargetConv,

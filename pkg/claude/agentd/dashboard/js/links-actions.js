@@ -1,4 +1,6 @@
 import { announceNodeChanged, nodeFetch } from './node-api.js';
+import { opensChannels } from './proposals-model.js';
+
 async function responseError(response) {
   return (await response.text()) || `HTTP ${response.status}`;
 }
@@ -32,6 +34,7 @@ export function createLinksActions({
   fetchImpl = globalThis.fetch,
   refresh = async () => {},
   confirm = async () => true,
+  inform = confirm,
   notify = () => {},
   words = (plain) => plain,
 }) {
@@ -56,6 +59,12 @@ export function createLinksActions({
       notify(`Changing link ${id} failed: ${error?.message || String(error)}`, true);
       return false;
     }
+  };
+  // sayOpens says what was asked for opens besides messages, in a dialog: it is too much for a
+  // notice, which goes by itself.
+  const sayOpens = (links) => {
+    const said = opensChannels(links);
+    if (said.length) void inform({ informational: true, title: 'This also opens chat channels', body: said.join(' '), okLabel: 'OK' });
   };
   return Object.freeze({
     openManager: state.openManager,
@@ -85,7 +94,7 @@ export function createLinksActions({
         body: JSON.stringify(body),
       });
       state.closeEditor();
-      if (peer) notify(crossNodeLinkNotice(from, peer, out?.edges));
+      if (peer) { notify(crossNodeLinkNotice(from, peer, out?.edges)); sayOpens(out?.edges); }
       else notify(`linked: ${from} → ${to}${bidir ? ' (+reverse)' : ''}`);
       await changed(node);
     },
@@ -93,13 +102,14 @@ export function createLinksActions({
     // createProposal sends a multi-item peer proposal (tcl-hj04jt). Nothing
     // changes on either node until the peer's operator accepts.
     async createProposal({ peer, peerLabel = '', note = '', items }) {
-      await request(fetchImpl, '/api/federation/proposals', {
+      const out = await request(fetchImpl, '/api/federation/proposals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ peer, note, items }),
       });
       state.closeEditor();
       notify(`Proposal sent to ${peerLabel || peer}. It shows under Messages → Requests until their operator decides.`);
+      sayOpens(out?.items);
       await refresh();
     },
 

@@ -100,7 +100,9 @@ that wait in the queue, and the agents of a template it deployed that haven't
 started, don't start any more. Nothing is deleted, and agents that already run go
 on. `trust` and `untrust` list what stops before they ask (`--yes` skips the
 question; without a terminal they don't ask), and the list is in Messages
-afterwards.
+afterwards. In the dashboard, **Restrict**, **Untrust** and applying a profile show the
+same list before and after. Automations and runs say **set up by** the peer, and
+**paused** with the reason once the trust in it ended.
 
 - Switch on what should go on. Only you can, or another peer you trust
   unrestricted, which then answers for it. What you switch on, or change, is yours

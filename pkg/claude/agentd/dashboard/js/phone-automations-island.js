@@ -37,6 +37,7 @@ import { DesktopOnlyNote, desktopSite } from './phone-desktop-only.js';
 import { Button, Input, Switch } from './ui-components.js';
 import { ChipRow, Empty, ErrorNote, errorText, Section } from './phone-ui.js';
 import { Chevron } from './chevron-icon.js';
+import { MadeBy, madeByText, pausedWithTrust } from './made-by.js';
 
 const html = htm.bind(h);
 
@@ -163,19 +164,20 @@ function OnOff({ on, label, onToggle }) {
     }} />`;
 }
 
-function Row({ title, sub, outcome, onOpen, children, off = false, rowKey }) {
+function Row({ title, sub, outcome, onOpen, children, off = false, rowKey, made = null }) {
   return html`<li class=${`phone-auto-row${off ? ' off' : ''}`} data-key=${rowKey}>
     <button data-ui-exempt type="button" class="phone-auto-open" onClick=${onOpen} disabled=${!onOpen}>
       <span class="phone-auto-title">${title}</span>
       ${sub && html`<span class="phone-auto-sub">${sub}</span>`}
       <${Line} outcome=${outcome} />
+      <${MadeBy} item=${made} />
     </button>
     <span class="phone-auto-controls">${children}</span>
   </li>`;
 }
 
 function CronRow({ job, actions, open }) {
-  return html`<${Row} rowKey=${`cron-${job.id}`} title=${job.name} off=${!job.enabled}
+  return html`<${Row} rowKey=${`cron-${job.id}`} title=${job.name} made=${job} off=${!job.enabled}
     sub=${`${cronSchedule(job)} · → ${cronTarget(job)}`} outcome=${cronOutcome(job)} onOpen=${() => open('cron', job)}>
     <button data-ui-exempt type="button" class="phone-auto-run" aria-label=${`Run ${job.name} now`} title="Run now"
       onClick=${() => actions.runCron(job)}>▶</button>
@@ -185,7 +187,7 @@ function CronRow({ job, actions, open }) {
 
 function OrderRow({ order, actions, open }) {
   const when = order.trigger?.label || order.trigger?.event || '';
-  return html`<${Row} rowKey=${`standing-order-${order.id}`} title=${order.name} off=${!order.enabled}
+  return html`<${Row} rowKey=${`standing-order-${order.id}`} title=${order.name} made=${order} off=${!order.enabled}
     sub=${[when, `→ ${orderTarget(order)}`].filter(Boolean).join(' · ')} outcome=${orderOutcome(order)}
     onOpen=${() => open('standing-order', order)}>
     <${OnOff} on=${!!order.enabled} label=${order.name} onToggle=${() => actions.toggleStandingOrder(order)} />
@@ -206,7 +208,7 @@ function TriggerRow({ rule, actions, open, onChanged }) {
   const outcome = last
     ? { text: `${state.label} · ${last.outcome || 'fired'} ${relTime(last.started_at) || ''}`.trim(), tone: last.outcome === 'ok' ? 'ok' : 'warn' }
     : { text: `${state.label} · never fired`, tone: '' };
-  return html`<${Row} rowKey=${`trigger-${rule.id}`} title=${rule.name} off=${!rule.enabled}
+  return html`<${Row} rowKey=${`trigger-${rule.id}`} title=${rule.name} made=${rule} off=${!rule.enabled}
     sub=${`${whenSummary(rule)} · ${scopeSummary(rule)}`} outcome=${outcome} onOpen=${() => open('trigger', rule)}>
     <${OnOff} on=${!!rule.enabled} label=${rule.name} onToggle=${async () => {
       const ok = await actions.toggleTrigger(rule);
@@ -264,6 +266,7 @@ function CronPage({ job, actions }) {
       [job.action_kind === 'spawn' ? 'Does' : 'Sends', sends],
       ['Next', job.enabled && job.next_due_at ? html`<${Stamp} iso=${job.next_due_at} />` : ''],
       ['By', job.operator_authored ? 'the operator' : (job.owner_label || shortAgentId(job.owner_agent, job.owner_conv))],
+      ['From', madeByText(job)],
       ['On', html`<${OnOff} on=${!!job.enabled} label=${job.name} onToggle=${() => actions.toggleCron(job)} />`],
     ]} />
     <${Section} title="Recent runs">
@@ -288,7 +291,8 @@ function OrderPage({ order, actions }) {
       ['Timing', order.timing || 'next-turn'],
       ['Cadence', order.cadence || 'always'],
       ['Last', evaluation ? `${orderOutcome(order).text}${evaluation.detail ? ` — ${evaluation.detail}` : ''}` : 'never evaluated'],
-      ['Off because', !order.enabled ? order.disabled_reason : ''],
+      ['Off because', !order.enabled && !pausedWithTrust(order) ? order.disabled_reason : ''],
+      ['From', madeByText(order)],
       ['On', html`<${OnOff} on=${!!order.enabled} label=${order.name} onToggle=${() => actions.toggleStandingOrder(order)} />`],
     ]} />
     <${DesktopOnlyNote} what="Editing and deleting are" />
@@ -302,6 +306,7 @@ function TriggerPage({ rule, actions, onChanged }) {
       ['Where', scopeSummary(rule)],
       ['Then', (rule.actions || []).map(actionSummary).join('; ')],
       ['State', triggerState(rule).label],
+      ['From', madeByText(rule)],
       ['On', html`<${OnOff} on=${!!rule.enabled} label=${rule.name} onToggle=${async () => {
         const ok = await actions.toggleTrigger(rule);
         if (ok) onChanged();

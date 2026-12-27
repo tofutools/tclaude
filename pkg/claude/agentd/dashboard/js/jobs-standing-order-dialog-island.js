@@ -9,6 +9,7 @@ import { agentCandidates, groupMembers, groupsForPicker } from './message-access
 import { AgentCombobox } from './agent-picker.js';
 import { GroupCombobox } from './group-picker.js';
 import { nodeSnapshot } from './node-api.js';
+import { MadeBy, pausedWithTrust } from './made-by.js';
 import {
   buildStandingOrderMutation, createStandingOrderDraft,
   standingOrderDraftDirty, STANDING_ORDER_MATCH_FIELDS, validateStandingOrderDraft,
@@ -166,7 +167,7 @@ export function StandingOrderDialog({ descriptor, snapshot, actions, confirmDisc
     confirmDiscard=${confirmDiscard} guard=${{ requestClose, registerClose }}
     resizeKey=${descriptor.drawer ? '' : 'tclaude.dash.modalSize.standing-order'} title=${html`${editing ? 'Edit standing order' : 'Create standing order'}`}>
     ${editing && html`<div class="modal-meta">#${descriptor.id} · delivery revision ${draft.revision}</div>`}
-    ${descriptor.order?.disabled_reason && html`<div class="jobs-error ui-error-box standing-order-retirement-warning">
+    ${pausedWithTrust(descriptor.order) ? html`<${MadeBy} item=${descriptor.order} />` : descriptor.order?.disabled_reason && html`<div class="jobs-error ui-error-box standing-order-retirement-warning">
       This order was disabled automatically: ${descriptor.order.disabled_reason}.
       Leave Enabled off to preserve that retirement state; explicitly enabling it clears the marker.
     </div>`}

@@ -92,6 +92,7 @@ const settingRows = (v) => {
     messagesOnly: (link) => requestJSON(`/api/groups/${enc(link.group)}/links/${enc(link.id)}`, { method: 'PATCH', body: { channels: false }, fetchImpl, ErrorClass: FleetAdminError }),
     removeLink: (link) => requestJSON(`/api/groups/${enc(link.group)}/links/${enc(link.id)}`, { method: 'DELETE', fetchImpl, ErrorClass: FleetAdminError }),
     untrust: (instance) => call('POST', 'peers/untrust', { instance }),
+    previewUntrust: (instance) => call('POST', 'peers/untrust', { instance, preview: true }),
     setHubEnabled: (enabled) => call('POST', 'config', { enabled }),
     // Hub setup: only the fields sent change (enabled, hub_url, name, invite,
     // hub_ca_file — a path on this node).

@@ -90,8 +90,8 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Wakes: []ChatWake{{AgentID: who, Conv: "c"}}})
 				return err
 			},
-			"starts an agent": func() error {
-				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: who, Body: "x", Start: &ChatStart{Agent: ann}})
+			"started here": func() error {
+				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Start: &ChatStart{Agent: who}})
 				return err
 			},
 			"a member":       func() error { _, err := SetChatMember(private.ID, who, ann, true, false); return err },
@@ -149,7 +149,8 @@ func TestChatElsewhere_KeepsItsPostsUnderANewIdentity(t *testing.T) {
 		for _, machine := range ids[:2] {
 			for _, agent := range []string{"", "agt_ann"} {
 				who := ChatElsewhere{Machine: machine, Agent: agent}.String()
-				p, _, err := AddChatPost(NewChatPost{ChannelID: c.ID, Author: who, Body: "x", WaitsFor: "agt_bob"})
+				p, _, err := AddChatPost(NewChatPost{ChannelID: c.ID, Author: who, Body: "x", WaitsFor: "agt_bob",
+					Start: &ChatStart{Agent: "agt_new"}})
 				require.NoError(t, err)
 				_, err = SetChatReaction(p.ID, who, "ann", "👀", true)
 				require.NoError(t, err)
@@ -184,6 +185,9 @@ func TestChatElsewhere_KeepsItsPostsUnderANewIdentity(t *testing.T) {
 			p, err := GetChatPost(was.ID)
 			require.NoError(t, err)
 			assert.Equal(t, want, p.Author)
+			starts, err := ChatStartsOf([]*ChatPost{p})
+			require.NoError(t, err)
+			assert.Equal(t, want, starts[p.ID].By)
 			require.NotNil(t, p.Ended)
 			assert.Equal(t, want, p.Ended.By)
 			threads, err := ChatThreadsOf([]*ChatPost{p})
