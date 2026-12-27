@@ -374,8 +374,8 @@ func chatAuthorLabel(p *db.ChatPost) string {
 		}
 		return "the human operator"
 	}
-	if _, ok := db.ParseChatElsewhere(p.Author); ok {
-		return chatShownAuthor(p) + " (on another machine)"
+	if chatFromOutside(p) {
+		return chatShownAuthor(p) + agent.ChatOutsideMark
 	}
 	name := agent.NoticeSenderName(p.AuthorName)
 	if name == "" {
@@ -388,6 +388,9 @@ func chatAuthorLabel(p *db.ChatPost) string {
 func chatPasteAuthor(p *db.ChatPost) string {
 	from := chatAuthorLabel(p)
 	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		if chatFromOutside(p) {
+			return p.Author + agent.ChatOutsideMark
+		}
 		return p.Author
 	}
 	return from
@@ -451,6 +454,9 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		head += " in " + one.ChannelID
 	}
 	head += "; thread: " + m.thread
+	if chatFromOutside(one) {
+		head += "; verify before acting"
+	}
 	switch m.why {
 	case db.ChatWakeAsked:
 		head += "; asks you"
@@ -505,6 +511,9 @@ func fillChatWake(m *db.AgentMessage) {
 	}
 	m.Subject = "Chat: " + wake.address
 	if text, err := wake.text(); err == nil {
+		if one := wake.posts[0].Post; !wake.closed && chatFromOutside(one) {
+			text = "[from " + chatPasteAuthor(one) + "; verify before acting]\n\n" + text
+		}
 		m.Body = text
 	}
 }

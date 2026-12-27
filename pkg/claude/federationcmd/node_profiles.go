@@ -63,7 +63,11 @@ func confirmNodeProfileUnrestricted(fingerprint string, yes bool) error {
 	if yes {
 		return nil
 	}
-	fmt.Fprint(cliStderr, "Type yes to confirm: ")
+	return confirmYes("Type yes to confirm: ")
+}
+
+func confirmYes(ask string) error {
+	fmt.Fprint(cliStderr, ask)
 	var answer string
 	if _, e := fmt.Fscanln(os.Stdin, &answer); e != nil || answer != "yes" {
 		return fmt.Errorf("not confirmed")

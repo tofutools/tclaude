@@ -233,6 +233,57 @@ func TestFederation_InboundLinkSharesMemberStatusWithTheLinkingPeer(t *testing.T
 	fedEventually(t, "deleting the inbound edge stops the share", func() bool { c := latest(); return c == nil || !c.HasCap(proto.CapAgentStatus) })
 }
 
+// TestFederation_LinkMemberStatusFollowsTheGroupsSharing: a link shows the
+// group's members while the group is shared with the peer, as it carries
+// messages only then.
+func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	bob := p.id.ID()
+	linked, shared := f.HaveGroup("counterslop"), f.HaveGroup("shared")
+	const alice, carol = "link-alice-0000001", "link-carol-0000001"
+	for conv, group := range map[string]string{alice: linked.Name, carol: shared.Name} {
+		f.HaveConvWithTitle(conv, conv)
+		f.HaveMember(group, conv)
+		f.HaveAliveSession(conv, conv+"-session", "tclaude-"+conv, f.TestCwd("work-"+group))
+		f.SetSessionStatus(conv, "working")
+	}
+	openTwoWayLink(t, fh, linked.Name, nil)
+	// told are the groups in the updates the peer was sent from the given one
+	// on, and whether carol's status is among them.
+	told := func(from int, status string) (groups map[string]bool, carols bool) {
+		groups = map[string]bool{}
+		for _, e := range p.envelopes(proto.KindAgentStatusUpdate)[from:] {
+			var u proto.AgentStatusUpdatePayload
+			require.NoError(t, e.DecodePayload(&u))
+			for _, g := range u.Groups {
+				groups[g.Name] = true
+				carols = carols || g.Name == shared.Name && len(g.Statuses) == 1 && g.Statuses[0].Status == status
+			}
+		}
+		return groups, carols
+	}
+	allows := func(group int64) bool { return agentd.FedPeerAllowsForTest(bob, group, agentd.PermAgentsStatusRead) }
+	require.True(t, allows(linked.ID), "the link gives it")
+	fedEventually(t, "the linked group's status is sent", func() bool { groups, _ := told(0, ""); return groups[linked.Name] })
+
+	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
+	from := len(p.envelopes(proto.KindAgentStatusUpdate))
+	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "label": "bob"}).Code)
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: bob, Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(shared.ID)}))
+	require.False(t, allows(linked.ID), "while it isn't shared")
+	f.SetSessionStatus(alice, "idle")
+	f.SetSessionStatus(carol, "idle")
+	fedEventually(t, "the shared group's new status is sent", func() bool { _, ok := told(from, "idle"); return ok })
+	groups, _ := told(from, "idle")
+	require.Equal(t, map[string]bool{shared.Name: true}, groups, "only the shared group is in it")
+
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: bob, Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(linked.ID)}))
+	require.True(t, allows(linked.ID), "shared again, the link gives it again")
+	setFedTrustLevel(t, fh, "unrestricted")
+	require.True(t, allows(linked.ID))
+}
+
 // TestFederation_LinkCreatedWithoutMemberVisibility: the operator can opt
 // out when creating the link; both of this node's halves stay off.
 func TestFederation_LinkCreatedWithoutMemberVisibility(t *testing.T) {

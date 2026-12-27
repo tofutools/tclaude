@@ -27,6 +27,7 @@ type waitingItem struct {
 	Newest   time.Time `json:"newest"`
 	From     string    `json:"from"`
 	FromID   string    `json:"from_id,omitempty"`
+	Outside  bool      `json:"outside,omitempty"`
 	Operator bool      `json:"operator"`
 	Group    string    `json:"group,omitempty"`
 	Subject  string    `json:"subject,omitempty"`
@@ -68,7 +69,7 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 			continue
 		}
 		first.Messages = append(first.Messages, m.ID)
-		first.Newest, first.From, first.FromID, first.fromNotice = item.Newest, item.From, item.FromID, item.fromNotice
+		first.Newest, first.From, first.FromID, first.fromNotice, first.Outside = item.Newest, item.From, item.FromID, item.fromNotice, item.Outside
 		first.Operator = first.Operator || item.Operator
 		first.AsksYou, first.NamesYou = first.AsksYou || item.AsksYou, first.NamesYou || item.NamesYou
 		first.Confirm = first.Confirm || item.Confirm
@@ -121,8 +122,9 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	}
 	item.Group, item.Channel = c.GroupName, chatAddress(c)
 	item.FromID, item.From, item.fromNotice = post.Author, post.AuthorName, chatAuthorLabel(post)
-	if _, ok := db.ParseChatElsewhere(post.Author); ok {
-		item.From = chatShownAuthor(post)
+	if chatFromOutside(post) {
+		item.From, item.Outside = chatShownAuthor(post), true
+		item.fromNotice = item.From
 	}
 	item.Operator = post.Author == db.ChatOperator
 	root := post.Thread()
@@ -203,7 +205,14 @@ func noticeTime(t, now time.Time) string {
 func (i *waitingItem) line(now time.Time) string {
 	// The id is kept whole behind a name that is cut.
 	name, id, hasID := strings.Cut(i.fromNotice, " (")
+	if i.Outside {
+		// All of it is the name: one may have a bracket in it.
+		name, hasID = i.fromNotice, false
+	}
 	name = noticeName(name, noticeNameMax)
+	if i.Outside {
+		name += agent.ChatOutsideMark
+	}
 	from := name
 	if hasID {
 		from += " (" + noticeField(id, 40)

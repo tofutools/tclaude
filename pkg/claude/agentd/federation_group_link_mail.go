@@ -12,13 +12,13 @@ import (
 )
 
 func groupLinkSenderAllowed(r *http.Request, conv string, l db.FederationGroupLink) bool {
-	// Messaging turned off on this node's half of the link (MessagingOff):
-	// the link authorizes no send. Explicit grants are checked elsewhere.
-	if l.MessagingOff || l.LocalState != "active" || l.RemoteState != "active" || l.Direction != "out" {
+	if l.Direction != "out" {
 		return false
 	}
 	g, err := db.GetAgentGroupByID(l.LocalGroupID)
-	if err != nil || g == nil || g.IsArchived() {
+	// A link that carries no messages authorizes no send. Explicit grants are checked elsewhere,
+	// and the trust in the machine by whoever sends.
+	if err != nil || !carriageOf(&l, linkReach{trusted: true, group: g != nil && !g.IsArchived()}).Messages {
 		return false
 	}
 	if conv == "" {
@@ -60,11 +60,14 @@ func inboundGroupLink(peer string, a *proto.GroupLinkMailAuthority) *db.AgentGro
 		return nil
 	}
 	l, err := db.GetFederationGroupLink("xlink_" + a.ProposalID + "_" + a.ItemID)
-	if err != nil || l == nil || l.Peer != peer || l.Direction != "in" || l.MessagingOff || l.LocalState != "active" || l.RemoteState != "active" || l.RemoteGroupID != a.SourceGroupID {
+	if err != nil || l == nil || l.Peer != peer || l.Direction != "in" || l.RemoteGroupID != a.SourceGroupID {
 		return nil
 	}
 	g, err := db.FederationGroupByIdentity(a.GroupID)
-	if err != nil || g == nil || g.IsArchived() || g.ID != l.LocalGroupID || !fedPeerGroupVisible(peer, g.ID) {
+	if err != nil || g == nil || g.ID != l.LocalGroupID {
+		return nil
+	}
+	if carries, err := linkCarries(l); err != nil || !carries.Messages {
 		return nil
 	}
 	return g

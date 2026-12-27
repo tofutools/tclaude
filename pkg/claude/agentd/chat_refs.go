@@ -49,6 +49,7 @@ type chatRefPost struct {
 	Seq        int64          `json:"seq"`
 	Author     string         `json:"author"`
 	AuthorName string         `json:"author_name,omitempty"`
+	Outside    bool           `json:"outside,omitempty"`
 	CreatedAt  string         `json:"created_at"`
 	Title      string         `json:"title,omitempty"`
 	// Name is that of the thread that it starts.
@@ -204,7 +205,7 @@ func chatRefPostViews(r *http.Request, by chatCaller, posts []*db.ChatPost) (map
 		}
 		c := channels[v.ChannelID]
 		thing := chatRefPost{chatRefHead: head, Channel: chatRefChannel{ID: c.ID, Name: c.Name, Address: c.Address}, Thread: v.Thread, Seq: v.Seq,
-			Author: v.Author, AuthorName: v.AuthorName, CreatedAt: v.CreatedAt, Title: v.Title, Text: chatRefShort(v.Body)}
+			Author: v.Author, AuthorName: v.AuthorName, Outside: v.Outside, CreatedAt: v.CreatedAt, Title: v.Title, Text: chatRefShort(v.Body)}
 		if v.State != nil {
 			thing.Name, thing.Replies, thing.Done = v.State.Name, v.State.Replies, v.State.Done
 		}

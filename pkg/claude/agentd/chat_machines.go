@@ -64,9 +64,12 @@ func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGrou
 	return nil, nil
 }
 
+// linkReachChat is for whoever has asked for the rest of what a link needs itself.
+var linkReachChat = linkReach{trusted: true, group: true, shared: true, chat: true}
+
 // chatLinkOpens: the link's half here opens channels to the machine.
 func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
-	return l.Peer == machine && l.Direction == "in" && l.LocalState == "active" && l.RemoteState == "active" && !l.MessagingOff && !l.ChannelsOff
+	return l.Peer == machine && l.Direction == "in" && carriageOf(&l, linkReachChat).Channels
 }
 
 // chatGroupForMachine finds a group by its identity (grp_…) among those whose channels are open to
@@ -121,7 +124,7 @@ func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) 
 		return nil, err
 	}
 	for i, l := range links {
-		if l.Peer != peer || l.RemoteGroupID != remoteGroupID || l.MessagingOff || l.ChannelsOff {
+		if l.Peer != peer || l.RemoteGroupID != remoteGroupID || !carriageOf(&l, linkReachChat).Channels {
 			continue
 		}
 		if conv == "" {

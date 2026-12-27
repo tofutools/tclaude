@@ -82,6 +82,7 @@ type chatFound struct {
 	Seq        int64       `json:"seq"`
 	Author     string      `json:"author"`
 	AuthorName string      `json:"author_name,omitempty"`
+	Outside    bool        `json:"outside,omitempty"`
 	CreatedAt  string      `json:"created_at"`
 	Piece      []chatPiece `json:"piece"`
 }

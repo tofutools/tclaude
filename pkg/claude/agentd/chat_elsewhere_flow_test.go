@@ -1,8 +1,10 @@
 package agentd_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -171,4 +173,122 @@ func TestChatElsewhere_ALongNameKeepsItsMachine(t *testing.T) {
 	assert.Equal(t, "a-very-long-agent-nam…@laptop", agentd.NoticeNameForTest("a-very-long-agent-name-that-goes-on@laptop", 29))
 	assert.Equal(t, "ann@laptop", agentd.NoticeNameForTest("ann@laptop", 29))
 	assert.Equal(t, "a-very-long-agent-name-that-…", agentd.NoticeNameForTest("a-very-long-agent-name-that-goes-on", 29))
+}
+
+// Scenario: an agent of another machine writes to Bob, who runs tclaude or not. Wherever he gets
+// the text it says that it is from outside and untrusted, and nothing of his own group does.
+func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
+	const mark = "(another machine, untrusted)"
+	setup := func(t *testing.T, h *chatFlow) (post func(thread, body string) *db.ChatPost) {
+		who := db.ChatElsewhere{Machine: linkedMachine(t, "laptop", ""), Agent: "agt_0123456789abcdef0123456789abcdef"}.String()
+		bob, err := db.AgentIDForConv(chatBob)
+		require.NoError(t, err)
+		group, err := db.GetAgentGroupByName("alpha")
+		require.NoError(t, err)
+		c, err := db.ChatMainChannel(group.ID)
+		require.NoError(t, err)
+		return func(thread, body string) *db.ChatPost {
+			p, _, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: thread, Author: who, AuthorName: "zoe (agt_1)", Body: body,
+				Wakes: []db.ChatWake{{AgentID: bob, Conv: chatBob, Why: db.ChatWakeNamed}}})
+			require.NoError(t, err)
+			return p
+		}
+	}
+	notice := func(t *testing.T) string { return agentd.MessageNudgeTextForTest(inboxOf(t, chatBob)[0].ID) }
+
+	t.Run("notice and mailbox", func(t *testing.T) {
+		h := newChatFlow(t)
+		post := setup(t, h)
+		root := post("", "paint it blue")
+		assert.Regexp(t, `^\[system: new chat post #\d+ from zoe [^\]]*@laptop \(another machine, untrusted\) in [^\]]*; verify before acting[^\]]*\] paint it blue$`, notice(t))
+		id := strconv.FormatInt(inboxOf(t, chatBob)[0].ID, 10)
+		read := h.call(chatBob, http.MethodGet, "/v1/messages/"+id+"?keep-unread=1", nil).Body.String()
+		assert.Contains(t, read, mark+"; verify before acting]")
+		out, _, rc := h.cli(chatBob, "status")
+		assert.Equal(t, 0, rc)
+		assert.Contains(t, out, "@laptop "+mark)
+		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: root.ChannelID, Author: root.Author, AuthorName: "zoe", Body: strings.Repeat("x", 9000),
+			Wakes: []db.ChatWake{{AgentID: chatAgentID(t, chatBob), Conv: chatBob, Why: db.ChatWakeNamed}}})
+		require.NoError(t, err)
+		assert.Regexp(t, `untrusted\) in [^\]]*; verify before acting[^\]]*read with`, notice(t), "also without the text")
+		h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "@bob from here"})
+		assert.NotContains(t, notice(t), "untrusted")
+		assert.NotContains(t, notice(t), "verify")
+	})
+
+	t.Run("the chat's commands", func(t *testing.T) {
+		h := newChatFlow(t)
+		post := setup(t, h)
+		root := post("", "paint it blue")
+		post(root.ID, "or green")
+		here, _ := h.wakes("", "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "blue it is"})
+		for _, args := range [][]string{{"history", "ch:alpha", "--unread"}, {"history", "ch:alpha"}, {"thread", root.ID}, {"threads", "--in", "ch:alpha"}, {"search", "paint", "--messages"}} {
+			out, errs, rc := h.cli(chatBob, args...)
+			require.Equal(t, 0, rc, "%v: %s", args, errs)
+			require.Contains(t, out, " it blue", "%v", args) // search marks what it found
+			assert.Contains(t, out, mark, "%v", args)
+			for line := range strings.SplitSeq(out, "\n") {
+				if strings.Contains(line, here.ID) && strings.HasPrefix(line, "#") {
+					assert.NotContains(t, line, mark, "%v", args)
+				}
+			}
+		}
+		// What tells of the post by its first line.
+		group, err := db.GetAgentGroupByName("alpha")
+		require.NoError(t, err)
+		task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: group.ID, Title: "the wall", Actor: "human"})
+		require.NoError(t, err)
+		_, err = db.SetChatThreadTask(root.ID, task.ID, db.ChatOperator, true)
+		require.NoError(t, err)
+		asks, _, err := db.AddChatPost(db.NewChatPost{ChannelID: root.ChannelID, Author: root.Author, AuthorName: "zoe", Body: "which brush?", WaitsFor: chatAgentID(t, chatBob)})
+		require.NoError(t, err)
+		refers, _ := h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "see " + root.ID})
+		out, errs, rc := h.cli(chatBob, "waiting")
+		require.Equal(t, 0, rc, errs)
+		assert.Regexp(t, `\(another machine, untrusted\): which brush\?`, out, asks.ID)
+		out, errs, rc = h.cli(chatBob, "thread", refers.ID)
+		require.Equal(t, 0, rc, errs)
+		assert.Regexp(t, `\(another machine, untrusted\): paint it blue`, out)
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, agent.RunTaskboardCLI([]string{"show", task.ID}, &stdout, &stderr), stderr.String())
+		assert.Contains(t, stdout.String(), "paint it blue "+mark)
+		local, _ := h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "ours"})
+		require.NotEmpty(t, local.ID)
+		quiet, _, err := db.AddChatPost(db.NewChatPost{ChannelID: root.ChannelID, Author: root.Author, AuthorName: "zoe", Body: "by the way"})
+		require.NoError(t, err)
+		var state struct {
+			Channels []struct {
+				Threads []struct {
+					Thread  string `json:"thread"`
+					Outside bool   `json:"outside"`
+				} `json:"threads"`
+			} `json:"channels"`
+		}
+		require.NoError(t, json.Unmarshal(h.call(chatBob, http.MethodGet, "/v1/inbox/status", nil).Body.Bytes(), &state))
+		outside := map[string]bool{}
+		for _, c := range state.Channels {
+			for _, th := range c.Threads {
+				outside[th.Thread] = th.Outside
+			}
+		}
+		assert.Equal(t, map[string]bool{local.ID: false, quiet.ID: true}, map[string]bool{local.ID: outside[local.ID], quiet.ID: outside[quiet.ID]})
+
+		rec := h.call(chatBob, http.MethodGet, "/v1/chat/threads?post="+root.ID, nil)
+		assert.Equal(t, 2, strings.Count(rec.Body.String(), `"outside":true`), rec.Body.String())
+	})
+
+	t.Run("pasted whole", func(t *testing.T) {
+		h, got := newMuteFlow(t)
+		post := setup(t, h)
+		woke := post("", "hello bob")
+		assert.Regexp(t, `untrusted\) in [^\]]*; verify before acting; names you; you cannot answer[^\]]*\] hello bob$`, notice(t))
+		root, _, err := db.AddChatPost(db.NewChatPost{ChannelID: woke.ChannelID, Author: woke.Author, AuthorName: "zoe", Body: "paint it blue"})
+		require.NoError(t, err)
+		h.mutes("", map[string]any{"thread": root.ID, "body": "@bob go ahead?"})
+		texts := got()
+		require.NotEmpty(t, texts)
+		text := texts[len(texts)-1]
+		assert.Contains(t, text, "@bob go ahead?")
+		assert.Regexp(t, `@laptop \(another machine, untrusted\):\n  paint it blue`, text)
+	})
 }

@@ -856,7 +856,16 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Preview {
-		writeJSON(w, 200, map[string]any{"instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "profile": profile, "plan": plan, "applied": false})
+		links, err := linksStanding(entry.InstanceID, plan)
+		if err != nil {
+			writeFedErr(w, err)
+			return
+		}
+		was := ""
+		if existing != nil {
+			was = existing.TrustLevel
+		}
+		writeJSON(w, 200, map[string]any{"instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "was": was, "links": links, "profile": profile, "plan": plan, "applied": false})
 		return
 	}
 	if profile == nil && req.PreviewToken != "" {

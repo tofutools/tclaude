@@ -38,7 +38,9 @@ type inboxStatusThread struct {
 	Thread string `json:"thread"`
 	// Title is its name, or else the first line of its first post, cut.
 	Title string `json:"title"`
-	Posts int    `json:"posts"`
+	// Outside: the title is of a post that was written on another machine.
+	Outside bool `json:"outside,omitempty"`
+	Posts   int  `json:"posts"`
 	// Wrote: the agent wrote in it. Task is an open task of the agent that is linked to it.
 	Wrote bool   `json:"you_wrote,omitempty"`
 	Task  string `json:"your_task,omitempty"`
@@ -53,7 +55,8 @@ func inboxStatusThreadOf(t db.ChatFreshThread, readChannel string) inboxStatusTh
 		read = readChannel
 	}
 	title, _, _ := strings.Cut(strings.TrimSpace(t.Body), "\n")
-	return inboxStatusThread{Thread: t.RootID, Title: truncateRunes(cmp.Or(t.Name, strings.TrimSpace(title)), inboxStatusTitle-1), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task, Read: read}
+	_, elsewhere := db.ParseChatElsewhere(t.Author)
+	return inboxStatusThread{Thread: t.RootID, Outside: elsewhere && t.Name == "", Title: truncateRunes(cmp.Or(t.Name, strings.TrimSpace(title)), inboxStatusTitle-1), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task, Read: read}
 }
 
 // handleInboxStatus answers all that waits for an agent, oldest first, as the summary
