@@ -253,9 +253,10 @@ const quiet = { state: { thread: T, replies: 0, version: 1 } };
 
 test('a thread there is proposed as done, and marked by who began it or is asked', async (t) => {
   for (const phone of [false, true]) {
-    const { root, there, click, unmount, harness, settle } = await setup(t, { phone, can: ['done'], first: quiet });
-    assert.deepEqual(buttonsOf(root), ['I think it’s done'], 'bob began it');
-    await click('I think it’s done');
+    const { root, there, click, unmount, harness, settle, phonePage } = await setup(t, { phone, can: ['done'], first: quiet });
+    const inBar = () => phonePage.value.actions.filter(({ key }) => key === 'done');
+    assert.deepEqual(phone ? inBar().map(({ label }) => label) : buttonsOf(root), ['I think it’s done'], 'bob began it');
+    if (phone) { await harness.act(() => inBar()[0].onClick()); await settle(); } else await click('I think it’s done');
     const line = root.querySelector('.chat-propose');
     line.querySelector('input').value = 'painted';
     await harness.act(() => line.querySelector('input').dispatchEvent(new harness.window.Event('input', { bubbles: true })));
@@ -269,7 +270,14 @@ test('a thread there is proposed as done, and marked by who began it or is asked
     assert.ok(there.became[0][2]);
     assert.equal(there.became[0][2], there.became[1][2], 'the same key');
     assert.match(root.querySelector('.chat-elsewhere').textContent, /done\? bob@laptop confirms/);
-    assert.deepEqual(buttonsOf(root), []);
+    assert.deepEqual(phone ? inBar() : buttonsOf(root), []);
+    await unmount();
+  }
+  for (const [first, label] of [[{ ...quiet, author: 'peer:inst_us' }, 'Mark the thread done'], [quiet, 'I think it’s done']]) {
+    const { there, harness, settle, phonePage, unmount } = await setup(t, { phone: true, can: ['done'], first });
+    const [button] = phonePage.value.actions.filter(({ key }) => key === 'done');
+    assert.equal(button.label, label);
+    if (first.author) { await harness.act(() => button.onClick()); await settle(); assert.deepEqual(there.became[0].slice(0, 2), [T, { done: true }]); }
     await unmount();
   }
   for (const [first, buttons] of [[{ ...quiet, author: 'peer:inst_us' }, ['Mark done']], [{ state: { ...quiet.state, waits_for: { id: 'peer:inst_us', name: 'you, says laptop' } } }, ['I think it’s done', 'Mark done']]]) {

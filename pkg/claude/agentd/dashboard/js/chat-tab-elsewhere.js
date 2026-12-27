@@ -192,7 +192,23 @@ export function doneThere(can, channel, first) {
   return mark || propose ? { mark, propose, done: !!first.state?.done } : null;
 }
 
-// Settle has the buttons for it.
+// settleThere is what does it. Each answers whether it worked, and says why not.
+export function settleThere(elsewhere, notify) {
+  const tell = async (id, change) => {
+    try { await elsewhere.becomes(id, change); return true; } catch (error) { notify(error.message, true); return false; }
+  };
+  return {
+    setDone: (id, done, body = '') => tell(id, { done, ...(body ? { body } : {}) }),
+    propose: (id, body = '') => tell(id, { propose: true, ...(body ? { body } : {}) }),
+    // seen: what came since, they have not read.
+    confirm: (id) => {
+      const { first, posts } = elsewhere.thread.feed.peek().view.peek();
+      return tell(id, { done: true, confirm: true, seen: Math.max(first.state.version || 0, first.version || 0, ...posts.map((post) => post.version || 0)) });
+    },
+  };
+}
+
+// Settle has the buttons for it. On the phone they are in the top bar.
 function Settle({ may, first, actions }) {
   return html`${may.propose && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }}>I think it’s done<//>`}
     ${may.mark && html`<${Button} size="sm" class="chat-done" onClick=${() => actions.setDone(first.id, !may.done)}>${may.done ? 'Reopen' : 'Mark done'}<//>`}`;
@@ -223,20 +239,7 @@ function useWriting({ elsewhere, writing, machine, channel, can, posts }) {
     if (text) writing.actions.notify(text, true);
     return answer;
   } }), [elsewhere, machine]);
-  const settle = useMemo(() => {
-    const tell = async (id, change) => {
-      try { await elsewhere.becomes(id, change); return true; } catch (error) { writing.actions.notify(error.message, true); return false; }
-    };
-    return {
-      setDone: (id, done, body = '') => tell(id, { done, ...(body ? { body } : {}) }),
-      propose: (id, body = '') => tell(id, { propose: true, ...(body ? { body } : {}) }),
-      // seen: what came since, they have not read.
-      confirm: (id) => {
-        const { first, posts: read } = elsewhere.thread.feed.peek().view.peek();
-        return tell(id, { done: true, confirm: true, seen: Math.max(first.state.version || 0, first.version || 0, ...read.map((post) => post.version || 0)) });
-      },
-    };
-  }, [elsewhere]);
+  const settle = useMemo(() => settleThere(elsewhere, writing.actions.notify), [elsewhere]);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
   return { names, reactions, settle, field: { people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
 }
@@ -268,7 +271,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   const shown = useMemo(() => [first, ...posts].filter(Boolean), [first, posts]);
   const { names, field, reactions, settle } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
   const may = ready && doneThere(can, channel, first);
-  const buttons = may && html`<${Settle} may=${may} first=${first} actions=${settle} />`;
+  const buttons = !writing.phone && may && html`<${Settle} may=${may} first=${first} actions=${settle} />`;
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, [address]);
   useEffect(() => {
     const { activeElement, body } = globalThis.document;
@@ -283,13 +286,12 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
       <h2 class="chat-title">Thread</h2>
       ${!onClose && html`<span class="chat-facts">${elsewherePlace(channel)}</span>`}
       ${status}
-      ${!writing.phone && buttons}
+      ${buttons}
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
-    ${writing.phone && buttons && html`<div class="chat-settle">${buttons}</div>`}
-    ${may && html`<${ProposeLine} first=${first} actions=${settle} mark=${false} />`}
+    ${may && html`<${ProposeLine} first=${first} actions=${settle} phone=${!!writing.phone} mark=${!!writing.phone && may.mark} />`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
     ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
