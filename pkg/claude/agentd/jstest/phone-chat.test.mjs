@@ -266,17 +266,20 @@ test('a post waits for the kept files, and does not go when one is missing', asy
   // A slow browser loses nothing, unless one goes on without the files.
   const slow = open(['a.pdf'], [lies('a.pdf')], { wait: 0 });
   assert.equal(await slow.send(), false);
-  assert.match(slow.drafts.of('ch_1').value.error, /still being read/);
+  assert.match(slow.drafts.of('ch_1').value.error, /^Not sent: still reading a\.pdf\. The next Send goes without it; it stays in the field\.$/);
   assert.deepEqual(slow.saved, []);
   slow.arrive();
   for (let i = 0; i < 9; i += 1) await Promise.resolve();
   assert.deepEqual(slow.drafts.of('ch_1').value.files.map(({ name }) => name), ['a.pdf']);
+  assert.equal(slow.drafts.of('ch_1').value.error, '');
   const without = open(['a.pdf'], [lies('a.pdf')], { wait: 0 });
   await without.send();
-  assert.equal(await without.send(), true);
+  // They come while the post is on its way, and stay for the next.
+  const going = without.send();
   without.arrive();
+  assert.equal(await going, true);
   for (let i = 0; i < 9; i += 1) await Promise.resolve();
-  assert.deepEqual([without.posts, without.drafts.of('ch_1').value.files, without.saved.at(-1)], [[[]], [], []]);
+  assert.deepEqual([without.posts, without.drafts.of('ch_1').value.files.map(({ name }) => name), without.saved.at(-1)], [[[]], ['a.pdf'], ['a.pdf']]);
 });
 
 test('the kept files are gone after a week, and a database that the browser closed is opened again', async (t) => {

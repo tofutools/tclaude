@@ -52,8 +52,8 @@ export function createFileStore({ idb = globalThis.indexedDB, now = Date.now } =
 // keepFiles brings back the files of the draft at, and keeps what changes. Their names are kept
 // apart, so that it can say which files did not come back, each with an id: a camera can name
 // all its photos the same, and what the browser could not write must not bring back an old one.
-// While they are being read it answers { back, forget }: a promise of whether all are back, and
-// the way to go on without them. Else null.
+// While they are being read it answers { back, names }, back a promise of whether all are back.
+// Else null.
 export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (file) => URL.createObjectURL(file) }) {
   const ids = new WeakMap();
   const idOf = (file) => {
@@ -68,10 +68,14 @@ export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (fi
     names.set(at, last.map(({ file, name }) => ({ id: idOf(file), name })));
     store.save(at, last.map(({ file, name }) => ({ id: idOf(file), file, name }))).catch(() => {});
   };
+  // A draft on its way takes no files: they come into the field after it.
+  const free = () => new Promise((resolve) => {
+    effect(() => { if (!draft.value.busy) resolve(); });
+  });
   let loading = null;
   if (!ready) {
-    const back = store.load(at).catch(() => []).then((kept) => {
-      if (ready) return true;
+    const back = store.load(at).catch(() => []).then(async (kept) => {
+      if (draft.peek().busy) await free();
       const files = kept.filter(({ id }) => before.some((one) => one.id === id));
       for (const { id, file } of files) ids.set(file, id);
       const lost = before.filter(({ id }) => !files.some((one) => one.id === id)).map(({ name }) => name);
@@ -81,7 +85,7 @@ export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (fi
       if (draft.peek().files !== last || lost.length) save();
       return !lost.length;
     });
-    loading = { back, forget: () => { if (!ready) { ready = true; save(); } } };
+    loading = { back, names: before.map(({ name }) => name) };
   }
   effect(() => {
     const { files } = draft.value;

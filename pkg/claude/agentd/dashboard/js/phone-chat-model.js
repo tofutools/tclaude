@@ -52,20 +52,20 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
       const reading = keepFiles({ at, draft, drafts, store: files, names, effect });
       if (reading) {
         loading.set(at, reading);
-        void reading.back.then(() => loading.delete(at));
+        void reading.back.then((all) => {
+          loading.delete(at);
+          if (all && reading.late) drafts.refuse(at, '');
+        });
       }
     }
     return draft;
   };
   // A post waits for its files that are still being read. It does not go when one is missing, or
   // when the text was changed meanwhile. When the browser takes too long, the next one goes
-  // without them.
+  // without them, and they stay for the one after.
   const send = async (at, ...rest) => {
     const reading = loading.get(at);
-    if (reading?.late) {
-      loading.delete(at);
-      reading.forget();
-    } else if (reading) {
+    if (reading && !reading.late) {
       const { text } = of(at).peek();
       drafts.refuse(at, 'Reading the attached files…');
       let timer;
@@ -73,7 +73,7 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
       clearTimeout(timer);
       if (back === 'late') {
         reading.late = true;
-        drafts.refuse(at, 'Not sent: the attached files are still being read. Send again to post without them.');
+        drafts.refuse(at, `Not sent: still reading ${reading.names.join(', ')}. The next Send goes without ${reading.names.length > 1 ? 'them; they stay' : 'it; it stays'} in the field.`);
         return false;
       }
       if (!back) return false;
