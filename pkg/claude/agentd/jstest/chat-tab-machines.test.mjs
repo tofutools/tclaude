@@ -12,7 +12,7 @@ const nightly = channel('rig', 'cc33', 'benchmarks', 'nightly');
 const T = 'po_12ab34cd56ef@laptop';
 const bob = { author: 'agt_0b0b0b0b@laptop', author_name: 'bob@laptop' };
 const post = (id, seq, body, extra = {}) => ({ id, channel_id: plans.id, seq, version: seq, created_at: at(seq), body, ...bob, ...extra });
-const off = (machine, extra) => ({ machine, problem: `${machine} doesn't answer`, code: 'peer_unreachable', ...extra });
+const off = (machine, extra) => ({ machine, problem: `${machine} doesn't answer`, code: 'peer_unreachable', groups: machine === 'rig' ? ['benchmarks'] : ['web'], ...extra });
 
 async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const harness = await createPreactHarness(t);
@@ -121,10 +121,24 @@ test('a machine of which one group answered keeps the other as it was', async (t
   const { takeMachines } = await harness.importDashboardModule('js/chat-tab-machines.js');
   const ops = channel('laptop', 'dd44', 'ops', 'ops');
   const first = takeMachines([], { channels: [plans, ops], silent: [] }, 1000);
-  const [laptop] = takeMachines(first, { channels: [{ ...plans, name: 'plan' }], silent: [off('laptop')] }, 2000);
-  assert.deepEqual([laptop.channels.map(({ name }) => name), laptop.off, laptop.readAt], [['plan', 'ops'], true, 1000]);
-  const [closed] = takeMachines(first, { channels: [plans], silent: [{ machine: 'laptop', problem: 'x', code: 'not_found' }] }, 2000);
-  assert.deepEqual([closed.channels.map(({ name }) => name), closed.off], [['plans'], false]);
+  const [laptop] = takeMachines(first, { channels: [{ ...plans, name: 'plan' }], silent: [off('laptop', { groups: ['ops'] })] }, 2000);
+  assert.deepEqual([laptop.channels.map(({ name }) => name), laptop.why, laptop.readAt], [['plan', 'ops'], 'doesn’t answer', 1000]);
+  const [closed] = takeMachines(first, { channels: [plans], silent: [{ machine: 'laptop', problem: 'x', code: 'not_found', groups: ['ops'] }] }, 2000);
+  assert.deepEqual([closed.channels.map(({ name }) => name), closed.why], [['plans'], '']);
+  // What is closed, or linked no more, doesn't come back because the other group is silent.
+  for (const more of [[], [{ machine: 'laptop', problem: 'x', code: 'not_found', groups: ['ops'] }]]) {
+    const [one] = takeMachines(first, { channels: [], silent: [off('laptop'), ...more] }, 2000);
+    assert.deepEqual([one.channels.map(({ name }) => name), one.why], [['plans'], 'doesn’t answer']);
+  }
+});
+
+test('a machine that was asked too often keeps its channels, and says something else', async (t) => {
+  const { there, pass, rows, row } = await setup(t);
+  there.answer = { channels: [nightly], silent: [off('laptop', { problem: 'laptop refuses it: too many requests', code: 'machine_limited' })] };
+  await pass(60);
+  assert.match(rows()[0], /^⇄laptop can’t be listed now · as of /);
+  assert.deepEqual(rows().slice(1, 3), ['#web', '#plans']);
+  assert.equal(row('laptop').title, 'laptop refuses it: too many requests');
 });
 
 test('a channel there opens, with a thread beside it that can be answered', async (t) => {
@@ -133,6 +147,7 @@ test('a channel there opens, with a thread beside it that can be answered', asyn
   assert.deepEqual(said.at(-1), { tab: 'chat', selection: 'elsewhere', item: plans.id });
   assert.equal(row('plans').getAttribute('aria-current'), 'page');
   const pane = root.querySelector('.chat-channel-pane');
+  assert.equal(harness.document.activeElement, pane, 'the focus goes along');
   assert.match(words(pane), /# plans ?in web.*On laptop, another machine\..*What comes next/);
   assert.deepEqual(texts('.chat-channel-pane'), ['Hello', 'Which day?']);
   assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-dot, .chat-composer').length, 0, 'no card, no presence, no field');

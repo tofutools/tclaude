@@ -637,6 +637,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 
 body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-thread-pane:focus-visible { outline-offset: -2px; }
+.chat-channel-pane.chat-elsewhere:focus-visible { outline: none; }
 
 /* The chat's marks in Groups and Messages (js/chat-marks.js): blue is new, amber
    is for the operator. */

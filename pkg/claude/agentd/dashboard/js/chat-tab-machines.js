@@ -14,39 +14,40 @@ import { dashPrefs } from './prefs.js';
 export const LIST_MS = 60_000;
 const AGAIN_MS = 10_000; // when tclaude here gave no answer
 
-// The answers of a machine that is off or busy, whose channels may be there all the same.
+// The answers of a machine that is off or busy.
 const OFF = ['peer_unreachable', 'peer_invalid_response', 'peer_failed', 'peer_busy'];
 
-// takeMachines makes the list from an answer: [{ name, off, problem, channels, readAt }], by
-// name. A machine that is off keeps the channels that it had, and readAt says since when.
+// takeMachines makes the list from an answer: [{ name, why, problem, channels, readAt }], by
+// name. One that didn't say what it has (why) keeps the channels that it had, and readAt says
+// since when. Only not_found says that nothing is open there.
 export function takeMachines(before, { channels = [], silent = [] }, now) {
   const machines = new Map();
   const of = (name) => {
-    if (!machines.has(name)) machines.set(name, { name, off: false, problem: '', channels: [], readAt: now });
+    if (!machines.has(name)) machines.set(name, { name, why: '', problem: '', channels: [], readAt: now });
     return machines.get(name);
   };
   for (const channel of channels) of(channel.machine).channels.push(channel);
   // It is asked for each group by itself, so one can have answered and another not.
-  for (const { machine: name, problem, code, channels: kept, as_of: asOf } of silent) {
+  for (const { machine: name, problem, code, groups = [], channels: kept, as_of: asOf } of silent) {
     const machine = of(name);
-    if (!OFF.includes(code)) { machine.problem ||= problem; continue; }
-    if (machine.off) continue;
-    machine.off = true;
+    if (code === 'not_found') { machine.problem ||= problem; continue; }
+    if (!machine.why) machine.problem = problem;
+    machine.why ||= OFF.includes(code) ? 'doesn’t answer' : 'can’t be listed now';
     const had = before.find((one) => one.name === name);
-    const answered = new Set(machine.channels.map(({ group }) => group));
-    machine.channels.push(...(kept || had?.channels || []).filter(({ group }) => !answered.has(group)));
+    const known = new Set(machine.channels.map(({ id }) => id));
+    machine.channels.push(...(kept || had?.channels || []).filter(({ id, group }) => groups.includes(group) && !known.has(id)));
     machine.readAt = kept && asOf ? Date.parse(asOf) : had?.readAt || 0;
   }
   return [...machines.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// offText is what stands beside a machine's name, '' when it is there.
-export function offText({ off, problem, channels, readAt }, now = Date.now()) {
-  if (!off) return problem && !channels.length ? 'opens nothing' : '';
-  if (!channels.length || !readAt) return 'doesn’t answer';
+// offText is what stands beside a machine's name, '' when all is there.
+export function offText({ why, problem, channels, readAt }, now = Date.now()) {
+  if (!why) return problem && !channels.length ? 'opens nothing' : '';
+  if (!channels.length || !readAt) return why;
   const at = new Date(readAt);
   const day = at.toDateString() === new Date(now).toDateString() ? '' : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} `;
-  return `doesn’t answer · as of ${day}${clockTime(at.toISOString())}`;
+  return `${why} · as of ${day}${clockTime(at.toISOString())}`;
 }
 
 // createMachines keeps that list. tick is for as long as somebody sees the chat.

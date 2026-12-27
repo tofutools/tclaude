@@ -301,10 +301,11 @@ func TestChatFromMachine_OneIsAway(t *testing.T) {
 	alpha, err := db.GetAgentGroupByName("alpha")
 	require.NoError(t, err)
 	h.link(alpha.ID, linkedMachine(t, "tower", "tower"), "out", "grp_"+strings.Repeat("0", 32), "web")
+	h.link(alpha.ID, linkedMachine(t, "tower", "tower"), "out", "grp_"+strings.Repeat("1", 32), "ops")
 	out, errs, rc := h.cli(chatAnn, "channels")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "ch:web/plans@laptop")
-	assert.Contains(t, out, "Not listed: the channels on tower: tower doesn't answer.")
+	assert.Equal(t, 1, strings.Count(out, "Not listed: the channels on tower: tower doesn't answer."), out)
 	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans@tower", "body": "x", "key": "k7"})
 	assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "--key k7")
@@ -321,14 +322,14 @@ func TestChatFromMachine_OneIsAway(t *testing.T) {
 				Address string `json:"address"`
 				Machine string `json:"machine"`
 			} `json:"channels"`
-			Silent []map[string]string `json:"machines_silent"`
+			Silent []map[string]any `json:"machines_silent"`
 		}
 		testharness.DecodeJSON(t, rec, &only)
 		require.NotEmpty(t, only.Channels)
 		for _, c := range only.Channels {
 			assert.Equal(t, "laptop", c.Machine, c.Address)
 		}
-		assert.Equal(t, []map[string]string{{"machine": "tower", "problem": "tower doesn't answer", "code": "peer_unreachable"}}, only.Silent)
+		assert.Equal(t, []map[string]any{{"machine": "tower", "problem": "tower doesn't answer", "code": "peer_unreachable", "groups": []any{"web", "ops"}}}, only.Silent)
 	}
 	setChatMachines(t, true, false)
 	assert.JSONEq(t, `{"channels":[]}`, h.call("", http.MethodGet, "/v1/chat/channels?machines=only", nil).Body.String())

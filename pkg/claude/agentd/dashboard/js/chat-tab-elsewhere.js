@@ -202,7 +202,10 @@ export function ElsewhereChannel({ elsewhere, known, onThread, onBack, here }) {
   const { phase, channel: read } = elsewhere.channel.feed.value.view.value;
   const channel = read || known;
   const open = placeThere(elsewhere.item.value).thread;
-  return html`<${There}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`}>
+  const pane = useRef(null);
+  // With a thread beside it, that has the focus.
+  useEffect(() => { if (!open) pane.current?.focus({ preventScroll: true }); }, [address]);
+  return html`<${There}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title"><span class="chat-channel-mark" aria-hidden="true">#</span> ${channel?.name || 'Channel'}</h2>
