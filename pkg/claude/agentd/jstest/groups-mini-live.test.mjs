@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installFastClock, waitUntil } from './fast-clock.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
-import { changeList, freshNodeIds, inlineHelpNote, mergeIncoming } from '../dashboard/js/groups-mini-live.js';
+import { LIVE_POLL_MS, changeList, freshNodeIds, inlineHelpNote, mergeIncoming } from '../dashboard/js/groups-mini-live.js';
 
 installFastClock(0.05);
 
@@ -300,4 +300,34 @@ test('a re-render while the operator types in a step field keeps what they typed
   }
   await waitFor(harness, () => api.saves.at(-1)?.draft.template.nodes.build.name === 'Build, half named', 'the step name is saved');
   assert.equal(api.saves.at(-1).draft.template.nodes.build.performer.prompt, 'Build it, half typed', 'and the text');
+});
+
+const AUTOSAVE_DELAY_MS = 800; // groups-quickstart.js
+
+// heldTimers keeps the timers of these delays from running by themselves: a test calls the last one.
+function heldTimers(t, ...delays) {
+  const real = globalThis.setTimeout;
+  const held = new Map();
+  globalThis.setTimeout = (run, ms, ...rest) => {
+    if (!delays.includes(ms)) return real(run, ms, ...rest);
+    held.set(ms, run);
+    return real(() => {}, 0);
+  };
+  t.after(() => { globalThis.setTimeout = real; });
+  return (ms) => held.get(ms)();
+}
+
+test('an autosave that is due as the agent\'s version comes in saves that version\'s steps too', async (t) => {
+  const fire = heldTimers(t, AUTOSAVE_DELAY_MS, LIVE_POLL_MS);
+  const api = casApi(view(BASE_NODES));
+  const { harness, root } = await mountEditor(t, api);
+  const title = root.querySelector('[data-mini-title]');
+  await harness.act(async () => { title.value = 'Ship it fast'; harness.fireEvent(title, 'change'); });
+  api.head = view({ start: { type: 'start' }, build: agentStep('Build it'), review: agentStep('Review it'), done: { type: 'end', result: 'success' } }, { hash: 'h2', rev: 'b' });
+  // The read merges it in, and the timer from before runs ahead of the next render.
+  await harness.act(async () => { await fire(LIVE_POLL_MS); fire(AUTOSAVE_DELAY_MS); });
+  assert.deepEqual(api.saves.map((save) => save.sourceHash), ['h2']);
+  assert.equal(api.head.template.name, 'Ship it fast', 'my rename');
+  assert.ok(api.head.template.nodes.review, 'and their step, in what is stored');
+  assert.ok(root.querySelector('[data-process-node="review"]'), 'and on the canvas');
 });

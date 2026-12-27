@@ -201,16 +201,21 @@ func (rt *fedRuntime) acceptModelLeaseAnswer(peer *db.FederationPeer, env *proto
 	}
 }
 
-func queueRequesterSpawn(r *http.Request, caller string, peer *db.FederationPeer, group string, req fedSpawnSendReq, placement int) (*db.FederationOutboxRow, error) {
+func queueRequesterSpawn(r *http.Request, caller string, peer *db.FederationPeer, group string, req fedSpawnSendReq, placement int) (*db.FederationOutboxRow, *fedSpawnChatSent, error) {
+	chat, sent, err := spawnChatPlaceThere(r, caller, peer, req)
+	if err != nil {
+		return nil, nil, err
+	}
 	id := proto.NewEnvelopeID()
 	mode, lease, err := prepareRequesterLease(r, caller, peer, id, "spawn", req.Credentials)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if strings.HasPrefix(mode, "proxy:") && lease == "" {
-		return nil, errors.New("remote spawn requester gateway must use proxy:<name>@self")
+		return nil, nil, errors.New("remote spawn requester gateway must use proxy:<name>@self")
 	}
-	return queueFederatedEnvelope(fedOutgoing{envelopeID: id, fromConv: caller, peer: peer, kind: proto.KindSpawnReq, toLabel: group + "@" + peerDisplay(peer), subject: "spawn request", preview: req.Brief, ttl: fedSpawnTTL, payload: proto.SpawnRequestPayload{Profile: req.Profile, Credentials: mode, ModelLease: lease, Group: group, Name: req.Name, Role: req.Role, Brief: req.Brief, Require: req.Require, PlacementVersion: placement}})
+	row, err := queueFederatedEnvelope(fedOutgoing{envelopeID: id, fromConv: caller, peer: peer, kind: proto.KindSpawnReq, toLabel: group + "@" + peerDisplay(peer), subject: "spawn request", preview: req.Brief, ttl: fedSpawnTTL, payload: proto.SpawnRequestPayload{Profile: req.Profile, Credentials: mode, ModelLease: lease, Group: group, Name: req.Name, Role: req.Role, Brief: req.Brief, Require: req.Require, PlacementVersion: placement, Chat: chat}})
+	return row, sent, err
 }
 
 func (rt *fedRuntime) revokeStaleModelLeases() {
