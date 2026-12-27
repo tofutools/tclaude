@@ -66,6 +66,7 @@ agent_group_members.descr
 agent_group_members.role
 agent_group_owners.agent_id
 agent_group_owners.granted_by
+agent_group_permissions.grant_rule
 agent_group_permissions.granted_by
 agent_group_permissions.scope_json
 agent_group_permissions.slug
@@ -118,6 +119,7 @@ agent_notify_prefs.mode
 agent_permissions.agent_id
 agent_permissions.birth_source
 agent_permissions.effect
+agent_permissions.grant_rule
 agent_permissions.granted_by
 agent_permissions.scope_json
 agent_permissions.slug
@@ -1036,6 +1038,7 @@ spawn_queue.state
 spend_alerts.period
 spend_alerts.period_start
 steward_carried_permissions.effect
+steward_carried_permissions.grant_rule
 steward_carried_permissions.granted_by
 steward_carried_permissions.scope_json
 steward_carried_permissions.slug
