@@ -94,8 +94,8 @@ func TestChatMachineShared_OneReadingForAllWindows(t *testing.T) {
 
 	pass(6 * time.Second)
 	status = http.StatusTooManyRequests
-	read(page, http.StatusTooManyRequests)
-	read(page, http.StatusTooManyRequests)
+	read(page, http.StatusFailedDependency)
+	read(page, http.StatusFailedDependency)
 	count(2, "a refusal is not kept")
 }
 
