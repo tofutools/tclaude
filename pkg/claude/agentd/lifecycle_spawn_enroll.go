@@ -131,12 +131,14 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 	if !claimed {
 		return
 	}
-	if enrolled, err := pendingSpawnEnrolled(g, ps, convID); err != nil {
+	member, enrolled, err := pendingSpawnEnrolled(g, ps, convID)
+	if err != nil {
 		slog.Warn("spawn: pending inline back-fill enrollment check failed",
 			"label", label, "conv", convID, "error", err)
 		requeuePendingSpawn(label, ps)
 		return
-	} else if enrolled {
+	}
+	if enrolled {
 		// Same repairs the sweeper's already-enrolled path performs: a prior
 		// attempt may have committed membership but lost authorization lineage
 		// or the task-ref write. Requeue the only durable intent on failure.
@@ -151,6 +153,7 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 		attachRouteHelperConversation(p.AgentID, convID, p.routeHelperLaunchGeneration)
 		return
 	}
+	p.fromPending, p.wasMember = true, member
 	if fail := finishSpawnEnrollment(g, p, convID); fail != nil {
 		requeuePendingSpawn(label, ps)
 		slog.Warn("spawn: pending inline back-fill enrollment failed; sweeper will retry",
@@ -161,27 +164,27 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 		"label", label, "conv", convID, "group", g.Name)
 }
 
-// pendingSpawnEnrolled reports whether an earlier attempt enrolled the agent to the end. One that
-// failed after the group had its member has not delivered the briefing, so the enrollment is done
-// again, whole: each of its writes can be repeated.
-func pendingSpawnEnrolled(g *db.AgentGroup, ps *db.PendingSpawn, convID string) (bool, error) {
+// pendingSpawnEnrolled reports whether the agent is in the group, and whether an earlier attempt
+// enrolled it to the end. One that failed in between has not delivered the briefing, so the
+// enrollment is done again, whole (spawnParams.wasMember).
+func pendingSpawnEnrolled(g *db.AgentGroup, ps *db.PendingSpawn, convID string) (member, enrolled bool, err error) {
 	m, err := db.FindMemberInGroup(g.ID, convID)
 	if err != nil || m == nil {
-		return false, err
+		return false, false, err
 	}
 	if has, err := db.HasStartupContext(convID); err != nil || has {
-		return has, err
+		return true, has, err
 	}
 	if ps.Briefing != nil && ps.Briefing.Body != "" {
-		return false, nil
+		return true, false, nil
 	}
 	// Without a briefing the snapshot is what is written last.
 	agentID, err := db.AgentIDForConv(convID)
 	if err != nil || agentID == "" {
-		return false, err
+		return true, false, err
 	}
 	snapshot, err := db.GetAgentStartupSnapshot(agentID)
-	return snapshot != nil, err
+	return true, snapshot != nil, err
 }
 
 func requeuePendingSpawn(label string, ps *db.PendingSpawn) {
@@ -377,11 +380,14 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// rather than silently dropping it (TCL-568). Deliberately placed BEFORE
 	// the membership write: a failure here leaves nothing committed, so the
 	// sweeper / back-fill retry re-runs the FULL enrollment (briefing
-	// included) instead of hitting the already-enrolled skip. The write is a
-	// keyed upsert, so the retry re-applying it is idempotent.
+	// included).
+	setTaskRef := db.SetAgentTaskRef
+	if p.wasMember {
+		setTaskRef = db.SetAgentTaskRefIfEmpty
+	}
 	taskRefBound := false
 	if agentID != "" && p.TaskURL != "" {
-		if _, err := db.SetAgentTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
+		if _, err := setTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
 			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
 				"failed to record task-reference link: " + err.Error()}
 		}
@@ -401,7 +407,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// Membership is optional for process-owned v1 agents. Ordinary spawn
 	// callers still pass a group and retain the existing fatal membership
 	// contract.
-	if g != nil && !returnHome {
+	if g != nil && !returnHome && !p.wasMember {
 		if err := db.AddAgentGroupMember(&db.AgentGroupMember{
 			GroupID: g.ID,
 			ConvID:  convID,
@@ -452,7 +458,16 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 			slog.Warn("spawn: failed to record launch layers", "agent", agentID, "error", err)
 		}
 	}
-	if agentID != "" && p.EffectiveSandbox != nil {
+	sandboxKnown := false
+	if p.wasMember {
+		known, err := db.AgentEffectiveSandboxConfigForConv(convID)
+		if err != nil {
+			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
+				"failed to read effective sandbox snapshot: " + err.Error()}
+		}
+		sandboxKnown = known != nil
+	}
+	if agentID != "" && p.EffectiveSandbox != nil && !sandboxKnown {
 		if err := db.SetAgentEffectiveSandboxConfig(agentID, p.EffectiveSandbox); err != nil {
 			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
 				"failed to record effective sandbox snapshot: " + err.Error()}
@@ -466,12 +481,9 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 
 	// Task-ref fallback for the rare path where the up-front identity ensure
 	// failed transiently and the actor was only minted by the group-add above
-	// (agentID was "" at the pre-membership write). Same fatal contract; the
-	// membership is already committed here, so a failure lands in the
-	// already-enrolled retry branch, whose repair re-applies the link off the
-	// requeued pending row.
+	// (agentID was "" at the pre-membership write). Same fatal contract.
 	if !taskRefBound && agentID != "" && p.TaskURL != "" {
-		if _, err := db.SetAgentTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
+		if _, err := setTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
 			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
 				"failed to record task-reference link: " + err.Error()}
 		}
@@ -516,7 +528,17 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	if permissionGranter == "" {
 		permissionGranter = granter
 	}
+	var overridden map[string]string
+	if p.wasMember && len(p.PermissionOverrides) > 0 {
+		if overridden, err = db.ListAgentPermissionOverridesForConv(convID); err != nil {
+			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
+				"failed to read permission overrides: " + err.Error()}
+		}
+	}
 	for _, slug := range db.SortedOverrideSlugs(p.PermissionOverrides) {
+		if _, set := overridden[slug]; set {
+			continue
+		}
 		override := p.PermissionOverrides[slug]
 		var source *db.PermissionBirthSource
 		if src, ok := p.PermissionSources[slug]; ok {
@@ -558,7 +580,14 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// conv rotations.
 	if name := strings.TrimSpace(p.Name); name != "" {
 		if agentID != "" {
-			if err := db.SetAgentPendingName(agentID, name); err != nil {
+			setName := db.SetAgentPendingName
+			if p.wasMember {
+				setName = func(agentID, name string) error {
+					_, err := db.ReplaceAgentPendingName(agentID, "", name)
+					return err
+				}
+			}
+			if err := setName(agentID, name); err != nil {
 				slog.Warn("spawn: failed to record actor pending name",
 					"agent", agentID, "name", name, "error", err)
 			}
@@ -605,6 +634,10 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 			briefing.ReadAt = consumedAt
 		}
 		mid, msgErr := db.InsertAgentMessage(briefing)
+		if msgErr != nil && p.fromPending {
+			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
+				"failed to write the startup briefing: " + msgErr.Error()}
+		}
 		if msgErr != nil {
 			// Best-effort: the agent has already spawned and joined the
 			// group. A failed insert just means no briefing — logged,

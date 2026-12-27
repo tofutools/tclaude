@@ -198,12 +198,14 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 	// Idempotency: a prior enrollment may have completed its membership and
 	// one-shot welcome but failed before clearing the pending row. The atomic
 	// claim above has now cleared it; do not deliver the welcome twice.
-	if enrolled, err := pendingSpawnEnrolled(g, ps, convID); err != nil {
+	member, enrolled, err := pendingSpawnEnrolled(g, ps, convID)
+	if err != nil {
 		slog.Warn("pending-spawn sweeper: enrollment check failed",
 			"label", ps.Label, "conv", convID, "error", err)
 		requeuePendingSpawn(ps.Label, ps)
 		return
-	} else if enrolled {
+	}
+	if enrolled {
 		// Make sure of the authorization lineage and the task ref before dropping
 		// the row: it is the only durable copy of this spawn intent.
 		if !ensurePendingSpawnLineageBound(convID, ps) {
@@ -289,6 +291,7 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 		p.CodexStateRoot = ps.CodexStateRoot
 		p.CodexStateRootSource = ps.CodexStateRootSource
 	}
+	p.fromPending, p.wasMember = true, member
 	if fail := finishSpawnEnrollment(g, p, convID); fail != nil {
 		if err := db.InsertPendingSpawn(ps); err != nil {
 			slog.Warn("pending-spawn sweeper: enrollment failed and requeue failed",
@@ -340,9 +343,7 @@ func sweeperTaskRefURL(ps *db.PendingSpawn) string {
 }
 
 // ensurePendingTaskRefBound re-applies a pending spawn's task-reference link
-// on the "already enrolled" idempotency path: a prior enrollment attempt may
-// have committed the membership and then failed before its task-ref write,
-// and re-running the full enrollment would double the one-shot welcome.
+// on the "already enrolled" path, where the enrollment is not done again.
 //
 // The write is a DB-level compare-and-set (SetAgentTaskRefIfEmpty) so a link
 // the operator set or edited concurrently is never clobbered by the stale

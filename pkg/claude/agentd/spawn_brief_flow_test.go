@@ -161,52 +161,80 @@ func TestSpawn_TheSweeperGoesByWhatTheLaunchDid(t *testing.T) {
 	}
 }
 
-// Scenario: the enrollment of a waiting agent fails after it has become a member of its group.
-// The next sweep delivers its briefing; one after that, nothing twice.
+// Scenario: the enrollment of a waiting agent fails after it has become a member of its group, at
+// one of its later writes or at the briefing itself. Meanwhile the operator changes the agent. The
+// next sweep delivers the briefing and leaves the changes; one after that, nothing twice.
 func TestSpawn_ARetriedEnrollmentDeliversTheBriefing(t *testing.T) {
-	f := newFlow(t)
-	t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(time.Nanosecond))
-	gated := &gatedCodexSpawner{t: t, w: f.World, inner: f.World.DefaultMocks(t).Spawner, sims: map[string]*testharness.CodexSim{}}
-	prev := agentd.Spawn
-	agentd.Spawn = gated
-	t.Cleanup(func() { agentd.Spawn = prev })
-	f.HaveGroup("crew")
-	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "crew", Name: "worker", Harness: "codex", InitialMessage: strings.Repeat("Paint the shed. ", 200)})
-	require.Empty(t, resp.ConvID)
-	row, err := db.GetPendingSpawn(resp.Label)
-	require.NoError(t, err)
-	convID := gated.firstTurn(t, resp.Label)
+	for name, trigger := range map[string]string{
+		"a write before it": `CREATE TRIGGER busy BEFORE UPDATE OF effective_sandbox_config ON agents BEGIN SELECT RAISE(ABORT, 'busy'); END`,
+		"the briefing":      `CREATE TRIGGER busy BEFORE INSERT ON agent_messages BEGIN SELECT RAISE(ABORT, 'busy'); END`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlow(t)
+			t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(time.Nanosecond))
+			gated := &gatedCodexSpawner{t: t, w: f.World, inner: f.World.DefaultMocks(t).Spawner, sims: map[string]*testharness.CodexSim{}}
+			prev := agentd.Spawn
+			agentd.Spawn = gated
+			t.Cleanup(func() { agentd.Spawn = prev })
+			g := f.HaveGroup("crew")
+			spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "harness": "codex", "async": true, "role": "painter",
+				"task_ref_url": "https://example.com/shed", "initial_message": strings.Repeat("Paint the shed. ", 200),
+				"permission_overrides": map[string]any{agentd.PermHumanNotify: "grant"}})
+			require.Equal(t, http.StatusOK, spawn.Code, string(spawn.Raw))
+			require.Empty(t, spawn.ConvID)
+			row, err := db.GetPendingSpawn(spawn.Label)
+			require.NoError(t, err)
+			require.NotEmpty(t, row.PermissionOverrides)
+			require.NotEmpty(t, row.TaskURL)
+			convID := gated.firstTurn(t, spawn.Label)
+			pointers := func() (n int) {
+				agentd.WaitForBackgroundForTest()
+				for _, sent := range f.World.Tmux.Sent() {
+					n += strings.Count(sent.Text, "inbox read")
+				}
+				return n
+			}
 
-	database, err := db.Open()
-	require.NoError(t, err)
-	_, err = database.Exec(`CREATE TRIGGER busy BEFORE UPDATE OF effective_sandbox_config ON agents BEGIN SELECT RAISE(ABORT, 'busy'); END`)
-	require.NoError(t, err)
-	agentd.RunPendingSpawnSweepForTest()
-	require.Len(t, f.ListGroupMembers("crew"), 1, "it is a member already")
-	has, err := db.HasStartupContext(convID)
-	require.NoError(t, err)
-	require.False(t, has)
+			database, err := db.Open()
+			require.NoError(t, err)
+			_, err = database.Exec(trigger)
+			require.NoError(t, err)
+			agentd.RunPendingSpawnSweepForTest()
+			require.Len(t, f.ListGroupMembers("crew"), 1, "it is a member already")
+			has, err := db.HasStartupContext(convID)
+			require.NoError(t, err)
+			require.False(t, has)
+			assert.Zero(t, pointers())
+			back, err := db.GetPendingSpawn(spawn.Label)
+			require.NoError(t, err)
+			require.NotNil(t, back, "it is tried again")
 
-	_, err = database.Exec(`DROP TRIGGER busy`)
-	require.NoError(t, err)
-	agentd.RunPendingSpawnSweepForTest()
-	agentd.WaitForBackgroundForTest()
-	pointers := func() (n int) {
-		for _, sent := range f.World.Tmux.Sent() {
-			n += strings.Count(sent.Text, "inbox read")
-		}
-		return n
+			require.NoError(t, db.AddAgentGroupMember(&db.AgentGroupMember{GroupID: g.ID, ConvID: convID, Role: "carpenter"}))
+			_, err = db.SetAgentTaskRef(row.AgentID, "https://example.com/door", "")
+			require.NoError(t, err)
+			require.NoError(t, db.SetAgentPermissionOverride(convID, agentd.PermHumanNotify, db.PermEffectDeny, "operator"))
+			_, err = database.Exec(`DROP TRIGGER busy`)
+			require.NoError(t, err)
+			agentd.RunPendingSpawnSweepForTest()
+			soleInboxMessage(t, convID)
+			assert.Equal(t, 1, pointers())
+			m, err := db.FindMemberInGroup(g.ID, convID)
+			require.NoError(t, err)
+			assert.Equal(t, "carpenter", m.Role)
+			ref, err := db.GetAgentTaskRef(row.AgentID)
+			require.NoError(t, err)
+			assert.Equal(t, "https://example.com/door", ref.URL)
+			overrides, err := db.ListAgentPermissionOverridesForConv(convID)
+			require.NoError(t, err)
+			assert.Equal(t, db.PermEffectDeny, overrides[agentd.PermHumanNotify])
+
+			require.NoError(t, db.InsertPendingSpawn(row))
+			agentd.RunPendingSpawnSweepForTest()
+			soleInboxMessage(t, convID)
+			assert.Equal(t, 1, pointers())
+			gone, err := db.GetPendingSpawn(spawn.Label)
+			require.NoError(t, err)
+			assert.Nil(t, gone)
+		})
 	}
-	soleInboxMessage(t, convID)
-	assert.Equal(t, 1, pointers())
-
-	require.NoError(t, db.InsertPendingSpawn(row))
-	agentd.RunPendingSpawnSweepForTest()
-	agentd.WaitForBackgroundForTest()
-	soleInboxMessage(t, convID)
-	assert.Equal(t, 1, pointers())
-	gone, err := db.GetPendingSpawn(resp.Label)
-	require.NoError(t, err)
-	assert.Nil(t, gone)
-	assert.Len(t, f.ListGroupMembers("crew"), 1)
 }
