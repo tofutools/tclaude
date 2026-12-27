@@ -145,20 +145,24 @@ test('a mark that is dragged scrolls as the handle of the bar does, and goes now
   const mark = marks()[0];
   const held = [];
   container.querySelector('.chat-marks').setPointerCapture = (id) => held.push(id);
-  const send = (type, clientY, buttons = 1) => harness.act(() => harness.fireEvent(mark, 'onpointerdown' in box ? type : { pointerdown: 'PointerDown', pointermove: 'PointerMove' }[type], { clientY, buttons, button: 0, pointerId: 7 }));
+  const down = (clientY) => harness.act(() => harness.fireEvent(mark, 'onpointerdown' in box ? 'pointerdown' : 'PointerDown', { clientY, button: 0, pointerId: 7 }));
+  // A quick hand has left the mark by then.
+  const send = (type, clientY) => harness.act(() => harness.fireEvent(harness.window.document.body, type, { clientY, pointerId: 7 }));
   box.scrollTop = 40;
-  await send('pointerdown', 50);
+  await down(50);
   await send('pointermove', 53);
   assert.deepEqual([box.scrollTop, held], [40, []], 'a hand that shakes');
   await send('pointermove', 60);
   await send('pointermove', 70);
   assert.deepEqual([box.scrollTop, held], [120, [7]], '400 of posts in a bar of 100: four for each');
+  await send('pointerup', 70);
   await press(mark);
   assert.deepEqual([count(), lit()], ['', undefined], 'the click at its end');
-  await send('pointermove', 90, 0);
+  await send('pointermove', 90);
   assert.equal(box.scrollTop, 120, 'it was let go');
-  await send('pointerdown', 50);
+  await down(50);
   await send('pointermove', 52);
+  await send('pointerup', 52);
   await press(mark);
   await settle();
   assert.equal(lit(), 'po_24', 'a click is one');

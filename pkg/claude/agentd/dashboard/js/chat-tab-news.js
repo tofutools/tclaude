@@ -110,22 +110,34 @@ export function Marks({ boxRef, places, posts, rowsOf, onGo, onScroll }) {
     observer.observe(box.querySelector('.chat-scroll-content'));
     return () => observer.disconnect();
   }, [places, posts]);
+  useLayoutEffect(() => () => drag.current?.stop(), []);
   if (!marks.length) return null;
   const onWheel = (event) => { onScroll(); boxRef.current.scrollTop += event.deltaY; };
-  const onPointerDown = (event) => { drag.current = event.button ? null : { from: event.clientY, y: event.clientY, on: false }; };
-  const onPointerMove = (event) => {
-    const its = drag.current;
-    if (!its || !(event.buttons & 1)) return;
-    if (!its.on && Math.abs(event.clientY - its.from) <= DRAGS) return;
-    // The marks can change on the way, and what holds them stays.
-    if (!its.on) { its.on = true; event.currentTarget.setPointerCapture?.(event.pointerId); onScroll(); }
-    const box = boxRef.current;
-    box.scrollTop += (event.clientY - its.y) * (box.scrollHeight / box.clientHeight);
-    its.y = event.clientY;
+  // A quick hand is off the mark before its first move, so the page listens until it lets go.
+  const onPointerDown = (event) => {
+    drag.current?.stop();
+    drag.current = null;
+    if (event.button) return;
+    const { currentTarget: bar, clientY: from, pointerId } = event;
+    const doc = bar.ownerDocument;
+    const its = { on: false, y: from };
+    const move = (now) => {
+      if (now.pointerId !== pointerId || (!its.on && Math.abs(now.clientY - from) <= DRAGS)) return;
+      if (!its.on) { its.on = true; bar.setPointerCapture?.(pointerId); onScroll(); }
+      const box = boxRef.current;
+      if (box) box.scrollTop += (now.clientY - its.y) * (box.scrollHeight / box.clientHeight);
+      its.y = now.clientY;
+    };
+    its.stop = () => {
+      doc.removeEventListener('pointermove', move);
+      for (const end of ['pointerup', 'pointercancel']) doc.removeEventListener(end, its.stop);
+    };
+    doc.addEventListener('pointermove', move);
+    for (const end of ['pointerup', 'pointercancel']) doc.addEventListener(end, its.stop);
+    drag.current = its;
   };
-  // The click at the end of a drag goes nowhere.
   const go = (place) => { if (!drag.current?.on) onGo(place); drag.current = null; };
   // The arrows do the same for the keyboard.
-  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel} onMouseDown=${(event) => event.preventDefault()} onPointerDown=${onPointerDown} onPointerMove=${onPointerMove}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
+  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel} onMouseDown=${(event) => event.preventDefault()} onPointerDown=${onPointerDown}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
     title=${markText(mark, posts)} onClick=${() => go(mark.kind === 'older' ? mark.places.at(-1) : mark.places[0])}></button>`)}</div>`;
 }
