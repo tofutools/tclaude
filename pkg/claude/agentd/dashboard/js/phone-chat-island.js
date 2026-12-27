@@ -164,7 +164,7 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 }
 
 // What is open on another machine: a channel, and a thread over it or by itself.
-function ElsewhereChannelScreen({ state, active, covered, show }) {
+function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
   const { address, feed } = state.elsewhere.channel;
   const known = state.machines.find(address.value);
   const channel = feed.value.view.value.channel || known;
@@ -177,7 +177,7 @@ function ElsewhereChannelScreen({ state, active, covered, show }) {
     const row = !event.defaultPrevented && !event.target.closest(CONTROLS) && !globalThis.getSelection?.()?.toString() && event.target.closest('.chat-post[data-post]');
     if (row) show(row.dataset.post);
   };
-  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
+  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} writing=${writing} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
 }
 
 function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
@@ -195,7 +195,7 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
 function ElsewhereScreen({ state, writing, active }) {
   const { channel, thread } = placeThere(state.elsewhere.item.value);
   const show = (post) => state.show({ page: CHAT_ELSEWHERE, item: itemThere({ channel, thread: post }) });
-  return html`${channel && state.elsewhere.channel.feed.value && html`<${ElsewhereChannelScreen} key=${channel} state=${state} active=${active} covered=${!!thread} show=${show} />`}
+  return html`${channel && state.elsewhere.channel.feed.value && html`<${ElsewhereChannelScreen} key=${channel} state=${state} writing=${writing} active=${active} covered=${!!thread} show=${show} />`}
     ${thread && state.elsewhere.thread.feed.value && html`<${ElsewhereThreadScreen} key=${thread} state=${state} writing=${writing} active=${active} channel=${channel} />`}`;
 }
 

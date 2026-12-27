@@ -4,14 +4,18 @@
 //   createMachines    what the machines say, asked once a minute while the chat is seen
 //   machineRows       a machine's groups and channels, as rows of the list
 //   useMachineFolds   what is folded; open is how all of it starts
+//
+// A machine doesn't keep what somebody on another one has read there. So the page does: the
+// number of the last post seen in each channel. What is there at first sight counts as seen.
 
-import { signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { clockTime } from './chat-tab-model.js';
 import { groupNodes, treeRows } from './chat-tab-tree.js';
 import { dashPrefs } from './prefs.js';
 
 export const LIST_MS = 60_000;
+export const MACHINE_SEEN = 'tclaude.dash.chat.machines.seen';
 const AGAIN_MS = 10_000; // when tclaude here gave no answer
 
 // The answers of a machine that is off or busy.
@@ -51,20 +55,46 @@ export function offText({ why, problem, channels, readAt }, now = Date.now()) {
 }
 
 // createMachines keeps that list. tick is for as long as somebody sees the chat.
-export function createMachines({ api, now = Date.now }) {
-  const list = signal([]);
+export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
+  const answered = signal([]);
+  const changes = signal(0);
+  const seen = () => { try { return JSON.parse(prefs.getItem(MACHINE_SEEN)) || {}; } catch { return {}; } };
+  const note = (patch) => { if (Object.keys(patch).length) { prefs.mergeItem(MACHINE_SEEN, patch); changes.value += 1; } };
+  const list = computed(() => {
+    void changes.value;
+    const upTo = seen();
+    return answered.value.map((machine) => ({ ...machine, channels: machine.channels.map((channel) => {
+      const posts = (channel.last_seq || 0) - (upTo[channel.id] ?? Infinity);
+      return posts > 0 ? { ...channel, unread: { posts, named: 0 } } : channel;
+    }) }));
+  });
   let due = 0;
   let running = false;
   const read = async () => {
     running = true;
     try {
-      list.value = takeMachines(list.peek(), await api.channelsThere(), now());
+      // Another browser can have seen more meanwhile.
+      const [answer] = await Promise.all([api.channelsThere(), answered.peek().length ? prefs.refreshItem?.(MACHINE_SEEN) : null]);
+      const next = takeMachines(answered.peek(), answer, now());
+      const known = seen();
+      note(Object.fromEntries(next.flatMap(({ channels }) => channels).filter(({ id }) => known[id] === undefined).map(({ id, last_seq: last }) => [id, last || 0])));
+      batch(() => { answered.value = next; changes.value += 1; });
       due = now() + LIST_MS;
     } catch { due = now() + AGAIN_MS; } finally { running = false; }
   };
   return {
     list,
     find: (id) => list.value.flatMap(({ channels }) => channels).find((channel) => channel.id === id) || null,
+    // see notes that a channel was seen up to a post, and seePosts that some posts were, which
+    // says it of the channel only when nothing before them is new.
+    see(id, seq) { const upTo = seen()[id]; if (id && seq > (upTo ?? -1)) note({ [id]: seq }); },
+    seePosts(id, seqs) {
+      const upTo = seen()[id];
+      if (upTo === undefined) return;
+      let last = upTo;
+      while (seqs.includes(last + 1)) last += 1;
+      if (last > upTo) note({ [id]: last });
+    },
     tick() { if (api.channelsThere && !running && now() >= due) void read(); },
   };
 }

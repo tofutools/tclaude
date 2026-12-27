@@ -42,7 +42,8 @@ export function createFinder({ everything, retired }) {
 
 // useJump is the field's text and what it finds. own are the channels that the list
 // has, in the names it gives them.
-export function useJump({ finder, own, snapshot, lately }) {
+// there are the channels of other machines.
+export function useJump({ finder, own, snapshot, lately, there }) {
   const [query, setText] = useState('');
   const [messages, setMessages] = useState(false);
   const setQuery = (to) => { setText(to); if (!to.trim()) setMessages(false); };
@@ -60,8 +61,8 @@ export function useJump({ finder, own, snapshot, lately }) {
   const index = useMemo(() => {
     if (!looking) return [];
     const has = new Set(own.map((channel) => channel.id));
-    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately });
-  }, [looking, own, all, agents, groups, gone, lately]);
+    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately, there });
+  }, [looking, own, all, agents, groups, gone, lately, there]);
   const steady = useSteady(query, ({ channel }) => channel.id);
   const search = (go) => { setQuery(''); go(text, messages); };
   return { query, setQuery, text, messages, setMessages, search, found: useMemo(() => steady(jumpIn(index, query)), [index, query]) };

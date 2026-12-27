@@ -89,6 +89,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
     // not answered (pending).
     members: async (channel) => { const { members = [], pending = [], steward = false } = await get('members', { channel }); return { members, pending, steward }; },
+    // membersThere are those whom a post in a channel on another machine can name, [{ id, name }].
+    membersThere: async (channel) => (await get('members', { channel })).members || [],
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     // filter is filterParams of chat-tab-filter.js.

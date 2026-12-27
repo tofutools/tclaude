@@ -85,7 +85,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const { free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
   const machines = state.machines?.list.value || [];
   const machineFolds = useMachineFolds(prefs);
-  const jump = useJump({ finder, own, snapshot });
+  const jump = useJump({ finder, own, snapshot, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
   const onOpen = (id) => { setQuery(''); go(id); };

@@ -244,6 +244,29 @@ func TestChatFromMachine_WhomAPostNames(t *testing.T) {
 	}
 }
 
+// Scenario: the operator sees whom a post in a channel there can name: the agents that the laptop
+// shares by its catalog with the linked group, and its operator. The laptop isn't asked for it.
+func TestChatFromMachine_WhomTheOperatorCanName(t *testing.T) {
+	h := newChatTwoMachines(t)
+	raw, err := json.Marshal(proto.CatalogPayload{Groups: []proto.CatalogGroup{
+		{ID: h.web, Name: "web", Members: []proto.CatalogMember{{Agent: h.bob, Name: "bob"}, {Agent: "shell-1", Name: "a shell"}}},
+		{ID: "grp_other", Name: "other", Members: []proto.CatalogMember{{Agent: "agt_other", Name: "zoe"}}},
+	}})
+	require.NoError(t, err)
+	err = db.PutFederationCatalog(h.laptopID, string(raw), time.Now())
+	require.NoError(t, err)
+	members := func(conv, channel string) *httptest.ResponseRecorder {
+		return h.call(conv, http.MethodGet, "/v1/chat/members?channel="+channel, nil)
+	}
+	for _, channel := range []string{"ch:web/plans@laptop", h.plans + "@laptop"} {
+		rec := members("", channel)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.JSONEq(t, `{"machine":"laptop","members":[{"id":"`+h.bob+`@laptop","name":"bob@laptop"},{"id":"operator@laptop","name":"operator@laptop"}]}`, rec.Body.String())
+	}
+	assert.Equal(t, http.StatusNotFound, members("", "ch:other/plans@laptop").Code)
+	assert.Equal(t, http.StatusBadRequest, members(chatAnn, "ch:web/plans@laptop").Code, "for the operator alone")
+}
+
 // The link is what gives it. A deny here holds, and what does not work there says so.
 func TestChatFromMachine_WhatIsRefused(t *testing.T) {
 	h := newChatTwoMachines(t)

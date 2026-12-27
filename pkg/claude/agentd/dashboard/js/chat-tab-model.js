@@ -156,8 +156,9 @@ const JUMP_MAX = 60;
 // jumpIndex is what the field over the list can find, made once and not with each
 // letter: channels by name, group and description, and agents by name, id, role and
 // group, those too that nobody has written with yet. gone are retired agents, and
-// lately the ids of the channels opened last, the newest first.
-export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [] }) {
+// lately the ids of the channels opened last, the newest first. there are the channels of
+// other machines.
+export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [], there = [] }) {
   const opened = new Map(lately.map((id, at) => [id, at - lately.length]));
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
   const roles = new Map();
@@ -174,6 +175,7 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
     ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
     ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...there.map((channel) => row(1, channel, channel.name, [`on ${channel.machine}`, channel.kind !== 'main' && channel.group].filter(Boolean).join(' · '), channel.description)),
     ...gone.filter((agent) => agent.agent_id && !by.has(agent.agent_id) && !known.has(agent.agent_id)).map((agent) => withAgent(2, agent, 'retired')),
   ];
 }
@@ -477,9 +479,10 @@ export const fitting = (people, typed, order) => ranked(people.map((of) => ({ of
 // mentionChoices are the people that fit what was typed, in the order of peopleOrder:
 // lately are who wrote here or was named, and group is that of the channel. steady keeps
 // an open list as it is (useSteady). operator is the operator's name for themselves.
-// An agent goes by its id when another one has its name too, or the name cannot be used.
+// An agent goes by its id when another one has its name too, or the name cannot be used: on
+// another machine (ann@laptop) also when it has a space. everybody offers @channel.
 // Those who are not in the channel (away) come after all others, and few until one types.
-export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '' } = {}) {
+export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true } = {}) {
   const typed = query.toLowerCase();
   const people = all.filter(({ away }) => !away);
   const count = new Map();
@@ -491,11 +494,11 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   const rank = (those, part) => steady(fitting(those, typed, order), part);
   // Everybody comes after all that fit as well, also after those who were read later: Enter takes the first.
   const here = rank(people, 'here');
-  const fit = personFit(EVERYBODY, typed);
+  const fit = everybody ? personFit(EVERYBODY, typed) : -1;
   if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
   return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
-      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name, operator));
+      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || /\s.*@/.test(person.name) || notWritten(person.name, operator));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }

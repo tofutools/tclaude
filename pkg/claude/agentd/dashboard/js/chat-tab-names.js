@@ -16,6 +16,7 @@ const html = htm.bind(h);
 // keeps up to date; group is that of the open one;
 // operator is what the operator calls themselves, '' for nothing;
 // load() reads the rest of the channels; lately() are the ids of who wrote or was named.
+// outside: it is a place on another machine, where nobody can name everybody at once.
 export const NO_NAMES = { all: new Map(), listed: new Map(), group: '', operator: '', load() {}, lately: () => [] };
 export const NamesContext = createContext(NO_NAMES);
 
