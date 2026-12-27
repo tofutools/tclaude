@@ -8,7 +8,6 @@ import { Button } from './ui-components.js';
 import { ResourceNameHost } from './resource-name-dialog.js';
 import { DrawingBoardAttachHost } from './drawing-board-attach-dialog.js';
 import { Tabs } from './ui-tabs.js';
-import { syncBotAnimations } from './helpers.js';
 import { ActivityModes } from './activity-bots.js';
 import { ActivityHover } from './activity-hover.js';
 import {
@@ -247,7 +246,6 @@ function GlobalActivity({ state, groupsState }) {
     document.addEventListener('tclaude:wizard', update);
     return () => document.removeEventListener('tclaude:wizard', update);
   }, []);
-  useLayoutEffect(() => syncBotAnimations(), [view.animationKey]);
   if (!view.modes.length) return null;
   const hasNotifications = hasUnreadHumanNotifications(snapshot);
   const label = hasNotifications

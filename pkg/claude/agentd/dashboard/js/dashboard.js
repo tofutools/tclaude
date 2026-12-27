@@ -73,6 +73,7 @@ import { bindCostDisplayToggle } from './cost-display-toggle.js';
 import { focusAccessRequest } from './mail-bridge.js';
 import { dashPrefs, initDashPrefs } from './prefs.js';
 import { initTerminalThemeSync } from './terminal-theme.js';
+import { startAnimationClock } from './animation-clock.js';
 import { closeTerminalsForWindowOp, openTerminalPane, openWebWindowPane, registerDesktopTerminalRoute } from './terminals-tab.js';
 import { recordGroupInteraction } from './last-group.js';
 import { loadSortState } from './sort.js';
@@ -345,6 +346,7 @@ async function settleInitialLayout() {
   // preference cache is authoritative. Popped-out terminals do the same in
   // terminals.js, so toggling either surface repaints the other immediately.
   initTerminalThemeSync();
+  startAnimationClock();
   // Preact islands call this stable action boundary rather than
   // importing refresh.js. The interval below remains the sole poll owner.
   configureDashboardActions({ refresh });

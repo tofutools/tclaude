@@ -97,15 +97,15 @@ func TestDashboardAssets_GroupActivityWired(t *testing.T) {
 // dashboard/sprites — a missing PNG would otherwise 404 only in the
 // browser (an invisible bot), never at `go test`. Frame counts match the
 // @keyframes blocks in dashboard.css: the slop robots (dance/asking/error =
-// 9, idle = 4) and the wizard sprites (wiz_cast/ask/error = 9, wiz_idle = 7),
+// 9) and the wizard sprites (wiz_cast/ask/error = 9), one picture for idle,
 // plus each set's shared static frame.
 func TestDashboardAssets_SpriteFramesEmbedded(t *testing.T) {
 	want := []string{"sprites/bot.png", "sprites/wiz_bot.png"}
 	for _, a := range []struct {
 		name string
 		n    int
-	}{{"dance", 9}, {"asking", 9}, {"error", 9}, {"idle", 4},
-		{"wiz_cast", 9}, {"wiz_ask", 9}, {"wiz_error", 9}, {"wiz_idle", 7}} {
+	}{{"dance", 9}, {"asking", 9}, {"error", 9}, {"idle", 1},
+		{"wiz_cast", 9}, {"wiz_ask", 9}, {"wiz_error", 9}, {"wiz_idle", 1}} {
 		for i := 0; i < a.n; i++ {
 			want = append(want, fmt.Sprintf("sprites/%s_%d.png", a.name, i))
 		}

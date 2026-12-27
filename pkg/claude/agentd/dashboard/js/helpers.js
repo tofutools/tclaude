@@ -536,55 +536,22 @@ async function pickDirectory({ startDir = '', title = 'Select a directory' } = {
   return { canceled: true }; // empty result — treat as a no-op cancel
 }
 
-// botStampSig / orbitStampSig record the animation identity ("name period") a
-// node was last wall-clock-stamped for, so the phasers below re-stamp EXACTLY
-// when the animation (re)started and never otherwise. WeakMaps keyed on the live
+// orbitStampSig records the animation identity ("name period") a
+// node was last wall-clock-stamped for, so the phaser below re-stamps EXACTLY
+// when the animation (re)started and never otherwise. A WeakMap keyed on the live
 // element, so a recreated/detached node drops out on its own (GC).
-const botStampSig = new WeakMap();
 const orbitStampSig = new WeakMap();
 
-// syncBotAnimations phases an activity-bot's CSS animation to a shared wall-clock
-// so bots that started at different times still animate in lock-step. Setting
-// `animation-delay = -(now % period)` at the animation's start makes the
-// element's displayed phase a function of wall-clock ALONE (its own start time
-// cancels out: with start C and delay -(C % P), phase at time t is
-// ((t - C) + (C % P)) % P = t % P), so every bot sits at phase `t % P`, together.
-//
-// STAMP ON (RE)START, NOT EVERY TICK. Re-stamping a node that is already running
-// the same animation with a fresh `now` does NOT restart it (its start time is
-// unchanged), so the new delay just shifts the phase ~(elapsed) — a visible jump
-// every tick. Keyed Preact bot nodes persist across the 2s poll, so we re-stamp
-// only when the animation itself changed identity — a brand-new/recreated node, or a status change that
-// swaps the keyframes/period (e.g. working `actbot-dance 0.45s` → idle
-// `actbot-breathe 1.7s`, which restarts the animation at a DIFFERENT period so
-// the old stamp is stale). A node still running the same animation keeps its
-// one-time stamp. Existing group bots keep their stamp while a transitioned or
-// newly-inserted bot re-locks. The
-// period is read from computed style (tracks the CSS with no duplication);
-// `alternate` doubles it. Called right after each bot-bearing re-render.
-function syncBotAnimations() {
-  const now = (typeof performance !== 'undefined' ? performance.now() : 0);
-  for (const el of $$('.actbot-face, .actbot-tag, .actbot-spr')) {
-    const cs = getComputedStyle(el);
-    const dur = parseFloat(cs.animationDuration) || 0; // seconds; 0 when none
-    if (!dur) continue;
-    const period = dur * 1000 * (cs.animationDirection.startsWith('alternate') ? 2 : 1);
-    const sig = cs.animationName + ' ' + period;
-    // Same animation still running + still stamped → leave it (no re-jolt).
-    if (botStampSig.get(el) === sig && el.style.animationDelay) continue;
-    botStampSig.set(el, sig);
-    el.style.animationDelay = (-(now % period)) + 'ms';
-  }
-}
-
-// syncWizardOrbit phases the wizard "Channeling" pill's orbiting mote to the
-// same shared wall-clock as syncBotAnimations, on the same (re)start rule. The
+// syncWizardOrbit phases the wizard "Channeling" pill's orbiting mote to a shared
+// wall-clock, so that all pills orbit in lock-step. With `animation-delay =
+// -(now % period)` at the animation's start, its own start time cancels out: the
+// phase at time t is t % period. Stamped on the (re)start only, as a fresh stamp
+// on a running animation would make it jump. The
 // mote animates on the pill's ::before, and a pseudo-element takes no inline
 // style — but it inherits custom properties from its originating element, so we
 // set -(now % period) on the PILL via --wizard-orbit-delay and the ::before's
-// `animation-delay: var(...)` picks it up. Phase then depends on wall-clock
-// alone (see syncBotAnimations for the algebra), so every channeling pill orbits
-// in lock-step. Period is read from the pseudo's computed animationDuration.
+// `animation-delay: var(...)` picks it up. Period is read from the pseudo's
+// computed animationDuration.
 //
 // We iterate EVERY pill, not just the channeling ones, so a pill that has left a
 // channeling status has its stamp cleared: the orbit ::before stops matching in
@@ -617,7 +584,6 @@ function syncWizardOrbit() {
 
 // Public API — shared DOM, formatting, capability, picker and animation helpers.
 export {
-  syncBotAnimations,
   syncWizardOrbit,
   $, $$, isModifiedClick, browserOS, isMacChromeZeroReleaseLeave, esc, themeWords, linkify, shortId, shortAgentId, idTooltip,
   makeModalResizable, bindModalSubmitHotkey,

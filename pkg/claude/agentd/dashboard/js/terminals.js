@@ -4,6 +4,7 @@
 
 import { initDashPrefs } from './prefs.js';
 import { createStandaloneTerminalsPage } from './terminal-standalone.js';
+import { startAnimationClock } from './animation-clock.js';
 import { initTerminalThemeSync } from './terminal-theme.js';
 
 const page = createStandaloneTerminalsPage({
@@ -12,4 +13,5 @@ const page = createStandaloneTerminalsPage({
   initThemeSync: initTerminalThemeSync,
 });
 
+startAnimationClock();
 void page.start();

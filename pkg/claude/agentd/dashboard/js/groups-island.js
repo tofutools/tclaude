@@ -6,7 +6,7 @@ import { GroupsNativeList } from './groups-list.js';
 import { GroupStandingOrdersDialog } from './groups-standing-orders-dialog.js';
 import { GroupsInteractionProvider } from './groups-interactions.js';
 import { ConversationSearchPanel } from './conversation-search.js';
-import { syncBotAnimations, syncWizardOrbit } from './helpers.js';
+import { syncWizardOrbit } from './helpers.js';
 import { isWizardActive } from './slop.js';
 import {
   RunKindFilter, focusRun, groupsShowRuns, useGroupsFocusRestore,
@@ -269,7 +269,6 @@ export function GroupsList({ host, state, actions, processSource = undefined }) 
   const triggers = groupAutomations.value.triggers;
 
   useEffect(() => {
-    syncBotAnimations();
     syncWizardOrbit();
   });
 

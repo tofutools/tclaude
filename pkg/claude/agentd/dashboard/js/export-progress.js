@@ -38,7 +38,7 @@ function activeExportStepIndex(status) {
 // animation-delay re-phases the spin to wall-clock so the Jobs tab's 2s
 // wholesale innerHTML re-render doesn't visibly restart the animation from 0°
 // every poll (the CSS animation is 0.8s — see .export-spinner + the
-// dashboard-poll-restarts-CSS-animations note in helpers.syncBotAnimations).
+// note at helpers.syncWizardOrbit).
 function exportSpinnerHTML() {
   return `<span class="export-spinner" style="animation-delay:-${Date.now() % 800}ms" aria-hidden="true"></span>`;
 }
