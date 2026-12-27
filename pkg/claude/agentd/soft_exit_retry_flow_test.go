@@ -226,6 +226,14 @@ func holdIntentCleanup(t *testing.T) func() {
 	return end
 }
 
+// awaitEscalationKill waits until the watchdog killed the pane. It writes the intent again just
+// before, and in production the observer window outlasts it, so a test ends the window after it.
+func awaitEscalationKill(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(f.World.Tmux.MutationTargets("kill-pane")) > 0 },
+		10*time.Second, time.Millisecond, "the watchdog never killed the wedged pane")
+}
+
 // watchIntentCleanupScheduled reports whether the ladder has scheduled its
 // bounded observer-window cleanup. A scenario that releases the parked
 // watchdog and then expects that cleanup must wait for THIS, not merely for
@@ -835,6 +843,7 @@ func TestSoftExit_DeliveredIntentObserverWindow(t *testing.T) {
 			assert.NotEmpty(t, intentAt)
 			assert.Equal(t, tmuxSession, gotTmux)
 
+			awaitEscalationKill(t, f)
 			endWindow()
 			agentd.WaitForBackgroundForTest()
 			assert.Equal(t, tc.wantSends, countSoftExitAttempts(f, tmuxSession+":0.0"),
@@ -1047,6 +1056,7 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 	assert.Equal(t, db.AgentExitActionStop, intent)
 	assert.Equal(t, eventID, gotEventID)
 
+	awaitEscalationKill(t, f)
 	endWindow()
 	agentd.WaitForBackgroundForTest()
 	assert.Equal(t, 1, countSoftExitAttempts(f, tmuxSes+":0.0"),
