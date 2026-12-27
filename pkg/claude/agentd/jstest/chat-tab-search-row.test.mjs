@@ -18,13 +18,13 @@ async function row(t, { item = '', stored = {}, phone = false, counts = { matche
     const filter = useFilter(state, { row: useSearchSwitch(prefs, phone) });
     useSearchKey(shown, there ? () => filter.onSearch(true) : null);
     return h('section', { class: 'chat-channel-pane' }, there && h(SearchButton, { filter }), there && h(ChannelSearch, { filter, channel, counts, phone }),
-      h('div', { class: 'chat-composer' }, h('textarea', {})));
+      h('div', { class: 'chat-composer' }, h('textarea', {})), h('div', { class: 'chat-composer' }, h('textarea', {})));
   }
   let props = {};
   const mounted = await harness.mount(h(Page, props));
   const { container } = mounted;
   const again = (more = {}) => { props = { ...props, ...more }; return mounted.rerender(h(Page, props)); };
-  const field = () => container.querySelector('.chat-search input');
+  const field = () => container.querySelector('.chat-channel-search input');
   const press = async (on, init) => {
     const event = Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), init);
     await harness.act(() => on.dispatchEvent(event));
@@ -107,4 +107,29 @@ test('Ctrl+F switches the row on, and is the browser’s where there is no chann
   assert.equal(await find(harness.document.body), true);
   assert.equal(harness.document.activeElement, field());
   assert.equal(stored['tclaude.dash.chat.search'], 'on');
+});
+
+test('words that were typed just now do not bring back a row that was put away', async (t) => {
+  const { state, field, click, type, again } = await row(t);
+  await type('menu');
+  await click('.chat-search-button');
+  await new Promise((done) => { setTimeout(done, 350); });
+  await again();
+  assert.equal(field(), null);
+  assert.equal(state.filter.value, '');
+  await click('.chat-search-button');
+  assert.equal(field().value, '');
+});
+
+test('Escape leads back to where one was writing, whatever had the focus since', async (t) => {
+  const { harness, container, field, press, find, click, type } = await row(t);
+  const own = container.querySelectorAll('textarea')[1];
+  own.focus();
+  await find(own);
+  await type('menu');
+  container.querySelector('.chat-search-empty').focus();
+  await click('.chat-search-empty');
+  assert.equal(harness.document.activeElement, field());
+  await press(field(), { key: 'Escape' });
+  assert.equal(harness.document.activeElement, own, 'the answer in the thread, not the channel');
 });

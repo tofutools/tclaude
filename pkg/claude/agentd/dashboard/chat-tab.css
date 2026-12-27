@@ -791,10 +791,10 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-mute-own input { flex: 1; min-width: 0; }
 
 /* The search in a channel (chat-tab-search-row.js). */
-.chat-search { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
-.chat-search > .ui-btn { flex: none; }
+.chat-channel-search { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
+.chat-channel-search > .ui-btn { flex: none; }
 .chat-search-field { position: relative; display: flex; flex: 1 1 0; align-items: center; min-width: 0; }
-.chat-search .chat-search-field > .ui-input { flex: 1; min-width: 0; padding-left: 28px; padding-right: 100px; }
+.chat-channel-search .chat-search-field > .ui-input { flex: 1; min-width: 0; padding-left: 28px; padding-right: 100px; }
 .chat-search-field > input::-webkit-search-cancel-button { display: none; }
 .chat-search-sign { position: absolute; left: 8px; font-size: 11px; pointer-events: none; }
 .chat-search-end { position: absolute; right: 4px; display: flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12px; pointer-events: none; }

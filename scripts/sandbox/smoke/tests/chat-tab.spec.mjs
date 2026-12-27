@@ -1791,7 +1791,7 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   const post = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
   const button = page.locator('.chat-filter-button');
   const row = page.locator('.chat-filter');
-  const search = page.locator('.chat-channel-pane .chat-search');
+  const search = page.locator('.chat-channel-pane .chat-channel-search');
   const words = search.locator('input[type=search]');
   await field(page).click();
   await page.keyboard.press('ControlOrMeta+f');

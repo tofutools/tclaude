@@ -15,6 +15,8 @@ import { Button, Input } from './ui-components.js';
 const html = htm.bind(h);
 
 const TYPING_MS = 300;
+// The fields for posts and answers.
+const WRITING = '.chat-composer textarea, .chat-composer .cm-content';
 const PANE = '.chat-channel-pane';
 const ELSEWHERE = '.overlay-window, .xterm, [role="dialog"], [role="menu"]';
 const MODAL = '.modal-overlay.show, .manage-overlay.show, dialog[open]';
@@ -45,10 +47,12 @@ export function useSearchKey(shown, show) {
     const { document } = globalThis;
     const onKeyDown = (event) => {
       if (event.defaultPrevented || !matchesShortcut(event, 'chat-search')) return;
+      // Keys that are held down don't go on to the browser's search.
+      if (event.repeat && document.activeElement?.closest?.('.chat-channel-search')) { event.preventDefault(); return; }
       // In a narrow window an open thread lies over its channel.
       const pane = document.querySelector(PANE);
       if (!pane || pane.checkVisibility?.() === false) return;
-      const field = pane.querySelector('.chat-search input');
+      const field = pane.querySelector('.chat-channel-search input');
       if (!latest.current || (field && field === document.activeElement) || document.querySelector(MODAL) || event.target?.closest?.(ELSEWHERE)) return;
       event.preventDefault();
       if (field) { field.focus(); field.select(); } else latest.current();
@@ -68,7 +72,7 @@ export function ChannelSearch({ filter, channel, name = channel.name, counts = n
   const sent = useRef(now.q);
   useFoundWords(field, now.q);
   const typing = useRef(0);
-  // Where one was before the field, for Escape.
+  // Where one was writing before the field, for Escape.
   const before = useRef(null);
   // Other words came from outside: Back, or a link.
   useEffect(() => { if (now.q !== sent.current) { sent.current = now.q; setWords(now.q); } }, [now.q]);
@@ -86,11 +90,13 @@ export function ChannelSearch({ filter, channel, name = channel.name, counts = n
     return () => globalThis.clearTimeout(typing.current);
   }, [words]);
   const menus = filter.open || rowStays(item);
+  // What was typed goes with the row, also when it was not asked for yet.
+  useEffect(() => { if (!filter.searching) { globalThis.clearTimeout(typing.current); sent.current = ''; setWords(''); } }, [filter.searching]);
   // Whoever switched the row on just now goes to the field.
   useEffect(() => { if (filter.asked.current && field.current) { filter.asked.current = false; field.current.focus(); field.current.select(); } });
   const empty = () => { change({ q: '' }, onWords); field.current?.focus(); };
   const leave = () => {
-    const back = before.current?.isConnected ? before.current : field.current.closest('.chat-channel-pane')?.querySelector('.chat-composer :is(textarea, .cm-content)');
+    const back = before.current?.isConnected ? before.current : field.current.closest('.chat-channel-pane')?.querySelector(WRITING);
     if (back) back.focus(); else field.current.blur();
   };
   const onKeyDown = (event) => {
@@ -101,10 +107,10 @@ export function ChannelSearch({ filter, channel, name = channel.name, counts = n
     if (words) empty(); else leave();
   };
   const label = `Search in ${isDirect(channel) ? '' : '# '}${name}`;
-  return html`${filter.searching && html`<div class="chat-search" role="search" aria-label=${label}>
+  return html`${filter.searching && html`<div class="chat-channel-search" role="search" aria-label=${label}>
       <span class="chat-search-field"><span class="chat-search-sign" aria-hidden="true">🔍</span>
         <${Input} size="sm" domRef=${field} type="search" name="chat-filter-words" value=${words} placeholder=${label} aria-label=${`${label}, in posts and answers`} aria-keyshortcuts=${phone ? null : ariaKeyShortcuts('chat-search')} autocomplete="off" enterkeyhint="search"
-          onFocus=${(event) => { before.current = event.relatedTarget; }} onInput=${(event) => setWords(event.currentTarget.value)} onKeyDown=${onKeyDown} />
+          onFocus=${(event) => { if (event.relatedTarget?.matches?.(WRITING)) before.current = event.relatedTarget; }} onInput=${(event) => setWords(event.currentTarget.value)} onKeyDown=${onKeyDown} />
         <span class="chat-search-end">
           <span class="chat-search-count" role="status">${now.q && (counts ? html`${counts.matched} of ${counts.total}` : '…')}</span>
           ${words ? html`<${Button} size="sm" variant="ghost" icon=${true} class="chat-search-empty" title="Empty the field" aria-label="Empty the field" onClick=${empty}>✕<//>`
