@@ -13,8 +13,10 @@ import (
 
 // ChatNotice is somebody on a linked machine whom a post is for.
 type ChatNotice struct {
-	ID   int64
-	Post *ChatPost
+	ID int64
+	// Group is the identity (grp_…) of the group that the channel is in. All of these stay when
+	// the post is gone.
+	Post, Thread, Channel, Group string
 	// Participant is a ChatElsewhere.
 	Participant string
 	// Why is ChatWakeAsked, ChatWakeNamed or ChatWakeThread.
@@ -26,58 +28,71 @@ type ChatNotice struct {
 	CreatedAt       time.Time
 }
 
-func addChatNoticesTx(tx *sql.Tx, p *ChatPost, notices []ChatNotice, now time.Time) error {
+func addChatNoticesTx(tx *sql.Tx, p *ChatPost, groupID int64, notices []ChatNotice, now time.Time) error {
 	for _, n := range notices {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_notices (post_id, participant, why, state, created_at) VALUES (?, ?, ?, 'new', ?)`,
-			p.ID, n.Participant, n.Why, dbTime(now)); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_notices (post_id, root_id, channel_id, group_ref, participant, why, state, created_at)
+			VALUES (?, ?, ?, COALESCE((SELECT opaque_id FROM federation_group_identities WHERE group_id = ?), ''), ?, ?, 'new', ?)`,
+			p.ID, p.Thread(), p.ChannelID, groupID, n.Participant, n.Why, dbTime(now)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// chatNoticeSettled is the condition for a notice n, with its post p, whose question is no more.
-var chatNoticeSettled = `NOT (` + chatLiveQuestion("p") + ` AND EXISTS (SELECT 1 FROM chat_threads t
-	WHERE t.root_id = COALESCE(p.root_id, p.id) AND t.state = 'open' AND t.waits_for = n.participant))`
+// chatNoticeSettled is the condition for a notice n of a question that nobody there needs to
+// answer any more: the thread waits for somebody else or for nobody, or because of a newer
+// question, or nobody can answer in it.
+var chatNoticeSettled = `NOT EXISTS (SELECT 1 FROM chat_posts p
+	CROSS JOIN chat_threads t ON t.root_id = n.root_id AND t.state = 'open' AND t.waits_for = n.participant
+	CROSS JOIN chat_channels c ON c.id = p.channel_id AND c.archived_at IS NULL
+	CROSS JOIN agent_groups g ON g.id = c.group_id AND g.archived_at IS NULL
+	WHERE p.id = n.post_id AND ` + chatLiveQuestion("p") + `
+		AND NOT EXISTS (SELECT 1 FROM chat_posts q WHERE q.root_id = n.root_id AND q.seq > p.seq AND ` + chatLiveQuestion("q") + `))`
 
-// OpenChatNotices lists the oldest notices with which there is something to do: those that no
-// machine was told of, and the questions that were told of and are settled.
-func OpenChatNotices(most int) ([]ChatNotice, error) {
+// OpenChatNotices lists the oldest notices after one, 0 for the first, with which there is
+// something to do: those that no machine was told of, and the questions that one was told of and
+// that are settled.
+func OpenChatNotices(after int64, most int) ([]ChatNotice, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	type row struct {
-		ChatNotice
-		post string
-	}
-	rows, err := queryRows(d, func(s rowScanner) (r row, err error) {
+	return queryRows(d, func(s rowScanner) (n ChatNotice, err error) {
 		var created dbTimestamp
-		err = s.Scan(&r.ID, &r.post, &r.Participant, &r.Why, &r.Asking, &r.Settled, &r.EnvelopeID, &created)
-		r.CreatedAt = created.Time()
-		return r, err
-	}, `SELECT n.id, n.post_id, n.participant, n.why, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.envelope_id, n.created_at
-		FROM chat_notices n CROSS JOIN chat_posts p ON p.id = n.post_id
-		WHERE n.state <> 'over' AND (n.state = 'new' OR `+chatNoticeSettled+`) ORDER BY n.id LIMIT ?`, most)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ChatNotice, 0, len(rows))
-	for _, r := range rows {
-		if r.Post, err = getChatPost(d, r.post); errors.Is(err, ErrChatPostNotFound) {
-			continue
-		} else if err != nil {
-			return nil, err
-		}
-		out = append(out, r.ChatNotice)
-	}
-	return out, nil
+		err = s.Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Asking, &n.Settled, &n.EnvelopeID, &created)
+		n.CreatedAt = created.Time()
+		return n, err
+	}, `SELECT n.id, n.post_id, n.root_id, n.channel_id, n.group_ref, n.participant, n.why, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.envelope_id, n.created_at
+		FROM chat_notices n WHERE n.state <> 'over' AND n.id > ? AND (n.state = 'new' OR `+chatNoticeSettled+`) ORDER BY n.id LIMIT ?`, after, most)
+}
+
+// ForgetChatNotices drops those that are over and older than before, when no envelope can tell of
+// them any more.
+func ForgetChatNotices(before time.Time) error {
+	return chatNoticeUpdate(`DELETE FROM chat_notices WHERE state = 'over' AND created_at < ?`, dbTime(before))
 }
 
 // ChatNoticeSent keeps with which envelope a notice went out. A question stays open until it is
 // settled, and anything else is over with that.
-func ChatNoticeSent(id int64, envelope string) error {
-	return chatNoticeUpdate(`UPDATE chat_notices SET envelope_id = ?2, state = CASE why WHEN 'asked' THEN 'asking' ELSE 'over' END WHERE id = ?1`, id, envelope)
+func ChatNoticeSent(id int64, envelope, why string) error {
+	return chatNoticeUpdate(`UPDATE chat_notices SET envelope_id = ?2, why = ?3, state = CASE why WHEN 'asked' THEN 'asking' ELSE 'over' END WHERE id = ?1`, id, envelope, why)
+}
+
+// ReplaceChatNotices takes back what waits to go out to the notice's participant about older posts
+// of its thread, but for questions, and reports whether one of those posts names them.
+func ReplaceChatNotices(n ChatNotice) (named bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	const waits = ` FROM chat_notices o CROSS JOIN federation_outbox b ON b.envelope_id = o.envelope_id AND b.state IN ('` + FedOutboxQueued + `', '` + FedOutboxSent + `')
+		WHERE o.root_id = ?1 AND o.participant = ?2 AND o.id < ?3 AND o.why <> 'asked' AND o.envelope_id <> ''`
+	if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+waits+` AND o.why = 'named')`, n.Thread, n.Participant, n.ID).Scan(&named); err != nil {
+		return false, err
+	}
+	_, err = d.Exec(`UPDATE federation_outbox SET state = ?4, last_error = 'a newer notice of the thread replaces it', updated_at = ?5
+		WHERE envelope_id IN (SELECT o.envelope_id`+waits+`)`, n.Thread, n.Participant, n.ID, FedOutboxExpired, dbTime(time.Now()))
+	return named, err
 }
 
 // ChatNoticeOver ends a notice: nobody is to be told of it (any more).
@@ -94,22 +109,17 @@ func chatNoticeUpdate(query string, args ...any) error {
 	return err
 }
 
-// ChatNoticeOfEnvelope is what the envelope tells of, nil when it is none or its post is gone.
+// ChatNoticeOfEnvelope is what the envelope tells of, nil when it is none.
 func ChatNoticeOfEnvelope(envelope string) (*ChatNotice, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	n, post := &ChatNotice{EnvelopeID: envelope}, ""
-	err = d.QueryRow(`SELECT id, post_id, participant, why FROM chat_notices WHERE envelope_id = ? AND envelope_id <> ''`, envelope).Scan(&n.ID, &post, &n.Participant, &n.Why)
+	n := &ChatNotice{EnvelopeID: envelope}
+	err = d.QueryRow(`SELECT id, post_id, root_id, channel_id, group_ref, participant, why FROM chat_notices WHERE envelope_id = ? AND envelope_id <> ''`,
+		envelope).Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	if err == nil {
-		n.Post, err = getChatPost(d, post)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return n, nil
+	return n, err
 }

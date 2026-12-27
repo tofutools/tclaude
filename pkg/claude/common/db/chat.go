@@ -1305,7 +1305,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
 		return post, created, err
 	}
-	if err := addChatNoticesTx(tx, post, in.Notices, now); err != nil {
+	if err := addChatNoticesTx(tx, post, c.GroupID, in.Notices, now); err != nil {
 		return post, created, err
 	}
 	if in.Ends != "" {

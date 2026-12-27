@@ -15,7 +15,7 @@ func TestMigrateV388toV389_ChatNotices(t *testing.T) {
 	_, err = d.Exec(`DROP TABLE chat_notices; UPDATE schema_version SET version = 388`)
 	require.NoError(t, err, "and so it can be migrated away from")
 	require.NoError(t, migrateV388toV389(d))
-	due, err := OpenChatNotices(10)
+	due, err := OpenChatNotices(0, 10)
 	require.NoError(t, err)
 	assert.Empty(t, due)
 }

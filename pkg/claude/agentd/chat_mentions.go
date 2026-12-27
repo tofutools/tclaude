@@ -361,12 +361,15 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	if who.ID != "" && !n.canRead(who.ID) {
 		who = chatParticipant{}
 	}
+	if length == 0 && n.elsewhere != nil {
+		length = len(chatElsewherePattern.FindString(text))
+	}
 	return who, length
 }
 
 var chatElsewherePattern = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_.-]*@[\p{L}\p{N}_-]+`)
 
-// findElsewhere is find for a name with a machine behind it. No name here has one.
+// findElsewhere is find for the names of those on other machines, which have the machine behind them.
 func (n *chatNames) findElsewhere(text string) (who chatParticipant, length int) {
 	if n.elsewhere == nil {
 		return who, 0
@@ -381,9 +384,6 @@ func (n *chatNames) findElsewhere(text string) (who chatParticipant, length int)
 		} else if who.ID != p.ID {
 			who = chatParticipant{}
 		}
-	}
-	if length == 0 {
-		length = len(chatElsewherePattern.FindString(text))
 	}
 	return who, length
 }
@@ -419,11 +419,16 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		return out, err
 	}
 	if names.elsewhere = there; there != nil {
-		for _, p := range names.before {
-			if _, ok := db.ParseChatElsewhere(p.ID); ok {
-				names.elsewhere = append(names.elsewhere, p)
+		// As with the names here: what an edited post says goes on meaning whom it meant.
+		kept := []chatRosterName{}
+		for _, m := range before {
+			if _, ok := db.ParseChatElsewhere(m.Participant); ok {
+				kept = append(kept, chatCalledElsewhere(m.Participant, cmp.Or(m.Name, chatParticipantName(m.Participant)))...)
 			}
 		}
+		names.elsewhere = append(slices.Clone(kept), slices.DeleteFunc(there, func(p chatRosterName) bool {
+			return slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == p.folded })
+		})...)
 	}
 	// The operator has no mark for a channel that they are not in, so a name there
 	// does not reach them. A question does.

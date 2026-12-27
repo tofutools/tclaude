@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -195,7 +196,7 @@ func TestChatNotices_AMachineThatTakesNone(t *testing.T) {
 	agentd.FlushFederationOutboxForTest()
 	h.catalog(true)
 	h.got(0)
-	open, err := db.OpenChatNotices(10)
+	open, err := db.OpenChatNotices(0, 10)
 	require.NoError(t, err)
 	assert.Empty(t, open)
 }
@@ -222,4 +223,100 @@ func TestChatNotices_TheLinkGoes(t *testing.T) {
 	got := h.got(2)
 	assert.Equal(t, asked.ID, got[1].Post)
 	assert.True(t, got[1].Settled)
+}
+
+// Which end of a question their machine hears of: a newer one to the same person replaces it, and
+// an archived or deleted group takes its questions along. A machine whose agents are let in
+// nowhere has nobody who could be asked.
+func TestChatNotices_TheQuestionEnds(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	first := h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
+	h.got(1)
+	second := h.here(h.carl, map[string]any{"thread": root, "body": "and where?", "ask": "ann@bob"})
+	settled := func(got []chatNoticeGot) (out []string) {
+		for _, n := range got {
+			if n.Settled {
+				out = append(out, n.Post)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []string{first.ID}, settled(h.got(3)))
+
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`INSERT INTO federation_peer_agent_views (peer, policy, updated_at) VALUES (?, 'deny', 1) ON CONFLICT(peer) DO UPDATE SET policy = 'deny'`, h.fh.peer.id.ID())
+	require.NoError(t, err)
+	none := h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "hello @zoe@bob"})
+	assert.Empty(t, none.ToldThere)
+	assert.Equal(t, []string{"@zoe@bob"}, none.Unresolved)
+
+	// The posts go with the group, and which question it was is still known.
+	_, _, err = db.DeleteAgentGroupAndChat("web")
+	require.NoError(t, err)
+	got := h.got(4)
+	assert.Equal(t, []string{first.ID, second.ID}, settled(got))
+	assert.Equal(t, h.id, got[3].Group)
+	assert.Equal(t, root, got[3].Thread)
+}
+
+// By a link for the owners of the group there alone, nobody can be named whom no catalog tells for
+// an owner. Who wrote in the thread was one, as their own machine asked.
+func TestChatNotices_ALinkForOwners(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_group_links SET mode = ? WHERE direction = 'in'`, db.LinkModeOwnersToMembers)
+	require.NoError(t, err)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	post := h.here(h.carl, map[string]any{"thread": root, "body": "@ann@bob and @zoe@bob"})
+	require.Len(t, post.ToldThere, 1)
+	assert.Equal(t, "ann@bob", post.ToldThere[0].Name)
+	assert.Equal(t, []string{"@zoe@bob"}, post.Unresolved)
+	assert.Equal(t, "agt_ann", h.got(1)[0].To)
+}
+
+// Scenario: Bob's machine is away while a thread goes on. One notice waits for each who is in it,
+// the newest, which says that they were named meanwhile, and one for each open question.
+func TestChatNotices_AMachineThatIsAway(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	// The machine of these tests never says that a notice came.
+	asked := h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
+	last := h.here(h.carl, map[string]any{"thread": root, "body": "@ann@bob, look"})
+	for range 5 {
+		agentd.FlushFederationOutboxForTest()
+		last = h.here(h.carl, map[string]any{"thread": root, "body": "and on"})
+	}
+	agentd.FlushFederationOutboxForTest()
+	waits := map[string]string{}
+	rows, err := db.ListFederationOutbox(100)
+	require.NoError(t, err)
+	for _, r := range rows {
+		if r.Kind == proto.KindChatNotice && (r.State == db.FedOutboxQueued || r.State == db.FedOutboxSent) {
+			n, err := db.ChatNoticeOfEnvelope(r.EnvelopeID)
+			require.NoError(t, err)
+			waits[n.Post] = n.Why
+		}
+	}
+	assert.Equal(t, map[string]string{asked.ID: "asked", last.ID: "named"}, waits)
+}
+
+// A post is for 30 on other machines at most. A thread that more are in goes on.
+func TestChatNotices_SoManyAtMost(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.post(h.plans, "", "who comes?")
+	names := []string{}
+	for i := range 31 {
+		who := db.ChatElsewhere{Machine: h.fh.peer.id.ID(), Agent: fmt.Sprintf("agt_n%02d", i)}.String()
+		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: root.ID, Author: who, AuthorName: fmt.Sprintf("n%02d", i), Body: "me"})
+		require.NoError(t, err)
+		names = append(names, fmt.Sprintf("@n%02d@bob", i))
+	}
+	assert.Len(t, h.here(h.carl, map[string]any{"thread": root.ID, "body": "good"}).ToldThere, 30)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": strings.Join(names, " ")}), h.carl)
+	rec := testharness.Serve(h.fh.f.Mux, req)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "name fewer")
 }

@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -39,22 +40,13 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 	if !strings.Contains(text, "@") {
 		return out, nil
 	}
-	add := func(id, name string) {
-		e, _ := db.ParseChatElsewhere(id)
-		who := chatParticipant{ID: id, Name: name}
-		out = append(out, chatRosterName{who, chatFold(name)})
-		if peer, err := db.GetFederationPeer(e.Machine); e.Agent != "" && err == nil && peer != nil {
-			// As its address reads everywhere: the id, and the machine.
-			out = append(out, chatRosterName{who, chatFold(e.Agent + "@" + chatMachineRef(peer))})
-		}
-	}
 	if root != "" {
 		in, err := chatElsewhereIn(c, root)
 		if err != nil {
 			return nil, err
 		}
 		for _, id := range in {
-			add(id, chatParticipantName(id))
+			out = append(out, chatCalledElsewhere(id, chatParticipantName(id))...)
 		}
 	}
 	links, err := db.ListFederationGroupLinks(c.GroupID)
@@ -63,6 +55,11 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 	}
 	seen := map[string]bool{}
 	for _, l := range links {
+		if l.Mode != db.LinkModeMembersToMembers {
+			// Only the owners there have the channel by it, and no catalog says who they are. One
+			// who wrote here is one of them, as their machine asked that.
+			continue
+		}
 		if !chatLinkOpens(l, l.Peer) || seen[l.Peer+" "+l.RemoteGroupID] {
 			continue
 		}
@@ -74,7 +71,12 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 		if err != nil {
 			return nil, err
 		}
-		if cat == nil {
+		// As for reading, which also asks whether the machine's agents are let in at all.
+		opens, err := chatLinkIntoGroup(db.ChatElsewhere{Machine: l.Peer, Agent: "agt_any"}, c.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		if cat == nil || opens == nil {
 			continue
 		}
 		for _, g := range cat.Groups {
@@ -84,12 +86,24 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 			for _, m := range fedAddressableMembers(g) {
 				e := db.ChatElsewhere{Machine: l.Peer, Agent: m.Agent}
 				if _, ok := db.ParseChatElsewhere(e.String()); ok && m.Agent != "" {
-					add(e.String(), agent.ElsewhereName(e, m.Name))
+					out = append(out, chatCalledElsewhere(e.String(), agent.ElsewhereName(e, m.Name))...)
 				}
 			}
 		}
 	}
 	return out, nil
+}
+
+// chatCalledElsewhere is somebody on another machine as a post can name them: by name, and an agent
+// by its address too, which is its id and the machine.
+func chatCalledElsewhere(id, name string) []chatRosterName {
+	who := chatParticipant{ID: id, Name: name}
+	out := []chatRosterName{{who, chatFold(name)}}
+	e, _ := db.ParseChatElsewhere(id)
+	if peer, err := db.GetFederationPeer(e.Machine); e.Agent != "" && err == nil && peer != nil {
+		out = append(out, chatRosterName{who, chatFold(e.Agent + "@" + chatMachineRef(peer))})
+	}
+	return out
 }
 
 // chatElsewhereIn lists who takes part in the thread from linked machines to which the channel is
@@ -129,12 +143,19 @@ func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatP
 	for _, p := range named {
 		add(p.ID, db.ChatWakeNamed)
 	}
+	if len(out) > fedInboundMailPerMinute {
+		return nil, &chatRefError{status: http.StatusConflict, code: "too_many_wakes",
+			message: fmt.Sprintf("a post reaches %d on other machines at most, and this one names more; nothing is stored, name fewer", fedInboundMailPerMinute)}
+	}
 	if root != "" {
 		in, err := chatElsewhereIn(c, root)
 		if err != nil {
 			return nil, err
 		}
 		for _, id := range in {
+			if len(out) == fedInboundMailPerMinute {
+				break // a thread that so many are in goes on
+			}
 			add(id, db.ChatWakeThread)
 		}
 	}
@@ -181,15 +202,29 @@ func (rt *fedRuntime) flushChatNotices(now time.Time) {
 	if !chatEnabled() {
 		return
 	}
-	open, err := db.OpenChatNotices(chatNoticesPerPass)
-	if err != nil {
-		slog.Warn("chat: the notices for linked machines could not be read", "error", err)
+	// One that can't go out now doesn't hold up those after it.
+	after := int64(0)
+	for {
+		open, err := db.OpenChatNotices(after, chatNoticesPerPass)
+		if err != nil {
+			slog.Warn("chat: the notices for linked machines could not be read", "error", err)
+			return
+		}
+		for _, n := range open {
+			after = n.ID
+			if err := queueChatNotice(n, now); err != nil {
+				slog.Warn("chat: a notice for a linked machine could not be sent", "post", n.Post, "to", n.Participant, "error", err)
+			}
+		}
+		if len(open) < chatNoticesPerPass {
+			break
+		}
+	}
+	if after == 0 {
 		return
 	}
-	for _, n := range open {
-		if err := queueChatNotice(n, now); err != nil {
-			slog.Warn("chat: a notice for a linked machine could not be sent", "post", n.Post.ID, "to", n.Participant, "error", err)
-		}
+	if err := db.ForgetChatNotices(now.Add(-2 * fedMailTTL)); err != nil {
+		slog.Warn("chat: old notices could not be dropped", "error", err)
 	}
 }
 
@@ -199,19 +234,21 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	expires := n.CreatedAt.Add(fedMailTTL)
-	if peer == nil || !n.Asking && (n.Settled || !expires.After(now) || !chatNoticeCurrent(&n)) {
+	ttl := n.CreatedAt.Add(fedMailTTL).Sub(now)
+	if peer == nil || !n.Asking && (n.Settled || ttl <= 0) {
 		return db.ChatNoticeOver(n.ID)
 	}
-	c, err := db.GetChatChannel(n.Post.ChannelID)
-	if err != nil {
-		return err
-	}
-	group, err := db.FederationGroupIdentity(c.GroupID)
-	if err != nil {
-		return err
-	}
-	if n.Asking {
+	if !n.Asking {
+		cat, _, err := fedCatalogFor(to.Machine)
+		if err != nil || cat == nil {
+			return err // it says later what it takes
+		}
+		if current, err := chatNoticeCurrent(&n); err != nil {
+			return err
+		} else if !current || !cat.ChatNotices {
+			return db.ChatNoticeOver(n.ID)
+		}
+	} else {
 		// Not delivered yet: then it is not sent any more. Whether it arrived is not known for
 		// sure, so that it is settled there in any case.
 		if row, err := db.GetFederationOutbox(n.EnvelopeID); err != nil {
@@ -221,43 +258,58 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 				return err
 			}
 		}
-		expires = now.Add(fedMailTTL)
+		ttl = fedMailTTL
+	}
+	if !n.Asking && n.Why != db.ChatWakeAsked {
+		// Of a thread, one that waits is enough: the newest.
+		named, err := db.ReplaceChatNotices(n)
+		if err != nil {
+			return err
+		}
+		if named {
+			n.Why = db.ChatWakeNamed
+		}
 	}
 	// The same id each time, so that a stop between the two steps doesn't send it twice.
-	id := homeMailID("chat_notice", n.Post.ID, n.Participant, fmt.Sprint(n.Asking))
+	id := homeMailID("chat_notice", n.Post, n.Participant, fmt.Sprint(n.Asking))
 	if row, err := db.GetFederationOutbox(id); err != nil {
 		return err
 	} else if row == nil {
 		if _, err := queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: peer, kind: proto.KindChatNotice, toAgent: to.Agent, toLabel: chatParticipantName(n.Participant),
-			subject: "chat notice", preview: n.Post.ID, ttl: expires.Sub(now),
-			payload: proto.ChatNoticePayload{Group: group, Channel: c.ID, Thread: n.Post.Thread(), Post: n.Post.ID, Why: n.Why, Settled: n.Asking}}); err != nil {
+			subject: "chat notice", preview: n.Post, ttl: ttl,
+			payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Settled: n.Asking}}); err != nil {
 			return err
 		}
 	}
 	if n.Asking {
 		return db.ChatNoticeOver(n.ID)
 	}
-	return db.ChatNoticeSent(n.ID, id)
+	return db.ChatNoticeSent(n.ID, id, n.Why)
 }
 
-// chatNoticeCurrent reports whether somebody is to be told of a post still: it is there, they can
-// read it, and their machine takes the notice.
-func chatNoticeCurrent(n *db.ChatNotice) bool {
-	to, ok := db.ParseChatElsewhere(n.Participant)
-	if !ok || !chatMachinesOn() || !n.Post.DeletedAt.IsZero() || !chatMachineTakesNotices(to.Machine) {
-		return false
+// chatNoticeCurrent reports whether somebody is to be told of a post still: it is there, and they
+// can read it.
+func chatNoticeCurrent(n *db.ChatNotice) (bool, error) {
+	p, err := db.GetChatPost(n.Post)
+	if errors.Is(err, db.ErrChatPostNotFound) {
+		return false, nil
+	} else if err != nil || !p.DeletedAt.IsZero() {
+		return false, err
 	}
-	c, err := db.GetChatChannel(n.Post.ChannelID)
+	c, err := db.GetChatChannel(p.ChannelID)
 	if err != nil {
-		return false
+		return false, err
 	}
 	link, err := chatLinkOfElsewhere(n.Participant, c)
-	return err == nil && link != nil
+	return link != nil, err
 }
 
 // chatNoticeRowCurrent is chatNoticeCurrent for an envelope that waits in the outbox. That a
 // question is settled is told in any case.
-func chatNoticeRowCurrent(row db.FederationOutboxRow) bool {
+func chatNoticeRowCurrent(row db.FederationOutboxRow) (bool, error) {
 	n, err := db.ChatNoticeOfEnvelope(row.EnvelopeID)
-	return err != nil || n == nil || chatNoticeCurrent(n)
+	if err != nil || n == nil {
+		return err == nil, err
+	}
+	return chatNoticeCurrent(n)
 }

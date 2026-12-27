@@ -1249,9 +1249,14 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxExpired, "away coverage ended")
 			continue
 		}
-		if row.Kind == proto.KindChatNotice && !chatNoticeRowCurrent(row) {
-			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "the post is not for them any more")
-			continue
+		if row.Kind == proto.KindChatNotice {
+			if current, err := chatNoticeRowCurrent(row); err != nil {
+				slog.Warn("chat: a notice waits, as it could not be read whom it is for", "error", err)
+				continue
+			} else if !current {
+				_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "the post is not for them any more")
+				continue
+			}
 		}
 		if row.Kind == proto.KindHomeMail && !rt.homeMailAttemptCurrent(row, now) {
 			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "forwarding custody or authority changed")
