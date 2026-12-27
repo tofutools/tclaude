@@ -71,6 +71,13 @@ type chatSearchJSON struct {
 func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	start := time.Now()
 	q := r.URL.Query()
+	if there, err := chatIsThere(by, q.Get("in")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatSearchThere(w, r, by, there)
+		return
+	}
 	filtered := slices.ContainsFunc([]string{"from", "in", "since", "until", "before"}, func(name string) bool { return q.Get(name) != "" })
 	out := chatSearchJSON{Agents: []chatAgentHitJSON{}, Channels: []chatChannelJSON{}, Direct: []chatChannelJSON{}, Hits: []chatHitJSON{},
 		Messages: filtered || q.Get("messages") == "1" || q.Get("messages") == "true"}
@@ -107,7 +114,7 @@ func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			switch {
 			case r.Context().Err() != nil: // the page has asked for something else
 			case errors.Is(ctx.Err(), context.DeadlineExceeded):
-				writeError(w, http.StatusServiceUnavailable, "timeout", "the search took too long and was stopped; search for more words, or in one channel")
+				writeChatError(w, chatSearchStopped(", or in one channel"))
 			default:
 				writeChatError(w, err)
 			}
@@ -164,12 +171,8 @@ func chatSearchOf(q url.Values, messages bool) (in db.ChatSearch, err error) {
 }
 
 func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.Values, in db.ChatSearch, out *chatSearchJSON, view func(*db.ChatChannel) chatChannelJSON) error {
-	if q.Get("from") != "" {
-		var err error
-		if in.Authors, err = chatSearchAuthors(by, q.Get("from")); err != nil {
-			return err
-		}
-	}
+	// Why a start failed is for this machine (chatForElsewhere), and a hit would tell of it.
+	in.NoStarts = !by.here()
 	if q.Get("in") != "" {
 		c, err := resolveChatChannel(r, by, q.Get("in"), false)
 		if err != nil {
@@ -184,6 +187,16 @@ func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.
 		in.Channels = []string{}
 		for _, c := range readable {
 			in.Channels = append(in.Channels, c.ID)
+		}
+	}
+	if q.Get("from") != "" {
+		channel := ""
+		var err error
+		if q.Get("in") != "" {
+			channel = in.Channels[0]
+		}
+		if in.Authors, err = chatSearchAuthors(ctx, by, q.Get("from"), channel); err != nil {
+			return err
 		}
 	}
 	hits, more, err := db.SearchChatPosts(ctx, in)
@@ -217,8 +230,8 @@ func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.
 
 // chatSearchAuthors is whose posts are meant: everybody of that name, retired ones too,
 // or with that beginning of an id. Nobody is not an error: it would tell an agent of
-// others that it cannot see.
-func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
+// others that it cannot see. channel is the only one that is searched, "" for no one.
+func chatSearchAuthors(ctx context.Context, by chatCaller, ref, channel string) ([]string, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "@")
 	switch {
 	case ref == "me" || ref == ".":
@@ -226,6 +239,9 @@ func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
 	case isOperatorsName(ref):
 		return []string{db.ChatOperator}, nil
 	case chatWholeAgentID.MatchString(ref):
+		return []string{ref}, nil
+	}
+	if _, ok := db.ParseChatElsewhere(ref); ok {
 		return []string{ref}, nil
 	}
 	names, err := db.ListAgentNames()
@@ -238,7 +254,51 @@ func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
 			ids = append(ids, a.AgentID)
 		}
 	}
+	if strings.Contains(ref, "@") {
+		there, err := chatAuthorsElsewhere(ctx, ref, channel)
+		return append(ids, there...), err
+	}
 	return ids, nil
+}
+
+// chatAuthorsElsewhere are those on other machines who wrote here and are called so ("ann@laptop",
+// "operator@laptop"), or have that id ("agt_…@laptop").
+func chatAuthorsElsewhere(ctx context.Context, ref, channel string) ([]string, error) {
+	at := strings.LastIndex(ref, "@")
+	who, machine := ref[:at], ref[at+1:]
+	if peer, err := resolveFederationPeerOpt(machine, false); err == nil {
+		machine = peer.InstanceID
+	}
+	is := db.ChatElsewhere{Machine: machine, Agent: who}
+	if isOperatorsName(who) {
+		is.Agent = ""
+	}
+	if is.Agent == "" || strings.HasPrefix(who, db.AgentIDPrefix) {
+		if _, ok := db.ParseChatElsewhere(is.String()); ok {
+			return []string{is.String()}, nil
+		}
+	}
+	wrote, err := db.ListChatAuthorsElsewhere(ctx, channel)
+	ids, called := []string{}, map[string]string{} // by machine
+	for _, a := range wrote {
+		e, ok := db.ParseChatElsewhere(a.ID)
+		if !ok {
+			continue
+		}
+		if called[e.Machine] == "" {
+			called[e.Machine] = chatMachineCalled(e.Machine)
+		}
+		// The name costs a look at all machines: first whether it can be of this one.
+		if strings.HasSuffix(chatFold(ref), chatFold("@"+called[e.Machine])) && chatFold(agent.ElsewhereName(e, a.Name)) == chatFold(ref) {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids, err
+}
+
+// chatMachineCalled is what stands behind the "@" in the names of a machine's people here.
+func chatMachineCalled(machine string) string {
+	return strings.TrimPrefix(agent.ElsewhereName(db.ChatElsewhere{Machine: machine}, ""), db.ChatOperator+"@")
 }
 
 // chatSearchChannels lists the channels that the agent can open, its direct ones and
