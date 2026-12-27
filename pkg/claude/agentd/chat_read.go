@@ -81,7 +81,13 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	for _, c := range rows {
 		only = append(only, c.ID)
 	}
-	unread, err := db.ChatUnreadOf(by.ID, only)
+	var unread map[string]*db.ChatUnread
+	var err error
+	if by.operator() {
+		unread, err = chatNews.channels()
+	} else {
+		unread, err = db.ChatUnreadOf(by.ID, only)
+	}
 	if err != nil {
 		return err
 	}

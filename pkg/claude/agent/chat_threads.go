@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -252,6 +254,14 @@ func chatUnreadCmd() *cobra.Command {
 	}.ToCobra()
 }
 
+// chatNewCount is how many posts are new: the daemon stops counting at 100.
+func chatNewCount(n int) string {
+	if n >= db.ChatUnreadMax {
+		return "99+"
+	}
+	return strconv.Itoa(n)
+}
+
 func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
@@ -281,7 +291,7 @@ func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	for _, c := range out.Channels {
-		line := fmt.Sprintf("%s  %d new", chatArg(c.Address), c.Unread.Posts)
+		line := fmt.Sprintf("%s  %s new", chatArg(c.Address), chatNewCount(c.Unread.Posts))
 		if c.Unread.Named > 0 {
 			line += fmt.Sprintf(", %d for you", c.Unread.Named)
 		}

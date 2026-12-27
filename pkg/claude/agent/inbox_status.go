@@ -94,7 +94,7 @@ type inboxStatusChannel struct {
 const inboxStatusThreads = 3
 
 func (c inboxStatusChannel) print(stdout io.Writer) {
-	line := fmt.Sprintf("  %s  %d new", chatLine(c.Channel), c.Posts)
+	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
 	yours := 0
 	for _, t := range c.Threads {
 		if t.Wrote || t.Task != "" {
@@ -113,7 +113,7 @@ func (c inboxStatusChannel) print(stdout io.Writer) {
 			fmt.Fprintf(stdout, "    … and %d more\n", len(c.Threads)-i)
 			break
 		}
-		line := fmt.Sprintf("    %s  %d new", t.Thread, t.Posts)
+		line := fmt.Sprintf("    %s  %s new", t.Thread, chatNewCount(t.Posts))
 		if t.Wrote {
 			line += "  you wrote there"
 		}
