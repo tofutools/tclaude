@@ -3213,6 +3213,11 @@ func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (re
 	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
 		t.Fatal(err)
 	}
+	for _, slug := range []string{PermChatChannelsManage, PermChatChannelsCreateUngrouped, PermGroupsMembersManage, ""} {
+		if more, err := chatHolds(r, by, slug, c); err != nil || more {
+			t.Fatalf("a link gives reading and posting only, not %q (%v)", slug, err)
+		}
+	}
 	return read, post
 }
 

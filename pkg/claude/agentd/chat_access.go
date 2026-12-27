@@ -152,6 +152,9 @@ func chatIsInAsSteward(id string, c *db.ChatChannel) (bool, error) {
 // it aside: itself, or by a link.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
 	if !by.here() {
+		if slug != PermChatRead && slug != PermChatPost {
+			return false, nil // a link gives those two and nothing else
+		}
 		link, err := chatLinkFromMachine(by, c)
 		return link != nil, err
 	}
