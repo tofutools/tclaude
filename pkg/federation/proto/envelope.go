@@ -60,6 +60,7 @@ const (
 	// it, not the sender's catalog, is the authority on its roster.
 	KindGroupMail        = "group_mail"
 	KindAwayNotice       = "away_notice"
+	KindChatNotice       = "chat_notice"
 	KindAwayAnswer       = "away_answer"
 	KindSessionsUpdate   = "sessions_update"
 	KindTerminalUpload   = "terminal_upload"
@@ -226,6 +227,20 @@ type AckPayload struct {
 	Delivered int `json:"delivered,omitempty"`
 }
 
+// ChatNoticePayload tells of a post in the chat of the sending node that is for the agent to whom
+// the envelope goes, or without one for the operator. It has ids alone: they read the post there.
+type ChatNoticePayload struct {
+	// Group is the identity (grp_…) of the group whose channel it is in.
+	Group   string `json:"group"`
+	Channel string `json:"channel"`
+	Thread  string `json:"thread"`
+	Post    string `json:"post"`
+	// Why is "asked", "named" or "thread", for an answer in a thread that they are in.
+	Why string `json:"why"`
+	// Settled: the question that Post asks needs no answer from them any more.
+	Settled bool `json:"settled,omitempty"`
+}
+
 // GroupMailPayload is mail to an exported group's members.
 type GroupMailPayload struct {
 	Link    *GroupLinkMailAuthority `json:"link,omitempty"`
@@ -266,6 +281,8 @@ type CatalogPayload struct {
 	// PeerViewAgents: the node serves peer views for the sending node's
 	// agents (PeerViewOpenPayload.Agent) under an agent principal.
 	PeerViewAgents bool `json:"peer_view_agents,omitempty"`
+	// ChatNotices: the node tells its agents and its operator of posts elsewhere (KindChatNotice).
+	ChatNotices bool `json:"chat_notices,omitempty"`
 	// PAFVersions lists the PAF versions (MAJOR.MINOR) this peer imports
 	// agent transfers in. A sender writes the newest version both share
 	// (paf.NegotiateVersion), and agent bundle v1 when they share none.

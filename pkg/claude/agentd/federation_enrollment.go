@@ -100,6 +100,7 @@ func (rt *fedRuntime) handleEnrollmentInbound(from string, s *proto.Sealed) bool
 		return true
 	}
 	var created bool
+	resting := linksRestingNow()
 	if currentFederation() != rt {
 		e = errors.New("federation changed")
 	} else {
@@ -114,6 +115,7 @@ func (rt *fedRuntime) handleEnrollmentInbound(from string, s *proto.Sealed) bool
 	if created && e == nil {
 		recordFederationAudit("federation.enroll.accept", from, "", "", c.TokenID, 200)
 		broadcastFederationCatalogs()
+		resting.tell(from, func(machine string) string { return machine + " enrolled again with a token" })
 	}
 	_ = rt.sendEnrollment(key, proto.KindEnrollResult, env.ID, result)
 	return true
@@ -519,6 +521,7 @@ func handleFederationEnroll(w http.ResponseWriter, r *http.Request) {
 		}
 		fedNodeGroupsMu.Lock()
 		finish := lockAwayMutation(t.Claims.Master, true)
+		resting := linksRestingNow()
 		// An old runtime cannot install trust after key rotation/reload.
 		if currentFederation() != rt {
 			e = errors.New("federation changed; retry enrollment")
@@ -535,7 +538,10 @@ func handleFederationEnroll(w http.ResponseWriter, r *http.Request) {
 		broadcastFederationCatalogs()
 		// The master's first catalog may have arrived before its key was trusted.
 		goBackground(func() { rt.sendControl(t.Claims.Master, proto.KindCatalogReq, "", nil) })
-		writeJSON(w, 200, result)
+		writeJSON(w, 200, struct {
+			proto.EnrollmentResult
+			LinksAgain []linkAgain `json:"links_again,omitempty"`
+		}{result, resting.again()})
 	case <-ctx.Done():
 		writeError(w, 504, "enrollment_timeout", "no confirmation; retry with the same token")
 	case <-rt.ctx.Done():

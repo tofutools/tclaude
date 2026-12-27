@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -46,7 +45,7 @@ func createSetups(t *testing.T, h *peerProcessHarness, name string, call func(me
 	jobs, err := db.ListAgentCronJobs()
 	require.NoError(t, err)
 	for _, j := range jobs {
-		if j.Name == name+" job" {
+		if j.Name == name+"-job" {
 			s.job = j.ID
 		}
 	}
@@ -160,12 +159,12 @@ func TestPeerSetups_StopWithTheTrust(t *testing.T) {
 			require.Len(t, untrustBob(t, h, false).Stopped, 4)
 		},
 		"key revoked": func(t *testing.T, h *peerProcessHarness) {
-			body := map[string]any{"instance": h.peer.id.ID()}
-			rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke-old", body)
+			body := map[string]any{"old": h.peer.id.ID()}
+			rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), "theirs trigger", "the preview lists it")
-			body["apply"], body["fingerprint"] = true, proto.InstanceFingerprint(h.peer.id.ID())
-			rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke-old", body)
+			body["apply"] = true
+			rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		},
 	} {
@@ -212,9 +211,9 @@ func TestPeerSetups_TheOperatorPicksWhatGoesOn(t *testing.T) {
 	require.ErrorIs(t, db.SetAgentCronJobEnabledBy(theirs.job, true, db.ChangeBy{}), db.ErrTrustPause)
 	here := onHere(t, h)
 	code, out := here(http.MethodPost, fmt.Sprintf("/v1/cron/%d/enable", theirs.job), map[string]any{})
-	require.Equal(t, http.StatusOK, code, out)
+	require.Equal(t, http.StatusNoContent, code, out)
 	code, out = here(http.MethodPost, "/v1/process/runs/"+theirs.run+"/resume", map[string]any{})
-	require.Equal(t, http.StatusOK, code, out)
+	require.Equal(t, http.StatusAccepted, code, out)
 	rule, err := db.GetTriggerRule(theirs.trigger)
 	require.NoError(t, err)
 	code, out = h.call(http.MethodPost, fmt.Sprintf("/api/triggers/%d/enable?row_version=%d", theirs.trigger, rule.RowVersion), nil)

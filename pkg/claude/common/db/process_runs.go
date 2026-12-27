@@ -112,7 +112,7 @@ type ProcessRunScope struct {
 	// read because every gate that consults the binding must also honour it.
 	PausedAt time.Time
 	PausedBy string
-	// MadeBy names the linked machine that set the run up here (schema v389).
+	// MadeBy names the linked machine that set the run up here (schema v391).
 	MadeBy PeerMark
 	// TaskID is the board task the run is for (group_tasks.id), "" for none.
 	// It rides the scope because every run read projects the scope, and it is

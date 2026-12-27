@@ -21,11 +21,11 @@ func trustedSetupsPeer(t *testing.T) ChangeBy {
 // from the new key pauses both.
 func TestPeerSetups_FollowTheMachinesNewKey(t *testing.T) {
 	by := trustedSetupsPeer(t)
-	made := processRunFixture(t, "run_made", ProcessRunStatusRunning, []byte(`{}`))
+	made := processRunFixture(t, "run_made", "running", []byte(`{}`))
 	made.By = by
 	require.NoError(t, CreateProcessRun(made))
 	for id, owner := range map[string]string{"run_owned": "peer:" + setupsPeer, "run_agents": "peer:" + setupsPeer + "/agent:agt_1", "run_other": "peer:" + setupsPeer + "-2"} {
-		run := processRunFixture(t, id, ProcessRunStatusRunning, []byte(`{}`))
+		run := processRunFixture(t, id, "running", []byte(`{}`))
 		run.Scope.Owner = owner
 		require.NoError(t, CreateProcessRun(run))
 	}

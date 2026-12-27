@@ -150,6 +150,8 @@ type linkJSON struct {
 	// Channels: the link also opens the open chat channels of To. Absent while the chat is
 	// off; of a cross-node link it is this node's half (remoteLinkChannelsShown).
 	Channels *bool `json:"channels,omitempty"`
+	// Rests: why a cross-node link carries nothing now though it is active (linkRests).
+	Rests string `json:"rests,omitempty"`
 }
 
 // toLinkJSON renders a link row for the wire. `names` is a preloaded

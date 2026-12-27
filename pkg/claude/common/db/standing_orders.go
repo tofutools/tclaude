@@ -282,7 +282,7 @@ type StandingOrder struct {
 	// because an order's text becomes high-authority model-visible context and
 	// the recipient should be able to tell who authored it.
 	OperatorAuthored bool
-	// MadeBy names the linked machine that set the order up here (schema v389).
+	// MadeBy names the linked machine that set the order up here (schema v391).
 	MadeBy PeerMark
 	// By is who asks for the insert or the update; it isn't stored.
 	By ChangeBy

@@ -57,6 +57,11 @@ export function createChatAPI({ fetchImpl } = {}) {
       onMutes({ groups: answer.muted_groups || [], threads: answer.muted_threads || [] });
       return answer.channels || [];
     },
+    // channelsThere are those that links open on other machines, and which machines are silent.
+    channelsThere: async () => {
+      const answer = await get('channels', { machines: 'only' });
+      return { channels: (answer.channels || []).filter(({ machine }) => machine), silent: answer.machines_silent || [] };
+    },
     // refs says what ids are, { id: thing }, and findRefs which tasks and threads have these words.
     refs: async (ids) => (await get('refs', { ids: ids.join(',') })).refs || {},
     findRefs: async (words, kind = '') => (await get('refs', { find: words, ...(kind ? { kind, limit: 20 } : { limit: 8 }) })).things || [],

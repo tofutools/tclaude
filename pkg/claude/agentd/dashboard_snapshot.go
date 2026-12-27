@@ -414,6 +414,7 @@ func collectLinksSnapshot(names map[int64]string) []dashboardLink {
 		})
 	}
 	remote, _ := db.ListFederationGroupLinks(0)
+	grants := newFedGrantResolver()
 	for _, l := range remote {
 		peer, _ := db.GetFederationPeer(l.Peer)
 		label := l.Peer
@@ -431,6 +432,7 @@ func collectLinksSnapshot(names map[int64]string) []dashboardLink {
 		}
 		visible, messaging := !l.MembersHidden, !l.MessagingOff
 		row.MemberVisibility, row.Messaging, row.Channels = &visible, &messaging, remoteLinkChannelsShown(&l)
+		row.Rests = linkRests(&l, peer, names[l.LocalGroupID], grants)
 		if p, _ := db.GetFederationProposal(l.ProposalID); p != nil {
 			row.Deadline = p.Deadline.UTC().Format(time.RFC3339)
 		}

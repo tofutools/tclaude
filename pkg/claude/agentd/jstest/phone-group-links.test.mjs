@@ -200,3 +200,13 @@ test('a save in flight holds the sheet: Back does not drop it, and the refusal s
   assert.match(dialog().querySelector('[role="alert"]').textContent, /permission denied/);
   assert.equal(net.writes().length, 1);
 });
+
+test('a link that carries nothing says why, in the row and in its sheet', async (t) => {
+  const links = [{ ...LINKS[4], rests: "webshop isn't shared with laptop" }, { ...LINKS[3], local_state: 'revoked', rests: 'no matter' }];
+  const { harness, q, dialog, mod } = await mount(t, { snapshot: { ...SNAPSHOT, links } });
+  assert.deepEqual(mod.groupLinks({ links }, 'webshop').map((row) => row.state), ['revoked', 'rests'], 'one that is over says so');
+  assert.match(q('[data-link-id="5"]').textContent, /rests/);
+  assert.match(q('[data-link-id="5"]').getAttribute('aria-label'), /rests: webshop isn't shared with laptop/);
+  await harness.act(() => q('[data-link-id="5"]').click());
+  assert.match(dialog().textContent, /It carries nothing now: webshop isn't shared with laptop\./);
+});

@@ -39,6 +39,8 @@ type linkEntry struct {
 	// Channels: a local link also opens the open chat channels of To; absent while the
 	// chat is off.
 	Channels *bool `json:"channels,omitempty"`
+	// Rests: why a cross-node link carries nothing now though it is active.
+	Rests string `json:"rests,omitempty"`
 }
 
 // --- groups link (parent) ---
@@ -181,6 +183,11 @@ func renderLinks(links []linkEntry, asJSON bool, stdout io.Writer) int {
 		tbl.AddRow(table.Row{Cells: append(cells, l.CreatedAt)})
 	}
 	fmt.Fprintln(stdout, tbl.Render())
+	for _, l := range links {
+		if l.Rests != "" {
+			fmt.Fprintf(stdout, "%v rests, it carries nothing: %s\n", l.ID, l.Rests)
+		}
+	}
 	return rcOK
 }
 

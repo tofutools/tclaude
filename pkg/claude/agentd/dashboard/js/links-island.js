@@ -89,6 +89,7 @@ function statePill(text, cls, title = '') {
 
 function localState(link) {
   const state = link.local_state || 'active';
+  if (link.rests) return html`${statePill('rests', 'wait', `This link carries nothing now: ${link.rests}`)}<div class="link-rests">${link.rests}</div>`;
   return statePill(state, state === 'active' ? 'ok' : state === 'revoked' || state === 'declined' ? 'bad' : 'wait');
 }
 

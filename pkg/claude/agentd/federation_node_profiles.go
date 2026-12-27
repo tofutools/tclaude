@@ -327,6 +327,7 @@ func handleFederationNodeProfileApply(w http.ResponseWriter, r *http.Request) {
 	if in.Apply {
 		token = in.Token
 	}
+	resting := linksRestingNow()
 	var plan *db.FederationNodeProfilePlan
 	apply := func() ([]db.PeerSetup, error) {
 		var err error
@@ -356,7 +357,10 @@ func handleFederationNodeProfileApply(w http.ResponseWriter, r *http.Request) {
 		broadcastFederationCatalogs()
 	}
 	setAuditTargetLabel(r, peer.InstanceID+" profile "+p.Name)
-	writeJSON(w, 200, plan)
+	writeJSON(w, 200, struct {
+		*db.FederationNodeProfilePlan
+		LinksAgain []linkAgain `json:"links_again,omitempty"`
+	}{plan, resting.again()})
 }
 
 // Offers are explicit, separately retryable side effects. Assignment snapshots

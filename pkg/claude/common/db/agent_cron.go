@@ -138,7 +138,7 @@ type AgentCronJob struct {
 	// and fires only while the peer's grants still reach its target.
 	OwnerPeer      string
 	OwnerPeerAgent string
-	// MadeBy names the linked machine that set up this job of this node's (schema v389).
+	// MadeBy names the linked machine that set up this job of this node's (schema v391).
 	MadeBy PeerMark
 	// By is who asks for the insert; it isn't stored.
 	By            ChangeBy

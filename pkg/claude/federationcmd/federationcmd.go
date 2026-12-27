@@ -449,6 +449,7 @@ func trustCmd() *cobra.Command {
 				InstanceID  string         `json:"instance_id"`
 				Fingerprint string         `json:"fingerprint"`
 				Stopped     []db.PeerSetup `json:"stopped"`
+				Links       []linkAgain    `json:"links_again"`
 			}
 			if rc := post(cliStderr, "/v1/federation/peers/trust", in, &out); rc != 0 {
 				os.Exit(rc)
@@ -458,6 +459,7 @@ func trustCmd() *cobra.Command {
 				printLinksKept(cliStdout, preview.Links)
 				printPeerStopped(cliStdout, out.Stopped)
 			}
+			printLinksWork(cliStdout, out.Links)
 		},
 	}.ToCobra()
 }
@@ -589,7 +591,8 @@ func grantCmd() *cobra.Command {
 		}
 		grant.ExpiresAt = expires
 		var resp struct {
-			Warnings []string `json:"warnings"`
+			Warnings []string    `json:"warnings"`
+			Links    []linkAgain `json:"links_again"`
 		}
 		if rc := post(cliStderr, "/v1/federation/grants", grant, &resp); rc != 0 {
 			os.Exit(rc)
@@ -598,6 +601,7 @@ func grantCmd() *cobra.Command {
 			fmt.Fprintln(cliStderr, warning)
 		}
 		fmt.Fprintf(cliStdout, "granted %s to %s (%s)%s\n", p.Slug, p.Peer, p.Scope, expiryText(expires))
+		printLinksWork(cliStdout, resp.Links)
 	}}.ToCobra()
 }
 
@@ -628,9 +632,13 @@ func runExtend(p *extendParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	body := map[string]any{"peer": p.Peer, "slug": p.Slug, "scope": p.Scope, "expires_at": expires}
-	if err := agent.DaemonRequest(http.MethodPatch, "/v1/federation/grants", body, nil, agent.DaemonOpts{}); err != nil {
+	var resp struct {
+		Links []linkAgain `json:"links_again"`
+	}
+	if err := agent.DaemonRequest(http.MethodPatch, "/v1/federation/grants", body, &resp, agent.DaemonOpts{}); err != nil {
 		return fail(stderr, err)
 	}
+	defer printLinksWork(stdout, resp.Links)
 	if expires == nil {
 		fmt.Fprintf(stdout, "%s for %s no longer expires\n", p.Slug, p.Peer)
 	} else {

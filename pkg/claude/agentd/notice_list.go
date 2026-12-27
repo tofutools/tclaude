@@ -43,6 +43,8 @@ type waitingItem struct {
 	Confirm    bool   `json:"confirm,omitempty"`
 	Read       string `json:"read"`
 	fromNotice string
+	// there: the thread is on another machine, and Posts counts the messages alone.
+	there bool
 }
 
 // waitingItems makes the list of messages, which are oldest first.
@@ -69,6 +71,9 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 			continue
 		}
 		first.Messages = append(first.Messages, m.ID)
+		if item.there {
+			first.Posts++
+		}
 		first.Newest, first.From, first.FromID, first.fromNotice, first.Outside = item.Newest, item.From, item.FromID, item.fromNotice, item.Outside
 		first.Operator = first.Operator || item.Operator
 		first.AsksYou, first.NamesYou = first.AsksYou || item.AsksYou, first.NamesYou || item.NamesYou
@@ -81,6 +86,12 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, string, error) {
 	item := &waitingItem{Kind: "message", Messages: []int64{m.ID}, At: m.CreatedAt, Newest: m.CreatedAt, Group: groups[m.GroupID],
 		Read: fmt.Sprintf("tclaude agent inbox read %d", m.ID)}
+	if n := chatThereNoticeOf(m); n != nil {
+		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.address(), n.thread(), n.author(), n.author()
+		item.Outside, item.there, item.Posts = true, true, 1
+		item.AsksYou, item.NamesYou, item.Read = n.Why == db.ChatWakeAsked && !n.Settled && !n.text.ended, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
+		return item, n.Peer + " " + n.Thread, nil
+	}
 	var post *db.ChatPost
 	closed := false
 	if m.Body == "" {

@@ -95,7 +95,11 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 	if by.here() {
 		outside = func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) }
 	}
-	out, err := resolveChatMentions(body, c, before, linked, func() bool {
+	there, err := chatNamesElsewhere(r, by, c, root, body)
+	if err != nil {
+		return chatNamed{}, err
+	}
+	out, err := resolveChatMentions(body, c, before, linked, there, func() bool {
 		return by.operator() || by.agent() && silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
 	}, outside)
 	if err != nil || files {
@@ -155,6 +159,8 @@ type chatPostBody struct {
 
 	// title is the subject of a reply that was sent as a message.
 	title string
+	// reply: it answers a message, to the command for that.
+	reply bool
 	// propose has the thread proposed as done, for Ask to confirm if it is given, and reopen
 	// opens it again (handleChatThreadState).
 	propose, reopen bool
@@ -194,6 +200,7 @@ type chatSent struct {
 	created    bool
 	unresolved []string
 	wakes      []db.ChatWake
+	notices    []db.ChatNotice
 	absent     []chatAbsentJSON
 	// toOperator: it is a direct message to the operator.
 	toOperator bool
@@ -224,6 +231,9 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
+	}
+	if len(s.notices) > 0 {
+		out["told_there"] = chatToldThereViews(s.notices)
 	}
 	if !by.operator() && (s.toOperator || s.post.Asks == db.ChatOperator) {
 		if status := operatorStatus(); status != nil {
@@ -340,7 +350,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	var ask chatParticipant
 	if body.Ask != "" && !retry {
-		if ask, err = resolveChatParticipant(by, body.Ask, c, root); err != nil {
+		if ask, err = resolveChatParticipant(r, by, body.Ask, c, root); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -378,6 +388,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			writeChatError(w, err)
 			return sent, false
 		}
+		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
 		for i := range sent.wakes {
 			if confirmer.ID != "" && sent.wakes[i].Why == db.ChatWakeAsked {
 				sent.wakes[i].Why = db.ChatWakeProposed
@@ -400,14 +414,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		sent.post, sent.created, err = mail.send(by, in)
 	} else {
 		// A direct message to an agent is the message that wakes it.
-		in.Wakes = sent.wakes
+		in.Wakes, in.Notices = sent.wakes, sent.notices
 		sent.post, sent.created, err = db.AddChatPost(in)
 	}
 	if err != nil || !sent.created {
-		sent.wakes = nil
+		sent.wakes, sent.notices = nil, nil
 	} else if mail == nil {
 		for _, wake := range sent.wakes {
 			enqueueDeliveryForConv(wake.Conv)
+		}
+		if rt := currentFederation(); rt != nil && len(sent.notices) > 0 {
+			rt.kickOutbox()
 		}
 	}
 	files.kept = err == nil && sent.created

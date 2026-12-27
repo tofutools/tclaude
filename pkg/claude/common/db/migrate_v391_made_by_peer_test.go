@@ -9,7 +9,7 @@ import (
 
 // What is from before the migration names no machine and says that it is from before, until the
 // operator decides on it; what is made afterwards doesn't say so.
-func TestMigrateV389_WhatIsFromBeforeSaysSo(t *testing.T) {
+func TestMigrateV391_WhatIsFromBeforeSaysSo(t *testing.T) {
 	setupTestDB(t)
 	d, err := Open()
 	require.NoError(t, err)
@@ -33,13 +33,13 @@ func TestMigrateV389_WhatIsFromBeforeSaysSo(t *testing.T) {
 		_, err := d.Exec(`ALTER TABLE ` + drop)
 		require.NoError(t, err)
 	}
-	_, err = d.Exec(`UPDATE schema_version SET version=388`)
+	_, err = d.Exec(`UPDATE schema_version SET version=390`)
 	require.NoError(t, err)
-	require.NoError(t, migrateV388toV389(d))
+	require.NoError(t, migrateV390toV391(d))
 
 	var version int
 	require.NoError(t, d.QueryRow(`SELECT version FROM schema_version`).Scan(&version))
-	assert.Equal(t, 389, version)
+	assert.Equal(t, 391, version)
 	assert.True(t, older())
 	require.NoError(t, SetAgentCronJobEnabledBy(id, false, ChangeBy{Operator: true}))
 	assert.False(t, older(), "it is off")

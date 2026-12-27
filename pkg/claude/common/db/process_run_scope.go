@@ -302,7 +302,7 @@ func SetProcessRunPaused(runID string, paused bool, actor string, by ChangeBy) (
 	if err := requirePeerTrustTx(tx, by); err != nil {
 		return ProcessRunScope{}, false, err
 	}
-	if !paused && current.PausedBy == ProcessRunPausedByTrust && !by.mayEndTrustPause() {
+	if !paused && current.PausedBy == ProcessRunPausedByTrust && !by.MayEndTrustPause() {
 		return ProcessRunScope{}, false, ErrTrustPause
 	}
 	// A run that ended while paused may still be released; only pausing a

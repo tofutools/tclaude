@@ -96,7 +96,7 @@ type TriggerRule struct {
 	OperatorAuthored bool   `json:"operator_authored"`
 	// DisabledReason is why the rule is off, "" when somebody switched it off.
 	DisabledReason string `json:"disabled_reason,omitempty"`
-	// MadeBy names the linked machine that set the rule up here (schema v389).
+	// MadeBy names the linked machine that set the rule up here (schema v391).
 	MadeBy PeerMark `json:"-"`
 	// By is who asks for the insert or the update; it isn't stored.
 	By              ChangeBy        `json:"-"`
