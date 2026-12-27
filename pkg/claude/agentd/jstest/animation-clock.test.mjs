@@ -84,6 +84,23 @@ test('all are put on to the same moment, ten times a second', () => {
   assert.deepEqual([page.timers.size, on.doc.size, on.still.size], [0, 0, 0]);
 });
 
+test('the emoji bots are put on three times as often, and the others not more for it', () => {
+  const [bot, tab] = [{ ...animation(), animationName: 'actbot-dance' }, animation()];
+  let sets = 0;
+  Object.defineProperty(tab, 'currentTime', { get: () => sets * 0 + tab.at, set: (at) => { sets += 1; tab.at = at; } });
+  const { page, next } = setup({ animations: [bot, tab] });
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) { seen.push([Math.round(bot.currentTime), tab.at]); next(); }
+  assert.deepEqual(seen, [[1233, 1200], [1267, 1200], [1300, 1300], [1333, 1300], [1367, 1300], [1400, 1400]]);
+  assert.equal(sets, 3);
+  page.animations = [tab];
+  next();
+  next();
+  const before = page.now;
+  next();
+  assert.equal(Math.round(page.now - before), TICK_MS, 'without a bot the slow rate is enough');
+});
+
 test('the clock rests while nothing moves, nobody sees it, or less motion is asked for', () => {
   const { page, doc, media, on, next } = setup();
   assert.equal(page.timers.size, 0, 'nothing to move');

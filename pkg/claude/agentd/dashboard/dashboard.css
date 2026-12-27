@@ -3012,7 +3012,7 @@ body.wizard .group-attachment button:hover { color: #f3e6c0; }
 
    All motion is a paused CSS animation that one shared clock puts on
    (js/animation-clock.js), so that the page is not drawn at every refresh of
-   the monitor. It is dropped under prefers-reduced-motion below; the bots/tags/counts (the
+   the monitor; idle and offline bots stand still. It is dropped under prefers-reduced-motion below; the bots/tags/counts (the
    actual information) stay. */
 .group-activity {
   position: relative; display: inline-flex; align-items: center;
@@ -3042,7 +3042,7 @@ body.wizard .ga-wizard { display: inline-flex; }
 .actbot-tag {
   position: absolute; top: -0.5em; right: -0.45em;
   font-size: 0.62em; line-height: 1; pointer-events: none;
-  filter: drop-shadow(0 0 1px #000);
+  text-shadow: 0 0 1px #000;
 }
 .actbot-count { bottom: -3px; right: -5px; }
 
@@ -3084,13 +3084,16 @@ body.wizard .ga-wizard { display: inline-flex; }
 }
 
 /* Wrapper level tint — a faint glow so the group's loudest state reads in
-   peripheral vision; the bots carry the real signal. */
-.ga-regular.level-error,  .ga-slop.level-error,  .ga-wizard.level-error,
-.ga-regular.level-asking, .ga-slop.level-asking, .ga-wizard.level-asking { filter: drop-shadow(0 0 3px rgba(248, 81, 73, 0.45)); }
-.ga-regular.level-working, .ga-slop.level-working { filter: drop-shadow(0 0 3px rgba(63, 185, 80, 0.40)); }
+   peripheral vision; the bots carry the real signal. It is painted with the
+   glyph: a filter around something that moves is worked out again for every
+   picture. A sprite is no text, and changes few times a second. */
+:is(.ga-regular, .ga-slop, .ga-wizard):is(.level-error, .level-asking) { --bot-glow: 0 0 3px rgba(248, 81, 73, 0.45); }
+:is(.ga-regular, .ga-slop).level-working { --bot-glow: 0 0 3px rgba(63, 185, 80, 0.40); }
 /* The wizard row's working glow is arcane purple instead of green — the
    channeling mage casts violet, matching the theme's mystic-purple chrome. */
-.ga-wizard.level-working { filter: drop-shadow(0 0 4px rgba(169, 123, 214, 0.55)); }
+.ga-wizard.level-working { --bot-glow: 0 0 4px rgba(169, 123, 214, 0.55); }
+:is(.ga-regular, .ga-slop, .ga-wizard) .actbot-face { text-shadow: var(--bot-glow, none); }
+:is(.ga-regular, .ga-slop, .ga-wizard):is(.level-error, .level-asking, .level-working) .actbot-spr { filter: drop-shadow(var(--bot-glow)); }
 /* The shared crashed rule rotates the face 90° so a toppled ROBOT lies on
    its side; a 💀 skull reads clearer upright, so the wizard row keeps it
    unrotated (the greyed opacity from .actbot-crashed still marks it dead). */
@@ -11663,9 +11666,8 @@ body.wizard .wizard-pill[data-status="main_agent_idle"] {
    animation-delay is wall-clock-phased via --wizard-orbit-delay (set by
    syncWizardOrbit() after each re-render) so the 2s snapshot poll — which
    rebuilds the row's HTML wholesale and would otherwise restart the orbit
-   from 0% every tick — resumes it mid-lap with no visible jump. Same trick
-   syncBotAnimations() uses for the activity bots; a pseudo-element can't take
-   an inline style, so the delay rides a custom property set on the pill and
+   from 0% every tick — resumes it mid-lap with no visible jump. A
+   pseudo-element can't take an inline style, so the delay rides a custom property set on the pill and
    inherited into ::before. */
 body.wizard .wizard-pill[data-status="working"]::before,
 body.wizard .wizard-pill[data-status="main_agent_idle"]::before {
