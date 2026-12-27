@@ -447,8 +447,14 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 			}
 		}
-		// A group that is being made will be the caller's own.
-		if err := checkOwnership(caller, grantConferee{}, g); err != nil && (group == "" || g != nil) {
+		err = nil
+		if group != "" && g == nil {
+			// A group that is being made will be the caller's own.
+			err = checkCoOwnership(caller)
+		} else {
+			err = checkOwnership(caller, grantConferee{}, g)
+		}
+		if err != nil {
 			return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
 				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
 		}

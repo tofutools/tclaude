@@ -299,5 +299,20 @@ func TestHandOut_PopupNamesTheGrant(t *testing.T) {
 	rec := testharness.Serve(h.f.Mux, req)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
-	assert.Contains(t, (*shown)[0].Body, "human.notify for every agent")
+	assert.Contains(t, (*shown)[0].Body, "human.notify, an UNSCOPED grant, for every agent")
+}
+
+// Taking away an owner scope that names another group gives the owners what it kept from them.
+func TestHandOut_ClearingAnOwnerScopeOfAnotherName(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsOwnerScopes)
+	scoped := func(group string) map[string]any {
+		return map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"group": []string{group}}}}
+	}
+	patch := func(caller string, body map[string]any) int {
+		return h.call(caller, http.MethodPatch, "/v1/groups/rich", body).Code
+	}
+	require.Equal(t, http.StatusOK, patch("", scoped("other")))
+	assert.Equal(t, http.StatusOK, patch(handLead, scoped("other")), "as it is")
+	assert.Equal(t, http.StatusForbidden, patch(handLead, map[string]any{"owner_scopes": map[string]any{}}))
+	assert.Equal(t, http.StatusForbidden, patch(handLead, scoped("rich")))
 }

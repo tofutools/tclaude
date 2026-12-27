@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -15,8 +17,8 @@ import (
 // (checkGrantAttenuation). This file has the ways of giving one that are not a grant by
 // name: making somebody an owner, widening what owners have, the list that every agent has.
 
-// ownershipGrants is what an owner of g has by that, with ownerScopes as the group's owner
-// scopes. With g == "" it is ownership of whichever group.
+// ownershipGrants is what an owner of g can come to have by that, with ownerScopes as the
+// group's owner scopes. With g == "" it is ownership of whichever group.
 func ownershipGrants(g, ownerScopes string) ([]conferredGrant, error) {
 	scopes, err := ownerScopesForEval(ownerScopes)
 	if err != nil {
@@ -101,8 +103,28 @@ func checkOwnerScopes(granter string, g *db.AgentGroup, ownerScopes string) ([]c
 		// What cannot be read gives nothing.
 		was = nil
 	}
+	scopes, err := ownerScopesForEval(g.OwnerScopesJSON)
+	now := scopesOfOtherNames(g.Name, scopes)
+	will, _ := ownerScopesForEval(ownerScopes)
+	was = slices.DeleteFunc(was, func(grant conferredGrant) bool {
+		// One that names another group gives owners nothing now. Left as it is, it is no
+		// addition; anything else in its place is.
+		return err == nil && now[grant.Slug] && !reflect.DeepEqual(scopes[grant.Slug], will[grant.Slug])
+	})
 	added := addedGrants(was, is)
 	return added, checkGrantAttenuation(granter, grantConferee{}, added)
+}
+
+// scopesOfOtherNames are the slugs that owner scopes keep from the owners of g by naming
+// another group.
+func scopesOfOtherNames(g string, scopes ownerScopeMap) map[string]bool {
+	out := map[string]bool{}
+	for slug, scope := range scopes {
+		if _, ok := ownerDerivedGroupScope(g, scope); !ok {
+			out[slug] = true
+		}
+	}
+	return out
 }
 
 // sayGrants lists grants for the operator, one to a line.
@@ -121,11 +143,11 @@ func sayGrants(grants []conferredGrant) string {
 
 // sayGrant is one grant to one target as the operator is asked for it.
 func sayGrant(slug string, scope PermissionScope, target *resolvedTarget) string {
-	who := "agent " + target.ConvTitle + " (" + target.AgentID + ")"
+	who := "agent " + sayAgent(target.AgentID, target.ConvTitle)
 	if target.Sentinel {
 		who = "every agent, by the default list"
 	}
-	return fmt.Sprintf("%s for %s: %s", slug, who, renderConferredScope(scope))
+	return fmt.Sprintf("%s, %s, for %s", slug, renderConferredScope(scope), who)
 }
 
 // withGrantFacts puts what a grant gives, and to whom, on the gate's popup. shown is what it
@@ -152,7 +174,20 @@ func withGrantFacts(r *http.Request) (withFacts *http.Request, shown *string) {
 
 // sayOwner is one new owner as the operator is asked for it.
 func sayOwner(g *db.AgentGroup, convID string) string {
-	return fmt.Sprintf("Ownership of the group %s for agent %s (%s)", g.Name, convDisplayTitle(convID), peerAgentID(convID))
+	return fmt.Sprintf("Ownership of the group %s for agent %s", g.Name, sayAgent(peerAgentID(convID), convDisplayTitle(convID)))
+}
+
+// sayAgent names an agent to the operator: its id, and its title on one line. A title can be
+// anything, the first words of a conversation too, so it is quoted and cut.
+func sayAgent(id, title string) string {
+	return id + " " + strconv.Quote(clipRunes(title, 80))
+}
+
+func clipRunes(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most-1]) + "…"
+	}
+	return s
 }
 
 // withOwnerFacts is withGrantFacts for a new owner of g.
