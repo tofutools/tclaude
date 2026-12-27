@@ -706,7 +706,6 @@ func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
 }
 
-// PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
 // HoldChatPeerSearchForTest is a search of the machine that has not ended.
 func HoldChatPeerSearchForTest(machine string) (end func()) {
 	end, ok := admitChatPeerSearch(httptest.NewRecorder(), chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
@@ -723,6 +722,7 @@ func SetChatPeerSearchTimeForTest(d time.Duration) (restore func()) {
 	return func() { chatPeerSearchTime = was }
 }
 
+// PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
 func PeerChatRoutePatterns() []string {
 	var out []string
 	for pattern := range peerChatRoutes {
