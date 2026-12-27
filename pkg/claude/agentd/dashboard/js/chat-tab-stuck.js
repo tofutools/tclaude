@@ -8,7 +8,7 @@
 //   StuckBar     over the field on the phone, which has no hover
 
 import { createContext, h } from 'preact';
-import { useContext, useMemo, useRef } from 'preact/hooks';
+import { useContext, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { StuckContext, StuckOpen } from './chat-tab-agents.js';
 
@@ -26,18 +26,18 @@ export function StuckMark({ id }) {
 export const NewestContext = createContext(null);
 
 // useNewest gives that for the stuck ones among those who wrote in items (timeline), after first.
-// It stays the same object while it says the same, so that a new post redraws none of the others.
-export function useNewest(items, first = null) {
+// A post that hidden(post) is drawn without a picture. It stays the same object while it says the
+// same, so that a new post redraws none of the others.
+export function useNewest(items, first, hidden) {
   const by = useContext(StuckContext)?.by;
   const kept = useRef(new Map());
-  return useMemo(() => {
-    const now = new Map();
-    const note = ({ author, id }) => { if (by?.has(author)) now.set(author, id); };
-    if (first) note(first);
-    for (const { kind, post, follows } of items) if (kind === 'post' && !(follows && now.has(post.author))) note(post);
-    if (now.size !== kept.current.size || [...now].some(([author, id]) => kept.current.get(author) !== id)) kept.current = now;
-    return kept.current;
-  }, [items, first, by]);
+  const now = new Map();
+  if (by?.size) {
+    if (first && by.has(first.author)) now.set(first.author, first.id);
+    for (const { kind, post, follows } of items) if (kind === 'post' && !follows && by.has(post.author) && !hidden(post)) now.set(post.author, post.id);
+  }
+  if (now.size !== kept.current.size || [...now].some(([author, id]) => kept.current.get(author) !== id)) kept.current = now;
+  return kept.current;
 }
 
 export function NewestMark({ post }) {
@@ -57,7 +57,7 @@ export function stuckIn(node, open, by) {
 }
 
 export const stuckText = (count) => (count ? `${count} ${count === 1 ? 'agent is' : 'agents are'} stuck in a terminal` : '');
-export const StuckCount = ({ count = 0, word = '', text = stuckText(count) }) => (count || word ? html`<span class="ui-badge chat-stuck-count" title=${text} aria-label=${text}>! ${word || count}</span>` : null);
+export const StuckCount = ({ count = 0, word = '', text = stuckText(count) }) => (count || word ? html`<span class=${`ui-badge chat-stuck-count${word ? ' chat-stuck-word' : ''}`} title=${text} aria-label=${text}>! ${word || count}</span>` : null);
 
 export function StuckBar({ about }) {
   const stuck = useContext(StuckContext);

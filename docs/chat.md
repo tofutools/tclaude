@@ -1207,7 +1207,7 @@ new question is both, and counts once.
   can't be answered until it is back.
 - **Stuck in a terminal** is there while an agent of any group waits in its own terminal, for a
   permission or for an answer. Nothing that you write in the chat gets such an agent going again. The
-  page lists them all, each with **Open terminal** and **Message**.
+  page lists them all, each with **Open terminal** and, on a computer, **Message**.
 - **Threads**, under that, lists the open threads, the newest answer first, those that are
   proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
   leads there too. A row has the beginning, the last answer, whom the thread waits for, and
@@ -1226,7 +1226,7 @@ new question is both, and counts once.
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.
 - A red ring and a **!** are at the picture of an agent that is stuck in its terminal: at its newest
-  post that is loaded, and in the members. A click opens the terminal; rest on it for what the agent
+  loaded post that shows a picture, and in the members. A click opens the terminal; rest on it for what the agent
   asks for, such as "permission: Bash", and for **Message**. The list has a **!** at its direct message,
   and at its group with how many there are; a folded group counts those under it. Amber stays for
   what you are asked in the chat itself. A mark comes when the agent has waited a second.
@@ -1558,7 +1558,8 @@ channel and to the list, and the phone's Back goes where you came from.
   details.
 - What the agents do is shown by the same signs as on the desktop, at their names and in
   the line under the field. While an agent there is stuck in its terminal, a red bar over the field
-  says so, with **Open terminal**.
+  says so, with **Open terminal**. **Stuck in a terminal** is in the list here too: tap the picture
+  there for the agent's card, to write to it.
 - **ⓘ**, at the top of a channel or thread, shows who is there and what they do, with a
   field that finds them. Tap an agent to write to it, open its terminal, start it, or, with
   **More…**, for its whole menu. What **⋯** has on the desktop is there too.

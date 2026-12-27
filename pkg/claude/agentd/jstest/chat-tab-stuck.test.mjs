@@ -12,7 +12,10 @@ test('on what an agent waits is said by its kind and its tool', async (t) => {
   assert.equal(says('awaiting_permission', 'Bash'), 'asks for a permission: Bash');
   assert.equal(says('awaiting_permission', 'mcp__shop__buy'), 'asks for a permission: mcp__shop__buy');
   assert.equal(says('awaiting_permission', 'permission'), 'asks for a permission', 'no tool is known');
-  assert.equal(says('awaiting_permission', 'It needs your permission to use Bash'), 'asks for a permission', 'a sentence is no tool');
+  assert.equal(says('awaiting_permission', 'Claude needs your permission to use Bash'), 'asks for a permission: Bash');
+  assert.equal(says('awaiting_permission', 'Claude needs your permission to use AskUserQuestion'), 'asks you a question');
+  assert.equal(says('awaiting_permission', 'Claude needs your permission to use ExitPlanMode'), 'asks you to approve its plan');
+  assert.equal(says('awaiting_permission', 'Claude needs your permission'), 'asks for a permission', 'a sentence without a tool');
   assert.equal(says('awaiting_permission', 'AskUserQuestion'), 'asks you a question');
   assert.equal(says('awaiting_permission', 'ExitPlanMode'), 'asks you to approve its plan');
   assert.equal(says('awaiting_input', 'Which one?'), 'asks you a question');
@@ -51,5 +54,25 @@ test('the mark is at the newest post with a picture, and moves with it', async (
   assert.deepEqual(marks(), ['po_1', 'po_5']);
   await harness.act(() => { stuck.value = { ...stuck.value, by: new Map([['a', stuck.value.by.get('a')]]) }; });
   assert.deepEqual(marks(), ['po_1']);
+  await mounted.unmount();
+});
+
+test('a post that is folded as done has no picture: the mark is at the one before it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { StuckContext } = await harness.importDashboardModule('js/chat-tab-agents.js');
+  const { unfold } = await harness.importDashboardModule('js/chat-tab-folds.js');
+  const post = (seq, done) => ({ id: `po_${seq}`, seq, author: 'a', author_name: 'ann', body: `p${seq}`, created_at: new Date(2026, 5, 16, 10, seq * 20).toISOString(), ...(done ? { state: { thread: `po_${seq}`, done: true, replies: 1, version: 1 } } : {}) });
+  const view = harness.signals.signal({ phase: 'ready', error: null, posts: [post(1), post(2, true)], older: false, newer: false });
+  const feed = { view, loadOlder: async () => {}, loadNewer: async () => {} };
+  const stuck = { all: [], by: new Map([['a', { id: 'a', name: 'ann', says: 'asks you a question' }]]), open() {} };
+  const mounted = await harness.mount(harness.html`<${StuckContext.Provider} value=${stuck}><${PostList} feed=${feed} label="Posts" onThread=${() => {}} /><//>`);
+  const marks = () => [...mounted.container.querySelectorAll('.chat-stuck')].map((mark) => mark.closest('.chat-post').dataset.post);
+  assert.deepEqual(marks(), ['po_1']);
+  await harness.act(() => unfold('po_2'));
+  assert.deepEqual(marks(), ['po_2']);
+  await harness.act(() => unfold('po_2', false));
+  await harness.act(() => { view.value = { ...view.value, posts: [post(1), post(2, true), post(3, true), post(4, true)] }; });
+  assert.deepEqual(marks(), ['po_1'], 'also when they are a run');
   await mounted.unmount();
 });

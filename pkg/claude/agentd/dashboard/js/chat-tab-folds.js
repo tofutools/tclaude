@@ -76,6 +76,8 @@ export function useChanging(id, on) {
     return () => { changing.value = new Set([...changing.peek()].filter((one) => one !== id)); };
   }, [id, on]);
 }
+// isLine says whether a post in a channel is drawn as a line now, by itself or in a run.
+export const isLine = (post) => !!post.state?.done && !post.found && !unfolded.value.has(post.id) && !changing.value.has(post.id);
 // So many in a row are one line together.
 const RUN = 3;
 

@@ -46,16 +46,17 @@ export function agentStatus(agent) {
 // (useStuck in chat-tab-stuck-page.js). Without it nothing in the chat leads there.
 export const StuckContext = createContext(null);
 
-const A_TOOL = /^[\w.:-]{1,80}$/;
+const A_TOOL = /^(?:.* permission to use )?([\w.:-]{1,80}?)\.?$/;
 
 // stuckOf is on what an agent waits in its own terminal: { word, short, says, tool }, or null. A harness
-// says the tool, or a whole sentence, which is not one.
+// says the tool, or a sentence that ends with it or has none.
 export function stuckOf(agent) {
   if (agentStatus(agent)?.kind !== 'waits') return null;
   const { status, detail } = statusInfo(agent.state, agent.online);
-  if (status === 'awaiting_input' || detail === 'AskUserQuestion') return { word: 'question', short: 'asks you a question', says: 'asks you a question' };
-  if (detail === 'ExitPlanMode') return { word: 'plan', short: 'plan to approve', says: 'asks you to approve its plan' };
-  const tool = A_TOOL.test(detail) && detail !== 'permission' ? `: ${detail}` : '';
+  const its = A_TOOL.exec(detail)?.[1] || '';
+  if (status === 'awaiting_input' || its === 'AskUserQuestion') return { word: 'question', short: 'asks you a question', says: 'asks you a question' };
+  if (its === 'ExitPlanMode') return { word: 'plan', short: 'plan to approve', says: 'asks you to approve its plan' };
+  const tool = its && its !== 'permission' ? `: ${its}` : '';
   return { word: 'permission', short: `permission${tool}`, says: `asks for a permission${tool}`, tool: tool.slice(2) };
 }
 

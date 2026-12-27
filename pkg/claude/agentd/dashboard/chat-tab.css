@@ -648,6 +648,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 
 /* An agent that is stuck in its terminal (js/chat-tab-stuck.js): red is for this alone. */
 :is(.chat-tab, .phone-chat-about) .ui-badge.chat-stuck-count { flex: none; background: #b62324; color: #fff; white-space: nowrap; }
+.chat-tab .ui-badge.chat-stuck-word { flex: 0 1000 auto; min-width: 18px; text-align: start; overflow: hidden; } /* the ! stays, the name before the word */
 .chat-channel > .chat-stuck-count + .ui-badge { margin-left: 0; }
 .chat-stuck-sign { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #da3633; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 .chat-channel-stuck { align-items: center; color: var(--ui-text-strong); }
@@ -675,6 +676,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 .ui-btn.chat-stuck-open { flex: none; border-color: #f85149; background: #b62324; color: #fff; }
 .ui-btn.chat-stuck-open:hover:not(:disabled) { background: #da3633; color: #fff; }
 .chat-below .chat-stuck-open { min-height: 0; height: 20px; padding: 0 8px; font-size: 12px; line-height: 18px; }
+.chat-below .chat-stuck-open:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 .chat-stuck-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid #f85149; border-radius: 6px; background: var(--ui-bg); }
 .chat-stuck-face { position: relative; flex: none; }
 .chat-stuck-ring { position: absolute; inset: 0; pointer-events: none; }

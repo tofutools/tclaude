@@ -177,7 +177,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     setMenu({ parts, at, from: row, n: (menu?.n || 0) + 1 });
     return true;
   };
-  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at), (row, at) => menuFor.current(row, at), (from) => again.current(from)), ...hoverEvents((from, id, place) => cards.rest(from, `${from.className} ${id} ${from.closest('[data-post]')?.dataset.post || ''}`, () => ({ of: from.matches('.chat-stuck') ? { stuck: id } : latest.current(from), at: besidePanel(from) || place() })), cards.leave) }), []);
+  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at), (row, at) => menuFor.current(row, at), (from) => again.current(from)), ...hoverEvents((from, id, place) => cards.rest(from, `${from.matches('.chat-stuck') ? '!' : ''}${id} ${from.closest('[data-post]')?.dataset.post || ''}`, () => ({ of: from.matches('.chat-stuck') ? { stuck: id } : latest.current(from), at: besidePanel(from) || place() })), cards.leave) }), []);
   const clickOpens = !!snapshot.value?.chat?.click_opens_thread;
   const onPostClick = usePostClicks(clickOpens);
   // Whoever was invited is taken out from where the members are.
