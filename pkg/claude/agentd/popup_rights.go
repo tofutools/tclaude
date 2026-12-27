@@ -52,7 +52,7 @@ type rightsSummary struct {
 type rightsRoute struct {
 	summary rightsSummary
 	say     func(s *rightsSummary, raw []byte) error
-	large   bool   // its body can be as large as the handler takes
+	most    int    // how large its body can be, 0 for maxApprovalRestoreBody
 	noBody  string // what the handler takes a request without a body for, "" when it refuses one
 }
 
@@ -69,8 +69,10 @@ func routeOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRou
 
 // fileOf is routeOf for a file that is imported. One from another version can have fields that
 // this one doesn't know: they do nothing here, and the handler takes such a file too.
+// Its items are counted before it is decoded, as an empty one takes a few bytes here and many
+// hundred in memory.
 func fileOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRoute {
-	return &rightsRoute{large: true, summary: rightsSummary{named: named}, say: func(s *rightsSummary, raw []byte) error {
+	return &rightsRoute{summary: rightsSummary{named: named}, say: func(s *rightsSummary, raw []byte) error {
 		key, err := repeatedKey(raw)
 		if err != nil {
 			return errUnclearRequest{clipRunes(err.Error(), 200)}
@@ -78,12 +80,30 @@ func fileOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRout
 		if key != "" {
 			return errUnclearRequest{"it has the field " + quoted(key) + " twice"}
 		}
+		if moreItemsThan(raw, maxFileItems) {
+			return errUnclearRequest{"it has too many items"}
+		}
 		var body T
 		if err := json.Unmarshal(raw, &body); err != nil {
 			return errUnclearRequest{clipRunes(err.Error(), 200)}
 		}
 		return say(s, &body)
 	}}
+}
+
+const maxFileItems = 50_000
+
+// moreItemsThan says whether raw has more than most JSON tokens.
+func moreItemsThan(raw []byte, most int) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	for n := 0; ; n++ {
+		if _, err := dec.Token(); err != nil {
+			return false // the end, or what decoding refuses
+		}
+		if n >= most {
+			return true
+		}
+	}
 }
 
 // rightsRouteOf is the route of a request that gives rights by its JSON body, nil for any
@@ -124,10 +144,16 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		}
 	case "POST /v1/spawn-profiles/import":
 		return fileOf("", func(s *rightsSummary, body *profileImportRequest) error {
-			return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+			err := s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
 				_, fail := importProfiles(caller, profileImportRequestEnvelope(*body), body.Decisions, plan)
 				return fail
 			})
+			var names []string
+			for _, p := range body.Profiles {
+				names = append(names, "profiles/"+p.Name)
+			}
+			s.has(names)
+			return err
 		})
 	case "POST /v1/templates/import":
 		return fileOf("", func(s *rightsSummary, body *templateExportEnvelope) error { return s.template(r, *body) })
@@ -142,7 +168,9 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		route.noBody = "{}"
 		return route
 	case "POST /v1/config-bundle/import":
-		return fileOf("", func(s *rightsSummary, body *configBundleRequest) error { return s.bundle(r, *body) })
+		route := fileOf("", func(s *rightsSummary, body *configBundleRequest) error { return s.bundle(r, *body) })
+		route.most = maxBundleRequest
+		return route
 	case "POST /v1/library/rename":
 		return routeOf("", (*rightsSummary).rename)
 	}

@@ -30,6 +30,9 @@ func (p *handOutPlan) collect(refusal *spawnFailure, says string) *spawnFailure 
 	switch {
 	case refusal == nil || p != nil && slices.Contains(p.approved, says):
 		return nil
+	case p != nil && len(p.approved) > 0 && refusal.Status == http.StatusForbidden:
+		return &spawnFailure{http.StatusConflict, "changed",
+			"what this gives was changed after it was approved, ask again: " + refusal.Msg}
 	case p == nil || p.approved != nil || refusal.Status != http.StatusForbidden:
 		return refusal
 	}
@@ -73,9 +76,13 @@ func (p *handOutPlan) left(refusal *spawnFailure, askable bool) string {
 
 // ask has the operator approve what was collected. It answers the request when they don't.
 func (p *handOutPlan) ask(w http.ResponseWriter, r *http.Request, caller string) bool {
+	before := r.Context()
 	if !askToHandOut(w, r, caller, PermPermissionsGrant, p.refusal, strings.Join(p.says, "\n")) {
 		return false
 	}
+	// The approval is for what was collected, by approved. As a mark on the request it would
+	// pass any later gate for the permission as well.
+	*r = *r.WithContext(before)
 	p.refusal, p.approved, p.says = nil, p.says, nil
 	return true
 }

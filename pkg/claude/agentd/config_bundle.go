@@ -226,6 +226,8 @@ func handleConfigBundleExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, b)
 }
 
+const maxBundleRequest = 17 << 20
+
 func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 	caller, ok := requirePermission(w, r, PermConfigImport)
 	if !ok {
@@ -233,7 +235,7 @@ func handleConfigBundleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	var in configBundleRequest
 	// Reserve request overhead for a full 16 MiB bundle plus import options.
-	r.Body = http.MaxBytesReader(w, r.Body, 17<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxBundleRequest)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(&in); err != nil {
 		writeError(w, 400, "json", err.Error())

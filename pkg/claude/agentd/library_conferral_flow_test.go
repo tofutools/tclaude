@@ -285,6 +285,22 @@ func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
 	assert.Equal(t, http.StatusOK, patch("other", with("second", "other")), "its own names, the other way round")
 }
 
+func TestLibraryConferral_NoPopupForATakenName(t *testing.T) {
+	f := libraryAgent(t)
+	for _, name := range []string{"gives", "taken"} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles",
+			map[string]any{"name": name, "permissions": []string{reviewerSlug}}).Code)
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody(name, grantsReviewer)).Code)
+	}
+	shown := approving(t, true)
+	for _, kind := range []string{"roles", "profiles"} {
+		rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/library/rename",
+			map[string]any{"kind": kind, "name": "gives", "to": "taken"})
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
+	}
+	assert.Empty(t, *shown)
+}
+
 // What a role or profile gives can change while the operator looks at the popup of its rename.
 func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
 	f := libraryAgent(t)

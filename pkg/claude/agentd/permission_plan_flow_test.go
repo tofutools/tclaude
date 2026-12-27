@@ -130,6 +130,46 @@ func TestHandOutPlan_NoPopupForWhatFailsAnyway(t *testing.T) {
 	}
 }
 
+// What the operator approves for the file's roles is no yes to other owner scopes of a template.
+func TestHandOutPlan_TemplateRolesAndOwnerScopesAreTwoQuestions(t *testing.T) {
+	f := newTemplateScribeFlow(t)
+	for _, slug := range []string{agentd.PermGroupsSettingsOwnerScopes, agentd.PermPermissionsRevoke} {
+		require.NoError(t, db.GrantAgentPermission(templateScribe, slug, "test"))
+	}
+	env := crewExportWithScopes(t, f, "")
+	env["roles"] = []map[string]any{{"name": "brought", "permissions": []string{reviewerSlug}}}
+	shown := approving(t, true)
+	rec := (&chatFlow{t: t, f: f}).askHuman(templateScribe, http.MethodPost, "/v1/templates/import?update=true", env)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, *shown, 2)
+}
+
+func TestHandOutPlan_FirstGateNamesTheWholeFile(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	f.HaveMember("alpha", librarian)
+	shown := approving(t, true)
+	h := &chatFlow{t: t, f: f}
+	profiles := func(all ...map[string]any) map[string]any {
+		return map[string]any{"format": "tclaude-spawn-profiles", "format_version": 4, "profiles": all}
+	}
+	rec := h.askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(
+		map[string]any{"name": "gives", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{reviewerSlug: "grant"}},
+		map[string]any{"name": "plain", "harness": "claude", "disabled": false}))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, `The file has "profiles/gives", "profiles/plain"`)
+
+	many := make([]map[string]any, 60_000)
+	for i := range many {
+		many[i] = map[string]any{}
+	}
+	rec = h.askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(many...))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "too many items")
+	assert.Len(t, *shown, 1, "nobody is asked")
+}
+
 // Without --ask-human a template import leaves out what the caller may not add, as before.
 func TestHandOutPlan_TemplateImportAsksOnce(t *testing.T) {
 	f := newFlow(t)

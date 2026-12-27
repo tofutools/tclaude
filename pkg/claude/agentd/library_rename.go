@@ -53,6 +53,10 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, libraryRenameResp{Kind: req.Kind, Name: req.To, From: req.Name})
 		return
 	}
+	if fail := renameBlocked(req); fail != nil {
+		writeSpawnFailure(w, fail)
+		return
+	}
 	// Something can refer to the new name already, and gets what the role or profile gives.
 	switch req.Kind {
 	case "roles":
@@ -112,6 +116,53 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, libraryRenameResp{Kind: req.Kind, Name: req.To, From: req.Name})
+}
+
+// renameBlocked says why a role or profile cannot get its new name, before the operator is asked.
+func renameBlocked(req libraryRenameReq) *spawnFailure {
+	if req.Name == req.To {
+		return nil
+	}
+	switch req.Kind {
+	case "roles":
+		role, err := db.GetRole(req.Name)
+		if err != nil {
+			return renameIO(err)
+		}
+		if role == nil {
+			return renameMissing("role")
+		}
+		body := roleToJSON(role)
+		body.Name = req.To
+		if _, fail := buildRoleFromJSON(body); fail != nil {
+			return fail
+		}
+		if taken, err := db.GetRole(req.To); err != nil {
+			return renameIO(err)
+		} else if taken != nil && taken.ID != role.ID {
+			return renameTaken(db.ErrRoleNameTaken)
+		}
+	case "profiles":
+		prof, err := db.GetSpawnProfile(req.Name)
+		if err != nil {
+			return renameIO(err)
+		}
+		if prof == nil {
+			return renameMissing("profile")
+		}
+		body := profileToJSON(prof)
+		body.Name = req.To
+		renamed, fail := buildProfileFromJSON(body)
+		if fail != nil {
+			return fail
+		}
+		if conflict, err := profileHandleConflict(renamed, prof.ID); err != nil {
+			return renameIO(err)
+		} else if conflict != "" {
+			return &spawnFailure{http.StatusConflict, "exists", conflict}
+		}
+	}
+	return nil
 }
 
 func writeChangedMeanwhile(w http.ResponseWriter, what string) {
