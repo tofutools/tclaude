@@ -706,6 +706,13 @@ func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
 }
 
+// SpendChatPeerReactionsForTest counts as many reactions of the machine.
+func SpendChatPeerReactionsForTest(machine string, count int) {
+	for range count {
+		chatPeerReacts.allow(chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
+	}
+}
+
 // HoldChatPeerSearchForTest is a search of the machine that has not ended.
 func HoldChatPeerSearchForTest(machine string) (end func()) {
 	end, ok := admitChatPeerSearch(httptest.NewRecorder(), chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
@@ -827,6 +834,9 @@ func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) 
 
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
+	chatPeerReacts.mu.Lock()
+	clear(chatPeerReacts.days)
+	chatPeerReacts.mu.Unlock()
 	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces} {
 		l.mu.Lock()
 		clear(l.at)

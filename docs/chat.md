@@ -326,10 +326,13 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   most (`~/.tclaude/data/chat-files-there`, not in the backup). Each opening asks the laptop
   whether that reader may, so the copy opens nothing once the link or the post is gone, nor while
   the laptop doesn't answer. A machine gets at most 4 GiB of files a day from another.
-- One can read, post, ask and answer. Sending files, options to pick from, `--done`,
-  `--unread` and reactions don't work there yet, and are refused by name.
-  A link covers sending files too, reactions, and marking as done the threads that one
-  began or is asked in. These come with a later version, and nobody is told of the link again then.
+- One can read, post, ask, answer and react. Sending files, options to pick from, `--done` and
+  `--unread` don't work there yet, and are refused by name.
+  A link covers sending files too, and marking as done the threads that one began or is asked in.
+  These come with a later version, and nobody is told of the link again then.
+- **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
+  minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
+  emojis. It wakes nobody, on either machine.
 - **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
   `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
   nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows

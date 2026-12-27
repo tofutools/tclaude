@@ -765,6 +765,9 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if link := chatPostURL(p); link != "" && by.here() {
 		out["url"] = link
 	}
+	if !by.here() {
+		out["can"] = []string{chatCanReact}
+	}
 	if by.operator() {
 		// Where the page draws its line "New", also in a muted thread, which counts nothing.
 		if out["read_seq"], err = db.ChatThreadReadSeq(by.ID, c.ID, p.ID); err != nil {

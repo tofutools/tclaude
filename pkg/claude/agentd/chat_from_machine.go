@@ -96,7 +96,7 @@ func chatOnlyThere(ref string) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
-		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in and answered, its files saved with `chat files`, and nothing else yet"}
+		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in, answered and reacted to, its files saved with `chat files`, and nothing else yet"}
 }
 
 // chatMachineRef is what stands behind the "@" in an address: the operator's label for the
@@ -272,7 +272,7 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, "too_many_wakes": http.StatusConflict, "reaction_limit": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -626,32 +626,21 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
 	defer cancel()
-	// Which group a thread is in is found by reading: a machine counts posts that it refuses.
-	for len(groups) > 1 {
-		var page chatPageFromThere
-		route, q := "thread", url.Values{"post": {send["thread"]}, "limit": {"1"}, "max_chars": {"1"}}
-		if send["channel"] != "" {
-			route = "history"
-			q.Del("post")
-			q.Set("channel", send["channel"])
-		}
-		if err = groups[0].ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil {
-			groups = groups[:1]
-		} else if groups = groups[1:]; !chatIsNotFound(err) {
-			writeChatError(w, err)
-			return true
-		}
+	g, err := chatGroupOf(ctx, groups, by, send["channel"], send["thread"])
+	if err != nil {
+		writeChatError(w, err)
+		return true
 	}
 	var posted chatPostedFromThere
-	if err = groups[0].ask(ctx, by, http.MethodPost, "posts", nil, send, &posted); err == nil {
+	if err = g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted); err == nil {
 		var out map[string]any
-		if out, err = newChatMachineView(groups[0], by).posted(posted); err == nil {
+		if out, err = newChatMachineView(g, by).posted(posted); err == nil {
 			// Only now: it is there, also when this is a second try.
-			if err := db.WroteInChatThere(groups[0].peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
+			if err := db.WroteInChatThere(g.peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
 				slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
 			}
 			if by.operator() {
-				if err := db.AnsweredOperatorChatNotices(groups[0].peer.InstanceID, posted.Thread); err != nil {
+				if err := db.AnsweredOperatorChatNotices(g.peer.InstanceID, posted.Thread); err != nil {
 					slog.Warn("chat: that the operator answered on another machine could not be kept", "error", err)
 				}
 			}
@@ -669,6 +658,24 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	}
 	writeChatError(w, err)
 	return true
+}
+
+// chatGroupOf is the one of the groups that has the channel, or without one the post. It is found by
+// reading: a machine counts posts that it refuses.
+func chatGroupOf(ctx context.Context, groups []chatGroupThere, by chatCaller, channel, post string) (chatGroupThere, error) {
+	for ; len(groups) > 1; groups = groups[1:] {
+		var page chatPageFromThere
+		route, q := "thread", url.Values{"post": {post}, "limit": {"1"}, "max_chars": {"1"}}
+		if channel != "" {
+			route = "history"
+			q.Del("post")
+			q.Set("channel", channel)
+		}
+		if err := groups[0].ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil || !chatIsNotFound(err) {
+			return groups[0], err
+		}
+	}
+	return groups[0], nil
 }
 
 // chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator", or our

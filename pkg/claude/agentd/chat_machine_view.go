@@ -90,9 +90,13 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 	if in.NextChangedAfter != 0 {
 		out["next_changed_after"] = in.NextChangedAfter
 	}
-	if slices.Contains(in.Can, chatCanSearch) {
-		out["can"] = []string{chatCanSearch}
+	can := []string{}
+	for _, one := range []string{chatCanSearch, chatCanReact} {
+		if slices.Contains(in.Can, one) {
+			can = append(can, one)
+		}
 	}
+	out["can"] = can
 	if f := in.Filter; f != nil {
 		out["filter"] = chatFilterJSON{Matched: max(0, f.Matched), Total: max(0, f.Total), Whole: f.Whole}
 		gone := []string{}

@@ -30,6 +30,7 @@ const (
 	chatPeerBytesPerDay    = 16 << 20
 	// chatPeerPostBodyLimit holds a post of 64 KiB with JSON's escapes.
 	chatPeerPostBodyLimit = 400 << 10
+	chatPeerReactsPerDay  = 1000
 	// A search, or a page with a filter, costs more than a page: so many at once, and so long each.
 	chatPeerSearchesAtOnce = 2
 )
@@ -46,6 +47,8 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"GET /v1/groups/{name}/chat/files":    handlePeerChatFiles,
 	"GET /v1/groups/{name}/chat/search":   handlePeerChatSearch,
 	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
+
+	"POST /v1/groups/{name}/chat/reactions": handlePeerChatReaction,
 }
 
 func addPeerChatRules(rules map[string]peerViewRule) {
@@ -81,7 +84,7 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
 		return
 	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
-		chatPeerLimited(w, fmt.Sprintf("has tried to post here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
+		chatPeerLimited(w, fmt.Sprintf("has tried to post or react here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
 		return
 	}
 	// The authority holds no gate: what asks for a right on the way is refused.
@@ -167,7 +170,7 @@ func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch}})
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch, chatCanReact}})
 }
 
 // chatPeerFilterParams are those of a filter that work over a link. What is new to somebody there
@@ -177,6 +180,9 @@ var chatPeerFilterParams = slices.DeleteFunc(slices.Clone(chatFilterParams), fun
 // chatCanSearch is in a page's "can" for a linked machine: the channel can be searched and filtered
 // from there. An older tclaude says nothing.
 const chatCanSearch = "search"
+
+// chatCanReact says it of reactions, for a thread too.
+const chatCanReact = "react"
 
 // handlePeerChatSearch finds posts in the one channel of ?channel=, by its id or its name in the
 // group. Names of agents and channels are not searched.
@@ -323,6 +329,61 @@ func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, g
 	if sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{}); ok {
 		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
 	}
+}
+
+// handlePeerChatReaction puts somebody's own reaction on a post in the group, or takes it back.
+func handlePeerChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	var body struct {
+		Post   string `json:"post"`
+		Emoji  string `json:"emoji"`
+		Remove bool   `json:"remove"`
+	}
+	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
+		return
+	}
+	if !db.IsChatPostID(body.Post) { // a number would be of a message here
+		writeError(w, http.StatusBadRequest, "invalid_arg", "which post?")
+		return
+	}
+	_, c, err := resolveChatPost(r, by, body.Post)
+	if err == nil && c.GroupID != g.ID {
+		err = chatNoPost(body.Post)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	setChatReaction(w, r, by, body.Post, body.Emoji, !body.Remove)
+}
+
+// chatPeerDays counts what each machine does in 24 hours, from the first on. It begins anew with the daemon.
+type chatPeerDays struct {
+	mu    sync.Mutex
+	limit int
+	days  map[string]chatPeerDay
+}
+
+type chatPeerDay struct {
+	since time.Time
+	count int
+}
+
+var chatPeerReacts = &chatPeerDays{limit: chatPeerReactsPerDay, days: map[string]chatPeerDay{}}
+
+func (l *chatPeerDays) allow(by chatCaller) bool {
+	from, _ := db.ParseChatElsewhere(by.ID)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	day, now := l.days[from.Machine], perMinuteNow()
+	if now.Sub(day.since) >= 24*time.Hour {
+		day = chatPeerDay{since: now}
+	}
+	if day.count >= l.limit {
+		return false
+	}
+	day.count++
+	l.days[from.Machine] = day
+	return true
 }
 
 // chatPeerMayStore is asked right before a post is stored: whether the link is still there, and

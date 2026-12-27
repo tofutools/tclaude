@@ -11,12 +11,12 @@ const channel = { id: 'ch_aa11bb22cc33@laptop', address: 'ch:web/plans@laptop', 
 const post = (seq, extra) => ({ id: `po_00000000000${seq}@laptop`, channel_id: channel.id, seq, version: seq, thread: T, created_at: at(seq), ...bob, ...extra });
 const silent = () => Object.assign(new Error("laptop doesn't answer; send it again with --key x"), { status: 424, code: 'peer_unreachable' });
 
-async function setup(t, { phone = false, first = {}, replies = [], shown = true } = {}) {
+async function setup(t, { phone = false, first = {}, replies = [], shown = true, can } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], error: silent,
+  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], reacted: [], error: silent,
     first: { ...post(1, { body: 'Which day?' }), id: T, thread: undefined, state: { thread: T, replies: replies.length, version: 1, waits_for: { id: us, name: 'you, says laptop' } }, ...first }, replies: [...replies] };
   const api = {
     channels: async () => [],
@@ -26,9 +26,15 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true 
       assert.equal(address, T);
       there.reads += 1;
       if (there.away) throw there.error();
-      const answer = { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version };
+      const answer = { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version, can };
       await there.hold;
       return answer;
+    },
+    react: async (id, emoji, on) => {
+      there.reacted.push([id, emoji, on]);
+      there.version += 1;
+      there.first = { ...there.first, version: there.version, reactions: on ? [{ emoji, count: 1, who: [{ id: 'peer:inst_us', name: 'you, says laptop' }] }] : undefined };
+      return there.first;
     },
     post: async (draft) => {
       there.sent.push(draft);
@@ -196,4 +202,41 @@ test('a post sent while the thread is being read shows at once', async (t) => {
   await settle();
   assert.equal(there.reads, 3);
   assert.deepEqual(texts(), ['Which day?', 'Wednesday']);
+});
+
+test('the operator reacts to a post there and takes it back, where the machine says that it can', async (t) => {
+  const { harness, root, there, settle, unmount } = await setup(t, { can: ['react'], first: { reactions: [{ emoji: '👀', count: 1, who: [{ id: bob.author, name: bob.author_name }] }] } });
+  const pills = () => [...root.querySelectorAll('.chat-elsewhere .chat-reaction:not(.chat-reaction-add)')].map((one) => [one.title, one.getAttribute('aria-pressed')]);
+  const press = async () => { await harness.act(() => root.querySelector('.chat-elsewhere .chat-reaction').click()); await settle(); };
+  assert.deepEqual(pills(), [['bob@laptop reacted with 👀', 'false']]);
+  assert.ok(root.querySelector('.chat-elsewhere .chat-post-react'), 'and there is a button for another one');
+  assert.equal(root.querySelectorAll('.chat-elsewhere .chat-post-tools button').length, 1, 'nothing else of a post’s buttons');
+  await press();
+  assert.deepEqual(there.reacted, [[T, '👀', true]]);
+  assert.deepEqual(pills(), [['You reacted with 👀', 'true']], 'the machine calls the operator by an id of its own');
+  await press();
+  assert.deepEqual(there.reacted[1], [T, '👀', false]);
+  assert.deepEqual(pills(), []);
+  await unmount();
+});
+
+test('an older machine takes no reaction, and nothing offers one', async (t) => {
+  const { root } = await setup(t, { first: { reactions: [{ emoji: '👀', count: 1, who: [{ id: bob.author, name: bob.author_name }] }] } });
+  assert.equal(root.querySelector('.chat-elsewhere .chat-reaction').tagName, 'SPAN');
+  assert.equal(root.querySelector('.chat-elsewhere .chat-post-react'), null);
+});
+
+test('a post that is held on the phone offers its text to copy, also where nobody can react', async (t) => {
+  const { root, harness, unmount } = await setup(t, { phone: true });
+  const { phoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  const event = new harness.window.Event('pointerdown', { bubbles: true, cancelable: true });
+  Object.assign(event, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+  await harness.act(() => root.querySelector('.chat-elsewhere .chat-post').dispatchEvent(event));
+  const until = Date.now() + 5000;
+  while (!phoneSheet.peek() && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 20); }));
+  assert.ok(phoneSheet.peek(), 'the menu opened');
+  const { parts, reactions } = phoneSheet.peek().props;
+  assert.deepEqual(parts.flatMap(({ items }) => items).map(({ label }) => label), ['Copy text']);
+  assert.equal(reactions, null);
+  await unmount();
 });
