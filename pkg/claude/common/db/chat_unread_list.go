@@ -100,6 +100,9 @@ type ChatFreshThread struct {
 	// to it, "" for none.
 	Wrote bool
 	Task  string
+	// Threads is how many the channel has like this one, and Yours how many of them the
+	// participant wrote in or has a task of.
+	Threads, Yours int
 }
 
 // chatFreshThreads goes through a thread's posts for the participant's (+author), not through
@@ -112,13 +115,17 @@ var chatFreshThreads = chatUnreadRows + `, news AS (
 			COALESCE((SELECT g.id FROM chat_thread_tasks l CROSS JOIN group_tasks g ON g.id = l.task_id
 				WHERE l.root_id = w.root AND g.assignee_id = ?1 AND g.status IN ('open', 'blocked') AND g.archived_at IS NULL ORDER BY l.n LIMIT 1), '') AS task
 		FROM news w
-	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, o.posts, o.first_new, o.wrote, o.task
-	FROM told o CROSS JOIN chat_posts f ON f.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
-	ORDER BY o.channel, (o.wrote OR o.task <> '') DESC, o.newest DESC`
+	), placed AS (
+		SELECT *, COUNT(*) OVER (PARTITION BY channel) AS threads, SUM(wrote OR task <> '') OVER (PARTITION BY channel) AS yours,
+			ROW_NUMBER() OVER (PARTITION BY channel ORDER BY (wrote OR task <> '') DESC, newest DESC) AS place
+		FROM told
+	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, o.posts, o.first_new, o.wrote, o.task, o.threads, o.yours
+	FROM placed o CROSS JOIN chat_posts f ON f.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
+	WHERE o.place <= ?4 ORDER BY o.channel, o.place`
 
-// ListChatFreshThreads lists them by channel: first those that the participant wrote in or has
-// a task of, and the newest first.
-func ListChatFreshThreads(participant string, channels []string) ([]ChatFreshThread, error) {
+// ListChatFreshThreads lists the first most of each channel: those that the participant wrote
+// in or has a task of before the others, and the newest first.
+func ListChatFreshThreads(participant string, channels []string, most int) ([]ChatFreshThread, error) {
 	only, err := chatOnly(channels)
 	if err != nil {
 		return nil, err
@@ -128,6 +135,6 @@ func ListChatFreshThreads(participant string, channels []string) ([]ChatFreshThr
 		return nil, err
 	}
 	return queryRows(d, func(s rowScanner) (t ChatFreshThread, err error) {
-		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task)
-	}, chatFreshThreads, participant, only, 0)
+		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task, &t.Threads, &t.Yours)
+	}, chatFreshThreads, participant, only, 0, most)
 }

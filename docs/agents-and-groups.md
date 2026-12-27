@@ -494,7 +494,9 @@ oldest first, without their texts:
 `tclaude agent inbox status` shows an agent the same list whenever it asks, uncut, and
 marks nothing as read. Below it are the channels with something new that was not meant
 for the agent, each with up to three of the threads that it is in: first those that the agent
-wrote in, or that have an open task of its own, then the newest. `--json` has everything in full. While the chat is on,
+wrote in, or that have an open task of its own, then the newest. Of more threads it says how
+many there are. The command prints the first 50 of each list, and the threads of the first ten
+channels; `--all` prints the rest, and `--json` has it too. While the chat is on,
 `tclaude agent chat status` is the same command.
 
 Not held back: the first message at the start, the context after a compaction, a
