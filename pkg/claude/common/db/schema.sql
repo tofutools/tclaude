@@ -3285,3 +3285,9 @@ CREATE TABLE chat_mutes_there (
 	CHECK (thread = '' OR channel <> ''),
 	UNIQUE (peer, channel, thread)
 ) STRICT;
+
+CREATE TABLE chat_machines_open (
+	id         INTEGER PRIMARY KEY CHECK (id = 1),
+	message_id INTEGER NOT NULL DEFAULT 0,
+	opened_at  INTEGER NOT NULL
+) STRICT;

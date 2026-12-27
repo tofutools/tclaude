@@ -23,8 +23,17 @@ func setChatMachines(t *testing.T, chat, machines bool) {
 	if cfg.Features == nil {
 		cfg.Features = &config.FeaturesConfig{}
 	}
-	cfg.Features.Chat, cfg.Features.ChatMachines = chat, machines
+	cfg.Features.Chat = chat
 	require.NoError(t, config.Save(cfg))
+	if machines {
+		_, err = db.OpenChatMachines(nil)
+		require.NoError(t, err)
+		return
+	}
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`DELETE FROM chat_machines_open`)
+	require.NoError(t, err)
 }
 
 // What a link between machines gives in the chat, on the machine that has the channel and on the

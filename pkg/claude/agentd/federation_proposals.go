@@ -454,6 +454,11 @@ func proposalView(row db.FederationPeerProposal, local string) map[string]any {
 				direction = "in"
 			}
 			v["direction"], v["mode"], v["peer_group_id"], v["peer_group_name"] = direction, item.Mode, item.SourceGroupID, item.SourceGroupName
+			if status != "declined" {
+				if note := proposedLinkChannelsNote(row.ID, item.ID); note != "" {
+					v["channels_note"] = note
+				}
+			}
 		}
 		items = append(items, v)
 	}
@@ -667,6 +672,9 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	}
 	if human || db.FederationPeerUnrestricted(row.Peer) {
 		openChannelsOnAccept(changes)
+	}
+	if !human && p.Author == row.Peer { // else the operator here proposed them
+		tellOfAcceptedLinks(row.Peer, changes)
 	}
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
@@ -1201,8 +1209,11 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	}
 	cat, _, _ := fedCatalogFor(peer.InstanceID)
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
-	edges := []map[string]any{}
+	edges, notes := []map[string]any{}, []string{}
 	for _, l := range links {
+		if note := linkChannelsNote(&l); note != "" {
+			notes = append(notes, note)
+		}
 		state := "pending"
 		if l.Direction == "out" && remoteGroup != nil && remoteGroup.HasCap(proto.CapGroupLinkAccept) {
 			state = "connecting"
@@ -1212,7 +1223,11 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
-	writeJSON(w, 202, map[string]any{"edges": edges})
+	out := map[string]any{"edges": edges}
+	if len(notes) > 0 {
+		out["channels_note"] = strings.Join(notes, "\n  ")
+	}
+	writeJSON(w, 202, out)
 }
 
 // handleRemoteGroupLinkUpdate changes this node's half of a cross-node

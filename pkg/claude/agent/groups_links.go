@@ -309,6 +309,7 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	}
 	if edges, ok := resp["edges"]; ok {
 		fmt.Fprintf(stdout, "cross-node link proposal: %v\n", edges)
+		printLinkChannelsNote(stdout, resp)
 		return rcOK
 	}
 	fmt.Fprintf(stdout, "linked %v → %v (link id %v)\n", resp["from"], resp["to"], resp["id"])

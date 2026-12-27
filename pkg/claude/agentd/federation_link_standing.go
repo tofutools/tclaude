@@ -64,6 +64,11 @@ func carriageOf(l *db.FederationGroupLink, r linkReach) linkCarriage {
 
 // linkCarries is what a link carries now.
 func linkCarries(l *db.FederationGroupLink) (linkCarriage, error) {
+	return linkCarriesWith(l, chatMachinesOn())
+}
+
+// linkCarriesWith is linkCarries with the chat used across machines or not.
+func linkCarriesWith(l *db.FederationGroupLink, chat bool) (linkCarriage, error) {
 	peer, err := db.GetFederationPeer(l.Peer)
 	if err != nil {
 		return linkCarriage{}, err
@@ -72,7 +77,7 @@ func linkCarries(l *db.FederationGroupLink) (linkCarriage, error) {
 	if err != nil {
 		return linkCarriage{}, err
 	}
-	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chatMachinesOn()}), nil
+	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chat}), nil
 }
 
 // linkRests is why a link that both sides agreed to carries nothing now, for a list that shows its
@@ -195,8 +200,7 @@ func noticeLines(lines []string) []string {
 
 // machineLinksNotice is the text of the one message that tells the operator what the links with
 // other machines open once the chat is used across machines, and which stay for messages and why.
-// The body is "" for nobody to tell. Nothing sends it yet: it goes out when features.chat_machines
-// is taken away.
+// The body is "" for nobody to tell. It is made while they are still closed (openChatMachines).
 func machineLinksNotice() (subject, body string, err error) {
 	links, err := db.ListFederationGroupLinks(0)
 	if err != nil {
@@ -217,7 +221,7 @@ func machineLinksNotice() (subject, body string, err error) {
 		if peer == nil || g == nil || g.IsArchived() {
 			continue
 		}
-		carries, err := linkCarries(l)
+		carries, err := linkCarriesWith(l, true)
 		if err != nil {
 			return "", "", err
 		}
