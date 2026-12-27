@@ -4,7 +4,7 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
-import { directAddress, isDirect } from './chat-tab-model.js';
+import { directAddress, isDirect, postLine } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { muteText } from './chat-tab-mute.js';
 import { spawnFrom } from './chat-tab-spawn.js';
@@ -56,6 +56,21 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   const membership = async (run) => {
     try { await run(); } finally { membersAt.value += 1; }
   };
+  // spawn opens the dialog that Groups has, on the channel's group. With a thread, { id, title },
+  // the agent is started in that; first is { name, profile } of a try before, which may have been
+  // for another group: it can be chosen then.
+  const spawn = openSpawn && (async (channel, thread = null, first = null) => {
+    const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
+    try {
+      await openSpawn({ [first ? 'defaultGroup' : 'groupName']: channel.group || '', ...(first ? { name: first.name, profileName: first.profile } : {}), from: spawnFrom({ channel, thread, first, snapshot, add, notify }) });
+    } catch (error) { notify(error.message, true); }
+  });
+  // spawnAgain is for the entry of a start that failed.
+  const spawnAgain = openSpawn && ((post) => {
+    const channel = state.list.peek().channels.find(({ id }) => id === post.channel_id) || state.channel.peek();
+    const root = state.threadFeed.peek()?.view.peek().first;
+    return spawn(channel, { id: post.thread, title: root?.id === post.thread ? postLine(root) : '' }, post.retry);
+  });
   // each does something with agents and a channel, and says with whom it failed.
   const each = async (run, channel, agents) => {
     const missed = [];
@@ -189,11 +204,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
         },
       };
     },
-    // spawn opens the dialog that Groups has, on the channel's group.
-    spawn: openSpawn && (async (channel) => {
-      const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
-      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
-    }),
+    spawn,
+    spawnAgain,
     // Whoever is in as the Steward (steward) is out when the role is, and stays when it is
     // of the channel's group. Without an id nobody has the role.
     takeOut: (channel, { id, name, invited = false, steward = false, byRole = false }) => orToast(() => membership(async () => {

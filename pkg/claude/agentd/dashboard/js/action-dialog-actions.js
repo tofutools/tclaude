@@ -85,6 +85,7 @@ function groupSettingsPatch(values) {
 		notify_enabled: !!values.notifyEnabled,
 		remote_control_policy: values.remoteControlPolicy,
 		reinject_after_compact: values.reinjectAfterCompact || 'contexts',
+		...(values.chatStartChannel === undefined ? {} : { chat_start_channel: values.chatStartChannel }),
 	};
 }
 

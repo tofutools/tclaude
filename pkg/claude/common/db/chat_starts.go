@@ -88,6 +88,19 @@ func listChatStarts(ids []string) ([]*ChatStart, error) {
 	return queryRows(d, scanChatStart, chatStartSelect+` WHERE s.post_id IN (SELECT value FROM json_each(?))`, string(list))
 }
 
+// NewestChatStart is the newest start in a thread, nil for none.
+func NewestChatStart(rootID string) (*ChatStart, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	s, err := scanChatStart(d.QueryRow(chatStartSelect+` JOIN chat_posts p ON p.id = s.post_id WHERE s.root_id = ? ORDER BY p.seq DESC LIMIT 1`, rootID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return s, err
+}
+
 // ListChatStarting lists the starts of which nobody knows yet how they went.
 func ListChatStarting() ([]*ChatStart, error) {
 	d, err := Open()
@@ -100,6 +113,11 @@ func ListChatStarting() ([]*ChatStart, error) {
 func addChatStartTx(tx *sql.Tx, p *ChatPost, in *ChatStart, now time.Time) error {
 	_, err := tx.Exec(`INSERT INTO chat_starts (post_id, root_id, agent_id, name, profile, state, started_by, created_at) VALUES (?, ?, ?, ?, ?, 'starting', ?, ?)`,
 		p.ID, p.Thread(), in.Agent, in.Name, in.Profile, p.Author, dbTime(now))
+	if err != nil || p.RootID == "" {
+		return err
+	}
+	// An entry of a start that failed before is no longer the thread's newest, and shows it.
+	_, err = tx.Exec(`UPDATE chat_posts SET version = ? WHERE root_id = ? AND source = ?`, p.Version, p.RootID, ChatSourceStart)
 	return err
 }
 

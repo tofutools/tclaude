@@ -1,3 +1,4 @@
+import { carriedStart } from './chat-start-model.js';
 import { signal } from '@preact/signals';
 import { remoteSpawnContext } from './agent-spawn-remote.js';
 import { nodeSnapshot } from './node-api.js';
@@ -48,8 +49,11 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         // the form opens holding it, as the operator's own input.
         initialMessage: String(options?.initialMessage || ''),
         name: String(options?.name || ''),
-        // Where it was opened from, when one stays there: { note, onSpawned(answer) }.
+        // Where it was opened from, when one stays there: { note, onSpawned(answer) }, and
+        // from the chat { thread: { id, title } } or { place: a channel's id }.
         from: options?.from || null,
+        // Where the task becomes a thread (chat-start-field.js), chosen by the opener.
+        chatThread: String(carriedStart(options?.from, options?.chatThread)),
         // A queued spawn reopened for edit (or launch, with autoSpawn): its id,
         // stored draft and queue time. Null for an ordinary fresh dialog.
         queued: options?.queued?.id ? Object.freeze({
@@ -74,6 +78,8 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
       // should still execute the choice the form was opened under.
       defaultTerminal: snapshot.default_terminal === 'web' ? 'web' : 'native',
       normalizeNames: normalizesNames(getSnapshot()),
+      // The chat of this machine is on, and the agent starts here.
+      chat: !remote && !target && !globalThis.__tclaudeRemoteNode?.id && !!snapshot.chat,
       sandboxRevision: 0,
     });
   }

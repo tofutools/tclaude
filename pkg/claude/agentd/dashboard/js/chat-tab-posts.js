@@ -116,6 +116,16 @@ function EditPost({ post, writing, onClose }) {
 // Tool is one of a post's buttons: its words, or where there is little room its sign.
 const Tool = ({ words, sign, title = words, ...rest }) => html`<${Button} size="sm" aria-label=${words} title=${title} ...${rest}><span class="chat-tool-words" data-sign=${sign}>${words}</span><//>`;
 
+// StartFailed is tclaude's own entry that an agent could not be started. The rest of its text
+// is for agents: the command to try again, which here is a button while nobody else was started.
+function StartFailed({ post, time, found, onAgain }) {
+  const text = post.body.split('\n', 1)[0];
+  return html`<article class=${`chat-start-entry${found ? ' chat-post-found' : ''}`} data-post=${post.id} aria-label=${`${text} ${clockTime(post.created_at)}`}>
+    <span>${text} ${time}</span>
+    ${post.retry && onAgain && html`<${Button} size="sm" onClick=${() => onAgain(post)}>Start an agent here…<//>`}
+  </article>`;
+}
+
 // PostRow is one post. writing ({ people, actions }) is there where the
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
@@ -127,6 +137,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
+  if (post.source === 'spawn' && !post.deleted_at) return html`<${StartFailed} post=${post} time=${time} found=${found} onAgain=${writing?.actions?.spawnAgain} />`;
   const replies = post.state?.replies || 0;
   const agents = useContext(AgentsContext);
   // In the thread all of it stands.
