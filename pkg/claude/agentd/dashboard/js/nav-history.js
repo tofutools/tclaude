@@ -537,7 +537,9 @@ function recordCurrentLocation(event) {
   if (!ready) return;
   const announced = event?.detail?.location;
   const loc = withOverlays(announced ? normalizeLocation(announced) : activeLocationFromDOM());
-  if (event?.detail?.correction || replacing) { correct(loc); return; }
+  // While an overlay's step back is on its way the current entry is one that is being left: the
+  // move waits for it like any other (record).
+  if (event?.detail?.correction || (replacing && !steppingBack)) { correct(loc); return; }
   if (applying) return;
   record(loc);
 }

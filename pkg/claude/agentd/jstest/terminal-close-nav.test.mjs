@@ -17,6 +17,7 @@ async function page(t, path = '/', { store = new Map(), chat = true } = {}) {
     history: {
       state: null,
       pushState(state, _title, url) { this.state = state; at = url; calls.push(`push ${url}`); },
+      back() { calls.push('back'); },
       replaceState(state, _title, url) { this.state = state; at = url; calls.push(`replace ${url}`); },
     },
     sessionStorage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); } },
@@ -34,7 +35,13 @@ async function page(t, path = '/', { store = new Map(), chat = true } = {}) {
   initNavHistory();
   nav.setStayOnTerminalsAfterLastClose(false);
   calls.length = 0;
-  return { calls, store, nav, open: (name) => document.querySelector(`nav [data-tab="${name}"]`).click(),
+  const { announceOverlay, registerOverlayRoute } = await harness.importDashboardModule('js/overlay-routes.js');
+  let overlay = '';
+  t.after(registerOverlayRoute('manage', { value: () => overlay, restore: (value) => { overlay = value; } }));
+  const setOverlay = (value) => { overlay = value; announceOverlay({ closed: !value, doc: document }); };
+  // The browser's step back lands later, when the test says so.
+  const land = (url, navIndex) => { at = url; fakes.history.state = { navIndex }; window.dispatchEvent(new window.Event('popstate')); };
+  return { calls, store, nav, setOverlay, land, open: (name) => document.querySelector(`nav [data-tab="${name}"]`).click(),
     leave: () => nav.leaveTerminalsAfterLastClose({ documentRef: document }), shown: () => document.querySelector('nav .active').dataset.tab, at: () => at };
 }
 
@@ -59,6 +66,19 @@ test('it takes the place of the empty tab in the history', async (t) => {
   assert.equal(calls.at(-1), 'replace /chat', 'Back leads to where one was before, not to an empty Collab');
   open('usage');
   assert.match(calls.at(-1), /^push \/usage/, 'the next click is an entry again');
+});
+
+test('a step back that is under way is waited for', async (t) => {
+  const { calls, open, leave, shown, setOverlay, land, at } = await page(t);
+  open('chat'); open('terminals');
+  setOverlay('profiles');
+  setOverlay('');
+  assert.equal(calls.at(-1), 'back', 'closing the dialog steps back');
+  leave();
+  assert.equal(shown(), 'chat');
+  land('/terminals', 2);
+  assert.equal(at(), '/chat', 'the address is that of the tab in view');
+  assert.equal(calls.at(-1), 'push /chat');
 });
 
 test('it holds over a reload on a terminal, where the page starts at Groups for a moment', async (t) => {
