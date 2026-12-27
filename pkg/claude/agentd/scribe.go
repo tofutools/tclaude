@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -257,17 +258,19 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 	var permissionGrantSudoID int64
 	if spawnerConvID != "" {
 		resolution, sudoID := resolvePermissionWithSudoGrantID(spawnerConvID, PermPermissionsGrant)
+		var refusal *spawnFailure
 		if resolution != permAllow {
-			writeError(w, http.StatusForbidden, "permission",
-				"granting a scribe birth-time permissions requires the "+PermPermissionsGrant+" permission")
-			return
+			refusal = &spawnFailure{http.StatusForbidden, "permission",
+				"granting a scribe birth-time permissions requires the " + PermPermissionsGrant + " permission"}
+		} else if err := checkGrantAttenuation(spawnerConvID, grantConferee{descendantByConstruction: true}, conferredGrantsFromOverrides(overrides)); err != nil {
+			// A summon's grants are unscoped by construction, so a caller whose
+			// own hold on one of these slugs is scoped is refused here rather than
+			// laundering it wide through a scribe.
+			refusal = &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
 		}
 		permissionGrantSudoID = sudoID
-		// A summon's grants are unscoped by construction, so a caller whose
-		// own hold on one of these slugs is scoped is refused here rather than
-		// laundering it wide through a scribe.
-		if err := checkGrantAttenuation(spawnerConvID, grantConferee{descendantByConstruction: true}, conferredGrantsFromOverrides(overrides)); err != nil {
-			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		if refusal != nil && !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal,
+			sayBirth("A new scribe, or the one made for the same before, named "+strconv.Quote(clipRunes(body.Name, 80)), false, overrides)) {
 			return
 		}
 	}

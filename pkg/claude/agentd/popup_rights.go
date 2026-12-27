@@ -101,6 +101,7 @@ func (route *rightsRoute) facts(r *http.Request, raw []byte) (string, error) {
 	if err := route.say(&s, raw); err != nil {
 		return "", err
 	}
+	s.shown.named = len(s.lines) > 0
 	return strings.Join(s.lines, "\n"), nil
 }
 
@@ -245,6 +246,7 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 // into the request's context empty, and is filled in as the popup is written: what comes from
 // the body stays out of the context itself.
 type shownRights struct {
+	named  bool   // the popup said what the request gives
 	asked  bool   // the popup named an agent
 	target string // who, by resolvedTarget.identity; "" when the name stood for nobody
 	row    *shownRow

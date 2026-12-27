@@ -38,6 +38,15 @@ func libraryAgent(t *testing.T) *testharness.Flow {
 func mayConfer(t *testing.T) {
 	t.Helper()
 	require.NoError(t, db.GrantAgentPermission(librarian, agentd.PermPermissionsGrant, "test"))
+	require.NoError(t, db.GrantAgentPermission(librarian, reviewerSlug, "test"))
+}
+
+// hasWhatOwnersHave gives the librarian all that owning any group gives.
+func hasWhatOwnersHave(t *testing.T) {
+	t.Helper()
+	for _, slug := range agentd.OwnerImpliedSlugs() {
+		require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+	}
 }
 
 func profileBody(name string, extra map[string]any) map[string]any {
@@ -70,7 +79,9 @@ func TestLibraryConferral_ProfileCreate(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, create("owning", makesOwners),
 		"a library profile can reach any group, so a grant scoped to one does not cover it")
 	require.NoError(t, db.GrantAgentPermission(librarian, agentd.PermGroupsOwnersManage, "test"))
-	assert.Equal(t, http.StatusCreated, create("owning", makesOwners), "an unscoped groups.owners.manage covers it")
+	assert.Equal(t, http.StatusForbidden, create("owning", makesOwners), "owners would have more than the librarian")
+	hasWhatOwnersHave(t)
+	assert.Equal(t, http.StatusCreated, create("owning", makesOwners), "with what owners have")
 
 	assert.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles",
 		profileBody("operator-owning", map[string]any{"is_owner": true, "permission_overrides": map[string]string{reviewerSlug: "grant"}})).Code,
@@ -140,6 +151,8 @@ func TestLibraryConferral_Role(t *testing.T) {
 		"a grant wider than the librarian's own")
 	_, err := db.RevokeAgentPermission(librarian, reviewerSlug)
 	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, patch("conferral-plain", grants("conferral-plain")), "a grant that the librarian does not have")
+	mayConfer(t)
 	assert.Equal(t, http.StatusOK, patch("conferral-plain", grants("conferral-plain")), "with the authority to confer it")
 	assert.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles",
 		map[string]any{"name": "conferral-operator", "permissions": []string{agentd.PermGroupsAdmin}}).Code,
@@ -171,7 +184,9 @@ func TestLibraryConferral_GlobalDefault(t *testing.T) {
 	require.NoError(t, db.GrantAgentPermissionWithScope(librarian, agentd.PermGroupsOwnersManage, `{"group":["alpha"]}`, "test"))
 	assert.Equal(t, http.StatusForbidden, set("owning"), "the global default reaches every group, not just alpha")
 	require.NoError(t, db.GrantAgentPermission(librarian, agentd.PermGroupsOwnersManage, "test"))
-	assert.Equal(t, http.StatusOK, set("owning"), "an unscoped groups.owners.manage covers it")
+	assert.Equal(t, http.StatusForbidden, set("owning"), "owners would have more than the librarian")
+	hasWhatOwnersHave(t)
+	assert.Equal(t, http.StatusOK, set("owning"), "with what owners have")
 
 	_, err := db.RevokeAgentPermission(librarian, agentd.PermGroupsOwnersManage)
 	require.NoError(t, err)

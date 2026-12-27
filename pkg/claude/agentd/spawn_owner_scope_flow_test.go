@@ -39,6 +39,18 @@ var ownerGrantCases = []ownerGrant{
 	}, map[string]bool{"alpha": false, "beta": false}},
 }
 
+// grantWhatOwnersHave gives conv itself what an owner of a group has, but for the right to
+// make owners, which each case sets: without them it makes nobody an owner.
+func grantWhatOwnersHave(t *testing.T, conv string) {
+	t.Helper()
+	for _, slug := range agentd.OwnerImpliedSlugs() {
+		if slug == agentd.PermGroupsOwnersManage {
+			continue
+		}
+		require.NoError(t, db.GrantAgentPermission(conv, slug, "test"))
+	}
+}
+
 func TestSpawnOwnerScope_DirectSpawn(t *testing.T) {
 	for _, c := range ownerGrantCases {
 		for _, target := range []string{"alpha", "beta"} {
@@ -50,6 +62,7 @@ func TestSpawnOwnerScope_DirectSpawn(t *testing.T) {
 				f.HaveMember("alpha", spawner)
 				f.HaveMember("beta", spawner)
 				require.NoError(t, db.GrantAgentPermission(spawner, agentd.PermGroupsMembersSpawn, "test"))
+				grantWhatOwnersHave(t, spawner)
 				c.apply(t, spawner, alpha)
 
 				spawn := f.AsAgent(spawner).SpawnWith(target, map[string]any{"name": "deputy", "is_owner": true})
@@ -87,6 +100,7 @@ func TestSpawnOwnerScope_TriggerWorker(t *testing.T) {
 				for _, slug := range []string{agentd.PermGroupsTriggersManage, agentd.PermAgentSpawn} {
 					require.NoError(t, db.GrantAgentPermission(owner, slug, "test"))
 				}
+				grantWhatOwnersHave(t, owner)
 				c.apply(t, owner, alpha)
 
 				outcome := openPR(t, ownerTriggerOn(t, f, target, owner), 9)

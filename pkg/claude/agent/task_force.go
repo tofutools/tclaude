@@ -55,6 +55,7 @@ type taskForceDeployParams struct {
 	Descr        string `long:"descr" optional:"true" help:"One-line description for the new group. Defaults to 'Task force deployed from template <name>'."`
 	Worktree     string `long:"worktree" short:"w" optional:"true" help:"Create (or reuse) a git worktree on this branch and land the WHOLE force in it. The worktree is resolved by the daemon in the repo containing --cwd (or, when --cwd is empty, the current directory)."`
 	WorktreeBase string `long:"worktree-base" optional:"true" help:"Base branch for a newly-created --worktree (default: the repo's default branch). Ignored when the --worktree branch already exists."`
+	AskHuman     string `long:"ask-human" optional:"true" help:"When the team gets more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func taskForceDeployCmd() *cobra.Command {
@@ -69,6 +70,7 @@ func taskForceDeployCmd() *cobra.Command {
 			"(tclaude pulls no title).",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *taskForceDeployParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeTemplateNames)
 			return nil
 		},
@@ -90,6 +92,11 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		fmt.Fprintln(stderr, "Error: a template name is required")
+		return rcInvalidArg
+	}
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
 	// --worktree-base only makes sense with --worktree (mirrors spawn).
@@ -161,8 +168,8 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 	deployBody := func(writeProofToken string) any {
 		return withWriteProofToken(body, writeProofToken)
 	}
-	err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/deploy",
-		deployBody, &resp, DaemonOpts{Timeout: 5 * time.Minute})
+	err = DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/deploy",
+		deployBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask})
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		// The deploy failed after we created a worktree for it. Remove the

@@ -427,6 +427,7 @@ func TestSpawnApprovalLineage_AgentScribeSummonNarrowsToCallerPosture(t *testing
 	const parent = "approval-scribe-parent-aaaa-bbbb-cccccccccccc"
 	haveSpawnCapableApprovalParent(t, f, "alpha", parent, harness.DefaultName, "acceptEdits", false)
 	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermPermissionsGrant, "test"))
+	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermTemplatesManage, "test"), "it gives what it has")
 
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "lineage-scribe", "slugs": []string{agentd.PermTemplatesManage},
@@ -454,6 +455,7 @@ func TestSpawnApprovalLineage_AgentScribeSummonRejectedCrossHarness(t *testing.T
 	const parent = "approval-scribe-xh-parent-aaaa-bbbb-cccccccccc"
 	haveSpawnCapableApprovalParent(t, f, "alpha", parent, harness.CodexName, harness.ApprovalUntrusted, false)
 	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermPermissionsGrant, "test"))
+	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermTemplatesManage, "test"), "it gives what it has")
 
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "lineage-scribe", "slugs": []string{agentd.PermTemplatesManage},
@@ -474,6 +476,7 @@ func TestSpawnApprovalLineage_AgentScribeSummonAllowedFromInSandboxParent(t *tes
 	const parent = "approval-scribe-ok-parent-aaaa-bbbb-cccccccccc"
 	haveSpawnCapableApprovalParent(t, f, "alpha", parent, harness.CodexName, harness.ApprovalNever, false)
 	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermPermissionsGrant, "test"))
+	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermTemplatesManage, "test"), "it gives what it has")
 
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "lineage-scribe", "slugs": []string{agentd.PermTemplatesManage},

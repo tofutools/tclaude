@@ -710,6 +710,9 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 				return nil, fmt.Errorf("unknown permission %q", perm)
 			}
 		}
+		if err := checkDefaultPermissions(caller, perms); err != nil {
+			return nil, err
+		}
 		return func() error {
 			cfg, err := config.Load()
 			if err != nil {

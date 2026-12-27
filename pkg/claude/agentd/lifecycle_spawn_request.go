@@ -40,8 +40,10 @@ type spawnRequest struct {
 	sandboxProfileForScope string
 	spawnerConvID          string
 	spawnSudoGrant         int64
-	teleportAuthority      *teleportLandingAuthority
-	sandboxScopePinned     bool
+	// birthAsked: the operator approved what the new agent gets beyond what the spawner may give.
+	birthAsked         bool
+	teleportAuthority  *teleportLandingAuthority
+	sandboxScopePinned bool
 	// releaseExternalChild gives back an external steward's child slot. It is
 	// a no-op unless authorize claimed one, and handleGroupSpawn defers it.
 	releaseExternalChild func()
@@ -850,7 +852,7 @@ func (req *spawnRequest) resolveLaunchBools() *spawnFailure {
 
 // resolveIdentity resolves who the new agent is: its name, roles, description,
 // saved prompts, task brief, auto-focus and birth-time access controls.
-func (req *spawnRequest) resolveIdentity(r *http.Request) *spawnFailure {
+func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request) *spawnFailure {
 	body := &req.body
 	spawnerConvID := req.spawnerConvID
 	permOverrides := req.permOverrides
@@ -908,10 +910,22 @@ func (req *spawnRequest) resolveIdentity(r *http.Request) *spawnFailure {
 	// Roles, role label, description, saved prompts, startup context and the
 	// birth-time access controls, with their access gate: the same resolution
 	// a trigger, schedule or process worker gets (resolveLaunchIdentity).
-	identity, identityFail := resolveLaunchIdentity(launchIdentityRequest{
+	asked := launchIdentityRequest{
 		body: *body, overrides: permOverrides, group: g, harness: h.Name, tiers: profileTiers,
 		spawner: spawnerConvID, request: r, oneShot: body.NonInteractive && !federationJob,
-		nonInteractive: body.NonInteractive, workerDefaults: workerDefaults})
+		nonInteractive: body.NonInteractive, workerDefaults: workerDefaults}
+	identity, identityFail := resolveLaunchIdentity(asked)
+	if refusal := identityFail; refusal != nil && refusal.Status == http.StatusForbidden && spawnerConvID != "" {
+		// The operator may allow it: they are shown what comes out, and that is what is used.
+		asked.approved = true
+		if identity, identityFail = resolveLaunchIdentity(asked); identityFail == nil {
+			who := fmt.Sprintf("A new agent in the group %s, named %s", g.Name, strconv.Quote(clipRunes(body.Name, 80)))
+			if !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal, sayBirth(who, identity.isOwner, identity.overrides)) {
+				return errSpawnResponseWritten
+			}
+			req.birthAsked = true
+		}
+	}
 	if identityFail != nil {
 		return identityFail
 	}
@@ -1653,7 +1667,7 @@ func (req *spawnRequest) queueOrClaimRateSlot(w http.ResponseWriter, r *http.Req
 	// Its later launch from the queue claims none.
 	if queueSpawnIfFull(w, r, g, spawnQueueCandidate{
 		body: body, rawBody: requestedSpawnConfigJSON, spawnerConv: spawnerConvID, sudoGrant: spawnSudoGrant,
-		proofToken: proofToken, proofDirs: proofDirs, cwd: cwd, attachments: attachments, externalPeer: externalSpawn,
+		proofToken: proofToken, proofDirs: proofDirs, cwd: cwd, attachments: attachments, externalPeer: externalSpawn, birthAsked: req.birthAsked,
 	}) {
 		return errSpawnResponseWritten
 	}

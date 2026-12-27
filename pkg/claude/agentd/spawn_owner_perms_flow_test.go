@@ -192,6 +192,7 @@ func TestSpawnOwnerPerms_AgentWithGrantSlugsAllowed(t *testing.T) {
 	require.NoError(t, db.GrantAgentPermission(spawner, agentd.PermGroupsMembersSpawn, "test"), "grant groups.members.spawn")
 	require.NoError(t, db.GrantAgentPermission(spawner, agentd.PermGroupsOwnersManage, "test"), "grant groups.owners.manage")
 	require.NoError(t, db.GrantAgentPermission(spawner, agentd.PermPermissionsGrant, "test"), "grant permissions.grant")
+	grantWhatOwnersHave(t, spawner)
 
 	spawn := f.AsAgent(spawner).SpawnWith("alpha", map[string]any{
 		"name":     "deputy",
