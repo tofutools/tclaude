@@ -163,6 +163,41 @@ func TestChatMachinesOpen_ALinkThatComesLater(t *testing.T) {
 	assert.Contains(t, messagesAbout(t, linksOpen)[0], "- “counterslop” on bob: the agents of “web”, and you")
 }
 
+// Scenario: two groups with a link each are unarchived in a row. The daemon hears of both, and tells
+// of them in one message before they open anything.
+func TestChatMachinesOpen_InARow(t *testing.T) {
+	fh := newFedHarness(t)
+	f := fh.f
+	f.HaveGroup("web")
+	docs := f.HaveGroup("docs")
+	setChatMachines(t, false, false)
+	out, _ := openTwoWayLink(t, fh, "web", nil)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`INSERT INTO federation_group_links (id, local_group_id, peer, remote_group_id, remote_group_name, direction, mode, local_state, remote_state, proposal_id, item_id, created_at, updated_at)
+		SELECT 'xlink_docs', ?, peer, remote_group_id, remote_group_name, direction, mode, local_state, remote_state, 'p-docs', 'i-docs', created_at, updated_at FROM federation_group_links WHERE id = ?`, docs.ID, out.ID)
+	require.NoError(t, err)
+	for _, g := range []string{"web", "docs"} {
+		require.NoError(t, db.ArchiveAgentGroup(g))
+	}
+	setChatMachines(t, true, false)
+	gathered := make(chan time.Time)
+	defer agentd.RunLinkChannelsNoticeForTest(gathered)()
+	for _, g := range []string{"web", "docs"} {
+		require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/groups/"+g+"/unarchive", nil).Code)
+	}
+	assert.Empty(t, messagesAbout(t, linksOpen))
+	assert.False(t, linkOpens(t, "xlink_docs"))
+	gathered <- time.Now()
+	fedEventually(t, "the message", func() bool { return len(messagesAbout(t, linksOpen)) > 0 })
+	require.Len(t, messagesAbout(t, linksOpen), 1)
+	for _, g := range []string{"web", "docs"} {
+		assert.Contains(t, messagesAbout(t, linksOpen)[0], "- “counterslop” on bob: the agents of “"+g+"”, and you")
+	}
+	assert.True(t, linkOpens(t, out.ID))
+	assert.True(t, linkOpens(t, "xlink_docs"))
+}
+
 // Who asks for a link or is asked for one reads there that it opens channels, and how it carries
 // messages only. One that is accepted without a person says it in a message.
 func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
@@ -279,20 +314,31 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	require.NoError(t, err)
 	l, err = db.GetFederationGroupLink(link)
 	require.NoError(t, err)
-	assert.False(t, l.ChannelsOff || l.ChannelsTold, "one that makes another link of it")
+	assert.True(t, l.ChannelsOff && l.ChannelsTold, "one that lets everybody in")
+	rec = fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"channels": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	same.Mode = db.LinkModeOwnersToMembers
+	counter.Revision++
+	_, err = db.SaveFederationProposal(counter, counter.Revision-1, nil, same)
+	require.NoError(t, err)
+	l, err = db.GetFederationGroupLink(link)
+	require.NoError(t, err)
+	assert.False(t, l.ChannelsTold, "open, and another link than they read of")
 
 	id, link = propose()
 	rec = fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"channels": false})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.True(t, accept(id, link).ChannelsOff, "set to messages only before it was accepted")
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_group_links SET remote_state = 'active' WHERE local_state = 'active' AND messaging_off = 0`)
+	require.NoError(t, err)
 	tellOfLinks(t)
 	assert.Empty(t, messagesAbout(t, linksOpen), "they decided on each")
 
 	setFedTrustLevel(t, fh, "unrestricted")
 	_, link = propose()
 	fedEventually(t, "it is accepted", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil && l.LocalState == "active" })
-	d, err := db.Open()
-	require.NoError(t, err)
 	_, err = d.Exec(`UPDATE federation_group_links SET remote_state = 'active' WHERE id = ?`, link)
 	require.NoError(t, err)
 	assert.False(t, linkOpens(t, link), "nobody was told")

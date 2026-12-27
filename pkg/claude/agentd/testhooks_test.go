@@ -3392,3 +3392,17 @@ func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID stri
 	}
 	return link != nil
 }
+
+// RunLinkChannelsNoticeForTest runs the daemon's look at the links, which waits for gather after a
+// change. The returned function ends it.
+func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
+	prev := linkChannelsGather
+	linkChannelsGather = func() <-chan time.Time { return gather }
+	select {
+	case <-linkChannelsChanged: // of an earlier test
+	default:
+	}
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() { defer close(done); runLinkChannelsNotice(quit) }()
+	return func() { close(quit); <-done; linkChannelsGather = prev }
+}

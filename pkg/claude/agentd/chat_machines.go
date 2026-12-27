@@ -50,9 +50,9 @@ func tellOfLinkChannels() error {
 	return nil
 }
 
-// linkChannelsGather is how long the daemon waits after a change for others, so that several groups
-// that are unarchived in a row are in one message.
-const linkChannelsGather = 5 * time.Second
+// linkChannelsGather is over when the daemon has waited long enough after a change for others, so
+// that several groups that are unarchived in a row are in one message.
+var linkChannelsGather = func() <-chan time.Time { return time.After(5 * time.Second) }
 
 var linkChannelsChanged = make(chan struct{}, 1)
 
@@ -77,7 +77,7 @@ func runLinkChannelsNotice(stop <-chan struct{}) {
 			select {
 			case <-stop:
 				return
-			case <-time.After(linkChannelsGather):
+			case <-linkChannelsGather():
 			}
 		case <-t.C:
 		}

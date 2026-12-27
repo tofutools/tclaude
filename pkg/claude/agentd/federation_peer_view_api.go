@@ -74,7 +74,10 @@ func handleFederationPeerAgentViews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if err := db.SetFederationPeerAgentViews(peer.InstanceID, in.Policy); err != nil {
+		tellingOfLinkChannels.Lock() // a message that is being made says who comes in
+		err := db.SetFederationPeerAgentViews(peer.InstanceID, in.Policy)
+		tellingOfLinkChannels.Unlock()
+		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "io", "could not save the agent view policy")
 			return
 		}
