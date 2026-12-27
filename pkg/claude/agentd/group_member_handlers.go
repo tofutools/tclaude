@@ -100,7 +100,7 @@ func groupMembersView(g *db.AgentGroup) ([]memberJSON, error) {
 			Title:             agent.FreshTitle(m.ConvID),
 			CreatedAt:         agent.MemberCreated(m.ConvID),
 			Role:              m.Role,
-			Descr:             m.Descr,
+			Descr:             db.ShownMemberDescr(m.Descr),
 			agentLocationView: locationView(m.ConvID),
 			Online:            isConvOnlineIn(m.ConvID, aliveSessions),
 			Owner:             ownerSet[m.ConvID],

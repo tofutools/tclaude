@@ -232,14 +232,15 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   // On the phone the head of the pane is the top bar, which has no room for it.
   const status = first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`;
   return html`<${There} names=${names}><section class=${`chat-pane ${onClose ? 'chat-thread-pane' : 'chat-channel-pane'} chat-elsewhere`} aria-label=${`Thread on ${machine}`} tabindex="-1" ref=${pane}>
-    <div class="chat-head">
+    <div class="chat-head"><div class="chat-head-name">
       ${!onClose && html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       <h2 class="chat-title">Thread</h2>
-      ${!onClose && html`<span class="chat-facts">${elsewherePlace(channel)}</span>`}
+      ${!onClose && html`<div class="chat-head-about"><span class="chat-facts">${elsewherePlace(channel)}</span></div>`}
       ${status}
+      </div><div class="chat-head-tools">
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
-    </div>
+    </div></div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
     ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
@@ -263,12 +264,13 @@ export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onT
   // With a thread beside it, that has the focus.
   useEffect(() => { if (!open) pane.current?.focus({ preventScroll: true }); }, [address]);
   return html`<${There} names=${names}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
-    <div class="chat-head">
+    <div class="chat-head"><div class="chat-head-name">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title"><span class="chat-channel-mark" aria-hidden="true">#</span> ${channel?.name || 'Channel'}</h2>
-      ${channel?.group && channel.kind !== 'main' && html`<span class="chat-facts">in ${channel.group}</span>`}
+      ${channel?.group && channel.kind !== 'main' && html`<div class="chat-head-about"><span class="chat-facts">in ${channel.group}</span></div>`}
+      </div><div class="chat-head-tools">
       ${onMute && channel && html`<${MuteButton} mute=${known?.mute} what="channel" onMute=${() => onMute({ ...channel, mute: known?.mute })} />`}
-    </div>
+    </div></div>
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
