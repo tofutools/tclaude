@@ -9,7 +9,7 @@ import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
-import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, needsYou, ownKey, postLine, toConfirm, waitsForYou } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, needsYou, ownKey, shownLine, toConfirm, waitsForYou } from './chat-tab-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -115,7 +115,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
   const place = channel || read;
   const mute = state.list.value.mutes?.threads.find((one) => one.thread === first?.id);
   usePhonePage({
-    title: (first && postLine(first)) || 'Thread',
+    title: (first && shownLine(first)) || 'Thread',
     sub: place?.name ? `${isDirect(place) ? 'with ' : '# '}${place.name}` : '',
     onBack: () => {
       const via = state.via.peek();
