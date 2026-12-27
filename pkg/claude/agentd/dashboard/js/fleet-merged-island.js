@@ -9,7 +9,7 @@ import {
 import { buildGroupsView, groupsState } from './groups-state.js';
 import { listLimit, pagerOffset } from './list-paging.js';
 import { GroupsProcessScope } from './groups-process-scope.js';
-import { syncBotAnimations, syncWizardOrbit } from './helpers.js';
+import { syncWizardOrbit } from './helpers.js';
 import { dashboardState, restoreUnchangedStatics } from './snapshot-store.js';
 import { shellToast } from './shell-state.js';
 import { PEER_POLL_HEADER, nodeHref, pollDelay, remoteNodeID, staggerOffset } from './fleet-model.js';
@@ -530,7 +530,6 @@ export function MergedGroups({
   }, [active, listedKey]);
   useEffect(() => () => { groups.listed.value = null; }, []);
   useEffect(() => {
-    syncBotAnimations();
     syncWizardOrbit();
   });
 

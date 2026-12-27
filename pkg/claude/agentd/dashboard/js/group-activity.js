@@ -169,8 +169,7 @@ const SPRITE_ANIM = {
 // fantasy glyph that CARRIES its status (a dancing 🧙 for working, a still
 // 🕯️ for idle, a shaking 💥 for a backfired spell, …). It reuses the exact
 // .actbot / .actbot-face / .actbot-<variant> structure of the emoji row, so
-// the per-variant motion (dance/breathe/tilt/shake) and syncBotAnimations
-// apply UNCHANGED — only the glyph differs. Like the sprite row (and unlike
+// the per-variant motion (dance/tilt/shake) applies UNCHANGED — only the glyph differs. Like the sprite row (and unlike
 // the emoji row), the glyph itself distinguishes the states, so no corner
 // tag is layered on. Emitted alongside the regular + slop wrappers and
 // CSS-swapped by body.wizard — the same "always emit, theme picks" trick as

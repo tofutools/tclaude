@@ -721,7 +721,7 @@ function activityDetailView(lists, groupNames, summary) {
 }
 
 export function globalActivityView(snapshot, wizard = false, visibility = {}) {
-  if (!snapshot) return { modes: [], title: '', animationKey: '', details: { total: 0, groups: [], suppressedOffline: 0 } };
+  if (!snapshot) return { modes: [], title: '', details: { total: 0, groups: [], suppressedOffline: 0 } };
   const groups = snapshot.groups || [];
   const showOfflineScribes = visibility.scribe ?? false;
   const showUngrouped = visibility.ungrouped ?? true;
@@ -733,7 +733,7 @@ export function globalActivityView(snapshot, wizard = false, visibility = {}) {
   const summary = aggregateActivity(lists);
   const modes = activityModeViews(summary, snapshot.activity_bots);
   const details = activityDetailView(lists, [...groups.map((group) => group.name), 'Ungrouped'], summary);
-  if (!modes.length) return { modes: [], title: '', animationKey: '', details };
+  if (!modes.length) return { modes: [], title: '', details };
 
   const theme = wizard ? 'wizard' : '';
   const lines = [];
@@ -749,7 +749,6 @@ export function globalActivityView(snapshot, wizard = false, visibility = {}) {
   }
   return {
     modes,
-    animationKey: modes.map((mode) => `${mode.key}:${mode.style}:${mode.bots.map((bot) => `${bot.key}:${bot.count}`).join(',')}`).join('|'),
     title: `Activity across all groups — ${themedSummaryText(summary, theme)}`
       + (lines.length ? `\n${lines.join('\n')}` : ''),
     details,

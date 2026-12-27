@@ -230,7 +230,7 @@ body.slop, body.vegas {
 /* Presence (tcl-rawj2c): an agent looking at or drawing on the drawing board. */
 .drawing-board-person.looking { border-color: #388bfd; }
 .drawing-board-person.drawing { border-color: #a371f7; box-shadow: 0 0 0 2px rgba(163, 113, 247, .25); }
-.drawing-board-person-doing { color: #a371f7; animation: drawing-board-doing 1s ease-in-out infinite alternate; }
+.drawing-board-person-doing { color: #a371f7; animation: drawing-board-doing 1s ease-in-out infinite alternate paused; }
 @keyframes drawing-board-doing { from { opacity: .4; } to { opacity: 1; } }
 .drawing-board-drawing-note {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none;

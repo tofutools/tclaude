@@ -88,7 +88,7 @@ body.dock-open { --chip-right: calc(var(--dock-w) + 16px); }
 }
 .companion-chip:hover, .companion-chip:focus-visible { border-color: var(--cmp-blue); transform: translateY(-1px); outline: none; }
 .companion-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.companion-chip.needs { border-color: var(--cmp-amber); animation: companion-pulse 2s ease-in-out infinite; }
+.companion-chip.needs { border-color: var(--cmp-amber); animation: companion-pulse 2s ease-in-out infinite paused; }
 .companion-chip-needs { color: var(--cmp-amber-text); font-weight: 600; white-space: nowrap; }
 @keyframes companion-pulse {
   50% { box-shadow: 0 0 0 5px rgba(210, 153, 34, .22), 0 6px 18px rgba(0, 0, 0, .45); }
@@ -641,7 +641,7 @@ body.solo .voice-wake { left: 40%; top: 4px; max-width: 58vw; padding: 2px 8px; 
   100% { transform: translate(calc(-50% + var(--decision-fly-x)), var(--decision-fly-y)) scale(0.08); opacity: 0.2; }
 }
 @keyframes decision-toast-fade { to { opacity: 0; } }
-.companion-chip-decide.ringing { animation: decision-chip-ring 1.6s ease-out infinite; }
+.companion-chip-decide.ringing { animation: decision-chip-ring 1.6s ease-out infinite paused; }
 @keyframes decision-chip-ring {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cmp-blue) 70%, transparent); }
   70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--cmp-blue) 0%, transparent); }

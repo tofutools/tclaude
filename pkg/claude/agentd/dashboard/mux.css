@@ -78,9 +78,9 @@
 .mux-tab-status-crashed,
 .mux-tab-status-exited { --mux-status-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15'><path d='M4.6 4.6L10.4 10.4M10.4 4.6L4.6 10.4' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/></svg>"); }
 .mux-tab-status-restarting { --mux-status-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15'><path d='M11.1 8.2A3.6 3.6 0 1 1 10.2 5.1' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/><path d='M11.7 2.9V6.4H8.2Z'/></svg>"); }
-.mux-tab-status-working::before { animation: mux-tab-status-pulse 1.8s ease-in-out infinite; }
+.mux-tab-status-working::before { animation: mux-tab-status-pulse 1.8s ease-in-out infinite paused; }
 .mux-tab-status-waking::before,
-.mux-tab-status-restarting::before { animation: mux-tab-status-pulse 1.2s ease-in-out infinite; }
+.mux-tab-status-restarting::before { animation: mux-tab-status-pulse 1.2s ease-in-out infinite paused; }
 .mux-tab-status-drawing-board { color: #58a6ff; --mux-status-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15'><path d='M2.5 12.5l.8-3 6.6-6.6 2.2 2.2-6.6 6.6z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/></svg>"); }
 /* A live page tab: a window with its left half filled, the ◧ glyph. */
 .mux-tab-status-page { color: #3fb950; --mux-status-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15'><rect x='2' y='2.5' width='11' height='10' rx='1.2' fill='none' stroke='black' stroke-width='1.4'/><rect x='2' y='2.5' width='5.5' height='10' fill='black'/></svg>"); }
@@ -445,7 +445,7 @@ body.hide-costs .mux-cost-toggle { display: none; }
   border: 2px solid #f85149;
   border-radius: 12px;
   box-shadow: 0 0 0 4px rgba(248, 81, 73, 0.22), 0 18px 60px rgba(0, 0, 0, 0.7);
-  animation: mux-terminal-disconnect-pulse 1.6s ease-in-out infinite;
+  animation: mux-terminal-disconnect-pulse 1.6s ease-in-out infinite paused;
 }
 @keyframes mux-terminal-disconnect-pulse {
   0%, 100% { box-shadow: 0 0 0 4px rgba(248, 81, 73, 0.18), 0 18px 60px rgba(0, 0, 0, 0.7); }

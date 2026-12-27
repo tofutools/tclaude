@@ -69,6 +69,12 @@ settings with no key link to the peer's own page instead.
 | Header & rows | Side panel at the edge › Advanced | `dashboard.side_panel_edge_zone_px`, `_retract_ms`, `_predict_min_speed`, `_predict_speed_distance_px`, `_predict_min_speed_floor`, `_predict_min_readings`, `_min_travel_px`, `_brake_percent`, `_peek_min_px` | 32 px, 500 ms, 1200 px/s, 600 px, 600 px/s, 4, 80 px, 70 %, 48 px; out-of-range values are clamped |
 | Slop mode 🎰 | Hide the pull lever | `slop.hide_pull_lever` | off |
 
+The activity bots, and other small signs that never stand still such as the pulse of a working
+terminal's tab, move ten times a second, all together, and not at all while the page is hidden or
+your system asks for reduced motion. Idle and offline bots stand still. That keeps the browser's
+graphics process quiet. The decorations of the wizard and slop looks run at full speed and cost
+more.
+
 ## Terminals & windows
 
 `/config/terminals`: which terminal opens, and how windows and web terminals behave.
