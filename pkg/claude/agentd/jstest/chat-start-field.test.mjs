@@ -35,6 +35,8 @@ test('without a message there is nothing to choose, but in a thread', async (t) 
   assert.deepEqual(await show({ hasText: true, value: 'ch_ui' }), [false, 'ch_ui']);
   assert.deepEqual(await show({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } }), [false, 'po_1']);
   assert.deepEqual(got, []);
+  assert.deepEqual(await show({ hasText: true, value: 'ch_web' }), [false, ''], 'the group’s own is the first choice');
+  assert.deepEqual(got, [], 'and leaves the form as it was');
   assert.deepEqual(await show({ hasText: true, value: 'ch_of_another_group' }), [false, '']);
   assert.deepEqual(got, ['']);
 

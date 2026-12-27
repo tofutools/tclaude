@@ -31,10 +31,11 @@ export function useChatPlaces(group, { on = true, load = loadChatPlaces } = {}) 
 
 export function ChatStartSelect({ id, answer, value, thread = null, hasText, disabled = false, onChange, className = '' }) {
   const options = placeOptions(answer, { thread });
-  const known = options.flatMap((entry) => entry.options || [entry]).some((entry) => entry.value === value);
+  const own = value === answer.default; // the group's, which is the choice ''
+  const known = own || options.flatMap((entry) => entry.options || [entry]).some((entry) => entry.value === value);
   // A channel of the group before is not this one's.
   useEffect(() => { if (!known) onChange(''); }, [known]);
-  const now = known ? value : '';
+  const now = known && !own ? value : '';
   const draw = (entry) => html`<option key=${entry.value} value=${entry.value} selected=${entry.value === now}>${entry.label}</option>`;
   return html`<${Select} id=${id} class=${className} value=${now} disabled=${disabled || (!hasText && !thread)} onChange=${(event) => onChange(event.currentTarget.value)}>
     ${options.map((entry) => (entry.options ? html`<optgroup key=${entry.label} label=${entry.label}>${entry.options.map(draw)}</optgroup>` : draw(entry)))}

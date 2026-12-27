@@ -422,9 +422,10 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   // The places may be late or not come: the thread that it was opened on still counts.
   const full = [];
   const failing = async (url, init) => { if (url.startsWith('/v1/chat/places')) throw new Error('gone'); return fetchImpl(url, init); };
-  await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', fetchImpl: failing, from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' }, name: 'painter', profile: 'reviewer' }, openFull: (...args) => full.push(args) }));
+  await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', fetchImpl: failing, from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' }, name: 'painter', profile: 'reviewer', anyGroup: true }, openFull: (...args) => full.push(args) }));
   await settle(harness);
   form = c.querySelector('.phone-sheet form');
+  assert.ok(form.querySelector('select').options.length > 1, 'it may have been for another group');
   await harness.fireEvent(form, 'submit');
   await settle(harness);
   assert.deepEqual(sent.at(-1), { name: 'painter', profile: 'reviewer', chat_thread: 'po_1' }, 'another try has the name and profile of the first');

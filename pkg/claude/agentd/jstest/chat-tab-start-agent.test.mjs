@@ -47,5 +47,5 @@ test('another try opens the form in the thread with the name and profile of the 
   const state = { list: signal({ channels: [{ id: 'ch_1', group: 'web' }] }), channel: signal(null), threadFeed: signal({ view: signal({ first: { id: 'po_1', body: 'Paint' } }) }) };
   const actions = createChatActions({ api: {}, state, notify() {}, confirm() {}, openSpawn: (options) => { opened.push(options); } });
   await actions.spawnAgain({ thread: 'po_1', channel_id: 'ch_1', retry: { name: 'tester', profile: 'fast' } });
-  assert.deepEqual(opened, [{ groupName: 'web', name: 'tester', profileName: 'fast', from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' }, name: 'tester', profile: 'fast' } }]);
+  assert.deepEqual(opened, [{ defaultGroup: 'web', name: 'tester', profileName: 'fast', from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' }, name: 'tester', profile: 'fast' } }]);
 });

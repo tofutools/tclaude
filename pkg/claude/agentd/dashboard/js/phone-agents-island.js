@@ -131,9 +131,9 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const choices = spawnChoices(state.snapshot.value);
   const { profiles } = choices;
   // One that was opened from a place of a group spawns into that group.
-  const groups = from && initial ? choices.groups.filter((g) => g.name === initial) : choices.groups;
+  const groups = from && initial && !from.anyGroup ? choices.groups.filter((g) => g.name === initial) : choices.groups;
   const [group, setGroup] = useState(groups.some((g) => g.name === initial) ? initial : groups[0]?.name || '');
-  const [profile, setProfile] = useState(profiles.includes(from?.profile) ? from.profile : '');
+  const [profile, setProfile] = useState(profiles.includes(from?.profile) && from.profile !== groups.find((g) => g.name === group)?.profile ? from.profile : '');
   const [name, setName] = useState(from?.name || '');
   const [prompt, setPrompt] = useState('');
   const [chatThread, setChatThread] = useState(carriedStart(from));

@@ -57,11 +57,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     try { await run(); } finally { membersAt.value += 1; }
   };
   // spawn opens the dialog that Groups has, on the channel's group. With a thread, { id, title },
-  // the agent is started in that; first is { name, profile } of a try before.
+  // the agent is started in that; first is { name, profile } of a try before, which may have been
+  // for another group: it can be chosen then.
   const spawn = openSpawn && (async (channel, thread = null, first = null) => {
     const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
     try {
-      await openSpawn({ groupName: channel.group || '', ...(first ? { name: first.name, profileName: first.profile } : {}), from: spawnFrom({ channel, thread, first, snapshot, add, notify }) });
+      await openSpawn({ [first ? 'defaultGroup' : 'groupName']: channel.group || '', ...(first ? { name: first.name, profileName: first.profile } : {}), from: spawnFrom({ channel, thread, first, snapshot, add, notify }) });
     } catch (error) { notify(error.message, true); }
   });
   // spawnAgain is for the entry of a start that failed.

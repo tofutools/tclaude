@@ -3,7 +3,9 @@ package agentd_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -24,6 +26,7 @@ type startPost struct {
 	AuthorName               string      `json:"author_name"`
 	TaskFor                  *startedFor `json:"task_for"`
 	Retry                    *struct{ Name, Profile string }
+	Version                  int64
 	State                    *struct {
 		Replies int
 		Start   *startedFor
@@ -238,6 +241,7 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	require.NotNil(t, entry.Retry, "the operator can try again")
 	assert.Equal(t, "worker", entry.Retry.Name)
 
+	seen := max(h.startPosts("", "channel=ch:alpha")[0].Version, entry.Version)
 	rec.fail = nil
 	again := h.mustSpawn(chatAnn, map[string]any{"name": "next", "chat_thread": root.ID})
 	assert.Equal(t, root.ID, again.Chat.Thread)
@@ -251,6 +255,8 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	for _, p := range thread {
 		assert.Nil(t, p.Retry, "another one was started")
 	}
+	open := h.threadPosts(fmt.Sprintf("%s&changed_after=%d", root.ID, seen))
+	assert.True(t, slices.ContainsFunc(open, func(p startPost) bool { return p.ID == entry.ID }), "an open thread hears of it")
 	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
 }
 
