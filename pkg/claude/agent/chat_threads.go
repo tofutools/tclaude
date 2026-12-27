@@ -105,6 +105,7 @@ type chatWoken struct {
 	Why      string `json:"why"`
 	Online   bool   `json:"online"`
 	CanStart bool   `json:"can_start"`
+	Mute     string `json:"mute"`
 }
 
 const chatOfflineMax = 5
@@ -125,6 +126,19 @@ func (p chatPosted) printOffline(stdout io.Writer) {
 		fmt.Fprintf(stdout, "%s and %d more are offline and get this when they start.\n", strings.Join(names[:chatOfflineMax], ", "), n-chatOfflineMax)
 	default:
 		fmt.Fprintf(stdout, "%s are offline and get this when they start.\n", strings.Join(names, ", "))
+	}
+}
+
+// printMute says who cannot answer in the chat.
+func (p chatPosted) printMute(stdout io.Writer) {
+	for _, w := range p.Wakes {
+		switch w.Mute {
+		case "":
+		case "read":
+			fmt.Fprintf(stdout, "%s cannot run tclaude, and this post cannot be given to it whole.\n", chatLine(w.Name))
+		default:
+			fmt.Fprintf(stdout, "%s gets this but cannot answer in the chat: it cannot run tclaude.\n", chatLine(w.Name))
+		}
 	}
 }
 

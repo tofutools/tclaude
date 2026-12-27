@@ -305,6 +305,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		post.tellAbsent(p.Absent, body, stdout, stderr)
 	}
 	post.printOffline(stdout)
+	post.printMute(stdout)
 	post.Operator.print(stdout)
 	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)

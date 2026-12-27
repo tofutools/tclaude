@@ -28,7 +28,7 @@ import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
-import { StartOffer } from './chat-tab-offline.js';
+import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { isThread, TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
@@ -164,7 +164,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
-      ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
+      ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} /><${MuteLine} post=${post} offline=${writing.offline} />`}
       <div class="chat-post-foot">
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
         ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}

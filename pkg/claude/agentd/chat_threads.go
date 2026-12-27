@@ -191,7 +191,7 @@ type chatSent struct {
 
 // answer is what the sender learns beside the post.
 func (s chatSent) answer(by chatCaller) map[string]any {
-	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
+	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
 	}

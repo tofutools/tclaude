@@ -376,6 +376,9 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 				"error", err, "completed", stamped, "msg_id", c.m.ID)
 			continue
 		}
+		if consumed {
+			chatToldWhole(c.m)
+		}
 		delivered++
 	}
 	return delivered
