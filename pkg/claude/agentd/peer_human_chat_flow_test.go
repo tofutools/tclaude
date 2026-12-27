@@ -237,6 +237,11 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 	rec = h.answer(h.operator, map[string]any{"thread": h.direct.ID, "body": "go home"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
+	long := strings.Repeat("word ", 7000)
+	rec = h.answer(h.operator, map[string]any{"thread": h.secret.ID, "body": long})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.GreaterOrEqual(t, agentd.PeerViewBodyLimitForTest("/api/human-chat/answer"), len(long), "it gets here whole")
+
 	// Carl is told so, of an answer in a channel and in the direct messages, and reads it so.
 	const carl = "chat-peer-carl"
 	told := map[string]string{}

@@ -34,12 +34,14 @@ const (
 	// peerHumanChatStays is how long a thread can be read and answered in after it was last in
 	// the list, so that it doesn't close under the hands of whoever answers it.
 	peerHumanChatStays = 10 * time.Minute
+
+	peerHumanChatAnswerPath = "/api/human-chat/answer"
 )
 
 func addPeerHumanChatRules(rules map[string]peerViewRule) {
 	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatList)}
 	rules["GET /api/human-chat/thread"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatThread)}
-	rules["POST /api/human-chat/answer"] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
+	rules["POST "+peerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
 }
 
 // peerHumanChatOpen reports whether the machine's rights count at all: the chat is on, the
@@ -347,7 +349,7 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		NotYet  bool   `json:"not_yet"`
 		Key     string `json:"key"`
 	}
-	if !decodePeerActionLimit(w, r, &body, 256<<10) {
+	if !decodePeerActionLimit(w, r, &body, chatPeerPostBodyLimit) {
 		return
 	}
 	peer := v.peer.InstanceID

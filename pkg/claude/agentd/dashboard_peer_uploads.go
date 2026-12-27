@@ -87,7 +87,7 @@ func peerViewBodyLimit(path string) int {
 		return peerUploadChunk
 	case peerChatPiecePath(path):
 		return chatTakenPiece
-	case peerChatPostPath(path):
+	case peerChatPostPath(path), path == peerHumanChatAnswerPath:
 		return chatPeerPostBodyLimit
 	case peerDrawingBoardExportPath(path):
 		// An export names its elements: a big pick is more ids than
