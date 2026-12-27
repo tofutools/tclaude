@@ -145,6 +145,7 @@ func TestAbout_Pictures(t *testing.T) {
 // that has ended is in none.
 func TestAbout_TheDashboardShowsIt(t *testing.T) {
 	h := newChatFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	dash, ann := agentd.BuildDashboardHandlerForTest(), chatAgentID(t, chatAnn)
 	upload := httptest.NewRequest(http.MethodPost, aboutPath(ann)+"/picture", bytes.NewReader(aboutImage(t, 30)))
 	require.Equal(t, http.StatusOK, testharness.Serve(dash, upload).Code)
