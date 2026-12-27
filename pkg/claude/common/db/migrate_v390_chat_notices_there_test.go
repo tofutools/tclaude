@@ -18,7 +18,7 @@ func TestMigrateV389toV390_ChatNoticesThere(t *testing.T) {
 	_, err = d.Exec(`DROP TABLE chat_threads_there; DROP TABLE chat_notices_there; UPDATE schema_version SET version = 389`)
 	require.NoError(t, err, "and so it can be migrated away from")
 	require.NoError(t, migrateV389toV390(d))
-	require.NoError(t, migrateV395toV396(d)) // what is written now has its column
+	require.NoError(t, migrateV396toV397(d)) // what is written now has its column
 
 	now := time.Now()
 	add := func(post, why, participant string) (int64, error) {
