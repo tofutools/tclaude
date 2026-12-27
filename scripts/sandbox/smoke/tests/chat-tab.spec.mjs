@@ -1775,7 +1775,7 @@ test('the top of a channel and of a thread beside it takes more rows, and no but
       const tab = document.querySelector('.chat-tab');
       const head = document.querySelector(`.chat-${which}-pane .chat-head`);
       const shown = [];
-      for (let width = 280; width <= 900; width += 20) {
+      for (let width = 240; width <= 900; width += 20) {
         tab.style.gridTemplateColumns = which === 'thread' ? `200px minmax(0, 1fr) ${width}px` : `200px ${width}px minmax(0, 1fr)`;
         await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
         const box = head.getBoundingClientRect();
