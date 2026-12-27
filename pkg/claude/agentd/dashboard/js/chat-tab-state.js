@@ -40,7 +40,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
   const machines = createMachines({ api, now, ...(prefs ? { prefs } : {}) });
-  const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
+  const elsewhere = createElsewhere({ api, now, closedIn, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
   const waitingThere = createWaitingThere({ api, now });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that

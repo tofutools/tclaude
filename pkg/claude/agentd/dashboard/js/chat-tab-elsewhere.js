@@ -11,6 +11,8 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { batch, signal } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
+import { FilterButton, FilterContext, filterItem, filterParams, readFilter, rememberedOf, rowStays, withoutWords } from './chat-tab-filter.js';
+import { ChannelSearch, SearchButton } from './chat-tab-search-row.js';
 import { Composer } from './chat-tab-composer.js';
 import { canWrite, clockTime, latelyIn, threadStatus } from './chat-tab-model.js';
 import { unreached } from './chat-tab-actions.js';
@@ -100,8 +102,9 @@ function createReading({ read, now }) {
   return {
     address, feed, readAt, busy, check, stop,
     tick() { if (now() >= due) void check(); },
-    open(next) {
-      if (feed.peek() && next === address.peek()) return;
+    // again reads the same from the start: what it is read with has changed.
+    open(next, again = false) {
+      if (feed.peek() && next === address.peek() && !again) return;
       stop();
       address.value = next;
       silent = 0;
@@ -118,14 +121,33 @@ function createReading({ read, now }) {
 // createElsewhere keeps what is open there: a channel, a thread, or both. covered says
 // that a thread lies over its channel, which is not read then.
 // onSent hears of each post that was sent, with the answer to it.
-export function createElsewhere({ api, now = Date.now, covered = () => false, onSent = () => {} }) {
+export function createElsewhere({ api, now = Date.now, covered = () => false, onSent = () => {}, closedIn = { get: () => '', set: () => {} } }) {
   const item = signal('');
-  const channel = createReading({ read: (address, part) => api.history(address, part), now });
+  // filter, filtering and searching are the open channel's, as in chat-tab-state.js. It is not in
+  // the address of the page. searches: the machine says that it can.
+  const filter = signal('');
+  const filtering = signal(false);
+  const searching = signal(false);
+  const searches = signal(false);
+  let since = 0; // days count from when the filter was set, so that all pages are of one
+  const channel = createReading({ read: async (address, part) => {
+    const answer = await api.history(address, part, filterParams(filter.peek(), null, since));
+    if (address === channel.address.peek()) searches.value = !!answer.can?.includes('search');
+    return answer;
+  }, now });
+  const setFilter = (next) => {
+    const address = channel.address.peek();
+    if (!address || next === filter.peek()) return;
+    if (rememberedOf(next) !== rememberedOf(filter.peek())) closedIn.set(address, rememberedOf(next));
+    since = now();
+    batch(() => { filter.value = next; channel.open(address, true); });
+    channel.tick();
+  };
   const thread = createReading({ read: (address, part) => api.thread(address, part), now });
   // members are those whom a post in a channel can name. This machine knows them itself.
   const members = signal({ of: '', rows: [] });
   return {
-    item, channel, thread, members,
+    item, channel, thread, members, filter, filtering, searching, searches, setFilter,
     async meet(of) {
       if (members.peek().of === of) return;
       members.value = { of, rows: [] };
@@ -139,12 +161,24 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
     },
     open(next) {
       const place = placeThere(next);
-      batch(() => { item.value = next; channel.open(place.channel); thread.open(place.thread); });
+      batch(() => {
+        item.value = next;
+        if (place.channel !== channel.address.peek()) {
+          since = now();
+          // An older machine there doesn't take it, and then the first reading says so.
+          filter.value = place.channel ? closedIn.get(place.channel) : '';
+          filtering.value = searching.value = searches.value = false;
+        }
+        channel.open(place.channel);
+        thread.open(place.thread);
+      });
     },
     async send(post) {
       try {
         const answer = await api.post(post);
         onSent(answer);
+        // A filter could hide what was just written.
+        if (post.channel) setFilter(rememberedOf(filter.peek()));
         return answer;
       } catch (error) {
         const unsure = !error.status || error.status >= 500 || UNSURE.includes(error.code);
@@ -237,15 +271,18 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
 }
 
 // ElsewhereChannel is a channel there. known is what the list has of it, until it is read.
-export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onThread, onBack, here }) {
+// filter is useFilter's for elsewhere.
+export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onMute = null, onThread, onBack, here }) {
   const address = elsewhere.channel.address.value;
   const machine = machineOf(address);
-  const { phase, channel: read, posts } = elsewhere.channel.feed.value.view.value;
+  const { phase, channel: read, posts, filter: counts } = elsewhere.channel.feed.value.view.value;
   const channel = read || known;
   const open = placeThere(elsewhere.item.value).thread;
   const pane = useRef(null);
   const end = useRef(null);
   const { names, field } = useWriting({ elsewhere, writing, machine, channel, posts });
+  const nameOf = (id) => field.people.find((one) => one.id === id)?.name || id;
+  const search = filter && elsewhere.searches.value ? { ...filter, there: true, people: field.people, nameOf } : null;
   // With a thread beside it, that has the focus.
   useEffect(() => { if (!open) pane.current?.focus({ preventScroll: true }); }, [address]);
   return html`<${There} names=${names}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
@@ -254,14 +291,16 @@ export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onT
       <h2 class="chat-title"><span class="chat-channel-mark" aria-hidden="true">#</span> ${channel?.name || 'Channel'}</h2>
       ${channel?.group && channel.kind !== 'main' && html`<div class="chat-head-about"><span class="chat-facts">in ${channel.group}</span></div>`}
       </div><div class="chat-head-tools">
+      ${search && html`${!search.searching && html`<${FilterButton} ...${search} open=${search.open || rowStays(search.item)} />`}<${SearchButton} filter=${search} />`}
       ${onMute && channel && html`<${MuteButton} mute=${known?.mute} what="channel" onMute=${() => onMute({ ...channel, mute: known?.mute })} />`}
     </div></div>
+    ${search && html`<${ChannelSearch} filter=${search} channel=${channel} counts=${counts} phone=${!!writing.phone} />`}
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
-    ${phase === 'ready' && html`<${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread}
-        empty=${html`<p class="ui-empty chat-none">Nothing has been posted here yet.</p>`} />
-      ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
+    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ onFound: ({ thread }) => onThread(thread) }}><${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread}
+        empty=${html`<p class="ui-empty chat-none">${elsewhere.filter.value ? (withoutWords(elsewhere.filter.value) ? 'No post fits the filter.' : 'Nothing found with these words.') : 'Nothing has been posted here yet.'}</p>`} /><//>`}
+    ${(phase === 'ready' || search) && html`${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}
   </section><//>`;
 }

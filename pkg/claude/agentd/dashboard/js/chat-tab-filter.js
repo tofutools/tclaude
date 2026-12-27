@@ -66,11 +66,12 @@ const small = (text) => text[0].toLowerCase() + text.slice(1);
 const shortDay = (day) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 // filterParts says in words what is on.
-export function filterParts(item, nameOf = (id) => id) {
+// there: on another machine, which doesn't know what is new to the operator here.
+export function filterParts(item, nameOf = (id) => id, there = false) {
   const filter = readFilter(item);
   return [
     filter.q && `“${filter.q}”`, (filter.open || filter.done) && small(doneText(filter)), filter.by && `by ${filter.by === OPERATOR ? 'you' : nameOf(filter.by)}`,
-    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && 'for you or new', filter.files && 'with files',
+    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && (there ? 'for you' : 'for you or new'), filter.files && 'with files',
   ].filter(Boolean);
 }
 
@@ -112,8 +113,8 @@ export function FoundAnswer({ post }) {
 
 // FilterButton opens the menus. With those closed it says what is on, and what is new and hidden.
 // The words are not in it: they stand beside it.
-export function FilterButton({ item, open, hidden = 0, nameOf, onToggle }) {
-  const parts = filterParts(withoutWords(item), nameOf);
+export function FilterButton({ item, open, hidden = 0, nameOf, onToggle, there = false }) {
+  const parts = filterParts(withoutWords(item), nameOf, there);
   const title = [parts.length ? `Filter: ${parts.join(', ')}` : 'Filter the posts', hidden > 0 && newText(hidden)].filter(Boolean).join('. ');
   return html`<${Button} size="sm" class=${`chat-filter-button${parts.length ? ' active' : ''}`} aria-expanded=${open} title=${title} aria-label=${title} onClick=${onToggle}>▽<span class="chat-filter-word"> Filter</span>${parts.length ? ` · ${parts.length}` : ''}${hidden > 0 && !open ? html` <span class="chat-filter-new">${hidden} new</span>` : ''}<//>`;
 }
@@ -148,7 +149,7 @@ function DaysChoice({ filter, dated, change, onDates }) {
 
 // FilterRow are the menus and switches. filter is the whole one, read, and change(patch) sets some
 // of it. counts is what the daemon says of it: { matched, total, hidden_new }.
-export function FilterRow({ filter, channel, people = [], counts = null, change }) {
+export function FilterRow({ filter, channel, people = [], counts = null, change, there = false }) {
   const [days, setDays] = useState(false);
   // The fields for the dates come at the right of the menu, on a phone out of sight.
   const from = useRef(null);
@@ -168,7 +169,7 @@ export function FilterRow({ filter, channel, people = [], counts = null, change 
       <${DaysChoice} filter=${filter} dated=${dated} change=${change} onDates=${setDays} />
       ${dated && html`<label>From <${Input} size="sm" type="date" domRef=${from} name="chat-filter-from" value=${filter.from} min=${FIRST_DAY} max=${filter.to || null} onChange=${onDay('from')} /></label>
         <label>To <${Input} size="sm" type="date" name="chat-filter-to" value=${filter.to} min=${filter.from || FIRST_DAY} onChange=${onDay('to')} /></label>`}
-      ${toggle('mine', 'For you or new')}
+      ${toggle('mine', there ? 'For you' : 'For you or new')}
       ${toggle('files', 'With files')}
     </div>
     ${(on || counts?.hidden_new > 0) && html`<div class="chat-filter-says" data-short=${filter.q && !(counts?.hidden_new > 0) ? '' : null}><span role="status">${filter.q ? '' : counts ? html`<strong>${counts.matched} of ${counts.total} posts</strong>` : 'Looking…'}</span>

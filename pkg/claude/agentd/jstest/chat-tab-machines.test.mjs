@@ -19,7 +19,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], muted: {}, muting: [], sent: [], met: [], next: 4,
+  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], muted: {}, muting: [], sent: [], met: [], next: 4, filters: [], can: undefined,
     posts: [post('po_000000000001@laptop', 1, 'Hello'), post(T, 2, 'Which day?', { state: { thread: T, replies: 1, version: 2 } })] };
   // Two on a page. The texts come only when the machines are asked.
   there.page = (after, read) => {
@@ -38,7 +38,12 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
     seenThere: async (posts) => { there.seen.push(posts); },
     dropThere: async (id) => { if (there.refuse) throw there.refuse; there.dropped.push(id); there.waits = there.waits.filter((one) => one.post !== id); },
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
-    history: async (id) => { read('channel'); return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? there.posts : [], more: false }; },
+    history: async (id, part, filter = {}) => {
+      read('channel');
+      there.filters.push(filter);
+      const fit = there.posts.filter((one) => !filter.q || one.body.includes(filter.q));
+      return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? fit : [], more: false, can: there.can, ...(Object.keys(filter).length ? { filter: { matched: fit.length, total: there.posts.length } } : {}) };
+    },
     thread: async (id) => { read('thread'); return { channel: plans, first: there.posts.find((one) => one.id === id), posts: id === T ? [post('po_000000000003@laptop', 3, 'Tuesday', { thread: T })] : [], more: false }; },
     post: async (draft) => { there.sent.push(draft); if (there.refuse) throw there.refuse; return { id: 'po_000000000009@laptop', channel_id: plans.id, seq: there.next, unresolved: there.unresolved }; },
     membersThere: async (address) => { there.met.push(address); return [{ id: bob.author, name: bob.author_name }, { id: 'agt_0c0c@laptop', name: 'big carl@laptop' }, { id: 'operator@laptop', name: 'operator@laptop' }]; },
@@ -53,7 +58,8 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const prefs = { getItem: (key) => copy[key] ?? null, setItem: (key, value) => { stored[key] = value; copy[key] = value; },
     mergeItem: (key, patch) => { stored[key] = merged(stored[key], patch); copy[key] = merged(copy[key], patch); },
     refreshItem: async (key) => { const more = copy[key] !== stored[key]; copy[key] = stored[key]; return more; } };
-  const state = createChatState({ api, home: phone, prefs, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
+  const kept = {};
+  const state = createChatState({ api, home: phone, prefs, closedIn: { get: (id) => kept[id] || '', set: (id, item) => { kept[id] = item; } }, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: (run) => ticks.push(run), clearTimeout: () => { ticks = []; } }, announce: (location) => said.push(location) });
   const actions = createChatActions({ api, state, notify: (text) => notes.push(text), takesFiles: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
@@ -564,4 +570,49 @@ test('the number at Waiting for you counts what is for the operator there', asyn
   const { waitingCount } = await harness.importDashboardModule('js/chat-tab-model.js');
   assert.equal(waitingCount({ waiting: 1, confirm: 2, there: { [plans.id]: 3, [nightly.id]: 1 } }), 7);
   assert.equal(waitingCount({ waiting: 1 }), 1);
+});
+
+test('a channel there is searched and filtered by its machine, where that says that it can', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, state, there, press, texts, settle, pass, phonePage, unmount } = await setup(t, { phone, item: plans.id });
+    harness.window.HTMLInputElement.prototype.select ||= () => {}; // linkedom has none
+    const field = () => root.querySelector('.chat-elsewhere .chat-channel-search input');
+    const button = (name) => [...root.querySelectorAll('.chat-elsewhere button')].find((one) => one.textContent.trim() === name);
+    assert.equal(field(), null, 'an older tclaude there');
+    assert.equal(root.querySelector('.chat-elsewhere .chat-search-button'), null);
+    there.can = ['search'];
+    await pass(12);
+    if (phone) { await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'search').onClick()); await settle(); }
+    assert.ok(field(), 'and a newer one');
+    const type = async (text) => {
+      await harness.act(() => { field().value = text; field().dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+      await harness.act(() => field().dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Enter' })));
+      await settle();
+    };
+    await type('day');
+    assert.deepEqual(there.filters.at(-1), { q: 'day' });
+    assert.deepEqual(texts('.chat-elsewhere'), ['Which day?']);
+    assert.equal(root.querySelector('.chat-elsewhere .chat-search-count').textContent, '1 of 2');
+    assert.ok(root.querySelector('.chat-elsewhere .chat-composer'), 'the field to write in stays');
+    await pass(10);
+    assert.deepEqual(there.filters.at(-1), { q: 'day' }, 'what is read later has the filter too');
+    await type('nothing');
+    assert.match(root.querySelector('.chat-elsewhere').textContent, /Nothing found with these words\./);
+    await type('');
+    assert.deepEqual(texts('.chat-elsewhere'), ['Hello', 'Which day?']);
+    await press(root.querySelector('.chat-elsewhere .chat-filter-button'));
+    assert.ok(button('For you'), 'that machine does not know what is new here');
+    await press(button('For you'));
+    assert.deepEqual(there.filters.at(-1), { for_me: 1 });
+    await harness.act(() => state.elsewhere.setFilter('open=1'));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), { open: 1 });
+    await harness.act(() => state.show({ page: 'elsewhere', item: nightly.id }));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), {}, 'each channel has its own');
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), { open: 1 }, 'and hidden done threads are remembered');
+    await unmount();
+  }
 });

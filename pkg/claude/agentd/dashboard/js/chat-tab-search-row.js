@@ -118,5 +118,5 @@ export function ChannelSearch({ filter, channel, name = channel.name, counts = n
         </span></span>
       <${FilterButton} ...${filter} hidden=${counts?.hidden_new} open=${menus} />
     </div>`}
-    ${menus && html`<${FilterRow} filter=${now} channel=${channel} people=${people} counts=${counts} change=${change} />`}`;
+    ${menus && html`<${FilterRow} filter=${now} channel=${channel} people=${people} counts=${counts} change=${change} there=${filter.there} />`}`;
 }
