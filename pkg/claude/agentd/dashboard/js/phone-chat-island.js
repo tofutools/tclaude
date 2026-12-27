@@ -115,7 +115,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
   const place = channel || read;
   const mute = state.list.value.mutes?.threads.find((one) => one.thread === first?.id);
   usePhonePage({
-    title: first ? postLine(first) : 'Thread',
+    title: (first && postLine(first)) || 'Thread',
     sub: place?.name ? `${isDirect(place) ? 'with ' : '# '}${place.name}` : '',
     onBack: () => {
       const via = state.via.peek();

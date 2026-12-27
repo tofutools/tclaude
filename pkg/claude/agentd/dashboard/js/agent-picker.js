@@ -16,7 +16,7 @@ import htm from 'htm';
 import { Button } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
 import { FilterCombobox } from './filter-combobox.js';
-import { ChoiceCombobox } from './choice-combobox.js';
+import { CHOICE_CAP, ChoiceCombobox } from './choice-combobox.js';
 import { GroupCombobox } from './group-picker.js';
 import { agentCandidates, groupMembers, groupsForPicker } from './message-access-dialog-model.js';
 import { peopleOrder } from './people-order.js';
@@ -135,7 +135,9 @@ export function AgentCombobox({
 }) {
   const items = useMemo(() => {
     const bare = short ? unlike(agents) : () => false;
-    return agents.map((agent) => (bare(agent) ? { ...agentPickerItem(agent, { group, bare: true }), group: '' } : agentPickerItem(agent, { group })));
+    // Past the cap the groups are what one narrows by.
+    const flat = short && agents.length <= CHOICE_CAP;
+    return agents.map((agent) => ({ ...agentPickerItem(agent, { group, bare: bare(agent) }), ...(flat ? { group: '' } : {}) }));
   }, [agents, group, short]);
   return html`<${ChoiceCombobox} ...${props} className="agent-combobox" clearable items=${items}
     placeholder=${placeholder} emptyHint=${emptyHint} ariaLabel=${ariaLabel} />`;

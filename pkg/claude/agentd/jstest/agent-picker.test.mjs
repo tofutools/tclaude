@@ -73,6 +73,11 @@ test('for a finger the list is short, and only namesakes have an id', async (t) 
     assert.equal(rowsOf(box.container).filter((text) => /agt_/.test(text)).length, ids);
     await box.unmount();
   }
+  const many = await harness.mount(harness.html`<${AgentCombobox} short id="many" value="" agents=${Array.from({ length: 40 }, (_, at) => agent(`x${at}`, `w${at}`))} onChange=${() => {}} />`);
+  await harness.act(() => harness.fireEvent(many.container.querySelector('input'), 'focus'));
+  await harness.input(many.container.querySelector('input'), 'group:crew');
+  assert.ok(rowsOf(many.container).length >= 30, 'a long one still has its groups');
+  await many.unmount();
 });
 
 test('a scoped target picks among its group\'s members by typing, and shows the choice', async (t) => {

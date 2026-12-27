@@ -15,8 +15,8 @@ export const FILE_LIMITS = { maxFiles: 8, maxBytes: 25 * MB };
 const ALL_FILES = 100 * MB;
 
 // tried has the key of every post that was sent from here and not confirmed, by
-// what it says.
-const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, error: '' };
+// what it says. again: the error says that this very post can be sent again.
+const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, error: '', again: false };
 
 // postText drops empty lines around a text, not the indent of its first line,
 // which can be code, and an empty item of a list at its end.
@@ -52,8 +52,9 @@ export function createDrafts({ uuid = randomUUID } = {}) {
     of,
     isEmpty,
     change: (at, patch) => edit(at, { error: '', ...patch }),
-    refuse: (at, error) => set(at, { error }),
-    addFiles: (at, update) => edit(at, { files: update(of(at).peek().files) }),
+    refuse: (at, error) => set(at, { error, again: false }),
+    // With another file it is another post.
+    addFiles: (at, update) => edit(at, { files: update(of(at).peek().files), ...(of(at).peek().again ? { error: '', again: false } : {}) }),
     // send sends it with post({ channel, thread, body, ask, files, key }), which
     // answers the post.
     // The same post sent again after a failure has the same key, so that it is
@@ -85,7 +86,7 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
         return true;
       } catch (error) {
-        set(at, { busy: false, error: error.unsure
+        set(at, { busy: false, again: !!error.unsure, error: error.unsure
           ? `${error.status ? `No proper answer came (${error.message}).` : 'No connection.'} It's safe to send it again: it is posted only once.` : error.message });
         return false;
       }
