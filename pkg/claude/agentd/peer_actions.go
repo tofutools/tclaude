@@ -563,7 +563,7 @@ func servePeerSpawnStatus(w http.ResponseWriter, r *http.Request, v *peerView, r
 func auditPeerActionProxy(r *http.Request, peer, phase string, status int) {
 	mux := http.NewServeMux()
 	for pattern, rule := range peerViewRules() {
-		if rule.write == nil || rule.feature != "messaging" && rule.feature != "spawn.request" && rule.feature != "human.inbox.answer" && rule.feature != "node.messages.mark-read" && !strings.HasPrefix(rule.feature, "groups.taskboard.") && !strings.HasPrefix(rule.feature, "lifecycle.") {
+		if rule.write == nil || rule.feature != "messaging" && rule.feature != "spawn.request" && rule.feature != "human.inbox.answer" && rule.feature != "human.chat.answer" && rule.feature != "node.messages.mark-read" && !strings.HasPrefix(rule.feature, "groups.taskboard.") && !strings.HasPrefix(rule.feature, "lifecycle.") {
 			continue
 		}
 		mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
@@ -576,6 +576,9 @@ func auditPeerActionProxy(r *http.Request, peer, phase string, status int) {
 	actor := "operator"
 	if a := peerViewPrincipalFrom(r.Context()); a != nil {
 		actor = "agent:" + a.Name + "/" + a.ID
+	}
+	if phase != "requested" {
+		auditRowWritten(r)
 	}
 	recordFederationAudit("federation.peer_view.out", actor, "", "", fmt.Sprintf("phase=%s peer=%s route=%s", phase, peer, pattern), status)
 }

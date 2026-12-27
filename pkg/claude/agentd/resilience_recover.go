@@ -110,6 +110,7 @@ func resilienceRecover(w http.ResponseWriter, r *http.Request, op string) error 
 	key := struct{ Peer, Offer, SHA256 string }{h.Peer, h.Offer, h.SHA256}
 	landed, err := landSnapshotAsAgent(w, r, op, plain, size, in.boardSnapshotImportInput, key, keep, summary, arrival, snapshot)
 	if err == nil && landed {
+		auditRowWritten(r)
 		recordFederationAudit("resilience.recover", h.Peer, "", "", "agent="+h.SourceAgent+" offer="+h.Offer, 200)
 	}
 	return err

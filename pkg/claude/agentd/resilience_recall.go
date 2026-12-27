@@ -369,6 +369,7 @@ func handleResilienceRecallCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("resilience.recall", peerDisplay(peer), "", "", "agent="+rec.SourceAgent+" recall="+rec.ID, 200)
 	writeJSON(w, 200, rec)
 }
@@ -512,6 +513,7 @@ func resilienceRecallRecover(w http.ResponseWriter, r *http.Request, op string) 
 	key := struct{ Recall, SHA256 string }{rec.ID, rec.SHA256}
 	landed, err = landSnapshotAsAgent(w, r, op, plain, size, in.boardSnapshotImportInput, key, keep, summary, arrival, snapshot)
 	if err == nil && landed {
+		auditRowWritten(r)
 		recordFederationAudit("resilience.recover", rec.Peer, "", "", "agent="+rec.SourceAgent+" recall="+rec.ID, 200)
 	}
 	return err

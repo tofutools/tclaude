@@ -71,6 +71,11 @@ func handleDashboardFederationTerminal(w http.ResponseWriter, r *http.Request) {
 	case 502, 503, 504:
 		reason = "offline"
 	}
+	if reason == "denied" || reason == "not_running" {
+		auditAtOnce(r, refusal.status)
+	} else {
+		auditNothingDone(r) // the browser asks again
+	}
 	// "starting" and "not_running" say all the peer's refusal says.
 	message := body.Error
 	if reason == "starting" || reason == "not_running" {
@@ -120,6 +125,7 @@ func serveDashboardFederationTerminal(w http.ResponseWriter, r *http.Request, rt
 	if control(map[string]any{"type": "hello", "mode": mode, "cols": v.cols, "rows": v.rows, "peer": peer.InstanceID, "agent": p.Agent, "viewer_id": v.ID, "files": v.files, "shared": v.shared, "others": v.others, "take_over": v.canTakeOver}) != nil {
 		return
 	}
+	auditRowWritten(r)
 	fedTerminalAudit("sessions.attach.open", "", peer.InstanceID, p.Agent, p.Group, "viewer="+v.ID+" browser mode="+mode, 200)
 	defer fedTerminalAudit("sessions.attach.close", "", peer.InstanceID, p.Agent, p.Group, "viewer="+v.ID+" browser", 200)
 	// Frames rely on the cached verdict; the ticker below refreshes it.

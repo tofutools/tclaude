@@ -1142,6 +1142,7 @@ func (imp *agentBundleImport) reviewManagedInstructions(w http.ResponseWriter) b
 func (imp *agentBundleImport) previewOrRefuse(w http.ResponseWriter) bool {
 	var err error
 	if !imp.apply {
+		auditNothingDone(imp.r)
 		writeJSON(w, 200, imp.preview)
 		return false
 	}

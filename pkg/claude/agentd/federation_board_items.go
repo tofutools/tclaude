@@ -338,6 +338,7 @@ func boardItemRoute(op string) http.HandlerFunc {
 				fail(e)
 				return
 			}
+			auditRowWritten(r)
 			recordFederationAudit("boards.publish", "", "", ref.Board, "signed Board item", 200)
 			var out any
 			_ = json.Unmarshal(body, &out)
@@ -365,6 +366,7 @@ func boardItemRoute(op string) http.HandlerFunc {
 				fail(e)
 				return
 			}
+			auditRowWritten(r)
 			recordFederationAudit("boards.fetch", m.Publisher, "", ref.Board, "item="+ref.Item+" version="+ref.Version, 200)
 			writeJSON(w, 200, map[string]any{"state": "ready", "version": v.Version, "provenance": m})
 			return
