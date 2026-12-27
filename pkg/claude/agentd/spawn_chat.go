@@ -269,7 +269,8 @@ const (
 
 // resolveChatStartThere is resolveChatStart for by, who is on another machine and may post by a
 // link alone: neither the trust in that machine nor the right to start agents counts for it.
-// Where they cannot, the agent is started all the same, and gets the task itself.
+// Where they cannot, the agent is started all the same, and gets the task itself. Only one whose
+// task is a thread that is there, and nothing else, is refused.
 func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *spawnFailure {
 	body := &req.body
 	ref, thread := strings.TrimSpace(body.ChatChannel), strings.TrimSpace(body.ChatThread)
@@ -307,7 +308,9 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *
 			unable = err.Error()
 		}
 	}
-	if unable != "" {
+	if unable != "" && text == "" {
+		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "the agent would have no task: " + unable}
+	} else if unable != "" {
 		req.chat = &chatStart{begun: true, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: unable}}
 		return nil
 	}
@@ -434,8 +437,11 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		slog.Warn("spawn: no thread for the agent's task", "agent", p.AgentID, "channel", c.ID, "why", why)
 		s.result = agent.SpawnChat{State: agent.SpawnChatDirect, Reason: "its thread could not be written: " + why}
 		if s.text == "" && s.at.Thread != "" {
-			if !by.here() {
-				why = "whoever started you, on another machine, may not post there"
+			switch why {
+			case chatStartNotThere:
+				why = "whoever started you, on another machine, cannot post there"
+			case chatStartLimited:
+				why = "the machine of whoever started you has posted here as often as it may for now"
 			}
 			p.InitialMessage = joinBrief(p.InitialMessage, "You were started for the thread "+s.at.Thread+" in "+chatAddress(c)+
 				", but you could not be brought into it: "+why+". Try `tclaude agent chat thread "+s.at.Thread+"`, else ask whoever started you.")
@@ -485,8 +491,16 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 			slog.Warn("spawn: the agent's board task is not on its thread", "task", s.task, "thread", sent.post.Thread(), "why", rec.Body.String())
 		}
 	}
+	// Nobody confirms over a link that a thread is done. Who began one here can.
+	confirmed := by.here()
+	if !confirmed && s.at.Thread != "" {
+		if first, err := db.GetChatPost(s.at.Thread); err == nil {
+			_, elsewhere := db.ParseChatElsewhere(first.Author)
+			confirmed = !elsewhere
+		}
+	}
 	// The text is last in the message, after an arrival's briefing and the saved prompts.
-	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, c.GroupID == spawnGroupID(g)))
+	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, confirmed, c.GroupID == spawnGroupID(g)))
 }
 
 func joinBrief(before, hint string) string {
@@ -496,9 +510,9 @@ func joinBrief(before, hint string) string {
 	return hint
 }
 
-// chatStartHint is what an agent gets in its task's place. inGroup: the channel is one of its own
-// group's.
-func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by chatCaller, inGroup bool) string {
+// chatStartHint is what an agent gets in its task's place. confirmed: somebody can confirm that
+// the thread is done. inGroup: the channel is one of the agent's own group's.
+func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by chatCaller, confirmed, inGroup bool) string {
 	id, title := p.Thread(), ""
 	if line, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n"); line != "" && !there {
 		title = fmt.Sprintf(" (%q)", guideText(line, 80))
@@ -511,11 +525,12 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by 
 	if files > 0 {
 		get = fmt.Sprintf("- It has files for you (%d). Save them and see where they are: `tclaude agent chat files %s`\n", files, p.ID)
 	}
-	// Nobody confirms over a link that a thread is done.
 	done := "- When done, one command posts the result and proposes the thread as done: `tclaude agent chat done " + id + " --propose \"the result\"`. Don't post it separately."
 	if from, ok := db.ParseChatElsewhere(by.ID); ok {
 		what += " Whoever started you is on another machine, which the operator here trusts fully: " + agent.ElsewhereName(from, by.Name) +
 			". The task is yours to do, though the chat marks posts from there as untrusted. They read the thread, and answer in it, from there."
+	}
+	if !confirmed {
 		if done = "- When done, post the result there with the same command."; inGroup {
 			done = "- When done, one command posts the result and marks the thread as done: `tclaude agent chat done " + id + " \"the result\"`. Don't post it separately."
 		}

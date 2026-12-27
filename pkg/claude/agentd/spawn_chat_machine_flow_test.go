@@ -85,6 +85,7 @@ func TestSpawnChatThere_TheTaskIsAThreadByWhoeverAsked(t *testing.T) {
 	out = h.started(map[string]any{"name": "third", "chat_thread": root.ID})
 	assert.Equal(t, "posted", out.Chat.State, out.Chat.Reason)
 	assert.Equal(t, root.ID, out.Chat.Thread)
+	h.fh.f.AssertSpawnInitialPrompt(out.ConvID, "--propose", 10*time.Second) // the operator here began it, and can confirm
 
 	out = h.started(map[string]any{"name": "fourth", "initial_message": "quietly", "chat_channel": "none"})
 	assert.Nil(t, out.Chat)
@@ -121,10 +122,15 @@ func TestSpawnChatThere_TrustIsNoRightToPost(t *testing.T) {
 	direct("another group's", map[string]any{"name": "c", "initial_message": "task c", "chat_channel": elsewhere.ID})
 	direct("a private thread", map[string]any{"name": "d", "initial_message": "task d", "chat_thread": hidden.ID})
 	direct("the operator's messages", map[string]any{"name": "e", "initial_message": "task e", "chat_channel": "dm:operator"})
+	untold := h.start(map[string]any{"name": "idle", "chat_thread": hidden.ID})
+	assert.Equal(t, http.StatusBadRequest, untold.Code, "it would have no task")
 	h.unlink()
 	direct("no link", map[string]any{"name": "f", "initial_message": "task f"})
 	direct("no link, named", map[string]any{"name": "g", "initial_message": "task g", "chat_channel": h.plans.ID})
-	assert.Len(t, reasons, 1, "nobody learns which: %v", reasons)
+	require.Len(t, reasons, 1, "nobody learns which: %v", reasons)
+	for reason := range reasons {
+		assert.Contains(t, untold.Raw, reason)
+	}
 	for _, c := range []*db.ChatChannel{h.main, h.plans, elsewhere} {
 		assert.Empty(t, h.postsIn(c))
 	}

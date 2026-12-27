@@ -53,6 +53,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"chat_threads", "waits_for", IdentityRebind},
 	{"chat_posts", "asks", IdentityRebind},
 	{"chat_notices", "participant", IdentityRebind},
+	{"chat_starts", "started_by", IdentityRebind},
 	{"chat_threads_there", "peer", IdentityRebind},
 	{"chat_notices_there", "peer", IdentityRebind},
 	{"chat_mutes_there", "peer", IdentityRebind},
