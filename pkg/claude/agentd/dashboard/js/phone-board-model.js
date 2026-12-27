@@ -50,6 +50,11 @@ export function tasksIn(entry, key) {
   return (entry?.tasks || []).filter((task) => phoneColumnOf(task) === key);
 }
 
+// cardColumn is the column that has the task's card, '' when none has.
+export function cardColumn(entry, id) {
+  return boardColumns(entry).find((column) => tasksIn(entry, column.key).some((task) => task.id === id))?.key || '';
+}
+
 // boardColumns are the chips: every fixed column, the board's custom
 // columns, and Done, each with its count.
 export function boardColumns(entry) {

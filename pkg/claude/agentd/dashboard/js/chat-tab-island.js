@@ -134,7 +134,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const filterThere = useFilter(state.elsewhere, { row });
   const searched = feed ? opened?.version > 0 && filter : state.elsewhere.searches.value && filterThere;
   useSearchKey(state.shown.value, searched ? () => searched.onSearch(true) : null);
-  const things = useRefs(state, state.findRefs);
+  const things = useRefs(state, state.findRefs, { opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // Those who wrote here and are gone are found by name, in the panel.
   const everInChannel = useMemo(() => withWriters(inChannel, channelPosts, agents), [inChannel, channelPosts, agents]);

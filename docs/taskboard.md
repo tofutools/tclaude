@@ -1815,6 +1815,24 @@ when the daemon restarts, so a printed or mailed link works only until then.
 The task id beside it keeps working. To keep links working, fix the port with
 **Dashboard port** in [Config › Daemon & network](dashboard-config.md#daemon-network).
 
+### A link to a task's card
+
+```
+http://127.0.0.1:<port>/groups?card=<task-id>:<group>
+```
+
+This one shows where the task stands and opens nothing: the board scrolls to its card, outlines it
+for about two seconds and gives it the focus, so **Enter** opens the task. A click on a task in the
+[chat](chat.md#links-and-previews-in-the-dashboard) goes here.
+
+- What hides the card is out of the way while you are there: a folded group or board, the backlog,
+  a hidden column, a filter, "+ n more". What you have set stays set, and is back when you leave
+  the tab. If you fold or hide it yourself meanwhile, that holds.
+- A task that the board has no card for, such as an archived one, opens instead.
+- On the phone it is the **Board**, at the task's column. There a parked or dropped task has no
+  card, so its page opens.
+- An epic is shown in the strip above the columns.
+
 ### Epics on the board
 
 The board shows each open epic once, in the **epic strip** above the stage

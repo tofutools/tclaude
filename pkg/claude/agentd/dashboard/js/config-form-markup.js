@@ -1257,6 +1257,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap always opens it.">
           <${Toggle} id="cfg-chat-click-opens-thread" />
         </${Setting}>
+        <${Setting} title="Open a task from the chat right away" forId="cfg-chat-click-opens-task" k="chat.click_opens_task" badges=${['refresh']}
+          summary="A click on a task in the chat opens it. Off, it goes to the task's card on the board and highlights it."
+          more="Enter or a click on the card's title opens it from there. A task with no card, such as an archived one, always opens.">
+          <${Toggle} id="cfg-chat-click-opens-task" />
+        </${Setting}>
         <${Setting} title="Direct messages in the list" forId="cfg-chat-direct-shown" k="chat.direct_shown" badges=${['refresh']}
           summary="How many direct messages the list shows, the most recent ones. Empty = 10. 0 = all."
           more="The rest unfolds below them. One with something new or waiting for you always shows. Those you closed do not count.">

@@ -606,6 +606,7 @@ function populateConfigForm(cfg) {
   $('#cfg-processes-refuse-unsigned').checked = !!(cfg.processes && cfg.processes.refuse_unsigned_imports);
   $('#cfg-feature-chat').checked = !!(cfg.features && cfg.features.chat);
   $('#cfg-chat-click-opens-thread').checked = cfg.chat?.click_opens_thread !== false;
+  $('#cfg-chat-click-opens-task').checked = !!cfg.chat?.click_opens_task;
   $('#cfg-chat-format-on-phone').checked = !!cfg.chat?.format_on_phone;
   $('#cfg-chat-smileys').checked = cfg.chat?.smileys !== false;
   $('#cfg-chat-undo-seconds').value = cfg.chat?.undo_seconds ?? '';
@@ -1240,6 +1241,7 @@ function assembleConfig() {
   const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Chat: Channels per group', 1),
     max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Chat: Channels per agent', 0),
     click_opens_thread: $('#cfg-chat-click-opens-thread').checked ? undefined : false,
+    click_opens_task: $('#cfg-chat-click-opens-task').checked || undefined,
     smileys: $('#cfg-chat-smileys').checked ? undefined : false,
     undo_seconds: cfgOptionalInt('cfg-chat-undo-seconds', 'Chat: Time to undo', 0, 30),
     direct_shown: cfgOptionalInt('cfg-chat-direct-shown', 'Chat: Direct messages in the list', 0),

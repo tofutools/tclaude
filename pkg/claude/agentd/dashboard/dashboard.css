@@ -17523,6 +17523,11 @@ body.wizard .drop-landing { --dl: 188, 140, 255; }
   .drop-landing-transit { animation: none; }
 }
 @keyframes drop-landed-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
+/* A task's card that a link shows (cross-links.js showCard): an outline that
+   stands for a moment and fades, or with reduced motion only stands. */
+.card-shown { box-shadow: 0 0 0 2px rgb(var(--dl)), 0 0 0 5px rgba(var(--dl), .28); animation: card-shown 2.2s ease-in forwards; }
+@keyframes card-shown { 0%, 45% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card-shown { animation: none; } }
 /* Cross-links (cross-links.js): an agent's name or avatar on the task board
    and a task's title on the agent's row. Hovering one outlines its target
    in the drop landing's layer: a solid ring on the target, a dashed one on

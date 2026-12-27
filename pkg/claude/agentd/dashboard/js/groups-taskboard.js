@@ -49,9 +49,9 @@ import { CommentCount, myAuthor } from './groups-taskboard-comments.js';
 import { RefChip, TaskTitle } from './groups-taskboard-card.js';
 import { FilesCount } from './groups-taskboard-files.js';
 import { listenForTransfer, runCrossTransfer, runTransfer, transferTargets } from './groups-taskboard-transfer.js';
-import { agentLink, jumpToTask } from './cross-links.js';
+import { agentLink, jumpToTask, showTaskCard } from './cross-links.js';
 import { TaskProcess, TaskProcessLine, runWithProcessItem, taskProcessBoard } from './groups-taskboard-process.js';
-import { closeTaskRoute, copyLinkItem, dropTaskRoute, openTaskRoute, sameTask, TaskLink, taskRoute } from './task-route.js';
+import { closeTaskRoute, copyLinkItem, dropCard, dropTaskRoute, onPhone, openCardAsTask, openTaskRoute, sameTask, shownCard, TaskLink, taskRoute } from './task-route.js';
 import {
   COLUMN_STATE, actorAgentId, columnLabel, createTaskboardContextSource, taskRowState, taskboardContext, taskboardCountsText,
   useTaskboardEntry,
@@ -958,6 +958,12 @@ function HistoryLine({ entry, group = null, actions = null, open, onToggle, wiza
     : html`<div class="tb-history">${body}</div>`;
 }
 
+// cardOn is the card that a link asks this group's board to show, or null.
+// On the phone that is its own Board's (phone-board.js).
+function cardOn(card, group) {
+  return card && !onPhone() && card.group === group.name && card.node === (group.fleet_node && !group.fleet_node.local ? group.fleet_node.id : '') ? card : null;
+}
+
 // TaskboardRows is the open section's list: the queue, the Ideas band, the
 // capture box, the history line and, unfolded, the recently closed tasks.
 // Without `actions` it is the read-only list.
@@ -967,7 +973,9 @@ function HistoryLine({ entry, group = null, actions = null, open, onToggle, wiza
 export function TaskboardRows({ entry, full = entry, group, snapshot, wizard = isWizardActive(), actions = null, readApi = null, view = 'list', lanesBy = 'agent', hidden = LIST_HIDDEN_DEFAULT, onHidden = () => {}, onNewTask = null, onLayout = null, byEpic = false, backlog = false, onHideBacklog = null }) {
   // The List's Filter (ListFilter) hides task states; done and dropped are
   // the history, which the history line's toggle shows or hides together.
-  const shows = (task) => !hidden.includes(taskRowState(task));
+  // The card that a link shows (task-route.js) is drawn whatever they hide.
+  const cardAt = cardOn(shownCard.value, group);
+  const shows = (task) => task.id === cardAt?.taskId || !hidden.includes(taskRowState(task));
   const history = !hidden.includes('done') || !hidden.includes('dropped');
   const setHistory = (on) => onHidden(on ? hidden.filter((s) => s !== 'done' && s !== 'dropped') : [...new Set([...hidden, 'done', 'dropped'])]);
   const tasks = entry.tasks || [];
@@ -1080,6 +1088,14 @@ export function TaskboardRows({ entry, full = entry, group, snapshot, wizard = i
     }
     return () => { live = false; };
   }, [want, wantedListed, askedTick]);
+  // A link to the task's card: go there, and open nothing. A task that the
+  // board has no card for opens as a link to the task does.
+  useEffect(() => {
+    if (!cardAt) return;
+    const missing = () => { if (shownCard.peek()?.n === cardAt.n) (actions ? openCardAsTask : dropCard)(cardAt); };
+    if (listed(cardAt.taskId)) showTaskCard({ shown: group.shownName || group.name, group: group.name, node, taskId: cardAt.taskId }, missing);
+    else missing();
+  }, [cardAt?.n]);
   const edited = editing && (listed(editing) || (fetched?.id === editing ? fetched : null));
   const rowProps = { byId, group, snapshot, tasks, actions, readApi: readApi || actions?.api || null, drag: actions ? drag : null, onForm, columns: entry.columns || [],
     backlogOn: backlogSupported(full) };
@@ -1105,7 +1121,8 @@ export function TaskboardRows({ entry, full = entry, group, snapshot, wizard = i
     <span class="ui-eyebrow">Backlog · ${parked.length} · parked: never started, queued or nudged${actions ? ' — drag a row onto this line to park it, or onto the Ideas line to bring it back' : ''}</span>
     ${onHideBacklog && html`<${Button} size="sm" variant="link" class="tb-backlog-band-hide" onClick=${onHideBacklog}>▾ hide<//>`}</td></tr>`;
   // The Lanes view has no Filter: its history is all or nothing.
-  const closed = view === 'list' ? (entry.closed || []).filter(shows) : (history ? entry.closed || [] : []);
+  const closed = view === 'list' ? (entry.closed || []).filter(shows)
+    : (entry.closed || []).filter((task) => history || (task.id === cardAt?.taskId && !laneColumn(task)));
   // The live rows the List draws: the parked ones only while the backlog
   // is shown.
   const visibleRows = backlog ? tasks.length : tasks.length - parked.length;
@@ -1115,6 +1132,11 @@ export function TaskboardRows({ entry, full = entry, group, snapshot, wizard = i
   // that folds it. One level: the ideas and the history stay as they are.
   const epicBoard = useContext(EpicBoard);
   const [folded, setFolded] = useState({});
+  useEffect(() => {
+    if (!cardAt || !epicBoard) return;
+    const epic = epicOf(listed(cardAt.taskId), epicBoard.byId) || NO_EPIC;
+    setFolded((now) => (now[epic] ? { ...now, [epic]: false } : now));
+  }, [cardAt?.n]);
   const grouped = view === 'list' && byEpic && epicBoard?.epics.length ? [...epicBoard.epics.map((epic) => epic.id), NO_EPIC]
     .map((id) => ({ id, rows: queue.filter((task) => (epicOf(task, epicBoard.byId) || NO_EPIC) === id) }))
     .filter(({ id, rows }) => rows.length || (id !== NO_EPIC && epicBoard.byId.get(id)?.stage !== 'idea' && (!epicBoard.filter.hide || epicBoard.filter.epic === id))) : null;
@@ -1349,15 +1371,24 @@ export function TaskboardSection({ group: shown, snapshot, source: ownSource = t
   // never folds it under a form or the capture box in use. The
   // operator's own fold or open is remembered and wins as before.
   const autoOpened = useRef(false);
+  const [chosenAt, setChosenAt] = useState(0);
   if (!entry) return null;
   const wizard = isWizardActive();
   const counts = entry.counts || {};
   if ((counts.waiting_on_you || 0) > 0) autoOpened.current = true;
+  // A link to a card has that card drawn, and what is remembered stays. The
+  // operator's own choice of what is drawn ends that.
+  const cardAt = cardOn(shownCard.value, group);
+  const cardID = cardAt && cardAt.n !== chosenAt ? cardAt.taskId : '';
+  const chosen = (set) => (value) => { if (cardAt) setChosenAt(cardAt.n); set(value); };
+  const card = cardID && [...(entry.tasks || []), ...(entry.closed || [])].find((task) => task.id === cardID);
   // The views draw the board without its open epics (the strip has them),
   // under the Epic filter.
-  const drawn = boardEntry(entry, epics.filter);
+  const drawn = boardEntry(entry, epics.filter, cardID);
   // The lanes draw the columns neither the board nor this viewer hides.
-  const view = withColumnView(drawn, { group: group.name, mine: prefs.mineColumns, onMine: prefs.setMineColumns, actions: api ? actions : null });
+  const columnsView = withColumnView(drawn, { group: group.name, mine: prefs.mineColumns, onMine: chosen(prefs.setMineColumns), actions: api ? actions : null });
+  const view = card ? { ...columnsView, hiddenColumns: columnsView.hiddenColumns.filter((key) => key !== laneColumn(card)) } : columnsView;
+  const backlogOpen = prefs.backlog || (!!card && isParked(card));
   const lanes = prefs.view === 'lanes';
   // choose opens what the add menu picked; a lanes cell's "+" passes its
   // start state (and the lane's agent) along.
@@ -1374,7 +1405,7 @@ export function TaskboardSection({ group: shown, snapshot, source: ownSource = t
   // The Backlog chip: always in the toolbar, right after the view switch,
   // on a board whose node knows the backlog.
   const backlogOn = backlogSupported(entry);
-  const backlogChip = backlogOn && html`<${BacklogChip} count=${counts.backlog || 0} open=${prefs.backlog} onToggle=${prefs.setBacklog}
+  const backlogChip = backlogOn && html`<${BacklogChip} count=${counts.backlog || 0} open=${backlogOpen} onToggle=${chosen(prefs.setBacklog)}
     actions=${api ? actions : null} tasks=${entry.tasks || []} />`;
   const toolbar = html`<div class="group-header-actions gf-title-row tb-toolbar">${addMenu}<${ViewSelector} prefs=${prefs} />${backlogChip}${
     prefs.view === 'list' && html`<${ListFilter} group=${shown.name} prefs=${prefs} columns=${entry.columns || []} epics=${epics.epics.length > 0} />`}<${EpicFilterMenu} group=${shown.name} />${
@@ -1402,7 +1433,7 @@ export function TaskboardSection({ group: shown, snapshot, source: ownSource = t
       closedActions=${closedActions} attrs=${{ 'data-fused-taskboard': shown.name }}>
     ${toolbar}
     <${ReadyGrouping.Provider} value=${prefs.readiness}><${TaskboardRows} entry=${lanes ? view : drawn} full=${entry} group=${group} snapshot=${snapshot} wizard=${wizard} actions=${api ? actions : null} readApi=${readApi}
-      view=${prefs.view} lanesBy=${prefs.by} byEpic=${prefs.listByEpic} backlog=${backlogOn && prefs.backlog} onHideBacklog=${() => prefs.setBacklog(false)}
+      view=${prefs.view} lanesBy=${prefs.by} byEpic=${prefs.listByEpic} backlog=${backlogOn && backlogOpen} onHideBacklog=${() => chosen(prefs.setBacklog)(false)}
       hidden=${prefs.listHidden} onHidden=${prefs.setListHidden} onNewTask=${choose} onLayout=${prefs.refresh} /><//>
   <//><//>`;
 }
