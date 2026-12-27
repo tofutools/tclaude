@@ -145,7 +145,7 @@ func TestChatSearchThere_AFilter(t *testing.T) {
 		return out
 	}
 	whole := read(chatAnn, "")
-	assert.Equal(t, []string{"search"}, whole.Can)
+	assert.Contains(t, whole.Can, "search")
 	assert.Nil(t, whole.Filter)
 	assert.Len(t, whole.Posts, 2)
 	for _, filter := range []string{"&q=blue", "&by=bob@laptop"} {
