@@ -16,6 +16,7 @@ import { createRefs } from './chat-tab-refs.js';
 import { createElsewhere } from './chat-tab-elsewhere.js';
 import { createMachines } from './chat-tab-machines.js';
 import { DIRECT_FIRST, keepMore, MORE, PAIRS_FIRST } from './chat-tab-pages.js';
+import { createWaitingThere } from './chat-tab-there.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
@@ -40,6 +41,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // The pages that show one of several things, which their address has too.
   const machines = createMachines({ api, now, ...(prefs ? { prefs } : {}) });
   const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
+  const waitingThere = createWaitingThere({ api, now });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.
@@ -181,7 +183,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const channel = elsewhere.channel.feed.peek()?.view.peek();
     const thread = elsewhere.thread.feed.peek()?.view.peek();
     if (channel?.phase === 'ready' && !channel.newer && !(thread && narrow.peek())) machines.see(channel.channel.id, Math.max(channel.channel.last_seq || 0, ...channel.posts.map(({ seq }) => seq)));
-    if (thread?.phase === 'ready') machines.seePosts(thread.channel.id, [thread.first, ...thread.posts].filter(Boolean).map(({ seq }) => seq));
+    const answers = thread?.phase === 'ready' ? [thread.first, ...thread.posts].filter(Boolean) : [];
+    if (answers.length) machines.seePosts(thread.channel.id, answers.map(({ seq }) => seq));
+    const inView = [...(channel?.phase === 'ready' && !(thread && narrow.peek()) ? channel.posts : []), ...answers];
+    const of = answers.length ? thread.channel.id : channel?.channel?.id;
+    if (inView.length) void machines.showed(of, [...new Set(inView.map(({ id }) => id))]);
   };
   // What fails is told again with the next tick.
   const tellRead = async () => {
@@ -206,7 +212,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (page.peek() === CHAT_THREADS) { await threads.check(); return; }
     if (page.peek() !== CHAT_WAITING) return;
     try {
-      waiting.value = { phase: 'ready', error: null, ...await api.waiting() };
+      const { there, ...rest } = await api.waiting();
+      waitingThere.take(there);
+      waiting.value = { phase: 'ready', error: null, ...rest };
+      if (shown.peek() && page.peek() === CHAT_WAITING) waitingThere.tick();
     } catch (error) {
       waiting.value = { ...waiting.peek(), error, phase: waiting.peek().phase === 'ready' ? 'ready' : 'error' };
     }
@@ -406,6 +415,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error) || (page.peek() === CHAT_THREADS && threads.view.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
     if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
+    if (page.peek() === CHAT_WAITING) waitingThere.tick();
     machines.tick();
     seeThere();
     void tellRead();
@@ -433,6 +443,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       return loadList();
     },
     waiting,
+    waitingThere,
+    // setThere takes how much there is for the operator on linked machines, by channel.
+    setThere: (counts) => machines.setNamed(counts),
     narrow,
     fresh,
     threadFresh,

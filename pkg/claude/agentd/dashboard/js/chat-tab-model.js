@@ -50,8 +50,9 @@ export function newsInThreads(unread, openThread = '') {
   return { next: threads[0][0], text: `${count} new for you`, where: threads.length === 1 ? 'in a thread' : `in ${threads.length} threads` };
 }
 
-// waitingCount is the number at Waiting for you: the questions, and what is to be confirmed.
-export const waitingCount = (chat) => (chat?.waiting || 0) + (chat?.confirm || 0);
+// waitingCount is the number at Waiting for you: the questions, what is to be confirmed, and
+// what is for the operator on linked machines.
+export const waitingCount = (chat) => (chat?.waiting || 0) + (chat?.confirm || 0) + Object.values(chat?.there || {}).reduce((sum, count) => sum + count, 0);
 
 // toConfirm says whether somebody thinks that a thread is done, and the operator is to say.
 export const toConfirm = (thread) => thread?.proposed?.to?.id === OPERATOR && !thread.done;
