@@ -1,9 +1,11 @@
 package agentd
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -42,6 +44,8 @@ type chatPostFiles struct {
 	announced int64
 	// token names an upload of the dashboard.
 	token string
+	// staged are files of such uploads, each with its path (daemonStaged). They stay there.
+	staged []string
 
 	dir    string
 	stored []db.ChatFile
@@ -91,7 +95,9 @@ func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode f
 	return files, false
 }
 
-func (f *chatPostFiles) any() bool { return f.parts != nil || f.token != "" || len(f.payload) > 0 }
+func (f *chatPostFiles) any() bool {
+	return f.parts != nil || f.token != "" || len(f.payload) > 0 || len(f.staged) > 0
+}
 
 func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
 	refuse := ""
@@ -123,6 +129,13 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		f.dir = dir
 		for _, a := range stored {
 			f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+		}
+		return true
+	}
+	if len(f.staged) > 0 {
+		if err := f.storeStaged(); err != nil {
+			writeError(w, http.StatusBadRequest, "attachments", err.Error())
+			return false
 		}
 		return true
 	}
@@ -181,6 +194,61 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return false
 	}
 	return true
+}
+
+// daemonStaged reports whether all the paths are files that the dashboard uploaded. The daemon
+// reads no others: whoever starts an agent can name any path.
+func daemonStaged(paths []string) bool {
+	for _, path := range paths {
+		if _, issued := daemonStagedAttachmentIdentity(path); !issued {
+			return false
+		}
+	}
+	return len(paths) > 0
+}
+
+// storeStaged copies staged into a new folder of the store.
+func (f *chatPostFiles) storeStaged() error {
+	base, err := filepath.EvalSymlinks(spawnAttachmentsBaseDir())
+	if err != nil {
+		return fmt.Errorf("resolve the folder of uploads: %w", err)
+	}
+	f.dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	if err := os.MkdirAll(f.dir, 0o700); err != nil {
+		return fmt.Errorf("create attachment directory: %w", err)
+	}
+	total, used := int64(0), map[string]bool{}
+	for _, path := range f.staged {
+		name := uniqueAttachmentName(sanitizeAttachmentFilename(filepath.Base(path)), used)
+		used[name] = true
+		file := db.ChatFile{Filename: name, StoragePath: filepath.Join(f.dir, name),
+			ContentType: cmp.Or(mime.TypeByExtension(filepath.Ext(name)), "application/octet-stream")}
+		if file.SizeBytes, err = copyStagedFile(base, path, file.StoragePath); err != nil {
+			return fmt.Errorf("attachment %q: %w", name, err)
+		}
+		if total += file.SizeBytes; total > spawnAttachmentMaxTotalBytes {
+			return errors.New("the attachments are larger than the limit")
+		}
+		f.stored = append(f.stored, file)
+	}
+	return nil
+}
+
+func copyStagedFile(base, path, to string) (int64, error) {
+	in, err := openDaemonStagedAttachment(base, path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	size, err := io.Copy(out, io.LimitReader(in, spawnAttachmentMaxFileBytes+1))
+	if err = errors.Join(err, out.Close()); err == nil && size > spawnAttachmentMaxFileBytes {
+		err = errors.New("larger than the limit")
+	}
+	return size, err
 }
 
 // checkQuota is checkMessageFileQuota for the files of every recipient.
