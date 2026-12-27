@@ -119,7 +119,7 @@ func remoteLinkJSON(groupID int64, dir string, names map[int64]string) []linkJSO
 			from, to = to, from
 		}
 		visible, messaging := !l.MembersHidden, !l.MessagingOff
-		out = append(out, linkJSON{Messaging: &messaging, ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible})
+		out = append(out, linkJSON{Messaging: &messaging, ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible, Channels: remoteLinkChannelsShown(&l)})
 	}
 	return out
 }

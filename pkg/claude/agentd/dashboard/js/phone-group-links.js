@@ -130,7 +130,7 @@ export function LinkSheet({ row, group, readOnly = false, close, fetchImpl, refr
   };
   const save = () => run('save', () => actions.updateLink({ id: link.id, from: link.from, to: link.to, mode }));
   // setChannels reports its own failure (a toast) too.
-  const channels = () => run('channels', () => actions.setChannels({ id: link.id, scope: link.from || link.to, on: !link.channels }));
+  const channels = () => run('channels', () => actions.setChannels({ id: link.id, scope: remote && link.direction === 'in' ? link.to : link.from || link.to, on: !link.channels }));
   // deleteLink reports its own failure (a toast) and answers false.
   const remove = () => run('remove', () => actions.deleteLink(deleteFields(link)));
   const pending = !remote ? false : deleteFields(link).pending;

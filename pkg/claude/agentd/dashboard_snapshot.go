@@ -430,7 +430,7 @@ func collectLinksSnapshot(names map[int64]string) []dashboardLink {
 			row.RemoteStateAt = l.RemoteStateAt.UTC().Format(time.RFC3339)
 		}
 		visible, messaging := !l.MembersHidden, !l.MessagingOff
-		row.MemberVisibility, row.Messaging = &visible, &messaging
+		row.MemberVisibility, row.Messaging, row.Channels = &visible, &messaging, remoteLinkChannelsShown(&l)
 		if p, _ := db.GetFederationProposal(l.ProposalID); p != nil {
 			row.Deadline = p.Deadline.UTC().Format(time.RFC3339)
 		}

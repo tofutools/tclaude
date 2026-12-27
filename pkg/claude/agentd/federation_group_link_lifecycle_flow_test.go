@@ -231,6 +231,7 @@ func TestFederation_TwoWayLinkToHereUnrestrictedAutoAccepts(t *testing.T) {
 	links := groupXLinks(t, f, g.Name)
 	require.Equal(t, "active", links["out"].RemoteState)
 	require.Equal(t, "active", links["in"].RemoteState)
+	require.False(t, linkChannelsOff(t, links["in"].ID), "it could open the chat channels itself")
 }
 
 // TestFederation_TwoWayLinkToHereRestrictedPromptsOnce is the same request

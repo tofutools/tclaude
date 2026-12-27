@@ -159,8 +159,8 @@ export function LinksList({ state, actions }) {
                 class="link-channels" disabled=${!!deleting} pressed=${link.channels}
                 onClick=${() => actions.setChannels({ id: link.id, scope, on: !link.channels })}
                 title=${link.channels
-    ? `Agents of ${link.from} also read and post in the open chat channels of ${link.to}. Click for messages only.`
-    : `This link carries messages only. Click to open the open chat channels of ${link.to} to agents of ${link.from} too.`}
+    ? `Agents of ${incoming ? remoteLabel(link, link.from) : link.from} also read and post in the open chat channels of ${remote && !incoming ? remoteLabel(link, link.to) : link.to}. Click for messages only.`
+    : `This link carries messages only. Click to open the open chat channels of ${remote && !incoming ? remoteLabel(link, link.to) : link.to} to agents of ${incoming ? remoteLabel(link, link.from) : link.from} too.`}
                 >${link.channels ? 'chat channels' : 'messages only'}<//>`}
               ${remote && typeof actions.setMemberVisibility === 'function' && html`<${Button} size="sm" type="button"
                 class=${`link-members${membersVisible ? '' : ' hidden'}`} disabled=${!!deleting} pressed=${membersVisible}

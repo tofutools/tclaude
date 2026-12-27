@@ -664,6 +664,9 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if human {
 		shareMembersOnOperatorAccept(p, changes)
 	}
+	if human || db.FederationPeerUnrestricted(row.Peer) {
+		openChannelsOnAccept(p, changes)
+	}
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
@@ -888,15 +891,16 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 	// edge exactly as our operator stored it keeps their choice, and any
 	// other starts withheld. An operator who accepts shares it
 	// (applyProposalDecision); a delegated auto-accept authorizes only the
-	// edge, and the operator can share later per link.
+	// edge, and the operator can share later per link. The open chat channels
+	// go the same way, but that a peer with unrestricted trust opens them.
 	for i := range links {
 		if links[i].Direction != "in" {
 			continue
 		}
-		links[i].MembersHidden = true
+		links[i].MembersHidden, links[i].ChannelsOff = true, true
 		if prior, e := db.GetFederationGroupLink(links[i].ID); e == nil && prior != nil && prior.LocalState == "pending" &&
 			prior.LocalGroupID == links[i].LocalGroupID && prior.RemoteGroupID == links[i].RemoteGroupID && prior.Mode == links[i].Mode {
-			links[i].MembersHidden = prior.MembersHidden
+			links[i].MembersHidden, links[i].ChannelsOff = prior.MembersHidden, prior.ChannelsOff
 		}
 	}
 	ok, err := db.SaveFederationProposal(row, expected, nil, links...)
@@ -1075,8 +1079,25 @@ func shareMembersOnOperatorAccept(p proto.PeerProposalPayload, changes []db.Prop
 	visible := false
 	for _, c := range changes {
 		if c.Link != nil && c.Link.Direction == "in" {
-			if _, err := db.SetFederationGroupLinkFlags(c.Link.ID, &visible, nil); err != nil {
+			if _, err := db.SetFederationGroupLinkFlags(c.Link.ID, &visible, nil, nil); err != nil {
 				logLink("could not share member status on the accepted link", append(linkLogArgs(c.Link), "error", err)...)
+			}
+		}
+	}
+}
+
+// openChannelsOnAccept opens the chat channels over each inbound edge of a peer's proposal that an
+// operator just accepted, or that is accepted since the peer may do everything here.
+func openChannelsOnAccept(p proto.PeerProposalPayload, changes []db.ProposalLocalChange) {
+	local, err := proposalLocalID()
+	if err != nil || p.Origin == local {
+		return
+	}
+	off := false
+	for _, c := range changes {
+		if c.Link != nil && c.Link.Direction == "in" {
+			if _, err := db.SetFederationGroupLinkFlags(c.Link.ID, nil, nil, &off); err != nil {
+				logLink("could not open the chat channels on the accepted link", append(linkLogArgs(c.Link), "error", err)...)
 			}
 		}
 	}
@@ -1186,7 +1207,7 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 }
 
 // handleRemoteGroupLinkUpdate changes this node's half of a cross-node
-// link's member visibility and messaging. The mode stays as both nodes
+// link's member visibility, messaging and chat channels. The mode stays as both nodes
 // agreed it: remove the link and link again to change that.
 func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {
 	if !requireHuman(w, r, "change a cross-node group link") {
@@ -1196,6 +1217,7 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		Mode             string `json:"mode,omitempty"`
 		MemberVisibility *bool  `json:"member_visibility"`
 		Messaging        *bool  `json:"messaging"`
+		Channels         *bool  `json:"channels"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 		writeError(w, 400, "invalid_arg", "bad body: "+err.Error())
@@ -1205,8 +1227,12 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 400, "invalid_arg", "a cross-node link keeps the mode both nodes agreed; remove it and link again to change it")
 		return
 	}
-	if in.MemberVisibility == nil && in.Messaging == nil {
-		writeError(w, 400, "invalid_arg", "member_visibility or messaging is required")
+	if in.Channels != nil && !chatMachinesOn() {
+		writeError(w, 400, "invalid_arg", "a link between machines carries messages only, no chat channels")
+		return
+	}
+	if in.MemberVisibility == nil && in.Messaging == nil && in.Channels == nil {
+		writeError(w, 400, "invalid_arg", "member_visibility, messaging or channels is required")
 		return
 	}
 	link, err := db.GetFederationGroupLink(id)
@@ -1218,7 +1244,7 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 404, "not_found", "no link in this group")
 		return
 	}
-	var hidden, off *bool
+	var hidden, off, channelsOff *bool
 	if in.MemberVisibility != nil {
 		v := !*in.MemberVisibility
 		hidden = &v
@@ -1227,7 +1253,11 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		v := !*in.Messaging
 		off = &v
 	}
-	if ok, err := db.SetFederationGroupLinkFlags(id, hidden, off); err != nil {
+	if in.Channels != nil {
+		v := !*in.Channels
+		channelsOff = &v
+	}
+	if ok, err := db.SetFederationGroupLinkFlags(id, hidden, off, channelsOff); err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
 	} else if !ok {
@@ -1239,12 +1269,16 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 500, "io", "link changed while updating it")
 		return
 	}
-	logLink("link settings changed", append(linkLogArgs(link), "group", g.Name, "member_visibility", !link.MembersHidden, "messaging", !link.MessagingOff)...)
+	logLink("link settings changed", append(linkLogArgs(link), "group", g.Name, "member_visibility", !link.MembersHidden, "messaging", !link.MessagingOff, "channels", !link.ChannelsOff)...)
 	// The peer's catalog of this node carries the shared member status.
 	if link.Direction == "in" && in.MemberVisibility != nil {
 		broadcastFederationCatalogs()
 	}
-	writeJSON(w, 200, map[string]any{"id": id, "member_visibility": !link.MembersHidden, "messaging": !link.MessagingOff})
+	out := map[string]any{"id": id, "member_visibility": !link.MembersHidden, "messaging": !link.MessagingOff}
+	if on := remoteLinkChannelsShown(link); on != nil {
+		out["channels"] = *on
+	}
+	writeJSON(w, 200, out)
 }
 
 func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {

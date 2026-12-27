@@ -147,8 +147,8 @@ type linkJSON struct {
 	// human/un-enrolled creator (then only ByConv is meaningful).
 	ByAgent string `json:"by_agent,omitempty"`
 	ByConv  string `json:"by_conv,omitempty"`
-	// Channels: a local link also opens the open chat channels of To. Absent while the
-	// chat is off.
+	// Channels: the link also opens the open chat channels of To. Absent while the chat is
+	// off; of a cross-node link it is this node's half (remoteLinkChannelsShown).
 	Channels *bool `json:"channels,omitempty"`
 }
 

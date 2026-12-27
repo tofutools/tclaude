@@ -127,7 +127,7 @@ export function createLinksActions({
       return patchLinkFlags(node, scope, id, { messaging: !!enabled }, `messaging ${enabled ? 'on' : 'off'}`);
     },
 
-    // setChannels has a link on this machine open the chat channels of the group it leads
+    // setChannels has a link, or this node's half of a cross-node one, open the chat channels of the group it leads
     // to, or carry messages only.
     async setChannels({ id, scope, on: open, node = '' }) {
       return patchLinkFlags(node, scope, id, { channels: !!open }, open ? 'opens chat channels' : 'messages only');
