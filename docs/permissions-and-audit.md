@@ -106,10 +106,13 @@ by sudo counts, and what it is denied does not. The same holds for:
 - a clone of another agent, with that agent's own permissions, and a clone of a group, with
   what the group and its members have
 - membership in a group that has permissions, when an agent adds, moves or clones **itself**
-  into it. Whoever may add members adds others as before: what members get was decided with
-  the group's permissions
+  into it
 - a schedule: an agent that changes what one of the operator's schedules does takes it over,
   so that it runs with the agent's rights. When and whether it runs can be changed without that.
+
+Whoever may add members to a group (`groups.members.add`) or spawn into it
+(`groups.members.spawn`) decides who gets what the group gives its members. Give those two with
+that in mind when the group has permissions.
 
 The refusal names the permission that is missing. The agent asks for it with
 `tclaude agent sudo request <slug>`, or repeats the command with `--ask-human`: the popup lists

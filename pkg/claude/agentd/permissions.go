@@ -435,7 +435,7 @@ var permissionRegistry = []PermSlug{
 		Slug:         PermGroupsMembersSpawn,
 		OwnerImplied: true,
 		ScopeDims:    []ScopeDim{ScopeDimGroup, ScopeDimSpawnProfile, ScopeDimSandboxProfile, ScopeDimPeer},
-		Description:  "Spawn a fresh session and add it to a group (tclaude agent spawn). Ownership contributes this slug scoped to each owned group; spawn guardrails still apply.",
+		Description:  "Spawn a fresh session and add it to a group (tclaude agent spawn). Whoever has this decides who gets what the group gives its members. Ownership contributes this slug scoped to each owned group; spawn guardrails still apply.",
 	},
 	{
 		Slug:         PermGroupsOwnersManage,
@@ -531,7 +531,7 @@ var permissionRegistry = []PermSlug{
 		Slug:         PermGroupsMembersAdd,
 		OwnerImplied: true,
 		ScopeDims:    []ScopeDim{ScopeDimGroup},
-		Description:  "Add members to a group (tclaude agent groups add)",
+		Description:  "Add members to a group (tclaude agent groups add). Whoever has this decides who gets what the group gives its members.",
 	},
 	{
 		Slug:         PermGroupsMembersRemove,
