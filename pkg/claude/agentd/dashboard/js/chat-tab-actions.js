@@ -16,9 +16,13 @@ import { dashboardState } from './snapshot-store.js';
 
 const quoted = (names) => names.map((name) => (name.startsWith('@') ? name : `@${name}`)).join(', ');
 
+// unreached says which names of a post are nobody's, '' when there are none.
+export const unreached = (answer, where = 'here') => (answer?.unresolved?.length ? `Sent, but nobody was reached as ${quoted(answer.unresolved)}: no such name ${where}, or several have it.` : '');
+
 export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, openSpawn = null, snapshot = () => null, fetchImpl = (...args) => globalThis.fetch(...args) }) {
   const said = (answer) => {
-    if (answer?.unresolved?.length) notify(`Sent, but nobody was reached as ${quoted(answer.unresolved)}: no such name here, or several have it.`, true);
+    const text = unreached(answer);
+    if (text) notify(text, true);
   };
   const orToast = async (run) => {
     try {

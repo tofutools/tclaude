@@ -33,6 +33,8 @@ type chatNewsJSON struct {
 	// ForYou is the number on the Chat tab: what names the operator and is new, and the
 	// threads that wait for them, each once.
 	ForYou int `json:"for_you"`
+	// There is how many of these are on other machines, by the channel's id with its machine.
+	There map[string]int `json:"there,omitempty"`
 	// Unread is everything, direct messages included.
 	Unread chatCountJSON `json:"unread"`
 	// Groups are by name, without direct messages.

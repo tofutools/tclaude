@@ -412,9 +412,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     scrollToLine(line);
     note();
   };
+  // tall is how high the list was when its place was last noted or put right.
+  const tall = useRef(0);
   const note = () => {
     const box = boxRef.current;
     if (!box) return;
+    tall.current = box.clientHeight;
     // At the end until it is scrolled up: a picture that arrives before the event of
     // the last scroll makes room below, which nobody scrolled away from.
     const atEnd = !feed.view.peek().newer && !atPost.current
@@ -482,8 +485,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     folding.current = true;
   };
   const onScroll = () => {
-    // What gets shorter can scroll the list by itself, before keep puts it right.
-    if (!folding.current) note();
+    // What gets shorter can scroll the list by itself, before keep puts it right. So can a
+    // field below that grows, at the end: nobody scrolled then.
+    if (place.current.atEnd && tall.current && tall.current !== boxRef.current.clientHeight) { tall.current = boxRef.current.clientHeight; keep(); }
+    else if (!folding.current) note();
     const { scrollTop, scrollHeight, clientHeight } = boxRef.current;
     if (scrollTop < NEAR_TOP) void feed.loadOlder();
     if (scrollHeight - scrollTop - clientHeight < NEAR_TOP) void feed.loadNewer();
@@ -508,7 +513,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!box || !globalThis.ResizeObserver) return undefined;
-    const observer = new globalThis.ResizeObserver(() => { keep(); noteAnchor(); if (folding.current) { folding.current = false; note(); } });
+    const observer = new globalThis.ResizeObserver(() => { tall.current = box.clientHeight; keep(); noteAnchor(); if (folding.current) { folding.current = false; note(); } });
     observer.observe(box);
     observer.observe(contentOf(box));
     return () => observer.disconnect();

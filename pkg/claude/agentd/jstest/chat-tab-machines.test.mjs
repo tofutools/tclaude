@@ -19,7 +19,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, sent: [],
+  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, sent: [], met: [], next: 4,
     posts: [post('po_000000000001@laptop', 1, 'Hello'), post(T, 2, 'Which day?', { state: { thread: T, replies: 1, version: 2 } })] };
   const read = (what) => { there.reads[what] += 1; if (there.away) throw Object.assign(new Error("laptop doesn't answer"), { status: 424, code: 'peer_unreachable' }); };
   const api = {
@@ -29,16 +29,23 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
     history: async (id) => { read('channel'); return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? there.posts : [], more: false }; },
     thread: async (id) => { read('thread'); return { channel: plans, first: there.posts.find((one) => one.id === id), posts: id === T ? [post('po_000000000003@laptop', 3, 'Tuesday', { thread: T })] : [], more: false }; },
-    post: async (draft) => { there.sent.push(draft); return { id: 'po_000000000009@laptop' }; },
+    post: async (draft) => { there.sent.push(draft); if (there.refuse) throw there.refuse; return { id: 'po_000000000009@laptop', channel_id: plans.id, seq: there.next, unresolved: there.unresolved }; },
+    membersThere: async (address) => { there.met.push(address); return [{ id: bob.author, name: bob.author_name }, { id: 'agt_0c0c@laptop', name: 'big carl@laptop' }, { id: 'operator@laptop', name: 'operator@laptop' }]; },
   };
   let time = Date.parse(at(30));
   let ticks = [];
   const said = [];
-  const state = createChatState({ api, home: phone, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
+  const notes = [];
+  // The page has a copy of what is stored, and null takes a field away.
+  const copy = { ...stored };
+  const merged = (raw, patch) => JSON.stringify(Object.fromEntries(Object.entries({ ...JSON.parse(raw || '{}'), ...patch }).filter(([, value]) => value !== null)));
+  const prefs = { getItem: (key) => copy[key] ?? null, setItem: (key, value) => { stored[key] = value; copy[key] = value; },
+    mergeItem: (key, patch) => { stored[key] = merged(stored[key], patch); copy[key] = merged(copy[key], patch); },
+    refreshItem: async (key) => { const more = copy[key] !== stored[key]; copy[key] = stored[key]; return more; } };
+  const state = createChatState({ api, home: phone, prefs, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: (run) => ticks.push(run), clearTimeout: () => { ticks = []; } }, announce: (location) => said.push(location) });
-  const actions = createChatActions({ api, state, notify: () => {}, takesFiles: true });
+  const actions = createChatActions({ api, state, notify: (text) => notes.push(text), takesFiles: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
-  const prefs = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; }, mergeItem: (key, patch) => { stored[key] = JSON.stringify({ ...JSON.parse(stored[key] || '{}'), ...patch }); } };
   const settle = () => harness.act(async () => { for (let i = 0; i < 80; i += 1) await Promise.resolve(); });
   const { container: root, unmount } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} prefs=${prefs} />`);
   await harness.act(() => state.restore({ tab: 'chat', selection: item ? 'elsewhere' : 'list', item }));
@@ -56,7 +63,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const row = (name) => list().find((one) => words(one).includes(name));
   const rows = () => list().map(words);
   const texts = (pane) => [...root.querySelectorAll(`${pane} .chat-post .chat-text`)].map((one) => one.textContent.trim());
-  return { harness, root, state, there, pass, press, rows, row, words, texts, settle, said, stored, phonePage, unmount };
+  return { harness, root, state, there, pass, press, rows, row, words, texts, settle, said, notes, stored, phonePage, unmount };
 }
 
 test('each machine stands with its groups after those here, by name, and folds as a whole', async (t) => {
@@ -150,7 +157,7 @@ test('a channel there opens, with a thread beside it that can be answered', asyn
   assert.equal(harness.document.activeElement, pane, 'the focus goes along');
   assert.match(words(pane), /# plans ?in web.*On laptop, another machine\..*What comes next/);
   assert.deepEqual(texts('.chat-channel-pane'), ['Hello', 'Which day?']);
-  assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-dot, .chat-composer').length, 0, 'no card, no presence, no field');
+  assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-dot').length, 0, 'no card, no presence');
   assert.deepEqual([...pane.querySelectorAll('.chat-post-tools button')].map((one) => one.getAttribute('aria-label')), ['Thread'], 'and nothing else that a post could do');
 
   await press(pane.querySelector('.chat-thread-chip'));
@@ -211,4 +218,128 @@ test('on the phone a channel is a screen, a tap opens its thread, and back leads
   await settle();
   assert.equal(phonePage.value.title, '# plans');
   assert.deepEqual(texts('.chat-channel-pane'), ['Hello', 'Which day?']);
+});
+
+const write = async ({ harness, settle }, box, text) => {
+  await harness.act(() => {
+    box.value = text;
+    box.setSelectionRange = (from, to) => { box.selectionStart = from; box.selectionEnd = to; };
+    box.setSelectionRange(text.length, text.length);
+    box.dispatchEvent(new harness.window.Event('input', { bubbles: true }));
+  });
+  await settle();
+};
+
+test('in a channel there one posts, names and asks those who are there', async (t) => {
+  for (const phone of [false, true]) {
+    const view = await setup(t, { phone });
+    const { root, row, press, there, words, notes, harness, unmount } = view;
+    await press(row('plans'));
+    assert.deepEqual(there.met, [plans.address]);
+    const pane = root.querySelector('.chat-channel-pane');
+    const box = pane.querySelector('.chat-composer textarea');
+    assert.equal(box.getAttribute('placeholder'), 'Post in # plans on laptop');
+    const names = () => [...pane.querySelectorAll('.chat-composer [role="option"]')].map(words);
+    await write(view, box, 'Hi @');
+    assert.deepEqual(names().map((name) => name.replace(/ ?agt_.*/, '')), ['bob@laptop', 'big carl@laptop', 'operator@laptop'], 'who wrote comes first, and nobody can name everybody at once');
+    await write(view, box, 'Hi @bi');
+    await harness.act(() => box.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Enter' })));
+    assert.equal(box.value.trim(), 'Hi @agt_0c0c@laptop', 'a name with a space goes by its id');
+
+    await press([...pane.querySelectorAll('.chat-composer button')].find((one) => words(one) === '? Ask'));
+    const who = pane.querySelector('.chat-ask input');
+    await harness.act(() => who.dispatchEvent(new harness.window.Event('focus', { bubbles: true })));
+    await harness.input(who, 'bob');
+    const option = [...root.querySelectorAll('.chat-ask [role="option"]')].find((one) => words(one).startsWith('bob@laptop'));
+    assert.ok(option);
+    assert.equal(option.querySelector('.online, .offline'), null, 'nothing is known of who is online there');
+    await harness.act(() => { option.dispatchEvent(new harness.window.Event('mousedown', { bubbles: true, cancelable: true })); option.click(); });
+    there.unresolved = ['@agt_0c0c'];
+    await press(pane.querySelector('.chat-send'));
+    assert.deepEqual(there.sent.map(({ channel: to, thread, body, ask, files }) => [to, thread, body, ask, files.length]), [[plans.id, '', 'Hi @agt_0c0c@laptop', bob.author, 0]]);
+    assert.match(notes[0], /nobody was reached as @agt_0c0c: no such name on laptop/);
+    there.refuse = Object.assign(new Error('x'), { status: 424, code: 'peer_unreachable' });
+    await write(view, box, 'Again');
+    await press(pane.querySelector('.chat-send'));
+    assert.match(words(pane.querySelector('.chat-composer .ui-error')), /laptop didn’t answer, so your post may have arrived or not.*only once/);
+    await unmount();
+  }
+});
+
+test('a channel there is bold for what was not seen, and a folded machine too', async (t) => {
+  for (const phone of [false, true]) {
+    const stored = {};
+    const { root, row, rows, press, there, pass, harness, state, unmount } = await setup(t, { phone, stored });
+    const bold = () => rows().filter((name) => row(name.replace(/ .*/, ''))?.closest(phone ? '.phone-chat-new' : '.chat-channel-new'));
+    const last = (seq) => { there.answer = { channels: [web, { ...plans, last_seq: seq }, nightly], silent: [] }; };
+    assert.deepEqual(bold(), [], 'all that is there at first sight counts as seen');
+    last(3);
+    await pass(60);
+    assert.deepEqual(bold(), ['#plans']);
+    await press(row('laptop'));
+    assert.deepEqual(bold(), ['⇄laptop']);
+    await press(row('laptop'));
+
+    // Opening it is seeing it, and what comes while it is open is seen.
+    there.posts.push(post('po_000000000003@laptop', 3, 'News'));
+    await press(row('plans'));
+    assert.equal(JSON.parse(stored['tclaude.dash.chat.machines.seen'])[plans.id], 3);
+    if (phone) await harness.act(() => state.show({ page: 'list' }));
+    assert.deepEqual(bold(), []);
+
+    // One's own post, with nothing new before it, is seen; one after something new says nothing.
+    const send = (seq) => { there.next = seq; return harness.act(() => state.elsewhere.send({ thread: T, body: 'x' })); };
+    await harness.act(() => state.show({ page: 'waiting' }));
+    await send(4);
+    last(4);
+    await pass(60);
+    assert.deepEqual(bold(), []);
+    await send(6);
+    last(6);
+    await pass(60);
+    if (phone) await harness.act(() => state.show({ page: 'list' }));
+    assert.deepEqual(bold(), ['#plans']);
+    // Another browser saw it.
+    stored['tclaude.dash.chat.machines.seen'] = JSON.stringify({ ...JSON.parse(stored['tclaude.dash.chat.machines.seen']), [plans.id]: 6 });
+    await pass(60);
+    assert.deepEqual(bold(), []);
+
+    // It saw more, and this page doesn't know: what is seen here takes nothing back.
+    const KEY = 'tclaude.dash.chat.machines.seen';
+    const know = (seq) => { stored[KEY] = JSON.stringify({ ...JSON.parse(stored[KEY]), [plans.id]: seq }); };
+    know(10);
+    await harness.act(() => state.machines.seePosts(plans.id, [7]));
+    assert.equal(JSON.parse(stored[KEY])[plans.id], 10);
+    // A number that is none is not taken, and nothing waits for ever.
+    know(2 ** 53);
+    await pass(60);
+    await harness.act(() => state.machines.seePosts(plans.id, [2 ** 53]));
+    await harness.act(() => state.machines.see(plans.id, 2 ** 60));
+    assert.equal(JSON.parse(stored[KEY])[plans.id], 2 ** 53);
+
+    // What a machine doesn't have any more is forgotten, unless it didn't say all.
+    there.answer = { channels: [web], silent: [off('rig')] };
+    await pass(60);
+    assert.deepEqual(Object.keys(JSON.parse(stored[KEY])).sort(), [web.id, nightly.id].sort());
+    assert.ok(root);
+    await unmount();
+  }
+});
+
+test('the field over the list finds the channels there', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, settle, words, said, press, unmount } = await setup(t, { phone });
+    await harness.input(root.querySelector('input[name="chat-jump"]'), 'plan');
+    await settle();
+    const [found] = root.querySelectorAll(phone ? '.phone-chat-list .phone-chat-row' : '.chat-found .chat-channel');
+    assert.match(words(found), /plans.*on laptop · web/);
+    if (phone) {
+      // Held, it has no card: that would be of a channel here.
+      await harness.act(() => found.dispatchEvent(Object.assign(new harness.window.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0, pointerId: 1, clientX: 5, clientY: 5 })));
+      assert.doesNotMatch(found.className, /phone-holding/);
+    }
+    await press(found);
+    assert.equal(said.at(-1).item, plans.id);
+    await unmount();
+  }
 });

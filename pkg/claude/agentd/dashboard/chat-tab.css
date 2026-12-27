@@ -463,7 +463,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-file small { color: var(--ui-muted); }
 
 /* Writing */
-.chat-composer { position: relative; flex: none; margin: 0 16px 14px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
+.chat-composer { position: relative; flex: none; margin: 0 16px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
 /* Why nothing was sent (chat-tab-nothing.js): over the field, so that nothing moves. */
 .chat-refused { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 2; pointer-events: none; }
 .chat-refused span { display: block; padding: 4px 10px; border: 1px solid var(--chat-you); border-radius: 6px; background: var(--ui-card-bg); color: var(--ui-warn-text); font-size: 12.5px; }
@@ -522,6 +522,13 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
+/* The buttons beside the text, while that is one line (chat-tab-one-line.js). */
+.chat-one-line { flex-direction: row; align-items: center; padding: 5px 6px 5px 10px; }
+.chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; position: static; }
+.chat-one-line .chat-composer-tools { flex: none; }
+.chat-one-line .chat-composer-tools .ui-btn:not(.chat-send) { min-width: 26px; justify-content: center; }
+.chat-one-line .chat-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chat-one-line .ui-textarea::placeholder, .chat-one-line .cm-placeholder { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-names {
   position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 9; min-width: 320px; max-width: 100%; max-height: min(264px, 40vh); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; margin: 0; padding: 4px; list-style: none;
   border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-card-bg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
@@ -550,6 +557,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 :is(.chat-tab, .phone-chat-about, .phone-chat-edit) .chat-dot-idle { border-width: 1.5px; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 :is(.chat-tab, .phone-chat-about, .phone-chat-edit) .chat-dot-offline { border-width: 1.5px; background: none; color: var(--ui-muted); }
 .chat-below { display: flex; align-items: center; gap: 12px; height: 20px; margin: 4px 0 -4px; overflow: hidden; white-space: nowrap; font-size: 12.5px; }
+.chat-composer + .chat-below { flex: none; height: 23px; margin: 0 16px; padding: 0 12px; }
 .chat-below > * { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-read-only ~ .chat-below, .chat-below:has(+ .chat-read-only) { margin: 0 16px; }
 .chat-activity { padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; text-align: left; }

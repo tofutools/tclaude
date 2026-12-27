@@ -85,7 +85,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const { free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
   const machines = state.machines?.list.value || [];
   const machineFolds = useMachineFolds(prefs);
-  const jump = useJump({ finder, own, snapshot });
+  const jump = useJump({ finder, own, snapshot, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
   const onOpen = (id) => { setQuery(''); go(id); };
@@ -95,7 +95,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
       autocomplete="off" enterkeyhint="go" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)}
       onKeyDown=${(event) => { if (event.key !== 'Enter' || event.isComposing || !text) return; if (found.length && !messages) onOpen(found[0].channel.id); else search(); }} />
     ${text ? html`<${Check} labelClass="phone-chat-messages" name="chat-jump-messages" checked=${messages} onChange=${(event) => setMessages(event.currentTarget.checked)}>Also search in messages<//><div role="navigation" class="phone-chat-list" aria-label="Found">
-        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${entry.channel.machine ? null : onCard} />`)}
         ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}
         <button data-ui-exempt type="button" class="phone-chat-row phone-chat-search" onClick=${search}><span class="chat-channel-mark" aria-hidden="true">🔍</span><span class="phone-chat-name">Search for “${text}”</span></button></div>`
       : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">
@@ -107,7 +107,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
-        <${DirectRows} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
+        <${DirectRows} total=${list.totals?.direct} onMore=${state.moreDirect} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
         <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
         ${list.phase === 'ready' && !free.topics.length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
         ${free.topics.map((channel) => row(channel))}
@@ -117,7 +117,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         </div>`)}
         ${machines.length > 0 && html`<${Heading} text="On other machines" />
           ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
-        ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
+        ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${state.morePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>
         ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${Row} key=${channel.id} channel=${channel} hint=${hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`} />`}

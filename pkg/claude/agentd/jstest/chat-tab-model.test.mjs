@@ -109,6 +109,10 @@ test('a name is written where it is typed, by id when two have it', () => {
   assert.deepEqual(byName('Kari'), ['Karin', 'k8s-operator', 'kari-ui']);
   assert.deepEqual(byName(''), ['Kari', 'Karin', 'k8s-operator', 'kari tests', 'kari-ui']);
   assert.deepEqual(mentionChoices([], 'ch').map((c) => c.text), ['@channel']);
+  // On another machine a name works in a post when it ends as the id does. One without a label
+  // here is called by its own name in the one, and by its id in the other.
+  const far = [{ id: 'agt_1@laptop', name: 'bob@laptop' }, { id: 'agt_2@laptop', name: 'big carl@laptop' }, { id: 'agt_3@inst_ab12', name: 'ann@rig' }, { id: 'operator@inst_ab12', name: 'operator@rig' }];
+  assert.deepEqual(mentionChoices(far, '', [], { everybody: false }).map((c) => c.text).sort(), ['@agt_2@laptop', '@agt_3@inst_ab12', '@bob@laptop', '@operator@inst_ab12']);
   assert.deepEqual(putMention('ask @bo now', 7, { from: 4 }, { text: '@bob' }), { text: 'ask @bob now', caret: 8 });
 });
 

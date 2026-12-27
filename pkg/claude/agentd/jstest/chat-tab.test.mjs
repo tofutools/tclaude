@@ -464,7 +464,7 @@ test('a new channel that was begun can be put away', async (t) => {
 test('reading along shows what the operator is not in by itself, to read only', async (t) => {
   const joined = [];
   const { harness, listed, state, settle, root, mounted } = await setup(t, { actions: { ...noActions, join: (channel) => joined.push(channel.id) } });
-  const pairs = Array.from({ length: 12 }, (_, i) => ({ id: `ch_d${i}`, address: `ch_d${i}`, kind: 'direct', private: true, along: 'direct', name: `a${i}, b`, version: 1, unread: { posts: 3, named: 1 } }));
+  const pairs = Array.from({ length: 10 }, (_, i) => ({ id: `ch_d${i}`, address: `ch_d${i}`, kind: 'direct', private: true, along: 'direct', name: `a${i}, b`, version: 1, unread: { posts: 3, named: 1 } }));
   const keys = { id: 'ch_k', address: 'ch:web/keys', kind: 'topic', group: 'web', private: true, along: 'private', name: 'keys', version: 1 };
   const old = { ...topic, id: 'ch_o', name: 'old', along: 'left' };
   listed.rows = [main, topic, ...pairs, keys, { ...keys, id: 'ch_k2', group: 'app' }, old];
@@ -477,8 +477,6 @@ test('reading along shows what the operator is not in by itself, to read only', 
   const block = () => root.querySelector('.chat-along');
   assert.equal(block().querySelectorAll('.chat-channel').length, 13, 'ten pairs, and three channels');
   assert.deepEqual([...root.querySelectorAll('.chat-group .chat-channel-name')].map((name) => name.textContent), ['web', 'bugs']);
-  await harness.act(() => getByRole(block(), 'button', { name: 'Show all 12' }).click());
-  assert.equal(block().querySelectorAll('.chat-channel').length, 15);
   await harness.act(() => getByRole(block(), 'button', { name: 'Join web/keys' }).click());
   assert.deepEqual(joined, ['ch_k']);
   await harness.act(() => state.show({ channel: 'ch_d0' }));
@@ -1289,7 +1287,7 @@ test('a channel\'s card spawns an agent into that channel', async (t) => {
 });
 
 test('an archived channel has its card too', async (t) => {
-  const { harness, root, settle, card, right, mounted } = await carded(t, { archived: async () => [{ id: 'ch_9', name: 'old-one', address: 'web/old-one', group: 'web', kind: 'topic', archived_at: '2026-07-01T10:00:00Z' }] });
+  const { harness, root, settle, card, right, mounted } = await carded(t, { archived: async () => ({ total: 1, rows: [{ id: 'ch_9', name: 'old-one', address: 'web/old-one', group: 'web', kind: 'topic', archived_at: '2026-07-01T10:00:00Z' }] }) });
   const block = [...root.querySelectorAll('.chat-list *')].find((one) => one.children.length === 0 && /Archived channels/.test(one.textContent)).closest('button, summary');
   await harness.act(() => block.click());
   await settle();

@@ -101,7 +101,7 @@ test('the menu edits a channel: only what was changed is sent, and a refusal sta
 test('archived channels are asked for when they are unfolded, and again when the list changed', async (t) => {
   const { harness, manage: { ArchivedBlock }, settle } = await setup(t);
   let asked = 0;
-  const load = async () => { asked += 1; return [{ id: 'ch_9', name: 'old', group: 'web' }]; };
+  const load = async () => { asked += 1; return { rows: [{ id: 'ch_9', name: 'old', group: 'web' }], total: 1 }; };
   const row = (channel, hint) => harness.html`<a key=${channel.id}>${channel.name} ${hint}</a>`;
   const view = (channels, at = 0) => harness.html`<${ArchivedBlock} load=${load} at=${at} channels=${channels} row=${row} />`;
   const mounted = await harness.mount(view([topic]));
