@@ -15,7 +15,6 @@
 :root[data-layout="phone"] .phone-diag-search { flex: 1; min-width: 0; }
 :root[data-layout="phone"] .phone-diag-filters :is(.ui-btn, select) { flex: none; }
 :root[data-layout="phone"] .phone-diag-filters .ui-btn { font-size: 14px; }
-:root[data-layout="phone"] .phone-diag-toggle.on { border-color: var(--ui-focus); color: var(--ui-text-strong); }
 :root[data-layout="phone"] .phone-diag-count { margin: 4px 0; font-size: 12px; }
 :root[data-layout="phone"] .phone-diag-row > summary {
   display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 0;

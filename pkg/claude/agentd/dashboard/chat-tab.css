@@ -705,7 +705,10 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-filter > input { flex: 1 1 220px; min-width: 0; }
 .chat-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
-.chat-filter-button.active, .chat-filter-chips .active { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); }
+/* The button that opens the filter, and the list of whom, look switched on (ui.css) while
+   something is set. They are no toggles, so they have no aria-pressed. */
+.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
+.ui-btn.chat-filter-button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
 .chat-filter-new { color: var(--ui-focus); font-weight: 600; }
 .chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
 .chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }

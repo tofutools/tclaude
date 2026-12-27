@@ -122,8 +122,8 @@ export function AddGrantDialog({ targets, initialTarget, groups, actions, confir
       <div class="fa-gd-pick">
         <input id="fleet-grant-search" type="text" placeholder="Search permissions: name or what it allows…" value=${q} autocomplete="off" spellcheck="false" onInput=${(e) => setQ(e.currentTarget.value)} />
         <div class="fa-gd-chips">
-          <button type="button" data-ui-exempt class=${`fa-gd-chip${cat ? '' : ' on'}`} data-cat="" onClick=${() => setCat('')}>All <span class="muted">${PEER_SLUGS.length}</span></button>
-          ${GRANT_CATEGORIES.map((c) => html`<button key=${c} type="button" data-ui-exempt class=${`fa-gd-chip${cat === c ? ' on' : ''}`} data-cat=${c} onClick=${() => setCat(cat === c ? '' : c)}>${c} <span class="muted">${counts[c]}</span></button>`)}
+          <button type="button" data-ui-exempt class=${`fa-gd-chip${cat ? '' : ' on'}`} aria-pressed=${cat ? 'false' : 'true'} data-cat="" onClick=${() => setCat('')}>All <span class="muted">${PEER_SLUGS.length}</span></button>
+          ${GRANT_CATEGORIES.map((c) => html`<button key=${c} type="button" data-ui-exempt class=${`fa-gd-chip${cat === c ? ' on' : ''}`} aria-pressed=${cat === c ? 'true' : 'false'} data-cat=${c} onClick=${() => setCat(cat === c ? '' : c)}>${c} <span class="muted">${counts[c]}</span></button>`)}
           <label class="muted fa-gd-hide"><input id="fleet-grant-hide-sensitive" type="checkbox" checked=${hideSensitive} onChange=${(e) => setHideSensitive(e.currentTarget.checked)} /> hide sensitive</label>
         </div>
         <div class="fa-gd-list" id="fleet-grant-list">
