@@ -167,6 +167,47 @@ test('Enter starts a line, and a text outlives the page', async (t) => {
   await h.mounted.unmount();
 });
 
+test('the files of a draft come back too, and one that does not is named', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
+  const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
+  const texts = new Map();
+  const store = { getItem: (key) => texts.get(key) ?? null, setItem: (key, value) => texts.set(key, value) };
+  const lying = new Map();
+  const files = { load: async (at) => lying.get(at) || [], save: async (at, list) => { if (list.length) lying.set(at, list); else lying.delete(at); } };
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  const open = () => keptDrafts(store, createDrafts(), files);
+  const entry = (id, name) => ({ id, file: new File(['x'], name), name, size: 1, url: '' });
+  const namesOf = (drafts) => drafts.of('ch_1').value.files.map(({ name }) => name);
+
+  let drafts = open();
+  drafts.of('ch_1');
+  drafts.addFiles('ch_1', () => [entry(1, 'a.pdf'), entry(2, 'b.pdf')]);
+  drafts = open();
+  drafts.of('ch_1');
+  // One that is attached before the others are back stays.
+  drafts.addFiles('ch_1', (now) => [...now, entry(1, 'c.pdf')]);
+  await settle();
+  assert.deepEqual(namesOf(drafts), ['a.pdf', 'b.pdf', 'c.pdf']);
+  assert.equal(new Set(drafts.of('ch_1').value.files.map(({ id }) => id)).size, 3);
+  assert.equal(drafts.of('ch_1').value.error, '');
+  assert.equal(lying.get('ch_1').length, 3);
+
+  lying.set('ch_1', lying.get('ch_1').slice(0, 1));
+  drafts = open();
+  drafts.of('ch_1');
+  await settle();
+  assert.deepEqual(namesOf(drafts), ['a.pdf']);
+  assert.match(drafts.of('ch_1').value.error, /^Not attached any more: b\.pdf, c\.pdf\./);
+
+  assert.equal(await drafts.send('ch_1', { channel: 'ch_1' }, async () => ({})), true);
+  assert.equal(lying.size, 0, 'nothing stays of what was sent');
+  drafts = open();
+  drafts.of('ch_1');
+  await settle();
+  assert.equal(drafts.of('ch_1').value.error, '');
+});
+
 test('Now has the questions of the chat, and a tap opens the thread', async (t) => {
   const harness = await createPreactHarness(t);
   const { ChatQuestions } = await harness.importDashboardModule('js/phone-chat-now.js');

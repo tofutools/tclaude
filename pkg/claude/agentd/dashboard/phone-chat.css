@@ -232,3 +232,7 @@
 :root[data-layout="phone"] .chat-profile-status { flex-wrap: wrap; }
 :root[data-layout="phone"] .chat-profile-status > input { flex-basis: 50%; }
 :root[data-layout="phone"] .chat-profile-status > select { flex: 1 1 auto; }
+
+/* The ✕ of an attached file is as big as the field's other buttons. */
+:root[data-layout="phone"] .chat-composer .spawn-attachments-list li { padding: 0 0 0 6px; }
+:root[data-layout="phone"] .chat-composer .att-remove { min-width: 44px; min-height: 44px; }
