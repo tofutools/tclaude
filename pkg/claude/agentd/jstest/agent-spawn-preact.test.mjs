@@ -627,6 +627,12 @@ test('agent-spawn actions preserve effort memory, HTTP errors, upload retry inpu
   assert.equal(options.length, 1, 'on a phone it would cover the page');
   delete harness.window.document.documentElement.dataset.layout;
 
+  const notes = [];
+  const noting = createAgentSpawnActions({ notify: (...given) => notes.push(given) });
+  await noting.complete({ agent_id: 'agt_n', chat: { thread: 'po_9', url: 'http://127.0.0.1:1/chat/ch_1/po_9' } }, { name: 'worker', group: 'alpha' });
+  await noting.complete({ agent_id: 'agt_n' }, { name: 'worker', group: 'alpha' });
+  assert.deepEqual(notes.map(([, , options]) => options?.action.label), ['Open the thread', undefined]);
+
   const beforeWebCompletion = calls.length;
   await actions.complete(
     {
@@ -2254,6 +2260,16 @@ test('after a failed start the dialog stands on its thread, and posts only what 
   await spawn();
   assert.deepEqual(log.filter(([kind]) => kind === 'spawn').map(([, ...rest]) => rest), [
     ['Paint the shed\nin red', undefined, ['/up/red.txt']], ['', 'po_7', undefined], ['', 'po_7', ['/up/blue.txt']], ['', 'po_7', ['/up/red.txt']]], 'a corrected file is new, though it has the name and the size');
+  assert.match(host.querySelector('#agent-spawn-init-msg').placeholder, /the thread is its task/);
+
+  // Files that the phone's short form had come along, and are a task without a name.
+  state.open({ groupName: 'alpha', attachments: [{ id: 1, file: new File(['x'], 'IMG_1.jpg'), name: 'IMG_1.jpg', size: 1 }] });
+  await flush(harness);
+  await settleWorktrees(harness);
+  assert.equal(host.querySelector('.att-name').textContent, 'IMG_1.jpg');
+  assert.doesNotMatch(host.querySelector('#agent-spawn-init-msg').placeholder, /thread/);
+  await spawn();
+  assert.deepEqual(log.filter(([kind]) => kind === 'spawn').at(-1).slice(1), ['', undefined, ['/up/IMG_1.jpg']]);
   mounted.cleanup();
 });
 

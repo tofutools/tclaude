@@ -25,6 +25,8 @@ test('shell feedback state replaces and cleans timers and resolves confirmations
   assert.equal(state.toast.value.visible, false);
   state.notify('x'.repeat(121), true);
   assert.equal([...timers.values()].at(-1).ms, 10000, 'a long message stays longer');
+  state.notify('x'.repeat(121), true, { action: { label: 'Open', run: () => {} } });
+  assert.equal([...timers.values()].at(-1).ms, 10000, 'also with a button');
 
   const first = state.confirm({ title: 'One' });
   const second = state.confirm({ title: 'Two', cancelLabel: 'Keep' });

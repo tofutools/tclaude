@@ -416,6 +416,9 @@ func TestSpawnChat_AttachedFilesAreOnThePost(t *testing.T) {
 	prompt(mine, shot)
 	direct := h.mustSpawn("", map[string]any{"name": "five", "initial_message": "Read it", "chat_channel": "none", "attachments": []string{shot}})
 	prompt(direct, shot)
+	photo := h.mustSpawn("", map[string]any{"name": "six", "initial_message": "", "chat_channel": "none", "attachments": []string{shot}})
+	assert.NotContains(t, prompt(photo, "Your task is in the attached files"), "wait for the first instruction")
+	prompt(photo, shot)
 	assert.Equal(t, stored, h.inStore())
 }
 

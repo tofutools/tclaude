@@ -1014,7 +1014,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     const submitTiming = {};
     const markTiming = (stage) => { submitTiming[stage] = performance.now() - clickedAt; };
     let next = draft;
-    const validation = validateSpawnDraft(next, context);
+    const validation = validateSpawnDraft(next, context, attachments.length);
     if (validation) {
       setError(validation);
       if (validation.includes('name') || validation.includes('description')) nameRef.current?.focus();
@@ -1168,7 +1168,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     submitLock.current = true;
     const release = () => { submitLock.current = false; };
     let next = draft;
-    const validation = validateSpawnDraft(next, context);
+    const validation = validateSpawnDraft(next, context, attachments.length);
     if (validation) {
       setError(validation);
       if (validation.includes('name') || validation.includes('description')) nameRef.current?.focus();
