@@ -57,8 +57,11 @@ export const OperatorMark = ({ id = OPERATOR }) => (id === OPERATOR && operatorN
 
 export const statusWords = ({ emoji, text } = {}) => [emoji, text].filter(Boolean).join(' ');
 
+// These would read as the operator's mark beside a name.
+const CHECKS = /^[☑✔]/u;
+
 // StatusSign is a status beside a name in a post: its emoji, and the words when one points at it.
 export function StatusSign({ id }) {
   const { status } = aboutOf(id);
-  return status ? html`<span class="face-status" role="img" title=${statusWords(status)} aria-label=${`Status: ${statusWords(status)}`}>${status.emoji || '💬'}</span>` : null;
+  return status ? html`<span class="face-status" role="img" title=${statusWords(status)} aria-label=${`Status: ${statusWords(status)}`}>${!status.emoji || (id !== OPERATOR && CHECKS.test(status.emoji)) ? '💬' : status.emoji}</span>` : null;
 }

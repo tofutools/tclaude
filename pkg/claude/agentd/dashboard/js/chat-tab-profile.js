@@ -76,8 +76,9 @@ export function useProfile({ of: { id }, onDone, api = profileApi, refresh = ref
   const dirty = !!picked || Object.keys(change()).length > 0;
   const form = useForm(async () => {
     const body = change();
-    if (Object.keys(body).length) await api.change(id, body);
+    // The image first: it is what can be refused, and then nothing is changed yet.
     if (picked?.file) await api.upload(id, picked.file);
+    if (Object.keys(body).length) await api.change(id, body);
     await refresh();
   }, onDone);
   const face = picked?.none ? null : picked || faceOf(id, true);
@@ -103,11 +104,12 @@ export function ProfileFields({ of, form, phone = false, nameRef = null }) {
   const file = useRef(null);
   // One choice of emojis at a time is open: that of the picture, or of the status.
   const [picking, setPicking] = useState('');
+  const opener = useRef(null);
   const { own, face, busy } = form;
   const lately = latelyIn();
   const shown = face ? facePart(face) : { look: `chat-avatar-${authorLook(of.id, of.name).look}`, inside: authorLook(of.id, of.name).initials };
-  const picker = (what, onPick) => picking === what && html`<div class=${`chat-profile-emoji${phone ? ' phone-chat-emoji' : ''}`}><${EmojiPicker} phone=${phone} lately=${lately.all()} onPick=${(emoji) => { setPicking(''); lately.note(emoji); onPick(emoji); }} /></div>`;
-  const toggle = (what) => () => setPicking(picking === what ? '' : what);
+  const picker = (what, onPick) => picking === what && html`<div class=${`chat-profile-emoji${phone ? ' phone-chat-emoji' : ''}`} onKeyDown=${(event) => { if (event.key === 'Enter') event.stopPropagation(); }}><${EmojiPicker} phone=${phone} lately=${lately.all()} onPick=${(emoji) => { setPicking(''); if (!phone) opener.current?.focus(); lately.note(emoji); onPick(emoji); }} /></div>`;
+  const toggle = (what) => (event) => { opener.current = event.currentTarget; setPicking(picking === what ? '' : what); };
   const value = (set) => (event) => set(event.currentTarget.value);
   return html`<div class="chat-profile">
     <div class="chat-profile-face"><span class=${`chat-avatar chat-avatar-large ${shown.look}`} style=${shown.style} aria-hidden="true">${shown.inside}</span>

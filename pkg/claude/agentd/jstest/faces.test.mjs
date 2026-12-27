@@ -58,7 +58,11 @@ test('the operator has their name and a mark in posts, and a status its emoji un
   assert.deepEqual([head().querySelector('.face-status').textContent, head().querySelector('.face-status').title], ['🍽', '🍽 back at 15:00']);
   assert.equal(mounted.container.querySelector('.chat-mention-you').textContent, '@Kari Moe');
   assert.deepEqual([authorName(post), authorLook('operator').initials], ['Kari Moe', 'KM']);
-  await say({ operator: { name: 'Kari Moe' } });
+  const agent = await harness.mount(harness.html`<${PostRow} post=${{ ...post, author: 'agt_a', author_name: 'Karl' }} />`);
+  await say({ operator: { name: 'Kari Moe' }, agt_a: { status: { emoji: '☑️', text: 'done' } } });
+  assert.equal(agent.container.querySelector('.face-status').textContent, '💬', 'no check mark behind the name of an agent');
+  assert.equal(agent.container.querySelector('.face-operator'), null);
+  await agent.unmount();
   assert.equal(head().querySelector('.face-status'), null);
   await mounted.unmount();
 });
