@@ -513,6 +513,9 @@ It shows AGENT, GROUP, STATUS, HARNESS, DIRECTORY and BRANCH, plus plain tmux se
 | `?` or `h` | Help |
 | `q`, `esc`, `ctrl+c` | Quit, with a confirmation. Quitting a `--tui` daemon **shuts down the daemon**. |
 
+With the chat on, *Chat thread* in the spawn form says where the message becomes a
+[thread](chat.md#the-thread-of-a-new-agents-task).
+
 The spawn form has Model and Effort fields. Leave them blank to use the profile or
 harness default. Text fields take your terminal's paste (`ctrl+shift+v`, `cmd+v` or
 tmux's `prefix ]`). `ctrl+v` is deliberately not bound, because the console can be a

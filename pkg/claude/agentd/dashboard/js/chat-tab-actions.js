@@ -190,9 +190,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       };
     },
     // spawn opens the dialog that Groups has, on the channel's group.
-    spawn: openSpawn && (async (channel) => {
+    // With a thread, { id, title }, the agent is started in that.
+    spawn: openSpawn && (async (channel, thread = null) => {
       const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
-      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
+      try { await openSpawn({ groupName: channel.group || '', from: spawnFrom({ channel, thread, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
     }),
     // Whoever is in as the Steward (steward) is out when the role is, and stays when it is
     // of the channel's group. Without an id nobody has the role.

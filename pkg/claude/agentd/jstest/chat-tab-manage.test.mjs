@@ -37,7 +37,9 @@ test('an agent is spawned with the dialog of Groups, and added to a private chan
   const items = (channel) => channelItems({ channel, snapshot, actions, onManage() {} });
   await items(topic).find(({ key }) => key === 'spawn').run();
   assert.equal(opened[0].groupName, 'web');
-  assert.deepEqual(opened[0].from, { note: '', onSpawned: null }, 'an open channel has it by itself');
+  assert.deepEqual(opened[0].from, { note: '', onSpawned: null, place: topic.id }, 'an open channel has it by itself');
+  await actions.spawn({ ...topic, private: true }, { id: 'po_1', title: 'Paint' });
+  assert.deepEqual(opened[1].from, { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' } }, 'started in a thread, the daemon lets it in');
   assert.equal(items({ ...topic, read_only: true }).some(({ key }) => key === 'spawn'), false);
 
   const said = []; const invited = []; let now = snapshot; let waits = 0; let refuse = 1;

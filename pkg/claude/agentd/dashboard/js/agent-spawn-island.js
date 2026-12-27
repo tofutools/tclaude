@@ -1,3 +1,5 @@
+import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
+import { chatStartHint } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -347,7 +349,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
   // sheet: its prompt and name). It is the operator's input, so it survives
   // the profile applied below and makes the form dirty.
   const carried = useMemo(() => Object.fromEntries(Object.entries({
-    initialMessage: current.options.initialMessage, name: current.options.name,
+    initialMessage: current.options.initialMessage, name: current.options.name, chatThread: current.options.chatThread,
   }).filter(([, value]) => typeof value === 'string' && value !== '')), [current]);
   const [draft, setDraft] = useState(() => ({ ...initial, ...carried }));
   const [baseline, setBaseline] = useState(initial);
@@ -694,6 +696,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     return () => clearTimeout(timer);
   }, [draft.harness, draft.sandbox, draft.sandboxImpl, draft.approval, draft.cwd]);
 
+  const chatPlaces = useChatPlaces(draft.group, { on: current.chat, load: actions.loadChatPlaces || loadChatPlaces });
+  const hasTask = !!draft.initialMessage.trim();
   const update = (key, value) => {
     touched.current.add(key);
     operatorSet.current.add(key);
@@ -1366,6 +1370,12 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
         placeholder="optional — the new agent's task brief; delivered to its inbox, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
     </label>
+    ${chatPlaces && draft.harness !== 'shell' && html`<label class="cron-create-row" id="agent-spawn-chat-thread-row">
+      <span class="cron-create-label">Chat thread</span>
+      <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${current.options.from?.thread || null}
+        hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
+      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces)}</small></span>
+    </label>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">
       <span class="cron-create-label">Saved prompts</span>

@@ -31,6 +31,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/channels", handleChatChannels},
 	{"POST /v1/chat/channels", handleChatChannelCreate},
 	{"PATCH /v1/chat/channels", handleChatChannelEdit},
+	{"GET /v1/chat/places", handleChatPlaces},
 	{"GET /v1/chat/members", handleChatMembers},
 	{"POST /v1/chat/members", handleChatAddMember},
 	{"DELETE /v1/chat/members", handleChatRemoveMember},

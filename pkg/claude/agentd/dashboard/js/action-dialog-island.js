@@ -1,3 +1,4 @@
+import { ChatPlaceSetting, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
 import { h, render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -588,8 +589,10 @@ function GroupSettingsDialog({ descriptor, snapshot, actions, confirmDiscard }) 
     maxMembers: String(group?.max_members || 0), notifyEnabled: group?.notify_enabled !== false,
     remoteControlPolicy: group?.remote_control_policy || 'inherit',
     reinjectAfterCompact: group?.reinject_after_compact || 'contexts',
+    chatStartChannel: group?.chat_start_channel || '',
     attachmentURL: group?.attachment_url || '', attachmentLabel: group?.attachment_label_override || '',
   }), [descriptor.launchID]);
+  const chatPlaces = useChatPlaces(descriptor.group, { on: !node && !peerView && !!snap?.chat, load: actions.loadChatPlaces || loadChatPlaces });
   const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [browseBusy, setBrowseBusy] = useState(false);
@@ -623,6 +626,7 @@ function GroupSettingsDialog({ descriptor, snapshot, actions, confirmDiscard }) 
     <label class="cron-create-row"><span class="cron-create-label"><${Words} plain="Default dir" wizard="Sanctum" /></span><input id="group-settings-default-cwd" ...${off('set-group-dir')} value=${values.defaultCwd} placeholder="absolute path" spellcheck="false" onInput=${(event) => set('defaultCwd', event.currentTarget.value)}/><${Button} id="group-settings-default-cwd-browse" class="dir-browse-btn" disabled=${busy || browseBusy || !!browseLock || !can('set-group-dir')} title=${browseLock ? undefined : 'Browse for a directory'} onClick=${() => { void browseDefaultCwd(); }}><${Words} plain=${browseBusy ? 'Opening…' : 'Browse…'} wizard=${browseBusy ? 'Scrying…' : 'Scry…'} /><//><${LockReason} id="group-settings-default-cwd-browse-lock" why=${browseLock}/></label>
     <label class="cron-create-row"><span class="cron-create-label"><${Words} plain="Startup context" wizard="Opening lore" /></span><textarea rows="5" ...${off('set-group-context')} value=${values.defaultContext} onInput=${(event) => set('defaultContext', event.currentTarget.value)}></textarea></label>
     <label class="cron-create-row" title="What tclaude re-injects into member agents after their context is compacted or cleared (/clear gets identity only, or nothing when off)"><span class="cron-create-label"><${Words} plain="Re-inject after compact" wizard="Memory ward" /></span><${Select} id="group-settings-reinject" ...${off('set-group-context')} value=${values.reinjectAfterCompact} onChange=${(event) => set('reinjectAfterCompact', event.currentTarget.value)}><option value="contexts">identity + startup context</option><option value="identity">identity only</option><option value="off">off</option><//></label>
+    ${chatPlaces && html`<label class="cron-create-row" title="The task that an agent is started with becomes a thread there, unless who starts it says another"><span class="cron-create-label">Chat threads for tasks</span><${ChatPlaceSetting} id="group-settings-chat-start" answer=${chatPlaces} value=${values.chatStartChannel} onChange=${(value) => set('chatStartChannel', value)} /></label>`}
     <label class="cron-create-row"><span class="cron-create-label"><${Words} plain="Spawn profile" wizard="Loadout" /></span><${ProfileCombobox} id="group-settings-profile" ...${lockedField('set-group-profile')} value=${values.defaultProfile} profiles=${snap?.profiles || []} noneLabel="— none —" ariaLabel="Spawn profile" onChange=${(name) => set('defaultProfile', name)}/></label>
     <div class="cron-create-row" id="group-settings-prompts-row" title="Saved prompts that open the task brief of agents spawned into this group, in order, when the spawn's profile names none."><span class="cron-create-label">Saved prompts</span><${SavedPromptChips} id="group-settings-prompt-refs" value=${values.defaultPrompts} onChange=${(refs) => set('defaultPrompts', refs)} disabled=${busy || !!promptsLock || !can('set-group-prompts')} confirmDiscard=${confirmDiscard}/><${LockReason} id="group-settings-prompts-lock" why=${promptsLock}/></div>
     <label class="cron-create-row"><span class="cron-create-label"><${Words} plain="Sandbox profile" wizard="Ward" /></span><${ProfileCombobox} id="group-settings-sandbox-profile" ...${lockedField('set-group-sandbox-profile')} value=${values.sandboxProfile} profiles=${snap?.sandbox_profiles || []} noneLabel="— inherit global —" ariaLabel="Sandbox profile" placeholder="Type to find a sandbox profile…" onChange=${(name) => set('sandboxProfile', name)}/></label>

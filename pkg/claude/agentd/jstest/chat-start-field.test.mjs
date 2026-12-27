@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const place = (id, more = {}) => ({ id, name: id.slice(3), group: 'web', kind: 'topic', ...more });
+const MAIN = place('ch_web', { name: 'web', kind: 'main' });
+const answer = { group: 'web', default: 'ch_web', places: [MAIN, place('ch_ui'), place('ch_ops', { private: true }), place('ch_ideas', { group: 'design', linked: true })] };
+const flat = (options) => options.flatMap((entry) => (entry.options ? [`[${entry.label}]`, ...entry.options.map(({ label }) => label)] : [entry.label]));
+
+test('the choices: the group’s channel once, none, its others, and those of linked groups', async (t) => {
+  const { importDashboardModule } = await createPreactHarness(t);
+  const { placeOptions, chatStartBody, chatStartHint } = await importDashboardModule('js/chat-start-model.js');
+  const none = 'No thread, give it the text directly';
+  assert.deepEqual(flat(placeOptions(answer)), ["Group's channel: # web", none, '[web]', '# ui', '🔒 ops', '[Linked: design]', '# design/ideas']);
+  assert.deepEqual(flat(placeOptions({ ...answer, default: 'ch_ui' })).slice(0, 5), ["Group's channel: # ui", none, '[web]', '# web (main)', '🔒 ops']);
+  assert.deepEqual(flat(placeOptions({ ...answer, default: 'none' })).slice(0, 3), ["Group's setting: no thread", '[web]', '# web (main)']);
+  assert.equal(flat(placeOptions(answer, { thread: { id: 'po_1', title: 'Paint' } }))[0], 'In the thread: Paint');
+  assert.deepEqual(['', 'none', 'ch_ui', 'po_1'].map(chatStartBody), [{}, { chat_channel: 'none' }, { chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
+  assert.match(chatStartHint('', false, answer), /Write a message/);
+  assert.match(chatStartHint('', true, { ...answer, default: 'none' }), /directly/);
+});
+
+test('without a message there is nothing to choose, but in a thread', async (t) => {
+  const { html, mount, importDashboardModule } = await createPreactHarness(t);
+  const { ChatStartSelect, ChatPlaceSetting } = await importDashboardModule('js/chat-start-field.js');
+  const got = [];
+  const show = async (props) => {
+    const view = await mount(html`<${ChatStartSelect} id="x" answer=${answer} value="" onChange=${(value) => got.push(value)} ...${props} />`);
+    const select = view.container.querySelector('select');
+    const out = [select.disabled, select.value];
+    await view.unmount();
+    return out;
+  };
+  assert.deepEqual(await show({ hasText: false }), [true, '']);
+  assert.deepEqual(await show({ hasText: true, value: 'ch_ui' }), [false, 'ch_ui']);
+  assert.deepEqual(await show({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } }), [false, 'po_1']);
+  assert.deepEqual(got, []);
+  assert.deepEqual(await show({ hasText: true, value: 'ch_of_another_group' }), [false, '']);
+  assert.deepEqual(got, ['']);
+
+  const view = await mount(html`<${ChatPlaceSetting} id="y" answer=${answer} value="ch_gone" onChange=${() => {}} />`);
+  assert.deepEqual([...view.container.querySelectorAll('option')].map((one) => one.textContent),
+    ['The main channel, # web', 'No thread, give agents their task directly', 'A channel that is not there any more', '# ui', '🔒 ops', '# design/ideas']);
+  await view.unmount();
+});

@@ -390,6 +390,35 @@ test('＋ in the top bar spawns from a short sheet: group, profile, prompt', asy
   assert.deepEqual(calls.at(-1), ['spawn', 'steward', { initialMessage: 'Fix the flaky test', name: '', profileName: '' }]);
 });
 
+test('with the chat on, the sheet says where the task becomes a thread', async (t) => {
+  const sent = [];
+  const places = { group: 'steward', default: 'ch_main', places: [{ id: 'ch_main', name: 'steward', group: 'steward', kind: 'main' }, { id: 'ch_ui', name: 'ui', group: 'steward', kind: 'topic' }] };
+  const fetchImpl = async (url, init) => {
+    if (url.startsWith('/v1/chat/places')) return new Response(JSON.stringify(places), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    sent.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ conv_id: 'c9' }) };
+  };
+  const { harness, state, c } = await setup(t, { fetchImpl });
+  const sheet = await harness.importDashboardModule('js/phone-agents-island.js');
+  await harness.act(() => { state.snapshot.value = { ...SNAPSHOT, chat: {} }; });
+  const open = async (from) => {
+    await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', from, fetchImpl, openFull() {} }));
+    await settle(harness);
+    return c.querySelector('.phone-sheet form');
+  };
+  let form = await open({ note: '', onSpawned: null, place: 'ch_ui' });
+  const select = form.querySelector('#phone-spawn-chat-thread');
+  assert.deepEqual([select.value, select.disabled], ['ch_ui', true], 'without a prompt there is no thread');
+  await harness.input(form.querySelector('textarea'), 'Paint');
+  await harness.fireEvent(form, 'submit');
+  await settle(harness);
+  form = await open({ note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' } });
+  assert.equal(form.querySelector('[type=submit]').disabled, false, 'the thread is the task');
+  await harness.fireEvent(form, 'submit');
+  await settle(harness);
+  assert.deepEqual(sent, [{ initial_message: 'Paint', chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
+});
+
 test('a refused spawn keeps the sheet open', async (t) => {
   const fetchImpl = async () => ({ ok: false, status: 403, text: async () => 'not allowed' });
   const { harness, c, page } = await setup(t, { fetchImpl });

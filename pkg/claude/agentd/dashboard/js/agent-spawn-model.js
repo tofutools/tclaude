@@ -1,3 +1,4 @@
+import { chatStartBody } from './chat-start-model.js';
 import { readReviewer, reviewerValue } from './approval-controls.js';
 import { CODEX_BUILTIN_FILTERED_NETWORK_DETAIL } from './sandbox-network-disclosure.js';
 import { shareOptions, shareSpawnFields } from './usage-share-model.js';
@@ -745,6 +746,8 @@ export function createSpawnDraft({
     // steered appear, so an untouched dialog changes nothing about what the
     // agent loads.
     contextFeatures: {},
+    // Where the task becomes a thread in the chat: '' for the group's channel.
+    chatThread: '',
     // Per-agent relaunch rows this spawn sets (field → mode, or "inherit"):
     // the operator's own, so a profile change or Clear keeps them.
     relaunchPolicy: {},
@@ -1213,7 +1216,7 @@ export function spawnProfileSeed(draft, context) {
 }
 
 const DIRTY_FIELDS = [
-  'group', 'profile', 'name', 'role', 'descr', 'task', 'initialMessage',
+  'group', 'profile', 'name', 'role', 'descr', 'task', 'initialMessage', 'chatThread',
   'harness', 'model', 'customModel', 'effort', 'sandbox', 'sandboxProfile', 'usageProfile', 'approval',
   'approvalReviewer', 'tools', 'askTimeout', 'autoCompactWindow', 'contextWindowMax', 'copilotAPI', 'fastMode', 'sandboxImpl', 'allowUnenforcedSandbox', 'trustDir', 'trustDirSpecified', 'remoteControl', 'autoMemory', 'peerMessaging', 'sshWorkaround', 'owner',
   'cwd', 'wtRepo', 'worktree', 'worktreeBranch', 'worktreeBase',
@@ -1316,6 +1319,8 @@ export function buildSpawnRequest(draft, context, worktreeSelection, attachmentP
   // Tell the daemon not to pop a native window; its ordinary browser-focus
   // response then lets the dashboard attach the new pane in the Terminals tab.
   if (draft.autoFocus && context.defaultTerminal === 'web') body.auto_focus_web = true;
+  // The chat of another machine is not this one's.
+  if (!context.remoteSpawn) Object.assign(body, chatStartBody(draft.chatThread));
   if (draft.profile) body.profile = draft.profile;
   if (attachmentPaths.length) body.attachments = [...attachmentPaths];
   if (draft.effort) body.effort = draft.effort;

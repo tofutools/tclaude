@@ -1,0 +1,36 @@
+// chat-start-model.js -- the choice where the task of a new agent becomes a thread: '' for the
+// group's channel, 'none', a channel's id, or a thread's.
+
+export const NO_THREAD = 'none';
+const isThreadID = (value) => String(value).startsWith('po_');
+
+export const placeName = (place) => `${place.private ? '🔒' : '#'} ${place.kind === 'main' ? place.group : place.linked ? `${place.group}/${place.name}` : place.name}`;
+
+// placeOptions are the choices in their order: [{ value, label }], and { label, options } for
+// the channels of a group. What the group's own choice is, is not there twice.
+export function placeOptions(answer, { thread = null, standard = true } = {}) {
+  const { places, default: own } = answer;
+  const chosen = places.find((place) => place.id === own);
+  const rest = standard ? places.filter((place) => place !== chosen) : places;
+  const option = (place) => ({ value: place.id, label: `${placeName(place)}${place.kind === 'main' && !place.linked ? ' (main)' : ''}` });
+  const linked = [...new Set(rest.filter((place) => place.linked).map((place) => place.group))];
+  const parts = [
+    { label: answer.group, options: rest.filter((place) => !place.linked).map(option) },
+    ...linked.map((group) => ({ label: `Linked: ${group}`, options: rest.filter((place) => place.linked && place.group === group).map(option) })),
+  ].filter((part) => part.options.length);
+  if (!standard) return parts;
+  return [
+    ...(thread ? [{ value: thread.id, label: `In the thread: ${thread.title || thread.id}` }] : []),
+    { value: '', label: own === NO_THREAD ? "Group's setting: no thread" : `Group's channel${chosen ? `: ${placeName(chosen)}` : ''}` },
+    ...(own === NO_THREAD ? [] : [{ value: NO_THREAD, label: 'No thread, give it the text directly' }]),
+    ...parts,
+  ];
+}
+
+export const chatStartHint = (value, hasText, answer) => {
+  if (isThreadID(value)) return 'The agent reads all of the thread. A message here becomes a post in it.';
+  if (value === NO_THREAD || (!value && answer?.default === NO_THREAD)) return 'The agent gets the message directly. Nobody sees it in the chat.';
+  return hasText ? 'The message starts a thread there, as a task for the new agent.' : 'Write a message to start a thread with it.';
+};
+
+export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });
