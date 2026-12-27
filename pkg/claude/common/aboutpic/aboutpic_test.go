@@ -11,6 +11,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -114,8 +115,12 @@ func TestCutRefuses(t *testing.T) {
 
 // Each scan goes over the whole picture, and has hardly any bytes.
 func TestCutRefusesAJPEGOfManyScans(t *testing.T) {
-	whole := withExif(t, halves(64, 64), 1)
-	_, err := cut(append(whole, bytes.Repeat([]byte{0xFF, 0xDA, 0, 2}, 1000)...))
+	whole, scans := withExif(t, halves(64, 64), 1), bytes.Repeat([]byte{0xFF, 0xDA, 0, 2}, 1000)
+	_, err := cut(append(slices.Clone(whole), scans...))
+	assert.NoError(t, err, "a phone has a film behind the picture")
+	// One that hides what it is counts as progressive.
+	hidden := append([]byte{0xFF, 0xD8, 0xFF, 0xD0}, whole[2:]...)
+	_, err = cut(append(hidden, scans...))
 	assert.ErrorContains(t, err, "too many parts")
 }
 

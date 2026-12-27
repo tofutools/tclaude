@@ -76,9 +76,9 @@ func Cut(ctx context.Context, data []byte) (Pictures, error) {
 		turn, progressive = jpegHead(data)
 		if progressive {
 			most = maxProgressive
-		}
-		if bytes.Count(data, []byte{0xFF, 0xDA}) > maxScans {
-			return Pictures{}, errors.New("the picture is a JPEG in too many parts; save it anew")
+			if bytes.Count(data, []byte{0xFF, 0xDA}) > maxScans {
+				return Pictures{}, errors.New("the picture is a JPEG in too many parts; save it anew")
+			}
 		}
 	case len(data) > 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
 		config = func(r *bytes.Reader) (image.Config, error) { return webp.DecodeConfig(r) }
@@ -167,6 +167,9 @@ func jpegHead(data []byte) (held int, progressive bool) {
 		if kind == 0xFF { // filled up
 			at++
 			continue
+		}
+		if kind == 0 || kind >= 0xD0 && kind <= 0xD7 { // has no length, and no place here
+			break
 		}
 		size := int(binary.BigEndian.Uint16(data[at+2:]))
 		if kind == 0xDA || size < 2 || at+2+size > len(data) {

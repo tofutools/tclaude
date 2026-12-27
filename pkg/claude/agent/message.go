@@ -538,7 +538,7 @@ func NoticeSenderName(title string) string {
 // an "(operator)" behind or before another name, in brackets of any kind. Of the rest only its
 // letters and digits count.
 func PassesForOperator(name string) bool {
-	if operatorWordPattern.MatchString(onlyLetters(name, true)) {
+	if operatorWordPattern.MatchString(onlyLetters(name, true)) || operatorInBrackets.MatchString(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(name)), " ")) {
 		return true
 	}
 	letters := onlyLetters(name, false)
@@ -553,17 +553,30 @@ func PassesForOperator(name string) bool {
 
 var operatorWordPattern = regexp.MustCompile(`(^|\()(the)?(human)?operator(\(|$)`)
 
-// onlyLetters is the name's letters and digits, small. brackets keeps those too, each as "(",
-// whichever way it opens: also quotes, and < > and |.
+// Also with more in the brackets, as "(operator - away)": the word begins or ends what is in them.
+var (
+	operatorInBrackets = regexp.MustCompile(`\( *(the )?(human )?operator( |\(|$)|\(([^(]* )?operator *(\(|$)`)
+	notLetters         = regexp.MustCompile(`[^\p{L}\p{N}(]+`)
+)
+
+// bracketSign is a small letter, "(" for a bracket of any kind, whichever way it opens, also
+// for quotes and < > and |, or -1 for what nobody sees.
+func bracketSign(r rune) rune {
+	switch {
+	case strings.ContainsRune("\u115f\u1160\u3164\uffa0", r) || unicode.In(r, unicode.Cf, unicode.Mn):
+		return -1
+	case unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi) || strings.ContainsRune("»›”<>|\"", r):
+		return '('
+	}
+	return unicode.ToLower(r)
+}
+
+// onlyLetters is the name's letters and digits, small. brackets keeps those too, as bracketSign
+// has them.
 func onlyLetters(name string, brackets bool) string {
 	return strings.Map(func(r rune) rune {
-		switch {
-		case strings.ContainsRune("\u115f\u1160\u3164\uffa0", r): // letters that nobody sees
-			return -1
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			return unicode.ToLower(r)
-		case brackets && (unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi, unicode.Pf) || strings.ContainsRune("<>|\"'`", r)):
-			return '('
+		if r = bracketSign(r); unicode.IsLetter(r) || unicode.IsDigit(r) || brackets && r == '(' {
+			return r
 		}
 		return -1
 	}, norm.NFKC.String(name))

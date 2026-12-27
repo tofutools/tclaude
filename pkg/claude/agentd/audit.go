@@ -198,8 +198,8 @@ var auditRoutes = []auditRoute{
 	// dashboard refresh path, so presenting is part of the audit trail too.
 	{method: http.MethodPost, segs: []string{"whoami", "prs"}, verb: "present-pr"},
 	// What is shown of an agent or the operator. The body can be an image.
-	{method: http.MethodPatch, segs: []string{"about", "{conv}"}, verb: "about", pathOnly: true},
-	{method: http.MethodPost, segs: []string{"about", "{conv}", "picture"}, verb: "about", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"about", "{conv}"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
+	{method: http.MethodPost, segs: []string{"about", "{conv}", "picture"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "prs"}, verb: "present-pr", describe: describeAgentTarget},
 	// Messaging.
 	{method: http.MethodPost, segs: []string{"messages"}, verb: "message", describe: describeMessage},
@@ -1452,6 +1452,13 @@ func auditCount(n int, singular, plural string) string {
 // resolved the {conv} selector into the target. It exists so member /
 // owner / agent-edit routes have an explicit, documented describer slot.
 func describeAgentTarget(c *auditCtx) {}
+
+// describeAboutTarget keeps an agent that has the operator's name out of it: they mean the operator.
+func describeAboutTarget(c *auditCtx) {
+	if isOperatorsName(strings.TrimPrefix(strings.TrimSpace(c.vars["conv"]), "@")) {
+		c.fields.TargetConv, c.fields.TargetLabel = "", db.ChatOperator
+	}
+}
 
 // describeMemberTarget resolves the added member/owner from the request
 // body (the {name} path var is the group, not the member).

@@ -89,7 +89,10 @@ func TestAbout_WhoMayChangeWhom(t *testing.T) {
 	h.refused(h.sendPicture(chatAnn, "operator", aboutImage(t, 9)), http.StatusForbidden, "operator_only")
 	h.refused(h.setAbout(chatAnn, "me", map[string]any{"name": "operator"}), http.StatusBadRequest, "invalid_arg")
 	require.Equal(t, http.StatusOK, h.setAbout("", "me", map[string]any{"name": "Kari"}).Code)
+	h.f.HaveConvWithTitle(chatBob, "Kari")
 	h.refused(h.setAbout(chatAnn, "Kari", words), http.StatusForbidden, "operator_only")
+	logged := auditRowByVerb(t, "about")
+	assert.Equal(t, []string{"", "operator"}, []string{logged.TargetConv, logged.TargetLabel}, "not the agent of that name")
 	assert.Equal(t, "Kari", h.about(chatAnn, "operator").Name)
 
 	for _, name := range []string{"channel", "agt_12", "a@b", "[x]", "Me"} {
