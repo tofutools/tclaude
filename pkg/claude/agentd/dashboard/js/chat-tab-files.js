@@ -5,16 +5,37 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
-import { formatAttachmentSize, middleCut } from './attachment-files.js';
+import { fileIcon, formatAttachmentSize, middleCut } from './attachment-files.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
-import { ButtonsThere, isThere, PictureThere } from './chat-tab-files-there.js';
+import { isThere, PictureThere, useAskFirst } from './chat-tab-files-there.js';
+import { downloadURL } from './download.js';
 import { FileLink, ownFileLinks } from './message-text.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
 const isPicture = (file) => file.previewable && !file.video && !file.audio;
+
+// FileRow is a file by name. The name does what View does; the keyboard and a screen reader have
+// it once, as the name.
+function FileRow({ file, there, onView }) {
+  const { asking, why, first } = useAskFirst(file);
+  const opens = !!file.url && !!viewerKind(file);
+  const view = there ? first('View', onView) : () => onView(file);
+  const name = html`${fileIcon(file)} ${middleCut(file.filename)}`;
+  const button = (what, onClick, rest) => html`<${Button} size="sm" ...${rest} busy=${asking === what} disabled=${!!asking} onClick=${onClick}>${asking === what ? 'Asking…' : what}<//>`;
+  return html`<div class="chat-file ui-card ui-inset">
+    ${opens ? html`<button data-ui-exempt type="button" class="chat-file-name chat-file-opens" title=${file.filename} aria-label=${`View ${file.filename}`} aria-busy=${asking === 'View' ? 'true' : null} onClick=${view}>${name}</button>`
+      : html`<span class="chat-file-name" title=${file.filename}>${name}</span>`}
+    <span class="chat-file-rest"><small>${formatAttachmentSize(file.size_bytes)}</small>
+    ${opens && button('View', view, { tabindex: -1, 'aria-hidden': 'true' })}
+    ${!file.url ? html`<small>stays on that machine</small>` : there ? button('Download', first('Download', save)) : html`<a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>`}
+    ${why && html`<small class="chat-file-why" role="status">${why}</small>`}</span>
+  </div>`;
+}
+
+const save = (file) => downloadURL(file.url, { filename: file.filename });
 
 export function PostFiles({ post }) {
   const [viewing, setViewing] = useState(null);
@@ -28,12 +49,7 @@ export function PostFiles({ post }) {
   return html`<div class="chat-files">
     ${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => there ? html`<${PictureThere} key=${file.id} file=${file} alone=${pictures.length === 1} onView=${setViewing} onBroken=${() => goesByName(file)} />` : html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
       aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" onError=${() => goesByName(file)} /></button>`)}</div>`}
-    ${others.map((file) => html`<div class="chat-file ui-card ui-inset" key=${file.id}>
-      <span class="chat-file-name" title=${file.filename}>📄 ${middleCut(file.filename)}</span>
-      <span class="chat-file-rest"><small>${formatAttachmentSize(file.size_bytes)}</small>
-      ${!file.url ? html`<small>stays on that machine</small>` : there ? html`<${ButtonsThere} file=${file} onView=${viewerKind(file) && setViewing} />` : html`${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
-      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>`}</span>
-    </div>`)}
+    ${others.map((file) => html`<${FileRow} key=${file.id} file=${file} there=${there} onView=${setViewing} />`)}
     ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
   </div>`;

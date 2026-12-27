@@ -76,6 +76,35 @@ test('View asks first too: a machine that is away is no damaged file', async (t)
   assert.doesNotMatch(container.querySelector('.chat-file-rest').textContent, /does not answer/);
 });
 
+test('a click on a file’s name opens it, as View does', async (t) => {
+  const plan = { ...picture, id: 1, filename: 'plan.md', previewable: false, markdown: true };
+  for (const [where, post] of [['here', 'po_1'], ['there', 'po_1@inst_a']]) {
+    await t.test(where, async (inner) => {
+      let away = where === 'there';
+      const { harness, container, click } = await draw(inner, plan, { id: post, answer: () => (away ? new Response(JSON.stringify({ error: 'laptop does not answer' }), { status: 424 }) : new Response('# The plan')) });
+      const name = container.querySelector('button.chat-file-name');
+      assert.equal(name.getAttribute('aria-label'), 'View plan.md');
+      const [view] = container.querySelectorAll('.chat-file-rest button');
+      assert.deepEqual([view.textContent, view.getAttribute('tabindex'), view.getAttribute('aria-hidden')], ['View', '-1', 'true']);
+      if (away) {
+        await click('.chat-file-name');
+        assert.match(container.querySelector('.chat-file-why').textContent, /laptop does not answer/);
+        assert.equal(harness.document.querySelector('.markdown-preview-stage'), null);
+        away = false;
+      }
+      await click('.chat-file-name');
+      assert.ok(harness.document.querySelector('.markdown-preview-stage'));
+    });
+  }
+});
+
+test('a file without a preview has a plain name, and the icon says what a file is', async (t) => {
+  const file = (id, filename, more) => ({ id, filename, size_bytes: 9, url: `/files/${id}`, ...more });
+  const { container } = await draw(t, [file(1, 'a.wav', { audio: true, previewable: true }), file(2, 'b.mp4', { video: true, previewable: true }), file(3, 'c.md', { markdown: true }), file(4, 'd.zip'), file(5, 'e.ogg', { content_type: 'audio/ogg' }), { ...file(6, 'f.wav', { audio: true }), url: '' }], { id: 'po_1' });
+  assert.deepEqual([...container.querySelectorAll('.chat-file-name')].map((one) => [one.textContent, one.localName]),
+    [['🎵 a.wav', 'button'], ['🎬 b.mp4', 'button'], ['📄 c.md', 'button'], ['📄 d.zip', 'span'], ['🎵 e.ogg', 'span'], ['🎵 f.wav', 'span']]);
+});
+
 test('a picture that came and cannot be shown goes by its name', async (t) => {
   let state = 'fetching';
   const { harness, container, settle, says, click } = await draw(t, picture, { answer: (url) => new Response(String(url).includes('state') ? JSON.stringify({ state }) : 'x') });

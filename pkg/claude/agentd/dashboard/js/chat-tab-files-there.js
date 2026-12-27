@@ -2,14 +2,12 @@
 // crosses to here the first time, so nothing is loaded before somebody sees it.
 //
 //   PictureThere   loads in view, up to a size by itself and above that on a click
-//   ButtonsThere   View and Download ask first, so that a refusal is a sentence and not a broken file
+//   useAskFirst    what opens or saves it asks first, so that a refusal is a sentence and not a broken file
 
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { formatAttachmentSize } from './attachment-files.js';
-import { Button } from './ui-components.js';
-import { downloadURL } from './download.js';
 
 const html = htm.bind(h);
 
@@ -139,10 +137,13 @@ export function PictureThere({ file, alone, onView, onBroken }) {
   </button>`;
 }
 
-export function ButtonsThere({ file, onView }) {
+// first(what, then) is a click's handler that does then(file) if the file comes. asking is the what
+// that is being asked about, why the last refusal.
+export function useAskFirst(file) {
   const [asking, setAsking] = useState('');
   const [why, setWhy] = useState('');
   const first = (what, then) => async () => {
+    if (asking) return;
     setAsking(what);
     setWhy('');
     const reason = await whyNot(file.url);
@@ -150,8 +151,5 @@ export function ButtonsThere({ file, onView }) {
     setWhy(reason);
     if (!reason) then(file);
   };
-  const button = (what, then) => html`<${Button} size="sm" busy=${asking === what} disabled=${!!asking} onClick=${first(what, then)}>${asking === what ? 'Asking…' : what}<//>`;
-  return html`${onView && button('View', onView)}${button('Download', save)}${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
+  return { asking, why, first };
 }
-
-const save = (file) => downloadURL(file.url, { filename: file.filename });
