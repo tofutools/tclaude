@@ -121,7 +121,7 @@ func (s *rightsSummary) planned(r *http.Request, run func(caller string, plan *h
 		caller = p.ConvID
 	}
 	plan := &handOutPlan{dry: true}
-	if fail := run(caller, plan); fail != nil && !plan.open() {
+	if fail := run(caller, plan); fail != nil && fail != plan.refusal {
 		return unclear(fail)
 	}
 	if !plan.open() {

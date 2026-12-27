@@ -392,7 +392,7 @@ func recreateMissingProfiles(caller string, profiles []spawnProfileJSON, handOut
 		}
 		if fail := handOut.profile(profileEditFailure(nil, caller, nil, p), caller, nil, p, libraryReach); fail != nil {
 			warnings = append(warnings, fmt.Sprintf(
-				"embedded spawn profile %q was not imported: %s (an import with --ask-human asks the human for it)", name, fail.Msg))
+				"embedded spawn profile %q was not imported: %s", name, handOut.left(fail, profileRelaunchRowsFailure(caller, nil, p, "") == nil)))
 			continue
 		}
 		if _, err := db.CreateSpawnProfile(p); errors.Is(err, db.ErrSpawnProfileNameTaken) {
@@ -458,7 +458,7 @@ func recreateMissingRoles(caller string, roles []roleJSON, handOut *handOutPlan)
 		}
 		if fail := handOut.role(roleConferralFailure(caller, nil, rl), nil, rl); fail != nil {
 			warnings = append(warnings, fmt.Sprintf(
-				"embedded role %q was not imported: %s (an import with --ask-human asks the human for it)", name, fail.Msg))
+				"embedded role %q was not imported: %s", name, handOut.left(fail, true)))
 			continue
 		}
 		if _, err := db.CreateRole(rl); errors.Is(err, db.ErrRoleNameTaken) {

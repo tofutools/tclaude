@@ -814,7 +814,8 @@ func callerTemplateOwnerScopesGate(r *http.Request, caller string) templateOwner
 			}
 			if !allowed {
 				return &spawnFailure{http.StatusForbidden, "permission",
-					"changing or removing a template's owner scopes requires permission " + slug}
+					"changing or removing a template's owner scopes requires permission " + slug +
+						" (import the template itself with --update --ask-human to ask the human for it via popup, and leave it out of the bundle)"}
 			}
 			if _, limited := limitedSudoSource(r, caller, slug, ActionContext{}); limited {
 				return &spawnFailure{http.StatusForbidden, "permission",

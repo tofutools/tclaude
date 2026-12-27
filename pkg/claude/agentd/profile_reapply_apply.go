@@ -143,13 +143,14 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The operator is asked before the lock is taken: a popup can be open for minutes.
-	plan := &handOutPlan{}
+	plan, who := &handOutPlan{}, "Agent "+sayAgent(agentID, convDisplayTitle(convID))
+	asked := false
 	if caller != "" {
-		if _, _, fail := reapplyCopyFor(r, caller, agentID, prof, plan); fail != nil {
+		if _, _, fail := reapplyCopyFor(r, caller, agentID, prof, plan, who); fail != nil {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if plan.open() && !plan.ask(w, r, caller) {
+		if asked = plan.open(); asked && !plan.ask(w, r, caller) {
 			return
 		}
 		plan.settle()
@@ -161,9 +162,26 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "stale_generation", err.Error()+"; apply it again")
 		return
 	}
+	if asked {
+		// The profile can have been edited, disabled or removed while the popup was open.
+		now, err := db.GetSpawnProfile(prof.Name)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		if now == nil || now.ID != prof.ID {
+			writeError(w, http.StatusConflict, "changed", "the profile was renamed or removed after this was approved; ask again")
+			return
+		}
+		if fail := profileSpawnFailure(now, caller); fail != nil {
+			writeSpawnFailure(w, fail)
+			return
+		}
+		prof = now
+	}
 	// Built under the lock, so a concurrent re-apply of another tier cannot
 	// be overwritten by a copy read before it committed.
-	next, grants, fail := reapplyCopyFor(r, caller, agentID, prof, plan)
+	next, grants, fail := reapplyCopyFor(r, caller, agentID, prof, plan, who)
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
@@ -236,7 +254,7 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 // the tier holding prof replaced by reappliedTier. The conferral gates a
 // profile edit runs are re-run against the caller, for the grants the new
 // copy would add over the agent's copy.
-func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfile, handOut *handOutPlan) (db.AgentSpawnCopy, *db.BirthPermissionReapply, *spawnFailure) {
+func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfile, handOut *handOutPlan, who string) (db.AgentSpawnCopy, *db.BirthPermissionReapply, *spawnFailure) {
 	layers, err := db.AgentLaunchLayersFor(agentID)
 	if err != nil {
 		return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusInternalServerError, "io", "load launch layers: " + err.Error()}
@@ -272,10 +290,9 @@ func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfi
 		}
 		// Conferral is judged over the parts a re-apply can write, so a grant
 		// in a part that never took effect is not taken as already given.
-		conv, _ := db.CurrentConvForAgent(agentID)
 		was, is := parts.inEffect(before), parts.inEffect(after)
 		if fail := handOut.profile(profileConferralFailure(r, caller, was, is, reapplyGroupName(agentID), "re-applying it to "+agentID),
-			caller, was, is, "Agent "+sayAgent(agentID, convDisplayTitle(conv))); fail != nil {
+			caller, was, is, who); fail != nil {
 			return db.AgentSpawnCopy{}, nil, fail
 		}
 		if plan, err = reapplyGrantPlan(prof.ID, parts, before, after, reapplyGrantsGranter(caller, prof.Name)); err != nil {

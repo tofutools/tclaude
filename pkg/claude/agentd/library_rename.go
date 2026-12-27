@@ -61,8 +61,19 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
-		if existing != nil && !mayGiveByRole(w, r, caller, roleConferralFailure(caller, existing, renamed), existing, renamed) {
+		if existing == nil {
+			break
+		}
+		refusal := roleConferralFailure(caller, existing, renamed)
+		if !mayGiveByRole(w, r, caller, refusal, existing, renamed) {
 			return
+		}
+		if refusal != nil {
+			was, is, err := roleRenamed(req)
+			if err != nil || was == nil || sayRole(was, is) != sayRole(existing, renamed) {
+				writeChangedMeanwhile(w, "the role")
+				return
+			}
 		}
 	case "profiles":
 		existing, renamed, err := profileRenamed(req)
@@ -70,8 +81,30 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
-		if existing != nil && !mayGiveByProfile(w, r, caller, profileEditFailure(r, caller, existing, renamed), existing, renamed, libraryReach) {
+		if existing == nil {
+			break
+		}
+		refusal := profileEditFailure(r, caller, existing, renamed)
+		shown := ""
+		if refusal != nil {
+			if shown, err = sayProfile(existing, renamed, libraryReach); err != nil {
+				writeError(w, http.StatusInternalServerError, "io", err.Error())
+				return
+			}
+		}
+		if !mayGiveByProfile(w, r, caller, refusal, existing, renamed, libraryReach) {
 			return
+		}
+		if refusal != nil {
+			was, is, err := profileRenamed(req)
+			if err != nil || was == nil {
+				writeChangedMeanwhile(w, "the spawn profile")
+				return
+			}
+			if says, err := sayProfile(was, is, libraryReach); err != nil || says != shown {
+				writeChangedMeanwhile(w, "the spawn profile")
+				return
+			}
 		}
 	}
 	if fail := rename(req.Name, req.To); fail != nil {
@@ -79,6 +112,10 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, libraryRenameResp{Kind: req.Kind, Name: req.To, From: req.Name})
+}
+
+func writeChangedMeanwhile(w http.ResponseWriter, what string) {
+	writeError(w, http.StatusConflict, "changed", what+" was changed after this was approved; nothing was renamed, ask again")
 }
 
 // roleRenamed is the role that req names, nil for none, and as it is after the rename.

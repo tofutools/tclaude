@@ -42,14 +42,15 @@ func TestHandOutPlan_ProfileImportAsksOnce(t *testing.T) {
 				require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
 			}
 			body := map[string]any{"format": "tclaude-spawn-profiles", "format_version": 4, "profiles": []map[string]any{
-				{"name": "one", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{reviewerSlug: "grant"}},
+				{"name": "one", "harness": "claude", "disabled": false, "aliases": []string{"uno"}, "from_a_later_version": 1,
+					"permission_overrides": map[string]string{reviewerSlug: "grant"}},
 				{"name": "two", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{agentd.PermHumanNotify: "grant"}},
 			}}
 			shown := approving(t, true)
 			rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			require.Len(t, *shown, 1)
-			for _, want := range []string{`"one"`, `"two"`, "- " + reviewerSlug, "- " + agentd.PermHumanNotify} {
+			for _, want := range []string{`"one", from now on also as "uno"`, `"two"`, "- " + reviewerSlug, "- " + agentd.PermHumanNotify} {
 				assert.Contains(t, (*shown)[0].Body, want)
 			}
 		})
@@ -101,6 +102,30 @@ func TestHandOutPlan_ConfigBundleAsksOnce(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, prof)
 			assert.Equal(t, []string{"bundled-role"}, prof.RoleRefs)
+		})
+	}
+}
+
+// The operator is not asked about an import that cannot go through, and the caller hears why.
+func TestHandOutPlan_NoPopupForWhatFailsAnyway(t *testing.T) {
+	for name, slugs := range map[string][]string{"may import": {agentd.PermProfilesManage}, "may not": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlow(t)
+			f.HaveGroup("alpha")
+			f.HaveMember("alpha", librarian)
+			for _, slug := range slugs {
+				require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+			}
+			require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("two", nil)).Code)
+			shown := approving(t, true)
+			rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", map[string]any{
+				"format": "tclaude-spawn-profiles", "format_version": 4, "profiles": []map[string]any{
+					{"name": "one", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{reviewerSlug: "grant"}},
+					{"name": "two", "harness": "claude", "disabled": false},
+				}})
+			assert.GreaterOrEqual(t, rec.Code, 400)
+			assert.Contains(t, rec.Body.String(), "already exists")
+			assert.Empty(t, *shown)
 		})
 	}
 }

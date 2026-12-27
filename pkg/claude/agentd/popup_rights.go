@@ -52,6 +52,7 @@ type rightsSummary struct {
 type rightsRoute struct {
 	summary rightsSummary
 	say     func(s *rightsSummary, raw []byte) error
+	large   bool   // its body can be as large as the handler takes
 	noBody  string // what the handler takes a request without a body for, "" when it refuses one
 }
 
@@ -61,6 +62,25 @@ func routeOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRou
 		var body T
 		if err := decodeClearly(raw, &body); err != nil {
 			return err
+		}
+		return say(s, &body)
+	}}
+}
+
+// fileOf is routeOf for a file that is imported. One from another version can have fields that
+// this one doesn't know: they do nothing here, and the handler takes such a file too.
+func fileOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRoute {
+	return &rightsRoute{large: true, summary: rightsSummary{named: named}, say: func(s *rightsSummary, raw []byte) error {
+		key, err := repeatedKey(raw)
+		if err != nil {
+			return errUnclearRequest{clipRunes(err.Error(), 200)}
+		}
+		if key != "" {
+			return errUnclearRequest{"it has the field " + quoted(key) + " twice"}
+		}
+		var body T
+		if err := json.Unmarshal(raw, &body); err != nil {
+			return errUnclearRequest{clipRunes(err.Error(), 200)}
 		}
 		return say(s, &body)
 	}}
@@ -103,14 +123,14 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 			return routeOf(r.PathValue("name"), (*rightsSummary).profile)
 		}
 	case "POST /v1/spawn-profiles/import":
-		return routeOf("", func(s *rightsSummary, body *profileImportRequest) error {
+		return fileOf("", func(s *rightsSummary, body *profileImportRequest) error {
 			return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
 				_, fail := importProfiles(caller, profileImportRequestEnvelope(*body), body.Decisions, plan)
 				return fail
 			})
 		})
 	case "POST /v1/templates/import":
-		return routeOf("", func(s *rightsSummary, body *templateExportEnvelope) error { return s.template(r, *body) })
+		return fileOf("", func(s *rightsSummary, body *templateExportEnvelope) error { return s.template(r, *body) })
 	case "POST /v1/starters/{name}/install":
 		route := routeOf(group, func(s *rightsSummary, _ *struct{}) error {
 			starter, err := getStarter(s.named)
@@ -122,7 +142,7 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		route.noBody = "{}"
 		return route
 	case "POST /v1/config-bundle/import":
-		return routeOf("", func(s *rightsSummary, body *configBundleRequest) error { return s.bundle(r, *body) })
+		return fileOf("", func(s *rightsSummary, body *configBundleRequest) error { return s.bundle(r, *body) })
 	case "POST /v1/library/rename":
 		return routeOf("", (*rightsSummary).rename)
 	}

@@ -63,6 +63,14 @@ func (p *handOutPlan) profile(refusal *spawnFailure, caller string, before, afte
 	return p.collect(refusal, says)
 }
 
+// left is what a warning says of an item that is left out for refusal.
+func (p *handOutPlan) left(refusal *spawnFailure, askable bool) string {
+	if p == nil && askable && refusal.Status == http.StatusForbidden {
+		return refusal.Msg + " (an import with --ask-human asks the human for it)"
+	}
+	return refusal.Msg
+}
+
 // ask has the operator approve what was collected. It answers the request when they don't.
 func (p *handOutPlan) ask(w http.ResponseWriter, r *http.Request, caller string) bool {
 	if !askToHandOut(w, r, caller, PermPermissionsGrant, p.refusal, strings.Join(p.says, "\n")) {
@@ -85,8 +93,8 @@ func (p *handOutPlan) settle() {
 func runHandOutPlan(w http.ResponseWriter, r *http.Request, caller string, run func(*handOutPlan) *spawnFailure) (fail *spawnFailure, answered bool) {
 	plan := &handOutPlan{}
 	fail = run(plan)
-	if !plan.open() {
-		return fail, false
+	if !plan.open() || fail != nil && fail != plan.refusal {
+		return fail, false // also when it could not go on after a yes
 	}
 	if !plan.ask(w, r, caller) {
 		return nil, true

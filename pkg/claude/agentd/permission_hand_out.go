@@ -358,6 +358,11 @@ func sayProfile(before, after *db.SpawnProfile, reach string) (string, error) {
 	if before != nil {
 		who += nameBefore(before.Name, after.Name)
 	}
+	for _, alias := range after.Aliases {
+		if before == nil || alias != before.Name && !slices.Contains(before.Aliases, alias) {
+			who += ", from now on also as " + strconv.Quote(clipRunes(alias, 80))
+		}
+	}
 	return sayBirth(who, isTrue(after.IsOwner), given), nil
 }
 

@@ -285,6 +285,31 @@ func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
 	assert.Equal(t, http.StatusOK, patch("other", with("second", "other")), "its own names, the other way round")
 }
 
+// What a role or profile gives can change while the operator looks at the popup of its rename.
+func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
+	f := libraryAgent(t)
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles",
+		map[string]any{"name": "shown", "permissions": []string{reviewerSlug}}).Code)
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("shown", grantsReviewer)).Code)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	h := &chatFlow{t: t, f: f}
+	for kind, edit := range map[string]func() int{
+		"roles": func() int {
+			return humanReq(t, f, http.MethodPatch, "/v1/roles/shown",
+				map[string]any{"name": "shown", "permissions": []string{reviewerSlug, agentd.PermHumanNotify}}).Code
+		},
+		"profiles": func() int {
+			return humanReq(t, f, http.MethodPatch, "/v1/spawn-profiles/shown", profileBody("shown", map[string]any{
+				"permission_overrides": map[string]string{reviewerSlug: "grant", agentd.PermHumanNotify: "grant"}})).Code
+		},
+	} {
+		restore := agentd.StubApprovalWithSideEffectForTest(true, func() { assert.Equal(t, http.StatusOK, edit()) })
+		rec := h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": kind, "name": "shown", "to": "other"})
+		restore()
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
+	}
+}
+
 // A config bundle is judged while it is planned, so a refused profile leaves
 // the bundle's other items unwritten too.
 func TestLibraryConferral_ConfigBundleRefusesBeforeApplying(t *testing.T) {
