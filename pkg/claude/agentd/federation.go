@@ -1231,6 +1231,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 	}
 	rt.flushProposalEvents(now)
 	rt.flushHomeMail(now)
+	rt.flushChatNotices(now)
 	rows, err := db.DueFederationOutbox(now, 50)
 	if err != nil {
 		slog.Warn("federation: outbox read failed", "error", err)
@@ -1247,6 +1248,15 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 		if row.Kind == proto.KindAwayNotice && !rt.awayNoticeCurrent(row.ToInstance, row.InReplyTo) {
 			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxExpired, "away coverage ended")
 			continue
+		}
+		if row.Kind == proto.KindChatNotice {
+			if current, err := chatNoticeRowCurrent(row); err != nil {
+				slog.Warn("chat: a notice waits, as it could not be read whom it is for", "error", err)
+				continue
+			} else if !current {
+				_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "the post is not for them any more")
+				continue
+			}
 		}
 		if row.Kind == proto.KindHomeMail && !rt.homeMailAttemptCurrent(row, now) {
 			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "forwarding custody or authority changed")
@@ -1268,6 +1278,11 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 		sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		res, err := rt.cl.Send(sctx, row.ToInstance, &proto.Sealed{Env: row.Sealed[:len(row.Sealed)-ed25519.SignatureSize], Sig: row.Sealed[len(row.Sealed)-ed25519.SignatureSize:]})
 		cancel()
+		if row.Kind == proto.KindChatNotice && (err != nil || res.Status == proto.SendDelivered) {
+			if err := db.ChatNoticeArrived(row.EnvelopeID); err != nil {
+				slog.Warn("chat: that a notice may have arrived could not be kept", "error", err)
+			}
+		}
 		if err != nil {
 			_ = db.UpdateFederationOutbox(row.EnvelopeID, db.FedOutboxQueued, time.Now().Add(fedBackoff(row.Attempts)), err.Error(), 1)
 			continue

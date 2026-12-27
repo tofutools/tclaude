@@ -23,8 +23,16 @@ func chatMachinesOn() bool {
 // chatLinkFromMachine is the link by which somebody of another machine uses a channel here, nil
 // for none. Which of its agents the link is for is for that machine to say, as with its mail.
 func chatLinkFromMachine(by chatCaller, c *db.ChatChannel) (*db.FederationGroupLink, error) {
-	from, ok := db.ParseChatElsewhere(by.ID)
-	if !ok || by.here() || !chatMachinesOn() {
+	if by.here() {
+		return nil, nil
+	}
+	return chatLinkOfElsewhere(by.ID, c)
+}
+
+// chatLinkOfElsewhere is chatLinkFromMachine for a participant who is not calling.
+func chatLinkOfElsewhere(id string, c *db.ChatChannel) (*db.FederationGroupLink, error) {
+	from, ok := db.ParseChatElsewhere(id)
+	if !ok || !chatMachinesOn() {
 		return nil, nil
 	}
 	if c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {

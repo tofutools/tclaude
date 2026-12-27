@@ -110,7 +110,7 @@ func chatNamesIt(p *db.ChatPost, c *db.ChatChannel, id string) (who chatParticip
 	if err != nil {
 		return who, false, err
 	}
-	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, func() bool { return false }, func(string) (*chatNames, error) {
+	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, nil, func() bool { return false }, func(string) (*chatNames, error) {
 		n := &chatNames{channel: c, reads: map[string]bool{id: true}, only: true}
 		if name := chatParticipantName(id); name != id {
 			n.roster = []chatRosterName{{chatParticipant{ID: id, Name: name}, chatFold(name)}}

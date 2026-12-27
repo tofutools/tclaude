@@ -54,6 +54,12 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 		_, err = SetChatThreadDone(root.ID, who, false)
 		require.NoError(t, err)
 
+		// Asked and named, in an open channel alone.
+		_, _, err = AddChatPost(NewChatPost{ChannelID: open.ID, ReplyTo: root.ID, Author: ann, Body: "x", WaitsFor: who, Mentions: []string{who}})
+		require.NoError(t, err)
+		_, err = EditChatPost(own.ID, "y", []string{who}, nil)
+		require.NoError(t, err)
+
 		refused := map[string]func() error{
 			"a private channel": func() error {
 				_, _, err := AddChatPost(NewChatPost{ChannelID: private.ID, Author: who, Body: "x"})
@@ -62,14 +68,18 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 			"a reaction there": func() error { _, err := SetChatReaction(hidden.ID, who, "ann", "👀", true); return err },
 			"done there":       func() error { _, err := SetChatThreadDone(hidden.ID, who, true); return err },
 			"a name there":     func() error { return RenameChatThread(hidden.ID, who, "x") },
-			"named": func() error {
-				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Mentions: []string{who}})
+			"named there": func() error {
+				_, _, err := AddChatPost(NewChatPost{ChannelID: private.ID, Author: ann, Body: "x", Mentions: []string{who}})
 				return err
 			},
-			"named by an edit": func() error { _, err := EditChatPost(own.ID, "y", []string{who}, nil); return err },
-			"named late":       func() error { _, err := NameInChatPost(own.ID, "ann", ChatWake{AgentID: who, Conv: "c"}); return err },
-			"asked": func() error {
-				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", WaitsFor: who})
+			"named there by an edit": func() error { _, err := EditChatPost(hidden.ID, "y", []string{who}, nil); return err },
+			"told there": func() error {
+				_, _, err := AddChatPost(NewChatPost{ChannelID: private.ID, Author: ann, Body: "x", Notices: []ChatNotice{{Participant: who, Why: ChatWakeNamed}}})
+				return err
+			},
+			"named late": func() error { _, err := NameInChatPost(own.ID, "ann", ChatWake{AgentID: who, Conv: "c"}); return err },
+			"asked there": func() error {
+				_, _, err := AddChatPost(NewChatPost{ChannelID: private.ID, Author: ann, Body: "x", WaitsFor: who})
 				return err
 			},
 			"to confirm": func() error {
@@ -149,7 +159,26 @@ func TestChatElsewhere_KeepsItsPostsUnderANewIdentity(t *testing.T) {
 			}
 		}
 		own := post(t, c.ID, "", "agt_ann", "peer:"+ids[0])
+		called := ChatElsewhere{Machine: ids[0], Agent: "agt_ann"}.String()
+		asks, _, err := AddChatPost(NewChatPost{ChannelID: c.ID, Author: "agt_bob", Body: "x", WaitsFor: called, Mentions: []string{called},
+			Notices: []ChatNotice{{Participant: called, Why: ChatWakeAsked}}})
+		require.NoError(t, err)
 		require.NoError(t, RebindFederationIdentity(ids[0], id.ID(), id.Pub, time.Now()))
+		called = ChatElsewhere{Machine: id.ID(), Agent: "agt_ann"}.String()
+		asks, err = GetChatPost(asks.ID)
+		require.NoError(t, err)
+		assert.Equal(t, called, asks.Asks)
+		waits, err := ChatThreadsOf([]*ChatPost{asks})
+		require.NoError(t, err)
+		assert.Equal(t, called, waits[asks.ID].WaitsFor)
+		mentions, err := ChatMentionsOf([]*ChatPost{asks})
+		require.NoError(t, err)
+		assert.Equal(t, called, mentions[asks.ID][0].Participant)
+		open, err := OpenChatNotices(0, 10)
+		require.NoError(t, err)
+		require.Len(t, open, 1)
+		assert.Equal(t, called, open[0].Participant)
+		assert.False(t, open[0].Settled)
 		for _, was := range before {
 			want := strings.Replace(was.Author, ids[0], id.ID(), 1)
 			p, err := GetChatPost(was.ID)

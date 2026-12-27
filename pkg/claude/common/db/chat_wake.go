@@ -153,6 +153,16 @@ func ChatWakesOf(messageID int64) ([]ChatWokenBy, error) {
 	return out, nil
 }
 
+// ChatWroteIn reports whether somebody wrote in the thread.
+func ChatWroteIn(root, participant string) (wrote bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	err = d.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_posts WHERE (id = ?1 OR root_id = ?1) AND author = ?2 AND source = '')`, root, participant).Scan(&wrote)
+	return wrote, err
+}
+
 // ChatThreadParticipants returns who takes part in the thread: who wrote in it,
 // is named in it, or whom it waits for, also to confirm it.
 func ChatThreadParticipants(root string) ([]string, error) {
