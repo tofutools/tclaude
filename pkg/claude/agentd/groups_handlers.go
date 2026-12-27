@@ -317,8 +317,7 @@ func handleGroups(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_profile", err.Error())
 			return
 		}
-		if fail := defaultProfileConferralFailure(r, creator, body.Name, groupProfile); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayMakeDefaultProfile(w, r, creator, body.Name, groupProfile) {
 			return
 		}
 		// Validate the optional remote-control policy up front (JOH-262); a bad
@@ -1047,8 +1046,7 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			writeError(w, http.StatusBadRequest, "invalid_profile", err.Error())
 			return false
 		}
-		if fail := defaultProfileConferralFailure(u.r, u.caller, u.g.Name, u.profile); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayMakeDefaultProfile(w, u.r, u.caller, u.g.Name, u.profile) {
 			return false
 		}
 	}

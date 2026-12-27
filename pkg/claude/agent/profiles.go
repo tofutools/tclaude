@@ -313,7 +313,8 @@ func fetchSpawnProfile(name string, stderr io.Writer) (*profileJSON, int) {
 // ---- create / edit ----
 
 type profilesCreateParams struct {
-	File string `long:"file" short:"f" help:"Path to a profile JSON file ('-' reads stdin). The JSON shape matches 'profiles show <name> --json'."`
+	File     string `long:"file" short:"f" help:"Path to a profile JSON file ('-' reads stdin). The JSON shape matches 'profiles show <name> --json'."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func profilesCreateCmd() *cobra.Command {
@@ -325,6 +326,10 @@ func profilesCreateCmd() *cobra.Command {
 			"agent_name, role, descr, initial_message, startup_context, is_owner, permission_overrides, …}. A profile carries multi-line " +
 			"and permission state, so it is supplied as a file rather than via flags. Gated on profiles.manage.",
 		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *profilesCreateParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
 		RunFunc: func(p *profilesCreateParams, _ *cobra.Command, _ []string) {
 			os.Exit(runProfilesCreate(p, os.Stdin, cliStdout, cliStderr))
 		},
@@ -332,6 +337,11 @@ func profilesCreateCmd() *cobra.Command {
 }
 
 func runProfilesCreate(p *profilesCreateParams, stdin io.Reader, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	prof, rc := loadLibraryJSONFile[profileJSON]("profile", p.File, stdin, stderr)
 	if rc != rcOK {
 		return rc
@@ -346,7 +356,7 @@ func runProfilesCreate(p *profilesCreateParams, stdin io.Reader, stdout, stderr 
 		SupportsExplicitDisabled bool         `json:"supports_explicit_disabled"`
 		Profile                  *profileJSON `json:"profile"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/spawn-profiles", prof, &resp, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPost, "/v1/spawn-profiles", prof, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -358,8 +368,9 @@ func runProfilesCreate(p *profilesCreateParams, stdin io.Reader, stdout, stderr 
 }
 
 type profilesEditParams struct {
-	Name string `pos:"true" help:"Name of the profile to replace (from 'tclaude agent profiles ls')."`
-	File string `long:"file" short:"f" help:"Path to a profile JSON file ('-' reads stdin) holding the FULL new state."`
+	Name     string `pos:"true" help:"Name of the profile to replace (from 'tclaude agent profiles ls')."`
+	File     string `long:"file" short:"f" help:"Path to a profile JSON file ('-' reads stdin) holding the FULL new state."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func profilesEditCmd() *cobra.Command {
@@ -372,6 +383,7 @@ func profilesEditCmd() *cobra.Command {
 			"--file x.json'. Gated on profiles.manage.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *profilesEditParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeSpawnProfileNames)
 			return nil
 		},
@@ -382,6 +394,11 @@ func profilesEditCmd() *cobra.Command {
 }
 
 func runProfilesEdit(p *profilesEditParams, stdin io.Reader, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		fmt.Fprintln(stderr, "Error: a profile name is required")
@@ -401,7 +418,7 @@ func runProfilesEdit(p *profilesEditParams, stdin io.Reader, stdout, stderr io.W
 		SupportsExplicitDisabled bool         `json:"supports_explicit_disabled"`
 		Profile                  *profileJSON `json:"profile"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

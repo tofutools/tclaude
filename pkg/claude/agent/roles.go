@@ -170,7 +170,8 @@ func printRoleHuman(w io.Writer, rl roleJSON) {
 // ---- create / edit ----
 
 type rolesCreateParams struct {
-	File string `long:"file" short:"f" help:"Path to a role JSON file ('-' reads stdin). The JSON shape matches 'roles show <name> --json'."`
+	File     string `long:"file" short:"f" help:"Path to a role JSON file ('-' reads stdin). The JSON shape matches 'roles show <name> --json'."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func rolesCreateCmd() *cobra.Command {
@@ -181,6 +182,10 @@ func rolesCreateCmd() *cobra.Command {
 			"what 'roles show <name> --json' emits: {name, descr, brief, permissions}. A role carries a multi-line brief, so it is supplied as a file rather " +
 			"than via flags.",
 		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *rolesCreateParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
 		RunFunc: func(p *rolesCreateParams, _ *cobra.Command, _ []string) {
 			os.Exit(runRolesCreate(p, os.Stdin, cliStdout, cliStderr))
 		},
@@ -188,6 +193,11 @@ func rolesCreateCmd() *cobra.Command {
 }
 
 func runRolesCreate(p *rolesCreateParams, stdin io.Reader, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	rl, rc := loadLibraryJSONFile[roleJSON]("role", p.File, stdin, stderr)
 	if rc != rcOK {
 		return rc
@@ -199,7 +209,7 @@ func runRolesCreate(p *rolesCreateParams, stdin io.Reader, stdout, stderr io.Wri
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/roles", rl, &resp, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPost, "/v1/roles", rl, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -208,8 +218,9 @@ func runRolesCreate(p *rolesCreateParams, stdin io.Reader, stdout, stderr io.Wri
 }
 
 type rolesEditParams struct {
-	Name string `pos:"true" help:"Name of the role to replace (from 'tclaude agent roles ls')."`
-	File string `long:"file" short:"f" help:"Path to a role JSON file ('-' reads stdin) holding the FULL new state."`
+	Name     string `pos:"true" help:"Name of the role to replace (from 'tclaude agent roles ls')."`
+	File     string `long:"file" short:"f" help:"Path to a role JSON file ('-' reads stdin) holding the FULL new state."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func rolesEditCmd() *cobra.Command {
@@ -221,6 +232,7 @@ func rolesEditCmd() *cobra.Command {
 			"rename the role. Typical loop: 'roles show X --json > x.json', edit x.json, 'roles edit X --file x.json'.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *rolesEditParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeRoleNames)
 			return nil
 		},
@@ -231,6 +243,11 @@ func rolesEditCmd() *cobra.Command {
 }
 
 func runRolesEdit(p *rolesEditParams, stdin io.Reader, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		fmt.Fprintln(stderr, "Error: a role name is required")
@@ -247,7 +264,7 @@ func runRolesEdit(p *rolesEditParams, stdin io.Reader, stdout, stderr io.Writer)
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/roles/"+url.PathEscape(name), rl, &resp, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPatch, "/v1/roles/"+url.PathEscape(name), rl, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

@@ -220,8 +220,7 @@ func handleRoles(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if fail := roleConferralFailureFor(r, caller, nil, rl); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayGiveByRole(w, r, caller, roleConferralFailureFor(r, caller, nil, rl), rl) {
 			return
 		}
 		id, err := db.CreateRole(rl)
@@ -285,8 +284,7 @@ func handleRoleByName(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if fail := roleConferralFailureFor(r, caller, existing, rl); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayGiveByRole(w, r, caller, roleConferralFailureFor(r, caller, existing, rl), rl) {
 			return
 		}
 		rl.ID = existing.ID

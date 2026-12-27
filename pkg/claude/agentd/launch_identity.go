@@ -386,7 +386,7 @@ func groupName(g *db.AgentGroup) string {
 	return g.Name
 }
 
-// defaultProfileConferralFailure refuses an agent making profileName the
+// mayMakeDefaultProfile refuses, unless the operator approves, an agent making profileName the
 // default spawn profile of group when that profile carries birth-time access
 // the agent could not confer itself. A group default applies to every spawn
 // into the group, unattended automations included, and an operator-authored
@@ -395,19 +395,21 @@ func groupName(g *db.AgentGroup) string {
 // the group when the profile makes owners, and permissions.grant plus
 // attenuation for its overrides and its roles' grants. A human (caller "")
 // passes, as on a spawn.
-func defaultProfileConferralFailure(r *http.Request, caller, group, profileName string) *spawnFailure {
+func mayMakeDefaultProfile(w http.ResponseWriter, r *http.Request, caller, group, profileName string) bool {
 	if caller == "" || strings.TrimSpace(profileName) == "" {
-		return nil
+		return true
 	}
 	prof, err := db.ResolveSpawnProfile(profileName)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return false
 	}
 	if prof == nil {
-		return nil
+		return true
 	}
-	return profileConferralFailure(r, caller, nil, prof, group,
-		"a group's default spawn profile applies to every spawn into it, automations included")
+	return mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, nil, prof, group,
+		"a group's default spawn profile applies to every spawn into it, automations included"),
+		nil, prof, "Every new agent in the group "+group+" that no other profile is chosen for")
 }
 
 // profileConferralFailure refuses caller putting birth-time access it could

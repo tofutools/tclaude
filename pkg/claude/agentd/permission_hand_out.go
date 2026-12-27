@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -361,6 +362,45 @@ func sayDeploy(roster []db.GroupTemplateAgent, group string, reinforce bool) (st
 		out = append(out, sayBirth(strconv.Quote(clipRunes(a.Name, 80)), owner && !reinforce, overrides))
 	}
 	return strings.Join(out, "\n"), true
+}
+
+// mayGiveByProfile answers the refusal of a profile's rights (profileConferralFailure), nil for
+// none: the operator can be asked for them, but not for the relaunch rows that it can also
+// refuse. reach says whom the profile gives them to.
+func mayGiveByProfile(w http.ResponseWriter, r *http.Request, caller string, refusal *spawnFailure, before, after *db.SpawnProfile, reach string) bool {
+	if refusal == nil {
+		return true
+	}
+	if refusal.Status != http.StatusForbidden || peerGrantFromRequest(r) != nil ||
+		profileRelaunchRowsFailure(caller, before, after, "") != nil {
+		writeSpawnFailure(w, refusal)
+		return false
+	}
+	given, err := profileRoleGrants(after)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return false
+	}
+	maps.Copy(given, after.PermissionOverrides)
+	says := sayBirth(reach+", by the spawn profile "+strconv.Quote(clipRunes(after.Name, 80)), isTrue(after.IsOwner), given)
+	return askToHandOut(w, r, caller, PermPermissionsGrant, refusal, says)
+}
+
+// mayGiveByRole is mayGiveByProfile for a role (roleConferralFailureFor).
+func mayGiveByRole(w http.ResponseWriter, r *http.Request, caller string, refusal *spawnFailure, role *db.Role) bool {
+	if refusal == nil {
+		return true
+	}
+	if refusal.Status != http.StatusForbidden || peerGrantFromRequest(r) != nil {
+		writeSpawnFailure(w, refusal)
+		return false
+	}
+	given := map[string]db.PermissionOverride{}
+	for _, grant := range role.Permissions {
+		given[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
+	}
+	says := sayBirth("Every new agent with the role "+strconv.Quote(clipRunes(role.Name, 80)), false, given)
+	return askToHandOut(w, r, caller, PermPermissionsGrant, refusal, says)
 }
 
 // handOutSlugs are the permissions by which one gives others permissions.
