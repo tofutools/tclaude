@@ -220,7 +220,7 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	accept := func(id, link string) *db.FederationGroupLink {
 		t.Helper()
 		_, item, _ := strings.Cut(strings.TrimPrefix(link, "xlink_"), "_")
-		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+id, map[string]any{"decision": "accept", "revision": 1, "item_ids": []string{item}})
+		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+id+"/decision", map[string]any{"decision": "accept", "revision": 1, "item_ids": []string{item}})
 		require.Less(t, rec.Code, 300, rec.Body.String())
 		l, err := db.GetFederationGroupLink(link)
 		require.NoError(t, err)
