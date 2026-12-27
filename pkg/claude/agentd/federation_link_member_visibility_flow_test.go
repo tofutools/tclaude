@@ -265,6 +265,7 @@ func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
 	}
 	allows := func(group int64) bool { return agentd.FedPeerAllowsForTest(bob, group, agentd.PermAgentsStatusRead) }
 	require.True(t, allows(linked.ID), "the link gives it")
+	fedEventually(t, "the linked group's status is sent", func() bool { groups, _ := told(0, ""); return groups[linked.Name] })
 
 	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
 	from := len(p.envelopes(proto.KindAgentStatusUpdate))
