@@ -252,5 +252,14 @@ export function createMessageAccessDialogActions({
     return (await requestJSON(on(''), `/api/permissions/limit?${query}`)).says || '';
   }
 
-  return Object.freeze({ limitSays, sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
+  // permissionSources is what the agent may do and where each permission comes
+  // from, with draft ({overrides, scopes, rules}, its changed rows) as if saved.
+  async function permissionSources(descriptor, draft = {}) {
+    return requestJSON(on(''), '/api/permissions/sources', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conv: descriptor.conv, ...draft }),
+    });
+  }
+
+  return Object.freeze({ limitSays, permissionSources, sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
 }

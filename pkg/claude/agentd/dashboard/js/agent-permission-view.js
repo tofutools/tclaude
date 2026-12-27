@@ -1,0 +1,175 @@
+// The permission editor as it opens on one agent: what the agent may do in the
+// end and where each permission comes from, and from there one to add or deny.
+// The dialog around it (message-access-dialog-island.js) keeps the draft and
+// saves it, as for the other editors.
+import { h } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { Button } from './ui-components.js';
+import { Tabs } from './ui-tabs.js';
+import { FilterCombobox } from './filter-combobox.js';
+import { rowsByArea } from './message-access-dialog-model.js';
+import {
+  addableItems, inPermissionView, permissionSummary, scopeText, scopeWords, shortDescription, sourceName, sourcesOf,
+} from './agent-permission-model.js';
+
+const html = htm.bind(h);
+
+// How long typing in a scope rests before the daemon is asked again.
+const ASK_AFTER_MS = 150;
+
+// useDraftSources asks the daemon where each permission comes from, with the
+// draft as if it were saved. answer is the last one it gave, failed why there is
+// none for what the draft is now. An older daemon has no answer at all.
+export function useDraftSources(ask, draft, also = '') {
+  const [answer, setAnswer] = useState(null);
+  const [failed, setFailed] = useState('');
+  const key = JSON.stringify(draft);
+  useEffect(() => {
+    if (!ask) return undefined;
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await ask(draft);
+        if (!live) return;
+        if (!next?.sources) throw new Error('no sources in the answer');
+        setAnswer(next); setFailed('');
+      } catch (cause) { if (live) setFailed(cause?.message || String(cause)); }
+    }, answer ? ASK_AFTER_MS : 0);
+    return () => { live = false; clearTimeout(timer); };
+  }, [key, also, !!ask]);
+  return { answer, failed };
+}
+
+const Tag = ({ kind = '', title, children }) => html`<span class=${`ui-tag perm-from${kind ? ` perm-from-${kind}` : ''}`} title=${title}>${children}</span>`;
+
+const untilText = (until) => {
+  const at = new Date(until);
+  return Number.isFinite(at.getTime()) ? ` until ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+};
+
+// Sources are the tags at a row: what gives the permission, and what is kept from
+// counting, by what.
+function Sources({ sources, answer, effect, unsaved, scopeInTag, letAdd }) {
+  const { gives, held, unreadable, holder, deny } = sources;
+  const says = (source) => sourceName(source, answer) + (source.source === 'sudo' ? untilText(source.until) : '');
+  const list = (rows) => [...new Set(rows.map(says))].join(', ');
+  const isOwn = (source) => source.source === 'override' && !source.slug;
+  return html`<div class="perm-from-list">
+    ${deny && html`<${Tag} kind="deny">${isOwn(deny) ? (unsaved ? 'denied, not saved' : 'denied here') : `denied through ${deny.slug}`}<//>`}
+    ${gives.map((source, index) => {
+    const words = scopeInTag ? scopeWords(source.scope) : '';
+    return html`<${Tag} key=${index} kind=${!isOwn(source) ? '' : unsaved ? 'new' : 'own'} title=${scopeText(source.scope) || undefined}>${
+      isOwn(source) && unsaved ? `${unsaved}, not saved` : says(source)}${words ? `: ${words}` : ''}<//>`;
+  })}
+    ${unreadable.map((source, index) => html`<${Tag} key=${`u${index}`} kind="deny"
+      title="This version of tclaude can't read the scope that is stored, so the grant gives nothing. Saving leaves it as it is.">${says(source)}: unreadable scope<//>`)}
+    ${!gives.length && !unreadable.length && !deny && !held.length && unsaved && html`<${Tag} kind="new">${unsaved}, not saved<//>`}
+    ${held.length > 0 && html`<span class="perm-from-held">${holder || !deny
+      ? html`in place of ${list(held)}` : html`${list(held)} ${held.length === 1 ? 'gives' : 'give'} it`}</span>`}
+    ${held.length > 0 && holder && isOwn(holder) && effect === 'grant' && html`<${Button} size="sm" class="perm-let-add"
+      title=${`Let this grant add to what ${list(held)} ${held.length === 1 ? 'gives' : 'give'}`} onClick=${letAdd}>Let it add<//>`}
+  </div>`;
+}
+
+// RuleChoice is whether an own grant with a scope adds or holds the agent back.
+function RuleChoice({ slug, rule, choose }) {
+  const option = (value, label) => html`<label class="ui-check"><input type="radio" name=${`perm-rule-${slug}`} value=${value}
+    checked=${rule === value} onChange=${() => choose(value)} /> ${label}</label>`;
+  return html`<fieldset class="perm-rule"><legend>This grant</legend>
+    ${option('adds', 'adds to what its groups and the defaults give')}
+    ${option('instead', 'counts in place of that: the agent has no more than this')}</fieldset>`;
+}
+
+export function AgentPermissionView({
+  rows, matches, filtering, answer, failed, busy, changes, effectOf, baselineOf, changed, setEffect, restore,
+  scopeOf, ruleOf, setRule, storesRules, openRow, setOpenRow, filterBox, facets, activeSudo, drawer, clear,
+}) {
+  const [view, setView] = useState('may');
+  const [adding, setAdding] = useState(false);
+  const [more, setMore] = useState(false);
+  const [added, setAdded] = useState('');
+  const listRef = useRef(null);
+  const known = new Set(rows.map((row) => row.slug));
+  // A slug that a source names and this page's catalogue doesn't: shown, not edited.
+  const all = [...rows, ...Object.keys(answer.sources).filter((slug) => !known.has(slug)).map((slug) => ({ slug, unknown: true }))];
+  const states = new Map(all.map((row) => {
+    const effect = effectOf(row.slug);
+    return [row.slug, { effect, changed: changed(row.slug), sources: sourcesOf(answer, row.slug) }];
+  }));
+  const count = (effect) => rows.filter((row) => effectOf(row.slug) === effect).length;
+  const { may, parts } = permissionSummary(answer);
+  const denied = count('deny');
+  const visible = rowsByArea(all.filter((row) => inPermissionView(view, states.get(row.slug)) && matches(row)));
+  useEffect(() => {
+    if (!added) return;
+    const at = [...(listRef.current?.querySelectorAll('[data-slug]') || [])].find((row) => row.dataset.slug === added);
+    at?.scrollIntoView?.({ block: 'nearest' });
+  }, [added, view]);
+
+  const add = (slug) => {
+    if (!slug) return;
+    setEffect(slug, 'grant');
+    setAdding(false); setAdded(slug);
+    if (view === 'denied') setView('may');
+    if (rows.find((row) => row.slug === slug)?.scope_dims?.length) setOpenRow(slug);
+  };
+  const row = (item) => {
+    const { slug } = item;
+    const { effect, changed: isChanged, sources } = states.get(slug);
+    const scopable = effect === 'grant' && !!item.scope_dims?.length;
+    const editable = !item.unknown && effect === 'grant' && (scopable || Object.keys(scopeOf(slug)).length > 0 || sources.others.length > 0);
+    const open = editable && openRow === slug;
+    const text = item.description || item.descr || '';
+    const scoped = sources.gives.filter((source) => scopeText(source.scope));
+    const single = scoped.length === 1 && sources.gives.length === 1;
+    const button = (label, act, extra = {}) => html`<${Button} size="sm" disabled=${busy} aria-label=${`${label.replace('…', '')} ${slug}`} ...${extra} onClick=${act}>${label}<//>`;
+    return html`<div key=${slug} class=${`perm-may-row${open ? ' open' : ''}${slug === added ? ' added' : ''}`} data-slug=${slug}>
+      <div class="perm-may-what"><span class=${`perm-may-slug${sources.may ? '' : ' off'}`}>${slug}</span>
+        ${single && html` <span class="ui-tag perm-may-scope" title=${scopeText(scoped[0].scope)}>${scopeWords(scoped[0].scope)}</span>`}
+        ${item.risky && html` <span class="perm-risk-badge" title="Reaches the host or credentials, destroys work, or widens what an agent can hand itself">⚠ risky</span>`}
+        <div class="perm-may-desc" title=${text}>${shortDescription(text)}</div></div>
+      <${Sources} sources=${sources} answer=${answer} effect=${effect} scopeInTag=${!single}
+        unsaved=${!isChanged ? '' : effect === 'default' ? 'removed' : effect === 'deny' || baselineOf(slug) === 'grant' ? 'changed' : 'added'} letAdd=${() => setRule(slug, 'adds')} />
+      <div class="perm-may-do">${item.unknown ? null
+      : effect === 'deny' ? button(sources.others.length || baselineOf(slug) === 'grant' ? 'Allow again' : 'Remove', () => restore(slug), { 'data-act': 'allow' })
+        : effect === 'grant' ? html`${editable && button('Edit…', () => setOpenRow(open ? '' : slug), { 'data-act': 'edit', 'aria-expanded': open ? 'true' : 'false' })}
+            ${button('Remove', () => setEffect(slug, 'default'), { 'data-act': 'remove' })}`
+          : isChanged ? button('Undo', () => restore(slug), { 'data-act': 'undo' })
+            : sources.may ? button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny' })
+              : button('Add', () => add(slug), { 'data-act': 'add' })}</div>
+      ${open && html`<div class="perm-may-edit">
+        ${text && html`<p class="ui-hint">${text}</p>`}
+        ${scopable && drawer(item)}
+        ${storesRules && Object.keys(scopeOf(slug)).length > 0 && html`<${RuleChoice} slug=${slug} rule=${ruleOf(slug)} choose=${(rule) => setRule(slug, rule)} />`}
+        ${sources.others.length > 0 && html`<div class="perm-may-edit-foot">${button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny', title: 'Take it away, also what its groups and the defaults give' })}
+          <span class="ui-hint">takes it away, also what comes from elsewhere</span></div>`}
+      </div>`}
+    </div>`;
+  };
+  const tab = (key, label, n) => ({ key, label: html`${label} <span class="perm-may-count">${n}</span>`, attrs: { 'data-view': key } });
+  const empty = filtering ? 'No permission matches the filter.' : view === 'own' ? 'It has no permission of its own.'
+    : view === 'denied' ? 'Nothing is denied.' : 'It may do nothing.';
+  return html`<div class="perm-may">
+    <p class="perm-may-sum" id="perm-may-sum" aria-live="polite">It may do <b>${may}</b> ${may === 1 ? 'thing' : 'things'} ${changes ? 'once this is saved' : 'now'}${parts.length
+      ? `: ${parts.map(([n, from]) => `${n} ${from}`).join(', ')}` : ''}.${denied > 0 && html` <b>${denied}</b> ${denied === 1 ? 'is' : 'are'} denied.`}</p>
+    ${failed && html`<p class="perm-may-stale" role="status">The list is not up to date with your changes: ${failed}</p>`}
+    <div class="perm-may-bar">
+      <${Tabs} variant="seg" class="perm-may-tabs" label="Which permissions" value=${view} onSelect=${setView}
+        items=${[tab('may', 'What it may do', may), tab('own', 'Its own', count('grant')), tab('denied', 'Denied', denied), tab('all', 'All', all.length)]} />
+      ${filterBox}
+      <${Button} size="sm" variant="ghost" id="perm-may-more" pressed=${more} aria-expanded=${more ? 'true' : 'false'} title="Only those that read, write, are risky, or come with owning a group" onClick=${() => setMore(!more)}>More filters<//>
+      <${Button} variant="primary" id="perm-may-add" disabled=${busy} aria-expanded=${adding ? 'true' : 'false'} onClick=${() => setAdding(!adding)}>＋ Add a permission<//>
+    </div>
+    ${more && facets}
+    ${adding && html`<div class="perm-may-adding"><${FilterCombobox} multi=${false} value="" alwaysOpen autoFocus items=${addableItems(rows, effectOf, answer)}
+      ariaLabel="Permission to add" placeholder="Which permission? Type a part of its name or of what it does" onChange=${add} />
+      <${Button} size="sm" onClick=${() => setAdding(false)}>Close<//></div>`}
+    <div id="perm-edit-list" class="perm-edit-list perm-may-list" ref=${listRef}>${activeSudo}
+      ${visible.length ? visible.map((item, index) => html`${item.area !== visible[index - 1]?.area
+      ? html`<div key=${`area:${item.area}`} class="perm-may-area ui-eyebrow">${item.area}</div>` : null}${row(item)}`)
+    : html`<div class="empty">${empty}</div>`}
+      ${(view === 'own' || view === 'denied') && visible.length > 1 && html`<div class="perm-may-clear"><${Button} size="sm" disabled=${busy}
+        id="perm-may-clear" onClick=${() => clear(view === 'own' ? 'grant' : 'deny')}>${view === 'own' ? 'Remove all its own' : 'Allow all again'}<//></div>`}</div>
+  </div>`;
+}

@@ -27,7 +27,7 @@ type editorSources struct {
 // The permission editor gets every source of a permission, and for a draft how it is after
 // the save. Asking writes nothing.
 func TestPermissionEditorSources_AnswersADraft(t *testing.T) {
-	h := newHandOut(t)
+	newHandOut(t)
 	groupGives(t, "alpha", db.PermissionGrant{Slug: ruleSlug})
 	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, scopedGrant(db.GrantRuleUnset), "test"))
 	dash := dashMessageMux(t)
@@ -76,7 +76,7 @@ func TestPermissionEditorSources_AnswersADraft(t *testing.T) {
 // Access lists the grants that hold something back since the update: not one that was
 // chosen to, nor one with nothing behind it.
 func TestPermissionsHeldBack_ListsTheUpdatesOwn(t *testing.T) {
-	h := newHandOut(t)
+	newHandOut(t)
 	dash := dashMessageMux(t)
 	list := func() []string {
 		t.Helper()

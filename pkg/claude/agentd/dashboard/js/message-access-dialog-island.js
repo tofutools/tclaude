@@ -22,6 +22,7 @@ import {
   sudoSecondsLeft, unreadableScopeSlugs, RECIPIENT_PICKS, combinePick,
   EMPTY_PERMISSION_FILTER, PERMISSION_FILTER_FACETS, PERMISSION_FILTER_FLAGS, permissionFilterActive, permissionRowMatches,
 } from './message-access-dialog-model.js';
+import { AgentPermissionView, useDraftSources } from './agent-permission-view.js';
 import { openMemberPRs } from './pr-review-model.js';
 import { PRChain } from './pr-chain.js';
 import { idTooltip, shortAgentId } from './helpers.js';
@@ -527,14 +528,14 @@ function PermissionFilter({ value, onChange }) {
 // together and with the text, so "write slugs it holds" is Kind write plus
 // Holds yes. The count says how much the filters hide, and Clear drops them
 // all but leaves the text, which has its own ×.
-function PermissionFacets({ value, onChange, shown, total }) {
+function PermissionFacets({ value, onChange, shown, total, only = null }) {
   const pick = (key, option) => onChange({ ...value, [key]: option });
   const toggle = (key) => onChange({
     ...value, flags: value.flags.includes(key) ? value.flags.filter((item) => item !== key) : [...value.flags, key],
   });
   const active = permissionFilterActive(value);
   return html`<div class="perm-edit-facets" id="perm-edit-facets" role="group" aria-label="Filter permissions">
-    ${PERMISSION_FILTER_FACETS.map((facet) => html`<span key=${facet.key} class="perm-facet" data-facet=${facet.key}>
+    ${PERMISSION_FILTER_FACETS.filter((facet) => !only || only.includes(facet.key)).map((facet) => html`<span key=${facet.key} class="perm-facet" data-facet=${facet.key}>
       <span class="perm-facet-label">${facet.label}</span>
       <div class="ui-seg" role="group" aria-label=${facet.label}>${facet.options.map(([option, label, title]) => html`<${Button} size="sm" key=${option}
         data-option=${option} pressed=${(value[facet.key] || 'any') === option} class=${(value[facet.key] || 'any') === option ? 'active' : ''}
@@ -860,6 +861,9 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const [scopes, setScopes] = useState(() => ({ ...scopeBaseline }));
   // The grants whose number is to count in place of a higher one elsewhere.
   const [heldTo, setHeldTo] = useState({});
+  // What the operator chose for a grant with a scope: that it adds, or holds back.
+  const [ruleChoice, setRuleChoice] = useState({});
+  const [ruleBaseline] = useState(() => snapshot?.permissions?.rules?.[descriptor.conv] || {});
   const [openScope, setOpenScope] = useState('');
   // Bumped when Save folds an uncommitted free-text draft into the scopes, to
   // remount the drawer's boxes empty (see submit).
@@ -918,7 +922,28 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const [ownerScopesBaseline] = useState(() => ownerScopesText);
   const ownerScopesDirty = groupMode && ownerScopesText !== ownerScopesBaseline;
   const carryDirty = Object.keys(carryChoices).length > 0;
-  const dirty = rowsDirty || scopesDirty || ownerScopesDirty || carryDirty || !!reason.trim();
+  // An agent of this machine opens on what it may do, which the daemon says. The
+  // Steward's levels, another machine's agent and an older daemon have the list below.
+  const mayAsk = descriptor.mode === 'agent' && !stewardAccess && isPageNode(descriptor.node) && !!actions.permissionSources;
+  const scopedGrant = (slug) => currentEffect(slug) === 'grant' && Object.keys(scopeOf(slug)).length > 0;
+  const ruleBefore = (slug) => (baselineEffect(slug) !== 'grant' || !Object.keys(scopeBaseline[slug] || {}).length
+    || ruleBaseline[slug] === 'adds' ? 'adds' : 'instead');
+  const ruleOf = (slug) => ruleChoice[slug] || ruleBefore(slug);
+  const ruleChanged = (slug) => scopedGrant(slug) && ruleOf(slug) !== ruleBefore(slug);
+  const chosenRules = (scoped) => Object.fromEntries(Object.keys(scoped)
+    .filter((slug) => Object.keys(scoped[slug] || {}).length && ruleChanged(slug)).map((slug) => [slug, ruleOf(slug)]));
+  const rowChanged = (slug) => currentEffect(slug) !== baselineEffect(slug) || ruleChanged(slug)
+    || (currentEffect(slug) === 'grant' && scopeJSON(scopeOf(slug)) !== scopeJSON(scopeBaseline[slug] || {}));
+  const changedRows = mayAsk ? rows.filter((row) => rowChanged(row.slug)) : [];
+  const draftScopes = Object.fromEntries(changedRows.filter((row) => currentEffect(row.slug) === 'grant' && !unreadable.has(row.slug)
+    && (row.scope_dims?.length || Object.keys(scopeOf(row.slug)).length)).map((row) => [row.slug, scopeOf(row.slug)]));
+  const { answer, failed } = useDraftSources(mayAsk ? (draft) => actions.permissionSources(descriptor, draft) : null, {
+    overrides: Object.fromEntries(changedRows.map((row) => [row.slug, currentEffect(row.slug)])), scopes: draftScopes,
+    rules: { ...grantRules(descriptor, draftScopes, baselineEffect, scopeBaseline), ...chosenRules(draftScopes) },
+  }, activeSudo.map((grant) => grant.id).join());
+  const mayView = mayAsk && !!answer;
+  const mayLoading = mayAsk && !answer && !failed;
+  const dirty = rowsDirty || scopesDirty || ownerScopesDirty || carryDirty || !!reason.trim() || rows.some((row) => ruleChanged(row.slug));
   const sudoPicked = sudoMode ? rows.filter((row) => currentEffect(row.slug) === 'grant') : [];
   const sudoSeconds = sudoDurationSeconds(duration);
   // Why a row takes no use limit, or nothing when it can have one.
@@ -1103,7 +1128,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     };
     try {
       // A linked node from before the rules refuses them. The note above the list says so.
-      const rules = storesRules ? grantRules(descriptor, scoped, baselineEffect, scopeBaseline, heldNumbers(scoped)) : {};
+      const rules = storesRules ? { ...grantRules(descriptor, scoped, baselineEffect, scopeBaseline, heldNumbers(scoped)), ...chosenRules(scoped) } : {};
       await (Object.keys(carry).length || Object.keys(rules).length
         ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry, rules)
         : actions.savePermissions(descriptor, full, scoped, ownerScopePayload));
@@ -1114,6 +1139,29 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   };
   const shortConv = String(descriptor.conv || '').slice(0, 8);
   const futureStewards = !!descriptor.stewardLevels;
+  // What the agent has now comes back with the row: its effect, scope and rule.
+  const restoreRow = (slug) => {
+    setEffect(slug, baselineEffect(slug) === 'deny' && currentEffect(slug) === 'deny' ? 'default' : baselineEffect(slug));
+    setScope(slug, scopeBaseline[slug] || {});
+    setRuleChoice((current) => { const { [slug]: _, ...rest } = current; return rest; });
+  };
+  const agentView = () => html`<${AgentPermissionView} rows=${rows} answer=${answer} failed=${failed} busy=${busy} changes=${changedRows.length}
+    matches=${(row) => (!needle || [row.slug, row.description, row.descr].some((value) => String(value || '').toLowerCase().includes(needle)))
+      && (!permissionFilterActive(facets) || permissionRowMatches(row, facets))}
+    filtering=${!!needle || permissionFilterActive(facets)}
+    effectOf=${currentEffect} baselineOf=${baselineEffect} changed=${rowChanged} setEffect=${setEffect} restore=${restoreRow}
+    scopeOf=${scopeOf} ruleOf=${ruleOf} setRule=${(slug, rule) => setRuleChoice((current) => ({ ...current, [slug]: rule }))} storesRules=${storesRules}
+    openRow=${openScope} setOpenRow=${setOpenScope}
+    clear=${(effect) => setSelection((current) => Object.fromEntries(Object.entries(current).map(([slug, was]) => [slug, was === effect ? 'default' : was])))}
+    filterBox=${html`<${PermissionFilter} value=${filter} onChange=${setFilter} />`}
+    facets=${html`<${PermissionFacets} value=${facets} onChange=${setFacets} shown=${matching.length} total=${rows.length} only=${['kind']} />`}
+    activeSudo=${activeSudo.length > 0 && html`<${SudoActive} grants=${activeSudo} duration=${extendBy} maxSeconds=${policy.max_seconds} busy=${busy} act=${sudoActive} />`}
+    drawer=${(row) => html`<${ScopeDrawer} key=${`${row.slug}:${draftEpoch}`} row=${row} scope=${scopeOf(row.slug)} snapshot=${snapshot}
+      onChange=${(scope) => setScope(row.slug, scope)} onDraft=${(dim, value) => noteScopeDraft(row.slug, dim, value)}
+      loadValues=${actions.loadScopeValues ? (dim) => actions.loadScopeValues(descriptor, dim) : null}
+      note=${storesRules && ruleOf(row.slug) === 'adds' && scopeOf(row.slug).max?.length > 0 ? html`<${LimitNote} slug=${row.slug} scope=${scopeOf(row.slug)} held=${false} rule="adds"
+        ask=${actions.limitSays ? (...args) => actions.limitSays(descriptor, ...args) : null}
+        hold=${() => setRuleChoice((current) => ({ ...current, [row.slug]: 'instead' }))} />` : null} />`} />`;
   // What the operator is about to give with a scope on a machine that can't add it.
   // A buffered spawn reads the page's catalog, and starts on launchNode.
   const there = descriptor.launchNode ? nodeSnapshot(descriptor.launchNode) : null;
@@ -1132,11 +1180,11 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     : descriptor.mode === 'agent' ? `Hero: ${descriptor.label || shortConv} · ${shortConv}`
     : roleMode ? `Class${descriptor.label ? `: ${descriptor.label}` : ''} · bestowed when the class is assigned`
     : `New hero${descriptor.label ? ` “${descriptor.label}”` : ''}${descriptor.group ? ` → ${descriptor.group}` : ''} · bestowed when summoned`;
-  return html`<${Dialog} id="perm-edit-modal" dialogClass=${`perm-edit-modal${sudoMode ? ' sudo-edit-modal' : ''}`}
+  return html`<${Dialog} id="perm-edit-modal" dialogClass=${`perm-edit-modal${sudoMode ? ' sudo-edit-modal' : ''}${mayView ? ' perm-may-modal' : ''}`}
     onClose=${state.close} dirty=${dirty} blocked=${busy} confirmDiscard=${confirmDiscard}
-    guard=${{ requestClose, registerClose }} title=${html`<span class="perm-edit-title-regular">${futureStewards ? 'Permissions for future Stewards' : sudoMode ? 'Grant sudo' : groupMode ? 'Edit group permissions' : roleMode ? 'Edit role permissions' : 'Edit permanent permissions'}</span>
-      <span class="perm-edit-title-wizard">${futureStewards ? '📕 The Stewards’ Grimoire' : sudoMode ? '⏳ Bounded Boon' : groupMode ? '✨ Party Boons' : roleMode ? '📕 Class Boons' : '📕 The Grimoire'}</span>`}>
-    <div class="perm-edit-banner" id="perm-edit-banner">${futureStewards
+    guard=${{ requestClose, registerClose }} title=${html`<span class="perm-edit-title-regular">${mayView ? `Permissions of ${descriptor.label || shortConv}` : futureStewards ? 'Permissions for future Stewards' : sudoMode ? 'Grant sudo' : groupMode ? 'Edit group permissions' : roleMode ? 'Edit role permissions' : 'Edit permanent permissions'}</span>
+      <span class="perm-edit-title-wizard">${mayView ? `📕 The Grimoire of ${descriptor.label || shortConv}` : futureStewards ? '📕 The Stewards’ Grimoire' : sudoMode ? '⏳ Bounded Boon' : groupMode ? '✨ Party Boons' : roleMode ? '📕 Class Boons' : '📕 The Grimoire'}</span>`}>
+    ${mayLoading ? html`<div class="empty" role="status">Loading what it may do…</div>` : mayView ? agentView() : html`<div class="perm-edit-banner" id="perm-edit-banner">${futureStewards
       ? html`<strong>STORED</strong> — given to each new Steward. <strong>Grant</strong> adds a slug, <strong>Deny</strong> takes one away even if Reads or Writes give it, and <strong>Default</strong> leaves it to them.`
       : sudoMode
       ? html`<${Words} plain=${html`<strong>TEMPORARY</strong> — picked permissions apply straight away and end by themselves when the time runs out. Sudo wins over an explicit Deny.`}
@@ -1244,7 +1292,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       loadValues=${actions.loadScopeValues ? (dim) => actions.loadScopeValues(descriptor, dim) : null}
       effective=${{ granted: row.granted, text: effText }} />`}
     </${Fragment}>`;
-  }) : html`<div class="empty" style="padding:10px">${rows.length ? 'No matching permission slugs.' : 'No permission slugs registered.'}</div>`}</div>
+  }) : html`<div class="empty" style="padding:10px">${rows.length ? 'No matching permission slugs.' : 'No permission slugs registered.'}</div>`}</div>`}
     ${groupMode && html`<div class="perm-edit-owner-scopes" id="perm-edit-owner-scopes">
       <label for="perm-edit-owner-scopes-input"><${Words}
         plain=${html`👑 <strong>Owner-grant constraints</strong> — adds constraints to the automatic permission grants contributed by owning this group, e.g. <code>{"groups.members.spawn": {"spawn_profile": ["reviewer"], "sandbox_profile": ["locked-down"]}}</code>. Empty = no extra constraints. Other grants are unaffected.`}
@@ -1257,11 +1305,11 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       maxSeconds=${policy.max_seconds} submit=${submit} />`}
     <${ErrorLine} id="perm-edit-error" className="sudo-grant-error ui-error" value=${error}/><div class="modal-buttons">
       ${sudoMode && html`<span class="sudo-picked" id="sudo-picked">${usesBad ? 'A use limit is a whole number from 1 to 1000' : sudoPicked.length ? `${sudoPicked.length} picked${sudoRisky ? ` · ${sudoRisky} risky` : ''}` : 'Pick at least one permission'}</span>`}
-      <${Button} id="perm-edit-reset" disabled=${busy || !resettable}
+      ${mayView ? html`<span class="perm-may-changes" id="perm-may-changes">${changedRows.length ? `${changedRows.length} change${changedRows.length === 1 ? '' : 's'}` : 'No changes'}</span>` : html`<${Button} id="perm-edit-reset" disabled=${busy || !resettable}
         title=${`Set every slug back to Default (${sudoMode ? 'not picked' : 'inherit'}), including any the filter hides`}
-        onClick=${() => setSelection(Object.fromEntries(rows.map((row) => [row.slug, stewardAccess?.config.has(row.slug) ? currentEffect(row.slug) : 'default'])))}><span class="pe-btn-regular">${sudoMode ? 'Clear selections' : groupMode || grantOnly ? 'Clear all grants' : 'Reset all to Default'}</span><span class="pe-btn-wizard">unbind all</span></${Button}>
+        onClick=${() => setSelection(Object.fromEntries(rows.map((row) => [row.slug, stewardAccess?.config.has(row.slug) ? currentEffect(row.slug) : 'default'])))}><span class="pe-btn-regular">${sudoMode ? 'Clear selections' : groupMode || grantOnly ? 'Clear all grants' : 'Reset all to Default'}</span><span class="pe-btn-wizard">unbind all</span></${Button}>`}
       <${Button} id="perm-edit-cancel" disabled=${busy} onClick=${() => { void requestClose(); }}><span class="pe-btn-regular">Cancel</span><span class="pe-btn-wizard">Dispel</span></${Button}>
-      <${Button} variant="primary" id="perm-edit-submit" disabled=${busy || (sudoMode && !sudoReady)} onClick=${submit}>${busy ? 'Saving…' : sudoMode ? sudoLabel : 'Save'}</${Button}>
+      <${Button} variant="primary" id="perm-edit-submit" disabled=${busy || mayLoading || (sudoMode && !sudoReady) || (mayView && !changedRows.length && !Object.values(pendingScopeRef.current.dims).some(Boolean))} onClick=${submit}>${busy ? 'Saving…' : sudoMode ? sudoLabel : 'Save'}</${Button}>
     </div>
   </${Dialog}>`;
 }
