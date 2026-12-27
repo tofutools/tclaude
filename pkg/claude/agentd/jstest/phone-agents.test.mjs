@@ -945,4 +945,8 @@ test('a sheet that the chat opened with a text closes without a question until s
   await close();
   assert.ok(form(), 'so is another text');
   assert.equal(stored, 0);
+  await harness.act(() => [...form().querySelectorAll('button')].find((b) => b.textContent === 'Keep').click());
+  await harness.fireEvent(form(), 'submit');
+  await settle(harness);
+  assert.equal(stored, 1, 'after a failed start the text is in its thread');
 });
