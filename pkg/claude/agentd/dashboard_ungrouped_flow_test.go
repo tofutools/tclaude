@@ -236,6 +236,7 @@ type dashHarness struct {
 type dashState struct {
 	Status        string `json:"status,omitempty"`
 	StatusDetail  string `json:"status_detail,omitempty"`
+	AwaitingSince string `json:"awaiting_since,omitempty"`
 	SubagentCount int    `json:"subagent_count,omitempty"`
 	BgShellCount  int    `json:"bg_shell_count,omitempty"`
 	MonitorCount  int    `json:"monitor_count,omitempty"`

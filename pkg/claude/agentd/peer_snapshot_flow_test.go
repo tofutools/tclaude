@@ -99,6 +99,7 @@ func TestPeerSnapshotDashboardSchemaAndSummary(t *testing.T) {
 	require.Equal(t, "builder", team.Members[0].Role)
 	require.True(t, team.Members[0].Online)
 	require.Equal(t, "awaiting_input", team.Members[0].State.Status)
+	require.NotEmpty(t, team.Members[0].State.AwaitingSince)
 	require.Equal(t, "shared-model", team.Members[0].State.Model)
 	require.Equal(t, float64(25), team.Members[0].State.ContextPct)
 	for _, secret := range []string{"secret-name", "secret-loose", "private-worktree", "hidden-work", "private-token", "hidden-session", `"cost_usd"`, `"status_detail"`, `"static_unchanged":true`} {

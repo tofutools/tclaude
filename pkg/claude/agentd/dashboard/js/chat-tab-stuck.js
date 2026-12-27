@@ -5,10 +5,11 @@
 //
 //   StuckMark    the ring and the ! over a picture: a button that opens the terminal
 //   StuckCount   the badge in a list
+//   StuckFor     for how long, counting on
 //   StuckBar     over the field on the phone, which has no hover
 
 import { createContext, h } from 'preact';
-import { useContext, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { StuckContext, StuckOpen } from './chat-tab-agents.js';
 
@@ -59,11 +60,34 @@ export function stuckIn(node, open, by) {
 export const stuckText = (count) => (count ? `${count} ${count === 1 ? 'agent is' : 'agents are'} stuck in a terminal` : '');
 export const StuckCount = ({ count = 0, word = '', text = stuckText(count) }) => (count || word ? html`<span class=${`ui-badge chat-stuck-count${word ? ' chat-stuck-word' : ''}`} title=${text} aria-label=${text}>! ${word || count}</span>` : null);
 
+const MINUTE = 60_000;
+export function forHowLong(ms) {
+  const minutes = Math.floor(ms / MINUTE);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `for ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `for ${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+  return hours < 48 ? 'for a day' : `for ${Math.floor(hours / 24)} days`;
+}
+
+// StuckFor says for how long, between before and after, and draws only itself anew when that changes.
+// Nothing when the start isn't known.
+export function StuckFor({ since, before = '', after = '' }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!since) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), MINUTE - ((((Date.now() - since) % MINUTE) + MINUTE) % MINUTE));
+    return () => clearTimeout(timer);
+  }, [since, now]);
+  return since ? html`<span class="chat-stuck-for">${before}${forHowLong(Math.max(now, Date.now()) - since)}${after}</span>` : null;
+}
+
+// The time stands outside of what is read aloud when it changes, and of the words that are cut.
 export function StuckBar({ about }) {
   const stuck = useContext(StuckContext);
   const here = about.map((id) => stuck?.by.get(id)).filter(Boolean);
   if (!here.length) return null;
-  const [{ name, says }] = here;
-  return html`<div class="chat-stuck-bar" role="status"><span class="chat-stuck-sign" aria-hidden="true">!</span>
-    <span class="chat-stuck-says">${here.length === 1 ? html`<strong>${name}</strong> ${says}` : `${here.length} agents here are stuck in their terminals`}</span><${StuckOpen} who=${here.map(({ id }) => id)} /></div>`;
+  const [{ name, says, since }] = here;
+  return html`<div class="chat-stuck-bar"><span class="chat-stuck-sign" aria-hidden="true">!</span>
+    <div class="chat-stuck-bar-about"><span class="chat-stuck-says" role="status">${here.length === 1 ? html`<strong>${name}</strong> ${says}` : `${here.length} agents here are stuck in their terminals`}</span>${here.length === 1 && html`<${StuckFor} since=${since} />`}</div><${StuckOpen} who=${here.map(({ id }) => id)} /></div>`;
 }

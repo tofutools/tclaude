@@ -12,12 +12,14 @@ const KindAgentStatusUpdate = "agents_status_update"
 
 // AgentStatus is an explicit allowlist. Never embed the private dashboard state.
 type AgentStatus struct {
-	Agent            string        `json:"agent"`
-	Name             string        `json:"name"`
-	Role             string        `json:"role,omitempty"`
-	Online           bool          `json:"online"`
-	Status           string        `json:"status,omitempty"`
-	WaitingReason    string        `json:"waiting_reason,omitempty"`
+	Agent         string `json:"agent"`
+	Name          string `json:"name"`
+	Role          string `json:"role,omitempty"`
+	Online        bool   `json:"online"`
+	Status        string `json:"status,omitempty"`
+	WaitingReason string `json:"waiting_reason,omitempty"`
+	// WaitingSince is when it began to wait, by its own machine's record; nil when that isn't known.
+	WaitingSince     *time.Time    `json:"waiting_since,omitempty"`
 	Harness          string        `json:"harness,omitempty"`
 	Model            string        `json:"model,omitempty"`
 	Effort           string        `json:"effort_level,omitempty"`
@@ -98,6 +100,9 @@ func SanitizeAgentStatuses(in []AgentStatus) []AgentStatus {
 		case "permission", "question", "prompt":
 		default:
 			s.WaitingReason = ""
+		}
+		if s.WaitingReason == "" || s.WaitingSince != nil && s.WaitingSince.IsZero() {
+			s.WaitingSince = nil
 		}
 		switch s.ExitReason {
 		case "clean", "crashed", "stopped", "unknown":

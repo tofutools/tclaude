@@ -663,6 +663,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-stuck:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
 :is(.chat-stuck, .chat-stuck-ring) > span { position: absolute; top: -7px; right: -7px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #da3633; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 .chat-stuck-words { color: var(--ui-danger-text); }
+.chat-stuck-for { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chat-member-stuck { position: relative; border-radius: 5px; background: color-mix(in srgb, var(--ui-danger-bg) 55%, transparent); }
 .chat-member-stuck > .chat-stuck { position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; }
 .chat-stuck-card { padding-bottom: 12px; }
@@ -684,7 +685,9 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-stuck-about small { color: var(--ui-muted); font-size: 12.5px; }
 .chat-stuck-row > .ui-btn { flex: none; }
 .chat-stuck-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid #f85149; background: var(--ui-danger-bg); color: var(--ui-text-strong); }
-.chat-stuck-says { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.chat-stuck-bar-about { flex: 1 1 auto; min-width: 0; }
+.chat-stuck-bar .chat-stuck-for { font-size: 0.85em; }
+.chat-stuck-says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 
 /* The members, at the right */
 .chat-tab .chat-members-button { white-space: nowrap; }

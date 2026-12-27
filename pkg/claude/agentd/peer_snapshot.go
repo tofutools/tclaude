@@ -95,6 +95,9 @@ func emptyPeerCollections(v reflect.Value) {
 
 func peerDashboardState(s proto.AgentStatus) agentState {
 	out := agentState{Status: s.Status, SubagentCount: s.Subagents, BgShellCount: s.BackgroundShells, MonitorCount: s.Monitors, Model: s.Model, EffortLevel: s.Effort, Harness: s.Harness, RecoveryStatus: s.RecoveryStatus}
+	if s.WaitingSince != nil {
+		out.AwaitingSince = s.WaitingSince.UTC().Format(time.RFC3339)
+	}
 	if s.Context != nil {
 		out.ContextPct = s.Context.Percent
 		out.TokensInput = s.Context.InputTokens
