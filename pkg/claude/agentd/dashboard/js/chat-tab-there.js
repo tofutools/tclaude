@@ -92,15 +92,15 @@ export function createWaitingThere({ api, now = Date.now }) {
 }
 
 const WHY = { asked: 'asks you', named: 'names you', thread: 'answered in a thread of yours' };
-const removeTitle = ({ why, machine }) => (why === 'asked' ? `Remove here. The question stays open on ${machine}.` : 'Remove here');
+const removeTitle = ({ why, confirm, machine }) => (confirm ? `Remove here. The thread stays open on ${machine}.` : why === 'asked' ? `Remove here. The question stays open on ${machine}.` : 'Remove here');
 
 function ThereRow({ row, onOpen, onRemove }) {
   const [busy, setBusy] = useState(false);
-  const { why, machine, channel, author_name: author, body, problem } = row;
-  const title = postTitle(body) || (why === 'asked' ? 'A question for you' : 'A post for you');
+  const { why, confirm, machine, channel, author_name: author, body, problem } = row;
+  const title = postTitle(body) || (confirm ? 'A thread that may be done' : why === 'asked' ? 'A question for you' : 'A post for you');
   // Before its machine gave the post, the channel is known by its id alone.
   const place = channel.startsWith('ch:') ? `# ${channel.slice(3, channel.lastIndexOf('@'))} on ${machine}` : `on ${machine}`;
-  const facts = [author ? `${author} ${WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), row.muted && 'muted', problem].filter(Boolean).join(' · ');
+  const facts = [author ? `${author} ${confirm ? 'thinks it is done: you confirm' : WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), row.muted && 'muted', problem].filter(Boolean).join(' · ');
   const remove = async () => { setBusy(true); try { await onRemove(row); } finally { setBusy(false); } };
   return html`<li class=${`chat-waiting-row chat-waiting-there${why === 'asked' ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${{ author: `peer:${machine}/${author || ''}`, author_name: author || machine }} />

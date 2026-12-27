@@ -491,12 +491,20 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 			slog.Warn("spawn: the agent's board task is not on its thread", "task", s.task, "thread", sent.post.Thread(), "why", rec.Body.String())
 		}
 	}
-	// Nobody confirms over a link that a thread is done. Who began one here can.
-	confirmed := by.here()
-	if !confirmed && s.at.Thread != "" {
-		if first, err := db.GetChatPost(s.at.Thread); err == nil {
-			_, elsewhere := db.ParseChatElsewhere(first.Author)
-			confirmed = !elsewhere
+	// Whoever began the thread confirms that it is done, if they can from their machine.
+	confirmed, began := by.here(), by.ID
+	if !confirmed {
+		if s.at.Thread != "" {
+			if first, err := db.GetChatPost(s.at.Thread); err == nil {
+				began = first.Author
+			}
+		}
+		if _, elsewhere := db.ParseChatElsewhere(began); !elsewhere {
+			confirmed = true
+		} else if can, err := chatConfirmsThere(began, c, sent.post.Thread()); err != nil {
+			slog.Warn("spawn: whether they can confirm could not be read", "error", err)
+		} else {
+			confirmed = can
 		}
 	}
 	// The text is last in the message, after an arrival's briefing and the saved prompts.

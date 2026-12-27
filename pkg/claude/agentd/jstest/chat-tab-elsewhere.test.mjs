@@ -16,7 +16,7 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true,
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], reacted: [], error: silent,
+  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], reacted: [], became: [], refuse: null, error: silent,
     first: { ...post(1, { body: 'Which day?' }), id: T, thread: undefined, state: { thread: T, replies: replies.length, version: 1, waits_for: { id: us, name: 'you, says laptop' } }, ...first }, replies: [...replies] };
   const api = {
     channels: async () => [],
@@ -35,6 +35,13 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true,
       there.version += 1;
       there.first = { ...there.first, version: there.version, reactions: on ? [{ emoji, count: 1, who: [{ id: 'peer:inst_us', name: 'you, says laptop' }] }] : undefined };
       return there.first;
+    },
+    becomes: async (id, { key, ...change }) => {
+      there.became.push([id, change, key]);
+      if (there.refuse) throw there.refuse;
+      there.version += 1;
+      there.first = { ...there.first, state: { ...there.first.state, version: there.version, done: !!change.done, waits_for: undefined, proposed: change.propose ? { by: { id: 'peer:inst_us', name: 'you, says laptop' }, to: { id: bob.author, name: bob.author_name } } : undefined } };
+      return { ...there.first.state };
     },
     post: async (draft) => {
       there.sent.push(draft);
@@ -238,5 +245,60 @@ test('a post that is held on the phone offers its text to copy, also where nobod
   const { parts, reactions } = phoneSheet.peek().props;
   assert.deepEqual(parts.flatMap(({ items }) => items).map(({ label }) => label), ['Copy text']);
   assert.equal(reactions, null);
+  await unmount();
+});
+
+const buttonsOf = (root) => [...root.querySelectorAll('.chat-elsewhere :is(.chat-think-done, .chat-done)')].map((one) => one.textContent.trim());
+const quiet = { state: { thread: T, replies: 0, version: 1 } };
+
+test('a thread there is proposed as done, and marked by who began it or is asked', async (t) => {
+  for (const phone of [false, true]) {
+    const { root, there, click, unmount, harness, settle } = await setup(t, { phone, can: ['done'], first: quiet });
+    assert.deepEqual(buttonsOf(root), ['I think it’s done'], 'bob began it');
+    await click('I think it’s done');
+    const line = root.querySelector('.chat-propose');
+    line.querySelector('input').value = 'painted';
+    await harness.act(() => line.querySelector('input').dispatchEvent(new harness.window.Event('input', { bubbles: true })));
+    assert.equal([...line.querySelectorAll('button')].some((one) => one.textContent === 'Mark done'), false);
+    there.refuse = silent();
+    const submit = async () => { await harness.act(() => line.querySelector('form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true }))); await settle(); };
+    await submit();
+    there.refuse = null;
+    await submit();
+    assert.deepEqual(there.became.map(([id, change]) => [id, change]), [[T, { propose: true, body: 'painted' }], [T, { propose: true, body: 'painted' }]]);
+    assert.ok(there.became[0][2]);
+    assert.equal(there.became[0][2], there.became[1][2], 'the same key');
+    assert.match(root.querySelector('.chat-elsewhere').textContent, /done\? bob@laptop confirms/);
+    assert.deepEqual(buttonsOf(root), []);
+    await unmount();
+  }
+  for (const [first, buttons] of [[{ ...quiet, author: 'peer:inst_us' }, ['Mark done']], [{ state: { ...quiet.state, waits_for: { id: 'peer:inst_us', name: 'you, says laptop' } } }, ['I think it’s done', 'Mark done']]]) {
+    const { root, there, click, unmount } = await setup(t, { can: ['done'], first });
+    assert.deepEqual(buttonsOf(root), buttons);
+    await click('Mark done');
+    assert.deepEqual(there.became.at(-1).slice(0, 2), [T, { done: true }]);
+    await unmount();
+  }
+  const { root, unmount } = await setup(t, { can: ['react'], first: quiet });
+  assert.deepEqual(buttonsOf(root), [], 'an older tclaude there');
+  await unmount();
+});
+
+test('what is proposed to the operator they confirm with what was read, or say what is missing', async (t) => {
+  const proposed = { by: { id: bob.author, name: bob.author_name }, to: { id: 'peer:inst_us', name: 'you, says laptop' } };
+  for (const phone of [false, true]) {
+    const { root, there, click, harness, settle, unmount } = await setup(t, { phone, can: ['done'], first: { author: 'peer:inst_us', state: { thread: T, replies: 1, version: 3, proposed } }, replies: [post(2, { body: 'painted', version: 7 })] });
+    assert.match(root.querySelector('.chat-proposed').textContent, /bob@laptop thinks so/);
+    assert.deepEqual(buttonsOf(root), []);
+    await click('Not yet');
+    await harness.act(() => root.querySelector('.chat-proposed form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true })));
+    await settle();
+    assert.deepEqual(there.became[0].slice(0, 2), [T, { done: false, body: 'Not done yet.' }]);
+    await unmount();
+  }
+  const { root, there, click, unmount } = await setup(t, { can: ['done'], first: { author: 'peer:inst_us', state: { thread: T, replies: 1, version: 3, proposed } }, replies: [post(2, { body: 'painted', version: 7 })] });
+  await click('✓ Confirm');
+  assert.deepEqual(there.became[0].slice(0, 2), [T, { done: true, confirm: true, seen: 7 }]);
+  assert.equal(root.querySelector('.chat-proposed'), null);
   await unmount();
 });

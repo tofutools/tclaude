@@ -144,6 +144,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
     // confirmSeen does so only while nothing is newer than what was read.
     confirmSeen: (thread, seen, keepalive = false) => requestJSON('/v1/chat/threads', { method: 'PATCH', body: { thread, done: true, confirm: true, seen }, keepalive, fetchImpl }),
+    // becomes says what becomes of a thread on another machine: done, confirm with seen, or propose.
+    becomes: (thread, change) => send('PATCH', 'threads', { thread, ...change }),
     propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),
   };
 }

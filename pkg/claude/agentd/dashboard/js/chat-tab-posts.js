@@ -132,8 +132,8 @@ function StartFailed({ post, time, found, onAgain }) {
 }
 
 // PostRow is one post. writing ({ people, actions }) is there where the
-// operator can write; reactions alone where they can only react. found marks it for a moment. news are the channel's threads with answers for the operator.
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, news = null, found = false }) {
+// operator can write; reactions alone where they can only react, and answers where they can confirm that the thread is done. found marks it for a moment. news are the channel's threads with answers for the operator.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, answers = writing?.actions, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
   useChanging(post.id, editing);
   const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
@@ -165,7 +165,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
       ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
-      <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
+      <${Proposed} thread=${post.state} id=${post.id} actions=${answers} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${reactions} />`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} /><${MuteLine} post=${post} offline=${writing.offline} />`}
