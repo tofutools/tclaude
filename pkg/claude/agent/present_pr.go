@@ -27,7 +27,7 @@ func presentPRCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *presentPRParams, _ *cobra.Command, _ []string) {
-			os.Exit(runPresentPR(p, cliStdout, cliStderr))
+			chatExit(runPresentPR(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -38,6 +38,7 @@ type presentPRParams struct {
 	State    string `long:"state" optional:"true" help:"Optional PR state: open, draft, merged, or closed"`
 	Handled  bool   `long:"handled" optional:"true" help:"Mark this presented PR handled so it no longer appears in the dashboard"`
 	Target   string `long:"target" optional:"true" help:"Act on ANOTHER agent instead of self. Selector: title, full conv-id, or 8+-char prefix."`
+	Thread   string `long:"thread" optional:"true" help:"Put it on this thread of the chat too (any post in it, po_…), which then shows its state, build and approval"`
 	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny. Self-target only."`
 }
 
@@ -50,6 +51,11 @@ func runPresentPR(p *presentPRParams, stdout, stderr io.Writer) int {
 	target := strings.TrimSpace(p.Target)
 	if target != "" && p.AskHuman != "" {
 		fmt.Fprintln(stderr, "Error: --ask-human is only supported when targeting self; cross-agent calls require an explicit slug grant or group ownership.")
+		return rcInvalidArg
+	}
+	thread := strings.TrimSpace(p.Thread)
+	if thread != "" && (p.Handled || strings.EqualFold(strings.TrimSpace(p.State), "handled")) {
+		fmt.Fprintf(stderr, "Error: --handled takes it off the agent's row only; off a thread: tclaude agent chat pr rm %s <url>\n", chatLine(thread))
 		return rcInvalidArg
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
@@ -75,10 +81,40 @@ func runPresentPR(p *presentPRParams, stdout, stderr io.Writer) int {
 	var resp presentPRResp
 	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return MapDaemonErrorToRC(err)
+		rc = MapDaemonErrorToRC(err)
+		if thread == "" {
+			return rc
+		}
+	} else {
+		printPresentPRResult(stdout, &resp)
+		if thread == "" {
+			printChatHint(stdout, resp.Hint)
+			return rcOK
+		}
 	}
-	printPresentPRResult(stdout, &resp)
-	return rcOK
+	// Two rights, each for its half: what one refuses, the other still does.
+	presented := rc == rcOK
+	body = map[string]any{"thread": thread, "link_pr": prURL, "pr_summary": strings.TrimSpace(p.Summary), "repo_dir": body["repo_dir"]}
+	if target != "" {
+		body["pr_of"] = resp.ConvID
+	}
+	var t chatThread
+	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
+		if presented {
+			fmt.Fprintln(stderr, "It is presented, but not on the thread:")
+		}
+		linked := chatFail(stderr, err)
+		if presented {
+			rc = linked
+		}
+		return rc
+	}
+	if presented {
+		fmt.Fprintf(stdout, "It is on the thread %s.\n", t.Thread)
+	} else {
+		fmt.Fprintf(stdout, "It is on the thread %s all the same, only not on the agent's row in the dashboard.\n", t.Thread)
+	}
+	return rc
 }
 
 type presentPRResp struct {
@@ -87,6 +123,8 @@ type presentPRResp struct {
 	Handled       bool            `json:"handled"`
 	CallerConv    string          `json:"caller_conv,omitempty"`
 	CallerAgentID string          `json:"caller_agent_id,omitempty"`
+	// Hint names a thread that it may belong to.
+	Hint string `json:"hint,omitempty"`
 	remoteReply
 }
 

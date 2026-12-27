@@ -33,6 +33,12 @@ type chatThreadJSON struct {
 	Start *chatStartJSON `json:"start,omitempty"`
 	// Tasks are its board tasks, in the order they were linked (chatThreadTaskViews).
 	Tasks []any `json:"tasks,omitempty"`
+	// PRs are its pull requests, in a list of posts the first few, and MorePRs how many there are
+	// besides (chat_thread_prs.go).
+	PRs     []chatThreadPRJSON `json:"prs,omitempty"`
+	MorePRs int                `json:"prs_more,omitempty"`
+	// Hint is a line for the agent whose command changed it.
+	Hint string `json:"hint,omitempty"`
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
@@ -204,6 +210,8 @@ type chatSent struct {
 	absent     []chatAbsentJSON
 	// toOperator: it is a direct message to the operator.
 	toOperator bool
+	// done: it marked its thread done.
+	done bool
 }
 
 // answer is what the sender learns beside the post.
@@ -239,6 +247,9 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 		if status := operatorStatus(); status != nil {
 			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
 		}
+	}
+	if s.created && by.agent() && s.post.RootID == "" && s.post.Source == "" && s.channel.Kind != db.ChatDirect && !s.done {
+		out["hint"] = chatNewThreadHint(s.post.ID)
 	}
 	if s.created {
 		if offer := offerChatFileLinks(by.Conv, s.post); offer != nil {
@@ -409,7 +420,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any()}
-	sent.channel = c
+	sent.channel, sent.done = c, body.Done
 	if mail != nil {
 		sent.post, sent.created, err = mail.send(by, in)
 	} else {
@@ -738,6 +749,10 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	if err := chatAllThreadPRs(by, p.ID, first[0].State); err != nil {
+		writeChatError(w, err)
+		return
+	}
 	out := map[string]any{"first": first[0]}
 	if link := chatPostURL(p); link != "" && by.here() {
 		out["url"] = link
@@ -770,6 +785,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		// LinkTask and UnlinkTask are board tasks (tk_…).
 		LinkTask   string `json:"link_task"`
 		UnlinkTask string `json:"unlink_task"`
+		// Or a pull request, by its address.
+		chatPRChange
 		// Name names the thread, "" takes its name away.
 		Name *string `json:"name"`
 		// Body is an answer that goes with the change, and Key that post's.
@@ -780,13 +797,13 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	given := 0
-	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose, body.LinkTask != "", body.UnlinkTask != "", body.Name != nil} {
+	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose, body.LinkTask != "", body.UnlinkTask != "", body.Link != "", body.Unlink != "", body.Name != nil} {
 		if is {
 			given++
 		}
 	}
 	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) || body.Seen != 0 && (!body.Confirm || body.Body != "") {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, seen with confirm and no body, body with done and propose")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task, unlink_task, link_pr or unlink_pr; ask goes with propose, confirm with done, seen with confirm and no body, body with done and propose")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -827,6 +844,10 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		changeChatThreadTask(w, r, by, p, body.LinkTask+body.UnlinkTask, body.LinkTask != "")
 		return
 	}
+	if body.Link != "" || body.Unlink != "" {
+		changeChatThreadPR(w, r, by, p, body.chatPRChange)
+		return
+	}
 	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose, confirm: body.Confirm}
 	if body.Propose {
 		setAuditDetail(r, "proposed as done")
@@ -856,23 +877,32 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 // requireChatThreadChange refuses to mark a thread done or open and to link its tasks for an
 // agent that uses the channel only by a link, unless it began the thread or is waited for there.
 func requireChatThreadChange(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost) bool {
-	via, err := chatOnlyByLink(r, by, c)
-	if err == nil && via != nil {
-		var first *db.ChatPost
-		if first, err = db.GetChatPost(p.Thread()); err == nil && first.Author != by.ID {
-			var state map[string]db.ChatThread
-			state, err = db.ChatThreadsOf([]*db.ChatPost{first})
-			if t := state[first.ID]; err == nil && t.WaitsFor != by.ID && t.ProposedTo != by.ID {
-				writeError(w, http.StatusForbidden, "auth", "you use this channel by the link from "+via.Name+
-					": there only who began a thread, or is asked in it, marks it done; you can propose it with done --propose")
-				return false
-			}
-		}
-	}
+	via, err := chatThreadChangeRefused(r, by, c, p)
 	if err != nil {
 		writeChatError(w, err)
+	} else if via != nil {
+		writeError(w, http.StatusForbidden, "auth", "you use this channel by the link from "+via.Name+
+			": there only who began a thread, or is asked in it, marks it done or links something to it; you can propose it with done --propose")
 	}
-	return err == nil
+	return err == nil && via == nil
+}
+
+// chatThreadChangeRefused returns the group whose link is all that lets the caller in, when that
+// is why it can't change the thread, else nil.
+func chatThreadChangeRefused(r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost) (*db.AgentGroup, error) {
+	via, err := chatOnlyByLink(r, by, c)
+	if err != nil || via == nil {
+		return nil, err
+	}
+	first, err := db.GetChatPost(p.Thread())
+	if err != nil || first.Author == by.ID {
+		return nil, err
+	}
+	state, err := db.ChatThreadsOf([]*db.ChatPost{first})
+	if t := state[first.ID]; err != nil || t.WaitsFor == by.ID || t.ProposedTo == by.ID {
+		return nil, err
+	}
+	return via, nil
 }
 
 // requireChatAskInside refuses that an agent that uses the channel only by a link has a thread

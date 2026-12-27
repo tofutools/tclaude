@@ -51,12 +51,7 @@ func SetChatThreadTask(postID, taskID, by string, on bool) (changed bool, err er
 			return err
 		}
 		changed = true
-		version, err := chatChangedTx(tx, c)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, updated_by, updated_at, version) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(root_id) DO UPDATE SET version = excluded.version`, root, c.ID, by, dbTime(now), version); err != nil {
+		if err := chatThreadLinksChangedTx(tx, c, root, by, now); err != nil {
 			return err
 		}
 		var there bool

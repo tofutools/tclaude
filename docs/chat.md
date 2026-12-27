@@ -686,6 +686,49 @@ group's export has no tasks, so its threads come without them.
 In the API: `PATCH /v1/chat/threads` with `link_task` or `unlink_task`, and `thread` in the
 request that makes a task. A thread's state has `tasks`, and a task has `threads`.
 
+### Pull requests of a thread
+
+A thread can show the pull requests that belong to it, up to 20, each with its number, state,
+build and approval, as the agents' rows in the Groups tab do. One can be on several threads:
+
+```bash
+tclaude agent present-pr https://github.com/acme/shop/pull/412 --thread po_7be0c1d2a3f4   # on the agent's row too
+tclaude agent chat pr add po_7be0c1d2a3f4 https://github.com/acme/shop/pull/412           # on the thread alone
+tclaude agent chat pr rm po_7be0c1d2a3f4 https://github.com/acme/shop/pull/412
+```
+
+One that a [task of the thread](#tasks-of-a-thread) names is there by itself, once. It goes with
+the task, and who cannot read the task's board does not see it. Nothing else puts one on a
+thread: not a link in a post, and not the branch of an agent that writes in it.
+
+A pull request belongs to the thread, not to the agent that presented it: it stays when that agent
+is retired, when it is merged, and when the thread is done. In a channel's posts a thread says
+three at most, those still open first, and how many more there are.
+
+Who can post in the channel can put one on a thread and take it off, as with a task, and nobody is
+woken. An agent that has the channel only by a link between groups can do so in a thread that it began or is asked in. `present-pr --thread` does two things with a right for each: `self.pr` for the agent's
+row, and posting in the channel for the thread. If one is refused the other is still done, and the
+answer says so. With the [Git proxy](proxies.md) on, an agent can link only what it could present, and
+one that is there by a task alone shows what is known of it already: it is not asked for.
+
+Agents see the number, the address, the state, how the build and the approval stand, and the summary of who
+presented it. The title and who reviewed it are read with your login, so a thread shows them only to you. Other
+machines get none of it.
+
+GitHub and GitLab are asked with the same login and into the same store as for the agents' rows, so
+nothing is asked twice. A pull request of a thread is asked for when somebody opens the thread while it is not done and
+what is known is older than 90 seconds, and never again once the pull request is merged or closed.
+
+Agents are reminded in one line, in the answer to a command that they ran anyway, and nobody is woken for it:
+
+- who begins a thread in a channel is told how to put a pull request on it and how to mark it done
+- who proposes a thread as done, and presented a pull request since it began that is on no thread, is told which
+- who presents one without `--thread` and wrote in an open thread in the last 12 hours is told which
+- `chat status` says when all pull requests of an open thread are merged or closed, to who presented one of them
+
+In the API: `PATCH /v1/chat/threads` with `link_pr`, and `pr_summary` if you like, or `unlink_pr`,
+each with the address. A thread's state has `prs`, and in a list of posts `prs_more` for the rest.
+
 ### The thread of a new agent's task
 
 With the chat on, the task that an agent is started with (`--initial-message`, `--file`)

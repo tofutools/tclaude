@@ -57,7 +57,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatTaskCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatTaskCmd(), chatPRCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -329,6 +329,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	post.Operator.print(stdout)
 	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)
+	printChatHint(stdout, post.Hint)
 	return rcOK, true
 }
 
@@ -382,7 +383,7 @@ var chatExit = os.Exit
 type chatExitCode int
 
 // RunChatCLI runs one `tclaude agent chat …`, or with args[0] "message" or "inbox" one
-// `tclaude agent message …` or `tclaude agent inbox …`, or with "stored-files" one `tclaude agent files …`, in-process and returns its exit code. It is the
+// `tclaude agent message …` or `tclaude agent inbox …`, with "present-pr" that one, or with "stored-files" one `tclaude agent files …`, in-process and returns its exit code. It is the
 // flow tests' entry into the CLI and is not safe to run concurrently.
 func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
 	cmd := chatCmd()
@@ -392,6 +393,8 @@ func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
 		cmd, args = messageCmd(), args[1:]
 	} else if len(args) > 0 && args[0] == "inbox" {
 		cmd, args = inboxCmd(), args[1:]
+	} else if len(args) > 0 && args[0] == "present-pr" {
+		cmd, args = presentPRCmd(), args[1:]
 	}
 	prevExit, prevOut, prevErr := chatExit, cliStdout, cliStderr
 	chatExit = func(code int) { panic(chatExitCode(code)) }

@@ -348,6 +348,11 @@ chat_starts.root_id
 chat_starts.started_by
 chat_starts.state
 chat_starts.why
+chat_thread_prs.added_by
+chat_thread_prs.pr_key
+chat_thread_prs.root_id
+chat_thread_prs.summary
+chat_thread_prs.url
 chat_thread_tasks.added_by
 chat_thread_tasks.root_id
 chat_thread_tasks.task_id

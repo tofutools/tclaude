@@ -74,6 +74,8 @@ type chatTaskJSON struct {
 	Archived  bool             `json:"archived,omitempty"`
 	Assignee  *chatParticipant `json:"assignee,omitempty"`
 	PR        *chatTaskPR      `json:"pr,omitempty"`
+	// prs are all its pull requests, for its threads.
+	prs []string
 }
 
 type chatTaskPR struct {
@@ -338,10 +340,13 @@ func chatTaskView(v taskboardTaskView, columns []taskboardColumnView) chatTaskJS
 		t.Assignee = &chatParticipant{ID: v.Assignee.AgentID, Name: v.Assignee.Name}
 	}
 	for _, ref := range v.Refs {
-		if ref.PR != nil {
-			t.PR = &chatTaskPR{Number: ref.PR.Number, URL: ref.URL, State: ref.PR.State}
-			break
+		if ref.PR == nil {
+			continue
 		}
+		if t.PR == nil {
+			t.PR = &chatTaskPR{Number: ref.PR.Number, URL: ref.URL, State: ref.PR.State}
+		}
+		t.prs = append(t.prs, ref.URL)
 	}
 	return t
 }
