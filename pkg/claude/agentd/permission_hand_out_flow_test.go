@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -339,7 +341,13 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 			map[string]any{"name": "dev", "role": "dev", "wave": 1, "spawn_profile": "wider"},
 		}}).Code)
 
-	rec := h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", map[string]any{"group_name": "made", "mission": "m"})
+	deploy := map[string]any{"group_name": "made", "mission": "m", "cwd": t.TempDir()}
+	rec := h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", deploy)
+	proof := proofAsked.FindStringSubmatch(rec.Body.String())
+	require.NotNil(t, proof, rec.Body.String())
+	require.NoError(t, os.WriteFile(filepath.Join(proof[1], ".tclaude-write-proof-"+proof[2]), nil, 0o600))
+	deploy["write_proof_token"] = proof[2]
+	rec = h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", deploy)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	agentd.WaitForBackgroundForTest()
 
