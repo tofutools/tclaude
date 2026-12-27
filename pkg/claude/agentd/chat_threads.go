@@ -719,6 +719,10 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 // handleChatThread serves a thread's first post and a page of its replies, or without
 // ?post= the list of threads.
 func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if r.URL.Query().Has("prs") {
+		handleChatThreadPRs(w, r, by)
+		return
+	}
 	if !r.URL.Query().Has("post") {
 		handleChatThreadList(w, r, by)
 		return

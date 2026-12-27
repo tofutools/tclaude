@@ -129,6 +129,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     renameThread: (thread, name) => send('PATCH', 'threads', { thread, name }),
     setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
     linkTask: (thread, task, on) => send('PATCH', 'threads', { thread, [on ? 'link_task' : 'unlink_task']: task }),
+    // threadPRs says how the pull requests of threads stand now.
+    threadPRs: (ids) => get('threads', { prs: ids.join(',') }),
+    linkPR: (thread, { url: address, summary = '' }, on) => send('PATCH', 'threads', { thread, ...(on ? { link_pr: address, ...(summary ? { pr_summary: summary } : {}) } : { unlink_pr: address }) }),
     // confirm closes it only while somebody still thinks that it is done.
     confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
     // confirmSeen does so only while nothing is newer than what was read.

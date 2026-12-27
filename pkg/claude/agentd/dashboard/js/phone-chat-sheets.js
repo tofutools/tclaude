@@ -22,6 +22,7 @@ import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RenameFields, useRename } from './chat-tab-rename.js';
 import { RefDetails } from './chat-tab-refs.js';
+import { LinkPR } from './chat-tab-prs.js';
 import { boardsOf, LinkTask, taskFrom } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { PROSE } from './phone-prose.js';
@@ -171,6 +172,11 @@ function LinkTaskSheet({ close, ...rest }) {
   return html`<div><${SheetTitle}>Link a task<//><${LinkTask} phone ...${rest} onDone=${close} /></div>`;
 }
 export const openLinkSheet = (props) => openPhoneSheet({ label: 'Link a task', Body: LinkTaskSheet, props });
+
+function LinkPRSheet({ close, ...rest }) {
+  return html`<div><${SheetTitle}>Link a pull request<//><${LinkPR} phone ...${rest} onDone=${close} /></div>`;
+}
+export const openLinkPRSheet = (props) => openPhoneSheet({ label: 'Link a pull request', Body: LinkPRSheet, props });
 
 // NewTaskSheet makes a task of a thread: its title, and the board where it is not clear.
 function NewTaskSheet({ post, snapshot, group: suggested, actions, close }) {

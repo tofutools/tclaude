@@ -129,23 +129,92 @@ func chatAllThreadPRs(by chatCaller, root string, state *chatThreadJSON) error {
 		return err
 	}
 	state.PRs, state.MorePRs = all[root], 0
-	if state.Done || len(state.PRs) == 0 {
-		return nil
+	if !state.Done {
+		_, err = askForThreadPRs(state.PRs)
+	}
+	return err
+}
+
+// askForThreadPRs has those of an open thread that are open themselves asked for again when what
+// is known of them is old, and says whether any is being asked for.
+func askForThreadPRs(prs []chatThreadPRJSON) (asked bool, err error) {
+	if len(prs) == 0 {
+		return false, nil
 	}
 	proxied, err := gitProxyActivated()
 	if err != nil {
-		return err
+		return false, err
 	}
-	for _, pr := range state.PRs {
+	for _, pr := range prs {
 		if proxied && pr.By == nil {
 			// Whoever put it on the task was not asked for its repository.
 			continue
 		}
+		if _, busy := presentedPRInflight.Load(presentedPRCacheKey(pr.URL)); busy {
+			asked = true
+			continue
+		}
 		if now := time.Now(); isForgePresentedPRURL(pr.URL) && !pr.over() && !presentedPRCacheFresh(pr.URL, now) && chatPRsAsked.may(prStateKey(pr.URL), now) {
 			schedulePresentedPRRefresh("", pr.URL)
+			asked = true
 		}
 	}
-	return nil
+	return asked, nil
+}
+
+// chatThreadPRsAtOnce is how many threads the page can ask for in one request.
+const chatThreadPRsAtOnce = 100
+
+// handleChatThreadPRs says how the pull requests of the threads that the operator has in view
+// stand now (?prs= the ids of their first posts). Those change without a change in the chat.
+// asked: more is known in a moment.
+func handleChatThreadPRs(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	ids := strings.Split(r.URL.Query().Get("prs"), ",")
+	if !by.operator() {
+		writeError(w, http.StatusForbidden, "auth", "that is for the operator's page: read the thread")
+		return
+	} else if len(ids) > chatThreadPRsAtOnce {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("at most %d threads", chatThreadPRsAtOnce))
+		return
+	}
+	found, err := db.FindChatPosts(ids)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	posts := slices.DeleteFunc(found, func(p *db.ChatPost) bool { return p.RootID != "" })
+	tasks, err := chatThreadTaskViews(by, posts)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	states, err := db.ChatThreadsOf(posts)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	var roots []string
+	for _, p := range posts {
+		roots = append(roots, p.ID)
+	}
+	threads, err := chatThreadPRViews(by, roots, tasks)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	asked := false
+	for root, prs := range threads {
+		if states[root].Done {
+			continue
+		}
+		now, err := askForThreadPRs(prs)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		asked = asked || now
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"threads": threads, "asked": asked})
 }
 
 // chatPRAsks says when each pull request was last asked for here: for one that can't be read the

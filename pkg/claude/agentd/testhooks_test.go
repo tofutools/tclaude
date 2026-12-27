@@ -1475,6 +1475,13 @@ func ForgetChatPRsAskedForTest() {
 	chatPRsAsked.at = nil
 }
 
+// HoldPresentedPRForTest has it look as if the forge were being asked for it.
+func HoldPresentedPRForTest(t *testing.T, url string) {
+	key := presentedPRCacheKey(url)
+	presentedPRInflight.Store(key, struct{}{})
+	t.Cleanup(func() { presentedPRInflight.Delete(key) })
+}
+
 // SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
 func SavePresentedPRTitleForTest(url, title string) {
 	now := time.Now()

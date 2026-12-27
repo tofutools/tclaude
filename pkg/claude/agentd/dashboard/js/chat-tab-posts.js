@@ -30,6 +30,7 @@ import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
+import { PRMarks } from './chat-tab-prs.js';
 import { isThread, TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
@@ -172,6 +173,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
           data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
           <span class="chat-thread-count">${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
         </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
+        ${onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
           ${buttons.map(({ key, icon, run, bar }) => (key === 'react' || key === 'task'
             ? html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}>${key === 'react' ? html`<${ReactIcon} />` : icon}<//>`
