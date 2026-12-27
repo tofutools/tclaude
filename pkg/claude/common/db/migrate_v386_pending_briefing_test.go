@@ -28,3 +28,13 @@ func TestMigrateV385toV386_PendingBriefing(t *testing.T) {
 		assert.Equal(t, &want, got.Briefing)
 	}
 }
+
+// A row that is put back keeps its spawner after that has been deleted.
+func TestInsertPendingSpawn_KeepsADeletedSpawner(t *testing.T) {
+	setupTestDB(t)
+	require.NoError(t, InsertPendingSpawn(&PendingSpawn{Label: "a", SpawnedByConv: "gone", SpawnedByAgent: "agt_gone", ReplyToConv: "gone", ReplyToAgent: "agt_gone"}))
+	got, err := GetPendingSpawn("a")
+	require.NoError(t, err)
+	assert.Equal(t, "agt_gone", got.SpawnedByAgent)
+	assert.Equal(t, "agt_gone", got.ReplyToAgent)
+}

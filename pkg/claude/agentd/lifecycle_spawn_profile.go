@@ -99,6 +99,12 @@ type spawnParams struct {
 	// launchBriefing is what the launch of a seeded harness decided about the briefing. The
 	// enrollment after it goes by this, also when the sweeper does it.
 	launchBriefing *db.PendingBriefing
+	// fromPending: a pending row stands behind this enrollment and is put back if it fails, so
+	// a briefing that cannot be written is a failure too.
+	fromPending bool
+	// wasMember: the agent was in the group before this enrollment, by an attempt that failed or
+	// by somebody's hand. What has been set since is left as it is.
+	wasMember      bool
 	Attachments    []string
 	Cwd            string // resolved absolute directory
 	WorktreePath   string // resolved absolute directory, or ""

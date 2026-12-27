@@ -715,6 +715,7 @@ func (st spawnSettle) discoveredConv(convID, tmuxSession string) (*spawnOutcome,
 			return launchedOutcome(p, label, convID, tmuxSession, focus.mode), nil, true
 		}
 	}
+	p.fromPending = pendingHeld
 	if fail := finishSpawnEnrollment(g, p, convID); fail != nil {
 		if pendingHeld {
 			// The agent process is already running and its identity bound;
