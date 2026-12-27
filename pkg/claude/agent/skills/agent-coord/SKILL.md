@@ -372,7 +372,8 @@ With the group's chat on, your `--initial-message` or `--file` becomes a thread 
 follow. The spawn output names the thread; the agent answers there, not by mail. Choose the
 channel with `--thread-in ch:…` (`none` gives the agent the text directly), or start the agent in
 a thread that is there with `--thread po_…`. If the start fails the thread stays: try again with
-`--thread`, not with the same text once more.
+`--thread`, not with the same text once more. "Thread: none" in the output is no error, see "A
+task for a new agent" in the agent-chat skill.
 
 Inspect the defaults before you spawn:
 

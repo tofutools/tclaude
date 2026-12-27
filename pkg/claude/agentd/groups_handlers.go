@@ -830,7 +830,7 @@ func (u *groupUpdate) decode(w http.ResponseWriter) bool {
 // that the group is active, and a peer's limits on the default profile and
 // prompts.
 func (u *groupUpdate) authorize(w http.ResponseWriter) bool {
-	required := make([]string, 0, 10)
+	required := make([]string, 0, 11)
 	if u.body.Descr != nil {
 		required = append(required, PermGroupsSettingsDescription)
 	}
@@ -840,7 +840,7 @@ func (u *groupUpdate) authorize(w http.ResponseWriter) bool {
 	// The re-injection mode governs what happens to the startup context after
 	// a compaction, so it shares the startup-context slug, as do the default
 	// prompts: both are text every fresh member receives at spawn.
-	if u.body.DefaultContext != nil || u.body.ReinjectAfterCompact != nil || u.body.DefaultPrompts != nil || u.body.ChatStartChannel != nil {
+	if u.body.DefaultContext != nil || u.body.ReinjectAfterCompact != nil || u.body.DefaultPrompts != nil {
 		required = append(required, PermGroupsSettingsDefaultContext)
 	}
 	if u.body.Environment != nil {
@@ -860,6 +860,9 @@ func (u *groupUpdate) authorize(w http.ResponseWriter) bool {
 	}
 	if u.body.RemoteControlPolicy != nil {
 		required = append(required, PermGroupsSettingsRemoteControlPolicy)
+	}
+	if u.body.ChatStartChannel != nil {
+		required = append(required, PermGroupsSettingsTaskChannel)
 	}
 	if u.body.Permissions != nil {
 		required = append(required, PermGroupsSettingsMemberPermissions)

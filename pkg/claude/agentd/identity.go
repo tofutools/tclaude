@@ -483,6 +483,7 @@ const (
 	PermGroupsSettingsMaxMembers          = "groups.settings.max-members"
 	PermGroupsSettingsNotifications       = "groups.settings.notifications"
 	PermGroupsSettingsRemoteControlPolicy = "groups.settings.remote-control-policy"
+	PermGroupsSettingsTaskChannel         = "groups.settings.task-channel"
 	PermGroupsSettingsMemberPermissions   = "groups.settings.member-permissions"
 	PermGroupsSettingsOwnerScopes         = "groups.settings.owner-scopes"
 	PermGroupsAttachment                  = "groups.attachment"

@@ -155,11 +155,21 @@ func TestSpawnChat_Where(t *testing.T) {
 	require.Equal(t, http.StatusOK, set("ch:alpha/veiled"))
 	out = h.mustSpawn(chatBob, task(nil))
 	assert.Equal(t, "direct", out.Chat.State)
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsRead, "test"))
 	show := h.call(chatBob, http.MethodGet, "/v1/groups/alpha", nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
 	assert.Contains(t, show.Body.String(), "a channel that you cannot read")
 	assert.NotContains(t, show.Body.String()+out.Raw, "veiled")
 	require.Equal(t, http.StatusOK, set("none"))
+
+	// Setting it takes the right of that name, and no other.
+	asBob := func() int {
+		return h.call(chatBob, http.MethodPatch, "/v1/groups/alpha", map[string]any{"chat_start_channel": "none"}).Code
+	}
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsDefaultContext, "test"))
+	assert.Equal(t, http.StatusForbidden, asBob())
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsTaskChannel, "test"))
+	assert.Equal(t, http.StatusOK, asBob())
 
 	// With the chat off everything is as it was; who asks for a channel is told.
 	require.NoError(t, config.Save(&config.Config{}))
@@ -168,6 +178,20 @@ func TestSpawnChat_Where(t *testing.T) {
 	assert.Equal(t, "direct", out.Chat.State)
 	assert.Contains(t, out.Chat.Reason, "the chat is off")
 	h.f.AssertSpawnInitialPrompt(out.ConvID, "do it", 10*time.Second)
+}
+
+// Scenario: an agent that may spawn into a group that it is not in. That brings no right to
+// post there: its agent has the text, until the operator lets it post in the group's channels.
+func TestSpawnChat_TheRightToSpawnIsNoRightToPost(t *testing.T) {
+	h := newChatFlow(t)
+	require.NoError(t, db.GrantAgentPermission(chatEve, agentd.PermGroupsMembersSpawn, "test"))
+	out := h.mustSpawn(chatEve, map[string]any{"name": "one", "initial_message": "do it"})
+	require.NotNil(t, out.Chat, out.Raw)
+	assert.Equal(t, "direct", out.Chat.State)
+	h.f.AssertSpawnInitialPrompt(out.ConvID, "do it", 10*time.Second)
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatPost, db.PermEffectGrant, `{"group":["alpha"]}`, "test"))
+	assert.Equal(t, "posted", h.mustSpawn(chatEve, map[string]any{"name": "two", "initial_message": "do it"}).Chat.State)
 }
 
 // Scenario: the start fails. The thread stays and says so, whoever started it is told, and

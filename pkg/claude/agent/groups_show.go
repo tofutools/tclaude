@@ -68,7 +68,6 @@ type GroupShow struct {
 		Hash                 string   `json:"hash"`
 		DefaultPrompts       []string `json:"default_prompts,omitempty"`
 		ReinjectAfterCompact string   `json:"reinject_after_compact"`
-		ChatStartChannel     string   `json:"chat_start_channel,omitempty"`
 	} `json:"context,omitempty"`
 	Settings *struct {
 		DefaultCwd          string                     `json:"default_cwd,omitempty"`
@@ -78,6 +77,7 @@ type GroupShow struct {
 		MaxMembers          int                        `json:"max_members,omitempty"`
 		NotifyEnabled       bool                       `json:"notify_enabled"`
 		RemoteControlPolicy string                     `json:"remote_control_policy"`
+		ChatStartChannel    string                     `json:"chat_start_channel,omitempty"`
 		OwnerScopes         map[string]json.RawMessage `json:"owner_scopes,omitempty"`
 		DefaultSpawnGroup   bool                       `json:"default_spawn_group,omitempty"`
 		TaskboardLocked     bool                       `json:"taskboard_locked,omitempty"`
@@ -190,9 +190,6 @@ func printGroupShow(w io.Writer, g GroupShow) {
 		fmt.Fprintln(w, "\nStartup context:")
 		line("  hash", c.Hash)
 		line("  reinject", c.ReinjectAfterCompact)
-		if c.ChatStartChannel != "" {
-			line("  threads for tasks", c.ChatStartChannel)
-		}
 		line("  saved prompts", strings.Join(c.DefaultPrompts, ", "))
 		if c.Text == "" {
 			fmt.Fprintln(w, "  (empty)")
@@ -219,6 +216,7 @@ func printGroupShow(w io.Writer, g GroupShow) {
 		}
 		line("  notifications", notify)
 		line("  remote control", s.RemoteControlPolicy)
+		line("  tasks posted in", s.ChatStartChannel)
 		if s.DefaultSpawnGroup {
 			line("  default spawn target", "yes")
 		}

@@ -41,9 +41,6 @@ type groupShowContext struct {
 	// ReinjectAfterCompact is what members get again after a compaction or
 	// /clear: contexts, identity or off.
 	ReinjectAfterCompact string `json:"reinject_after_compact"`
-	// ChatStartChannel is where a new agent's task goes as a thread: "main", "none" or a
-	// channel's address.
-	ChatStartChannel string `json:"chat_start_channel,omitempty"`
 }
 
 // groupShowSettings is the group's settings, behind groups.settings.read.
@@ -53,9 +50,12 @@ type groupShowSettings struct {
 	SandboxProfile string `json:"sandbox_profile,omitempty"`
 	// EnvironmentKeys names the group's spawn environment. Values are never
 	// shown here.
-	EnvironmentKeys     []string                   `json:"environment_keys,omitempty"`
-	MaxMembers          int                        `json:"max_members,omitempty"`
-	NotifyEnabled       bool                       `json:"notify_enabled"`
+	EnvironmentKeys []string `json:"environment_keys,omitempty"`
+	MaxMembers      int      `json:"max_members,omitempty"`
+	NotifyEnabled   bool     `json:"notify_enabled"`
+	// ChatStartChannel is where a new agent's task goes as a thread: "main", "none" or a
+	// channel's address.
+	ChatStartChannel    string                     `json:"chat_start_channel,omitempty"`
 	RemoteControlPolicy string                     `json:"remote_control_policy"`
 	OwnerScopes         map[string]PermissionScope `json:"owner_scopes,omitempty"`
 	DefaultSpawnGroup   bool                       `json:"default_spawn_group,omitempty"`
@@ -108,7 +108,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	if allowed {
 		out.Context = &groupShowContext{
 			Text: g.DefaultContext, Hash: db.GroupContextHash(g.DefaultContext),
-			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: groupChatStartShown(r, g),
+			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(),
 		}
 	} else {
 		out.Withheld = append(out.Withheld, groupShowWithheld{Section: "context", Slug: PermGroupsContextRead})
@@ -153,6 +153,7 @@ func groupShowSettingsFor(g *db.AgentGroup) (*groupShowSettings, error) {
 		DefaultCwd: g.DefaultCwd, DefaultProfile: g.DefaultProfile, SandboxProfile: g.SandboxProfile,
 		EnvironmentKeys: keys, MaxMembers: g.MaxMembers, NotifyEnabled: g.NotifyEnabled,
 		RemoteControlPolicy: remoteControlPolicyToWire(g.RemoteControl),
+		ChatStartChannel:    groupChatStartShown(r, g),
 		OwnerScopes:         ownerScopesWireOmitEmpty(g.OwnerScopesJSON),
 		DefaultSpawnGroup:   g.DefaultSpawnGroup,
 		TaskboardLocked:     lock.Locked, TaskboardWriters: slices.Clone(lock.Writers),

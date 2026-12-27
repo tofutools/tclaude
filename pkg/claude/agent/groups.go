@@ -1923,7 +1923,7 @@ func groupsSetTaskChannelCmd() *cobra.Command {
 		Long: "With the chat on, the task that an agent is spawned with becomes a thread, and the agent reads it " +
 			"there. This says where, for spawns that do not say it themselves (`tclaude agent spawn --thread-in`): " +
 			"the group's main channel, another one, or 'none' for no thread. Gated on the " +
-			"`groups.settings.default-context` permission (or the `groups.admin` umbrella).",
+			"`groups.settings.task-channel` permission (or the `groups.admin` umbrella).",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *groupsSetTaskChannelParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Group).SetAlternativesFunc(completeGroupNames)

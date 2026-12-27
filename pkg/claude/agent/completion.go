@@ -355,6 +355,7 @@ func completePermissionSlugs(_ *cobra.Command, _ []string, toComplete string) []
 			{"groups.settings.max-members", "Set group member caps"},
 			{"groups.settings.notifications", "Set group notification policy"},
 			{"groups.settings.remote-control-policy", "Set group remote-control policy"},
+			{"groups.settings.task-channel", "Set the channel for new agents' tasks"},
 			{"groups.settings.member-permissions", "Set live group permission grants"},
 			{"groups.settings.owner-scopes", "Set group owner-bypass scopes"},
 			{"groups.members.spawn", "Spawn a new agent into a group"},

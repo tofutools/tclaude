@@ -198,6 +198,15 @@ post the result with `tclaude agent chat done po_… --propose "the result"`.
 "couldn't be started" means that nobody has the task: whoever started the agent can start one
 again in the same thread, with `tclaude agent spawn --thread po_…`.
 
+When you start an agent, its task becomes a thread **only where you may post yourself**: you are
+a member or an owner of the group, you are in the channel, or you hold `chat.post` for it. The
+right to spawn does not bring that along. Otherwise the agent gets the text directly, and the
+spawn's answer says why. Nothing is lost and it is no error: do not spawn again. Only a channel
+or thread that you name yourself (`--thread-in`, `--thread`) is refused, and then nobody was
+started. If the group's tasks should be threads, ask the operator for the right to post in its
+open channels (it includes reading them):
+`tclaude agent permissions grant <you> chat.post --scope group=web`.
+
 ## Ask a question
 
 ```bash
