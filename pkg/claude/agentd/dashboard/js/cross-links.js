@@ -160,22 +160,23 @@ export function jumpToTask(target) {
 export const CARD_MS = 2200;
 
 // showCard goes to what find() yields once it is drawn, outlines it for a
-// moment and gives focus(el) the focus, so that Enter opens it. missing runs
-// when it does not come.
-export function showCard(find, { focus, missing = null }) {
+// moment and gives focus(el) the focus, so that Enter opens it, unless a
+// dialog is up. shown runs then, and missing when it does not come.
+export function showCard(find, { focus, shown = null, missing = null }) {
   if (!live()) return;
   land((fallback) => (fallback ? null : find()), { missing, mark: (el) => {
     blip(el, { look: 'card-shown', ms: CARD_MS });
-    focus(el)?.focus?.({ preventScroll: true });
+    if (!document.querySelector('[aria-modal="true"], dialog[open]')) focus(el)?.focus?.({ preventScroll: true });
+    shown?.();
   } });
 }
 
 // showTaskCard shows a task whose board is drawn already, and changes
 // nothing that is remembered: {shown, group, node, taskId}.
-export function showTaskCard(target, missing) {
+export function showTaskCard(target, { shown, missing }) {
   seq += 1;
   taskRevealRequest.value = { taskId: target.taskId, seq, at: Date.now(), keep: false };
-  showCard(() => findTask(target, false), { missing, focus: (el) => el.querySelector('.tb-title, .tb-epic-name, .tb-epic-lane-open') });
+  showCard(() => findTask(target, false), { shown, missing, focus: (el) => el.querySelector('.tb-title, .tb-epic-name, .tb-epic-lane-open') });
 }
 
 // --- hover: outline the target, or what hides it ---

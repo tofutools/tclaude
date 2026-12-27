@@ -33,7 +33,7 @@ const until = async (harness, check, what) => {
 
 const KEY = (name) => `tclaude.dash.groups.taskboard.${name}.crew`;
 
-async function mountBoard(t, { prefs = {}, tasks = [row('tk_1', 'Notes')], closed = [], entry = {}, api = true } = {}) {
+async function mountBoard(t, { prefs = {}, tasks = [row('tk_1', 'Notes')], closed = [], entry = {}, api = true, late = null, group = { name: 'crew', members: [] } } = {}) {
   const harness = await createPreactHarness(t);
   const [{ TaskboardSection }, { dashPrefs }, route, routes, { dashboardState }] = await Promise.all(['groups-taskboard', 'prefs', 'task-route', 'overlay-routes', 'snapshot-store']
     .map((name) => harness.importDashboardModule(`js/${name}.js`)));
@@ -46,8 +46,8 @@ async function mountBoard(t, { prefs = {}, tasks = [row('tk_1', 'Notes')], close
   dashPrefs.removeItem = (key) => { writes.push(key); return removeItem.call(dashPrefs, key); };
   t.after(() => { dashPrefs.setItem = setItem; dashPrefs.removeItem = removeItem; route.leaveCard(); for (const key of Object.keys(before)) dashPrefs.removeItem(key); });
   const board = { group: 'crew', group_id: 1, counts: { live: tasks.length, backlog: 0 }, tasks, closed, ...entry };
-  const source = { context: harness.signals.signal({ groups: [board] }), status: harness.signals.signal('ready'), attach: () => () => {}, refresh: async () => {} };
-  const group = { name: 'crew', members: [] };
+  const source = { context: harness.signals.signal({ groups: [board] }), status: harness.signals.signal('ready'), attach: () => () => {},
+    refresh: async () => { if (late) source.context.value = { groups: [{ ...board, tasks: [...tasks, late] }] }; } };
   const read = async (id) => row(id, 'archived');
   const calls = { task: read, activity: async (id) => ({ id, entries: [] }), edit: async () => ({}), status: async () => ({}), move: async () => ({}), stage: async () => ({}), backlog: async () => ({}) };
   const { container } = await harness.mount(harness.html`<${TaskboardSection} group=${group} snapshot=${{ groups: [group] }} source=${source} api=${api ? calls : null} />`);
@@ -141,6 +141,60 @@ test('the operator hides the backlog while its card is shown: that holds', async
   await shown(m);
   await m.harness.act(async () => { m.harness.fireEvent(m.c.querySelector('.tb-backlog-hide'), 'click'); });
   assert.equal(m.card('tk_1'), null);
+});
+
+test('the board folded and unfolded again stays where it is', async (t) => {
+  const m = await mountBoard(t);
+  await shown(m);
+  await until(m.harness, () => !m.harness.document.querySelector('.card-shown'), 'the end of the outline');
+  const fold = () => m.harness.act(async () => { m.harness.fireEvent(m.c.querySelector('.gf-section-toggle'), 'click'); });
+  await fold();
+  await fold();
+  await m.harness.act(() => new Promise((r) => setTimeout(r, 60)));
+  assert.ok(m.card('tk_1'));
+  assert.equal(m.scrolled.filter((id) => id === 'tk_1').length, 1);
+  assert.equal(m.harness.document.querySelector('.card-shown'), null);
+});
+
+test('the history closed by hand closes over the card too', async (t) => {
+  const m = await mountBoard(t, HIDING['the history of the list']);
+  await shown(m);
+  const toggle = () => m.harness.act(async () => { m.harness.fireEvent(m.c.querySelector('.tb-history-toggle'), 'click'); });
+  await toggle();
+  assert.ok(m.card('tk_1'));
+  await toggle();
+  assert.equal(m.card('tk_1'), null);
+});
+
+test('a task that is newer than what the board has read is shown once it is read', async (t) => {
+  const m = await mountBoard(t, { late: row('tk_3', 'new') });
+  assert.ok(await shown(m, 'tk_3'));
+  assert.equal(m.modal(), null);
+});
+
+test('under a form that is open nothing moves', async (t) => {
+  const m = await mountBoard(t, { tasks: [...'abcdefg'].map((n) => row(`tk_0${n}`, n)).concat(row('tk_1', 'last')) });
+  await m.go({ card: 'tk_1:crew', task: 'tk_0a:crew' });
+  await until(m.harness, m.modal, 'the form');
+  await m.harness.act(() => new Promise((r) => setTimeout(r, 80)));
+  assert.equal(m.harness.document.querySelector('.card-shown'), null);
+  assert.ok(m.modal().contains(m.harness.document.activeElement) || m.harness.document.activeElement === m.harness.document.body);
+});
+
+test('the view of several machines has this one\'s boards, and a link is for the board that is seen', async (t) => {
+  const fleet_node = { id: 'inst_l', name: 'laptop', local: true, page: true };
+  const m = await mountBoard(t, { prefs: { 'tclaude.dash.groups.fused.taskboard.crew@laptop': '1' }, group: { name: 'crew@laptop', members: [], fleet_node } });
+  assert.ok(m.card('tk_1'), 'drawn');
+  const { documentElement } = m.harness.document;
+  t.after(() => { documentElement.classList.remove('scope-fused'); m.c.removeAttribute('id'); });
+  documentElement.classList.add('scope-fused');
+  await m.go({ card: 'tk_1:crew' });
+  await m.harness.act(() => new Promise((r) => setTimeout(r, 60)));
+  assert.deepEqual(m.scrolled, [], 'the page\'s own view is out of sight');
+  await m.go({ card: '' });
+  m.c.id = 'fleetview-fused-groups-root';
+  await shown(m);
+  assert.equal(m.modal(), null);
 });
 
 test('a task that the board has no card for opens, in place of the card', async (t) => {

@@ -235,16 +235,20 @@ export function BoardView({ source, state, actions, fetchImpl = globalThis.fetch
   // A link to a task's card (task-route.js): its board and column, then the
   // card. One with no card here (parked, dropped, archived) opens its page.
   const card = shownCard.value;
+  const target = card && !card.node ? cardColumn((context?.groups || []).find((g) => g.group === card.group), card.taskId) : '';
+  const [readFor, setReadFor] = useState(0);
   useEffect(() => {
-    if (!card || !context) return;
-    const target = cardColumn((context.groups || []).find((g) => g.group === card.group), card.taskId);
+    if (!card || !context || card.played) return;
+    // A new task may not be read yet.
+    if (!target && readFor !== card.n) { void Promise.resolve(source.refresh?.()).catch(() => {}).then(() => setReadFor(card.n)); return; }
+    card.played = true;
     const page = () => { if (shownCard.peek()?.n !== card.n) return; dropCard(); openBoardTask(card.taskId, card.group); };
-    if (card.node || !target) { page(); return; }
+    if (!target) { page(); return; }
     boardTask.value = null;
     boardPick.value = { group: card.group, column: target };
     showCard(() => { const el = document.querySelector(`.phone-board-card[data-task-id="${card.taskId}"]`); return el ? { el } : null; },
       { missing: page, focus: (el) => el.querySelector('.phone-board-open') });
-  }, [card?.n, !!context]);
+  }, [card?.n, !!context, target, readFor]);
   const answering = useRef(false);
 
   const openSheet = (label, Body, props) => openPhoneSheet({ label, Body, props: { api, source, ...props } });

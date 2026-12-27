@@ -138,7 +138,8 @@ registerOverlayRoute('task', {
 });
 
 // shownCard is the card that the location asks a board to show, with n to
-// tell one ask from the next, or null.
+// tell one ask from the next, or null. A board that went there sets played:
+// one that is drawn again meanwhile stays where the operator is.
 export const shownCard = signal(null);
 let asks = 0;
 
