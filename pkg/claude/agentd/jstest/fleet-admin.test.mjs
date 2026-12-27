@@ -986,6 +986,20 @@ test('profiles: default and apply preview the effect; applying unrestricted conf
   assert.deepEqual(s.log.find((l) => l[0] === 'deleteProfile'), ['deleteProfile', 'test-rig']);
 });
 
+test('applying a restricted profile to an unrestricted peer says what stops', async (t) => {
+  const s = await setup(t);
+  await openProfiles(s, []);
+  s.actions.applyProfile = async () => ({ preview_token: 'ptok', changes: [{ item: 'trust_level', before: 'unrestricted', after: 'restricted', security: true }], security_changes: 1, stops: [STOPS[0]] });
+  await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="apply-profile"]'));
+  assert.equal(s.q('#fleet-apply-modal .fa-stops'), null, 'forge is restricted already');
+  await comboPick(s.harness, s.q('#fleet-apply-peer'), 'inst_lab');
+  assert.match(words(s.q('#fleet-apply-modal .fa-stops')), /stops what lab set up here: 1 schedule\..*nightly/);
+  await s.click(s.q('#fleet-apply-submit'));
+  assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
+  await s.click(s.q('#fleet-apply-close'));
+  assert.equal(s.toasts.at(-1), 'Applied test-rig to lab');
+});
+
 test('audit reads newest-first metadata by peer and time window, and pages up to 1000', async (t) => {
   const s = await setup(t);
   const m = await s.harness.importDashboardModule('js/fleet-admin-model.js');
