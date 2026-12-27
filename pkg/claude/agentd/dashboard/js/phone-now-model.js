@@ -143,7 +143,7 @@ export function approvalContext(request) {
     return `Plan${plan.ok ? ` for ${plan.duration}` : ''}: ${summary.slugs.join(', ') || 'temporary permissions'}`;
   }
   const what = summary.slugs[0] || 'Permission';
-  const why = firstLine(request?.body) || (request?.path ? `${request.method ? `${request.method} ` : ''}${request.path}` : '');
+  const why = approvalFacts(request) || firstLine(request?.body) || (request?.path ? `${request.method ? `${request.method} ` : ''}${request.path}` : '');
   return why ? `${what}: ${why}` : what;
 }
 
@@ -231,9 +231,22 @@ export function approvalAsk(request) {
   const why = plan
     ? (details.ok ? details.reason : '')
     : (fields ? fields.map(([key, value]) => `${key}: ${value}`).join(' · ')
-      : firstLine(request?.body) || (request?.path ? `${request.method ? `${request.method} ` : ''}${request.path}` : ''));
+      : approvalFacts(request) || firstLine(request?.body) || (request?.path ? `${request.method ? `${request.method} ` : ''}${request.path}` : ''));
   const title = slugs.length === 1 ? `asks for ${slugs[0]}` : `asks for ${slugs.length || 'some'} permissions`;
   return { plan, slugs, meta, why: why || '', title, fields, duration: details?.ok ? details.duration : '' };
+}
+
+// approvalFacts is what the daemon says that approving does, on one line: which permission,
+// who gets it, and the rest. '' when the request has only its own text.
+export function approvalFacts(request) {
+  return approvalFactLines(request).join(' · ');
+}
+
+// approvalFactLines is the same as the lines that agentd wrote (popup_rights.go).
+export function approvalFactLines(request) {
+  if (request?.body_label !== 'What approving does') return [];
+  const [facts] = String(request.body || '').split('\n\nRequest:\n');
+  return facts.split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
 // requestFields reads a one-off request's body as labelled fields when it is

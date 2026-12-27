@@ -928,23 +928,37 @@ func withApprovalFacts(r *http.Request, facts approvalFactsFunc) *http.Request {
 // not be read whole, since a handler must never get a short body as if complete.
 func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bodyLabel string) (string, string, error) {
 	facts, _ := r.Context().Value(approvalFactsKey{}).(approvalFactsFunc)
-	if facts == nil {
+	rights := rightsRouteOf(r)
+	if facts == nil && rights == nil {
 		return bodyPreview, bodyLabel, nil
 	}
 	var body []byte
 	if r.Body != nil {
 		var err error
 		body, err = approvals.readBody(slot, r.Body)
+		if err == nil && facts == nil && len(body) > maxApprovalRestoreBody {
+			err = errApprovalBodyTooLarge // more than a request that gives rights needs
+		}
 		if err != nil {
 			return "", "", err
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	stated := facts(body)
+	stated := ""
+	if facts != nil {
+		stated = facts(body)
+	} else {
+		var err error
+		if stated, err = rights.facts(r, body); err != nil {
+			return "", "", err
+		}
+	}
 	if stated == "" {
 		return bodyPreview, bodyLabel, nil
 	}
-	return stated + "\n\nRequest:\n" + bodyPreview, "What approving does", nil
+	// The first "Request:" is where the facts end, for whoever shows them alone.
+	stated = strings.ReplaceAll(stated, "\n\nRequest:\n", "\n\n Request:\n")
+	return stated + "\n\nRequest:\n" + bodyPreview, factsLabel, nil
 }
 
 func snapshotApprovalRequestBody(r *http.Request, _ string) string {
@@ -1024,17 +1038,17 @@ func snapshotRequestBody(r *http.Request) string {
 	// Prettify JSON if it parses; otherwise show raw.
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, preview, "", "  "); err == nil {
-		out := pretty.String()
-		if truncated {
-			out += "\n…[truncated]"
-		}
-		return out
+		return markCutPreview(pretty.String(), truncated)
 	}
-	out := string(preview)
-	if truncated {
-		out += "\n…[truncated]"
+	return markCutPreview(string(preview), truncated)
+}
+
+// markCutPreview says at both ends of a preview that is cut that it is.
+func markCutPreview(preview string, truncated bool) string {
+	if !truncated {
+		return preview
 	}
-	return out
+	return "[This request is too long to show: its end is missing here.]\n" + preview + "\n…[truncated]"
 }
 
 // openBrowser launches the platform's default browser pointed at url.

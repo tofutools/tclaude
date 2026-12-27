@@ -1961,7 +1961,10 @@ func dashboardAddOwner(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	fail := groupActiveFailure(g)
 	if fail == nil {
 		var convID string
-		if convID, fail = addGroupOwner(r, g, dashboardGranter); fail == nil {
+		if convID, fail = decodeGroupOwner(r); fail == nil {
+			fail = addGroupOwner(g, convID, dashboardGranter)
+		}
+		if fail == nil {
 			writeJSON(w, http.StatusOK, map[string]string{"conv_id": convID})
 			return
 		}

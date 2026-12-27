@@ -1,9 +1,11 @@
 package agentd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -810,7 +812,14 @@ func (u *groupUpdate) close() {
 
 // decode reads the update and refuses one that names no field.
 func (u *groupUpdate) decode(w http.ResponseWriter) bool {
-	if err := json.NewDecoder(u.r.Body).Decode(&u.body); err != nil {
+	// Kept for the popups of the gates, which come after this.
+	raw, err := io.ReadAll(http.MaxBytesReader(w, u.r.Body, maxApprovalRestoreBody))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "json", err.Error())
+		return false
+	}
+	u.r.Body = io.NopCloser(bytes.NewReader(raw))
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&u.body); err != nil {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return false
 	}
@@ -1191,6 +1200,7 @@ func (u *groupUpdate) applyMembershipPolicy(w http.ResponseWriter) bool {
 		} else if grantedBy == "" {
 			grantedBy = "<human>"
 		}
+		keepShownLimits(u.r, u.normalizedPermissions)
 		if err := db.ReplaceAgentGroupPermissionGrants(u.g.ID, u.normalizedPermissions, grantedBy); err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false

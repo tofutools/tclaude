@@ -52,16 +52,15 @@ func decodeGroupConvBody(r *http.Request, dst any, conv *string) *spawnFailure {
 // addGroupMember decodes {conv, role?, descr?}, resolves conv and adds it to
 // g. It returns the member's conv-id.
 func addGroupMember(r *http.Request, g *db.AgentGroup) (string, *spawnFailure) {
-	var body struct {
-		Conv  string `json:"conv"`
-		Role  string `json:"role,omitempty"`
-		Descr string `json:"descr,omitempty"`
-	}
+	var body memberBody
 	if fail := decodeGroupConvBody(r, &body, &body.Conv); fail != nil {
 		return "", fail
 	}
 	convID, fail := resolveGroupMemberConv(body.Conv)
 	if fail != nil {
+		return "", fail
+	}
+	if fail := otherTargetFailure(r, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}); fail != nil {
 		return "", fail
 	}
 	if err := db.AddAgentGroupMember(&db.AgentGroupMember{
@@ -115,23 +114,21 @@ func removeGroupMember(g *db.AgentGroup, selector string) *spawnFailure {
 	return nil
 }
 
-// addGroupOwner decodes {conv}, resolves it and grants it ownership of g,
-// recording grantedBy. It returns the owner's conv-id.
-func addGroupOwner(r *http.Request, g *db.AgentGroup, grantedBy string) (string, *spawnFailure) {
-	var body struct {
-		Conv string `json:"conv"`
-	}
+// decodeGroupOwner decodes {conv} and resolves it.
+func decodeGroupOwner(r *http.Request) (string, *spawnFailure) {
+	var body ownerBody
 	if fail := decodeGroupConvBody(r, &body, &body.Conv); fail != nil {
 		return "", fail
 	}
-	convID, fail := resolveGroupMemberConv(body.Conv)
-	if fail != nil {
-		return "", fail
-	}
+	return resolveGroupMemberConv(body.Conv)
+}
+
+// addGroupOwner grants convID ownership of g, recording grantedBy.
+func addGroupOwner(g *db.AgentGroup, convID, grantedBy string) *spawnFailure {
 	if err := db.AddAgentGroupOwner(g.ID, convID, grantedBy); err != nil {
-		return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 	}
-	return convID, nil
+	return nil
 }
 
 // removeGroupOwner resolves selector and revokes its ownership of g. A conv
