@@ -2,7 +2,7 @@
 // group. A change that brings either back answers with the links that work again, and this names
 // them, each with a way to remove it or to have it carry messages only.
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
@@ -13,15 +13,16 @@ const html = htm.bind(h);
 // CHANGES are the fleet actions whose answer may carry links_again.
 const CHANGES = ['trust', 'grant', 'extend', 'addPoolMember', 'applyProfile', 'enroll', 'becomeNode'];
 
-// withLinksAgain is the fleet actions with tell(links) called when a change brought links back.
-export function withLinksAgain(actions, tell) {
+// withLinksAgain is the fleet actions with tell(links) called when a change brought links back. It
+// is called later, once the dialog that made the change has closed and given the focus back.
+export function withLinksAgain(actions, tell, later = (fn) => setTimeout(fn, 0)) {
   // Defined, not assigned: the actions are frozen, and so is what inherits from them.
   const wrapped = {};
   for (const name of CHANGES) {
     if (!actions[name]) continue;
     wrapped[name] = { enumerable: true, value: async (...args) => {
       const answer = await actions[name](...args);
-      if (answer?.links_again?.length) tell(answer.links_again);
+      if (answer?.links_again?.length) later(() => tell(answer.links_again));
       return answer;
     } };
   }
@@ -37,6 +38,7 @@ export function LinksAgainDialog({ links, actions, onClose }) {
   const [state, setState] = useState({}); // id: 'removed' or 'messages'
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const done = useRef(null); // not the first button, as nobody asked for this dialog
   const change = async (l, action, now) => {
     if (busy) return;
     setBusy(l.id); setError('');
@@ -48,7 +50,7 @@ export function LinksAgainDialog({ links, actions, onClose }) {
       else setError(errText(e));
     } finally { setBusy(''); }
   };
-  return html`<${Dialog} id="fleet-links-again-modal" onClose=${onClose} blocked=${!!busy} title="Old links work again">
+  return html`<${Dialog} id="fleet-links-again-modal" onClose=${onClose} initialFocusRef=${done} blocked=${!!busy} title="Old links work again">
     <p class="fa-para">${links.length === 1 ? 'This link between groups carries' : 'These links between groups carry'} something again with this change:</p>
     <div class="fa-links"><ul>${links.map((l) => {
       const open = l.channels && !state[l.id];
@@ -61,6 +63,6 @@ export function LinksAgainDialog({ links, actions, onClose }) {
     })}</ul></div>
     <div class="cron-create-error ui-error-box" role="alert">${error}</div>
     <div class="modal-buttons"><span class="spacer"></span>
-      <${Button} variant="primary" id="fleet-links-again-done" disabled=${!!busy} onClick=${onClose}>Done<//></div>
+      <${Button} variant="primary" domRef=${done} id="fleet-links-again-done" disabled=${!!busy} onClick=${onClose}>Done<//></div>
   </${Dialog}>`;
 }

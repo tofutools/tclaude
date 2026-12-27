@@ -152,4 +152,24 @@ func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 	said = told(3)
 	assert.Contains(t, said, "An access request of bob was approved, and these links")
 	assert.Contains(t, said, in)
+
+	unshare()
+	trust()
+	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true})
+	fedEventually(t, "a proposal of ours", func() bool {
+		return fedHuman(t, f, http.MethodPost, "/v1/federation/proposals", map[string]any{"peer": "bob", "items": []map[string]any{{"kind": proto.ProposalShareVisibility, "host": "us", "group_id": "web"}}}).Code == http.StatusAccepted
+	})
+	var ours proto.PeerProposalPayload
+	fedEventually(t, "it is there", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		for _, e := range p.envelopes(proto.KindPeerProposal) {
+			require.NoError(t, e.DecodePayload(&ours))
+		}
+		return len(ours.Items) == 1 && ours.Items[0].Kind == proto.ProposalShareVisibility
+	})
+	accept := proto.PeerProposalDecisionPayload{ID: ours.ID, Revision: 1, RevisionHash: proposalDigest(t, ours), Decision: "accept", ItemIDs: []string{ours.Items[0].ID}}
+	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposalDecision, accept)).Status)
+	said = told(4)
+	assert.Contains(t, said, "bob accepted a proposal of yours, and these links")
+	assert.Contains(t, said, in)
 }

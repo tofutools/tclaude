@@ -679,7 +679,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		switch {
 		case human:
 			return "You accepted a proposal of " + machine
-		case p.Origin != row.Peer:
+		case p.Author != row.Peer: // a counter keeps the origin
 			return machine + " accepted a proposal of yours"
 		}
 		return "A proposal of " + machine + " was accepted by a standing permission"

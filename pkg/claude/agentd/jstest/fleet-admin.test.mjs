@@ -458,7 +458,7 @@ test('a change that brings old links back names them, each with a way to change 
   s.actions.removeLink = async (link) => { s.log.push(['removeLink', link.id]); };
   const { withLinksAgain } = await s.harness.importDashboardModule('js/fleet-links-again.js');
   const told = [];
-  const wrapped = withLinksAgain(Object.freeze({ grant: async () => ({ ok: true }), enroll: async () => ({ links_again: again }), grants: async () => ['as before'] }), (links) => told.push(links.length));
+  const wrapped = withLinksAgain(Object.freeze({ grant: async () => ({ ok: true }), enroll: async () => ({ links_again: again }), grants: async () => ['as before'] }), (links) => told.push(links.length), (fn) => fn());
   await wrapped.grant({}); await wrapped.enroll({});
   assert.deepEqual([told, await wrapped.grants()], [[2], ['as before']], 'only what came back is told');
 
@@ -468,6 +468,8 @@ test('a change that brings old links back names them, each with a way to change 
   await s.check(s.q('#fleet-level-ack'));
   await s.click(s.q('#fleet-level-submit'));
   assert.equal(s.q('#fleet-level-modal'), null, 'the change itself is done');
+  for (let i = 0; i < 200 && !s.q('#fleet-links-again-modal'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
+  assert.equal(s.q('#fleet-links-again-modal').ownerDocument.activeElement, s.q('#fleet-links-again-done'));
   const row = (id) => s.q(`#fleet-links-again-modal [data-link="${id}"]`);
   assert.match(row('xlink_a').textContent, /plans on lab → web\s*messages and open chat channels/);
   assert.match(row('xlink_b').textContent, /web → plans on lab\s*messages only/);
