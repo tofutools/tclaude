@@ -64,14 +64,25 @@ async function pane(t, unread, { phone = false } = {}) {
   t.after(() => { delete proto.getBoundingClientRect; for (const key of [...Object.keys(sizes), 'scrollTop']) delete proto[key]; });
   const view = harness.signals.signal({ phase: 'ready', posts: all.slice(20), older: true, newer: false, loadingOlder: false, error: null });
   const asked = [];
-  const feed = { view, loadOlder() {}, loadNewer() {}, async openAt(seq) { asked.push(seq); view.value = { ...view.value, posts: all.slice(0, 10), older: false, newer: true }; } };
+  // As the feed does it: of what is asked for meanwhile, the last counts. hold keeps the answers back.
+  const net = { hold: null, wish: 0, pending: 0 };
+  const feed = { view, loadOlder() {}, loadNewer() {}, moving: () => net.pending > 0, toNewest: () => feed.openAt(0), async openAt(seq) {
+    asked.push(seq);
+    net.wish += 1;
+    net.pending += 1;
+    const mine = net.wish;
+    await net.hold;
+    net.pending -= 1;
+    if (mine !== net.wish) return;
+    view.value = { ...view.value, ...(seq && seq < 20 ? { posts: all.slice(0, 10), older: false, newer: true } : { posts: all.slice(20), older: true, newer: false }) };
+  } };
   const opened = [];
   const channel = { id: 'ch_1', kind: 'main', group: 'web', name: 'web', address: 'ch:web/main', version: 30, unread };
   const { container } = await harness.mount(harness.html`<${ChannelPane} channel=${channel} feed=${feed} snapshot=${{ agents: [], groups: [] }} openThread="" here=${() => true} onThread=${(id) => opened.push(id)} writing=${{ phone, people: [], members: [], actions: {}, drafts: { of: () => harness.signals.signal({ text: '', files: [] }) }, about: null }} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
   await settle();
   const press = async (button) => { await harness.act(() => button.click()); await settle(); };
-  return { container, asked, opened, press, settle, arrow: (way) => press(container.querySelector(`[aria-label="Scroll ${way} to a thread with news"]`)),
+  return { container, harness, net, view, all, asked, opened, press, settle, arrow: (way) => press(container.querySelector(`[aria-label="Scroll ${way} to a thread with news"]`)),
     lit: () => container.querySelector('.chat-post-found')?.dataset.post, count: () => container.querySelector('.chat-news-count')?.textContent, marks: () => [...container.querySelectorAll('.chat-marks > button')] };
 }
 
@@ -87,6 +98,45 @@ test('the arrows and marks go to a thread, also in older posts, and open nothing
   assert.deepEqual([count(), lit(), asked], ['1 of 3', 'po_3', [3]], 'round, and fetched');
   assert.deepEqual(marks().map(({ title }) => title), ['post 3', '2 in newer posts']);
   assert.deepEqual(opened, []);
+});
+
+test('while posts are fetched the last click counts', async (t) => {
+  const { arrow, asked, container, count, harness, lit, marks, net, press, settle } = await pane(t, news(3, 24, 28));
+  const toast = (await harness.importDashboardModule('js/shell-state.js')).shellState.toast;
+  let go;
+  const hold = () => { net.hold = new Promise((done) => { go = done; }); };
+  const answer = async () => { await harness.act(() => { net.hold = null; go(); }); await settle(); };
+  hold();
+  await press(marks()[0]);
+  await press(marks()[2]);
+  assert.equal(lit(), undefined);
+  await answer();
+  assert.deepEqual([count(), lit(), asked], ['3 of 3', 'po_28', [3, 28]], 'one that is loaded, too');
+  await arrow('down');
+  assert.equal(lit(), 'po_3');
+  hold();
+  await press(marks().at(-1));
+  await press(container.querySelector('.chat-newer'));
+  await answer();
+  assert.equal(asked.at(-1), 0);
+  assert.equal(count(), '1 of 3', 'the end was asked for last');
+  assert.equal(toast.value.message, '', 'nothing is missing');
+});
+
+test('the wheel over a mark lets go of the thread that was gone to', async (t) => {
+  const { all, container, harness, marks, press, settle, view } = await pane(t, news(24, 28));
+  await press(marks()[0]);
+  const box = container.querySelector('.chat-scroll');
+  const at = box.scrollTop;
+  // This DOM has no onwheel, so Preact listens for 'Wheel'.
+  const wheel = new harness.window.Event('onwheel' in box ? 'wheel' : 'Wheel', { bubbles: true });
+  wheel.deltaY = 90;
+  await harness.act(() => container.querySelector('.chat-marks > button').dispatchEvent(wheel));
+  await harness.act(() => box.dispatchEvent(new harness.window.Event('scroll')));
+  assert.equal(box.scrollTop, at + 90);
+  await harness.act(() => { view.value = { ...view.value, posts: [...all.slice(20), post(31)] }; });
+  await settle();
+  assert.equal(box.scrollTop, at + 90, 'a new post does not take it back');
 });
 
 test('the phone has the arrows and no marks, and without news there is neither', async (t) => {

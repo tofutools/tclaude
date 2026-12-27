@@ -82,8 +82,9 @@ function markText({ kind, places }, posts) {
 }
 
 // Marks are over the scroll bar of box, which goes on working between them. They are measured
-// when something is laid out anew, and not while it is scrolled. rowsOf finds a post's rows.
-export function Marks({ boxRef, places, posts, rowsOf, onGo }) {
+// when something is laid out anew, and not while it is scrolled. rowsOf finds a post's rows,
+// and onScroll hears of the wheel over a mark.
+export function Marks({ boxRef, places, posts, rowsOf, onGo, onScroll }) {
   const [marks, setMarks] = useState(NONE);
   const measure = () => {
     const box = boxRef.current;
@@ -106,7 +107,7 @@ export function Marks({ boxRef, places, posts, rowsOf, onGo }) {
     return () => observer.disconnect();
   }, [places, posts]);
   if (!marks.length) return null;
-  const onWheel = (event) => { boxRef.current.scrollTop += event.deltaY; };
+  const onWheel = (event) => { onScroll(); boxRef.current.scrollTop += event.deltaY; };
   // The arrows do the same for the keyboard.
   return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
     title=${markText(mark, posts)} onClick=${() => onGo(mark.kind === 'older' ? mark.places.at(-1) : mark.places[0])}></button>`)}</div>`;

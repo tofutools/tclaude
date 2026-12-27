@@ -461,8 +461,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   const folding = useRef(false);
   const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };
+  // elsewhere: somebody goes to another place than the thread that is being fetched (goTo).
+  const goes = useRef(0);
+  const elsewhere = () => { goes.current += 1; stopGoing(); };
   const toEnd = async () => {
-    stopGoing();
+    elsewhere();
     if (feed.view.peek().newer || feed.moving?.()) await feed.toNewest();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
@@ -470,7 +473,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   // toDay goes to the first post of a day, or after it when that day has none.
   const toDay = async (picked) => {
-    stopGoing();
+    elsewhere();
     try {
       const id = await feed.openSince(new Date(`${picked}T00:00:00`).toISOString());
       if (id === null) return;
@@ -483,13 +486,20 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
       keep();
     } catch (error) { shellToast(`That day could not be opened: ${error.message}`, true); }
   };
-  // goTo scrolls to a thread's post, which it has fetched when it isn't loaded, and lights it up.
-  const goes = useRef(0);
-  const goTo = async ({ id, seq, at }) => {
+  // The line can be here while other posts are on their way: then it is asked for after them.
+  const toNew = () => {
     goes.current += 1;
-    const mine = goes.current;
+    if (!feed.moving?.() || asking.current) { toLine(); return; }
     stopGoing();
-    if (at !== 'here') {
+    goingToLine.current = true;
+    void askForLine();
+  };
+  // goTo scrolls to a thread's post, which it has fetched when it isn't loaded, and lights it
+  // up. One that is loaded is asked for too while other posts are on their way.
+  const goTo = async ({ id, seq, at }) => {
+    elsewhere();
+    const mine = goes.current;
+    if (at !== 'here' || feed.moving?.()) {
       await feed.openAt(seq);
       if (mine !== goes.current || !boxRef.current) return;
       const { error, posts: now } = feed.view.peek();
@@ -585,7 +595,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     // The thread made the channel narrower: first all is where it was.
     keep();
     if (isInView(boxRef.current, openThread) || (place.current.atEnd && opening.inView)) return;
-    stopGoing();
+    elsewhere();
     begun.current = true;
     atPost.current = openThread;
     atDay.current = false;
@@ -595,7 +605,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
-      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
+      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       ${anchor && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
       <div key="content" class="chat-scroll-content">
@@ -612,7 +622,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         })}
       </div>
     </div>
-    ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} />`}
+    ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
     ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
   </div>`;
 }
