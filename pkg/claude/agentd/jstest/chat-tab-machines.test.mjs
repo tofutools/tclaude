@@ -58,7 +58,8 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const actions = createChatActions({ api, state, notify: (text) => notes.push(text), takesFiles: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
   const settle = () => harness.act(async () => { for (let i = 0; i < 80; i += 1) await Promise.resolve(); });
-  const { container: root, unmount } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} prefs=${prefs} />`);
+  const { PhoneSheetHost } = await harness.importDashboardModule('js/phone-sheet.js');
+  const { container: root, unmount } = await harness.mount(harness.html`<div><${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} prefs=${prefs} />${phone && harness.html`<${PhoneSheetHost} />`}</div>`);
   await harness.act(() => state.restore({ tab: 'chat', selection: item ? 'elsewhere' : 'list', item }));
   await harness.act(() => state.setShown(true));
   await settle();
@@ -74,7 +75,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const row = (name) => list().find((one) => words(one).includes(name));
   const rows = () => list().map(words);
   const texts = (pane) => [...root.querySelectorAll(`${pane} .chat-post .chat-text`)].map((one) => one.textContent.trim());
-  return { harness, root, state, there, pass, press, rows, row, words, texts, settle, said, notes, stored, phonePage, unmount };
+  return { harness, root, state, actions, there, pass, press, rows, row, words, texts, settle, said, notes, stored, phonePage, unmount };
 }
 
 test('each machine stands with its groups after those here, by name, and folds as a whole', async (t) => {
@@ -477,7 +478,7 @@ test('an answer that was under way takes nothing back', async (t) => {
 
 test('a channel there, a thread and the whole machine can be muted, and say so', async (t) => {
   for (const phone of [false, true]) {
-    const { harness, root, state, there, row, words, press, settle, notes, phonePage, unmount } = await setup(t, { phone });
+    const { harness, root, state, actions, there, row, words, press, settle, notes, phonePage, unmount } = await setup(t, { phone });
     const button = (text) => [...harness.document.querySelectorAll('button')].filter((one) => words(one) === text).at(-1);
     // The bell is in the bar on the phone, whose sheet is a host of its own.
     const bell = async () => {
@@ -485,7 +486,13 @@ test('a channel there, a thread and the whole machine can be muted, and say so',
       return phonePage.value.actions.find(({ key }) => key === 'mute').label;
     };
     await press(row('plans'));
-    if (phone) assert.equal(await bell(), 'Mute this channel');
+    if (phone) {
+      assert.equal(await bell(), 'Mute this channel');
+      await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'mute').onClick());
+      await press(button('All of laptop'));
+      await press(button('4 hours'));
+      assert.deepEqual(there.muting, [{ machine: 'laptop', for: '4h' }]);
+    }
     else {
       await bell();
       const dialog = harness.document.querySelector('#chat-mute');
@@ -528,6 +535,13 @@ test('a channel there, a thread and the whole machine can be muted, and say so',
       assert.match(words(harness.document.querySelector('#chat-mute')), /Mute laptop.*Muted until you unmute it/);
       await press(button('Unmute'));
       assert.deepEqual(there.muting.at(-1), { off: { machine: 'laptop' } });
+      // One that is off, and of which the daemon has nothing: what is known here is unmuted.
+      there.answer = { channels: [nightly], silent: [{ machine: 'laptop', code: 'peer_unreachable', groups: [web.group, plans.group] }] };
+      there.muted = {};
+      await harness.act(() => actions.setMute({ kind: 'machine', id: 'laptop', name: 'All of laptop' }, null));
+      await settle();
+      assert.equal(row('plans').querySelector('.chat-muted-bell'), null);
+      assert.equal(notes.at(-1), 'All of laptop is no longer muted.');
     }
     await unmount();
   }

@@ -56,6 +56,9 @@ export function muteItems({ channel, actions, onMute, what = '' }) {
   ];
 }
 
+// mutesThere: the target is on a linked machine. A group's id is its name, which can have an "@".
+export const mutesThere = ({ kind, id }) => kind === 'machine' || (kind !== 'group' && id.includes('@'));
+
 // machineMute is the mute of a linked machine as a whole.
 export const machineMute = (mutes, machine) => mutes?.machines?.find((mute) => mute.machine === machine) || null;
 
@@ -100,7 +103,7 @@ export function MuteFields({ of, mutes, actions, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const target = targets.find(({ kind }) => kind === chosen) || targets[0];
-  const isThere = target.kind === 'machine' || target.id.includes('@');
+  const isThere = mutesThere(target);
   const act = async (run) => {
     if (busy) return;
     setBusy(true);

@@ -65,4 +65,7 @@ test('after an unmute it is said when the group still mutes it', async (t) => {
   delete channels[0].mute;
   await actions.setMute({ kind: 'channel', id: 'ch_1', name: 'web' }, null);
   assert.deepEqual(said, ['web: still muted with web until you unmute it.', 'web is no longer muted.']);
+  channels.splice(0, 1, channel({ id: 'ch_1', group: '@team', mute: { from: 'channel' } }), channel({ id: 'ch_2', group: '@team', mute: { from: 'group', group: 'web' } }));
+  await actions.setMute({ kind: 'group', id: '@team', name: 'All of @team' }, null);
+  assert.equal(said.at(-1), 'All of @team: still muted with web until you unmute it.', 'a group of this machine, whatever its name');
 });

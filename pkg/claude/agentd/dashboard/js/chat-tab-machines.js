@@ -119,6 +119,11 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
       told.set(id, what);
       try { await api.seenThere(posts.slice(-SHOWN_MOST)); } catch { told.delete(id); }
     },
+    // unmuted takes a mute off what is known here: a machine that is off doesn't say it.
+    unmuted({ kind, id }) {
+      const off = (channel) => channel.mute?.from === kind && (kind === 'machine' ? channel.machine : channel.id) === id;
+      answered.value = answered.peek().map((machine) => ({ ...machine, channels: machine.channels.map((channel) => (off(channel) ? { ...channel, mute: undefined } : channel)) }));
+    },
     // again asks them now, after something was changed here.
     async again() { await running; await read(); },
     // see notes that a channel was seen up to a post, and seePosts that some posts were, which
