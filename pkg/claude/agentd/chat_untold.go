@@ -9,7 +9,8 @@ import (
 
 // settleChatUntold finds the questions that nobody will answer, as their machine did not take them
 // or the link that opened the channel is gone. The thread says so, and an agent that asked is told
-// once, as it may wait for the answer. It looks at what is stored, so that a stop loses nothing.
+// once, as it may wait for the answer. It looks at what is stored, so that the thread says it after a
+// stop too.
 func settleChatUntold(now time.Time) {
 	if !chatMachinesOn() {
 		return
@@ -37,17 +38,23 @@ func settleChatAskedThere(q db.ChatAskedThere) error {
 	}
 	why := ""
 	switch {
-	case q.Refused:
-		why = db.ChatUntoldRefused
 	case !reaches:
 		why = db.ChatUntoldClosed
+	case q.Refused:
+		// It may only have been held back here, while the channel was not open to them.
+		again, err := db.SendChatNoticeAgain(q, time.Now())
+		if err != nil {
+			return err
+		} else if !again {
+			why = db.ChatUntoldRefused
+		}
 	}
 	if why == q.Untold {
 		return nil
 	}
 	changed, err := db.SetChatUntold(q, why)
-	if err != nil || !changed || why == "" {
-		return err
+	if err != nil || !changed || why == "" || q.Untold != "" {
+		return err // told of it before
 	}
 	if by, err := agentHereByID(q.Asker); err != nil || !by.agent() || !chatCanRead(q.Asker, c) {
 		return err

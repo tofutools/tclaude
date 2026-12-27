@@ -501,8 +501,23 @@ func TestChatNotices_AQuestionWhoseLinkGoes(t *testing.T) {
 	told := h.carlTold()
 	require.Len(t, told, 1)
 	assert.Contains(t, told[0], "ann@bob can't read the channel any more")
+	// The notice waits in the outbox, and is held back when it is due: that is no second reason.
+	due := func() string {
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0 WHERE kind = 'chat_notice'`)
+		require.NoError(t, err)
+		agentd.FlushFederationOutboxForTest()
+		var state string
+		require.NoError(t, d.QueryRow(`SELECT state FROM federation_outbox WHERE kind = 'chat_notice'`).Scan(&state))
+		return state
+	}
+	assert.Equal(t, db.FedOutboxRefused, due())
+	h.untold(root, "closed")
+	assert.Len(t, h.carlTold(), 1)
 	link("active")
 	h.untold(root, "")
+	assert.NotEqual(t, db.FedOutboxRefused, due(), "it goes out again")
 	// An end of the question, and nobody is told any more.
 	_, err := db.SetChatThreadDone(root, db.ChatOperator, true)
 	require.NoError(t, err)

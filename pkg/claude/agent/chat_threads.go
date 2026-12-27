@@ -233,7 +233,7 @@ func (p chatPosted) printNames(stdout io.Writer) {
 			continue
 		}
 		if strings.Contains(strings.TrimPrefix(word, "@"), "@") {
-			fmt.Fprintf(stdout, "%s is not told: nobody of that name on another machine can read this channel. Write to them in a channel of theirs, or a message.\n", chatLine(word))
+			fmt.Fprintf(stdout, "%s is not told: nobody of that name on another machine can be named in this channel. Write to them in a channel of theirs, or a message.\n", chatLine(word))
 			continue
 		}
 		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
