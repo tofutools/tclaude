@@ -944,6 +944,10 @@ test('the operator is @you in a post, and @operator in what is copied from it', 
   const harness = await createPreactHarness(t);
   const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
   const { container, unmount } = await harness.mount(harness.html`<${PostText} post=${{ id: 'po_1', body: '@operator and @bob', mentions: [{ id: 'operator', name: 'operator' }, { id: 'agt_b', name: 'bob' }] }} />`);
+  // The parser is loaded first.
+  const until = Date.now() + 5000;
+  while (!container.querySelector('.chat-mention') && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
+  assert.ok(container.querySelector('.chat-mention'), 'the text was drawn');
   const [you, bob] = container.querySelectorAll('.chat-mention');
   assert.deepEqual([you.querySelector('[data-you]').dataset.you, you.textContent, you.title, you.getAttribute('aria-label')], ['@you', '@operator', '@operator', '@you']);
   assert.deepEqual([bob.textContent, bob.querySelector('[data-you]')], ['@bob', null]);
