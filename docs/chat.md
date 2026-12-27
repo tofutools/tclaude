@@ -326,10 +326,15 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   most (`~/.tclaude/data/chat-files-there`, not in the backup). Each opening asks the laptop
   whether that reader may, so the copy opens nothing once the link or the post is gone, nor while
   the laptop doesn't answer. A machine gets at most 4 GiB of files a day from another.
-- One can read, post, ask, answer and react. Sending files, options to pick from, `--done` and
-  `--unread` don't work there yet, and are refused by name.
-  A link covers sending files too, and marking as done the threads that one began or is asked in.
-  These come with a later version, and nobody is told of the link again then.
+- **A post there takes files too**, from the page and with `--attach`: at most 20, and 256 MiB
+  together. They go first and then the post, which is there with all its files or not at all. When
+  the line breaks, send it again with the same `--key` (the command names it): what has arrived is
+  kept there for an hour and isn't sent twice. A machine keeps at most 512 MiB of files that
+  another one posted, and takes 1 GiB a day.
+- One can read, post, ask, answer and react. Options to pick from, `--done` and `--unread`
+  don't work there yet, and are refused by name.
+  A link covers marking as done the threads that one began or is asked in too. That comes with a
+  later version, and nobody is told of the link again then.
 - **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
   minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
   emojis. It wakes nobody, on either machine.
