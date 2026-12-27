@@ -38,7 +38,7 @@ export const MODE_HINTS = Object.freeze({
 // phoneLinkActions is the desktop's link actions with the phone's notices and
 // a removal question the sheet asks (ask(spec) → Promise<boolean>).
 export function phoneLinkActions({ fetchImpl = globalThis.fetch, refresh = () => dashboardActions.refresh(), notify = shellToast, ask = async () => true } = {}) {
-  return createLinksActions({ state: createLinksState(), fetchImpl, refresh, notify, confirm: (spec) => ask(spec) });
+  return createLinksActions({ state: createLinksState(), fetchImpl, refresh, notify, confirm: (spec) => ask(spec), inform: shellConfirm });
 }
 
 // GroupLinks is the Links section of a group's page. readOnly (an archived

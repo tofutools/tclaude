@@ -91,7 +91,9 @@ export function proposalLines(view) {
 // opensChannels is what links say about the chat channels that they open too: the daemon's
 // sentences, and where that is changed. Links that carry messages only say nothing.
 export const MESSAGES_ONLY = 'You can set it to messages only in the group’s Links once it is active.';
-export function opensChannels(links) {
+// Nor do those of a proposal that came to nothing (state).
+export function opensChannels(links, state = '') {
+  if (['declined', 'withdrawn', 'expired'].includes(state)) return [];
   const said = (links || []).map((link) => link.opens_channels).filter(Boolean);
   return said.length ? [...new Set(said), MESSAGES_ONLY] : [];
 }

@@ -449,6 +449,9 @@ test('a proposal says before it is accepted that a link opens chat channels, whi
   await harness.act(() => harness.fireEvent(tick, 'change'));
   assertAbsent(root.querySelector('.proposal-channels'));
   await mounted.unmount();
+  const over = await mountProposal(t, { ...aliceProposal, items, state: 'withdrawn', awaiting: '' });
+  assertAbsent(over.root.querySelector('.proposal-channels'));
+  await over.mounted.unmount();
 });
 
 test('the card of a single link says it too, and nothing when the link carries messages only', async (t) => {

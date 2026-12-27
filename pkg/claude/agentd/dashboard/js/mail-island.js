@@ -360,7 +360,7 @@ function GroupLinkReader({ request, controller }) {
   const src = into ? `${peer}:${link.source_group || '?'}` : (link.source_group || '?');
   const dst = into ? (link.dest_group || '?') : `${peer}:${link.dest_group || '?'}`;
   const who = link.mode === 'owners->members' ? 'owners' : 'members';
-  const opens = opensChannels(request.proposal?.items);
+  const opens = opensChannels(request.proposal?.items, request.proposal?.state);
   return html`<${Fragment}>
     <div class="mail-reader-head">
       <div class="mail-subject">🌐 Cross-node link request${sent ? ' (sent)' : ''} <span class="mail-id">#${shortId(request.id)}</span></div>

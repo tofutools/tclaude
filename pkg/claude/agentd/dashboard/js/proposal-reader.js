@@ -84,7 +84,7 @@ export function ProposalReader({ request, controller }) {
   const primary = open ? decisionFor(view, draft) : null;
   const lines = proposalLines(view);
   const items = view.items || [];
-  const opens = opensChannels(items.filter((item) => draft.ticked[item.id]));
+  const opens = opensChannels(items.filter((item) => draft.ticked[item.id]), view.state);
   return html`<${Fragment}>
     <div class="mail-reader-head">
       <div class="mail-subject">🤝 Proposal ${view.ours ? 'to' : 'from'} ${peer} <span class="mail-id">#${shortId(request.id)}</span></div>
