@@ -92,6 +92,16 @@ test('what is open has its commands, and only those that are possible', async (t
   assert.deepEqual(labels(thread), ['Mark this thread done', 'Propose this thread as done', 'Mute this thread…', 'Copy the link to this thread', 'Link a task to this thread…']);
   thread[0].run();
   assert.deepEqual(did.at(-1), ['po_1', true]);
+  const feed = (last_seq) => ({ view: { peek: () => ({ channel: { last_seq }, posts: [] }) } });
+  const folding = { short: { setAll: (...what) => did.push(what) }, feed: feed(7), threadFeed: feed(9) };
+  const fold = list(channels[2], { first: { ...first, body: 'word '.repeat(30) }, folding }).filter(({ label }) => /old all/.test(label));
+  assert.deepEqual(labels(fold), ['Fold all posts', 'Unfold all posts', 'Fold all posts in this thread', 'Unfold all posts in this thread']);
+  assert.equal(fold[0].hint, '#design');
+  assert.ok(fold[2].hint.length <= 40, 'the command itself has room');
+  fold[0].run();
+  assert.deepEqual(did.at(-1), ['ch_33330000', 7, true]);
+  fold[3].run();
+  assert.deepEqual(did.at(-1), ['po_1', 9, false]);
 });
 
 test('what comes while the palette is open keeps the row that is selected', async (t) => {

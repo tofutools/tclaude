@@ -20,6 +20,7 @@ import { unreached } from './chat-tab-actions.js';
 import { ProposeLine, canPropose, proposing } from './chat-tab-propose.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
+import { PlaceMenu } from './chat-tab-short.js';
 import { RefsContext } from './chat-tab-refs.js';
 import { MuteButton } from './chat-tab-mute.js';
 import { Button } from './ui-components.js';
@@ -385,13 +386,14 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
       </div><div class="chat-head-tools">
       ${buttons}
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
+      ${!writing.phone && ready && html`<${PlaceMenu} place=${address} feed=${elsewhere.thread.feed.value} what="thread" />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div></div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
     ${may && html`<${ProposeLine} first=${first} actions=${settle} phone=${!!writing.phone} mark=${!!writing.phone && may.mark} />`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
-    ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
+    ${ready && html`<${PostList} key=${address} of=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
+      before=${first && html`<div class="chat-first"><${PostRow} root post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} thread=${address} placeholder=${`Reply on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}
@@ -421,12 +423,13 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
       </div><div class="chat-head-tools">
       ${search && html`${!search.searching && html`<${FilterButton} ...${search} open=${search.open || rowStays(search.item)} />`}<${SearchButton} filter=${search} />`}
       ${onMute && channel && html`<${MuteButton} mute=${known?.mute} what="channel" onMute=${() => onMute({ ...channel, mute: known?.mute })} />`}
+      ${!writing.phone && phase === 'ready' && html`<${PlaceMenu} place=${address} feed=${elsewhere.channel.feed.value} what="channel" />`}
     </div></div>
     ${search && html`<${ChannelSearch} filter=${search} channel=${channel} counts=${counts} phone=${!!writing.phone} />`}
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
-    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ onFound: ({ thread }) => { if (thread !== open) onThread(thread); } }}><${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread} reactions=${reactions}
+    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ words: readFilter(elsewhere.filter.value).q, onFound: ({ thread }) => { if (thread !== open) onThread(thread); } }}><${PostList} key=${address} of=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread} reactions=${reactions}
         empty=${html`<p class="ui-empty chat-none">${elsewhere.filter.value ? (withoutWords(elsewhere.filter.value) ? 'No post fits the filter.' : 'Nothing found with these words.') : 'Nothing has been posted here yet.'}</p>`} /><//>`}
     ${(phase === 'ready' || search) && html`${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}

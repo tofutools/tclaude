@@ -99,7 +99,8 @@ export function createClosed(prefs) {
   };
 }
 
-// FilterContext: onFound({ thread, post, seq }) opens a thread at an answer that was found.
+// FilterContext is useFilter's, or for another machine { words, onFound }: the words that are
+// searched for. onFound({ thread, post, seq }) opens a thread at an answer that was found.
 export const FilterContext = createContext(null);
 
 // FoundAnswer says under a post that it is there because of an answer to it.

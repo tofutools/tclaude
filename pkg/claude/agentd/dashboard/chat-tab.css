@@ -439,6 +439,20 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-code:hover .chat-code-copy, .chat-code-copy:focus-visible { opacity: 1; }
 @media (hover: none) { .chat-code-copy { opacity: 1; } }
 .chat-text p { margin: 0 0 6px; white-space: pre-line; }
+/* A folded post (chat-tab-short.js). Its arrow is hit from further away than it looks. */
+.chat-text-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow: clip; }
+.chat-short { align-self: center; margin: -5px -8px -5px -12px; padding: 5px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.chat-short:is(:hover, [aria-expanded="false"]) { color: var(--ui-text-strong); }
+.chat-short:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; border-radius: 4px; }
+/* Without a head it stands between the time and the text. */
+.chat-post-follows > .chat-short { position: absolute; top: 1px; left: 46px; width: 20px; height: 21px; margin: 0; padding: 0; opacity: 0; }
+.chat-post-follows > .chat-short:is([aria-expanded="false"], :focus-visible), .chat-post-follows:hover > .chat-short { opacity: 1; }
+@media (hover: none) { .chat-post-follows > .chat-short { opacity: 1; } }
+.chat-short-files { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0; }
+.chat-short-file { max-width: 100%; padding: 1px 8px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); color: var(--ui-muted); font: inherit; font-size: 12.5px; line-height: 20px; overflow-wrap: anywhere; text-align: left; }
+button.chat-short-file { cursor: pointer; }
+button.chat-short-file:hover { color: var(--ui-focus); }
+button.chat-short-file:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .chat-text :is(ul, ol, pre, blockquote, table) { margin: 4px 0 8px; }
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
 .chat-text pre, .chat-text table { max-width: 100%; overflow-x: auto; }

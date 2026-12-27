@@ -22,6 +22,7 @@ type chatMarks struct {
 	Clicks  bool `json:"click_opens_thread"`
 	Tasks   bool `json:"click_opens_task"`
 	Undo    int  `json:"undo_seconds"`
+	Folds   bool `json:"fold_long"`
 	Formats bool `json:"format_on_phone"`
 	Smileys bool `json:"smileys"`
 	Unread  struct{ Posts, Named int }
@@ -99,15 +100,17 @@ func TestChatMarks_Switches(t *testing.T) {
 	assert.True(t, h.marks().Clicks, "on by default")
 	assert.False(t, h.marks().Formats, "off by default")
 	assert.False(t, h.marks().Tasks, "off by default")
+	assert.False(t, h.marks().Folds, "off by default")
 	assert.Equal(t, 3, h.marks().Undo)
 	assert.True(t, h.marks().Smileys, "on by default")
 	cfg, err := config.Load()
 	require.NoError(t, err)
-	cfg.Chat = &config.ChatConfig{ClickOpensThread: new(bool), ClickOpensTask: true, FormatOnPhone: true, UndoSeconds: new(int), Smileys: new(bool)}
+	cfg.Chat = &config.ChatConfig{ClickOpensThread: new(bool), ClickOpensTask: true, FoldLong: true, FormatOnPhone: true, UndoSeconds: new(int), Smileys: new(bool)}
 	require.NoError(t, config.Save(cfg))
 	assert.False(t, h.marks().Clicks, "an explicit false is kept")
 	assert.True(t, h.marks().Formats)
 	assert.True(t, h.marks().Tasks)
+	assert.True(t, h.marks().Folds)
 	assert.False(t, h.marks().Smileys)
 	assert.Zero(t, h.marks().Undo, "0 is no Undo, and not the default")
 	*cfg.Chat.UndoSeconds = 31

@@ -3,12 +3,12 @@
 // not offered.
 
 import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { useChannelMembers } from './chat-tab-members.js';
 import { closeItems } from './chat-tab-direct.js';
-import { canWrite, fitting, isDirect } from './chat-tab-model.js';
+import { canWrite, chatLocation, fitting, isDirect } from './chat-tab-model.js';
 import { muteItems } from './chat-tab-mute.js';
 import { STEWARD, stewardNow } from './chat-tab-who.js';
 import { groupMembers } from './message-access-dialog-model.js';
@@ -17,6 +17,7 @@ import { RowMenu } from './row-menu.js';
 import { SpawnIcon } from './spawn-icon.js';
 import { shellConfirmDiscard } from './shell-state.js';
 import { Dialog } from './ui-dialog.js';
+import { allItems, ShortContext } from './chat-tab-short.js';
 import { MoreButton } from './chat-tab-more.js';
 import { Button, Check, Input } from './ui-components.js';
 import { useSteady } from './use-steady.js';
@@ -55,8 +56,22 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
   ].filter(Boolean);
 }
 
-// ChannelMenu is the ⋯ at the top of a channel.
-export const ChannelMenu = ({ channel, ...rest }) => html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${channelItems({ channel, ...rest })} />`;
+// hasNews: there is something new in the channel or in its threads.
+export const hasNews = ({ unread }) => !!(unread?.posts || unread?.named || Object.keys({ ...unread?.threads, ...unread?.quiet }).length);
+
+// ChannelMenu is the ⋯ at the top of a channel: what is about reading it, the folding of its
+// posts (feed), and what changes the channel.
+export function ChannelMenu({ channel, feed = null, ...rest }) {
+  const { actions } = rest;
+  const all = channelItems({ channel, ...rest });
+  const quiet = all.filter(({ key }) => ['mute', 'unmute'].includes(key));
+  const parts = [[
+    hasNews(channel) && !channel.along && actions.readAll && { key: 'read', label: 'Mark all read', run: () => actions.readAll(channel) },
+    ...quiet,
+    actions.copyLink && { key: 'link', label: 'Copy link', run: () => actions.copyLink(chatLocation(channel.id)) },
+  ].filter(Boolean), allItems(useContext(ShortContext), channel.id, feed), all.filter((item) => !quiet.includes(item))].filter((part) => part.length);
+  return html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${parts.flatMap((part, at) => (at ? [{ key: `sep-${at}`, sep: true }, ...part] : part))} />`;
+}
 
 // useForm is a form's one request: submit runs it, and says in error why it failed.
 export function useForm(run, onDone) {

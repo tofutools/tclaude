@@ -57,7 +57,10 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
 // document can illustrate itself with an image attached beside it. Without them
 // such a reference degrades to its alt text, which is what a surface that has
 // no attachment list to give still gets.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null }) {
+//
+// `flow` may make other nodes of the document's, such as one run of text for a preview; the
+// remote images are not offered then.
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null, flow = null }) {
   const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
@@ -134,6 +137,8 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
   if (!nodes.length) {
     return html`<div class="markdown-document-state" role="status">This document is empty.</div>`;
   }
+
+  if (flow) return html`<div class=${className}>${nodesToVNodes(flow(nodes), { loaded, failed }, decorate, CodeBlock, thing)}</div>`;
 
   // Held back is not the same as never asked for: an image whose fetch failed is
   // back to being a placeholder the operator can act on, so it is counted and

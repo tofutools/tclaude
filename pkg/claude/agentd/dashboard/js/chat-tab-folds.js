@@ -2,13 +2,14 @@
 // them the operator unfolded is kept here, until the page is loaded again.
 
 import { h } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { QuietNews } from './chat-tab-list.js';
 import { authorName, clockTime, shownLine } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { PRMarks } from './chat-tab-prs.js';
+import { ShortContext } from './chat-tab-short.js';
 import { FoldedTasks } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
@@ -132,8 +133,9 @@ export function DoneRun({ posts, open, news }) {
 // FoldedPost is the line. A click on it unfolds the post, one on the replies opens the thread.
 export function FoldedPost({ post, news, threadOpen, onThread }) {
   const replies = post.state.replies || 0;
+  const short = useContext(ShortContext); // whoever unfolds it wants to read all of it
   return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
-    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
+    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => { short?.show(post.id); unfold(post.id); }}>
       <span class="chat-folded-mark">✓ DONE</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${shownLine(post)} channels=${post.channels} row /></span></button>
     <${FoldedTasks} state=${post.state} />

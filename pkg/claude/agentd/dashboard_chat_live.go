@@ -177,6 +177,8 @@ type dashboardChat struct {
 	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
 	// ClickOpensTask is chat.click_opens_task, in the same way.
 	ClickOpensTask bool `json:"click_opens_task,omitempty"`
+	// FoldLong is chat.fold_long, in the same way.
+	FoldLong bool `json:"fold_long,omitempty"`
 	// FormatOnPhone is chat.format_on_phone, in the same way.
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
 	// UndoSeconds is chat.undo_seconds, in the same way.
@@ -207,5 +209,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	}
 	news := chatNews.read(waiting + confirm)
 	news.addThere()
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), ClickOpensTask: cfg.ChatClickOpensTask(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), ClickOpensTask: cfg.ChatClickOpensTask(), FoldLong: cfg.ChatFoldLong(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
 }

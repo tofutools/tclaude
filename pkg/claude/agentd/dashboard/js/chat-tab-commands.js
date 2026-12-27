@@ -7,11 +7,12 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS_CHANGED_EVENT, registerCommandProvider } from './command-registry.js';
 import { everywhere, searchItem } from './chat-tab-search.js';
-import { allowedIn } from './chat-tab-manage.js';
+import { allowedIn, hasNews } from './chat-tab-manage.js';
 import { muteItems } from './chat-tab-mute.js';
 import { NO_GROUP } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, shownLine, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
+import { allItems, keyOf } from './chat-tab-short.js';
 import { proposing } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
 import { stuckAgents } from './chat-tab-agents.js';
@@ -84,25 +85,29 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
   return { lately: talk, places: rest, more: [...make, ...letIn] };
 }
 
-// hereCommands are for what is open: the thread, and then its channel.
-export function hereCommands({ opened, first, snapshot, mutes, writing, actions, does, wiz = plain }) {
+// hereCommands are for what is open: the thread, and then its channel. folding ({ short, feed,
+// threadFeed }) folds all their posts.
+export function hereCommands({ opened, first, snapshot, mutes, writing, actions, does, folding = {}, wiz = plain }) {
   const thread = first && opened ? threadCommands({ opened, first, mutes, writing, actions, does, wiz }) : [];
   if (!opened) return thread;
   const direct = isDirect(opened);
   const what = direct ? 'conversation' : 'channel';
-  const news = opened.unread?.posts || opened.unread?.named || Object.keys({ ...opened.unread?.threads, ...opened.unread?.quiet }).length;
   const its = (id, icon, label, run, keywords = '') => command({ id: `chat-here:${id}`, icon, label, hint: direct ? `with ${opened.name}` : `#${opened.name}`, keywords: `this open ${what} ${keywords}`, run });
   const mute = muteItems({ channel: opened, actions, what: `this ${what}`, onMute: () => does.manage('mute', opened) });
-  return [...thread, ...[
+  const fold = (items, hint) => items.map(({ key, on, label: words, run }) => command({ id: `chat-${key}:${hint}`, icon: on ? '▸' : '▾', label: words, hint, keywords: 'fold unfold collapse expand short long posts messages', run }));
+  return [...thread, ...fold(allItems(folding.short, opened.id, folding.feed), direct ? `with ${opened.name}` : `#${opened.name}`), ...(first ? fold(allItems(folding.short, first.id, folding.threadFeed, ' in this thread'), shortTitle(shownLine(first))) : []), ...[
     allowedIn(opened, snapshot).invite && its('add', wiz('＋', '✨'), wiz('Add somebody to this channel…', 'Bring a hero to this parley…'), () => does.manage('invite', opened, 'add'), 'agent member people'),
     allowedIn(opened, snapshot).invite && its('invite', wiz('＋', '✨'), wiz('Invite somebody to this channel…', 'Bid a hero to this parley…'), () => does.manage('invite', opened, 'invite'), 'agent member people'),
     opened.version > 0 && its('search', '🔍', `Search in this ${what}`, () => does.show({ page: CHAT_SEARCH, item: searchItem({ messages: true, in: opened.id }), again: true }), 'find messages'),
     ...mute.map(({ key, label, run }) => its(key, key === 'mute' ? '🔕' : '🔔', key === 'mute' && opened.mute ? `Mute this ${what} for another time…` : label, run, 'mute unmute quiet silence')),
-    !!news && !opened.along && its('read', '✓', `Mark this ${what} as read`, () => actions.readAll(opened), 'all unread'),
+    hasNews(opened) && !opened.along && its('read', '✓', `Mark this ${what} as read`, () => actions.readAll(opened), 'all unread'),
     actions.copyLink && its('link', '🔗', `Copy the link to this ${what}`, () => actions.copyLink(chatLocation(opened.id)), 'url address'),
     !direct && its('who', '👥', 'Show who is in this channel', does.members, 'members people list'),
   ].filter(Boolean)];
 }
+
+// The title of a thread beside a command: its words need the room.
+const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title);
 
 function threadCommands({ opened, first, mutes, writing, actions, does, wiz }) {
   const may = canWrite({ ...opened, along: needsYou(first.state) && opened.along !== 'direct' ? '' : opened.along });
@@ -137,7 +142,7 @@ export function pageCommands({ snapshot, does, wiz = plain }) {
 
 // useChatCommands registers them while the tab is there. isHere says whether the Chat tab is
 // the one that is seen, and load reads the channels that nobody read yet.
-export function useChatCommands({ state, snapshot, finder, lately, opened, first, writing, actions, manage, make, members, notify }) {
+export function useChatCommands({ state, snapshot, finder, lately, opened, first, writing, actions, folding, manage, make, members, notify }) {
   const latest = useRef(null); // builds the list
   const calls = useRef(null); // what the kept commands run
   const kept = useRef({ key: [], value: null });
@@ -165,6 +170,7 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
       try {
         const thing = await state.findThing(id);
         if (!thing?.channel || thing.gone) { notify(`There is no post ${id} here.`, true); return; }
+        if (!thing.thread) folding.short?.show(keyOf(thing.id, true));
         show({ channel: thing.channel.id, thread: thing.thread || thing.id, ...(thing.thread && thing.seq ? { at: { post: thing.id, seq: thing.seq } } : {}) });
       } catch (error) { notify(error.message, true); }
     },
@@ -194,7 +200,7 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
     }
     const { lately: talk, places, more } = kept.current.value;
     const { waiting, rest } = pageCommands({ snapshot: now, does, wiz });
-    const open = here ? hereCommands({ opened, first, snapshot: now, mutes: list.mutes, writing, actions, does, wiz }) : [];
+    const open = here ? hereCommands({ opened, first, snapshot: now, mutes: list.mutes, writing, actions, does, folding, wiz }) : [];
     return [waiting, ...talk, ...open, ...rest, ...places, ...more].map((one) => ({ ...one, lead: here }));
   };
   calls.current = does;
