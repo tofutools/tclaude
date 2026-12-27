@@ -171,6 +171,11 @@ func closeTerminalBeforeAttach(w http.ResponseWriter, r *http.Request, code int,
 		return
 	}
 	defer func() { _ = conn.Close() }()
+	if code == termCloseStarting {
+		auditNothingDone(r) // the browser asks again until the pane is there
+	} else {
+		auditAtOnce(r, http.StatusConflict)
+	}
 	slog.Debug("browser terminal not attached", "path", r.URL.Path, "code", code, "reason", reason)
 	_ = conn.WriteControl(websocket.CloseMessage,
 		websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))

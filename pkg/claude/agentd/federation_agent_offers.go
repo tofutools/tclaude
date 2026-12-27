@@ -513,6 +513,10 @@ func importFederationAgentOffer(w http.ResponseWriter, r *http.Request, o *db.Fe
 		inner = inner.WithContext(context.WithValue(inner.Context(), agentBundleLossesContextKey{}, losses))
 		inner.Body = http.NoBody
 		inner.ContentLength = 0
+		if !apply {
+			// The look before the import says nothing of the import's own row.
+			inner = inner.WithContext(context.WithValue(inner.Context(), auditResultContextKey{}, &auditResult{}))
+		}
 		if identity != nil && apply {
 			inner = inner.WithContext(context.WithValue(inner.Context(), federationIdentityLaunchKey{}, federationIdentityLaunch{reserved, o.Descriptor.ID}))
 		}

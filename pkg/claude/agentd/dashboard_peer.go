@@ -82,6 +82,8 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 		if !lastSeen.IsZero() {
 			out["last_seen"] = lastSeen
 		}
+		auditPeerAccessProxy(r, peer.InstanceID, "failed", status, nil)
+		auditPeerActionProxy(r, peer.InstanceID, "failed", status)
 		writeJSON(w, status, out)
 	}
 	if rt == nil {
@@ -159,6 +161,9 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 	auditNodeRunProxy(r, peer.InstanceID, body, reply.Status, reply.Body)
 	auditPeerAccessProxy(r, peer.InstanceID, "result", reply.Status, reply.Body)
 	auditPeerActionProxy(r, peer.InstanceID, "result", reply.Status)
+	if reply.Status < http.StatusBadRequest && forwardedPreview(r, body) {
+		auditNothingDone(r)
+	}
 	// Recheck local trust before returning data from a stream opened earlier.
 	current, err := db.GetFederationPeer(peer.InstanceID)
 	if err != nil || current == nil {
@@ -252,6 +257,30 @@ func peerProxyBodyLimit(tail string) int {
 		return drawingBoardExportBodyLimit
 	}
 	return fedPeerViewBodyLimit
+}
+
+// forwardedPreview reports whether a request to a linked machine only asks what
+// a change would do. The handlers say that themselves (auditNothingDone), but
+// there, where this machine's trail doesn't hear it.
+func forwardedPreview(r *http.Request, body []byte) bool {
+	yes := func(name string) bool {
+		v := r.URL.Query().Get(name)
+		return v == "1" || v == "true"
+	}
+	var in struct {
+		Apply     bool `json:"apply"`
+		CheckOnly bool `json:"check_only"`
+		DryRun    bool `json:"dry_run"`
+		Preview   bool `json:"preview"`
+	}
+	_ = json.Unmarshal(body, &in)
+	path := peerProxyPath(r.PathValue("tail"))
+	for _, imports := range []string{"/process/import", "/agent-bundle/import", "/config-bundle/import"} {
+		if strings.HasSuffix(path, imports) {
+			return !in.Apply && !yes("apply")
+		}
+	}
+	return yes("dry_run") || in.DryRun || in.CheckOnly || in.Preview || strings.HasSuffix(path, "/sandbox-profile-directories/inspect")
 }
 
 // peerProxyPath is the peer path a /api/peer/{node}/{tail...} or

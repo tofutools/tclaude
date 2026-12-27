@@ -478,6 +478,7 @@ func servePeerViewForAgent(w http.ResponseWriter, r *http.Request, caller, node 
 	peerRef := proto.SafeName(node, false)
 	defer func() {
 		if !audit {
+			auditNothingDone(r) // limited, and said once already
 			return
 		}
 		auditRowWritten(r)

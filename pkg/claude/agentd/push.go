@@ -466,6 +466,7 @@ func handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "this device is not subscribed", http.StatusNotFound)
 			return
 		}
+		auditNothingDone(r) // the browser does it at each start
 	}
 	raw, err := db.PushVAPIDKeyIfAny()
 	if err != nil || raw == nil {

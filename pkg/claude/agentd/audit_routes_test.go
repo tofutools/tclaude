@@ -57,7 +57,6 @@ var auditExceptions = map[string][]string{
 		"POST companion/view",
 		"POST drawing-boards/{id}/events",
 		"POST drawing-boards/{id}/view",
-		"POST federation/nodes/health/presence",
 		"POST peer-uploads/chunk",
 		"POST relaunch-sandbox/prepare",
 		"POST relaunch-sandbox/settle",
@@ -123,7 +122,6 @@ var auditExceptions = map[string][]string{
 		"POST companion/marks/dismiss",
 		"POST companion/marks/{id}/acknowledge",
 		"POST companion/marks/{id}/dismiss",
-		"POST companion/marks/{id}/reply",
 		"POST dashboard/cue",
 		"POST dashboard/fill",
 		"POST dashboard/marks",
@@ -137,6 +135,12 @@ var auditExceptions = map[string][]string{
 		"POST peer/{node}/{tail...}",
 		"PUT federation/peer/{node}/{tail...}",
 		"PUT peer/{node}/{tail...}",
+	},
+	"the mark keeps the reply": {
+		"POST companion/marks/{id}/reply",
+	},
+	"the sandbox's proxy opens and closes a lease for each connection": {
+		"DELETE routes/leases/{lease}",
 	},
 	"signs a browser in": {
 		"POST login",
@@ -670,7 +674,7 @@ func TestAudit_ForwardedRequests(t *testing.T) {
 		require.True(t, ok)
 		assert.NotContains(t, auditRowPath(route, prefix+"federation/hub/invites/abc123"), "abc123")
 
-		for _, read := range []string{"v1/process/validate", "dashboard/prefs", "no/such/route"} {
+		for _, read := range []string{"v1/process/validate", "dashboard/prefs", "no/such/route", "peer/carol/v1/process/runs/run_1/pause", strings.Repeat("peer/carol/", 50000) + "x"} {
 			_, _, _, ok = matchAuditRoute(http.MethodPost, prefix+read)
 			assert.False(t, ok, read)
 		}
@@ -720,4 +724,25 @@ func TestAudit_OpenedTerminalIsRecordedAtItsStart(t *testing.T) {
 	serve(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no such group", http.StatusNotFound) })
 	require.Len(t, rows(), 2)
 	assert.Equal(t, http.StatusNotFound, rows()[0].Status)
+}
+
+// TestAudit_ForwardedPreview: what only asks a linked machine changes nothing there.
+func TestAudit_ForwardedPreview(t *testing.T) {
+	for _, c := range []struct {
+		tail, query, body string
+		want              bool
+	}{
+		{"config", "?dry_run=1", `{}`, true},
+		{"config", "", `{"config":{}}`, false},
+		{"v1/templates/from-group", "", `{"preview":true}`, true},
+		{"v1/process/import", "", "a file", true},
+		{"v1/process/import", "?apply=1", "a file", false},
+		{"v1/config-bundle/import", "", `{"apply":true}`, false},
+		{"v1/config-bundle/import", "", `{}`, true},
+		{"v1/templates/import", "", `{}`, false},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/peer/bob/"+c.tail+c.query, nil)
+		r.SetPathValue("tail", c.tail)
+		assert.Equal(t, c.want, forwardedPreview(r, []byte(c.body)), "%s%s %s", c.tail, c.query, c.body)
+	}
 }

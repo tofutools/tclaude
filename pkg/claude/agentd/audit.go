@@ -118,9 +118,13 @@ func auditNothingDone(r *http.Request) { settleAudit(r) }
 
 // auditOpened writes the row of a request that stays open, such as a terminal,
 // at its start.
-func auditOpened(r *http.Request) {
+func auditOpened(r *http.Request) { auditAtOnce(r, http.StatusOK) }
+
+// auditAtOnce writes the row now, with a status that the answer itself can't
+// carry, as on a socket.
+func auditAtOnce(r *http.Request, status int) {
 	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && !result.settled && result.record != nil {
-		result.record(http.StatusOK)
+		result.record(status)
 		result.settled = true
 	}
 }
@@ -732,8 +736,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"routes", "{route}"}, pathOnly: true, describe: describeRouteOpen},
 	{method: http.MethodPost, segs: []string{"routes", "{route}", "host"}, verb: "route.host.open", pathOnly: true},
 	{method: http.MethodDelete, segs: []string{"routes", "host", "{lease}"}, verb: "route.host.close", pathOnly: true},
-	{method: http.MethodDelete, segs: []string{"routes", "leases", "{lease}"}, verb: "route.close", pathOnly: true},
-	{method: http.MethodPost, segs: []string{"routes", "{route}", "{action}"}, verb: "route.action", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "{route}", "{action}"}, pathOnly: true, describe: describeRouteAction},
 	{method: http.MethodPost, segs: []string{"federation", "routes", "open"}, verb: "route.open", pathOnly: true},
 
 	// Linked machines, and copies kept on them.
@@ -742,6 +745,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodDelete, segs: []string{"federation", "repos", "{repo}"}, verb: "federation.repo.disable", pathOnly: true, target: "repo"},
 	{method: http.MethodPost, segs: []string{"federation", "node-labels"}, verb: "federation.node-labels", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"federation", "nodes", "health"}, verb: "federation.health.config", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "nodes", "health", "presence"}, verb: "federation.health.presence", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"federation", "nodes", "health", "silence"}, verb: "federation.health.silence", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"federation", "offer-config"}, verb: "federation.offer-config", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"federation", "bundle-offers", "{id}", "fetch"}, verb: "federation.bundle.fetch", pathOnly: true},
@@ -1214,6 +1218,12 @@ func forwardedRequest(segs []string) (node, tail string, ok bool) {
 // machine's own trail says what came of it there.
 func forwardedAuditRoute(method, node, tail string) *auditRoute {
 	path := peerProxyPath(tail)
+	// No machine passes a request on to a third one.
+	if segs := splitPathSegments(path); len(segs) < 2 {
+		return nil
+	} else if _, _, nested := forwardedRequest(canonicalizeAuditSegs(segs[1:])); nested {
+		return nil
+	}
 	inner, vars, _, ok := matchAuditRoute(method, path)
 	if !ok {
 		return nil
@@ -2119,6 +2129,14 @@ func describePeerReach(c *auditCtx) {
 	slugs := slices.Clone(b.Slugs)
 	slices.Sort(slugs)
 	c.fields.Detail = auditClip(what+"peer="+peer+": "+strings.Join(slices.Compact(slugs), ", "), 240)
+}
+
+// describeRouteAction leaves out what the sandbox's proxy asks for each
+// connection that it passes on.
+func describeRouteAction(c *auditCtx) {
+	if a := c.vars["action"]; a != "open" && a != "consume" {
+		c.fields.Verb = "route.action"
+	}
 }
 
 // describeRouteOpen leaves out routes/channel, over which the daemon's own

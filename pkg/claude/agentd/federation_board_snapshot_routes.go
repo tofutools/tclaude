@@ -80,7 +80,7 @@ func boardSnapshotRoute(op string) http.HandlerFunc {
 		case "share":
 			err = a.snapshotShare(w, r, ref.Board)
 		case "fetch":
-			err = a.snapshotFetch(w, ref)
+			err = a.snapshotFetch(w, r, ref)
 		case "preview", "import":
 			err = a.snapshotImport(w, r, op, ref)
 		case "delete":
@@ -93,6 +93,7 @@ func boardSnapshotRoute(op string) http.HandlerFunc {
 				break
 			}
 			if _, err = a.call("items.delete", map[string]any{"board": ref.Board, "item": ref.Item, "version_id": ref.Version}); err == nil {
+				auditRowWritten(r)
 				recordFederationAudit("boards.snapshot.delete", "", "", ref.Board, "item="+ref.Item+" version="+ref.Version, 200)
 				writeJSON(w, 200, map[string]any{"deleted": true, "local_removed": true})
 			}
@@ -249,6 +250,7 @@ func (a *boardItemAccess) snapshotShare(w http.ResponseWriter, r *http.Request, 
 	preview := snapshotSharePreview{Board: board, Name: name, Recipients: instances, ExpiresAt: expires, Summary: summary}
 	want := q.Get("content_digest")
 	if want == "" {
+		auditNothingDone(r)
 		writeJSON(w, 200, preview)
 		return nil
 	}
@@ -260,6 +262,7 @@ func (a *boardItemAccess) snapshotShare(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return err
 	}
+	auditRowWritten(r)
 	preview.Published, preview.Item, preview.Version, preview.Bytes = true, v.Item, v.Version, v.PayloadBytes
 	writeJSON(w, 200, preview)
 	return nil
@@ -535,7 +538,7 @@ func sweepBoardSnapshotSpool(now time.Time) {
 
 // snapshotFetch downloads, verifies and decrypts a snapshot addressed to
 // this node, then validates and scans the PAF. It never imports.
-func (a *boardItemAccess) snapshotFetch(w http.ResponseWriter, ref boardItemRef) error {
+func (a *boardItemAccess) snapshotFetch(w http.ResponseWriter, r *http.Request, ref boardItemRef) error {
 	v, m, err := a.snapshotVersion(ref)
 	if err != nil {
 		return err
@@ -616,6 +619,7 @@ func (a *boardItemAccess) snapshotFetch(w http.ResponseWriter, ref boardItemRef)
 	if err = os.Rename(out.Name(), boardSnapshotSpoolPath(ref)); err != nil {
 		return err
 	}
+	auditRowWritten(r)
 	recordFederationAudit("boards.snapshot.fetch", m.Publisher, "", ref.Board, "item="+ref.Item+" version="+ref.Version, 200)
 	writeJSON(w, 200, map[string]any{"state": "ready", "name": m.Name, "publisher": m.Publisher, "expires_at": m.ExpiresAt, "summary": summary})
 	return nil
@@ -716,6 +720,7 @@ func (a *boardItemAccess) snapshotImport(w http.ResponseWriter, r *http.Request,
 	landed, err := landSnapshotAsAgent(w, r, op, f, st.Size(), in, key, nil, summary, arrival, map[string]any{"name": m.Name, "publisher": m.Publisher, "expires_at": m.ExpiresAt, "summary": summary})
 	if err == nil && landed {
 		removeBoardSnapshotSpool(ref)
+		auditRowWritten(r)
 		recordFederationAudit("boards.snapshot.import", m.Publisher, "", ref.Board, "item="+ref.Item+" version="+ref.Version, 200)
 	}
 	return err

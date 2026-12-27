@@ -292,6 +292,7 @@ func boardSkillImport(w http.ResponseWriter, r *http.Request, op string, ref boa
 				preview.Applied = append(preview.Applied, c.Item)
 			}
 		}
+		auditRowWritten(r)
 		recordFederationAudit("boards.import", m.Publisher, "", ref.Board, "skill="+b.Name, 200)
 	} else {
 		nonce := make([]byte, 24)

@@ -579,8 +579,8 @@ The daemon records a symbolic `audit_log` row for the commands on its audit
 list, from both the CLI and the dashboard: **who** ran **what** against **which
 target**, when, and with what outcome. Every command that changes something is
 on the list, apart from what keeps a history of its own (the chat, drawing
-boards, and what is done to a task), what programs send by themselves, and what
-the dashboard only shows. Reads leave no row, allowed or refused, apart from
+boards, draws from a wheel, and a task's comments, files, questions, start and
+archiving), what programs send by themselves, and what the dashboard only shows. Reads leave no row, allowed or refused, apart from
 those through the proxies below. Rows are symbolic — actor, verb, target,
 group, a short bounded detail — never pane content, prompts, or subprocess
 output.
@@ -622,7 +622,8 @@ Besides starting, stopping and messaging agents, the trail records these:
   amended or cancelled, plugins, jobs, scripts and updates on a node, its
   service, creating and cleaning up worktrees, and terminals that are opened or
   ended.
-- **Refused tries on the task board.** What was done is in the task's activity.
+- **Refused tries** to comment on, start or archive a task, and the like. What
+  was done is in the task's activity.
 
 A row's path keeps names and ids. Its query is never stored, and neither is an
 invite's token or its hash.

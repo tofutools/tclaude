@@ -235,6 +235,7 @@ func boardConfigImport(w http.ResponseWriter, r *http.Request, op string, ref bo
 		response["preview_token"] = token
 	}
 	if op == "import" {
+		auditRowWritten(r)
 		recordFederationAudit("boards.import", m.Publisher, "", ref.Board, "item="+ref.Item+" version="+ref.Version, 200)
 	}
 	writeJSON(w, 200, response)
