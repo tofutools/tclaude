@@ -32,6 +32,10 @@ type FederationGroupLink struct {
 	// an outbound link our members can no longer send over it, on an inbound
 	// one we no longer accept mail over it. Node-local, like MembersHidden.
 	MessagingOff bool
+	// ChannelsOff has this node's half of the link carry messages only: on an outbound link our
+	// members don't use the open chat channels of the linked group, on an inbound one we don't
+	// open ours. Node-local, like MembersHidden.
+	ChannelsOff bool
 }
 
 func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
@@ -39,7 +43,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at,members_hidden,messaging_off FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
+	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at,members_hidden,messaging_off,channels_off FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +52,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	for rows.Next() {
 		var l FederationGroupLink
 		var r, c, u dbTimestamp
-		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u, &l.MembersHidden, &l.MessagingOff); err != nil {
+		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u, &l.MembersHidden, &l.MessagingOff, &l.ChannelsOff); err != nil {
 			return nil, err
 		}
 		l.RemoteStateAt, l.CreatedAt, l.UpdatedAt = r.Time(), c.Time(), u.Time()
@@ -140,15 +144,15 @@ func RecordFederationGroupLinkRevoked(id, peer string) (string, error) {
 }
 
 // SetFederationGroupLinkFlags changes this node's half of a link's member
-// visibility and messaging; a nil flag is left as it is. It reports false
+// visibility, messaging and chat channels; a nil flag is left as it is. It reports false
 // when no visible link has this id.
-func SetFederationGroupLinkFlags(id string, membersHidden, messagingOff *bool) (bool, error) {
+func SetFederationGroupLinkFlags(id string, membersHidden, messagingOff, channelsOff *bool) (bool, error) {
 	d, err := Open()
 	if err != nil {
 		return false, err
 	}
-	res, err := d.Exec(`UPDATE federation_group_links SET members_hidden=COALESCE(?,members_hidden),messaging_off=COALESCE(?,messaging_off),updated_at=? WHERE id=? AND local_state!='deleted'`,
-		membersHidden, messagingOff, dbTime(time.Now()), id)
+	res, err := d.Exec(`UPDATE federation_group_links SET members_hidden=COALESCE(?,members_hidden),messaging_off=COALESCE(?,messaging_off),channels_off=COALESCE(?,channels_off),updated_at=? WHERE id=? AND local_state!='deleted'`,
+		membersHidden, messagingOff, channelsOff, dbTime(time.Now()), id)
 	if err != nil {
 		return false, err
 	}

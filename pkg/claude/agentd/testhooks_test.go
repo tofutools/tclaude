@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -3192,3 +3193,36 @@ func CountChatUnreadForTest() (count func() int64, restore func()) {
 
 // NoticeNameForTest is a name as a notice has it.
 func NoticeNameForTest(name string, most int) string { return noticeName(name, most) }
+
+// ChatRightsOfElsewhereForTest is what somebody of another machine may do in a channel, asked as
+// the chat's own code asks it.
+func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
+	t.Helper()
+	by := chatCaller{kind: chatOperatorElsewhere, ID: participant}
+	if strings.Contains(participant, "/agent:") {
+		by.kind = chatAgentElsewhere
+	}
+	c, err := db.GetChatChannel(channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}
+	if read, err = chatReads(r, by, c); err != nil {
+		t.Fatal(err)
+	}
+	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
+		t.Fatal(err)
+	}
+	return read, post
+}
+
+// ChatLinkToMachineForTest reports whether a link lets an agent here, or the operator with conv
+// "", use the open channels of a group on another machine.
+func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID string) bool {
+	t.Helper()
+	link, err := chatLinkToMachine(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, conv, slug, peer, remoteGroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return link != nil
+}

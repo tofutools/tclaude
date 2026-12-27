@@ -536,6 +536,24 @@ test('a local row has a switch for the chat channels while the chat is on', asyn
   await view.cleanup();
 });
 
+test('a cross-node row names the machine at its switch for the chat channels', async (t) => {
+  const set = [];
+  const view = await mountLinks(t, { actions: { setChannels: async (value) => { set.push(value); } } });
+  const { harness, host, state } = view;
+  const row = (id, more) => ({ id, mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', local_state: 'active', remote_state: 'active', ...more });
+  await harness.act(() => state.publish({ ...sample, links: [
+    row('xlink_1', { from: 'alpha', to: 'builders', direction: 'out', channels: true }),
+    row('xlink_2', { from: 'builders', to: 'alpha', direction: 'in', channels: false }),
+  ] }));
+  await harness.act(() => state.openManager());
+  const button = (id) => host.querySelector(`[data-key="link-${id}"] .link-channels`);
+  assert.match(button('xlink_1').title, /^Agents of alpha also .* channels of bob:builders\./);
+  assert.match(button('xlink_2').title, /channels of alpha to agents of bob:builders too/);
+  await harness.act(() => button('xlink_2').click());
+  assert.deepEqual(set, [{ id: 'xlink_2', scope: 'alpha', on: true }]);
+  await view.cleanup();
+});
+
 test('a cross-node row toggles its member visibility', async (t) => {
   const toggled = [];
   const view = await mountLinks(t, { actions: {

@@ -290,6 +290,8 @@ func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *test
 	require.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, manual.Name, manualLink),
 		"the operator accepted the link, and member visibility is on by default")
 	require.Equal(t, "off", groupXLinkFlags(t, f, auto.Name, autoLink).members, "accepting another item does not share this one")
+	require.True(t, linkChannelsOff(t, autoLink), "nor does a delegation open the chat channels")
+	require.False(t, linkChannelsOff(t, manualLink))
 }
 
 // TestFederation_PeerCounterAddingAnInboundLinkDoesNotShareMembers: a counter
@@ -330,4 +332,13 @@ func TestFederation_PeerCounterAddingAnInboundLinkDoesNotShareMembers(t *testing
 	})
 	require.Equal(t, xlinkFlags{members: "off", messaging: "on"}, groupXLinkFlags(t, f, target.Name, addedLink),
 		"an edge the peer added under a delegation does not share our members")
+	require.True(t, linkChannelsOff(t, addedLink))
+}
+
+func linkChannelsOff(t *testing.T, id string) bool {
+	t.Helper()
+	l, err := db.GetFederationGroupLink(id)
+	require.NoError(t, err)
+	require.NotNil(t, l)
+	return l.ChannelsOff
 }

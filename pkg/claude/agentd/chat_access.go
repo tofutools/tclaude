@@ -151,6 +151,10 @@ func chatIsInAsSteward(id string, c *db.ChatChannel) (bool, error) {
 // chatHolds reports whether the caller holds slug in the channel, a deny of
 // it aside: itself, or by a link.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
+	if !by.here() {
+		link, err := chatLinkFromMachine(by, c)
+		return link != nil, err
+	}
 	if ok, err := chatHoldsItself(r, by, slug, c); err != nil || ok {
 		return ok, err
 	}
@@ -240,8 +244,11 @@ func chatHoldsItself(r *http.Request, by chatCaller, slug string, c *db.ChatChan
 
 // chatReads reports whether the caller may read the channel.
 func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) {
-	if !by.agent() {
-		return by.operator(), nil
+	if by.operator() {
+		return true, nil
+	}
+	if !by.here() {
+		return chatHolds(r, by, PermChatRead, c)
 	}
 	if chatDenied(r, by, PermChatRead, chatContext(c)) {
 		return false, nil

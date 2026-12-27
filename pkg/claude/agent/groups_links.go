@@ -481,9 +481,10 @@ func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 }
 
 func runGroupsLinkSetChannels(p *groupsLinkSetParams, on bool, stdout, stderr io.Writer) int {
-	id, err := strconv.ParseInt(strings.TrimSpace(p.ID), 10, 64)
-	if err != nil || p.MemberVisibility != "" || p.Messaging != "" {
-		fmt.Fprintln(stderr, "Error: --channels is for a link on this machine (a number), and stands alone")
+	id := strings.TrimSpace(p.ID)
+	_, err := strconv.ParseInt(id, 10, 64)
+	if err != nil && !strings.HasPrefix(id, "xlink_") || p.MemberVisibility != "" || p.Messaging != "" {
+		fmt.Fprintln(stderr, "Error: --channels takes the id of one link, from 'groups link ls', and stands alone")
 		return rcInvalidArg
 	}
 	dur, err := ParseAskHuman(p.AskHuman)
@@ -491,15 +492,15 @@ func runGroupsLinkSetChannels(p *groupsLinkSetParams, on bool, stdout, stderr io
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + strconv.FormatInt(id, 10)
+	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(id)
 	if err := DaemonRequest("PATCH", path, map[string]any{"channels": on}, nil, DaemonOpts{AskHuman: dur}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	if on {
-		fmt.Fprintf(stdout, "link %d also opens the open chat channels\n", id)
+		fmt.Fprintf(stdout, "link %s also opens the open chat channels\n", id)
 	} else {
-		fmt.Fprintf(stdout, "link %d carries messages only\n", id)
+		fmt.Fprintf(stdout, "link %s carries messages only\n", id)
 	}
 	return rcOK
 }
