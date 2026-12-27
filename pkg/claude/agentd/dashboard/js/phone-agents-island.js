@@ -26,7 +26,7 @@
 // posts the same spawn route `tclaude agent spawn` does.
 
 import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { carriedStart, chatStartHint, isThreadID, newText, nothingNew, startNow, threadOfFailure } from './chat-start-model.js';
+import { carriedStart, chatStartHint, isThreadID, newFiles, newText, nothingNew, startNow, threadAction, threadOfFailure } from './chat-start-model.js';
 import { h, render } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -43,7 +43,7 @@ import { Avatar, ButtonRow, Card, ChipRow, Empty, RowMore, Section, SheetHead, S
 import { ContextMeter } from './context-meter.js';
 import { dashPrefs } from './prefs.js';
 import { openBoardGroup } from './phone-board.js';
-import { Check, Switch } from './ui-components.js';
+import { Button, Check, Switch } from './ui-components.js';
 import { shellToast } from './shell-state.js';
 import { agentFocus, doneAgentFocus, groupFocus } from './agent-route.js';
 import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
@@ -51,6 +51,9 @@ import { GroupLinks } from './phone-group-links.js';
 import { PhonePagesSection } from './phone-live-page.js';
 import { PROSE } from './phone-prose.js';
 import { refusalOf } from './request-json.js';
+import { middleCut } from './attachment-files.js';
+import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
+import { uploadSpawnFiles } from './spawn-upload.js';
 
 // FOUND_MS is how long a found row glows (phone-agents.css
 // .phone-agent-found): long enough to spot it after the scroll.
@@ -122,13 +125,13 @@ export function openSpawnSheet({ state, group = '', from = null, fetchImpl = glo
   // A peer's form needs a group to spawn into: with none given, the first
   // the sheet would have started on.
   if (globalThis.__tclaudeRemoteNode?.id) return remoteSpawn(group || spawnChoices(state.snapshot.peek?.() ?? state.snapshot.value).groups[0]?.name || '', ...(from ? [{ from }] : []));
-  return openPhoneSheet({ label: 'New agent', Body: SpawnSheet, props: { state, group, from, fetchImpl, openFull } });
+  return openPhoneSheet({ label: 'Start an agent', Body: SpawnSheet, props: { state, group, from, fetchImpl, openFull } });
 }
 
 // SpawnSheet spawns an agent the short way: a group, a profile (the group's
 // default unless another is picked), a prompt and maybe a name. Everything
 // else is the desktop form's, one tap away.
-export function SpawnSheet({ state, group: initial, from = null, fetchImpl = globalThis.fetch, openFull, close }) {
+export function SpawnSheet({ state, group: initial, from = null, fetchImpl = globalThis.fetch, uploadFiles = uploadSpawnFiles, openFull, close }) {
   const choices = spawnChoices(state.snapshot.value);
   const { profiles } = choices;
   // One that was opened from a place of a group spawns into that group.
@@ -137,21 +140,26 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const [profile, setProfile] = useState(profiles.includes(from?.profile) && from.profile !== groups.find((g) => g.name === group)?.profile ? from.profile : '');
   const [name, setName] = useState(from?.name || '');
   const [prompt, setPrompt] = useState('');
+  const [files, setFiles] = useState([]);
+  const picker = useRef(null);
+  const camera = useRef(null);
   const [chatThread, setChatThread] = useState(carriedStart(from));
   // thread is the one it was opened on, or where a start that failed left the task.
   const [thread, setThread] = useState(from?.thread || null);
   const chatPlaces = useChatPlaces(group, { on: !!state.snapshot.value?.chat, load: (of) => loadChatPlaces(of, fetchImpl) });
   // In a thread that is there, what is said in it is the task.
-  const ready = !!prompt.trim() || isThreadID(chatThread);
+  const hasTask = !!prompt.trim() || files.length > 0;
+  const ready = hasTask || isThreadID(chatThread);
   const [busy, setBusy] = useState(false);
   // A second tap before the re-render must not spawn twice.
   const lock = useRef(false);
+  const intake = useAttachmentIntake({ setAttachments: setFiles, attachments: files, busy: () => lock.current });
   // A prompt written and not spawned is asked about before Back drops it;
   // All options… takes it along, so it closes without asking.
   // With no group left the form is gone (the empty state below): nothing to
   // ask about, so the sheet closes.
   const form = useRef(null);
-  const guard = useDraftGuard(groups.length > 0 && !!prompt.trim(), busy,
+  const guard = useDraftGuard(groups.length > 0 && hasTask, busy,
     () => form.current?.querySelector('textarea'));
   if (!groups.length) return html`<${Empty}>${from ? 'This group takes no new agents.' : 'Make a group on the desktop first.'}<//>`;
   const fallback = groups.find((g) => g.name === group)?.profile || '';
@@ -160,8 +168,9 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     if (!ready || !group || lock.current) return;
     lock.current = true;
     setBusy(true);
-    const body = spawnBody({ prompt: newText(prompt, chatThread, thread).trim(), name, profile, chatThread });
     try {
+      const paths = await uploadFiles(newFiles(files, chatThread, thread));
+      const body = spawnBody({ prompt: newText(prompt, chatThread, thread).trim(), name, profile, chatThread, files: paths });
       const response = await fetchImpl(`/api/groups/${encodeURIComponent(group)}/spawn`, {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -169,19 +178,21 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       });
       if (!response.ok) throw await refusalOf(response);
       const out = await response.json().catch(() => ({}));
-      shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Spawned ${body.name || 'an agent'} in ${group}${out?.brief_note ? `. ${out.brief_note}` : ''}`, !!out?.brief_note);
+      const action = threadAction(out);
+      shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Started ${body.name || 'an agent'} in ${group}${out?.brief_note ? `. ${out.brief_note}` : ''}`, !!out?.brief_note, ...(action ? [{ action }] : []));
       void from?.onSpawned?.(out);
       close();
     } catch (cause) {
-      const left = threadOfFailure(cause, { text: prompt, before: thread });
+      const left = threadOfFailure(cause, { text: prompt, files, before: thread });
       if (left) { setThread(left); setChatThread(left.id); }
-      shellToast(`Could not spawn: ${cause?.message || cause}`, true);
+      shellToast(`Could not start it: ${cause?.message || cause}`, true);
       lock.current = false;
       setBusy(false);
     }
   };
-  return html`<form ref=${form} class="phone-agents-spawn" onSubmit=${submit}>
-    <${SheetTitle}>New agent<//>
+  const take = (event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; };
+  return html`<form ref=${form} class="phone-agents-spawn" onSubmit=${submit} ...${intake.handlers}>
+    <${SheetTitle}>Start an agent<//>
     ${from?.note && html`<p class="phone-sheet-meta">${from.note}</p>`}
     <label class="phone-agents-label">Group
       <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => { setGroup(event.currentTarget.value); setChatThread((now) => startNow(now, false)); }}>
@@ -198,19 +209,26 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       <textarea name="what-should-it-do" class="ui-input phone-agents-field" rows="4" placeholder=${isThreadID(chatThread) ? 'Optional: the thread is its task' : 'What should it do?'} ...${PROSE}
         value=${prompt} onInput=${(event) => setPrompt(event.currentTarget.value)}></textarea>
     </label>
+    ${files.length > 0 && html`<${AttachmentList} attachments=${files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}
+    <div class="phone-agents-files">
+      <${Button} size="sm" disabled=${busy} onClick=${() => picker.current.click()}>＋ File<//>
+      <input ref=${picker} name="spawn-files" type="file" multiple hidden aria-label="Files for the agent" onChange=${take} />
+      <${Button} size="sm" disabled=${busy} aria-label="Take a photo" title="Take a photo" onClick=${() => camera.current.click()}>📷<//>
+      <input ref=${camera} name="spawn-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photo for the agent" onChange=${take} />
+    </div>
     ${chatPlaces && html`<label class="phone-agents-label">Chat thread
-      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${thread} hasText=${!!prompt.trim()} onChange=${setChatThread} />
-      <small class="ui-hint">${chatStartHint(chatThread, !!prompt.trim(), chatPlaces, null, nothingNew(prompt, [], chatThread, thread))}</small>
+      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${thread} hasText=${hasTask} onChange=${setChatThread} />
+      <small class="ui-hint">${chatStartHint(chatThread, hasTask, chatPlaces, files.length, nothingNew(prompt, files, chatThread, thread))}</small>
     </label>`}
     <label class="phone-agents-label">Name
       <input name="optional" class="ui-input phone-agents-field" placeholder="Optional" autocapitalize="off" autocomplete="off"
         value=${name} onInput=${(event) => setName(event.currentTarget.value)} />
     </label>
     ${guard.asking
-      ? html`<${DiscardAsk} what="this prompt" guard=${guard} close=${close} />`
+      ? html`<${DiscardAsk} what="this task" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
-          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from || thread ? { from: { note: '', onSpawned: null, ...from, ...(thread ? { thread } : {}) } } : {}) }); } },
-          { key: 'spawn', label: busy ? 'Spawning…' : 'Spawn', tone: 'pri', type: 'submit', disabled: busy || !ready },
+          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), ...(files.length ? { attachments: files.map(({ url, ...file }) => file) } : {}), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from || thread ? { from: { note: '', onSpawned: null, ...from, ...(thread ? { thread } : {}) } } : {}) }); } },
+          { key: 'spawn', label: busy ? 'Starting…' : 'Start', tone: 'pri', type: 'submit', disabled: busy || !ready },
         ]} />`}
   </form>`;
 }
@@ -317,7 +335,7 @@ function GroupHead({ node, folded, onFold, onOpen, onSpawn }) {
       aria-expanded=${canFold ? (folded ? 'false' : 'true') : undefined}
       aria-label=${`${words}. ${canFold ? (folded ? 'Unfold' : 'Fold') : 'Open its page'}`} onClick=${tap}>${name}</button>
     ${node.group && !node.archived && onSpawn && html`<button data-ui-exempt type="button" class="phone-link phone-agents-spawn-link" data-agent-add
-      aria-label=${`New agent in ${node.name}`} aria-haspopup="dialog" onClick=${() => onSpawn(node.name)}>＋ Agent</button>`}
+      aria-label=${`Start an agent in ${node.name}`} aria-haspopup="dialog" onClick=${() => onSpawn(node.name)}>＋ Agent</button>`}
     ${node.group && !node.archived && html`<button data-ui-exempt type="button" class="phone-link phone-agents-board"
       aria-label=${`${node.name}'s board`} onClick=${() => openBoardGroup(node.name)}>Board ›</button>`}
     ${openPage && html`<${RowMore} label=${`Group ${node.name}: more`} popup=${null} class="phone-agents-more" onClick=${openPage} />`}
@@ -435,7 +453,7 @@ export function PhoneAgents({ state, order, actions, fetchImpl = globalThis.fetc
   const open = (name) => { globalThis.scrollTo?.(0, 0); setOpened((stack) => [...stack, name]); };
   usePhonePage(page ? { title: page.name, onBack: () => setOpened((stack) => stack.slice(0, -1)), actions: [] } : null, active);
   usePhoneBar({ tab: 'groups', actions: snapshot ? [
-    { key: 'spawn', icon: '＋', label: 'New agent', onClick: () => spawn(only?.label || '') },
+    { key: 'spawn', icon: '＋', label: 'Start an agent', onClick: () => spawn(only?.label || '') },
     { key: 'view', icon: ViewIcon, label: changed ? 'View: changed from the defaults' : 'View', dot: changed, onClick: openView },
   ] : [] }, !page);
   const wanted = groupFocus.value;

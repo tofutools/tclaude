@@ -49,6 +49,8 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         // the form opens holding it, as the operator's own input.
         initialMessage: String(options?.initialMessage || ''),
         name: String(options?.name || ''),
+        // Files picked there, [{ id, file, name, size }].
+        attachments: Object.freeze([...(options?.attachments || [])]),
         // Where it was opened from, when one stays there: { note, onSpawned(answer) }, and
         // from the chat { thread: { id, title } } or { place: a channel's id }.
         from: options?.from || null,

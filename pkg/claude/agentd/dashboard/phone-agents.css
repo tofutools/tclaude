@@ -92,6 +92,11 @@
 :root[data-layout="phone"] .phone-agents-label { display: flex; flex-direction: column; gap: 4px; color: var(--ui-muted-text); font-size: 13px; }
 :root[data-layout="phone"] .phone-agents-field { width: 100%; box-sizing: border-box; min-height: var(--phone-tap); font-size: 16px; }
 :root[data-layout="phone"] textarea.phone-agents-field { min-height: 96px; resize: vertical; }
+:root[data-layout="phone"] .phone-agents-files { display: flex; gap: 8px; }
+:root[data-layout="phone"] .phone-agents-files button { min-width: var(--phone-tap); min-height: var(--phone-tap); }
+:root[data-layout="phone"] .phone-agents-spawn .spawn-attachments-list li { padding: 0 0 0 6px; }
+:root[data-layout="phone"] .phone-agents-spawn .att-name { white-space: normal; overflow-wrap: anywhere; }
+:root[data-layout="phone"] .phone-agents-spawn .att-remove { min-width: 44px; min-height: 44px; }
 
 :root[data-layout="phone"] .phone-agent-sheet-meta { margin: 6px 0 0; color: var(--ui-muted-text); font-size: 13px; overflow-wrap: anywhere; }
 :root[data-layout="phone"] .phone-agent-sheet-meta a { color: var(--ui-focus); }

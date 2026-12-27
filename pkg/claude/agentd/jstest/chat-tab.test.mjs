@@ -1222,7 +1222,7 @@ test('a channel\'s card spawns an agent into that channel', async (t) => {
   const spawned = [];
   const { root, card, right, press, mounted } = await carded(t, { spawn: (channel) => spawned.push(channel.id) });
   await right([...root.querySelectorAll('.chat-list .chat-channel')].find((row) => /bugs/.test(row.textContent)));
-  await press('Spawn agent…');
+  await press('Start an agent…');
   assert.deepEqual(spawned, ['ch_2']);
   assert.equal(card(), null);
   await mounted.unmount();

@@ -139,23 +139,23 @@ const GUARDED = [
     ...composeSheet,
   },
   {
-    name: 'Agents: New agent › All options…',
+    name: 'Agents: Start an agent › All options…',
     open: async (page) => {
       await views(page).getByRole('button', { name: /Groups/ }).click();
-      await page.getByRole('button', { name: 'New agent', exact: true }).click();
+      await page.getByRole('button', { name: 'Start an agent', exact: true }).click();
       await sheet(page).getByRole('button', { name: 'All options…' }).click();
     },
     type: (page) => page.locator('#agent-spawn-modal textarea').first().fill('do the thing'),
     ...dialogForm('agent-spawn-modal'),
   },
   {
-    name: 'Agents: New agent (its prompt)',
+    name: 'Agents: Start an agent (its prompt)',
     open: async (page) => {
       await views(page).getByRole('button', { name: /Groups/ }).click();
-      await page.getByRole('button', { name: 'New agent', exact: true }).click();
+      await page.getByRole('button', { name: 'Start an agent', exact: true }).click();
     },
     type: (page) => sheet(page).getByLabel('Prompt').fill('migrate the checkout'),
-    ...draftSheet('this prompt'),
+    ...draftSheet('this task'),
   },
   {
     name: 'Board: a task › Comment',

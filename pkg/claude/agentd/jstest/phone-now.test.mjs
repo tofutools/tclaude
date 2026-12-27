@@ -374,7 +374,7 @@ test('Active\'s head has ＋ Agent beside All groups ›', async (t) => {
   const { root: c, calls, harness } = await setup(t);
   const add = c.querySelector('[data-agent-add]');
   assert.equal(add.textContent, '＋ Agent');
-  assert.equal(add.getAttribute('aria-label'), 'New agent');
+  assert.equal(add.getAttribute('aria-label'), 'Start an agent');
   assert.equal(add.nextElementSibling.textContent, 'All groups ›');
   await harness.act(() => add.click());
   assert.deepEqual(calls.at(-1), ['spawnAgent', '']);

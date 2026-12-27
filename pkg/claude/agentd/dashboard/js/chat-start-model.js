@@ -69,3 +69,14 @@ export const startNow = (value, sameGroup) => (sameGroup || value === NO_THREAD 
 
 // nothingNew is whether a form that failed would only try again.
 export const nothingNew = (text, files, value, thread) => !!sentIn(value, thread) && !newText(text, value, thread).trim() && !newFiles(files, value, thread).length;
+
+const goTo = (path) => { void import('./nav-history.js').then(({ navigateToPath }) => navigateToPath(path)); };
+
+// threadAction is the button of the note after a start: to the thread of the new agent. null
+// when it has none.
+export function threadAction(answer, go = goTo) {
+  const { thread, url } = answer?.chat || {};
+  if (!thread || !url) return null;
+  const { pathname } = new URL(url, 'http://localhost');
+  return { label: 'Open the thread', run: () => go(pathname) };
+}
