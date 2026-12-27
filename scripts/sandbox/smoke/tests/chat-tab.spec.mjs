@@ -572,10 +572,13 @@ test('on a phone: a finger that begins on a button over the posts scrolls them, 
     const { x, y, width, height } = await button.boundingBox();
     const was = await top();
     const finger = (type, down = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2, y: y + height / 2 + down }] });
+    // It coasts on after the finger is gone, and a tap in that time only stops it.
+    await box.evaluate((of) => { window.stands = new Promise((done) => { of.addEventListener('scrollend', done, { once: true }); }); });
     await finger('touchStart');
     for (let down = 20; down <= 200; down += 20) await finger('touchMove', down);
     await finger('touchEnd');
-    await expect.poll(async () => was - await top(), over).toBeGreaterThan(100);
+    await phone.evaluate(() => window.stands.then(() => {}));
+    expect(was - await top(), over).toBeGreaterThan(100);
   }
   await phone.locator('.chat-channel-pane .chat-newer').tap();
   await expect(phone.getByText('A heron flies off.')).toBeInViewport();
