@@ -937,31 +937,35 @@ func TestResolvedSlopVolumes(t *testing.T) {
 }
 
 // TestActivityBotsStyles covers the per-mode style resolvers behind the
-// dashboard's activity-bot indicator: regular + wizard default to "emoji",
-// slop to "sprites"; nil config / absent block / absent key / an unknown
+// dashboard's activity-bot indicator: regular defaults to "still", wizard to
+// "emoji", slop to "sprites"; nil config / absent block / absent key / an unknown
 // value all fall back to those defaults; explicit values win. The JSON shape
 // is asserted so a default config stays clean (no block), while a non-default
 // trio round-trips through Save/Load.
 func TestActivityBotsStyles(t *testing.T) {
-	// Defaults: regular + wizard emoji, slop sprites.
-	assert.Equal(t, ActivityBotsEmoji, (*Config)(nil).ActivityBotsRegular(), "nil → emoji")
+	// Defaults: regular still, wizard emoji, slop sprites.
+	assert.Equal(t, ActivityBotsStill, (*Config)(nil).ActivityBotsRegular(), "nil → still")
 	assert.Equal(t, ActivityBotsSprites, (*Config)(nil).ActivityBotsSlop(), "nil → sprites")
 	assert.Equal(t, ActivityBotsEmoji, (*Config)(nil).ActivityBotsWizard(), "nil → emoji")
-	assert.Equal(t, ActivityBotsEmoji, (&Config{}).ActivityBotsRegular(), "no block → emoji")
+	assert.Equal(t, ActivityBotsStill, (&Config{}).ActivityBotsRegular(), "no block → still")
 	assert.Equal(t, ActivityBotsSprites, (&Config{}).ActivityBotsSlop(), "no block → sprites")
 	assert.Equal(t, ActivityBotsEmoji, (&Config{}).ActivityBotsWizard(), "no block → emoji")
-	assert.Equal(t, ActivityBotsEmoji, (&Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{}}}).ActivityBotsRegular(), "absent key → emoji")
+	assert.Equal(t, ActivityBotsStill, (&Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{}}}).ActivityBotsRegular(), "absent key → still")
 	assert.Equal(t, ActivityBotsEmoji, (&Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{}}}).ActivityBotsWizard(), "absent key → emoji")
 
 	// An unknown (hand-edited garbage) value degrades to the default.
 	garbage := &Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{Regular: "wat", Slop: "nope", Wizard: "huh"}}}
-	assert.Equal(t, ActivityBotsEmoji, garbage.ActivityBotsRegular(), "unknown → emoji")
+	assert.Equal(t, ActivityBotsStill, garbage.ActivityBotsRegular(), "unknown → still")
 	assert.Equal(t, ActivityBotsSprites, garbage.ActivityBotsSlop(), "unknown → sprites")
 	assert.Equal(t, ActivityBotsEmoji, garbage.ActivityBotsWizard(), "unknown → emoji")
 
 	// Explicit values win, including the cross/off combos. Wizard opts INTO
 	// sprites (the whole point of the config knob).
 	explicit := &Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{Regular: ActivityBotsSprites, Slop: ActivityBotsOff, Wizard: ActivityBotsSprites}}}
+	stored := &Config{Dashboard: &DashboardConfig{ActivityBots: &ActivityBotsConfig{Regular: ActivityBotsEmoji, Slop: ActivityBotsStill, Wizard: ActivityBotsStill}}}
+	assert.Equal(t, ActivityBotsEmoji, stored.ActivityBotsRegular(), "a stored emoji stays")
+	assert.Equal(t, ActivityBotsStill, stored.ActivityBotsSlop(), "explicit slop still")
+	assert.Equal(t, ActivityBotsStill, stored.ActivityBotsWizard(), "explicit wizard still")
 	assert.Equal(t, ActivityBotsSprites, explicit.ActivityBotsRegular(), "explicit sprites")
 	assert.Equal(t, ActivityBotsOff, explicit.ActivityBotsSlop(), "explicit off")
 	assert.Equal(t, ActivityBotsSprites, explicit.ActivityBotsWizard(), "explicit wizard sprites")

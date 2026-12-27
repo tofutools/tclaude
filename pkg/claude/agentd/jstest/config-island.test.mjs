@@ -487,6 +487,33 @@ test('Config saves live wizard and slop activity-bot selections over their loade
   await mounted.unmount();
 });
 
+test('Config stores a chosen activity-bot style from then on, the default too', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createConfigState }, { ConfigApp }, adapter] = await Promise.all([
+    harness.importDashboardModule('js/config-state.js'),
+    harness.importDashboardModule('js/config-island.js'),
+    harness.importDashboardModule('js/config-form-adapter.js'),
+  ]);
+  const saved = async (raw, regular) => {
+    const state = createConfigState({ activeTab: harness.signals.signal('config') });
+    const mounted = await harness.mount(harness.html`<${ConfigApp} state=${state} dependencies=${{
+      fetchImpl: async () => ({ ok: true, json: async () => ({ raw: JSON.stringify(raw) }) }),
+    }} />`);
+    await adapter.loadConfigTab();
+    const select = mounted.container.querySelector('#cfg-dashboard-activity-bots-regular');
+    assert.deepEqual([...select.querySelectorAll('option')].map((option) => option.textContent), ['Still bots', 'Dancing bots', 'Pixel sprites', 'Off']);
+    if (regular) for (const option of select.querySelectorAll('option')) Object.defineProperty(option, 'selected', { configurable: true, value: option.value === regular });
+    const { dashboard } = adapter.assembleConfig();
+    await mounted.unmount();
+    return dashboard?.activity_bots;
+  };
+  assert.equal(await saved({}), undefined, 'who never chose gets a later default');
+  assert.deepEqual(await saved({}, 'emoji'), { regular: 'emoji' });
+  assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'emoji' } } }), { regular: 'emoji' });
+  assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'emoji' } } }, 'still'), { regular: 'still' });
+  assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'still', slop: 'sprites' } } }), { regular: 'still', slop: 'sprites' });
+});
+
 test('Config parses the OpenCode legacy pricing cutoff as a positive safe integer', async (t) => {
   const harness = await createPreactHarness(t);
   const [{ createConfigState }, { ConfigApp }, adapter] = await Promise.all([

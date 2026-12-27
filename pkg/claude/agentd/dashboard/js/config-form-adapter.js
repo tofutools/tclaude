@@ -626,9 +626,9 @@ function populateConfigForm(cfg) {
   $('#cfg-feature-agent-dirs-mount-parent').checked = cfg.features?.agent_dirs_mount_parent !== false;
 
   // Activity bots — per-mode style of the deduped robot indicator.
-  // Defaults: regular + wizard emoji, slop sprites (mirrors the Go resolvers).
+  // Defaults: regular still, wizard emoji, slop sprites (mirrors the Go resolvers).
   const ab = (cfg.dashboard && cfg.dashboard.activity_bots) || {};
-  setSelectValue($('#cfg-dashboard-activity-bots-regular'), ab.regular || 'emoji');
+  setSelectValue($('#cfg-dashboard-activity-bots-regular'), ab.regular || 'still');
   setSelectValue($('#cfg-dashboard-activity-bots-slop'), ab.slop || 'sprites');
   setSelectValue($('#cfg-dashboard-activity-bots-wizard'), ab.wizard || 'emoji');
 
@@ -1268,19 +1268,19 @@ function assembleConfig() {
   if ($('#cfg-slop-hide-lever').checked) slop.hide_pull_lever = true; else delete slop.hide_pull_lever;
   if (Object.keys(slop).length) cfg.slop = slop; else delete cfg.slop;
 
-  // dashboard is an optional block. activity_bots stores only the NON-
-  // default per-mode styles (regular + wizard default emoji, slop default
-  // sprites), dropping a default key — and the activity_bots / dashboard
-  // objects when empty — so an all-default config marshals no spurious
-  // "dashboard": {}. Mirrors the Go omitempty + per-mode-default resolvers.
+  // dashboard is an optional block. activity_bots stores a
+  // per-mode style once it was chosen (defaults: regular still, wizard emoji,
+  // slop sprites), and from then on the default as well, so that a new default
+  // moves nobody who chose. Who never did has no key, and no spurious
+  // "dashboard": {}.
   const dashboard = (cfg.dashboard && typeof cfg.dashboard === 'object') ? cfg.dashboard : {};
   const ab = (dashboard.activity_bots && typeof dashboard.activity_bots === 'object') ? dashboard.activity_bots : {};
   const abReg = controlValue($('#cfg-dashboard-activity-bots-regular'));
   const abSlop = controlValue($('#cfg-dashboard-activity-bots-slop'));
   const abWiz = controlValue($('#cfg-dashboard-activity-bots-wizard'));
-  if (abReg && abReg !== 'emoji') ab.regular = abReg; else delete ab.regular;
-  if (abSlop && abSlop !== 'sprites') ab.slop = abSlop; else delete ab.slop;
-  if (abWiz && abWiz !== 'emoji') ab.wizard = abWiz; else delete ab.wizard;
+  if (abReg && (ab.regular || abReg !== 'still')) ab.regular = abReg;
+  if (abSlop && (ab.slop || abSlop !== 'sprites')) ab.slop = abSlop;
+  if (abWiz && (ab.wizard || abWiz !== 'emoji')) ab.wizard = abWiz;
   if (Object.keys(ab).length) dashboard.activity_bots = ab; else delete dashboard.activity_bots;
   // always_show_plugins_tab: true when checked, dropped otherwise (false is
   // the omitempty default) so an all-default dashboard block doesn't marshal a

@@ -279,10 +279,10 @@ type snapshotPayload struct {
 	HidePullLever bool `json:"hide_pull_lever"`
 	// ActivityBots mirrors config dashboard.activity_bots — the per-mode
 	// STYLE of the deduped "activity bot" indicator in group headers + the
-	// top bar. Each field is "emoji" | "sprites" | "off"; the front-end
+	// top bar. Each field is "still" | "emoji" | "sprites" | "off"; the front-end
 	// (render.js) emits a regular-mode, a slop-mode and a wizard-mode row and
-	// CSS shows the one for the current mode. Defaults: regular + wizard emoji
-	// (wizard's opt-in "sprites" resolves to the wizard sheets), slop sprites.
+	// CSS shows the one for the current mode. Defaults: regular still, wizard emoji
+	// (its opt-in "sprites" resolves to the wizard sheets), slop sprites.
 	// See ActivityBotsRegular / ActivityBotsSlop / ActivityBotsWizard.
 	ActivityBots activityBotsView `json:"activity_bots"`
 	// HScrollFollow mirrors config dashboard.hscroll_follow — whether the
@@ -443,7 +443,7 @@ type dashboardAuthSession struct {
 }
 
 // activityBotsView carries the resolved per-mode activity-bot style to the
-// dashboard — each is "emoji" | "sprites" | "off" (config
+// dashboard — each is "still" | "emoji" | "sprites" | "off" (config
 // dashboard.activity_bots, defaulted by ActivityBotsRegular /
 // ActivityBotsSlop / ActivityBotsWizard). The front-end picks Regular vs Slop
 // vs Wizard off body.slop / body.wizard.
