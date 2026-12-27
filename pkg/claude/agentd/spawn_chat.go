@@ -458,8 +458,19 @@ func chatStartArrived(postID, agentID string) {
 	if err != nil {
 		return
 	}
-	if c, err := db.GetChatChannel(p.ChannelID); err == nil && !chatCanRead(agentID, c) && p.Body != "" {
-		chatTell(agentID, "Your task", "You cannot read the thread with your task, so here it is:\n\n"+p.Body)
+	c, err := db.GetChatChannel(p.ChannelID)
+	if err != nil || chatCanRead(agentID, c) {
+		return
+	}
+	tell := ""
+	if p.Body != "" {
+		tell = "You cannot read the thread with your task, so here it is:\n\n" + p.Body
+	}
+	if files, err := db.ChatFilesOf([]*db.ChatPost{p}); err == nil && len(files[p.ID]) > 0 {
+		tell = joinBrief(tell, fmt.Sprintf("Your task has files (%d) in a thread that you cannot read. Ask whoever started you for them.", len(files[p.ID])))
+	}
+	if tell != "" {
+		chatTell(agentID, "Your task", tell)
 	}
 }
 

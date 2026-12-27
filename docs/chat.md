@@ -726,7 +726,7 @@ post, and `start` of a thread's state, which is the newest one in it, have the a
 The agent gets the text itself, as with the chat off, when there can be no thread: in a plain
 shell, a one-shot run, when it may not use the chat, or when the group's channel cannot be posted
 in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
-`channel` and `url`, or `direct`, with the `reason`. A start without a text makes no thread. Nor do
+`channel` and `url`, or `direct`, with the `reason`. A start without a text or files makes no thread. Nor do
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
 starts, and for now those started on another machine.
 
