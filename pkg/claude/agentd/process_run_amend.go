@@ -243,7 +243,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 			"the run moved on since you opened its copy; open it again and redo the change")
 		return
 	}
-	_, _, summary, err := executor.PlanAmendment(run, amended)
+	_, definition, summary, err := executor.PlanAmendment(run, amended)
 	if err != nil {
 		writeProcessAmendError(w, err)
 		return
@@ -251,6 +251,17 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 	if request.DryRun {
 		writeProcessJSON(w, http.StatusOK, map[string]any{"summary": summary, "direct": direct})
 		return
+	}
+	appliedBy := actor
+	if direct {
+		approved, ok := mayAmendSpawns(w, r, caller, runID, definition, summary)
+		if !ok {
+			return
+		}
+		if approved {
+			// As when the operator applies a proposal.
+			appliedBy = processOwnerOperator
+		}
 	}
 	snapshot, _ := json.Marshal(amended)
 	summaryJSON, _ := json.Marshal(summary)
@@ -266,7 +277,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if direct {
-		if err := applyProcessRunAmendment(runID, id, actor); err != nil {
+		if err := applyProcessRunAmendment(runID, id, appliedBy); err != nil {
 			// Nothing will decide it later: it has no card.
 			_ = db.DecideProcessRunAmendment(runID, id, db.ProcessAmendmentStale, actor, err.Error())
 			writeProcessAmendError(w, err)
@@ -361,6 +372,9 @@ func postProcessAmendmentCard(runID string, id int64) error {
 	line("Steps rerouted", summary.Rerouted)
 	if summary.Settings {
 		b.WriteString("Template settings changed\n")
+	}
+	if says := sayProposedWorkers(a, summary); says != "" {
+		fmt.Fprintf(&b, "\n%s\n", says)
 	}
 	if a.Note != "" {
 		fmt.Fprintf(&b, "\nWhy: %s\n", sanitizeProcessText(a.Note))
@@ -532,14 +546,16 @@ func handleProcessRunTemplate(w http.ResponseWriter, r *http.Request) {
 			edit.Layout = mergeProcessLayout(stored.Layout, edit.Layout, edit.Template.Nodes)
 		}
 	}
-	var checkpoint engine.Checkpoint
-	_ = json.Unmarshal(record.CheckpointJSON, &checkpoint)
+	var reached, reroutable map[string]bool
+	if run, err := executor.LoadRun(runID); err == nil {
+		reached, reroutable = run.AmendableSteps()
+	}
 	writeProcessJSON(w, http.StatusOK, map[string]any{
 		"template": record.TemplateSnapshotJSON, "yaml": string(source), "stateVersion": record.StateVersion,
 		"canAmendDirectly": processAmendDirect(r) || confirmedAgentConv(r) == "",
 		"editView":         edit,
-		"reached":          sortedKeys(engine.StartedSteps(checkpoint)),
-		"reroutable":       sortedKeys(engine.ReroutableSteps(checkpoint)),
+		"reached":          sortedKeys(reached),
+		"reroutable":       sortedKeys(reroutable),
 	})
 }
 

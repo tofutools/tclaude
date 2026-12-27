@@ -431,7 +431,15 @@ in it raises a concern.
   it). A started step is otherwise left as it is; send the run back to
   before it, or park it, first. An amendment cannot add or change a program
   step or a subprocess, since programs run under the profiles the run was
-  started with. With `process.runs.manage` or `process.templates.manage` it
+  started with. A worker that is spawned for a step which an agent added or
+  changed gets no more than that agent may give: it must be allowed to spawn
+  into the group, and have what the worker's profile gives. Otherwise the
+  amendment is refused, or the operator approves it with `--ask-human`; the
+  popup, and the card of a proposal, list the workers and their permissions.
+  That is judged again when the worker is due: if the agent has retired or
+  lost a permission since, the step waits. Hand it to a member with
+  `tclaude process assign`, or send the run back to before it and amend it.
+  With `process.runs.manage` or `process.templates.manage` it
   applies at once. The run's overseer proposes one, and the operator applies
   or rejects it from a card that lists the steps it adds, removes, changes
   and reroutes. A proposal is checked against the run as it was when it was

@@ -97,6 +97,11 @@ An amendment changes only that run, and only where it has not been yet: steps
 not started, plus rerouting the step being worked on. With manage it applies
 at once; as the run's overseer it is proposed to the operator. If the run moves
 on before the operator decides, it is refused; print again and re-propose.
+A step that you add or change and that can spawn a worker needs what that
+worker gets: you may spawn into the group, and have the permissions that its
+profile gives. Without that the amendment is refused; repeat it with
+`--ask-human 5m`, or let the step wait (`fallback: {action: wait}`).
+It is judged again when the worker is due, so a short sudo is not enough.
 
 Copy `--node` and `--attempt` from `show`; stale or wrong-attempt input is
 refused. An agent decider's decision cannot be made with `decide`. A person's

@@ -164,6 +164,31 @@ func ListProcessRunAmendments(runID string) ([]ProcessRunAmendment, error) {
 	return out, rows.Err()
 }
 
+// ListAppliedProcessRunAmendments returns every amendment applied to a run, newest first, with
+// only what it changed and who applied it.
+func ListAppliedProcessRunAmendments(runID string) ([]ProcessRunAmendment, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT id, decided_by, summary_json FROM process_run_amendments
+		WHERE run_id = ? AND state = ? ORDER BY id DESC`, runID, ProcessAmendmentApplied)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ProcessRunAmendment
+	for rows.Next() {
+		a, summary := ProcessRunAmendment{RunID: runID, State: ProcessAmendmentApplied}, ""
+		if err := rows.Scan(&a.ID, &a.DecidedBy, &summary); err != nil {
+			return nil, err
+		}
+		a.SummaryJSON = json.RawMessage(summary)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 // SetProcessRunAmendmentMessage records the operator card a proposal waits on.
 func SetProcessRunAmendmentMessage(id, messageID int64) error {
 	d, err := Open()

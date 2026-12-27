@@ -804,24 +804,34 @@ func processNoMemberReason(spec *engine.AgentCommand) string {
 }
 
 // planProcessPerformerSpawn authorizes a spawn of the node's profile into the
-// run's group on behalf of the run owner. It reuses the managed-worker policy
-// path, so a process can never spawn anything its owner could not.
+// run's group on behalf of the run owner, or of the agent that amended the step
+// (processStepAuthor). It reuses the managed-worker policy path, so a process can
+// never spawn anything that one could not.
 func planProcessPerformerSpawn(runID string, scope processRunScope, group *db.AgentGroup,
 	command engine.Command, profile, body string) (*managedSpawn, string, string) {
 	if processOwnerIsPeer(scope.Owner) {
-		// A linked node's run tasks only the members already in its scope:
-		// it borrows no spawn authority of this node's (S6 decision).
+		// A linked node's run tasks only the members already in its scope,
+		// whoever amended it: it borrows no spawn authority of this node's
+		// (S6 decision), and what it is told to do goes on from that.
 		return nil, processPeerSpawnRefused, "a run a linked node started cannot spawn performers"
 	}
+	author, err := processStepAuthor(runID, command.NodeID, scope.Owner)
+	if err != nil {
+		return nil, "io", err.Error()
+	}
+	who := "the run owner"
+	if author != scope.Owner {
+		who = "the agent that amended this step"
+	}
 	ownerConv := ""
-	if agentID, ok := strings.CutPrefix(scope.Owner, "agent:"); ok {
+	if agentID, ok := strings.CutPrefix(author, "agent:"); ok {
 		owner, err := db.GetAgent(agentID)
 		if err != nil || !owner.Active() {
-			return nil, "permission_denied", "the run owner is retired or unavailable"
+			return nil, "permission_denied", who + " is retired or unavailable"
 		}
 		ownerConv, _ = db.CurrentConvForAgent(agentID)
 		if ownerConv == "" {
-			return nil, "permission_denied", "the run owner has no current conversation"
+			return nil, "permission_denied", who + " has no current conversation"
 		}
 	}
 	name := processPerformerSpawnName(command)

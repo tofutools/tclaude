@@ -186,3 +186,65 @@ func TestAmendRefusesRemovingAStepThatRanBefore(t *testing.T) {
 		t.Fatalf("removing a step that ran: %v", err)
 	}
 }
+
+// An amendment decides on the workers of the steps it adds or changes, whichever of their nodes
+// asks for one, and of those that get another fallback; ids with dots are not mistaken.
+func TestAmendDecidesOnWorkers(t *testing.T) {
+	spawn := func(profile string) *model.PerformerFallback {
+		return &model.PerformerFallback{Action: model.FallbackSpawn, Profile: profile}
+	}
+	agent := func(fallback *model.PerformerFallback) model.Performer {
+		return model.Performer{Kind: model.PerformerAgent, Role: "dev", Prompt: "Do it.", Fallback: fallback}
+	}
+	task := func(next string, fallback *model.PerformerFallback) model.Node {
+		p := agent(fallback)
+		return model.Node{Type: model.NodeTypeTask, Next: model.Next{model.DefaultOutcome: next}, Performer: &p}
+	}
+	current := amendTemplate()
+	work := task("a", &model.PerformerFallback{Action: model.FallbackWait})
+	current.Nodes = map[string]model.Node{
+		"start": current.Nodes["start"], "end": current.Nodes["end"], "work": work,
+		"a": task("a.test", spawn("own")), "a.test": task("gate", spawn("own")),
+		"gate": {Type: model.NodeTypeDecision, Next: model.Next{"yes": "bare", "no": "bare"}, Agree: "yes",
+			Deciders: []model.Performer{agent(spawn("own")), agent(spawn("own"))}},
+		"bare": task("end", nil),
+	}
+	oldDef := mustPrepare(t, current, nil)
+	checkpoint, err := Initialize("run-workers", oldDef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, _ = advanceAndPlan(t, checkpoint, oldDef)
+	for name, tc := range map[string]struct {
+		edit func(*model.Template)
+		want []string
+	}{
+		"a compound's stages, not the step with a dot": {func(tmpl *model.Template) {
+			a := tmpl.Nodes["a"]
+			a.Checks = []model.Step{{ID: "x", Performer: agent(spawn("wide"))}}
+			tmpl.Nodes["a"] = a
+		}, []string{"a.do", "a.test.x"}},
+		"the step with a dot": {func(tmpl *model.Template) {
+			tmpl.Nodes["a.test"] = task("gate", spawn("wide"))
+		}, []string{"a.test"}},
+		"a gate's votes": {func(tmpl *model.Template) {
+			gate := tmpl.Nodes["gate"]
+			gate.Deciders = []model.Performer{agent(spawn("own")), agent(spawn("wide"))}
+			tmpl.Nodes["gate"] = gate
+		}, []string{model.GateVoteID("gate", 1), model.GateVoteID("gate", 2)}},
+		"the settings, for those without a fallback": {func(tmpl *model.Template) { tmpl.Fallback = spawn("wide") }, []string{"bare"}},
+		"another setting": {func(tmpl *model.Template) { tmpl.Description = "Text." }, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			amended := cloneTemplate(t, current)
+			tc.edit(amended)
+			_, summary, err := Amend(checkpoint, oldDef, current, amended, mustPrepare(t, amended, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(summary.Workers, tc.want) {
+				t.Fatalf("workers = %v, want %v", summary.Workers, tc.want)
+			}
+		})
+	}
+}

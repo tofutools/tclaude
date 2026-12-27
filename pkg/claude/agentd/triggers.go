@@ -665,6 +665,37 @@ func (m *managedSpawn) setInitialMessage(body string) *spawnFailure {
 	return nil
 }
 
+// managedSpawnAuthority says whether ownerConv ("" for the operator) may have a worker spawned
+// with profile into g: by a permission for any group or not, and whether that permission is
+// limited to sandbox profiles.
+func managedSpawnAuthority(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv string) (anyGroup, sandboxPinned bool, _ *spawnFailure) {
+	if ownerConv == "" {
+		return false, false, nil
+	}
+	req, _ := http.NewRequest(http.MethodPost, "http://trigger.invalid", nil)
+	// Metered only so a limited grant is seen and refused by name below.
+	req, _ = withSudoUseMeter(req)
+	// A managed worker never selects a sandbox profile of its own, so the
+	// sandbox_profile dimension is described by the ambient assignment it will
+	// inherit. Without that this whole path is unreachable for an owner whose
+	// spawn grant carries a sandbox_profile scope: the dimension would be
+	// undescribed and fail closed on every firing.
+	ctx := ActionContext{Group: g.Name, SpawnProfile: profile.Name,
+		SandboxProfile: ambientSandboxProfileName(g), structuralGroup: g.Name}
+	allowed, slug, _, err := spawnPermissionAllowsAction(req, ownerConv, ctx)
+	if err != nil {
+		return false, false, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+	}
+	if allowed && spawnAuthorityIsCounted(req, ownerConv, slug, ctx) {
+		return false, false, &spawnFailure{http.StatusForbidden, "permission_denied", "a spawn by the daemon cannot spend a use-limited sudo grant"}
+	}
+	if !allowed {
+		return false, false, &spawnFailure{http.StatusForbidden, "permission_denied",
+			fmt.Sprintf("owner lacks %s or %s for group %s and spawn profile %s", PermAgentSpawn, PermGroupsMembersSpawn, g.Name, profile.Name)}
+	}
+	return slug == PermAgentSpawn, scopePinsDimension(req, ownerConv, slug, ctx, ScopeDimSandboxProfile), nil
+}
+
 // planManagedSpawn performs every authorization, guardrail, rate, role, cwd,
 // and sandbox check of a daemon-initiated spawn with profileName into g on
 // behalf of ownerConv ("" for an operator-authored principal, which is then
@@ -688,33 +719,9 @@ func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, o
 	if fail := managedProfileRefusal(g, profile, ownerConv, false); fail != nil {
 		return nil, fail.Kind, fail.Msg
 	}
-	allowAnyGroup := false
-	// A managed worker never selects a sandbox profile of its own, so the
-	// sandbox_profile dimension is described by the ambient assignment it will
-	// inherit. Without that this whole path is unreachable for an owner whose
-	// spawn grant carries a sandbox_profile scope: the dimension would be
-	// undescribed and fail closed on every firing.
-	sandboxProfileForScope := ambientSandboxProfileName(g)
-	sandboxScopePinned := false
-	if ownerConv != "" {
-		req, _ := http.NewRequest(http.MethodPost, "http://trigger.invalid", nil)
-		// Metered only so a limited grant is seen and refused by name below.
-		req, _ = withSudoUseMeter(req)
-		ctx := ActionContext{Group: g.Name, SpawnProfile: profile.Name,
-			SandboxProfile: sandboxProfileForScope, structuralGroup: g.Name}
-		allowed, authorizedSlug, _, authErr := spawnPermissionAllowsAction(req, ownerConv, ctx)
-		if authErr != nil {
-			return nil, "io", authErr.Error()
-		}
-		if allowed && spawnAuthorityIsCounted(req, ownerConv, authorizedSlug, ctx) {
-			return nil, "permission_denied", "a trigger cannot spend a use-limited sudo grant"
-		}
-		if !allowed {
-			return nil, "permission_denied", fmt.Sprintf("owner lacks %s or %s for group %s and spawn profile %s", PermAgentSpawn, PermGroupsMembersSpawn, g.Name, profile.Name)
-		}
-		allowAnyGroup = authorizedSlug == PermAgentSpawn
-		sandboxScopePinned = scopePinsDimension(req, ownerConv, authorizedSlug,
-			ctx, ScopeDimSandboxProfile)
+	allowAnyGroup, sandboxScopePinned, fail := managedSpawnAuthority(g, profile, ownerConv)
+	if fail != nil {
+		return nil, fail.Kind, fail.Msg
 	}
 	if capacity != nil {
 		if status, detail := capacity(); status != "" {
@@ -806,7 +813,7 @@ func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, o
 		sandboxProfileTierInert(p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation) {
 		return nil, "permission_denied", fmt.Sprintf(
 			"this firing is authorized by a grant scoped to sandbox profile %s, and its launch (spawn profile %s over the group's and the global default profiles) resolves a mode that would not enforce it",
-			sandboxProfileForScope, profile.Name)
+			ambientSandboxProfileName(g), profile.Name)
 	}
 	return &managedSpawn{group: g, params: p, promptRefs: promptRefs, notes: identity.notes}, "", ""
 }
