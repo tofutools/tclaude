@@ -952,6 +952,33 @@ test('the way to the first new post is asked for once, also when it is not there
   await mounted.unmount();
 });
 
+test('the way to the first new post, pressed again while its posts are fetched, still leads there', async (t) => {
+  const { harness, mounted: other } = await setup(t);
+  await other.unmount();
+  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const post = (seq) => ({ id: `po_${seq}`, seq, author: 'agt_a', body: `p${seq}`, created_at: '2026-06-16T10:00:00Z' });
+  const view = harness.signals.signal({ phase: 'ready', error: null, posts: [post(90)], older: true, newer: false });
+  let answered;
+  const answer = new Promise((done) => { answered = done; });
+  const feed = { view, loadOlder: async () => {}, loadNewer: async () => {}, openAt: async () => { await answer; view.value = { ...view.value, posts: [post(9), post(11)] }; } };
+  const { container, unmount } = await harness.mount(harness.html`<${PostList} feed=${feed} label="Posts" fresh=${{ after: 10, upTo: 95 }} />`);
+  // The line is 1000 down.
+  const box = container.querySelector('.chat-scroll');
+  Object.assign(box, { scrollTop: 0, scrollHeight: 2000, clientHeight: 400 });
+  const proto = harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  proto.getBoundingClientRect = function rect() { const top = this.matches('.chat-new-line') ? 1000 - box.scrollTop : 0; return { top, bottom: top, height: 0, left: 0, right: 0, width: 0 }; };
+  // A press reaches the list too, as a finger or key that takes over from the jump.
+  const press = () => harness.act(() => { const button = container.querySelector('.chat-to-new'); harness.fireEvent(button, 'onpointerdown' in box ? 'pointerdown' : 'PointerDown'); button.click(); });
+  await press();
+  await press();
+  await harness.act(async () => { answered(); await new Promise((done) => setTimeout(done, 0)); });
+  const { top } = container.querySelector('.chat-new-line').getBoundingClientRect();
+  assert.ok(top > 0 && top < 200, `the line is at ${top}`);
+  await unmount();
+});
+
 async function choosing(t, { choices, fail = '', wait = 3000 }) {
   const harness = await createPreactHarness(t);
   const { Choices, createPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');

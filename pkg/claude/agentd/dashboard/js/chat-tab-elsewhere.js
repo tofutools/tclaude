@@ -126,8 +126,9 @@ export function createReading({ read, now, plain = plainThread }) {
   return {
     address, feed, readAt, busy, check, stop,
     tick() { if (now() >= due) void check(); },
-    // again reads the same from the start: what it is read with has changed.
-    open(next, again = false) {
+    // again reads the same from the start: what it is read with has changed. at is the number of
+    // the post to begin around, 0 for the newest.
+    open(next, again = false, at = 0) {
       if (feed.peek() && next === address.peek() && !again) return;
       stop();
       address.value = next;
@@ -138,7 +139,7 @@ export function createReading({ read, now, plain = plainThread }) {
       if (!next) return;
       const people = new Map();
       const { signal: ended } = ending = new AbortController();
-      feed.value = createFeed(async (part) => plain(await read(next, part, ended), people));
+      feed.value = createFeed(async (part) => plain(await read(next, part, ended), people), { at });
     },
   };
 }
@@ -176,6 +177,10 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
     channel.tick();
   };
   const thread = createReading({ read: (address, part) => api.thread(address, part), now });
+  // focus is the answer that the open thread was opened at, { post, seq }, and led the one that the
+  // next opening is for (lead).
+  const focus = signal(null);
+  let led = null;
   // The upload of a post that is not in yet, by its key: sent again, only what is missing goes.
   const uploads = new Map();
   // postFiles sends a post with files. That goes on in the daemon, which is asked how far it is.
@@ -215,7 +220,7 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
   let tried = {};
   const channelOf = () => thread.feed.peek()?.view.peek().channel?.id || '';
   return {
-    item, channel, thread, members, filter, filtering, searching, searches, setFilter,
+    item, channel, thread, focus, members, filter, filtering, searching, searches, setFilter,
     async meet(of) {
       if (members.peek().of === of) return;
       members.value = { of, rows: [] };
@@ -223,14 +228,25 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
       if (members.peek().of === of) members.value = { of: rows ? of : '', rows: rows || [] };
     },
     stop() {
-      batch(() => { channel.stop(); thread.stop(); filter.value = ''; filtering.value = searching.value = false; searches.value = null; });
+      led = null;
+      batch(() => { channel.stop(); thread.stop(); focus.value = null; filter.value = ''; filtering.value = searching.value = false; searches.value = null; });
     },
     tick() {
       if (!thread.feed.peek() || !covered()) channel.tick();
       thread.tick();
     },
+    // lead goes to an answer in a thread. It says whether the thread was open already: otherwise the
+    // caller opens it.
+    lead(to, at) {
+      if (thread.address.peek() !== to) { led = { to, at }; return false; }
+      batch(() => { focus.value = at; thread.open(to, true, at.seq); });
+      thread.tick();
+      return true;
+    },
     open(next) {
       const place = placeThere(next);
+      const at = led?.to === place.thread ? led.at : null;
+      led = null;
       batch(() => {
         item.value = next;
         if (place.channel !== channel.address.peek()) {
@@ -240,7 +256,8 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
           searches.value = null;
         }
         channel.open(place.channel);
-        thread.open(place.thread);
+        if (place.thread !== thread.address.peek()) focus.value = at;
+        thread.open(place.thread, false, at?.seq);
       });
     },
     // react puts the operator's reaction on a post there, or takes it back.
@@ -392,7 +409,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
     ${may && html`<${ProposeLine} first=${first} actions=${settle} phone=${!!writing.phone} mark=${!!writing.phone && may.mark} />`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
-    ${ready && html`<${PostList} key=${address} of=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
+    ${ready && html`<${PostList} key=${address} of=${address} feed=${elsewhere.thread.feed.value} focus=${elsewhere.focus.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
       before=${first && html`<div class="chat-first"><${PostRow} root post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} thread=${address} placeholder=${`Reply on ${machine}`} onSend=${() => end.current?.()} />`
@@ -429,7 +446,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
-    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ words: readFilter(elsewhere.filter.value).q, onFound: ({ thread }) => { if (thread !== open) onThread(thread); } }}><${PostList} key=${address} of=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread} reactions=${reactions}
+    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ words: readFilter(elsewhere.filter.value).q, onFound: ({ thread, post, seq }) => { if (!elsewhere.lead(thread, { post, seq })) onThread(thread); } }}><${PostList} key=${address} of=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread} reactions=${reactions}
         empty=${html`<p class="ui-empty chat-none">${elsewhere.filter.value ? (withoutWords(elsewhere.filter.value) ? 'No post fits the filter.' : 'Nothing found with these words.') : 'Nothing has been posted here yet.'}</p>`} /><//>`}
     ${(phase === 'ready' || search) && html`${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}
