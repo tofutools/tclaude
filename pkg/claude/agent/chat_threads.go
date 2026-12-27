@@ -201,7 +201,7 @@ func (p chatPosted) printThere(stdout io.Writer) {
 	if len(names) > 0 {
 		fmt.Fprintf(stdout, "It reaches %s.\n", strings.Join(names, ", "))
 	} else {
-		fmt.Fprintln(stdout, "It wakes no agent there.")
+		fmt.Fprintln(stdout, "It reaches nobody there at once.")
 	}
 	for _, word := range p.Unresolved {
 		fmt.Fprintf(stdout, "%s names nobody on %s.\n", chatLine(word), chatLine(p.Machine))

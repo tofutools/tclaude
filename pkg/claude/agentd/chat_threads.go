@@ -207,6 +207,18 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 		for _, w := range s.wakes {
 			told = append(told, map[string]string{"id": w.AgentID, "name": chatParticipantName(w.AgentID), "why": w.Why})
 		}
+		// The operator is woken by nothing, but whoever wrote "@operator" is to see whose it was.
+		why := ""
+		if mentions, err := db.ChatMentionsOf([]*db.ChatPost{s.post}); err == nil &&
+			slices.ContainsFunc(mentions[s.post.ID], func(m db.ChatMention) bool { return m.Participant == db.ChatOperator }) {
+			why = "named"
+		}
+		if s.post.Asks == db.ChatOperator {
+			why = "asked"
+		}
+		if why != "" {
+			told = append(told, map[string]string{"id": db.ChatOperator, "name": operatorCalled(), "why": why})
+		}
 		return map[string]any{"created": s.created, "told": told}
 	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}

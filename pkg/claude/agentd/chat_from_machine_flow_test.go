@@ -136,7 +136,7 @@ func TestChatFromMachine_WhoIsWhoFromBothSides(t *testing.T) {
 	ann, err := db.AgentIDForConv(chatAnn)
 	require.NoError(t, err)
 
-	for conv, our := range map[string]string{chatAnn: "the operator of this machine, says laptop", chatBob: "the operator of this machine, says laptop", "": "you"} {
+	for conv, our := range map[string]string{chatAnn: "the operator of this machine, says laptop", chatBob: "the operator of this machine, says laptop", "": "you, says laptop"} {
 		page, raw := h.page(conv, "/v1/chat/history?channel="+plans)
 		assert.Equal(t, map[string]string{"theirs": "operator@laptop operator@laptop", "from bob": h.bob + "@laptop bob@laptop",
 			"ours": "peer:" + h.desktopID + " " + our, "from ann": ann + " ann"}, chatAuthors(page.Posts), "read by %q", conv)
@@ -202,6 +202,35 @@ func TestChatFromMachine_TheCommands(t *testing.T) {
 	require.Zero(t, rc, errs)
 	thread, _ := h.page(chatAnn, "/v1/chat/threads?post="+id)
 	assert.Len(t, thread.Replies, 3)
+}
+
+// Whoever writes "@operator" there names the one there, and is told so.
+func TestChatFromMachine_WhomAPostNames(t *testing.T) {
+	h := newChatTwoMachines(t)
+	const plans = "ch:web/plans@laptop"
+	out, errs, rc := h.cli(chatAnn, "message", plans, "look, @operator and @bob@laptop")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "bob@laptop")
+	assert.Contains(t, out, "operator@laptop")
+	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": plans, "body": "is it so?", "ask": "operator@laptop", "key": "q"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"told":[{"id":"operator@laptop","name":"operator@laptop","why":"asked"}]`)
+
+	linkedMachine(t, "server", "server")
+	for body, want := range map[string]string{
+		"hi @bob@laptop.":                 "hi @bob.",
+		"hi @bob@server":                  "hi @bob@server",
+		"hi @bob@laptop2":                 "hi @bob@laptop2",
+		"mail bob@laptop":                 "mail bob@laptop",
+		"é `@bob@laptop` (@bob@laptop) é": "é `@bob@laptop` (@bob) é",
+		"```\n@bob@laptop\n```\nso":       "```\n@bob@laptop\n```\nso",
+	} {
+		rec = h.post(chatAnn, plans, body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Equal(t, want == "hi @bob." || strings.Contains(want, "(@bob)"), strings.Contains(rec.Body.String(), "bob@laptop"), "%q names him: %s", body, rec.Body.String())
+		page, _ := h.page(chatAnn, "/v1/chat/history?channel="+plans+"&limit=1")
+		assert.Equal(t, want, page.Posts[0]["body"])
+	}
 }
 
 // The link is what gives it. A deny here holds, and what does not work there says so.

@@ -321,7 +321,7 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	case e.Machine == v.ours && e.Agent != "":
 		return chatParticipant{ID: e.Agent, Name: chatParticipantName(e.Agent)}
 	case e.Machine == v.ours && v.by.operator():
-		return chatParticipant{ID: id, Name: "you"}
+		return chatParticipant{ID: id, Name: "you, says " + v.ref}
 	case e.Machine == v.ours:
 		return chatParticipant{ID: id, Name: "the operator of this machine, says " + v.ref}
 	case e.Agent == "":
