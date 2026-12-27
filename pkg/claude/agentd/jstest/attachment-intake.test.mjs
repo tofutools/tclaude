@@ -114,3 +114,12 @@ test('while the dialog sends, nothing is taken, but a drop still stops the brows
   await harness.act(() => harness.fireEvent(container.querySelector('.att-remove'), 'click'));
   assert.deepEqual(names(), []);
 });
+
+test('a long file name is cut in its middle, and keeps its ending', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { middleCut } = await harness.importDashboardModule('js/attachment-files.js');
+  assert.equal(middleCut('notes.md'), 'notes.md');
+  const cut = middleCut(`${'long-'.repeat(30)}final.csv`);
+  assert.equal([...cut].length, 48);
+  assert.match(cut, /^long-.*….*final\.csv$/);
+});

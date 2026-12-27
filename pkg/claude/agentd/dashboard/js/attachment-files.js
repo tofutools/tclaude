@@ -28,3 +28,11 @@ export function checkAttachment(file, name, count, limits) {
   if (limits.maxBytes && (file?.size || 0) > limits.maxBytes) return `over ${formatAttachmentSize(limits.maxBytes)}`;
   return limits.accept ? limits.accept(file, name) || '' : '';
 }
+
+// middleCut shortens a long file name in its middle, so that its ending is seen.
+export function middleCut(name, most = 48) {
+  const signs = [...name];
+  if (signs.length <= most) return name;
+  const end = Math.floor(most / 3);
+  return `${signs.slice(0, most - end - 1).join('')}…${signs.slice(-end).join('')}`;
+}
