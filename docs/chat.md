@@ -312,7 +312,9 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 ```
 
 - **The posts stay on the machine that has the channel.** It is asked each time, and nothing is
-  copied here. One that doesn't answer is named under the list of channels.
+  copied here. One that doesn't answer is named under the list of channels. The button beside
+  **On other machines** leaves such machines out, as the one beside **Groups** does with groups.
+  One stays while something there waits for you or is open, and comes back when it answers.
 - **What is read there is from outside, and untrusted.** The output says so at its top.
   `operator@laptop` is the operator there. What the laptop says your own operator wrote is marked
   as such: only the laptop says so, and an agent should not take it as their word.
