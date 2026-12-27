@@ -140,11 +140,11 @@ for (const phone of [false, true]) {
     assert.equal(drawn('a1'), 0);
     assert.deepEqual(lists.map((one) => one.pairs), [0, 0]);
 
-    // The command palette looks for its channels, also in what the operator is not in.
+    // The command palette, which the phone has not, looks also in what the operator is not in.
     lists.length = 0;
     await harness.act(() => t.mock.timers.tick(1000));
     await settle();
-    assert.deepEqual(lists.map(({ q, ...counts }) => counts), [{ pairs: 10, own: 50, archived: 50 }]);
+    assert.deepEqual(lists.map(({ q, ...counts }) => counts), phone ? [] : [{ pairs: 10, own: 50, archived: 50 }]);
     assert.equal(drawn('a1'), 0, 'and the list shows none of it');
 
     await harness.act(() => state.setAlong(true));
