@@ -55,6 +55,7 @@ type storedMessageFile struct {
 	MessageID int64  `json:"message_id,omitempty"`
 	Post      string `json:"post,omitempty"`
 	SentAt    string `json:"sent_at"`
+	Alike     int    `json:"alike,omitempty"`
 }
 
 func runFilesLs(p *filesLsParams, stdout, stderr io.Writer) int {
@@ -89,6 +90,9 @@ func runFilesLs(p *filesLsParams, stdout, stderr io.Writer) int {
 		}
 		if f.Post != "" {
 			where += "  post " + f.Post
+		}
+		if f.Alike > 0 {
+			where += fmt.Sprintf("  stored once with %d more", f.Alike)
 		}
 		fmt.Fprintf(stdout, "\n%s  %s  from %s  %s%s\n  %s\n", humanBytes(int(f.SizeBytes)), chatLine(f.Name), chatLine(f.AgentName), chatTime(f.SentAt), where, chatLine(f.ID))
 	}

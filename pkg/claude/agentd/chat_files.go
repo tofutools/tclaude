@@ -38,7 +38,8 @@ type chatPostFiles struct {
 	timedOut *atomic.Bool
 	// payload are the files of a reply that was sent as a message.
 	payload []proto.AttachmentPayload
-	// copies are the recipients beyond the first. Each has the files as its own, which count.
+	// copies are the recipients beyond the first. Each has a name of its own for the files, which
+	// counts; the bytes are there once.
 	copies int
 	// announced is about how much the request says that it brings, at least.
 	announced int64
@@ -140,16 +141,6 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return true
 	}
 	if len(f.payload) > 0 {
-		size := int64(0)
-		for _, a := range f.payload {
-			size += int64(len(a.Data))
-		}
-		chatFilesMu.Lock()
-		f.locked = true
-		if err := f.checkQuota(by, size, len(f.payload)); err != nil {
-			writeHumanMessageAttachmentQuotaError(w, err)
-			return false
-		}
 		stored, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -159,13 +150,13 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		for _, a := range stored {
 			f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
 		}
-		return true
+		return f.countStored(w, by)
 	}
 	if f.parts == nil {
 		return true
 	}
 	// Room for what is announced, before anything is written.
-	if err := f.checkQuota(by, f.announced, 1); err != nil {
+	if err := checkMessageFileQuota(by, nil, f.announced, 1); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
@@ -174,22 +165,31 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
-	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir, shareStoredFile)
+	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
 	if err != nil {
 		writeNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return false
 	}
 	_ = syncDirectory(f.dir)
-	size, used := int64(0), map[string]bool{}
+	used := map[string]bool{}
 	for _, a := range received {
-		size += a.SizeBytes
 		name := uniqueAttachmentName(a.Filename, used)
 		used[name] = true
 		f.stored = append(f.stored, db.ChatFile{Filename: name, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
 	}
+	return f.countStored(w, by)
+}
+
+// countStored checks the limits with the files that are stored now, for every recipient, and
+// holds them until the files are sent (chatFilesMu).
+func (f *chatPostFiles) countStored(w http.ResponseWriter, by chatCaller) bool {
 	chatFilesMu.Lock()
 	f.locked = true
-	if err := f.checkQuota(by, size, len(received)); err != nil {
+	var paths []string
+	for _, s := range f.stored {
+		paths = append(paths, s.StoragePath)
+	}
+	if err := checkMessageFileQuota(by, paths, 0, len(paths)*(1+f.copies)); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
@@ -229,6 +229,7 @@ func (f *chatPostFiles) storeStaged() error {
 		if total += file.SizeBytes; total > spawnAttachmentMaxTotalBytes {
 			return errors.New("the attachments are larger than the limit")
 		}
+		shareStoredFile(file.StoragePath, file.SizeBytes)
 		f.stored = append(f.stored, file)
 	}
 	return nil
@@ -251,32 +252,20 @@ func copyStagedFile(base, path, to string) (int64, error) {
 	return size, err
 }
 
-// checkQuota is checkMessageFileQuota for the files of every recipient.
-func (f *chatPostFiles) checkQuota(by chatCaller, size int64, files int) error {
-	return checkMessageFileQuota(by, size*int64(1+f.copies), files*(1+f.copies))
-}
-
 // checkMessageFileQuota refuses files that would take the agents' files in messages and in the
-// chat past the limits. They are the limits of notify-human's files, counted apart, so that
+// chat past the limits: the new ones at paths, or announced bytes that are not there yet. Bytes
+// count once however often a file was sent, files with each message. They are the limits of notify-human's files, counted apart, so that
 // neither fills up the other. The operator's own files do not count. What is there already
 // stays, also when it is more than the limit.
-func checkMessageFileQuota(by chatCaller, size int64, files int) error {
+func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files int) error {
 	if by.operator() {
 		return nil
 	}
-	used, err := db.MessageFileUsage(by.ID)
+	sent, err := db.MessageFilesOfAgents(by.ID)
 	if err != nil {
 		return fmt.Errorf("check attachment quota: %w", err)
 	}
-	err = humanMessageAttachmentLimits.check(
-		attachmentLimits{
-			attachmentBytesPerAgent: used.AgentBytes, attachmentBytesTotal: used.Bytes,
-			attachmentFilesPerAgent: used.AgentFiles, attachmentFilesTotal: used.Files,
-		},
-		attachmentLimits{
-			attachmentBytesPerAgent: size, attachmentBytesTotal: size,
-			attachmentFilesPerAgent: int64(files), attachmentFilesTotal: int64(files),
-		})
+	err = checkStoredFiles(sent, paths, announced, files)
 	var quota *attachmentQuotaError
 	if errors.As(err, &quota) {
 		return &attachmentQuotaError{msg: quota.msg + " These are the files in messages and in the chat; the operator sees whose they are with `tclaude agent files ls`, and removes one with `tclaude agent files rm`."}
