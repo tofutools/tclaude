@@ -48,8 +48,14 @@ const says = (where, body) => asAgent('POST', 'posts', { ...(where.startsWith('p
 
 const needsAgent = () => test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
 
+// settled waits for payments-fix, which is stuck in its terminal: the page says so a second after it
+// is opened, and then a row comes into the list and a line below the posts. What was measured
+// before that is somewhere else after it.
+const settled = (page) => expect(page.locator('.chat-channel-stuck, .phone-chat-stuck'), 'the list says that an agent is stuck').toHaveCount(1);
+
 async function open(page, name) {
   await page.goto('/chat');
+  await settled(page);
   await channel(page, name).click();
   await expect(channel(page, name)).toHaveAttribute('aria-current', 'page');
 }
@@ -504,6 +510,7 @@ test('on a phone: a channel, its end, a post that is held, a thread, its first p
     await phone.screenshot({ path: info.outputPath(`${name}.png`) });
   };
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   const post = (body) => phone.evaluate(async (given) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(given) })).json()).id, body);
   for (let n = 1; n <= 12; n += 1) await post({ channel: 'ch:webshop/design', body: `Egret ${n} stands in the reeds.\n\nIt waits.` });
   const thread = await post({ channel: 'ch:webshop/design', body: 'Where do the **egrets** sleep?' });
@@ -558,11 +565,11 @@ test('on a phone: a finger that begins on a button over the posts scrolls them, 
   const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   await send(phone, 'design', Array.from({ length: 25 }, (_, n) => `Heron ${n} looks for fish.\n\nIt waits.`));
   await phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('design', { exact: true }) }).tap();
   await expect(phone.getByText('Heron 24 looks for fish.')).toBeInViewport();
   const box = scroll(phone);
-  const top = () => box.evaluate((of) => of.scrollTop);
   await box.evaluate((of) => { of.scrollTop -= 900; });
   await send(phone, 'design', ['A heron flies off.']);
   const cdp = await context.newCDPSession(phone);
@@ -1715,6 +1722,7 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   await open(page, 'releases');
   const phone = await (await phoneOf(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   await phone.goto('/chat/list?layout=phone');
+  await settled(phone);
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
   await expect(row).toBeVisible();
   await expect(row).not.toHaveClass(/phone-chat-new/);
@@ -2140,7 +2148,25 @@ test('channels and groups are moved by dragging and from the menu, and keep thei
   if (!await channel(page, 'design').count()) await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
   await expect(channel(page, 'releases')).toBeVisible();
   expect(await isBefore('design', 'releases')).toBe(true);
-  await channel(page, 'releases').dragTo(channel(page, 'design'), { targetPosition: { x: 40, y: 3 } });
+  // One that waits for somebody can come into the list meanwhile and move the rows down, so that
+  // the mouse is on another one: what is held and where it would go is looked at before it is let go.
+  const row = (name) => page.locator('.chat-tree-row').filter({ has: channel(page, name) });
+  const dragBefore = (name, other) => expect(async () => {
+    await channel(page, name).hover();
+    await page.mouse.down();
+    try {
+      for (const x of [40, 44]) await channel(page, other).hover({ position: { x, y: 3 }, timeout: 2000 });
+      await expect(row(name), `${name} is held`).toHaveClass(/chat-dragged/, { timeout: 500 });
+      await expect(row(other), `it goes before ${other}`).toHaveClass(/chat-drop-before/, { timeout: 500 });
+    } catch (error) {
+      // Let go where nothing takes it.
+      await page.locator('.chat-channel-pane .chat-title').hover({ timeout: 2000 });
+      await page.mouse.up();
+      throw error;
+    }
+    await page.mouse.up();
+  }).toPass({ timeout: 15000 });
+  await dragBefore('releases', 'design');
   await expect.poll(() => isBefore('releases', 'design')).toBe(true);
   await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
 
