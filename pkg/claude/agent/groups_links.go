@@ -397,7 +397,7 @@ func runGroupsLinkSetMode(p *groupsLinkSetModeParams, stdout, stderr io.Writer) 
 type groupsLinkSetParams struct {
 	Group            string `pos:"true" help:"Group the link is in"`
 	ID               string `pos:"true" help:"Link id, from 'groups link ls'"`
-	Channels         string `long:"channels" optional:"true" help:"Of a link on this machine. on: it also opens the open chat channels of the group it leads to; off: it carries messages only"`
+	Channels         string `long:"channels" optional:"true" help:"on: the link also opens the open chat channels of the group it leads to; off: it carries messages only. Of one with another machine, this side of it"`
 	MemberVisibility string `long:"member-visibility" optional:"true" help:"Of a cross-node link (xlink_…). on: the linked groups' members can see each other's member lists; off: this node's half is turned off"`
 	Messaging        string `long:"messaging" optional:"true" help:"Of a cross-node link. on: members can message each other over the link (the mode says who may send); off: this node's half is turned off"`
 	AskHuman         string `long:"ask-human" optional:"true" help:"With --channels: on permission denial, ask the human via popup with this timeout."`

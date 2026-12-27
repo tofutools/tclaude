@@ -13,15 +13,15 @@ import (
 // Who makes or accepts a link to a group on another machine is told there that it opens chat
 // channels too. The one message about older links (openChatMachines) doesn't know of it.
 
-// linkChannelsNote says what l opens in the chat once it is active, and how to have it carry
-// messages only. "" when it opens nothing.
-func linkChannelsNote(l *db.FederationGroupLink) string {
+// linkChannelsNote says what l opens in the chat once it is active, for the page, and as note with
+// the command to have it carry messages only. Both are "" when it opens nothing.
+func linkChannelsNote(l *db.FederationGroupLink) (opens, note string) {
 	if l.MessagingOff || l.ChannelsOff || !chatMachinesOn() {
-		return ""
+		return "", ""
 	}
 	g, err := db.GetAgentGroupByID(l.LocalGroupID)
 	if err != nil || g == nil {
-		return ""
+		return "", ""
 	}
 	machine := l.Peer
 	if peer, err := db.GetFederationPeer(l.Peer); err == nil && peer != nil {
@@ -32,19 +32,19 @@ func linkChannelsNote(l *db.FederationGroupLink) string {
 		who = "the owners"
 	}
 	there := proto.SafeName(l.RemoteGroupName, false)
-	opens := fmt.Sprintf("%s of “%s”, and you, can also read and post in the open chat channels of “%s” on %s, if that machine opens them", who, g.Name, there, machine)
+	opens = fmt.Sprintf("Once the link is active, %s of “%s”, and you, can also read and post in the open chat channels of “%s” on %s, if that machine opens them.", who, g.Name, there, machine)
 	if l.Direction == "in" {
-		opens = fmt.Sprintf("%s of “%s” on %s, and the operator there, can also read and post in the open chat channels of “%s”", who, there, machine, g.Name)
+		opens = fmt.Sprintf("Once the link is active, %s of “%s” on %s, and the operator there, can also read and post in the open chat channels of “%s”.", who, there, machine, g.Name)
 	}
-	return fmt.Sprintf("Once the link is active, %s. For messages only: tclaude agent groups link set %s %s --channels off", opens, clcommon.ShellQuoteArg(g.Name), l.ID)
+	return opens, fmt.Sprintf("%s For messages only: tclaude agent groups link set %s %s --channels off", opens, clcommon.ShellQuoteArg(g.Name), l.ID)
 }
 
 // proposedLinkChannelsNote is linkChannelsNote for an item of a proposal. One into a group here
 // that is still to be decided is as it will be when the operator accepts it (openChannelsOnAccept).
-func proposedLinkChannelsNote(proposalID, itemID string) string {
+func proposedLinkChannelsNote(proposalID, itemID string) (opens, note string) {
 	l, err := db.GetFederationGroupLink("xlink_" + proposalID + "_" + itemID)
 	if err != nil || l == nil {
-		return ""
+		return "", ""
 	}
 	if l.LocalState == "pending" && l.Direction == "in" {
 		l.ChannelsOff = false
@@ -64,7 +64,7 @@ func tellOfAcceptedLinks(peer string, changes []db.ProposalLocalChange) {
 		if err != nil || l == nil {
 			continue
 		}
-		if note := linkChannelsNote(l); note != "" {
+		if _, note := linkChannelsNote(l); note != "" {
 			lines = append(lines, "- "+note)
 		}
 	}

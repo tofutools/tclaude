@@ -455,8 +455,8 @@ func proposalView(row db.FederationPeerProposal, local string) map[string]any {
 			}
 			v["direction"], v["mode"], v["peer_group_id"], v["peer_group_name"] = direction, item.Mode, item.SourceGroupID, item.SourceGroupName
 			if status != "declined" {
-				if note := proposedLinkChannelsNote(row.ID, item.ID); note != "" {
-					v["channels_note"] = note
+				if opens, note := proposedLinkChannelsNote(row.ID, item.ID); note != "" {
+					v["opens_channels"], v["channels_note"] = opens, note
 				}
 			}
 		}
@@ -1211,14 +1211,19 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
 	edges, notes := []map[string]any{}, []string{}
 	for _, l := range links {
-		if note := linkChannelsNote(&l); note != "" {
+		opens, note := linkChannelsNote(&l)
+		if note != "" {
 			notes = append(notes, note)
 		}
 		state := "pending"
 		if l.Direction == "out" && remoteGroup != nil && remoteGroup.HasCap(proto.CapGroupLinkAccept) {
 			state = "connecting"
 		}
-		edges = append(edges, map[string]any{"id": l.ID, "direction": l.Direction, "state": state, "request_id": p.ID, "deadline": p.Deadline})
+		edge := map[string]any{"id": l.ID, "direction": l.Direction, "state": state, "request_id": p.ID, "deadline": p.Deadline}
+		if opens != "" {
+			edge["opens_channels"] = opens
+		}
+		edges = append(edges, edge)
 	}
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()

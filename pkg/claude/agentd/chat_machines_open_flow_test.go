@@ -121,6 +121,7 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 		Edges []struct {
 			ID        string `json:"id"`
 			Direction string `json:"direction"`
+			Opens     string `json:"opens_channels"`
 		} `json:"edges"`
 		Note string `json:"channels_note"`
 	}
@@ -136,7 +137,8 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	assert.Contains(t, asked.Note, "the agents of “web”, and you, can also read and post in the open chat channels of “counterslop” on bob, if that machine opens them")
 	assert.Contains(t, asked.Note, "the agents of “counterslop” on bob, and the operator there, can also read and post in the open chat channels of “web”")
 	for _, edge := range asked.Edges {
-		assert.Contains(t, asked.Note, "tclaude agent groups link set web "+edge.ID+" --channels off")
+		require.NotEmpty(t, edge.Opens, edge.Direction)
+		assert.Contains(t, asked.Note, edge.Opens+" For messages only: tclaude agent groups link set web "+edge.ID+" --channels off")
 	}
 
 	propose := func() (id, link string) {
