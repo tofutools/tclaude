@@ -105,6 +105,8 @@ func TestSpawnChatThere_TrustIsNoRightToPost(t *testing.T) {
 	require.NoError(t, err)
 	elsewhere, err := db.ChatMainChannel(other.ID)
 	require.NoError(t, err)
+	free, err := db.CreateChatChannel(db.NewChatChannel{Ungrouped: true, Name: "release", CreatedBy: db.ChatOperator})
+	require.NoError(t, err)
 	reasons := map[string]bool{}
 	direct := func(why string, body map[string]any) {
 		t.Helper()
@@ -120,6 +122,7 @@ func TestSpawnChatThere_TrustIsNoRightToPost(t *testing.T) {
 	direct("private", map[string]any{"name": "a", "initial_message": "task a", "chat_channel": private.ID})
 	direct("not there", map[string]any{"name": "b", "initial_message": "task b", "chat_channel": "nothing"})
 	direct("another group's", map[string]any{"name": "c", "initial_message": "task c", "chat_channel": elsewhere.ID})
+	direct("in no group", map[string]any{"name": "h", "initial_message": "task h", "chat_channel": free.ID})
 	direct("a private thread", map[string]any{"name": "d", "initial_message": "task d", "chat_thread": hidden.ID})
 	direct("the operator's messages", map[string]any{"name": "e", "initial_message": "task e", "chat_channel": "dm:operator"})
 	untold := h.start(map[string]any{"name": "idle", "chat_thread": hidden.ID})
@@ -131,7 +134,7 @@ func TestSpawnChatThere_TrustIsNoRightToPost(t *testing.T) {
 	for reason := range reasons {
 		assert.Contains(t, untold.Raw, reason)
 	}
-	for _, c := range []*db.ChatChannel{h.main, h.plans, elsewhere} {
+	for _, c := range []*db.ChatChannel{h.main, h.plans, elsewhere, free} {
 		assert.Empty(t, h.postsIn(c))
 	}
 	assert.Len(t, h.postsIn(private), 1)

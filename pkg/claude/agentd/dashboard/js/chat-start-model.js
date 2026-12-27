@@ -6,6 +6,9 @@ export const isThreadID = (value) => String(value).startsWith('po_');
 
 export const placeName = (place) => `${place.private ? '🔒' : '#'} ${place.kind === 'main' ? place.group : place.linked ? `${place.group}/${place.name}` : place.name}`;
 
+// thread, here and below, is { id, title } of where the form was opened: a thread, or a channel in
+// no group, which is not among any group's places.
+//
 // placeOptions are the choices in their order: [{ value, label }], and { label, options } for
 // the channels of a group. What the group's own choice is, is not there twice.
 export function placeOptions(answer, { thread = null, standard = true } = {}) {
@@ -20,7 +23,7 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   ].filter((part) => part.options.length);
   if (!standard) return parts;
   return [
-    ...(thread ? [{ value: thread.id, label: `In the thread: ${thread.title || thread.id}` }] : []),
+    ...(thread ? [{ value: thread.id, label: `In ${isThreadID(thread.id) ? 'the thread' : 'this channel'}: ${thread.title || thread.id}` }] : []),
     { value: '', label: own === NO_THREAD ? "Group's setting: no thread" : `Group's channel${chosen ? `: ${placeName(chosen)}` : ''}` },
     ...(own === NO_THREAD ? [] : [{ value: NO_THREAD, label: 'No thread, give it the text directly' }]),
     ...parts,
@@ -68,11 +71,15 @@ export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { cha
 export const carriedStart = (from, chosen) => chosen ?? (from?.thread?.id || from?.place || '');
 
 // startNow is the choice as it counts for a group: a channel is only one of the group it was
-// chosen in, a thread is one for every group.
-export const startNow = (value, sameGroup) => (sameGroup || value === NO_THREAD || isThreadID(value) ? value : '');
+// chosen in. A thread is one for every group, and so is the channel that the form was opened in
+// (thread).
+export const startNow = (value, sameGroup, thread = null) => (sameGroup || value === NO_THREAD || isThreadID(value) || (value && value === thread?.id) ? value : '');
 
 // nothingNew is whether a form that failed would only try again.
 export const nothingNew = (text, files, value, thread) => !!sentIn(value, thread) && !newText(text, value, thread).trim() && !newFiles(files, value, thread).length;
+
+// keptFiles says that the files are those that the opener of the form keeps.
+export const keptFiles = (files, kept = []) => files.length === kept.length && files.every((entry, at) => entry.file === kept[at].file);
 
 const goTo = (path) => { void import('./nav-history.js').then(({ navigateToPath }) => navigateToPath(path)); };
 
