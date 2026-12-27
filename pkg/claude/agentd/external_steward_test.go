@@ -217,6 +217,7 @@ func TestExternalSteward_EveryPopupIsAccountedFor(t *testing.T) {
 		"requirePermissionEx": true, "requireCrossAgentPermission": true, // the ceiling
 		"requestTargetActionApproval": true, // agent.resume's launch-dir recreation and Codex drive rollback, after its gate
 		"handleSudoRequest":           true, // sudo, which refuses the principal
+		"askToHandOut":                true, // giving others rights, which refuses the principal itself
 	}
 	fset := token.NewFileSet()
 	got := map[string]bool{}

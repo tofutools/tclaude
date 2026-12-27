@@ -495,6 +495,7 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 	runInstantiation(w, instantiateSpec{
 		tmpl:              tmpl,
 		caller:            caller,
+		request:           r,
 		groupName:         body.GroupName,
 		assignment:        task,
 		contextHeader:     "Task",
@@ -610,11 +611,12 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 type instantiateSpec struct {
 	tmpl              *db.GroupTemplate
 	caller            string
-	groupName         string // already validated + collision-checked
-	assignment        string // the task / mission free text
-	contextHeader     string // "Task" | "Mission"
-	cwd               string // already resolved
-	worktreePath      string // optional shared worktree path, already resolved
+	request           *http.Request // the caller's, to ask the operator with; nil asks nobody
+	groupName         string        // already validated + collision-checked
+	assignment        string        // the task / mission free text
+	contextHeader     string        // "Task" | "Mission"
+	cwd               string        // already resolved
+	worktreePath      string        // optional shared worktree path, already resolved
 	worktreeBranch    string
 	perAgentWorktrees *db.WavePerAgentWorktrees
 	proofToken        string
@@ -813,10 +815,29 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// the stored template never mentioned. Checking the template alone would
 	// leave the widest tier of the composition unexamined. See
 	// permission_attenuation.go.
-	if err := checkTemplateDeployAttenuation(roster, spec.caller); err != nil {
+	access, refused, err := deployAccess(roster, spec.caller)
+	if err != nil {
 		cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
-		writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		writeSpawnFailure(w, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()})
 		return
+	}
+	if err := checkTemplateDeployAttenuation(roster, access, spec.caller); err != nil {
+		refusal := &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
+		approved := false
+		if spec.request == nil {
+			writeSpawnFailure(w, refusal)
+		} else {
+			approved = askToHandOut(w, spec.request, spec.caller, PermPermissionsGrant, refusal,
+				sayDeploy(roster, access, spec.groupName, reinforce))
+		}
+		if approved && reinforce {
+			// The popup can have been open for minutes.
+			spec.intoExisting, approved = reinforcedGroupStill(w, spec.intoExisting, tmpl)
+		}
+		if !approved {
+			cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
+			return
+		}
 	}
 
 	// Freeze the target policy once for the whole template run. A create-new
@@ -854,7 +875,6 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 
 	granter := granterLabel(spec.caller)
 
-	var err error
 	var g *db.AgentGroup
 	var gid int64
 	if reinforce {
@@ -1011,7 +1031,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// Fold the deploy form's per-member profile selections into the roster before
 	// partitioning — so wave 0 AND the persisted choreography for later waves both
 	// carry them. Only members that carried no profile of their own are touched.
-	waves := partitionWaves(roster)
+	waves, notStarted := withoutRefused(partitionWaves(roster), spec.groupName, refused)
 	assignment := normalizeAssignment(spec.assignment)
 	// A zero-agent template creates the group (and materializes rhythms) but
 	// spawns nobody — mirror the pre-JOH-244 empty-roster behaviour instead of
@@ -1059,6 +1079,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		perAgentWorktrees:    spec.perAgentWorktrees,
 		caller:               spec.caller,
 		granter:              granter,
+		access:               access,
 		templateName:         tmpl.Name,
 		suppressOwner:        reinforce,
 		proofToken:           spec.proofToken,
@@ -1066,6 +1087,9 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		codexGitCommonDir:    spec.codexGitCommonDir,
 		effectiveSandbox:     &effectiveSandbox,
 	})
+	for _, res := range notStarted {
+		wr.failMember(res)
+	}
 
 	resp := map[string]any{
 		"group":    spec.groupName,
@@ -1110,6 +1134,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 			CodexGitCommonDir: spec.codexGitCommonDir,
 			Caller:            spec.caller,
 			Granter:           granter,
+			Access:            access,
 			Assignment:        assignment,
 			Process:           procPhases,
 			WorkPattern:       tmpl.WorkPattern,

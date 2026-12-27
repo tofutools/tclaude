@@ -190,8 +190,9 @@ func TestGranterScopesForSlugUsesNarrowedOwnerTier(t *testing.T) {
 		PermGroupsMembersSpawn: {Unrestricted: true}}, PermGroupsMembersSpawn)
 	assert.False(t, scoped, "an unrestricted owner tier stays unconstrained, as before Phase 6")
 
-	_, scoped = granterScopesForSlug(src, cfg, nil, PermGroupsMembersSpawn)
-	assert.False(t, scoped, "a non-owner with no grant is unconstrained (permissions.grant is recursive)")
+	scopes, scoped = granterScopesForSlug(src, cfg, nil, PermGroupsMembersSpawn)
+	assert.True(t, scoped)
+	assert.Empty(t, scopes, "a non-owner with no grant gives nobody what it does not have")
 }
 
 // An EXPLICIT grant resolves first and is untouched by any narrowing: the

@@ -22,6 +22,7 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { Menu, MenuItem, MenuSep } from './ui-components.js';
 import { TO_COLLAB_LABEL } from './overlay-window-controls.js';
@@ -193,8 +194,8 @@ export function PeopleStack({ people = [], max = 4, onClick = null, label = 'Peo
   const names = people.map((p) => `${p.name}${p.note ? ` (${p.note})` : ''}`).join(', ');
   return html`<button data-ui-exempt type="button" class="reh-stack" aria-label=${`${label}: ${people.length ? names : 'nobody yet'}`}
       title=${people.length ? names : 'Nobody yet: share it'} onClick=${onClick || undefined}>
-    <span class="reh-avatars" aria-hidden="true">${people.slice(0, max).map((p) => html`<span key=${p.id}
-      class=${`reh-avatar${p.offline ? ' offline' : ''}${p.state ? ` ${p.state}` : ''}`}>${(p.name || '?').trim().charAt(0).toUpperCase() || '?'}</span>`)}</span>
+    <span class="reh-avatars" aria-hidden="true">${people.slice(0, max).map((p) => html`<${Face} key=${p.id} id=${p.id}
+      class=${`reh-avatar${p.offline ? ' offline' : ''}${p.state ? ` ${p.state}` : ''}`}>${(p.name || '?').trim().charAt(0).toUpperCase() || '?'}<//>`)}</span>
     <span class="reh-stack-count">${people.length > max ? `+${people.length - max}` : people.length || '＋'}</span>
   </button>`;
 }

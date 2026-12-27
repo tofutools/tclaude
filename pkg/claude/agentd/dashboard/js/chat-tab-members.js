@@ -6,7 +6,8 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { SpawnIcon } from './spawn-icon.js';
 import { AgentsContext, agentStatus, KIND_ORDER, StatusDot } from './chat-tab-agents.js';
-import { clockTime, dayLabel, directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
+import { authorLook, clockTime, dayLabel, directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
+import { aboutOf, Face, statusWords } from './faces.js';
 import { Signs } from './chat-tab-owner.js';
 import { HarnessLogo, runsOn } from './chat-tab-runs.js';
 import { MailboxCount } from './chat-tab-mailboxes.js';
@@ -93,7 +94,7 @@ export function adminItem({ channel, id, name, members, actions }) {
 // agentItems are what one can do with an agent, on its card. main is the
 // first of them: Groups' own Focus window where a window on the daemon's machine is of
 // use, else the terminal in the page. group is where it is shown, admin its adminItem.
-export function agentItems({ agent, id, name, group = '', actions, onOpen, admin = null, onTakeOut = null }) {
+export function agentItems({ agent, id, name, group = '', actions, onOpen, onProfile = null, admin = null, onTakeOut = null }) {
   const window = !!actions.windowHere?.();
   const online = !!agent?.online;
   return [
@@ -103,6 +104,7 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, admin
     agent && !online && !agent.external_steward && { key: 'start', main: true, label: agent.waking ? 'Starting…' : 'Start', disabled: !!agent.waking, run: () => actions.startNow({ id, name }) },
     agent && (actions.agentMenu ? { key: 'more', label: 'More…', opens: true, run: () => actions.agentMenu({ agentId: id, name, group }) }
       : { key: 'groups', label: 'Show in Groups', run: () => actions.showInGroups(agent, group) }),
+    agent && onProfile && { key: 'profile', label: 'Edit profile…', title: 'Its picture, a few words about it, and its status', opens: true, run: () => onProfile({ id, name: agent.title || name }) },
     agent?.conv_id && { key: 'permissions', label: 'Permissions…', run: () => actions.permissions(agent) },
     admin,
     { key: 'copy', label: 'Copy id', run: () => actions.copyId(id) },
@@ -114,12 +116,18 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, admin
 // onCard where that is a sheet.
 const opensCard = ({ id, name }, onCard) => ({ 'data-card': id, 'data-card-name': name, 'aria-haspopup': 'dialog', ...(onCard ? { onClick: () => onCard({ id, name }) } : { 'data-card-click': '' }) });
 
+// MemberFace has what the agent does in its corner.
+function MemberFace({ id, name }) {
+  const { initials, look } = authorLook(id, name);
+  return html`<${Face} id=${id} class="chat-avatar chat-avatar-small" plain=${`chat-avatar-${look}`} aria-hidden="true" after=${html`<${StatusDot} id=${id} said />`}>${initials}<//>`;
+}
+
 function Member({ member, box, limit, onCard }) {
   const { id, name, role, agent, status } = member;
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" ...${opensCard(member, onCard)}>
-      <${StatusDot} id=${id} said />
+      <${MemberFace} id=${id} name=${name} />
       <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /><${HarnessLogo} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
-        <small class="chat-member-does">${[runsOn(agent)?.model, role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
+        <small class="chat-member-does">${[statusWords(aboutOf(id).status), runsOn(agent)?.model, role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
   </li>`;
@@ -135,7 +143,7 @@ function invitedWhen({ invited_by: by, invited_at: at }) {
 function Pending({ pending, agents, onCard, onTakeBack }) {
   return html`<div class="chat-members-part"><h3 class="ui-eyebrow">Invited, no answer yet <small>${pending.length}</small></h3>
     <ul>${pending.map((one) => html`<li key=${one.id} class="chat-member chat-member-pending"><button data-ui-exempt type="button" class="chat-member-row" ...${opensCard(one, onCard)}>
-      <${StatusDot} id=${one.id} said />
+      <${MemberFace} id=${one.id} name=${one.name} />
       <span class="chat-member-name"><strong>${one.name}</strong> <small title=${one.id}>${shortAgentId(one.id)}</small>
         <small class="chat-member-does">${[invitedWhen(one), agentStatus(agents.get(one.id))?.text].filter(Boolean).join(' · ')}</small></span></button>
       ${onTakeBack && html`<${Button} size="sm" aria-label=${`Take back the invitation of ${one.name}`} onClick=${() => onTakeBack(one)}>Take back<//>`}

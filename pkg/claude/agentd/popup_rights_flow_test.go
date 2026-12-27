@@ -109,6 +109,7 @@ func TestPopup_RefusesAnUnclearRequest(t *testing.T) {
 	}
 	f := newPopupFlow(t)
 	require.NoError(t, db.GrantAgentPermission(popupAsks, agentd.PermPermissionsGrant, "test"))
+	require.NoError(t, db.GrantAgentPermission(popupAsks, agentd.PermHumanNotify, "test"))
 	rec := askPopup(f, http.MethodPost, "/v1/permissions/grant", `{"slug":"human.notify","target":"gets","from_a_newer_version":1}`)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }

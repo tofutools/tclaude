@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -161,6 +162,33 @@ func aboutStatusOf(a *db.About) *agent.AboutStatus {
 		return nil
 	}
 	return &agent.AboutStatus{Emoji: a.StatusEmoji, Text: a.StatusText, Until: rfc3339(a.StatusUntil)}
+}
+
+// dashboardAbout is one entry of the snapshot. Name is only the operator's: an agent's title
+// stands in the snapshot already.
+type dashboardAbout struct {
+	Name    string             `json:"name,omitempty"`
+	About   string             `json:"about,omitempty"`
+	Emoji   string             `json:"emoji,omitempty"`
+	Color   string             `json:"color,omitempty"`
+	Picture string             `json:"picture,omitempty"`
+	Status  *agent.AboutStatus `json:"status,omitempty"`
+}
+
+func collectAboutSnapshot() map[string]dashboardAbout {
+	all, err := db.ListAbout()
+	if err != nil {
+		slog.Warn("about: read for the dashboard", "error", err)
+		return nil
+	}
+	out := make(map[string]dashboardAbout, len(all))
+	for _, a := range all {
+		one := dashboardAbout{Name: a.Name, About: a.Text, Emoji: a.Emoji, Color: a.Color, Picture: a.Picture, Status: aboutStatusOf(a)}
+		if one != (dashboardAbout{}) {
+			out[a.Participant] = one
+		}
+	}
+	return out
 }
 
 func aboutView(a *db.About) aboutJSON {

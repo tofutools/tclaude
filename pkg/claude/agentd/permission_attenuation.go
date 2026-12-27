@@ -28,27 +28,9 @@ import (
 // silently narrowed grant looks like it worked, and the agent discovers the
 // truth as a mystery 403 several turns later.
 //
-// What this check is NOT: it does not add a requirement that a granter hold
-// the slug it confers. permissions.grant has always been recursive (see its
-// registry entry), and an orchestrator routinely grants workers slugs it has
-// no use for itself. This check constrains the SHAPE of a conferred grant
-// against the granter's own shape, and only when the granter's own hold on
-// that slug is scoped. Tightening delegation to hold-it-to-grant-it is a
-// separate policy decision, not this one.
-//
-// That leniency is only safe because the granter cannot MANUFACTURE the
-// unheld state for itself. Two guards keep it honest, and both belong to this
-// rule rather than to the endpoints they live in:
-//
-//   - a DENY confers nothing (not "unconstrained"), so denying yourself a
-//     narrowly scoped slug does not buy you the right to re-grant it wide;
-//   - selfScopeShedRefused blocks an agent from revoking its own scoped grant,
-//     and a deny on itself, which may stand where such a grant was.
-//
-// A residual remains by design: a DIFFERENT agent holding permissions.revoke
-// can strip A's scoped grant, after which A is genuinely unheld and the
-// leniency applies. That is collusion between two permission administrators,
-// and narrowing it belongs with the wider delegation-policy question above.
+// A right that the granter does not hold at all is not theirs to give either, as little as
+// one that they are denied. Holding it by ownership, a group's grants, the defaults or sudo
+// counts, each with its own scope. The operator is not held to any of this.
 
 // conferredGrant is one permission a request is about to mint onto another
 // agent: the slug plus the canonical scope JSON it would be written with
@@ -141,15 +123,9 @@ func permissionScopeCovers(granter, conferred PermissionScope) bool {
 }
 
 // granterScopesForSlug returns the granter's own winning-tier scopes for slug,
-// or (nil, false) when the granter imposes no scope constraint at all.
-//
-// "No constraint" covers two cases that are different for authorization but
-// identical for delegation shape:
-//
-//   - the granter's winning tier holds at least one UNSCOPED row (tier union
-//     with unscoped is unscoped — the same rule evalPermissionScope applies);
-//   - nothing grants the granter this slug, so there is no shape to attenuate
-//     against (see the "what this check is NOT" note above).
+// or (nil, false) when the granter's winning tier holds at least one UNSCOPED row (tier union
+// with unscoped is unscoped — the same rule evalPermissionScope applies). No scopes at all
+// (empty, true) is a granter that does not hold slug, or is denied it: nothing to give.
 //
 // Positive sources compose. A scoped explicit grant for group B and an owner
 // grant for group A therefore attenuate against A OR B, just as the action
@@ -158,14 +134,7 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 	v := resolveEffectivePermissionVerdictFrom(src, slug,
 		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
 	if v.Resolution == permDeny {
-		// A granter DENIED a slug may confer nothing through it. Reading a deny
-		// as "unconstrained" (the same answer as "does not hold it") would make
-		// the whole rule sheddable: an agent whose grant is narrowly scoped
-		// could deny the slug ON ITSELF, which replaces the scoped row, and then
-		// confer it unscoped because it no longer "holds" a scope to attenuate
-		// against. An empty scope set is the fail-closed reading, and it costs
-		// nothing legitimate — an agent conferring a capability it is itself
-		// forbidden is not a flow worth preserving.
+		// A granter DENIED a slug may confer nothing through it.
 		return []PermissionScope{}, true
 	}
 	if v.Resolution == permUndecided {
@@ -173,13 +142,10 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		// bypass may — and if every owned group narrows the slug, that
 		// narrowing is the whole of the granter's authority for it.
 		entry, conferred := ownerTier[slug]
-		if slug == PermGroupsLinkAdd && len(ownerTier) > 0 {
-			// Owning a group gave this for the group, and so bounded what an owner
-			// could confer. It no longer does, and an owner that does not hold it
-			// confers nothing, rather than all.
+		if !conferred {
 			return []PermissionScope{}, true
 		}
-		if !conferred || entry.Unrestricted {
+		if entry.Unrestricted {
 			return nil, false
 		}
 		// A DEGRADED entry reaches here with no usable scopes: the daemon
@@ -241,8 +207,8 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 }
 
 // checkGrantAttenuation refuses a mint whose conferred grants are wider than
-// the granter's own. It returns nil for a human granter and for every grant
-// the granter holds unscoped, so it is a no-op on every pre-scope deployment.
+// the granter's own, or that the granter does not have. It returns nil for a human
+// granter and for every grant the granter holds unscoped.
 //
 // Cover is evaluated per granting ROW, not across the union of the granter's
 // rows: an agent whose authority for a slug comes from two disjoint scoped
@@ -257,14 +223,21 @@ func checkGrantAttenuation(granterConvID string, conferee grantConferee, grants 
 	// Read the granter's permission sources ONCE. A spawn conferring a dozen
 	// overrides would otherwise pay a config load plus three queries per slug
 	// for one unchanging caller state.
-	src := loadPermSources(granterConvID)
+	// A sudo grant for a number of uses is for those, not for giving away.
+	src := withoutLimitedSudo(loadPermSources(granterConvID))
 	cfg, _ := config.LoadShared()
 	// The owner tier is read once too, and only matters for a slug the
 	// granter holds through ownership alone (see granterScopesForSlug).
 	ownerTier := ownerImpliedTierFor(granterConvID)
 	var granterAgentID string
 	for _, grant := range grants {
+		if denied := deniedUnder(src, cfg, grant.Slug); denied != "" {
+			return fmt.Errorf("permission %q: it includes %s, which you are denied yourself", grant.Slug, denied)
+		}
 		granterScopes, scoped := granterScopesForSlug(src, cfg, ownerTier, grant.Slug)
+		if scoped && len(granterScopes) == 0 {
+			return notHeldError(grant.Slug)
+		}
 		if !scoped {
 			continue
 		}
@@ -411,13 +384,8 @@ func targetIsCaller(callerConvID string, target *resolvedTarget) bool {
 // selfScopeShedRefused blocks an agent from REVOKING its own scoped grant, or a
 // deny on itself.
 //
-// Attenuation asks "what is your own scope for this slug", and answers
-// "unconstrained" when the granter holds no scope — the settled reading, since
-// permissions.grant is recursive and an orchestrator routinely grants slugs it
-// does not hold. That answer is only safe if the granter cannot MANUFACTURE
-// the unheld state: an agent whose grant is pinned to one group could otherwise
-// revoke its own narrowed row and immediately confer the slug unscoped, on
-// itself or on a child, with the pin gone.
+// A deny on an agent, and the number in its own grant, are the operator's limits on it:
+// taking the row away can leave more than before, from its groups or the defaults.
 //
 // So: your own narrowing is not yours to remove. It costs nothing legitimate —
 // an agent reducing its own authority can still deny itself the slug outright
@@ -544,37 +512,54 @@ func normalizeBlueprintGrants(in []db.PermissionGrant) ([]db.PermissionGrant, *s
 // by the same deploy request and must clear the same bar, and the background
 // wave runner is far too late to refuse.
 //
-// An agent whose access does not resolve (vanished or disabled profile) is
-// skipped: it will never spawn, so it confers nothing, and reporting that here
-// would pre-empt the per-agent error the deploy already gives it.
-func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, callerConvID string) error {
-	if callerConvID == "" || len(agents) == 0 {
+// access is what deployAccess found. An agent that is missing in it is refused by its wave.
+func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[string]db.WaveAccess, callerConvID string) error {
+	if callerConvID == "" {
 		return nil
 	}
 	for _, a := range agents {
-		roles, roleFail := resolveTemplateAgentRoles(a)
-		if roleFail != nil {
-			// Fail rather than judge a smaller grant set than the wave runner may
-			// confer. Profile resolution failures are reported by deploy as well.
-			return fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
-				a.Name, roleFail.Msg)
-		}
-		_, overrides, fail := resolveTemplateAgentAccess(a, roles)
-		if fail != nil {
-			continue
-		}
-		grants := make([]conferredGrant, 0, len(overrides))
-		for _, ov := range overrides {
-			if ov.Override.Effect != db.PermEffectGrant {
-				continue
+		var grants []conferredGrant
+		overrides := access[a.Name].Overrides
+		for _, slug := range db.SortedOverrideSlugs(overrides) {
+			if overrides[slug].Effect == db.PermEffectGrant {
+				grants = append(grants, conferredGrant{Slug: slug, Scope: overrides[slug].Scope})
 			}
-			grants = append(grants, conferredGrant{Slug: ov.Slug, Scope: ov.Override.Scope})
 		}
 		if err := checkGrantAttenuation(callerConvID, grantConferee{descendantByConstruction: true}, grants); err != nil {
 			return fmt.Errorf("template agent %q: %w", a.Name, err)
 		}
 	}
 	return nil
+}
+
+// deployAccess works out once what each agent of a roster gets, for an agent that deploys it:
+// what is judged, what the operator is shown and what every wave gives is the same then,
+// whatever happens to the profiles and roles meanwhile. An agent whose access does not resolve
+// (a profile that is gone or disabled) is not in access, and refused says why. Both are nil for
+// the operator's own deploys, whose waves read the profiles as they are.
+func deployAccess(agents []db.GroupTemplateAgent, callerConvID string) (access map[string]db.WaveAccess, refused map[string]*spawnFailure, err error) {
+	if callerConvID == "" {
+		return nil, nil, nil
+	}
+	access, refused = make(map[string]db.WaveAccess, len(agents)), map[string]*spawnFailure{}
+	for _, a := range agents {
+		roles, roleFail := resolveTemplateAgentRoles(a)
+		if roleFail != nil {
+			return nil, nil, fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
+				a.Name, roleFail.Msg)
+		}
+		owner, given, fail := resolveTemplateAgentAccess(a, roles)
+		if fail != nil {
+			refused[a.Name] = fail
+			continue
+		}
+		overrides := make(map[string]db.PermissionOverride, len(given))
+		for _, ov := range given {
+			overrides[ov.Slug] = ov.Override
+		}
+		access[a.Name] = db.WaveAccess{Owner: owner, Overrides: overrides}
+	}
+	return access, refused, nil
 }
 
 // agentPermissionOverrides reads a live agent's complete per-slug override set

@@ -10,7 +10,9 @@ import { adminItem, agentItems } from './chat-tab-members.js';
 import { closeItems } from './chat-tab-direct.js';
 import { muteItems } from './chat-tab-mute.js';
 import { Owners } from './chat-tab-owner.js';
-import { openChannelForm, openMuteSheet } from './phone-chat-sheets.js';
+import { clearStatus } from './chat-tab-profile.js';
+import { remoteNodeID } from './fleet-model.js';
+import { openChannelForm, openMuteSheet, openProfileSheet } from './phone-chat-sheets.js';
 import { openPhoneSheet } from './phone-sheet.js';
 import { ButtonRow } from './phone-ui.js';
 import { PushSettings } from './push-settings.js';
@@ -35,11 +37,11 @@ function CardSheet({ of, snapshot, boxes, actions, current, members = [], onTake
   const leave = (run) => { close(); void run(); };
   let items;
   if (agent) {
-    items = agentItems({ ...agent, agent: agentsById(snapshot.value).get(agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(agent)) });
+    items = agentItems({ ...agent, agent: agentsById(snapshot.value).get(agent.id), group: current?.group, actions, onOpen, onProfile: remoteNodeID() ? null : openProfileSheet, admin: adminItem({ ...agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(agent)) });
     items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => openChannelForm('mute', { channel: of.direct, actions }) }).map((item) => (item.key === 'mute' ? { ...item, opens: true } : item)), ...closeItems({ channel: of.direct, actions, what: 'your messages' }));
     items.sort((a, b) => Number(!!b.main) - Number(!!a.main));
   } else if (of.you) {
-    items = operatorItems({ chat: snapshot.value?.chat, ...you, onPush: () => openPhoneSheet({ label: 'Phone push', Body: PushSettings, props: { notify: shellToast } }) });
+    items = operatorItems({ chat: snapshot.value?.chat, ...you, onProfile: openProfileSheet, onClearStatus: () => clearStatus(actions), onPush: () => openPhoneSheet({ label: 'Phone push', Body: PushSettings, props: { notify: shellToast } }) });
   } else if (of.group) {
     items = groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves: folds.moves(of), onMute: (group) => openMuteSheet({ group }, actions) }).flat().map((item) => (item.key === 'mute' ? { ...item, opens: true } : item));
   } else {

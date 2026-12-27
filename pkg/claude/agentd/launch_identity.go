@@ -37,6 +37,9 @@ type launchIdentityRequest struct {
 	// workerDefaults are receiver-owned federation worker grants, layered over
 	// the role and profile grants before the access gate.
 	workerDefaults map[string]db.PermissionOverride
+	// approved is set when the operator is asked for, or has approved, what the request
+	// itself gives beyond what the spawner may give.
+	approved bool
 }
 
 type launchIdentity struct {
@@ -190,21 +193,28 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	}
 
 	if in.spawner != "" {
-		mayMint := false
 		if isOwner {
-			var err error
-			if mayMint, err = spawnerGrantCoversGroup(in.request, in.spawner, PermGroupsOwnersManage, groupName(in.group)); err != nil {
+			mayMint, err := spawnerGrantCoversGroup(in.request, in.spawner, PermGroupsOwnersManage, groupName(in.group))
+			if err != nil {
 				return out, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 			}
-		}
-		if isOwner && !mayMint {
-			if !launchTierIsDefault(tiers, isOwnerSource) {
-				return out, &spawnFailure{http.StatusForbidden, "forbidden",
+			var refusal *spawnFailure
+			reason := ""
+			if !mayMint {
+				refusal = &spawnFailure{http.StatusForbidden, "forbidden",
 					"making the spawned agent a group owner requires the " + PermGroupsOwnersManage + " permission"}
+				reason = "caller lacks " + PermGroupsOwnersManage
+			} else if err := checkOwnership(in.spawner, birthConferee, in.group); err != nil {
+				refusal, reason = &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}, err.Error()
 			}
-			out.notes = append(out.notes, fmt.Sprintf(
-				"%s is_owner ignored (caller lacks %s)", isOwnerSource, PermGroupsOwnersManage))
-			isOwner, isOwnerSource = false, ""
+			switch {
+			case refusal == nil:
+			case launchTierIsDefault(tiers, isOwnerSource):
+				out.notes = append(out.notes, fmt.Sprintf("%s is_owner ignored (%s)", isOwnerSource, reason))
+				isOwner, isOwnerSource = false, ""
+			case !in.approved:
+				return out, refusal
+			}
 		}
 		// Judge everything first. When that fails, an ambient part's GRANTS are
 		// dropped and disclosed (its denies stay: a deny only narrows), and
@@ -219,10 +229,10 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 					dropped = true
 				}
 			}
-			if !dropped {
+			if !dropped && !in.approved {
 				return out, fail
 			}
-			if fail, _ := spawnerMayConfer(in.spawner, birthConferee, parts); fail != nil {
+			if fail, _ := spawnerMayConfer(in.spawner, birthConferee, parts); fail != nil && !in.approved {
 				return out, fail
 			}
 		}
@@ -376,7 +386,7 @@ func groupName(g *db.AgentGroup) string {
 	return g.Name
 }
 
-// defaultProfileConferralFailure refuses an agent making profileName the
+// mayMakeDefaultProfile refuses, unless the operator approves, an agent making profileName the
 // default spawn profile of group when that profile carries birth-time access
 // the agent could not confer itself. A group default applies to every spawn
 // into the group, unattended automations included, and an operator-authored
@@ -385,19 +395,21 @@ func groupName(g *db.AgentGroup) string {
 // the group when the profile makes owners, and permissions.grant plus
 // attenuation for its overrides and its roles' grants. A human (caller "")
 // passes, as on a spawn.
-func defaultProfileConferralFailure(r *http.Request, caller, group, profileName string) *spawnFailure {
+func mayMakeDefaultProfile(w http.ResponseWriter, r *http.Request, caller, group, profileName string) bool {
 	if caller == "" || strings.TrimSpace(profileName) == "" {
-		return nil
+		return true
 	}
 	prof, err := db.ResolveSpawnProfile(profileName)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return false
 	}
 	if prof == nil {
-		return nil
+		return true
 	}
-	return profileConferralFailure(r, caller, nil, prof, group,
-		"a group's default spawn profile applies to every spawn into it, automations included")
+	return mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, nil, prof, group,
+		"a group's default spawn profile applies to every spawn into it, automations included"),
+		nil, prof, "Every new agent in the group "+group+" that no other profile is chosen for")
 }
 
 // profileConferralFailure refuses caller putting birth-time access it could
@@ -432,6 +444,22 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 				"profile %q makes its spawns group owners, which requires %s for %s (%s)",
 				after.Name, PermGroupsOwnersManage, where, why)}
 		}
+		var g *db.AgentGroup
+		if group != "" {
+			if g, err = db.GetAgentGroupByName(group); err != nil {
+				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			}
+		}
+		if group != "" && g == nil {
+			// A group that is being made will be the caller's own.
+			err = checkCoOwnership(caller)
+		} else {
+			err = checkOwnership(caller, grantConferee{}, g)
+		}
+		if err != nil {
+			return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
+		}
 	}
 	roleGrants, err := profileRoleGrants(after)
 	if err != nil {
@@ -458,7 +486,7 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 	return nil
 }
 
-// grantsNotIn is the grants in m that had does not already carry identically:
+// grantsNotIn is the grants in m that had does not already cover:
 // what a write adds or widens. Denies are left out, since a deny only narrows.
 func grantsNotIn(m, had map[string]db.PermissionOverride) map[string]db.PermissionOverride {
 	out := map[string]db.PermissionOverride{}
@@ -466,7 +494,8 @@ func grantsNotIn(m, had map[string]db.PermissionOverride) map[string]db.Permissi
 		if override.Effect != db.PermEffectGrant {
 			continue
 		}
-		if prev, ok := had[slug]; ok && prev == override {
+		if prev, ok := had[slug]; ok && prev.Effect == db.PermEffectGrant && len(addedGrants(
+			[]conferredGrant{{Slug: slug, Scope: prev.Scope}}, []conferredGrant{{Slug: slug, Scope: override.Scope}})) == 0 {
 			continue
 		}
 		out[slug] = override

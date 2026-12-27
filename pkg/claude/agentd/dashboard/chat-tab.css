@@ -345,6 +345,13 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-harness svg { width: 13px; height: 13px; }
 .chat-member-name > .chat-harness { margin-left: 4px; vertical-align: -2px; }
 .chat-model { flex: 0 1 auto; min-width: 0; max-width: 16ch; overflow: hidden; color: var(--ui-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-avatar-large { flex: none; width: 64px; height: 64px; border-radius: 12px; font-size: 24px; }
+.chat-avatar-small { flex: none; align-self: center; width: 26px; height: 26px; font-size: 10.5px; }
+.chat-avatar.face-emoji { font-size: 19px; }
+.chat-avatar-large.face-emoji { font-size: 36px; }
+.chat-avatar-small.face-emoji { font-size: 15px; }
+/* What it does, in the corner of its picture. */
+.chat-avatar-small .chat-dot { position: absolute; right: -3px; bottom: -3px; box-shadow: 0 0 0 2px var(--ui-bg); }
 .chat-avatar-you { background: #9e6a03; }
 .chat-avatar-0 { background: #7d3a4a; }
 .chat-avatar-1 { background: #2f4f73; }
@@ -678,11 +685,15 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px 6px; overflow-y: auto; overscroll-behavior: contain; color: var(--ui-text); font-size: 12.5px; }
 .chat-card-gear.row-actions { position: absolute; top: 8px; right: 8px; opacity: 1; }
 .chat-card-gear .action-menu { position: fixed; bottom: auto; margin: 0; overflow-y: auto; }
-.chat-card-gear + .chat-card-name { padding-right: 26px; }
+.chat-card-gear + .chat-card-top { padding-right: 26px; }
 .chat-card:focus { outline: none; }
 .chat-card-name { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .chat-card-name small, .chat-card-groups small { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
-.chat-card-you { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.chat-card-top { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.chat-card-top > div { min-width: 0; padding-top: 2px; }
+.chat-card-status { display: flex; gap: 7px; margin: 0 0 6px; color: var(--ui-text); overflow-wrap: anywhere; }
+.chat-card-status small { color: var(--ui-muted); font-size: 12px; }
+.chat-card-about { margin: 0 0 10px; color: var(--ui-text); line-height: 1.45; overflow-wrap: anywhere; }
 .chat-card-groups { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; }
 .chat-card-link { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-card-link:hover { text-decoration: underline; }
@@ -788,3 +799,20 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .task-threads li { overflow-wrap: anywhere; }
 .task-threads a { color: var(--ui-focus); }
 .task-threads small { color: var(--ui-muted); }
+
+/* The form for a profile (chat-tab-profile.js). */
+.chat-profile { display: flex; flex-direction: column; gap: 10px; }
+.chat-profile .chat-manage-note { margin: 0; }
+.chat-profile-face { display: flex; align-items: center; gap: 16px; }
+.chat-profile-face > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.chat-profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-profile-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-profile-colors button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.chat-profile-colors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ui-dialog-bg), 0 0 0 4px var(--ui-focus); }
+.chat-profile-colors button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 5px; }
+.chat-profile label > span, .chat-profile-label { display: flex; justify-content: space-between; margin-bottom: 4px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-profile label :is(input, textarea) { box-sizing: border-box; width: 100%; }
+.chat-profile-status { display: flex; gap: 8px; }
+.chat-profile-status > input { flex: 1 1 auto; min-width: 0; }
+.chat-profile-status > select { flex: none; width: 140px; }
+.chat-profile-emoji { padding: 10px; border: 1px solid var(--ui-line); border-radius: 8px; }

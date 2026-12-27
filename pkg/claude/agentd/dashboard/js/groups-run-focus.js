@@ -9,6 +9,7 @@
 // comes from the run API beside the context read model, refreshed on each
 // snapshot poll while the focus is open.
 
+import { Face } from './faces.js';
 import { choiceWords, ruleWords } from './process-rules.js';
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -329,7 +330,7 @@ function PerformerDock({ members, busy, wizard }) {
         event.dataTransfer?.setData('text/plain', memberName(member));
         if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
       }}>
-      <span class=${`pk-avatar ${performerColor(memberKey(member))}`} aria-hidden="true">${[...String(memberName(member) || '?')][0].toUpperCase()}</span>${memberName(member)}
+      <${Face} id=${member.agent_id} class="pk-avatar" plain=${performerColor(memberKey(member))} aria-hidden="true">${[...String(memberName(member) || '?')][0].toUpperCase()}<//>${memberName(member)}
     </span>`)}
     <span class="grf-dock-note">${wizard ? 'drag a hero onto its step' : 'drag onto an agent node to reassign'}</span>
   </div>`;

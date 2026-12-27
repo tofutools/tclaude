@@ -1,6 +1,7 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import { relTime, shortAgentId } from './helpers.js';
 import { humanNotificationMatchesSender } from './human-notification-attention.js';
 import { openHumanNotifications } from './mail-bridge.js';
@@ -329,7 +330,7 @@ export function GroupsNotificationReader({
       <button data-ui-exempt ref=${closeRef} type="button" class="human-notification-drawer-close"
         onClick=${() => onClose(true)} aria-label="Close notification reader" title="Close (Esc)">×</button>
       <div class="human-notification-drawer-sender">
-        <span class="human-notification-drawer-avatar" aria-hidden="true">${senderLabel.slice(0, 1).toUpperCase()}</span>
+        <${Face} id=${message.from_agent} class="human-notification-drawer-avatar" aria-hidden="true">${senderLabel.slice(0, 1).toUpperCase()}<//>
         <span><strong>${senderLabel}</strong>
           <small>${message.group || 'ungrouped'} · ${shortAgentId(descriptor.sender.agent, descriptor.sender.conv)}</small>
         </span>

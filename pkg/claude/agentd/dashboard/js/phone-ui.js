@@ -5,12 +5,13 @@
 // (its "Phone UI primitives" section); a view composes them instead of
 // drawing its own, so every phone view looks like one app.
 //
-// Nothing here knows about the dashboard's data: callers pass names, states
+// Nothing here knows about the dashboard's data, but for the picture of an agent: callers pass names, states
 // and handlers. Every primitive renders plain markup a test can query by
 // role or text.
 
 import { h } from 'preact';
 import htm from 'htm';
+import { faceOf, facePart } from './faces.js';
 import { Button } from './ui-components.js';
 import { Tabs } from './ui-tabs.js';
 
@@ -37,11 +38,14 @@ export function avatarHue(name) {
 // Avatar is a person's or an agent's picture: a coloured circle with an
 // initial, or (bot) a rounded tile with a glyph, the mock's agent icon. badge
 // is a small corner glyph saying what the agent waits on (🔑 an approval, ❓ a
-// question, 💥 an error). dim greys it out (an offline agent).
-export function Avatar({ name = '', glyph = '', bot = false, badge = '', dim = false, class: extra }) {
+// question, 💥 an error). dim greys it out (an offline agent). id is the agent's, for the
+// picture that it has itself (faces.js).
+export function Avatar({ id = '', name = '', glyph = '', bot = false, badge = '', dim = false, class: extra }) {
   const face = glyph || String(name || '?').trim().charAt(0).toUpperCase() || '?';
-  return html`<span class=${join('phone-av', bot && 'phone-av-bot', dim && 'phone-av-dim', extra)}
-    data-hue=${bot ? undefined : avatarHue(name)} aria-hidden="true">${face}${badge && html`<i class="phone-av-badge">${badge}</i>`}</span>`;
+  const own = id && faceOf(id);
+  const { look, style, inside } = own ? facePart(own) : { inside: face };
+  return html`<span class=${join('phone-av', bot && 'phone-av-bot', dim && 'phone-av-dim', extra, look)} style=${style}
+    data-hue=${bot || own ? undefined : avatarHue(name)} aria-hidden="true">${inside}${badge && html`<i class="phone-av-badge">${badge}</i>`}</span>`;
 }
 
 // PILL_TONES are StatePill's colours: ask (purple, a question or decision),

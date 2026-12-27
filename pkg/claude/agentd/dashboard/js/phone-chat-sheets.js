@@ -9,6 +9,7 @@ import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, 
 import { MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
+import { ProfileFields, profileTitle, useProfile } from './chat-tab-profile.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -143,6 +144,13 @@ function InviteSheet({ channel, snapshot, actions, close }) {
   return html`<${FormSheet} title=${inviteTitle(invite, channel)} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
     <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} howFirst /><//>`;
 }
+
+function ProfileSheet({ of, close }) {
+  const form = useProfile({ of, onDone: close });
+  return html`<${FormSheet} title=${profileTitle(of)} form=${form} dirty=${form.dirty} what="this change" save=${form.busy ? 'Saving…' : 'Save'} close=${close}>
+    <${ProfileFields} of=${of} form=${form} phone /><//>`;
+}
+export const openProfileSheet = (of) => openPhoneSheet({ label: profileTitle(of), Body: ProfileSheet, props: { of } });
 
 function MuteSheet({ of, actions, close }) {
   return html`<div class="phone-chat-form"><${SheetTitle}>${muteTitle(of)}<//>

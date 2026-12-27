@@ -24,6 +24,7 @@
 import { h } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import {
   BacklogColumn, BlockDialog, Card, CellAdd, CellCards, LaneHead, OPERATOR, UNASSIGNED, boardColumns, cellAdd, cellClass, columnClass, laneColumn, operatorQuestions, striped, useCellReveal, useLaneDrag,
   headMenu,
@@ -105,7 +106,7 @@ export function cardMarker(task, group, snapshot) {
   const name = member?.title || task.assignee?.name || agentLabel(lane, group, snapshot) || lane;
   // A member's avatar links to its row (cross-links.js).
   const link = member ? agentLink({ group: group.name, node: group.fleet_node?.id || '', id: lane, name }) : {};
-  return { class: '', badge: html`<span class=${`tb-card-marker tb-avatar${member ? ' tb-xlink' : ''}`} ...${link} title=${name} aria-label=${`Assigned to ${name}`}>${String(name).slice(0, 1).toUpperCase()}</span>` };
+  return { class: '', badge: html`<${Face} id=${lane} class=${`tb-card-marker tb-avatar${member ? ' tb-xlink' : ''}`} ...${link} title=${name} aria-label=${`Assigned to ${name}`}>${String(name).slice(0, 1).toUpperCase()}<//>` };
 }
 
 // lanesSay reports a card whose Triage row already says who holds it (You,

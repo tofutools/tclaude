@@ -90,6 +90,30 @@ inherited state. An agent cannot revoke its own grant when that has a scope, nor
 on itself. It can deny itself a slug; to take that back it needs you, or another agent
 with `permissions.revoke`.
 
+### What an agent can give others
+
+An agent that may grant permissions gives others only what it has itself, with a scope no
+wider than its own. What it has by owning a group, by a group's grants, by the defaults or
+by sudo counts, and what it is denied does not. The same holds for:
+
+- the permissions of a spawned agent, a role, a spawn profile or a group
+- making somebody an owner of a group: the agent needs what an owner of that group has
+- widening a group's owner scopes
+- the list that every agent has by default
+- a schedule: an agent that changes what one of the operator's schedules does takes it over,
+  so that it runs with the agent's rights. When and whether it runs can be changed without that.
+
+The refusal names the permission that is missing. The agent asks for it with
+`tclaude agent sudo request <slug>`, or repeats the command with `--ask-human`: the popup lists
+what is given and to whom, and what the operator approves is the operator's grant. That works
+for a grant, an owner, a group's settings, a spawn, a scribe, a spawn profile, a role, and the
+deploy of a template, whose popup lists the rights of each new agent.
+Sudo for a number of uses cannot be handed on. The operator is not held to any of this, and
+what was granted before stays. Denying and revoking are not limited by it.
+
+What an agent gives others while it has a permission by sudo stays when the sudo ends. The
+popup for such a request says so.
+
 ### Defaults installed by setup
 
 `tclaude setup --install-default-agent-permissions` (idempotent) grants the

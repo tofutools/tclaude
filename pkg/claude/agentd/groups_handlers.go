@@ -319,8 +319,7 @@ func handleGroups(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_profile", err.Error())
 			return
 		}
-		if fail := defaultProfileConferralFailure(r, creator, body.Name, groupProfile); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayMakeDefaultProfile(w, r, creator, body.Name, groupProfile) {
 			return
 		}
 		// Validate the optional remote-control policy up front (JOH-262); a bad
@@ -945,6 +944,11 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			return false
 		}
 		u.ownerScopes = canonical
+		added, refusal := checkOwnerScopes(u.caller, u.g, canonical)
+		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, refusal,
+			"More for the owners of the group "+u.g.Name+":\n"+sayGrants(added)) {
+			return false
+		}
 		if peer != nil {
 			if err := peerOwnerScopesFailure(peer.peer, u.g, canonical); err != nil {
 				writeError(w, http.StatusForbidden, "permission", err.Error())
@@ -991,12 +995,30 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		// whose own hold on a slug is scoped could add that slug to a group it
 		// belongs to and, on the very next request, resolve unscoped: the group
 		// tier unions its rows, and one unscoped row absorbs the tier.
+		rows, err := db.ListAgentGroupPermissionRows(u.g.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return false
+		}
+		has := make([]conferredGrant, 0, len(rows))
+		stored := make(map[string]string, len(rows))
+		for _, row := range rows {
+			has = append(has, conferredGrant{Slug: row.Slug, Scope: row.ScopeJSON})
+			stored[row.Slug] = row.ScopeJSON
+		}
+		keepShownLimits(u.r, u.normalizedPermissions)
 		conferred := make([]conferredGrant, 0, len(u.normalizedPermissions))
-		for _, grant := range u.normalizedPermissions {
+		for i, grant := range u.normalizedPermissions {
+			if u.caller != "" && grant.Scope == "" && !grant.ScopeSpecified {
+				// A name alone keeps the limit that is there: what is judged is what is written.
+				grant.Scope = stored[grant.Slug]
+				u.normalizedPermissions[i].Scope = grant.Scope
+			}
 			conferred = append(conferred, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
 		}
-		if err := checkGrantAttenuation(u.caller, grantConferee{}, conferred); err != nil {
-			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		added := addedGrants(has, conferred)
+		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, checkGrantAttenuation(u.caller, grantConferee{}, added),
+			"For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added)) {
 			return false
 		}
 		// A peer's caller reads as the human here, whom attenuation leaves
@@ -1054,8 +1076,7 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			writeError(w, http.StatusBadRequest, "invalid_profile", err.Error())
 			return false
 		}
-		if fail := defaultProfileConferralFailure(u.r, u.caller, u.g.Name, u.profile); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayMakeDefaultProfile(w, u.r, u.caller, u.g.Name, u.profile) {
 			return false
 		}
 	}

@@ -228,3 +228,7 @@
 :root[data-layout="phone"] .chat-task-new { width: 100%; min-height: 44px; }
 :root[data-layout="phone"] .phone-chat-new-task label { display: grid; gap: 4px; margin-bottom: 12px; }
 :root[data-layout="phone"] .phone-chat-new-task :is(select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .chat-profile-colors button { width: 30px; height: 30px; }
+:root[data-layout="phone"] .chat-profile-status { flex-wrap: wrap; }
+:root[data-layout="phone"] .chat-profile-status > input { flex-basis: 50%; }
+:root[data-layout="phone"] .chat-profile-status > select { flex: 1 1 auto; }

@@ -341,6 +341,10 @@ func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 	if approvedOtherTarget(w, r, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}) {
 		return
 	}
+	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage,
+		checkOwnership(grantedBy, grantConferee{agentID: peerAgentID(convID)}, g), sayOwner(g, convID)) {
+		return
+	}
 	fail = addGroupOwner(g, convID, auditedCaller(grantedBy, PermGroupsOwnersManage))
 	if fail != nil {
 		writeSpawnFailure(w, fail)

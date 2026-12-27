@@ -688,9 +688,9 @@ test('what agents do is at their names and under the field, and the members are 
   const card = () => root.querySelector('.chat-card');
   const click = (text) => harness.act(() => [...card().querySelectorAll('button')].find((one) => one.textContent.endsWith(text)).click());
   const choices = async (row) => { await harness.act(() => row.querySelector('.chat-member-row').click()); return [card().querySelector('.chat-card-main').textContent, ...[...card().querySelectorAll('.chat-card-menu .ui-menu-item')].map((one) => one.textContent)]; };
-  assert.deepEqual(await choices(rows()[1]), ['Terminal', 'Message', 'Show in Groups', 'Copy id']);
+  assert.deepEqual(await choices(rows()[1]), ['Terminal', 'Message', 'Show in Groups', 'Edit profile…', 'Copy id']);
   await click('Terminal');
-  assert.deepEqual(await choices(rows()[4]), ['Start', 'Message', 'Show in Groups', 'Copy id']);
+  assert.deepEqual(await choices(rows()[4]), ['Start', 'Message', 'Show in Groups', 'Edit profile…', 'Copy id']);
   await click('Start');
   await choices(rows()[1]);
   await harness.act(() => rows()[1].querySelector('.chat-member-row').click());
@@ -1152,7 +1152,7 @@ test('a right-click on a name or a picture opens the agent\'s card, and it follo
   assert.equal(await right(name), true);
   assert.match(card().querySelector('h2').textContent, /^ann/);
   assert.equal(card().querySelector('.chat-card-main').textContent, 'Terminal');
-  assert.deepEqual(labels(), ['Message', 'Show in Groups', 'Copy id']);
+  assert.deepEqual(labels(), ['Message', 'Show in Groups', 'Edit profile…', 'Copy id']);
   const rows = () => [...card().querySelectorAll('dt')].map((row) => row.textContent);
   const were = rows();
   await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [{ ...snapshot.value.agents[0], branch_pr_number: 7, branch_pr_url: 'https://example.com/7', branch_pr_title: 'Seven', state: { status: 'working', status_detail: 'Bash' } }] }; });
@@ -1178,7 +1178,7 @@ test('the operator has a card too, with the ways to what is theirs, and none for
   const open = () => harness.act(() => me.click());
   await open();
   assert.match(card().querySelector('h2').textContent, /operator \(you\)/);
-  assert.deepEqual(labels(), ['Waiting for you 1', 'New for you 2', 'Threads', 'Your posts', 'Notifications…']);
+  assert.deepEqual(labels(), ['Edit your profile…', 'Waiting for you 1', 'New for you 2', 'Threads', 'Your posts', 'Notifications…']);
   await press('New for you');
   await settle();
   assert.deepEqual([state.open.value.channel, state.open.value.thread], ['ch_2', 'po_7'], 'the first of them is in a thread');
@@ -1191,7 +1191,7 @@ test('the operator has a card too, with the ways to what is theirs, and none for
   await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; return state.refresh(); });
   await settle();
   await open();
-  assert.deepEqual(labels(), ['Threads', 'Your posts', 'Notifications…']);
+  assert.deepEqual(labels(), ['Edit your profile…', 'Threads', 'Your posts', 'Notifications…']);
   await press('Your posts');
   assert.equal(state.page.value, 'search');
   await mounted.unmount();
@@ -1242,7 +1242,7 @@ test('where a window on the host is of use it is the main button, and the termin
   const { root, did, right, card, labels, press, mounted } = await carded(t, { windowHere: () => true });
   await right(root.querySelector('.chat-post .chat-author'));
   assert.match(card().querySelector('.chat-card-main').textContent, /Focus window/);
-  assert.deepEqual(labels(), ['Message', 'Terminal', 'Show in Groups', 'Copy id']);
+  assert.deepEqual(labels(), ['Message', 'Terminal', 'Show in Groups', 'Edit profile…', 'Copy id']);
   await press('Focus window');
   assert.deepEqual(did, [['focus', 'agt_a']]);
   await mounted.unmount();

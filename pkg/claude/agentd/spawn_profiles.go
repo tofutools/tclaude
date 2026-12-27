@@ -581,8 +581,8 @@ func handleSpawnProfiles(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if fail := profileConferralFailure(r, caller, nil, p, "", libraryProfileReach); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, nil, p, "", libraryProfileReach),
+			nil, p, "Every new agent, in any group") {
 			return
 		}
 		id, err := db.CreateSpawnProfile(p)
@@ -650,9 +650,9 @@ func handleGlobalDefaultSpawnProfile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "not_found", "no such profile")
 			return
 		}
-		if fail := profileConferralFailure(r, caller, nil, prof, "",
-			"the global default profile applies to every spawn no group default or named profile overrides, automations included"); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, nil, prof, "",
+			"the global default profile applies to every spawn no group default or named profile overrides, automations included"),
+			nil, prof, "Every new agent that no other profile is chosen for") {
 			return
 		}
 		if err := db.SetDashboardProfileRef(dashboardDefaultProfilePrefKey, dashboardDefaultProfileIDPrefKey, prof.Name, prof.ID); err != nil {
@@ -1403,8 +1403,8 @@ func handleSpawnProfileByName(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if fail := profileConferralFailure(r, caller, existing, p, "", libraryProfileReach); fail != nil {
-			writeSpawnFailure(w, fail)
+		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, existing, p, "", libraryProfileReach),
+			existing, p, "Every new agent, in any group") {
 			return
 		}
 		if fail := peerProfileEditFailure(r, existing, p); fail != nil {

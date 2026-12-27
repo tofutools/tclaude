@@ -21,6 +21,7 @@
 import { h } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import { relTime, shortAgentId } from './helpers.js';
 import { Button, Seg } from './ui-components.js';
 import { RowMenu } from './row-menu.js';
@@ -262,7 +263,7 @@ function Who({ task, group, snapshot }) {
   const link = member ? { ...agentLink({ group: group.name, node: group.fleet_node?.id || '', id: agent, name }), title: undefined } : {};
   return html`<span class=${`tb-who${operator ? ' tb-who-operator' : ''}`} title=${detail ? `${name} · ${detail}` : `${name} · ${agent}`}>
     ${operator && live ? html`<span class="tb-who-mark tb-marker-operator" aria-hidden="true">!</span>`
-      : html`<span class="tb-avatar" aria-hidden="true">${operator ? '★' : name.slice(0, 1).toUpperCase()}</span>`}
+      : html`<${Face} id=${operator ? '' : agent} class="tb-avatar" aria-hidden="true">${operator ? '★' : name.slice(0, 1).toUpperCase()}<//>`}
     <span class=${`tb-who-name${member ? ' tb-xlink' : ''}`} ...${link}>${name}</span>
   </span>`;
 }
