@@ -322,12 +322,16 @@ func TestChatNotices_AMachineThatIsAway(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{asked.ID: "asked", last.ID: "named"}, waits())
 
-	_, err := db.DeleteChatPost(last.ID, db.ChatOperator)
-	require.NoError(t, err)
-	d, err := db.Open()
-	require.NoError(t, err)
-	_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0`)
-	require.NoError(t, err)
+	// Not while a pass of the daemon's runs: it could have tried the last one just before, and write
+	// down after this when it is due again.
+	agentd.HoldFederationOutboxForTest(func() {
+		_, err := db.DeleteChatPost(last.ID, db.ChatOperator)
+		require.NoError(t, err)
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0`)
+		require.NoError(t, err)
+	})
 	assert.Equal(t, map[string]string{asked.ID: "asked", before.ID: "named"}, waits())
 }
 
