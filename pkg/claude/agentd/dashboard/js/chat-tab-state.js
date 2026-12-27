@@ -12,13 +12,14 @@ import { createChatSearch } from './chat-tab-search.js';
 import { NO_MUTES } from './chat-tab-mute.js';
 import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
 import { createRefs } from './chat-tab-refs.js';
+import { createElsewhere } from './chat-tab-elsewhere.js';
 import { createThreadList } from './chat-tab-threads.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
+import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} } }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} }, now = Date.now }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -34,7 +35,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const search = createChatSearch({ api });
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
-  const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads };
+  const elsewhere = createElsewhere({ api, now });
+  const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.
   const focus = signal(null);
@@ -285,7 +287,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       if (again) kept[next]?.open(item, true);
       return;
     }
-    const from = kept[page.peek()] && !next ? { page: page.peek(), item: kept[page.peek()].item.peek(), thread } : null;
+    const from = [CHAT_SEARCH, CHAT_THREADS].includes(page.peek()) && !next ? { page: page.peek(), item: kept[page.peek()].item.peek(), thread } : null;
     const left = threadFeed.peek()?.view.peek().first;
     if (left?.state) threads.note(left.id, !!left.state.done);
     for (const [name, one] of Object.entries(kept)) if (name !== next) one.stop();
@@ -329,6 +331,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!silent) announce(chatLocation(channel || next, thread || item, filter.peek()), correction);
     else if (channel && filter.peek() !== (asked || '')) announce(chatLocation(channel, thread, filter.peek()), true);
     if (next === CHAT_WAITING) void loadList();
+    if (next === CHAT_ELSEWHERE && shown.peek()) elsewhere.tick();
   }
 
   // setFilter shows other posts of the open channel. It is no step for Back.
@@ -353,6 +356,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     timer = timers.setTimeout(tick, POLL_MS);
     if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error) || (page.peek() === CHAT_THREADS && threads.view.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
+    if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
     void tellRead();
   };
 
@@ -397,6 +401,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread || kept[page.value]?.item.value || '', filter.value)),
     search,
     threads,
+    elsewhere,
     focus,
     opens,
     via,
@@ -503,6 +508,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       // This opens a channel too when none is open. Not at once: the router has
       // still to take in the click on the tab that a correction would be of.
       void loadList();
+      if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
       timer = timers.setTimeout(tick, POLL_MS);
     },
   };

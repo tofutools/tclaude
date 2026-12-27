@@ -92,6 +92,14 @@ answers it from this node's human inbox). Each side chooses its own level;
 the hub cannot set it. Downgrading or untrusting affects subsequent authorization
 reads immediately, including reads by in-flight operations.
 
+[Links between groups](#group-links-and-peer-proposals) keep their settings through both. Restricting a
+peer leaves its links as they were set, but a link into a group here carries
+something only while the group is shared with the peer: by a grant, or by
+unrestricted trust. An untrusted peer's links carry nothing. When you trust it
+again, those into its groups are live again, and those into groups here as soon
+as you share the group with it, as untrusting removed its grants. `trust`, and the
+dialog in ⚙ Fleet config → Peers, name them before you confirm.
+
 ## Peer grants: what a peer may see and do
 
 Trusted peers are permission principals. The receiving operator grants a
@@ -1028,8 +1036,9 @@ and mode, and ends when the link or one direction of it is deleted. An explicit
 deny of `agents.status.read` on an agent still wins. Each node holds its own
 half: on an outbound edge, its members hold `agents.status.read` scoped
 `peer=NODE/REMOTE_GROUP` (`permissions ls` shows it as "via link …"); on an
-inbound edge, it shares the group's member status with the linking peer. Both
-are on by default. Turn them off when creating the link (the dialog's
+inbound edge, it shares the group's member status with the linking peer while
+the group is shared with that peer, as its messages need too. Both are on by
+default. Turn them off when creating the link (the dialog's
 checkbox, or `--member-visibility=false`), or later per edge with
 `tclaude agent groups link set LOCAL_GROUP xlink_… --member-visibility off`.
 On an inbound edge the peer proposed, sharing is this node's operator's call:

@@ -17619,6 +17619,11 @@ body.wizard #launch-target :is(.lt-carry-k, .lt-consequence) { color: #e7d9f5; }
 .fa-request { margin: 8px 0; padding: 8px 10px; border: 1px solid #58a6ff55; border-radius: 6px; background: #58a6ff14; color: #a5d6ff; }
 .fa-consequence { margin: 8px 0; padding: 8px 10px; border: 1px solid #f8514966; border-radius: 6px; background: #f851491a; color: #ffa198; }
 .fa-ack { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; }
+.fa-para { margin: 8px 0; }
+.fa-links { margin: 10px 0; padding: 2px 10px; border: 1px solid #30363d; border-radius: 6px; font-size: 13px; font-weight: normal; }
+.fa-links ul { margin: 0; padding: 0; list-style: none; }
+.fa-links li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 0; border-top: 1px solid #21262d; overflow-wrap: anywhere; }
+.fa-links-open { color: #e3b341; }
 .fa-grants-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 10px; }
 .fa-grants-head .fa-grants-add { margin-left: auto; }
 .fa-grants-filter { flex: 1 1 16em; max-width: 420px; background: #0d1117; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; padding: 3px 6px; font: inherit; }

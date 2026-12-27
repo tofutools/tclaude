@@ -1,0 +1,199 @@
+// js/chat-tab-elsewhere.js: a thread on a linked machine, on the desktop and on the phone.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const T = 'po_12ab34cd56ef@laptop';
+const at = (minute) => new Date(2026, 5, 16, 10, minute).toISOString();
+const us = 'peer:inst_us/operator';
+const bob = { author: 'agt_0b0b0b0b@laptop', author_name: 'bob@laptop' };
+const channel = { id: 'ch_aa11bb22cc33@laptop', address: 'ch:web/plans@laptop', kind: 'topic', group: 'web', name: 'plans', machine: 'laptop', version: 3, last_seq: 2 };
+const post = (seq, extra) => ({ id: `po_00000000000${seq}@laptop`, channel_id: channel.id, seq, version: seq, thread: T, created_at: at(seq), ...bob, ...extra });
+const silent = () => Object.assign(new Error("laptop doesn't answer; send it again with --key x"), { status: 424, code: 'peer_unreachable' });
+
+async function setup(t, { phone = false, first = {}, replies = [], shown = true } = {}) {
+  const harness = await createPreactHarness(t);
+  const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
+    ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
+  await loadMarkdownParser();
+  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], error: silent,
+    first: { ...post(1, { body: 'Which day?' }), id: T, thread: undefined, state: { thread: T, replies: replies.length, version: 1, waits_for: { id: us, name: 'you, says laptop' } }, ...first }, replies: [...replies] };
+  const api = {
+    channels: async () => [],
+    waiting: async () => ({ rows: [], more: false }),
+    mailboxes: async () => ({ limit: 100, mailboxes: [] }),
+    thread: async (address, { changedAfter } = {}) => {
+      assert.equal(address, T);
+      there.reads += 1;
+      if (there.away) throw there.error();
+      const answer = { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version };
+      await there.hold;
+      return answer;
+    },
+    post: async (draft) => {
+      there.sent.push(draft);
+      if (there.away) throw there.error();
+      there.version += 1;
+      there.replies.push(post(there.version, { author: us, author_name: 'you, says laptop', body: draft.body }));
+      return { id: there.replies.at(-1).id };
+    },
+  };
+  let time = Date.parse(at(30));
+  let ticks = [];
+  const said = [];
+  const state = createChatState({ api, home: phone, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
+    timers: { setTimeout: (run) => ticks.push(run), clearTimeout: () => { ticks = []; } }, announce: (location, correction) => said.push([location, correction]) });
+  const actions = createChatActions({ api, state, notify: () => {}, takesFiles: true });
+  const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
+  const settle = () => harness.act(async () => { for (let i = 0; i < 80; i += 1) await Promise.resolve(); });
+  const { container: root, unmount } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'elsewhere', item: T }));
+  if (shown) await harness.act(() => state.setShown(true));
+  await settle();
+  // pass lets time go by, with a tick of the page every two seconds.
+  const pass = async (seconds) => { for (let i = 0; i < seconds; i += 2) { time += 2000; const due = ticks; ticks = []; await harness.act(() => { for (const run of due) run(); }); await settle(); } };
+  const button = (name) => [...root.querySelectorAll('.chat-elsewhere button')].find((one) => one.textContent.trim() === name);
+  const click = async (name) => { await harness.act(() => button(name).click()); await settle(); };
+  const field = () => root.querySelector('.chat-elsewhere .chat-composer textarea');
+  const write = async (text) => { await harness.act(() => { field().value = text; field().dispatchEvent(new harness.window.Event('input', { bubbles: true })); }); };
+  const texts = () => [...root.querySelectorAll('.chat-elsewhere .chat-post .chat-text')].map((one) => one.textContent.trim());
+  return { harness, root, state, there, pass, click, button, field, write, texts, settle, said, phonePage, unmount };
+}
+
+test('it opens by its address, says that it is from outside, and shows only what works', async (t) => {
+  const { root, state, texts, said } = await setup(t, {
+    first: { files: [{ filename: 'plan.png', content_type: 'image/png', size_bytes: 2048 }], channels: [{ text: '#plans', id: channel.id, name: 'plans', group: 'web', kind: 'topic' }], body: 'See #plans',
+      state: { thread: T, replies: 1, version: 1, waits_for: { id: us, name: 'you, says laptop' }, tasks: [{ id: 'tk_0a0a0a0a@laptop', title: 'A task' }] } },
+    replies: [post(2, { author: 'peer:inst_us/agent:agt_a', author_name: 'ann, says laptop', body: 'Tuesday', reactions: [{ emoji: '👍', count: 1, who: [{ id: bob.author, name: bob.author_name }] }] })],
+  });
+  assert.deepEqual(state.location.value, { tab: 'chat', selection: 'elsewhere', item: T });
+  assert.deepEqual(said, [], 'the address stays as it was opened');
+  assert.deepEqual(texts(), ['See #plans', 'Tuesday']);
+  const pane = root.querySelector('.chat-elsewhere');
+  assert.equal(pane.querySelector('.chat-outside').textContent.replace(/\s+/g, ' ').trim(), '⇄ On laptop, another machine. From outside: names and texts are as laptop sends them.');
+  assert.match(pane.querySelector('.chat-head').textContent, /# plans in web.*waiting for you, says laptop/s);
+  assert.deepEqual([...pane.querySelectorAll('.chat-author')].map((one) => one.textContent), ['bob@laptop', 'ann, says laptop']);
+  assert.match(pane.querySelector('.chat-file').textContent, /plan\.png.*stays on that machine/s);
+  assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-task').length, 0, 'nothing that leads somewhere');
+  assert.deepEqual([...pane.querySelectorAll('.chat-scroll button:not(.chat-anchor), .chat-composer button')].map((one) => one.textContent.trim()), ['Send']);
+});
+
+test('the operator there is not the one here', async (t) => {
+  const mentions = [{ id: 'operator@laptop', name: 'operator@laptop' }];
+  for (const phone of [false, true]) {
+    const { root, texts, phonePage, unmount } = await setup(t, { phone, first: { body: '@operator which day?', mentions }, replies: [post(2, { body: 'I ask @operator again', mentions })] });
+    assert.deepEqual(texts(), ['@operator which day?', 'I ask @operator again']);
+    assert.equal(root.querySelectorAll('.chat-elsewhere .chat-mention-you, .chat-elsewhere .chat-you-said').length, 0);
+    assert.doesNotMatch(root.querySelector('.chat-elsewhere .chat-anchor').textContent, /@you/);
+    if (phone) assert.equal(phonePage.value.title, '@operator which day?');
+    await unmount();
+  }
+});
+
+test('on the phone the top bar says where it is, and the band whom it waits for', async (t) => {
+  const { root, phonePage, unmount } = await setup(t, { phone: true });
+  assert.equal(phonePage.value.title, 'Which day?');
+  assert.equal(phonePage.value.sub, '# plans in web · laptop');
+  assert.deepEqual(phonePage.value.actions, []);
+  assert.match(root.querySelector('.chat-outside').textContent, /another machine.*waiting for you, says laptop/s);
+  await unmount();
+});
+
+test('it is read every ten seconds, less often while the machine is silent, and not while nobody sees it', async (t) => {
+  const { harness, state, there, pass, root, click, texts, settle } = await setup(t, { shown: false });
+  assert.equal(there.reads, 0, 'not before it shows');
+  await harness.act(() => state.setShown(true));
+  await settle();
+  const during = async (seconds) => { const before = there.reads; await pass(seconds); return there.reads - before; };
+  assert.equal(there.reads, 1);
+  assert.equal(await during(8), 0);
+  assert.equal(await during(12), 2);
+
+  there.replies.push(post(4, { body: 'And?' }));
+  there.version = 4;
+  await pass(10);
+  assert.deepEqual(texts(), ['Which day?', 'And?']);
+
+  there.away = true;
+  assert.equal(await during(10), 1);
+  assert.match(root.querySelector('.chat-silent').textContent, /laptop doesn’t answer\. This is from \d+:\d\d( [AP]M)?\./);
+  assert.deepEqual(texts(), ['Which day?', 'And?'], 'what was read stays');
+  assert.equal(await during(20), 1);
+  assert.equal(await during(40), 1);
+  assert.equal(await during(120), 2);
+  there.away = false;
+  await click('Try again');
+  assert.equal(root.querySelector('.chat-silent'), null);
+  assert.equal(await during(10), 1, 'and it goes on as before');
+
+  await harness.act(() => state.setShown(false));
+  assert.equal(await during(60), 0);
+  await harness.act(() => state.setShown(true));
+  await settle();
+  assert.equal(await during(8), 0, 'coming back read it, and once');
+  await harness.act(() => state.show({ page: 'list' }));
+  assert.equal(await during(60), 0, 'nor when another page is open');
+});
+
+test('a post without an answer stays, and goes out again with the same key', async (t) => {
+  for (const phone of [false, true]) {
+    const { root, there, click, write, field, texts, unmount } = await setup(t, { phone });
+    await write('Wednesday');
+    there.away = true;
+    await click('Send');
+    assert.equal(field().value, 'Wednesday');
+    assert.equal(root.querySelector('.chat-composer .ui-error').textContent, "laptop didn’t answer, so your post may have arrived or not. It's safe to send it again: it is posted only once.");
+    there.away = false;
+    await click('Send');
+    assert.equal(field().value, '');
+    assert.deepEqual(texts(), ['Which day?', 'Wednesday'], 'and it is read at once');
+    assert.equal(there.sent.length, 2);
+    assert.equal(there.sent[0].key, there.sent[1].key);
+    assert.equal(there.sent[0].thread, T);
+
+    // A refusal is one: nothing arrived.
+    there.away = true;
+    there.error = () => Object.assign(new Error('laptop refuses it: too many posts'), { status: 429, code: 'machine_limited' });
+    await write('And noon');
+    await click('Send');
+    assert.equal(root.querySelector('.chat-composer .ui-error').textContent, 'laptop refuses it: too many posts');
+    await unmount();
+  }
+});
+
+test('one that is not open to the operator says so, in no words for a terminal', async (t) => {
+  const { harness, there, root, state, settle } = await setup(t, { shown: false });
+  there.away = true;
+  there.error = () => Object.assign(new Error('no po_…; `tclaude agent chat channels` lists'), { status: 404, code: 'not_found' });
+  await harness.act(() => state.setShown(true));
+  await settle();
+  assert.match(root.querySelector('.chat-silent').textContent, /^This thread is not open to you\. It may be gone, or the link to laptop doesn’t open its channel any more\./);
+  assert.equal(root.querySelector('.chat-elsewhere .chat-composer'), null);
+});
+
+test('who picked keeps the name when a later reading brings only what changed', async (t) => {
+  const picker = 'agt_0c0c0c0c@laptop';
+  const { root, pass, there } = await setup(t, { first: { choices: { options: [{ label: 'Tuesday' }, { label: 'Friday' }], picked: [1], picked_by: picker, picked_at: at(2) } },
+    replies: [post(2, { author: picker, author_name: 'carl@laptop', body: 'Tuesday' })] });
+  const choices = () => root.querySelector('.chat-elsewhere .chat-choices').textContent;
+  assert.match(choices(), /carl@laptop/);
+  await pass(10);
+  assert.equal(there.reads, 2);
+  assert.match(choices(), /carl@laptop/);
+  assert.doesNotMatch(choices(), /agt_/);
+});
+
+test('a post sent while the thread is being read shows at once', async (t) => {
+  const { there, pass, click, write, texts, settle } = await setup(t);
+  await write('Wednesday');
+  let answer;
+  there.hold = new Promise((resolve) => { answer = resolve; });
+  await pass(10);
+  await click('Send');
+  assert.equal(there.reads, 2, 'the reading from before the post is still under way');
+  there.hold = null;
+  answer();
+  await settle();
+  assert.equal(there.reads, 3);
+  assert.deepEqual(texts(), ['Which day?', 'Wednesday']);
+});

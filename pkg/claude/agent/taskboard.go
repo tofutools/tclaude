@@ -122,6 +122,7 @@ type taskboardTask struct {
 		ID          string `json:"id"`
 		ChannelName string `json:"channel_name"`
 		Title       string `json:"title,omitempty"`
+		Outside     bool   `json:"outside,omitempty"`
 		Done        bool   `json:"done,omitempty"`
 		Gone        string `json:"gone,omitempty"`
 	} `json:"threads,omitempty"`
@@ -1011,6 +1012,9 @@ func runTaskboardShow(p *taskboardShowParams, stdout, stderr io.Writer) int {
 	}
 	for _, thread := range t.Threads {
 		line := thread.ID + " in " + chatLine(thread.ChannelName) + ": " + chatLine(thread.Title)
+		if thread.Outside {
+			line += ChatOutsideMark
+		}
 		if thread.Gone != "" {
 			line = thread.ID + ", " + thread.Gone
 		} else if thread.Done {

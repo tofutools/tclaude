@@ -431,6 +431,9 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		if len(text) > 100 {
 			text = append(text[:99], '…')
 		}
+		if asks.Outside {
+			text = append([]rune(chatAuthorMarked(asks.AuthorName, asks.Author, true)+": "), text...)
+		}
 		waits := ""
 		if t.WaitsFor != nil {
 			waits = chatLine(t.WaitsFor.Name)
@@ -448,9 +451,9 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	}
 	toConfirm, moreToConfirm := chatFirst(out.Confirm, p.All)
 	for _, t := range toConfirm {
-		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
+		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(chatAuthorMarked(t.First.AuthorName, t.First.Author, t.First.Outside), t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if p := t.Proposal; p != nil {
-			fmt.Fprintln(stdout, "  "+chatOnePost(p.Author, p.AuthorName, p.Body, p.DeletedAt != "", len(p.Files)))
+			fmt.Fprintln(stdout, "  "+chatOnePost(chatAuthorMarked(p.AuthorName, p.Author, p.Outside), p.Body, p.DeletedAt != "", len(p.Files)))
 		}
 	}
 	if moreToConfirm > 0 {
