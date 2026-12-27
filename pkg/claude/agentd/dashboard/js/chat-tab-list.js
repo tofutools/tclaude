@@ -14,7 +14,7 @@ import { ArchivedBlock } from './chat-tab-manage.js';
 import { machineMute, MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
-import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
+import { listedMachines, machineRows, MachinesButton, offText, SilentLine, useMachineFolds } from './chat-tab-machines.js';
 import { AwayLine, OnlineButton, foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { TabName } from './agent-group-prefix-view.js';
 import { Closable, DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
@@ -150,8 +150,9 @@ export function AlongBlock({ channels, total = 0, row, onJoin, onMore = null }) 
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onMorePairs = null, onMoreDirect = null, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, machines = [], onMuteMachine = null, folds, prefs = dashPrefs }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onMorePairs = null, onMoreDirect = null, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, machines = [], openThere = '', onMuteMachine = null, folds, prefs = dashPrefs }) {
   const machineFolds = useMachineFolds(prefs);
+  const there = listedMachines(machines, { answeringOnly: machineFolds.answeringOnly(), current: openThere });
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { roots, listed, away, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
@@ -189,8 +190,9 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
       ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} look=${look} folds=${folds} arrows=${some} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}
     </div>`)}</div>
     <${AwayLine} folds=${folds} away=${away} />
-    ${machines.length > 0 && html`<div class="chat-list-heading"><h2 class="ui-eyebrow">On other machines</h2></div>
-      <div class="chat-tree chat-machines" role="tree" aria-label="On other machines">${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} mute=${machineMute(list.mutes, machine.name)} onMute=${onMuteMachine} folds=${machineFolds} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}</div>`}
+    ${machines.length > 0 && html`<div class="chat-list-heading"><h2 class="ui-eyebrow">On other machines</h2><span class="chat-list-tools"><${MachinesButton} folds=${machineFolds} /></span></div>
+      <div class="chat-tree chat-machines" role="tree" aria-label="On other machines">${there.listed.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} mute=${machineMute(list.mutes, machine.name)} onMute=${onMuteMachine} folds=${machineFolds} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}</div>
+      <${SilentLine} folds=${machineFolds} silent=${there.silent} />`}
     ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${onMorePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
     ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${ChannelRow} key=${channel.id} channel=${channel} hint=${hint} current=${channel.id === current}
       online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`} />`}

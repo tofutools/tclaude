@@ -297,8 +297,11 @@ func chatForElsewhere(view *chatPostJSON) {
 	if view.TaskFor != nil {
 		view.TaskFor.Why = ""
 	}
-	if view.State != nil && view.State.Start != nil {
-		view.State.Start.Why = ""
+	if view.State != nil {
+		view.State.Untold = "" // of a third machine it is none of theirs
+		if view.State.Start != nil {
+			view.State.Start.Why = ""
+		}
 	}
 }
 
@@ -404,7 +407,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "changed_meanwhile", err.Error())
 	case errors.Is(err, db.ErrChatNotProposed):
 		writeError(w, http.StatusConflict, "not_proposed", err.Error())
-	case errors.Is(err, db.ErrChatReactionLimit):
+	case errors.Is(err, db.ErrChatReactionLimit), errors.Is(err, db.ErrChatReactionPeople), errors.Is(err, db.ErrChatReactionEmojis):
 		writeError(w, http.StatusConflict, "reaction_limit", err.Error())
 	case errors.Is(err, db.ErrChatNameTaken):
 		writeError(w, http.StatusConflict, "exists", err.Error())

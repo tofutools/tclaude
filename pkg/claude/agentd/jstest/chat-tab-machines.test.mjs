@@ -698,3 +698,63 @@ test('what a search there leaves out is not noted as seen, and a post in one cha
   await harness.act(() => state.elsewhere.send({ channel: plans.id, body: 'here' }));
   assert.equal(state.elsewhere.filter.value, '');
 });
+
+test('machines that do not answer can be left out of the list, and come back by themselves', async (t) => {
+  for (const phone of [false, true]) {
+    const { there, pass, rows, press, root, state, harness, settle, stored, unmount } = await setup(t, { phone });
+    const button = () => root.querySelector('[aria-label="Show all machines"]');
+    const line = () => [...root.querySelectorAll('.chat-away')].at(-1)?.textContent;
+    const names = () => rows().filter((row) => row.startsWith('⇄')).map((row) => /^⇄(laptop|rig)/.exec(row)[1]);
+    assert.equal(button().getAttribute('aria-pressed'), 'true');
+    assert.equal(line(), undefined, 'all answer');
+    await press(button());
+    assert.deepEqual(names(), ['laptop', 'rig']);
+
+    there.answer = { channels: [nightly], silent: [off('laptop')] };
+    await pass(60);
+    assert.deepEqual(names(), ['laptop', 'rig'], 'one missed reading does not take it out');
+    await pass(60);
+    assert.deepEqual(names(), ['rig'], `phone ${phone}`);
+    assert.equal(line(), '1 more, doesn’t answer · Show');
+    await harness.act(() => state.setThere({ [plans.id]: 1 }));
+    assert.deepEqual(names(), ['laptop', 'rig'], 'something there is for the operator');
+    await harness.act(() => state.setThere({}));
+    assert.deepEqual(names(), ['rig']);
+    if (!phone) {
+      await harness.act(() => state.show({ page: 'elsewhere', item: T }));
+      await settle();
+      assert.deepEqual(names(), ['laptop', 'rig'], 'a thread there is open');
+      await harness.act(() => state.show({ page: 'list' }));
+      await settle();
+    }
+
+    // Too old, or something else to do there: it stays.
+    there.answer = { channels: [], silent: [off('laptop'), { ...off('rig'), code: 'not_found', problem: 'opens nothing' }] };
+    await pass(60);
+    assert.deepEqual(names(), ['rig']);
+    there.answer = { channels: [], silent: [off('laptop'), off('rig')] };
+    await pass(120);
+    assert.deepEqual(names(), []);
+    assert.equal(line(), '2 more, don’t answer · Show');
+    assert.equal(button().getAttribute('aria-pressed'), 'false', 'the way back stays');
+    await press([...root.querySelectorAll('.chat-away button')].at(-1));
+    assert.deepEqual(names(), ['laptop', 'rig']);
+    assert.equal(line(), '2 that don’t answer · Hide');
+    await press(button());
+    there.answer = { channels: [web, plans], silent: [off('rig')] };
+    await pass(60);
+    assert.deepEqual(names(), ['laptop']);
+    await unmount();
+    const again = await setup(t, { phone, stored });
+    assert.equal(again.root.querySelector('[aria-label="Show all machines"]').getAttribute('aria-pressed'), 'false', 'it is remembered');
+    assert.equal(again.root.querySelector('.chat-all-groups[aria-label="Show all groups"]')?.getAttribute('aria-pressed') ?? 'true', 'true', 'on its own');
+    await again.unmount();
+  }
+});
+
+test('a machine that never answered this page is left out at once', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { takeMachines, listedMachines } = await harness.importDashboardModule('js/chat-tab-machines.js');
+  const first = takeMachines([], { channels: [web], silent: [off('rig'), off('laptop')] }, 0);
+  assert.deepEqual(listedMachines(first, { answeringOnly: true }).silent, ['rig'], 'laptop answered for one of its groups');
+});

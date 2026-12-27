@@ -413,3 +413,116 @@ func TestChatNotices_SoManyAtMost(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "name fewer")
 }
+
+// refuse has Bob's machine refuse the notice of the post.
+func (h *chatNoticeFlow) refuse(post string) {
+	h.t.Helper()
+	for _, env := range h.fh.peer.envelopes(proto.KindChatNotice) {
+		var in proto.ChatNoticePayload
+		require.NoError(h.t, env.DecodePayload(&in))
+		if in.Post == post {
+			ack := h.fh.peer.envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckRefused, Code: "not_exported", Reason: "not for anybody here"})
+			ack.InReplyTo = env.ID
+			h.fh.peer.send(ack)
+			return
+		}
+	}
+	h.t.Fatalf("no notice of %s", post)
+}
+
+// untold waits until the thread says why nobody will answer it.
+func (h *chatNoticeFlow) untold(root, want string) {
+	h.t.Helper()
+	fedEventually(h.t, "the thread says "+want, func() bool {
+		agentd.FlushFederationOutboxForTest()
+		rec := testharness.Serve(h.fh.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(h.t, http.MethodGet, "/v1/chat/threads?post="+root, nil)))
+		require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			First struct {
+				State struct {
+					Untold string `json:"waits_untold"`
+				} `json:"state"`
+			} `json:"first"`
+		}
+		require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.First.State.Untold == want
+	})
+}
+
+// carlTold are the messages to Carl that no answer will come.
+func (h *chatNoticeFlow) carlTold() (out []string) {
+	h.t.Helper()
+	msgs, err := db.ListAgentMessagesForConv(h.carl, 100)
+	require.NoError(h.t, err)
+	for _, m := range msgs {
+		if strings.Contains(m.Subject, "No answer will come") {
+			out = append(out, m.Body)
+		}
+	}
+	return out
+}
+
+// Scenario: Carl asks Ann, and her machine does not take the question. The thread says so, and
+// Carl is told once. He asks Zoe, who can answer.
+func TestChatNotices_AQuestionThatIsRefused(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	asked := h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
+	h.got(1)
+	h.untold(root, "")
+	h.refuse(asked.ID)
+	h.untold(root, "refused")
+	agentd.FlushFederationOutboxForTest()
+	told := h.carlTold()
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], "ann@bob was not told of your question "+asked.ID)
+	assert.Contains(t, told[0], "chat withdraw "+asked.ID)
+
+	h.here(h.carl, map[string]any{"thread": root, "body": "then you?", "ask": "zoe@bob"})
+	h.untold(root, "")
+	assert.Len(t, h.carlTold(), 1)
+}
+
+// Scenario: Ann was told of the question, and then the link is closed. The thread says that she
+// can't read it any more, until the link is open again.
+func TestChatNotices_AQuestionWhoseLinkGoes(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
+	h.got(1)
+	link := func(state string) {
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE federation_group_links SET local_state = ? WHERE direction = 'in'`, state)
+		require.NoError(t, err)
+	}
+	link("revoked")
+	h.untold(root, "closed")
+	told := h.carlTold()
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], "ann@bob can't read the channel any more")
+	// The notice waits in the outbox, and is held back when it is due: that is no second reason.
+	due := func() string {
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0 WHERE kind = 'chat_notice'`)
+		require.NoError(t, err)
+		agentd.FlushFederationOutboxForTest()
+		var state string
+		require.NoError(t, d.QueryRow(`SELECT state FROM federation_outbox WHERE kind = 'chat_notice'`).Scan(&state))
+		return state
+	}
+	assert.Equal(t, db.FedOutboxRefused, due())
+	h.untold(root, "closed")
+	assert.Len(t, h.carlTold(), 1)
+	link("active")
+	h.untold(root, "")
+	assert.NotEqual(t, db.FedOutboxRefused, due(), "it goes out again")
+	// An end of the question, and nobody is told any more.
+	_, err := db.SetChatThreadDone(root, db.ChatOperator, true)
+	require.NoError(t, err)
+	link("revoked")
+	agentd.FlushFederationOutboxForTest()
+	h.untold(root, "")
+	assert.Len(t, h.carlTold(), 1)
+}

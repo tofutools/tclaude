@@ -257,14 +257,19 @@ export const allGroupsText = (all) => (all ? 'On: all groups are shown. Click to
 export function OnlineButton({ folds }) {
   void folds.changes.value;
   const all = !folds.onlineOnly();
-  return html`<${Button} size="sm" class="chat-all-groups" pressed=${all} aria-label="Show all groups" title=${allGroupsText(all)} onClick=${() => folds.setOnlineOnly(all)}><span class="chat-all-groups-sign" aria-hidden="true"></span><//>`;
+  return html`<${AllButton} all=${all} label="Show all groups" title=${allGroupsText(all)} onAll=${(on) => folds.setOnlineOnly(!on)} />`;
 }
+
+// AllButton is on while a list is shown whole, and LeftOut the line below it: text says how many are
+// left out, or would be, and names who.
+export const AllButton = ({ all, label, title, onAll }) => html`<${Button} size="sm" class="chat-all-groups" pressed=${all} aria-label=${label} title=${title} onClick=${() => onAll(!all)}><span class="chat-all-groups-sign" aria-hidden="true"></span><//>`;
+export const LeftOut = ({ all, names, text, onAll }) => html`<p class="chat-away" title=${names.join(', ')}>${text} · <button data-ui-exempt type="button" onClick=${() => onAll(!all)}>${all ? 'Hide' : 'Show'}</button></p>`;
 
 export function AwayLine({ folds, away }) {
   void folds.changes.value;
   if (!away.length) return null;
   const on = folds.onlineOnly();
-  return html`<p class="chat-away" title=${away.join(', ')}>${on ? `${away.length} more, nobody online` : `${away.length} with nobody online`} · <button data-ui-exempt type="button" onClick=${() => folds.setOnlineOnly(!on)}>${on ? 'Show' : 'Hide'}</button></p>`;
+  return html`<${LeftOut} all=${!on} names=${away} text=${on ? `${away.length} more, nobody online` : `${away.length} with nobody online`} onAll=${(all) => folds.setOnlineOnly(!all)} />`;
 }
 
 // treeKey does what the left and right arrow do in a tree: fold and unfold, and go to the

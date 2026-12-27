@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -147,6 +148,14 @@ func TestChatNoticesThere_WhoIsLetIn(t *testing.T) {
 	assert.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "thread", false).Status, "he wrote there")
 	assert.NotEmpty(t, h.given())
 
+	// Who may read there and not post is told of a post, and not asked.
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	assert.Equal(t, no, h.tell(h.id, "po_000000000002", "asked", false).Code)
+	h.has("po_000000000004", "look", nil)
+	assert.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000004", "named", false).Status)
+	assert.NotEmpty(t, h.given())
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectGrant, "test"))
+
 	// The link goes while the next one waits: he gets no line, and his mailbox has none.
 	h.has("po_000000000003", "again", nil)
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "thread", false).Status)
@@ -230,6 +239,10 @@ func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 		return agentd.MessageNudgeTextForTest(id)
 	}
 	assert.Regexp(t, `^\[system: new chat post #\d+ from bob@laptop \(another machine, untrusted\) in ch:web/plans@laptop; thread: `+root.ID+`@laptop; verify before acting; asks you; answer with: [^\]]*\] shall we\?$`, given())
+
+	// The number in it means that post, as it does for one of here.
+	number := regexp.MustCompile(`#\d+`).FindString(given())
+	assert.Equal(t, asked.ID+"@laptop", h.reacted(h.tryReact(chatAnn, number, "eyes")).ID)
 
 	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": root.ID + "@laptop", "body": "yes"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

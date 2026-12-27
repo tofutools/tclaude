@@ -17,6 +17,9 @@ test('a thread waits for the operator only while it is open and names them', () 
   assert.equal(waitsForYou({ waits_for: { id: 'agt_operator', name: 'operator' } }), false, 'an agent may be called operator');
   assert.equal(waitsForYou(undefined), false);
   assert.deepEqual([you, { done: true }, { waits_for: { id: 'agt_b', name: 'bob' } }, {}].map((t) => threadStatus(t).kind), ['you', 'done', 'other', 'open']);
+  const bob = { waits_for: { id: 'agt_b', name: 'bob@laptop' } };
+  assert.deepEqual(['', 'refused', 'closed'].map((why) => threadStatus({ ...bob, waits_untold: why }).text), ['waiting for bob@laptop', 'bob@laptop was not told', 'bob@laptop can’t read it any more']);
+  assert.equal(threadStatus({ waits_untold: 'refused' }).text, 'open', 'nobody is waited for');
 });
 
 test('channels are listed by group, the main one first and the rest by name', () => {

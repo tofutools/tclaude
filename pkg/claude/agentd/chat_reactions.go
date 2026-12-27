@@ -1,11 +1,13 @@
 package agentd
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/emoji"
@@ -40,13 +42,79 @@ func handleChatReactionAdd(w http.ResponseWriter, r *http.Request, by chatCaller
 		// Emoji is one, or its name.
 		Emoji string `json:"emoji"`
 	}
-	if readChatBody(w, r, &body) {
+	if readChatBody(w, r, &body) && !chatReactThere(w, r, by, body.Post, body.Emoji, true) {
 		setChatReaction(w, r, by, body.Post, body.Emoji, true)
 	}
 }
 
 func handleChatReactionRemove(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	setChatReaction(w, r, by, r.URL.Query().Get("post"), r.URL.Query().Get("emoji"), false)
+	post, name := r.URL.Query().Get("post"), r.URL.Query().Get("emoji")
+	if !chatReactThere(w, r, by, post, name, false) {
+		setChatReaction(w, r, by, post, name, false)
+	}
+}
+
+// chatPostRefThere is ref, or the post on another machine when ref is the number of the message that
+// told the caller of it.
+func chatPostRefThere(by chatCaller, ref string) string {
+	n, err := strconv.ParseInt(strings.TrimPrefix(ref, "#"), 10, 64)
+	if err != nil || !by.agent() {
+		return ref
+	}
+	m, err := db.GetAgentMessage(n)
+	if err != nil || m == nil || !callerIsRecipient(by.Conv, m) {
+		return ref
+	}
+	if told := chatThereNoticeOf(m); told != nil {
+		return told.Post + "@" + told.ref
+	}
+	return ref
+}
+
+// chatReactThere sends a reaction to a post on another machine there. It reports whether the post is
+// there, and has then answered.
+func chatReactThere(w http.ResponseWriter, r *http.Request, by chatCaller, ref, name string, on bool) bool {
+	there, err := chatIsThere(by, chatPostRefThere(by, strings.TrimSpace(ref)))
+	if there == nil && err == nil {
+		return false
+	}
+	var groups []chatGroupThere
+	if err == nil {
+		groups, err = there.groups(r, by, PermChatPost)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	setAuditDetail(r, "to "+there.peer.InstanceID)
+	done, err := admitChatMachine(by)
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
+	defer cancel()
+	g, err := chatGroupOf(ctx, groups, by, "", there.thing)
+	var got struct {
+		Emoji string       `json:"emoji"`
+		Post  chatPostJSON `json:"post"`
+	}
+	if err == nil {
+		err = g.ask(ctx, by, http.MethodPost, "reactions", nil, map[string]any{"post": there.thing, "emoji": name, "remove": !on}, &got)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	view := newChatMachineView(g, by)
+	post, ok := view.post(got.Post)
+	if !ok || !emoji.Is(got.Emoji) {
+		writeChatError(w, view.invalid())
+		return true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"emoji": got.Emoji, "post": post, "machine": view.ref})
+	return true
 }
 
 func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref, name string, on bool) {
@@ -73,9 +141,17 @@ func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref,
 	if !requireChatPost(w, r, by, c) || c.Kind == db.ChatDirect && !requireChatDirect(w, r, by, c) {
 		return
 	}
+	// What is there they can always take back.
+	if on && !by.here() && !chatPeerReacts.allow(by) {
+		chatPeerLimited(w, fmt.Sprintf("has reacted here %d times today", chatPeerReactsPerDay), time.Hour)
+		return
+	}
 	called := db.ChatOperator
-	if !by.operator() {
+	switch {
+	case by.agent():
 		called = chatAgentName(by.Conv)
+	case !by.here():
+		called = by.Name
 	}
 	if p, err = db.SetChatReaction(p.ID, by.ID, called, symbol, on); err != nil {
 		writeChatError(w, err)
