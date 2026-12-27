@@ -243,9 +243,9 @@ function requestJobsLocation(loc) {
   }));
 }
 
-function requestChatLocation(loc) {
+function requestChatLocation(loc, chosen) {
   document.dispatchEvent(new CustomEvent('tclaude:restore-location', {
-    detail: { location: normalizeLocation(loc) },
+    detail: { location: normalizeLocation(loc), chosen },
   }));
 }
 
@@ -267,7 +267,8 @@ function requestGroupsLocation(loc) {
 // classes) reuses every lazy-loader hung on that button — the same reasoning as
 // cycleTab() in refresh.js — so a restored /costs or /diagnostics/logs actually loads its
 // data. A non-routable or unknown tab is left as-is.
-function activate(loc, { traversal = false } = {}) {
+// chosen says that the operator went there just now, by a link or a command.
+function activate(loc, { traversal = false, chosen = false } = {}) {
   if (!ROUTABLE_TABS.has(loc.tab)) return;
   // A peer view routes a tab the peer does not offer (a pasted /costs?node=,
   // Back across a revoked grant) to Groups, and says so in the URL.
@@ -327,7 +328,7 @@ function activate(loc, { traversal = false } = {}) {
       // URL did not name a folder.
       restoreMailLocation(loc);
     } else if (loc.tab === 'chat') {
-      requestChatLocation(loc);
+      requestChatLocation(loc, chosen);
     } else if (loc.tab === 'jobs') {
       requestJobsLocation(loc);
     } else if (loc.tab === 'usage') {
@@ -628,7 +629,7 @@ export function navigateToPath(path) {
   // any in-place correction it makes (a bare /config, a peer-view fallback)
   // then rewrites the new entry, never the one the operator came from.
   record(loc);
-  activate(loc);
+  activate(loc, { chosen: true });
   return true;
 }
 

@@ -48,13 +48,17 @@ const sentIn = (value, thread) => (thread && thread.id === value ? thread.sent :
 export const newText = (text, value, thread) => (sentIn(value, thread)?.text && sentIn(value, thread).text === text.trim() ? '' : text);
 export const newFiles = (files, value, thread) => files.filter((file) => !sentIn(value, thread)?.files.some((sent) => sameFile(sent, fileMark(file))));
 
-// files is how many are attached, null where none can be. again is for a form with nothing new
-// after a start that failed.
-export const chatStartHint = (value, hasText, answer, files = null, again = false) => {
+// noThread is whether nothing would be posted, wherever the choice points: there is no message
+// and no file.
+export const noThread = (value, hasText, again = false) => !again && !hasText && !isThreadID(value);
+
+// files is how many are attached. again is for a form with nothing new after a start that failed.
+export const chatStartHint = (value, hasText, answer, files = 0, again = false) => {
   if (again) return 'The task is in this thread already. Another try does not post it again.';
   if (isThreadID(value)) return 'The agent reads all of the thread. A message here becomes a post in it.';
+  if (noThread(value, hasText)) return 'Without a message or a file no thread is started.';
   if (value === NO_THREAD || (!value && answer?.default === NO_THREAD)) return 'The agent gets the message directly. Nobody sees it in the chat.';
-  return hasText ? `${files ? 'The message and the files start' : 'The message starts'} a thread there, as a task for the new agent.` : files === null ? 'Write a message to start a thread with it.' : 'Write a message or attach files to start a thread with them.';
+  return `${files ? 'The message and the files start' : 'The message starts'} a thread there, as a task for the new agent.`;
 };
 
 export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });

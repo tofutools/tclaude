@@ -724,8 +724,10 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   [linked](#tasks-of-a-thread) to the thread.
 
 In the dashboard both spawn forms have the field **Chat thread** under the message, with the
-group's channel chosen. It is not there with the chat off, for a plain shell, or for an agent on
-another machine. *Start an agent here…* in the menu of a thread's first post opens the form on that
+group's channel chosen. The mark beside it says what comes of the choice: without a message or a
+file no thread is started. The field is not there with the chat off, for a plain shell, or for an agent on
+another machine. *Spawn agent…* in the command palette starts with the group whose channel is open,
+in the Chat tab, or else with the one that was open last there. *Start an agent here…* in the menu of a thread's first post opens the form on that
 thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
 threads for tasks*. The entry of a failed start has a button for another try, with the same
 name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.

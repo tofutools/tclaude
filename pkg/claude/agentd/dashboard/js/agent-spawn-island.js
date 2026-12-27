@@ -1,5 +1,5 @@
-import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { chatStartHint, isThreadID, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
+import { ChatStartField, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
+import { isThreadID, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -1379,12 +1379,11 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
         placeholder=${chatPlaces && draft.harness !== 'shell' && isThreadID(draft.chatThread) ? 'optional — the thread is its task' : "optional — the new agent's task, newlines preserved (≤16384 bytes)"} spellcheck="false"></textarea>
     </label>
-    ${chatPlaces && draft.harness !== 'shell' && html`<label class="cron-create-row" id="agent-spawn-chat-thread-row">
-      <span class="cron-create-label">Chat thread</span>
-      <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null}
-        hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
-      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces, attachments.length, nothingNew(draft.initialMessage, attachments, draft.chatThread, draft.chatIn))}</small></span>
-    </label>`}
+    ${chatPlaces && draft.harness !== 'shell' && html`<div class="cron-create-row" id="agent-spawn-chat-thread-row">
+      <label class="cron-create-label" for="agent-spawn-chat-thread">Chat thread</label>
+      <${ChatStartField} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null} disabled=${busy} onChange=${(value) => update('chatThread', value)}
+        hasText=${hasTask} files=${attachments.length} again=${nothingNew(draft.initialMessage, attachments, draft.chatThread, draft.chatIn)} open=${helpOpen} setOpen=${setHelpOpen} />
+    </div>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">
       <span class="cron-create-label">Saved prompts</span>

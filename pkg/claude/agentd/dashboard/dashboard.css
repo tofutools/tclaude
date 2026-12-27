@@ -6935,8 +6935,8 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
    still grows to fill like the inputs. */
 .sbx-section textarea,
 .cron-create-row textarea { flex: 1 1 auto; }
-/* The choice of a chat thread, and what it means under it. */
-.chat-start-field { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+/* The choice of a chat thread, and the mark that says what comes of it. */
+.chat-start-field { flex: 1 1 auto; min-width: 0; }
 .cron-create-row select { text-overflow: ellipsis; }
 /* A standard select in a form row takes the row's flex sizing; its skin is
    ui.css's. */
@@ -8241,6 +8241,7 @@ body.wizard #agent-spawn-role-add .filter-combobox-input { background: #140f28; 
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .spawn-field-help-trigger[aria-expanded="true"] + .spawn-field-description,
+.spawn-field-help-hover:is(:hover, :focus-visible) + .spawn-field-description,
 .spawn-field-description:focus {
   z-index: var(--z-popover); bottom: calc(100% + 4px); left: 0; right: 0;
   width: auto; height: auto; max-height: min(180px, 30vh); overflow: auto;
