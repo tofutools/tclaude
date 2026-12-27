@@ -180,6 +180,8 @@ type chatGiven struct {
 	enough string
 	busy   map[string]int
 	hours  map[string][]chatGivenHour
+	// freed, in a test, hears of each piece that has gone out.
+	freed func()
 }
 
 const chatGivenAtOnce = "is getting enough pieces of files at once already"
@@ -207,6 +209,9 @@ func (g *chatGiven) take(machine string, bytes int64) (done func(), refused stri
 		defer g.mu.Unlock()
 		if g.busy[machine]--; g.busy[machine] <= 0 {
 			delete(g.busy, machine)
+		}
+		if g.freed != nil {
+			g.freed()
 		}
 	}, ""
 }

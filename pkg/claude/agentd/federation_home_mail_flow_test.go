@@ -34,9 +34,7 @@ func homeMailPeer(t *testing.T, fh *fedHarness, name string) *fedPeer {
 		if e != nil {
 			return
 		}
-		p.mu.Lock()
-		p.got = append(p.got, env)
-		p.mu.Unlock()
+		p.take(env)
 	}})
 	require.NoError(t, e)
 	p.cl = cl

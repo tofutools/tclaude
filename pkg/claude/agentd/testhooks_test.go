@@ -878,6 +878,23 @@ func SetChatSendingRunForTest(run func(func())) func() {
 
 func TidyChatFilesOnTheWayForTest() { tidyChatFilesOnTheWay() }
 
+// HoldPeerViewTimeForTest takes the time limit off what peers ask here: a slow machine then only
+// makes a test slow. Hold it before the federation starts.
+func HoldPeerViewTimeForTest() func() {
+	before := fedPeerViewServing
+	fedPeerViewServing = context.WithCancel
+	return func() { fedPeerViewServing = before }
+}
+
+// SetChatPieceFreedForTest hears of each piece of a file that has gone out and freed its place.
+func SetChatPieceFreedForTest(freed func()) func() {
+	chatGivenFiles.mu.Lock()
+	defer chatGivenFiles.mu.Unlock()
+	before := chatGivenFiles.freed
+	chatGivenFiles.freed = freed
+	return func() { SetChatPieceFreedForTest(before) }
+}
+
 // SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
 func SetChatGivenPerDayForTest(bytes int64) func() {
 	chatGivenFiles.mu.Lock()

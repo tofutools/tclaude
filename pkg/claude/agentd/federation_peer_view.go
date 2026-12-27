@@ -50,6 +50,11 @@ var (
 	errPeerViewNoAgents = errors.New("peer does not serve agent peer views")
 )
 
+// fedPeerViewServing is the time that one request of a peer has here. A test can hold it.
+var fedPeerViewServing = func(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, fedPeerViewTimeout)
+}
+
 type fedPeerViewRequest struct {
 	Method string      `json:"method"`
 	URI    string      `json:"uri"`
@@ -265,7 +270,7 @@ func (rt *fedRuntime) acceptPeerViewOpen(peer *db.FederationPeer, env *proto.Env
 	go func() {
 		defer rt.wg.Done()
 		defer rt.releasePeerView(key)
-		ctx, cancel := context.WithTimeout(rt.ctx, fedPeerViewTimeout)
+		ctx, cancel := fedPeerViewServing(rt.ctx)
 		defer cancel()
 		kp, err := stream.NewKeyPair()
 		if err != nil {

@@ -32,6 +32,8 @@ type fedPeer struct {
 	cl  *client.Client
 	mu  sync.Mutex
 	got []*proto.Envelope
+	// news is closed when the next envelope comes.
+	news chan struct{}
 	// agentdPub is the local daemon's key as the hub directory reports it.
 	agentdID string
 	// disconnect takes it off the hub for good.
@@ -48,6 +50,48 @@ func (p *fedPeer) envelopes(kind string) []*proto.Envelope {
 		}
 	}
 	return out
+}
+
+func (p *fedPeer) take(env *proto.Envelope) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.got = append(p.got, env)
+	if p.news != nil {
+		close(p.news)
+		p.news = nil
+	}
+}
+
+// awaitAnswer waits for the envelope of this kind that answers id.
+func (p *fedPeer) awaitAnswer(kind, id string) *proto.Envelope {
+	p.t.Helper()
+	for {
+		p.mu.Lock()
+		if p.news == nil {
+			p.news = make(chan struct{})
+		}
+		news := p.news
+		p.mu.Unlock()
+		for _, e := range p.envelopes(kind) {
+			if e.InReplyTo == id {
+				return e
+			}
+		}
+		awaitEvent(p.t, news, "no "+kind+" came")
+	}
+}
+
+// eventNeverComes only ends a test that waits for an event which never comes; nothing is measured
+// by it.
+const eventNeverComes = 30 * time.Second
+
+func awaitEvent(t *testing.T, event <-chan struct{}, why string) {
+	t.Helper()
+	select {
+	case <-event:
+	case <-time.After(eventNeverComes):
+		t.Fatal(why)
+	}
 }
 
 func (p *fedPeer) send(env *proto.Envelope) {
@@ -157,9 +201,7 @@ func newFedHarness(t *testing.T) *fedHarness {
 			if err != nil {
 				return
 			}
-			p.mu.Lock()
-			p.got = append(p.got, env)
-			p.mu.Unlock()
+			p.take(env)
 		},
 	})
 	require.NoError(t, err)
