@@ -371,7 +371,8 @@ spawn waited, fails the entry with that reason; no other identity stands in.
 The same holds for a linked instance that lost its unrestricted trust.
 The requester is told the outcome: an agent through its inbox, the operator
 in the dashboard Messages tab, where the outcome of a linked instance's spawn
-is told too.
+is told too. The operator of that instance gets it as a message from here, also
+when somebody here cancels the spawn, but not once the link is gone.
 
 A spawn that holds one-time authority cannot wait and is refused even in
 queue mode: one approved by a single human `--ask-human` decision, one
