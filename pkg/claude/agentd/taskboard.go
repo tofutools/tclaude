@@ -494,13 +494,14 @@ type taskboardAgentRef struct {
 	Operator bool `json:"operator,omitempty"`
 }
 
-// taskboardAgentName is an agent's display name, "" when unknown.
+// taskboardAgentName is an agent's display name, "" when unknown, and for one that would
+// pass for the operator.
 func taskboardAgentName(agentID string) string {
 	conv, err := db.CurrentConvForAgent(agentID)
 	if err != nil || conv == "" {
 		return ""
 	}
-	if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle {
+	if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle && !agent.PassesForOperator(t) {
 		return t
 	}
 	return ""

@@ -28,6 +28,8 @@ func CrossAgentAuth(verb string) string {
 // help by applyCrossAgentTargetHelp; the others (positional selectors) carry
 // it in their Long text.
 var crossAgentAuthVerbs = map[string]string{
+	"about clear":             "about",
+	"about set":               "about",
 	"clone":                   "clone",
 	"codex-app-server status": "context-info",
 	"compact":                 "compact",

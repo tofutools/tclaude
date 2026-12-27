@@ -109,6 +109,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		post.printNames(stdout)
 		post.printAbsent(stdout, "")
 		post.printOffline(stdout)
+		post.Operator.print(stdout)
 		offerChatFiles(post.FileLinks, stdout, stderr)
 		post.printLink(stdout)
 		return rcOK

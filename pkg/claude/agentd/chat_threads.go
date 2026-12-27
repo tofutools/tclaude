@@ -185,6 +185,8 @@ type chatSent struct {
 	unresolved []string
 	wakes      []db.ChatWake
 	absent     []chatAbsentJSON
+	// toOperator: it is a direct message to the operator.
+	toOperator bool
 }
 
 // answer is what the sender learns beside the post.
@@ -192,6 +194,11 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
+	}
+	if !by.operator() && (s.toOperator || s.post.Asks == db.ChatOperator) {
+		if status := operatorStatus(); status != nil {
+			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
+		}
 	}
 	if s.created {
 		if offer := offerChatFileLinks(by.Conv, s.post); offer != nil {
@@ -257,12 +264,13 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		}
 		// Before anything is made or asked for it.
 		if !files.any() && pick == nil && !body.propose {
-			if err := checkChatSays(text, chatParticipantName(to)); err != nil {
+			if err := checkChatSays(text, chatParticipantName(to), db.OperatorName()); err != nil {
 				writeChatError(w, err)
 				return sent, false
 			}
 		}
 		if to == db.ChatOperator {
+			sent.toOperator = true
 			if !requireChatDirect(w, r, by, c) {
 				return sent, false
 			}
@@ -873,6 +881,9 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 	}
 	on := chatFold(q.Get("on"))
+	if isOperatorsName(on) {
+		on = db.ChatOperator
+	}
 	var in db.ChatPlaces
 	if by.operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {

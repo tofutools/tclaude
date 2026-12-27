@@ -74,6 +74,7 @@ nav:
       - Agents and groups: agents-and-groups.md
       - Task boards: taskboard.md
       - Chat: chat.md
+      - Pictures and status: about.md
       - Spawning and lifecycle: spawning-and-lifecycle.md
       - Launch resolution: launch-resolution.md
       - Permissions and audit: permissions-and-audit.md

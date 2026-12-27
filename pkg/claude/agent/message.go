@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -526,26 +527,59 @@ func NoticeSenderName(title string) string {
 		return r
 	}, title)
 	name = truncate(sanitizeNudgeTitle(name), nudgeSenderNameMax)
-	if PassesForOperator(name) {
+	if PassesForOperator(title) || PassesForOperator(name) {
 		return ""
 	}
 	return name
 }
 
 // PassesForOperator reports whether a reader could take an agent of this name for
-// the human operator. Only its letters and digits count.
+// the human operator: by that word, by the name that the operator gave themselves, or with
+// an "(operator)" behind or before another name, in brackets of any kind. Of the rest only its
+// letters and digits count.
 func PassesForOperator(name string) bool {
-	letters := strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
+	if operatorWordPattern.MatchString(onlyLetters(name, true)) || operatorInBrackets.MatchString(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(name)), " ")) {
+		return true
+	}
+	letters := onlyLetters(name, false)
+	own := onlyLetters(db.OperatorName(), false)
+	if own == "" {
+		return false
+	}
+	before, is := strings.CutSuffix(letters, own)
+	after, begins := strings.CutPrefix(letters, own)
+	return letters == own || is && operatorWordPattern.MatchString(before) || begins && operatorWordPattern.MatchString(after)
+}
+
+var operatorWordPattern = regexp.MustCompile(`(^|\()(the)?(human)?operator(\(|$)`)
+
+// Also with more in the brackets, as "(operator - away)": the word begins or ends what is in them.
+var (
+	operatorInBrackets = regexp.MustCompile(`\( *(the )?(human )?operator( |\(|$)|\(([^(]* )?operator *(\(|$)`)
+	notLetters         = regexp.MustCompile(`[^\p{L}\p{N}(]+`)
+)
+
+// bracketSign is a small letter, "(" for a bracket of any kind, whichever way it opens, also
+// for quotes and < > and |, or -1 for what nobody sees.
+func bracketSign(r rune) rune {
+	switch {
+	case strings.ContainsRune("\u115f\u1160\u3164\uffa0", r) || unicode.In(r, unicode.Cf, unicode.Mn):
+		return -1
+	case unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi) || strings.ContainsRune("»›”<>|\"", r):
+		return '('
+	}
+	return unicode.ToLower(r)
+}
+
+// onlyLetters is the name's letters and digits, small. brackets keeps those too, as bracketSign
+// has them.
+func onlyLetters(name string, brackets bool) string {
+	return strings.Map(func(r rune) rune {
+		if r = bracketSign(r); unicode.IsLetter(r) || unicode.IsDigit(r) || brackets && r == '(' {
+			return r
 		}
 		return -1
 	}, norm.NFKC.String(name))
-	switch strings.TrimPrefix(letters, "the") {
-	case "operator", "humanoperator":
-		return true
-	}
-	return false
 }
 
 // SenderTitle is TitleFor for a sender, "" when it would pass for the operator.
