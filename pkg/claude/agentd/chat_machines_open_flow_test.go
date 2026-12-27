@@ -16,8 +16,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// toldOfLinks are the messages to the operator whose subject has the words.
-func toldOfLinks(t *testing.T, words string) (bodies []string) {
+// messagesAbout are the messages to the operator whose subject has the words.
+func messagesAbout(t *testing.T, words string) (bodies []string) {
 	t.Helper()
 	d, err := db.Open()
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestChatMachinesOpen_ToldFirst(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, done, "the chat is off: it waits")
 	assert.False(t, opens())
-	assert.Empty(t, toldOfLinks(t, about))
+	assert.Empty(t, messagesAbout(t, about))
 
 	cfg, err := config.Load()
 	require.NoError(t, err)
@@ -77,15 +77,15 @@ func TestChatMachinesOpen_ToldFirst(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, done)
 	assert.True(t, opens())
-	require.Len(t, toldOfLinks(t, about), 1)
-	assert.Contains(t, toldOfLinks(t, about)[0], "Channels here, open to others:\n- “web”: the agents of “counterslop” on bob", "it says what they open while they are closed")
+	require.Len(t, messagesAbout(t, about), 1)
+	assert.Contains(t, messagesAbout(t, about)[0], "Channels here, open to others:\n- “web”: the agents of “counterslop” on bob", "it says what they open while they are closed")
 
 	_, err = d.Exec(`DELETE FROM human_messages`)
 	require.NoError(t, err)
 	done, err = agentd.OpenChatMachinesForTest()
 	require.NoError(t, err)
 	assert.True(t, done)
-	assert.Empty(t, toldOfLinks(t, about), "once")
+	assert.Empty(t, messagesAbout(t, about), "once")
 	assert.True(t, opens())
 }
 
@@ -96,7 +96,7 @@ func TestChatMachinesOpen_NobodyToTell(t *testing.T) {
 	done, err := agentd.OpenChatMachinesForTest()
 	require.NoError(t, err)
 	assert.True(t, done)
-	assert.Empty(t, toldOfLinks(t, ""))
+	assert.Empty(t, messagesAbout(t, ""))
 	open, err := db.ChatMachinesOpen()
 	require.NoError(t, err)
 	assert.True(t, open)
@@ -165,12 +165,12 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	id, link := propose()
 	assert.Contains(t, note(id), "the owners of “counterslop” on bob, and the operator there, can also read and post in the open chat channels of “web”")
 	assert.Contains(t, note(id), "tclaude agent groups link set web "+link+" --channels off")
-	assert.Empty(t, toldOfLinks(t, "opens chat channels"), "the operator decides")
+	assert.Empty(t, messagesAbout(t, "opens chat channels"), "the operator decides")
 
 	setFedTrustLevel(t, fh, "unrestricted")
 	_, link = propose()
-	fedEventually(t, "the operator is told", func() bool { return len(toldOfLinks(t, "A new link with bob opens chat channels")) == 1 })
-	assert.Contains(t, toldOfLinks(t, "opens chat channels")[0], link+" --channels off")
+	fedEventually(t, "the operator is told", func() bool { return len(messagesAbout(t, "A new link with bob opens chat channels")) == 1 })
+	assert.Contains(t, messagesAbout(t, "opens chat channels")[0], link+" --channels off")
 
 	setChatMachines(t, true, false)
 	assert.Empty(t, note(id), "nothing opens")
