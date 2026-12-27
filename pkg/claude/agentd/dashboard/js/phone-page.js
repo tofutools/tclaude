@@ -12,7 +12,7 @@
 //     title:   string, may be empty
 //     sub:     string, a small line under the title
 //     onBack:  () => void, what the back button does
-//     actions: [{ key, icon, label, onClick, disabled?, danger?, muted? }], top bar buttons
+//     actions: [{ key, icon, label, onClick, disabled?, danger?, muted?, on? }], top bar buttons
 //     (muted: looks off but still takes a tap, which says why)
 //     hideNav: boolean, hide the bottom nav while the page is up
 //     routed:  boolean, the page is a router location of its own; otherwise
@@ -43,7 +43,7 @@ export const tabCovered = signal(false);
 // of it.
 export function pageKey(page) {
   if (!page) return '';
-  const acts = (page.actions || []).map((act) => [act.key || act.label, act.icon || '', act.label, !!act.disabled, !!act.danger, !!act.muted]);
+  const acts = (page.actions || []).map((act) => [act.key || act.label, act.icon || '', act.label, !!act.disabled, !!act.danger, !!act.muted, act.on]);
   return JSON.stringify([page.title || '', page.sub || '', !!page.hideNav, acts, page.view || '']);
 }
 

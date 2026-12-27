@@ -7,7 +7,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
+
+// A Steward reads what the lists show of it, not what it is recognised by.
+func TestIdentityPrefix_ASteward(t *testing.T) {
+	line := IdentityPrefix("spawned by the human", "Stewie", "steward", db.StewardMemberDescr, "", "", "")
+	assert.Contains(t, line, "(role: steward). Descr: "+db.StewardShownDescr+".")
+}
 
 // An agent of a group is told about the chat, in the one line that it gets at
 // its start and after every compaction or /clear, and only while the chat is on.

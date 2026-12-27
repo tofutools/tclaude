@@ -25,6 +25,7 @@ import { besidePanel } from './chat-tab-place.js';
 import { PushDialog } from './push-dialog.js';
 import { MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { FilterContext, useFilter } from './chat-tab-filter.js';
+import { useSearchKey, useSearchSwitch } from './chat-tab-search-row.js';
 import { EmojiPopover } from './chat-tab-emoji.js';
 import { MuteDialog } from './chat-tab-mute.js';
 import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
@@ -124,7 +125,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const people = peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready });
-  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
+  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row: useSearchSwitch(prefs) });
+  useSearchKey(state.shown.value, feed && opened?.version > 0 ? () => filter.onSearch(true) : null);
   const things = useRefs(state, state.findRefs);
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // Those who wrote here and are gone are found by name, in the panel.
