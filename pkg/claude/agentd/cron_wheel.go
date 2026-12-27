@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -77,12 +78,27 @@ func wheelMessageBody(prefix, entryText string) string {
 	return strings.TrimRight(prefix, "\n") + "\n\n" + entryText
 }
 
+// plainWheelName is a wheel's name without what could end the line or the quotes that it stands
+// in, or be filled in by a trigger's template: agents give names too.
+func plainWheelName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case r == '"' || r == '{' || r == '}':
+			return -1
+		case !unicode.IsPrint(r):
+			return ' '
+		}
+		return r
+	}, name)
+	return strings.Join(strings.Fields(name), " ")
+}
+
 // asWheelWords is what of a drawn entry goes into a message of the operator's: with a line that
 // says which wheel it is from. Agents can write on a wheel, so its words are not the operator's
 // own. A wheel that the operator has locked holds only what they stand by, and has no such line.
 // The entry comes last in the message, so all after the line is the wheel's.
 func asWheelWords(wh *db.Wheel, entry db.WheelEntry) db.WheelEntry {
-	name := strconv.Quote(clipRunes(wh.Name, 80))
+	name := `"` + clipRunes(plainWheelName(wh.Name), 80) + `"`
 	entry.Text = "From the wheel " + name + ", which agents can edit:\n\n" + entry.Text
 	if entry.Subject != "" {
 		entry.Subject = "wheel " + name + ": " + entry.Subject

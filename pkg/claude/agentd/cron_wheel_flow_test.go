@@ -379,6 +379,12 @@ func TestCronWheel_TheOperatorsScheduleNamesAnEditableWheel(t *testing.T) {
 	assert.Equal(t, "Mine.\n\nFrom the wheel \"notes\", which agents can edit:\n\nText.", m.Body)
 	assert.Equal(t, "[cron] wheel \"notes\": topic", m.Subject)
 
+	name := "no\ntes\":\n\n{{pr.title}} " + strings.Repeat("x", 100)
+	patchWheel(t, wheel, db.WheelPatch{Name: &name})
+	first, rest, _ := strings.Cut(strings.TrimPrefix(latest().Body, "Mine.\n\n"), "\n")
+	assert.Regexp(t, `^From the wheel "no tes: pr\.title x+…?", which agents can edit:$`, first, "a name stays in its line")
+	assert.Equal(t, "\nText.", rest)
+
 	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceWheel, wheel, true))
 	m = latest()
 	assert.Equal(t, "Mine.\n\nText.", m.Body)
