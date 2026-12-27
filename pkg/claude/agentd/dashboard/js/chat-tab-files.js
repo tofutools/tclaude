@@ -8,7 +8,7 @@ import htm from 'htm';
 import { formatAttachmentSize, middleCut } from './attachment-files.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
-import { ButtonsThere, isThere, PictureThere } from './chat-tab-files-there.js';
+import { ButtonsThere, isThere, PictureThere, whyNot } from './chat-tab-files-there.js';
 import { FileLink, ownFileLinks } from './message-text.js';
 import { Button } from './ui-components.js';
 
@@ -34,7 +34,7 @@ export function PostFiles({ post }) {
       ${!file.url ? html`<small>stays on that machine</small>` : there ? html`<${ButtonsThere} file=${file} onView=${viewerKind(file) && setViewing} />` : html`${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
       <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>`}</span>
     </div>`)}
-    ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
+    ${viewing && html`<${AttachmentViewer} source=${there ? { ...messageFileSource(`chat-${post.id}`), why: ({ url }) => whyNot(url) } : messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
   </div>`;
 }
