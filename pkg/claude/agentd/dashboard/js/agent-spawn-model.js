@@ -1,4 +1,4 @@
-import { chatStartBody, isThreadID, startNow } from './chat-start-model.js';
+import { chatStartBody, isThreadID, newText, startNow } from './chat-start-model.js';
 import { readReviewer, reviewerValue } from './approval-controls.js';
 import { CODEX_BUILTIN_FILTERED_NETWORK_DETAIL } from './sandbox-network-disclosure.js';
 import { shareOptions, shareSpawnFields } from './usage-share-model.js';
@@ -1315,7 +1315,7 @@ export function buildSpawnRequest(draft, context, worktreeSelection, attachmentP
     role_refs: [...new Set((draft.roleRefs || []).map((value) => text(value).trim()).filter(Boolean))],
     prompt_refs: cleanPromptRefs(draft.promptRefs),
     descr: text(draft.descr).trim(),
-    initial_message: draft.initialMessage,
+    initial_message: context.chat && draft.harness !== 'shell' ? newText(text(draft.initialMessage), draft.chatThread, draft.chatIn) : draft.initialMessage,
     auto_focus: !!draft.autoFocus,
 		include_group_context: !!draft.includeGroupContext,
   };

@@ -431,6 +431,38 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   assert.deepEqual(sent.at(-1), { name: 'painter', profile: 'reviewer', chat_thread: 'po_1' }, 'another try has the name and profile of the first');
 });
 
+test('after a failed start the sheet stands on its thread, and does not post the task again', async (t) => {
+  const places = { group: 'steward', default: 'ch_main', places: [{ id: 'ch_main', name: 'steward', group: 'steward', kind: 'main' }] };
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    if (url.startsWith('/v1/chat/places')) return new Response(JSON.stringify(places), { status: 200 });
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ error: 'the launch failed', code: 'spawn', chat: { state: 'posted', thread: 'po_7', post: 'po_7' } }), { status: 500 });
+  };
+  const { harness, state, c } = await setup(t, { fetchImpl });
+  const sheet = await harness.importDashboardModule('js/phone-agents-island.js');
+  const { shellState } = await harness.importDashboardModule('js/shell-state.js');
+  await harness.act(() => { state.snapshot.value = { ...SNAPSHOT, chat: {} }; });
+  const full = [];
+  await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', fetchImpl, openFull: (...args) => full.push(args) }));
+  await settle(harness);
+  const form = c.querySelector('.phone-sheet form');
+  const spawn = async () => { await harness.fireEvent(form, 'submit'); await settle(harness); };
+  await harness.input(form.querySelector('textarea'), 'Paint the shed\nin red');
+  await spawn();
+  assert.equal(shellState.toast.value.message, 'Could not spawn: the launch failed');
+  const select = form.querySelector('#phone-spawn-chat-thread');
+  assert.deepEqual([select.options[0].value, select.options[0].textContent], ['po_7', 'In the thread: Paint the shed']);
+  assert.match(form.querySelector('.ui-hint').textContent, /not post it again/);
+  await spawn();
+  assert.equal(form.querySelector('textarea').value, 'Paint the shed\nin red', 'nothing that was typed is lost');
+  await harness.input(form.querySelector('textarea'), 'Paint it blue');
+  await spawn();
+  assert.deepEqual(sent, [{ initial_message: 'Paint the shed\nin red' }, { chat_thread: 'po_7' }, { initial_message: 'Paint it blue', chat_thread: 'po_7' }]);
+  await harness.act(() => [...form.querySelectorAll('button')].find((b) => /All options/.test(b.textContent)).click());
+  assert.equal(full[0][1].from.thread.id, 'po_7', 'the long form knows it too');
+});
+
 test('a refused spawn keeps the sheet open', async (t) => {
   const fetchImpl = async () => ({ ok: false, status: 403, text: async () => 'not allowed' });
   const { harness, c, page } = await setup(t, { fetchImpl });

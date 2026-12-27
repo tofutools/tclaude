@@ -26,7 +26,7 @@
 // posts the same spawn route `tclaude agent spawn` does.
 
 import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { carriedStart, chatStartHint, isThreadID, startNow } from './chat-start-model.js';
+import { carriedStart, chatStartHint, isThreadID, newText, nothingNew, startNow, threadOfFailure } from './chat-start-model.js';
 import { h, render } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -50,6 +50,7 @@ import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
 import { GroupLinks } from './phone-group-links.js';
 import { PhonePagesSection } from './phone-live-page.js';
 import { PROSE } from './phone-prose.js';
+import { refusalOf } from './request-json.js';
 
 // FOUND_MS is how long a found row glows (phone-agents.css
 // .phone-agent-found): long enough to spot it after the scroll.
@@ -137,6 +138,8 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const [name, setName] = useState(from?.name || '');
   const [prompt, setPrompt] = useState('');
   const [chatThread, setChatThread] = useState(carriedStart(from));
+  // thread is the one it was opened on, or where a start that failed left the task.
+  const [thread, setThread] = useState(from?.thread || null);
   const chatPlaces = useChatPlaces(group, { on: !!state.snapshot.value?.chat, load: (of) => loadChatPlaces(of, fetchImpl) });
   // In a thread that is there, what is said in it is the task.
   const ready = !!prompt.trim() || isThreadID(chatThread);
@@ -157,19 +160,21 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     if (!ready || !group || lock.current) return;
     lock.current = true;
     setBusy(true);
-    const body = spawnBody({ prompt: prompt.trim(), name, profile, chatThread });
+    const body = spawnBody({ prompt: newText(prompt, chatThread, thread).trim(), name, profile, chatThread });
     try {
       const response = await fetchImpl(`/api/groups/${encodeURIComponent(group)}/spawn`, {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error((await response.text().catch(() => '')).trim() || `HTTP ${response.status}`);
+      if (!response.ok) throw await refusalOf(response);
       const out = await response.json().catch(() => ({}));
       shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Spawned ${body.name || 'an agent'} in ${group}${out?.brief_note ? `. ${out.brief_note}` : ''}`, !!out?.brief_note);
       void from?.onSpawned?.(out);
       close();
     } catch (cause) {
+      const left = threadOfFailure(cause, { text: prompt, before: thread });
+      if (left) { setThread(left); setChatThread(left.id); }
       shellToast(`Could not spawn: ${cause?.message || cause}`, true);
       lock.current = false;
       setBusy(false);
@@ -194,8 +199,8 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
         value=${prompt} onInput=${(event) => setPrompt(event.currentTarget.value)}></textarea>
     </label>
     ${chatPlaces && html`<label class="phone-agents-label">Chat thread
-      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${from?.thread || null} hasText=${!!prompt.trim()} onChange=${setChatThread} />
-      <small class="ui-hint">${chatStartHint(chatThread, !!prompt.trim(), chatPlaces)}</small>
+      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${thread} hasText=${!!prompt.trim()} onChange=${setChatThread} />
+      <small class="ui-hint">${chatStartHint(chatThread, !!prompt.trim(), chatPlaces, null, nothingNew(prompt, [], chatThread, thread))}</small>
     </label>`}
     <label class="phone-agents-label">Name
       <input name="optional" class="ui-input phone-agents-field" placeholder="Optional" autocapitalize="off" autocomplete="off"
@@ -204,7 +209,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     ${guard.asking
       ? html`<${DiscardAsk} what="this prompt" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
-          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from ? { from } : {}) }); } },
+          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from || thread ? { from: { note: '', onSpawned: null, ...from, ...(thread ? { thread } : {}) } } : {}) }); } },
           { key: 'spawn', label: busy ? 'Spawning…' : 'Spawn', tone: 'pri', type: 'submit', disabled: busy || !ready },
         ]} />`}
   </form>`;

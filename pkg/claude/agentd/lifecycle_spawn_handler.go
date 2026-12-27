@@ -491,8 +491,9 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		if fail.Kind == spawnUnconfirmedKind {
 			spawnUse.keep()
 		}
-		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail.Kind != spawnUnconfirmedKind {
-			fail.Msg += " (its thread " + chat.Thread + " stays: start another agent in it with chat_thread)"
+		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail != errSpawnResponseWritten && fail.Kind != spawnUnconfirmedKind {
+			writeJSON(w, fail.Status, agent.SpawnRefusal{Error: fail.Msg, Code: fail.Kind, Chat: chat})
+			return
 		}
 		writeSpawnFailure(w, fail)
 		return
