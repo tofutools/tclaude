@@ -385,6 +385,23 @@ only groups advertising the selected profile.
 
 A visible group without a spawn grant queues the request for human approval.
 
+#### The brief as a chat thread
+
+With the [chat](chat.md#channels-of-a-linked-group) on at both, the brief is a thread in the peer's chat, in the name of whoever asked (`lead@alice`), where
+a link lets them post in that channel. **Everybody in the channel can read it.** They read the
+thread and answer in it from their own machine:
+
+```bash
+tclaude federation spawn-request builders@bob --brief "port the parser" --channel plans  # default: the group's channel for tasks
+tclaude federation spawn-request builders@bob --brief "take this one" --thread po_1a2b3c4d5e6f
+tclaude federation spawn-request builders@bob --brief "quietly" --channel none           # no thread
+```
+
+The right to ask for a worker is none to post, and neither is the approval. Without it, or with an older tclaude there,
+the worker starts all the same and gets the brief directly. The answer to the request names the
+thread, or says why there is none. Whoever approves sees the channel before they do. The thread is
+written when the worker is launched, and a second try after a failed launch goes into the same one.
+
 #### Launch settings a peer may choose
 
 A peer operator spawning from the dashboard (the regular spawn dialog aimed at
@@ -568,7 +585,7 @@ node's (never a third node's), and a "Show from" filter narrows both pickers:
 The local dashboard mirrors the CLI handlers at `/api/federation/spawn-requests`:
 GET returns the incoming request array; POST queues an outgoing request with the
 same `{peer, group, brief, name?, role?, profile?, credentials?, node?, require?,
-prefer?}` body as `/v1/federation/spawn-requests`. POST `/{id}/approve` accepts
+prefer?, chat_channel?, chat_thread?}` body as `/v1/federation/spawn-requests`. POST `/{id}/approve` accepts
 optional name, profile, cwd, harness, model and effort overrides; POST `/{id}/deny`
 accepts an optional reason. POST `/{id}/abandon` requires
 `{"acknowledge_late_worker":true}` before returning an unconfirmed incoming

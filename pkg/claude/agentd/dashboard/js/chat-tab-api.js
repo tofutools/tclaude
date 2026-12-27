@@ -101,9 +101,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     membersThere: async (channel) => (await get('members', { channel })).members || [],
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
-    // filter is filterParams of chat-tab-filter.js.
-    history: async (channel, at, filter = {}) => {
-      const answer = await get('history', { channel, ...page(at), ...filter }).catch((error) => {
+    // filter is filterParams of chat-tab-filter.js. signal ends it.
+    history: async (channel, at, filter = {}, signal = undefined) => {
+      const answer = await get('history', { channel, ...page(at), ...filter }, { signal }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.
         if (error.status !== 404 || !directWith(channel).startsWith('agt_')) throw error;
         return { channel: { id: channel, address: channel, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 } };

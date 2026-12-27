@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Federation state (schema v230). See migrateV229toV230 and
@@ -699,6 +701,10 @@ type FederationSpawnRequest struct {
 	// Overrides are the launch settings the requester chose (peer-view spawn);
 	// the receiver checks them against the peer's grant on accept and launch.
 	Overrides FederationSpawnOverrides
+	// Chat is where the brief is to stand in the chat, nil for nowhere, and ChatResult what became
+	// of that at the last launch, nil before one.
+	Chat       *proto.SpawnChatPlace
+	ChatResult *proto.SpawnChatResult
 }
 
 // FederationSpawnOverrides are requester-chosen launch settings carried by a
@@ -776,12 +782,16 @@ func insertFederationSpawnRequestTx(tx *sql.Tx, r *FederationSpawnRequest, statu
 			return 0, &AgentMessageQueueFullError{Pending: n, Limit: pendingLimit}
 		}
 	}
+	chat, err := fedSpawnChatValue(r.Chat)
+	if err != nil {
+		return 0, err
+	}
 	now := time.Now()
 	res, err := tx.Exec(`INSERT INTO federation_spawn_requests
-		(from_instance, envelope_id, from_agent, from_name, group_id, group_name, name, role, brief, status, created_at, expires_at, placement_version, requirements, credentials, model_lease, requested_profile, launch_overrides)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		(from_instance, envelope_id, from_agent, from_name, group_id, group_name, name, role, brief, status, created_at, expires_at, placement_version, requirements, credentials, model_lease, requested_profile, launch_overrides, chat)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.FromInstance, r.EnvelopeID, r.FromAgent, r.FromName, r.GroupID, r.GroupName, r.Name, r.Role, r.Brief,
-		status, dbTime(now), dbTime(r.ExpiresAt), r.PlacementVersion, r.Requirements, r.Credentials, r.ModelLease, r.Profile, r.Overrides.dbValue())
+		status, dbTime(now), dbTime(r.ExpiresAt), r.PlacementVersion, r.Requirements, r.Credentials, r.ModelLease, r.Profile, r.Overrides.dbValue(), chat)
 	if err != nil {
 		return 0, err
 	}
@@ -805,14 +815,14 @@ func PromoteQueuedFederationSpawnRequest(id int64) (bool, error) {
 }
 
 const fedSpawnColumns = `id, from_instance, envelope_id, from_agent, from_name, group_id, group_name, name, role, brief,
-	status, result_agent, reason, created_at, expires_at, decided_at, launch_label, launch_started_at, automatic, notice_sent, result_sent, placement_version, requirements, credentials, model_lease, requested_profile, launch_overrides`
+	status, result_agent, reason, created_at, expires_at, decided_at, launch_label, launch_started_at, automatic, notice_sent, result_sent, placement_version, requirements, credentials, model_lease, requested_profile, launch_overrides, chat, chat_result`
 
 func scanFedSpawn(scan func(...any) error) (*FederationSpawnRequest, error) {
 	var r FederationSpawnRequest
 	var created, expires, decided, started dbTimestamp
-	var overrides string
+	var overrides, chat, chatResult string
 	if err := scan(&r.ID, &r.FromInstance, &r.EnvelopeID, &r.FromAgent, &r.FromName, &r.GroupID, &r.GroupName,
-		&r.Name, &r.Role, &r.Brief, &r.Status, &r.ResultAgent, &r.Reason, &created, &expires, &decided, &r.LaunchLabel, &started, &r.Automatic, &r.NoticeSent, &r.ResultSent, &r.PlacementVersion, &r.Requirements, &r.Credentials, &r.ModelLease, &r.Profile, &overrides); err != nil {
+		&r.Name, &r.Role, &r.Brief, &r.Status, &r.ResultAgent, &r.Reason, &created, &expires, &decided, &r.LaunchLabel, &started, &r.Automatic, &r.NoticeSent, &r.ResultSent, &r.PlacementVersion, &r.Requirements, &r.Credentials, &r.ModelLease, &r.Profile, &overrides, &chat, &chatResult); err != nil {
 		return nil, err
 	}
 	if overrides != "" {
@@ -820,9 +830,46 @@ func scanFedSpawn(scan func(...any) error) (*FederationSpawnRequest, error) {
 			return nil, fmt.Errorf("spawn request %d launch overrides: %w", r.ID, err)
 		}
 	}
+	var err error
+	if r.Chat, err = parseFedSpawnChat[proto.SpawnChatPlace](chat); err == nil {
+		r.ChatResult, err = parseFedSpawnChat[proto.SpawnChatResult](chatResult)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("spawn request %d chat: %w", r.ID, err)
+	}
 	r.CreatedAt, r.ExpiresAt, r.DecidedAt = created.Time(), expires.Time(), decided.Time()
 	r.LaunchStartedAt = started.Time()
 	return &r, nil
+}
+
+func fedSpawnChatValue[T any](v *T) (string, error) {
+	if v == nil {
+		return "", nil
+	}
+	raw, err := json.Marshal(v)
+	return string(raw), err
+}
+
+func parseFedSpawnChat[T any](stored string) (*T, error) {
+	if stored == "" {
+		return nil, nil
+	}
+	v := new(T)
+	return v, json.Unmarshal([]byte(stored), v)
+}
+
+// SetFederationSpawnChatResult keeps what became of the thread that a request asked for.
+func SetFederationSpawnChatResult(id int64, result proto.SpawnChatResult) error {
+	stored, err := fedSpawnChatValue(&result)
+	if err != nil {
+		return err
+	}
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE federation_spawn_requests SET chat_result=? WHERE id=?`, stored, id)
+	return err
 }
 
 // GetFederationSpawnRequest returns one request, or nil.
