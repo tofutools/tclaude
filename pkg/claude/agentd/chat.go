@@ -477,7 +477,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	out := []chatChannelJSON{}
+	out, withGroup := []chatChannelJSON{}, map[string]string{}
 	for _, g := range groups {
 		if g.IsArchived() && !archived {
 			continue
@@ -507,6 +507,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 					return
 				} else if via != nil {
 					view.ByLink = via.Name
+				}
+				if g.IsArchived() {
+					withGroup[c.ID] = rfc3339(g.ArchivedAt)
 				}
 				out = append(out, view)
 			}
@@ -587,7 +590,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if onlyArchived {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return !c.ReadOnly })
 	}
-	out = asked.archivedPage(out, totals)
+	out = asked.archivedPage(out, withGroup, totals)
 	if err := addChatUnread(by, out); err != nil {
 		writeChatError(w, err)
 		return
