@@ -106,7 +106,9 @@ func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
 	}
 	dir, err := p.Dir, error(nil)
 	if dir == "" {
-		dir, err = os.MkdirTemp("", "tclaude-chat-*")
+		if dir, err = os.MkdirTemp("", "tclaude-chat-*"); err != nil {
+			err = fmt.Errorf("%w. Name a folder that you can write in with --dir", err)
+		}
 	} else {
 		err = os.MkdirAll(dir, 0o755)
 	}
