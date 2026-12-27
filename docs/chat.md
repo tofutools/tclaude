@@ -464,7 +464,8 @@ A post that tclaude writes itself, such as a schedule's notice, is marked with
 where it came from.
 
 A script that may send twice gives the post a key of its own with `--key`. The
-second send posts nothing and gives the first post back. Such a script should use
+second send posts nothing and gives the first post back. `chat done`, `confirm` and `reopen` take
+one too, for the text that goes with them. Such a script should use
 the channel's id, as a name can come to mean another channel.
 
 ### What is new
