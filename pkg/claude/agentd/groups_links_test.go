@@ -97,8 +97,10 @@ func TestRequireGroupLinkAuthority_OwnerNeedsTheGrant(t *testing.T) {
 	_, ok := requireGroupLinkAuthority(w, r, groupA, PermGroupsLinkAdd)
 	require.False(t, ok)
 	assert.Equal(t, http.StatusForbidden, w.Code)
+	var refusal struct{ Error string }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
 	for _, say := range []string{"owning a group does not give it", askHumanHint, "permissions grant", "--scope group="} {
-		assert.Contains(t, w.Body.String(), say)
+		assert.Contains(t, refusal.Error, say)
 	}
 	_, ok = requireGroupLinkAuthority(httptest.NewRecorder(), r, groupA, PermGroupsLinkRemove)
 	assert.True(t, ok, "and it may cut the group's links")

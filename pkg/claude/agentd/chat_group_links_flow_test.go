@@ -220,6 +220,7 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 		require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsLinkAdd, db.PermEffectGrant, `{"group":["`+group+`"]}`, "test"))
 	}
 	may(chatEve, "beta")
+	require.NoError(t, db.AddAgentGroupOwner(group("beta").ID, chatEve, "test")) // the link is from beta's owners
 	type made struct {
 		ID       int64  `json:"id"`
 		Channels bool   `json:"channels"`
