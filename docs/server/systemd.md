@@ -9,11 +9,12 @@ running and how you reach the dashboard.
 `~/.config/systemd/user/tclaude-agentd.service`, with your current `PATH` in a
 0600 `~/.config/tclaude/agentd.env`. If the running `agentd` is itself a
 service, the environment its unit sets goes there too. Variables you only
-exported in a shell do not: add the ones your harnesses need to that file. Then it enables the unit. By default the unit
-runs the `serve` flags the running `agentd` was started with. Pass others after
-`--`, for example `tclaude service install -- --no-tray --dashboard-port 7878`,
-and they are checked against `agentd serve`'s own flags. The Config tab's
-Service panel does the same.
+exported in a shell do not: add the ones your harnesses need to that file. Then
+it enables the unit. By default the unit runs the `serve` flags the running
+`agentd` was started with. Pass others after `--`, for example
+`tclaude service install -- --no-tray --dashboard-port 7878`, and they are
+checked against `agentd serve`'s own flags. **Config › Installation › Start
+automatically** in the dashboard does the same.
 
 It does not start the unit next to an `agentd` that is already running. It
 takes effect at the next login or boot. Starting at boot needs lingering,
@@ -27,11 +28,12 @@ its `Managed by tclaude` comment.
 
 To choose the unit's flags and environment yourself instead of keeping the
 observed launch, set a launch profile (`service.launch` in `config.json`).
-`tclaude service launch use-running` (or **Use what's running now** in the
-Config tab's Service panel) fills it from the running `agentd`. You can then
-edit it with `tclaude service launch set --flag ... --env KEY=VALUE --inherit
-KEY`, or row by row in the panel. `tclaude service launch show` prints it
-together with how the running daemon compares with it.
+`tclaude service launch use-running` (or **Use what's running now** under
+**Config › Installation › Start automatically**) fills it from the running
+`agentd`. You can then edit it with
+`tclaude service launch set --flag ... --env KEY=VALUE --inherit KEY`, or row by
+row there. `tclaude service launch show` prints it together with how the running
+daemon compares with it.
 
 - **Flags** are `agentd serve` flags, one `--name` or `--name=value` each,
   checked against `serve`'s own flags (and `--log-level`). A flag whose value
@@ -130,7 +132,7 @@ printf 'PATH=%s\n' "$PATH" > ~/.config/tclaude/agentd.env
 ```
 
 Check what you got: it should include the directory of each harness CLI
-(`command -v claude codex opencode copilot gemini`) and, for mise, its shims
+(`command -v claude codex opencode copilot gemini pi`) and, for mise, its shims
 directory (usually `~/.local/share/mise/shims`), not only `mise` itself. Add
 other variables your harnesses need (proxy settings, `CODEX_HOME`) to the same
 file. Keep secrets out of it unless the file is 0600.

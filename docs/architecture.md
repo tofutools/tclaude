@@ -134,16 +134,16 @@ Sandboxing is split into two questions, asked per launch:
   sandbox, tclaude’s sandbox — bubblewrap on Linux, Seatbelt on macOS — a
   resource-only cgroup, or off.)
 
-Policy comes from declarative JSON **sandbox profiles** — filesystem grants
-with carve-outs in both directions, environment, resources, and network —
-attached globally, per group, or per launch. When a backend cannot faithfully
-enforce what a profile demands, tclaude refuses to launch rather than
-silently degrading. Network egress gets its own engines: a Linux packet
-engine and a name-based filtering proxy engine. See
-[Sandboxing](sandboxing.md) and [Network filtering](network-filtering.md).
-For agents that should hold no credentials at all, daemon-side
-[credential proxies](proxies.md) perform git, GitHub, and Linear operations
-on their behalf, bounded by operator allow-lists.
+Policy comes from declarative JSON **sandbox profiles** — filesystem grants with
+carve-outs in both directions, environment, resources, and network — attached
+globally, per group, or per launch. When a backend cannot faithfully enforce
+what a profile demands, tclaude refuses to launch rather than silently
+degrading. Network egress gets its own engines: a Linux packet engine and a
+name-based filtering proxy engine. See [Sandboxing](sandboxing.md) and [Network
+filtering](network-filtering.md). For agents that should hold no credentials at
+all, daemon-side [credential proxies](proxies.md) perform git, GitHub, GitLab,
+Linear, AWB and named HTTP operations on their behalf, bounded by operator
+allow-lists.
 
 ## Design principles
 

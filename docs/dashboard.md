@@ -45,7 +45,7 @@ Across the top, from left to right:
 
 | Control | What it does |
 |---|---|
-| Activity bots | One face per agent, with corner tags: ❓ asking, 💥 error, 💀 crashed, 💤 offline. Hover to group them by state. A `!` opens your newest notification. |
+| Activity bots | One bot per state, with a count when several agents share it: a green dot for working, no mark for idle, ❓ asking, 💥 error, 💀 crashed. 💤 shows only when all are offline. They stand still by default; [Config › Appearance](dashboard-config.md#appearance) has the other styles. Hover or click for the agents by state. A `!` opens your newest notification. |
 | Usage | One line per provider with a bar, percentage and what's left. Claude shows 5-hour and 7-day windows, Codex 5-hour and weekly, Copilot its monthly allowance, plus API cost. A selector switches units where they apply (`% / ≈$ / AIC`). Click for [Usage](dashboard-usage.md). |
 | Bell | Browser notifications: an on/off switch, per-type rows and delivery. Groups have their own mute. See [Notifications](notifications.md). |
 | `live` | The connection to the daemon. |
@@ -59,6 +59,7 @@ Across the top, from left to right:
 | Tab | Use it to |
 |---|---|
 | [Groups](dashboard-groups.md) | See your agents, start new ones, open terminals |
+| [Chat](chat.md) | Talk with your agents in channels and threads. Hidden until you [switch it on](dashboard-config.md#chat). |
 | [Collab](dashboard-terminals.md) | Work in terminals and [drawing boards](drawing-boards.md) in the browser. |
 | [Automations](dashboard-automations.md) | Schedule jobs, set standing orders and triggers, edit processes |
 | [Plugins](dashboard-automations.md#plugins) | Run shell-step plugins. Hidden until you have one. |
@@ -182,8 +183,8 @@ windows keep the full dashboard. A bar at the bottom has five views, and a sixth
 
 | View | What it shows |
 |---|---|
-| **Now** | What needs you: access requests and decisions, each with its buttons. An access request shows every permission it asks for, the agent's reason, how long ago it asked, when it is declined unanswered and how long the agent still waits; **+5 min** appears only while it can still buy time, since an extension never runs past the agent's wait. Tap its text for the request in full, with what each permission means; questions that wait for you in the [chat](chat.md), a tap opens the thread; process runs waiting on your verdict, with **Approve** and **Request changes**; agents asking a question, with **Open** for the terminal and ✉ to message them. Below that: agents in an error state, agents that are working (with **＋ Agent**, the short spawn sheet, beside **All groups ›**), your open PRs and usage. At the bottom, folded, **Shells** lists the shells running. Tap one to open it. Touch and hold it, or tap its **⋯**, for its menu: **Attach**, **Copy name**, **Copy directory**, **Copy tmux attach command** and **Kill session…**, which asks first. A shell in the Collab tab's list of open sessions has the same menu. A menu opened by touch and hold takes no press until you lift your finger, so the browser's own long-press (a text selection, a link menu) and the lift itself act on nothing in it. |
-| **Groups** | Your agents by group, with a chip per group and its agent count. Tap chips to show only those groups, as many as you like; **All** shows every group again. Under each group's name a line counts its agents by state, loudest first (for example 1 error · 3 working · 2 idle), folded or not. Tap a group's header (the caret, its name or anywhere along it) to fold or unfold it; it stays folded next time. Touch and hold the header, or tap its **⋯**, to open the group's page (below), as an agent's menu opens. **Ungrouped** has no page, and a group with nothing to fold opens its page on a tap. An agent that another agent spawned sits indented under that agent, which says how many workers it has. Each row shows the agent with a state pill (approval, asking, working, idle, error, offline), its role, harness, context and its PR with checks, or its branch. Offline agents are listed dimmed. Tap an online agent to open its terminal, or an offline one to resume it. **⋯** has the rest: message, shut down or power on, restart, rename and retire, and for a Claude Code agent **Open in Claude app ↗** (or **Turn on Remote Access & open**), which opens the same session in Anthropic's Claude app ([Remote](remote.md#opening-the-session-in-the-claude-app)). **Board ›** opens a group's board, and **＋ Agent** before it spawns an agent in that group (not in an archived group). **＋** in the top bar spawns from the same short sheet: a group, a profile and a prompt, with **All options…** for the full form.<br><br>Groups are listed as the desktop's Groups tree nests them: subgroups are indented on a guide line under their parent, each with its state line. A group with nothing online is dimmed and starts folded. The sliders in the top bar open **View**. **Layout** is **Tree** (subgroups nested, workers under their leads) or **List** (one level: every subgroup its own section, every agent its own row). **Show** has **Offline agents** (on by default; off hides offline agents and the groups with nobody online, though crashed agents and ones waking up stay listed), **Empty groups** (off by default; a group with no agents is tagged *empty*) and **Archived groups** (off by default; they come last). **Order groups by** is **Your group order** (as on the desktop, the default), **Needs you first** (errors, approvals and questions), **Most active** (working first) or **Name**. **Reset** puts every setting back. The phone remembers these settings, and the sliders carry a dot while any of them is off its default. The chips and their counts follow what is shown. A group's page shows where the group sits (tap a parent to go there), how much of it is online, and **⏻ Power on all**, **⏻ Shut down all**, **＋ Spawn**, **Board ›** and **Mail ›**, which ask first as the desktop does. Below that come its subgroups (tap one for its page) and its members, workers under their leads; tap an offline member to resume it. An archived group's page offers only **Mail ›**. |
+| **Now** | What needs you: access requests and decisions, each with its buttons. An access request shows every permission it asks for, the agent's reason, how long ago it asked, when it is declined unanswered and how long the agent still waits; **+5 min** appears only while it can still buy time, since an extension never runs past the agent's wait. Tap its text for the request in full, with what each permission means; questions that wait for you in the [chat](chat.md), a tap opens the thread; process runs waiting on your verdict, with **Approve** and **Request changes**; agents asking a question, with **Open** for the terminal and ✉ to message them. Above it, a line shows your usage and whether it keeps pace with the time left; tap it for **Usage**. Below it: open [live pages](live-page.md#on-a-phone), your agents (with **＋ Agent**, the short spawn sheet, beside **All groups ›**): those in error first, then those at work, then the idle ones, each with the most recently active first; and your open PRs. With more than ten online, only those at work, in error or active in the last 15 minutes are listed, and **Show all** has the rest. The chips at the top narrow the view: **All**, **Needs you**, **Idle**, **Recent**, and **Problems** (errors, failing CI that its agent has left, and agents that are busy but have been quiet for 15 minutes). The sliders in the top bar have **Group by group first**, which sorts each of these by group, then by most recent. At the bottom, folded, **Shells** lists the shells running. Tap one to open it. Touch and hold it, or tap its **⋯**, for its menu: **Attach**, **Copy name**, **Copy directory**, **Copy tmux attach command** and **Kill session…**, which asks first. A shell in the Collab tab's list of open sessions has the same menu. A menu opened by touch and hold takes no press until you lift your finger, so the browser's own long-press (a text selection, a link menu) and the lift itself act on nothing in it. |
+| **Groups** | Your agents by group, with a chip per group and its agent count. Tap chips to show only those groups, as many as you like; **All** shows every group again. Under each group's name a line counts its agents by state, loudest first (for example 1 error · 3 working · 2 idle), folded or not. Tap a group's header (the caret, its name or anywhere along it) to fold or unfold it; it stays folded next time. Touch and hold the header, or tap its **⋯**, to open the group's page (below), as an agent's menu opens. **Ungrouped** has no page, and a group with nothing to fold opens its page on a tap. An agent that another agent spawned sits indented under that agent, which says how many workers it has. Each row shows the agent with a state pill (approval, asking, working, idle, error, offline), its role, harness, context and its PR with checks, or its branch. Offline agents are listed dimmed. Tap an online agent to open its terminal, or an offline one to resume it. **⋯**, or touch and hold, opens its menu: a few facts (harness, model, Remote Access, sandbox), then **Terminal** or **Power on**, **Message**, **Interrupt** (Claude Code, and Codex on its app-server) and **Copy id**, and below them compact, restart, shut down, a shell in its directory, rename, reincarnate, grant sudo, make owner, permissions, its PR and retire. For a Claude Code agent there is also **Open in Claude app ↗** (or **Turn on Remote Access & open**), which opens the same session in Anthropic's Claude app ([Remote](remote.md#opening-the-session-in-the-claude-app)). **Board ›** opens a group's board, and **＋ Agent** before it spawns an agent in that group (not in an archived group). **＋** in the top bar spawns from the same short sheet: a group, a profile, a prompt, files (**＋ File**) or a photo (**📷**), and an optional name, with **All options…** for the full form. A photo or file alone is enough of a task. With the chat on, **Chat thread** says where the task becomes a thread.<br><br>Groups are listed as the desktop's Groups tree nests them: subgroups are indented on a guide line under their parent, each with its state line. A group with nothing online is dimmed and starts folded. The sliders in the top bar open **View**. **Layout** is **Tree** (subgroups nested, workers under their leads) or **List** (one level: every subgroup its own section, every agent its own row). **Show** has **Offline agents** (on by default; off hides offline agents and the groups with nobody online, though crashed agents and ones waking up stay listed), **Empty groups** (off by default; a group with no agents is tagged *empty*) and **Archived groups** (off by default; they come last). **Order groups by** is **Your group order** (as on the desktop, the default), **Needs you first** (errors, approvals and questions), **Most active** (working first) or **Name**. **Reset** puts every setting back. The phone remembers these settings, and the sliders carry a dot while any of them is off its default. The chips and their counts follow what is shown. A group's page shows where the group sits (tap a parent to go there), how much of it is online, and **⏻ Power on all**, **⏻ Shut down all**, **＋ Spawn**, **Board ›** and **Mail ›**, which ask first as the desktop does. **›_ Shell** opens a shell in the group's default directory. Below that come its subgroups (tap one for its page), its links (tap one to change or remove it, **＋ Link** adds one), its open pages, and its members, workers under their leads; tap an offline member to resume it. An archived group's page offers only **Mail ›**. |
 | **Chat** | The [chat](chat-dashboard.md#on-a-phone), while it is switched on. An amber number is what waits for you or is new for you, a blue dot is something else that is new. |
 | **Mail** | [Messages](dashboard-messages.md) as a phone mail app: folder chips at the top, then one row per message with its first line and attachments. A pending decision or access request has its buttons right on the row. Tap a message to read it, with **Reply** at the bottom (above the bottom bar, which **▾** beside it hides; see below) and **Terminal ›** at the top. **‹** at the top always goes to that message's folder list, however you got to the message (from the list, Now, a notification or a link); the phone's Back goes back as usual. **✎ Write** starts a new message. |
 | **Board** | A group's [task board](taskboard.md), one column at a time: **Idea**, **Next**, **Started**, the board's own columns and **Done**. Each column is split into ready, waiting on you, queued and blocked. A card shows who holds the task, its PR and refs. A question waiting on you has its options right on the card. **Move ▸** moves a task to another column, or up or down. **Comment** adds a comment. Tap the group name in the title to pick another group, and **＋** to add a task. Tap a task for its page: brief, refs, activity, its open questions and a comment box. Editing a task is on the desktop. |
@@ -202,7 +203,8 @@ are desktop only.
 **Open sessions** (in **More**) is the phone's Collab: a plain list, by group,
 of the agents, sessions and shells running. Each row shows its state, and an
 agent waiting on you says **needs you**. Tap a row to open its terminal full
-screen. Drawing boards, processes and pages are on the desktop's Collab.
+screen. Drawing boards and processes are on the desktop's Collab. Open pages are
+under **Pages** on Now, in an agent's menu and on a group's page.
 
 Overlay windows, the side panel, drag and drop and the voice wake word aren't
 on the phone layout.
@@ -214,6 +216,15 @@ hidden, **▴** carries a red count of what the bar's badges would show (Now
 and Mail together). Terminals and mail each remember their own choice, on
 every device. Tapping a view in the bar from a terminal closes the terminal.
 The bar is never shown over the phone's keyboard.
+
+**✦** floats over Now and Groups and opens the [Steward](companion.md#the-steward)
+full screen. A number on it counts its decisions and access requests waiting for
+you. With no Steward running, it offers to resume the last one or start one. In
+the Steward's terminal, the float button in the top bar turns it into a card over
+the page. With stewards turned off there is no button.
+
+**🔍** in the top bar of Now and Groups finds agents, groups, your mail and board
+tasks by name. On Now, the chip with this node's name switches to a linked node.
 
 ### Installing it as an app
 
@@ -287,10 +298,10 @@ Installed, it works as it does in the browser, with these differences:
   what is open. On an iPhone, which has no Back button for a home-screen app,
   use the dashboard's own **‹** buttons.
 
-There is no service worker: nothing is cached for offline use and there are no
-push notifications. Every start loads the dashboard from the node, as a
-browser tab does, so an installed app picks up a new version the same way; with
-no connection to the node it shows the browser's error page.
+The app's service worker only receives [push notifications](#phone-push);
+nothing is cached for offline use. Every start loads the dashboard from the
+node, as a browser tab does, so an installed app picks up a new version the same
+way; with no connection to the node it shows the browser's error page.
 
 The app's manifest (`/manifest.webmanifest`) and its icons (under `/pwa/`) are
 served without a dashboard session, because the browser fetches them on its
@@ -355,6 +366,9 @@ away from the browser, disconnects it, and coming back reconnects.
   **→**, **↑**, **↓**, **⇥** (Tab), **␣** (Space), **⏎**, **Esc** and **^C**.
 - **⌨** raises the phone's keyboard for typing straight into the terminal.
   Tapping the terminal doesn't raise it.
+- Tap a link or a file path to see where it goes, then open, download or copy it.
+  Touch and hold the terminal, or use the copy key beside the others, to select
+  text from what is on screen.
 - Pinch to change the text size. The terminal refits its columns to the new
   size, and the size is remembered for each terminal.
 - Swipe up or down with one finger to scroll, exactly as the mouse wheel
@@ -398,7 +412,7 @@ or the phone's Back returns to the list. A link to a section, such as
 - **Sudo**: active sudo grants with the time left and **Revoke**. **+ Grant
   sudo** grants a new one.
 - **Agents**: each agent's grants and denials beyond the defaults. You can only
-  read them here; change them on the desktop.
+  read them here; to change them, use **Permissions…** in the agent's menu.
 - **Slugs**: the permission slug registry, with a search.
 
 **Usage** (under **More**) has the same three views as on the desktop, as
@@ -413,12 +427,12 @@ chips: **Overview**, **Quota** and **Costs**.
   either device shows on the other at the next refresh, within a minute or
   when the page comes back to the front.
 - **Costs**: chips for the span (**This month**, **Last 7d**, **Last 30d**,
-  **Last 90d**), then the total, the totals per provider and per model, and
-  the top five agents.
+  **Last 90d**), then the total, the spend per day as bars (tap a day for its
+  providers), the totals per provider and per model, and the top five agents.
 
-Use the desktop for the rest: history and look-ahead ranges, past
-months, charts, filters, multipliers and the per-agent table. Provider and
-model choices made on the desktop still apply on the phone.
+Use the desktop for the rest: history and look-ahead ranges, past months, the
+other charts, filters, multipliers and the per-agent table. Provider and model
+choices made on the desktop still apply on the phone.
 
 ### Diagnostics, Plugins and Fleet on a phone
 

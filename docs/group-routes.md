@@ -210,12 +210,12 @@ When the route capability is active, launch and session details disclose the
 platform contract and current route state; a macOS launch shows `Partial`,
 and a missing or stale contract is never presented as active.
 
-The [dashboard](dashboard.md) offers an opt-in **Route map** — a
-projection of current routes, leases, health, and stale/wrong-group
-boundaries. Enable it under Config → Experimental features → Groups Route
-map (`features.groups_route_map`); enabling the map grants no route
-authority. Host-open controls require a separate authenticated operator action;
-the map never displays helper credentials or raw socket material.
+The [dashboard](dashboard.md) offers an opt-in **Route map** — a projection of
+current routes, leases, health, and stale/wrong-group boundaries. Enable it
+under **Config › Experimental › Feature flags › Groups Route map**
+(`features.groups_route_map`); enabling the map grants no route authority.
+Host-open controls require a separate authenticated operator action; the map
+never displays helper credentials or raw socket material.
 
 ## Relationship to the sandbox network boundary
 

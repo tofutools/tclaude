@@ -49,7 +49,7 @@ Restart `agentd` to apply. Defaults and knobs:
 Then per additional device:
 
 ```bash
-tclaude remote-access add-client phone   # issue another .p12 from the CA
+tclaude remote-access add-client laptop  # issue another .p12 from the CA
 tclaude remote-access status             # config + issued devices
 ```
 
@@ -63,13 +63,15 @@ certificate) and trust the generated CA on the device — the add-device flow
 offers a CA download. With the CA trusted, the browser reaches
 `https://host:8443` without warnings; pick the certificate when prompted and
 enter the passphrase. Do not click through a certificate warning instead of
-installing the CA: an untrusted server certificate on this setup means the
-CA is missing from the device — or that something else is answering as the
-dashboard and could capture the passphrase.
-You get the dashboard's phone layout, and with the CA trusted you can
-install it on the home screen as an app that opens without the address bar
-([Installing it as an app](dashboard.md#installing-it-as-an-app)). There is
-no Web Push: it has no service worker.
+installing the CA: an untrusted server certificate on this setup means the CA is
+missing from the device — or that something else is answering as the dashboard
+and could capture the passphrase. You get the dashboard's phone layout, and with
+the CA trusted you can install it on the home screen as an app that opens
+without the address bar ([Installing it as an
+app](dashboard.md#installing-it-as-an-app)). It can also push notifications to
+the phone while it is locked: **More › Phone push** (see [Push to your
+phone](notifications.md#push-to-your-phone-web-push)). On an iPhone that works
+only for the app on the Home Screen.
 
 The Config › Daemon & network › Remote access mirrors the CLI: enable toggle, listen
 interface, HTTPS port, first-time setup and regenerate, add device (with CA
@@ -194,28 +196,28 @@ On a phone with the Claude app installed the link opens the session in the
 app; elsewhere it opens claude.ai in the browser. It is an alternative to
 tclaude's own terminal, not a replacement.
 
-The daemon learns the link by reading the footer pill, on demand only: when
-`status` or a toggle reads the pane. The dashboard snapshot then carries the
-last link read from the agent's live session (it is dropped when Remote
-Access is switched, or a read finds it off), and never logs it. Where the
-dashboard has no link yet, the entry reads:
+The daemon takes the link from the agent's transcript, where Claude Code writes
+it each time Remote Access comes up. It keeps the link for that launch, also
+over a restart of `agentd`, drops it when Remote Access is switched, and never
+logs it. Where the dashboard has no link yet, the entry reads:
 
-- **Open in Claude app ↗** while Remote Access is on: the tap reads the pane
-  once for the link.
+- **Open in Claude app ↗** while Remote Access is on: the tap waits up to 30 s
+  for the link. If none is on its way, it first switches Remote Access off and
+  on again to get a new one.
 - **Turn on Remote Access & open** while it is off, on a running Claude Code
-  agent of this node: the tap switches it on and waits up to 10 s for the
-  link. A toast says when it did not come up.
+  agent of this node: the tap switches it on and waits up to 30 s for the link.
+  A toast says when it did not come up.
 
 Once the link is there, a toast offers **Open in Claude app ↗**, and the
 agent's menu shows the link itself from then on. That second tap is what
 opens the app: a phone opens an app from a universal link only on a tap, not
 from a page's own navigation.
 
-The link controls the session for whoever is signed in to its Claude account,
-so it is treated like an interactive terminal. A [federated](federation.md)
-peer gets it, and with it the same Open entry, only for agents in groups where
-it holds `sessions.attach` (or unrestricted trust); watching
-(`sessions.watch`) or reading status is not enough. Operators often use one
-Claude account across their own nodes, so the link opens from any of them;
-claude.ai itself opens it only for that account. A peer's page never switches
-Remote Access on.
+The link controls the session for whoever is signed in to its Claude account, so
+it is treated like an interactive terminal. A [federated](federation.md) peer
+gets it, and with it the same Open entry, only for agents in groups where it
+holds `sessions.attach` (or unrestricted trust); watching (`sessions.watch`) or
+reading status is not enough. Operators often use one Claude account across
+their own nodes, so the link opens from any of them; claude.ai itself opens it
+only for that account. On a peer's page this entry never switches Remote Access
+on; the agent's remote toggle does, with `groups.members.remote-control`.

@@ -280,7 +280,7 @@ func visit(browser *rod.Browser, url string, t tour, s Stop, out string, frozenM
 				p.MustEval(`(s, t) => window.__find(s, t).click()`, st.Click, st.Text)
 			case st.Open != "":
 				waitFor(p, st.Open, st.Text)
-				p.MustEval(`(s, t) => { const d = window.__find(s, t); if (!d.open) d.querySelector('summary').click(); }`, st.Open, st.Text)
+				p.MustEval(`(s, t) => { const d = window.__find(s, t); if (d instanceof HTMLDetailsElement) { if (!d.open) d.querySelector('summary').click(); return; } const fold = d.querySelector('[aria-expanded]'); if (fold.getAttribute('aria-expanded') === 'false') fold.click(); }`, st.Open, st.Text)
 			default:
 				waitFor(p, st.Wait, st.Text)
 			}

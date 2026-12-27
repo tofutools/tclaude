@@ -55,9 +55,9 @@ Further down, the editor's spawn defaults are worth a look:
   empty for a general-purpose profile, and write the task when you spawn.
 - **Profile context**: guidance for every agent started from this profile,
   on top of the group's startup context.
-- **Auto focus**: whether the new agent's terminal opens in **Terminals**
-  right away. It is optional. Turn it off if you start many agents and
-  watch them from **Groups**.
+- **Auto focus**: whether the new agent's terminal opens in **Collab** right
+  away. It is optional. Turn it off if you start many agents and watch them from
+  **Groups**.
 - **Group context**: whether the group's startup context goes into the
   agent's first message. Keep it on.
 - **Group owner**: whether the agent owns its group. The next tutorial uses

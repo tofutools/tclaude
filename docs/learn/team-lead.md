@@ -19,8 +19,8 @@ A lead needs permission to start, stop and retire agents in its group.
 Group **ownership** gives exactly that, and only for that group. It also
 lets the owner send you notifications.
 
-In **Groups**, open `alice`'s **⚙** menu and choose **make owner**. An
-`OWNER` badge appears in her **Role** column.
+In **Groups**, open `alice`'s **⚙** menu and choose **make owner**. An `owner`
+badge appears in her **Role** column.
 
 Without ownership, an agent that tries to start another agent is refused,
 or asks you first (see step 6). To start a lead directly, tick **owner** in
@@ -71,10 +71,11 @@ To write to every agent in a group at once, use the group's **⚙** menu →
 
 ## 5. Follow the pull requests
 
-When a worker opens a pull request on its branch, the **Branch** column
-shows it next to the branch: a PR pill (`#12`) colored by state, and a CI
-pill such as `✓ 6/6` or `◐ 4/6` while checks still run. Hover over either
-for the list of checks, with links to GitHub.
+When a worker opens a pull request on its branch, the **Branch** column shows it
+next to the branch: a PR pill (`#12`) colored by state, and a CI pill such as
+`✓ 6/6` or `◐ 4/6` while checks still run. Hover over the CI pill for the list
+of checks, with links to GitHub, and over the PR pill for its title, author and
+description.
 
 Agents can also put a pull request on their row on purpose, with
 `tclaude agent present-pr`, for example one opened from another

@@ -159,6 +159,10 @@ terminal. A `!` on a tab opens the agent's newest unread notification. With a
 pending permission request, a **🔑** opens the
 [approval panel](companion.md#answering-permission-requests).
 
+A tab shows the agent's name. When two open tabs have agents of the same name,
+each gets the start of its group in front, such as `t/lead` and `c/lead`. A
+terminal's title bar, and the tab's tooltip, have the whole `group/name`.
+
 - **Reorder** by dragging. Drag one tab onto another to make a named, collapsible
   group. Like the tabs in them, groups belong to their browser window and end
   with it, so a reload starts without them.
@@ -209,14 +213,15 @@ showing you the group's members, and is hidden otherwise; a restricted peer does
 the directory, so the tooltip says where in words. A plain shell has no ⌨, and neither does a pop-out, which has no tabs to open
 one in.
 
-**Zoom** a terminal by pinching or Ctrl+scrolling over it or its floating tools, or with **−**, **+** and
-**⟲** (reset) in the floating tools in its upper right corner, which show the current
-size. The page stays as it is. Each terminal keeps its size, separately in a Terminals
-tab and in the companion, across reloads. A zoom changes the rows and columns once the
-gesture ends, so the harness redraws to the new size, and a session shared with other
-viewers fits the smallest of them. A remote terminal normally fits its font to the
-peer's grid; a zoom replaces that fit, scrolling if the grid no longer fits, and reset
-returns to it.
+**Zoom** a terminal by pinching or Ctrl+scrolling over it or its floating tools,
+or with **−**, **+** and **⟲** (reset) in the floating tools in its upper right
+corner, which show the current size. The page stays as it is. Each terminal
+keeps its size, separately in a Collab tab and in the companion, across reloads.
+A zoom changes the rows and columns once the gesture ends, so the harness
+redraws to the new size, and a session shared with other viewers fits the
+smallest of them. A remote terminal normally fits its font to the peer's grid; a
+zoom replaces that fit, scrolling if the grid no longer fits, and reset returns
+to it.
 
 A browser attach takes the session over from any other web view. Opening an agent
 in the companion closes its pane here, and moving it here parks the companion's
