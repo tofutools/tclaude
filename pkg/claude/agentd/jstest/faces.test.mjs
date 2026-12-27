@@ -130,6 +130,8 @@ test('the Steward is written and shown by its short name, unless another one is 
   for (const typed of ['stew', 'Stewie', 'Stewie-c9', 'c9a6']) assert.deepEqual(texts(typed), ['@Stewie'], typed);
   assert.equal(mentionChoices(people, 'stew')[0].steward, true);
   assert.deepEqual(texts('ghost'), ['@Ghost-0a1b2c3d']);
+  const until = Date.now() + 10_000;
+  while (!shown().length && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
   assert.deepEqual(shown(), [['@Stewie', 'Stewie-c9a6bc94'], ['@Ghost-0a1b2c3d', 'Ghost-0a1b2c3d']], 'the card has the whole name');
   assert.equal(authorName(post), 'Stewie');
   assert.equal(cardFor('agt_s', 'Stewie')['data-card-name'], 'Stewie-c9a6bc94');
