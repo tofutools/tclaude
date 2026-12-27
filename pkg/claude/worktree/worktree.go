@@ -17,8 +17,8 @@ type Params struct{}
 func Cmd() *cobra.Command {
 	return boa.CmdT[Params]{
 		Use:         "worktree",
-		Short:       "Manage git worktrees for parallel Claude sessions",
-		Long:        "Create and manage git worktrees to work on multiple features in parallel.\n\nEach worktree gets its own directory and branch, allowing independent Claude sessions.",
+		Short:       "Manage git worktrees for parallel sessions",
+		Long:        "Create and manage git worktrees to work on multiple features in parallel.\n\nEach worktree gets its own directory and branch, allowing independent sessions.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{
 			AddCmd(),

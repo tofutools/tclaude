@@ -30,8 +30,7 @@ to search globally), and then starts a session in the new directory unless
 
 The launched session resolves its harness the same way a bare `tclaude`
 does: global default spawn profile first, then an installed harness from
-`PATH` (Claude Code preferred). It is not pinned to any harness — though the
-printed progress strings still say "Starting Claude session". `worktree add`
+`PATH` (Claude Code preferred). It is not pinned to any harness. `worktree add`
 takes no harness or model flags of its own; to force a specific harness,
 create the worktree detached and launch explicitly:
 

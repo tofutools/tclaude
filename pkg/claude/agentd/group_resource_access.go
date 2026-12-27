@@ -199,7 +199,8 @@ func agentHoldsResourceLock(r *http.Request, kind, id string) bool {
 // POST /v1/resource-locks {kind, id, locked} — an agent locks or unlocks a
 // resource. It needs groups.resources.lock in every group the resource
 // belongs to (an unscoped grant for one in no group); the operator always
-// passes. kind is process, drawing board or page, as on /api/resource-locks.
+// passes. kind is process, drawing_board, wheel or page, as on /api/resource-locks;
+// a wheel only for the operator.
 func handleAgentResourceLock(w http.ResponseWriter, r *http.Request) {
 	req, ok := decodeResourceLock(w, r)
 	if !ok {
@@ -207,8 +208,14 @@ func handleAgentResourceLock(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Kind {
 	case resourceKindProcess, resourceKindDrawingBoard, resourceKindPage:
+	case resourceKindWheel:
+		// A locked wheel's entries go out as the operator's own words
+		// (asWheelWords), so only they say so.
+		if !requireHuman(w, r, "lock or unlock a wheel (a locked wheel's entries go out as the operator's own words)") {
+			return
+		}
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing board or page")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing_board, wheel or page")
 		return
 	}
 	ctxs, found := resourceLockContexts(req.Kind, req.ID)

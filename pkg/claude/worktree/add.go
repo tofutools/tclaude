@@ -20,15 +20,15 @@ type AddParams struct {
 	FromBranch string `long:"from-branch" optional:"true" help:"Base branch to create from (defaults to main/master)"`
 	FromConv   string `long:"from-conv" optional:"true" help:"Conversation ID to copy to the new worktree"`
 	Path       string `long:"path" optional:"true" help:"Custom path for the worktree (defaults to ../<repo>-<branch>)"`
-	Detached   bool   `long:"detached" short:"d" help:"Don't start/attach to a Claude session"`
+	Detached   bool   `long:"detached" short:"d" help:"Don't start/attach to a session"`
 	Global     bool   `short:"g" help:"Search for conversation across all projects (with --from-conv)"`
 }
 
 func AddCmd() *cobra.Command {
 	cmd := boa.CmdT[AddParams]{
 		Use:         "add",
-		Short:       "Create a new git worktree with a Claude session",
-		Long:        "Create a new git worktree for parallel development.\n\nThis creates a new branch (if needed), sets up a worktree, optionally copies a conversation, and starts a Claude session.",
+		Short:       "Create a new git worktree with a session",
+		Long:        "Create a new git worktree for parallel development.\n\nThis creates a new branch (if needed), sets up a worktree, optionally copies a conversation, and starts a session.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(params *AddParams, cmd *cobra.Command, args []string) {
 			if err := runAdd(params); err != nil {
@@ -55,7 +55,7 @@ func runAdd(params *AddParams) error {
 	return RunAdd(params.Branch, params.FromBranch, params.FromConv, params.Path, params.Global, params.Detached)
 }
 
-// RunAdd creates a git worktree and optionally starts a Claude session.
+// RunAdd creates a git worktree and optionally starts a session.
 // This is the core logic that can be called from CLI or programmatically.
 func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) error {
 	if branch == "" {
@@ -151,7 +151,7 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 
 	// Start session unless detached
 	if !detached {
-		fmt.Printf("\nStarting Claude session...\n")
+		fmt.Printf("\nStarting session...\n")
 
 		newParams := &session.NewParams{
 			Dir: worktreePath,

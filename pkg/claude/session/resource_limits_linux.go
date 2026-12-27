@@ -108,7 +108,7 @@ func ValidateResourceDelegationDir(dir string) (string, error) {
 	available := strings.Fields(string(controllersRaw))
 	for _, controller := range []string{"cpu", "memory"} {
 		if !containsString(available, controller) {
-			return "", fmt.Errorf("resource delegation directory %q does not provide the cgroup v2 %s controller; configure its external runtime unit with Delegate=cpu memory, or leave --resource-delegation-dir unset and configure tclaude-agentd.service with Delegate=cpu memory and DelegateSubgroup=%s", dir, controller, resourceSupervisorCgroup)
+			return "", fmt.Errorf("resource delegation directory %q does not provide the cgroup v2 %s controller; configure its external runtime unit with Delegate=cpu memory pids, or leave --resource-delegation-dir unset and configure tclaude-agentd.service with Delegate=cpu memory pids and DelegateSubgroup=%s", dir, controller, resourceSupervisorCgroup)
 		}
 	}
 	return dir, nil
@@ -190,7 +190,7 @@ func resourceDelegationDeniedHint(delegation string) string {
 	if filepath.Clean(delegation) != root {
 		return undelegatedNodeHint(delegation)
 	}
-	return fmt.Sprintf("tclaude derived the delegated parent from /proc/self/cgroup and got %s, the root of the mounted hierarchy, which uid %d cannot write — what an agentd inside a container or an unshared cgroup namespace sees when the host hierarchy is mounted there, and what a nested tclaude sees inside a tclaude sandbox, which unshares the cgroup namespace so /proc/self/cgroup stops disclosing agentd's delegation layout. The kernel's nsdelegate then refuses writes to every cgroup outside the namespace root, so no other path under that mount would serve either. Run agentd outside that namespace as a systemd unit with Delegate=cpu memory, DelegateSubgroup=%s, and OOMPolicy=continue, or give the namespace a delegated, writable cgroup root",
+	return fmt.Sprintf("tclaude derived the delegated parent from /proc/self/cgroup and got %s, the root of the mounted hierarchy, which uid %d cannot write — what an agentd inside a container or an unshared cgroup namespace sees when the host hierarchy is mounted there, and what a nested tclaude sees inside a tclaude sandbox, which unshares the cgroup namespace so /proc/self/cgroup stops disclosing agentd's delegation layout. The kernel's nsdelegate then refuses writes to every cgroup outside the namespace root, so no other path under that mount would serve either. Run agentd outside that namespace as a systemd unit with Delegate=cpu memory pids, DelegateSubgroup=%s, and OOMPolicy=continue, or give the namespace a delegated, writable cgroup root",
 		root, os.Geteuid(), resourceSupervisorCgroup)
 }
 
@@ -213,7 +213,7 @@ func validatePreparedResourceCgroupDir(dir string) error {
 // pane side — which is handed its boundary rather than deriving one — can say
 // the same true thing about it.
 func undelegatedNodeHint(node string) string {
-	return fmt.Sprintf("%s is not writable by uid %d; systemd's Delegate= is what chowns a delegated subtree to the service user, and under a cgroup namespace the kernel's nsdelegate additionally refuses writes outside the namespace root. Configure the unit that owns that node with Delegate=cpu memory (agentd's own unit also needs DelegateSubgroup=%s, which keeps the delegated node process-free), or point --resource-delegation-dir at a delegated root that this user can write",
+	return fmt.Sprintf("%s is not writable by uid %d; systemd's Delegate= is what chowns a delegated subtree to the service user, and under a cgroup namespace the kernel's nsdelegate additionally refuses writes outside the namespace root. Configure the unit that owns that node with Delegate=cpu memory pids (agentd's own unit also needs DelegateSubgroup=%s, which keeps the delegated node process-free), or point --resource-delegation-dir at a delegated root that this user can write",
 		node, os.Geteuid(), resourceSupervisorCgroup)
 }
 
@@ -548,8 +548,8 @@ func PrepareResourceCgroup(sessionID string, limits sandboxpolicy.ResourceLimits
 		// An accounting-only boundary wants every counter the delegation carries,
 		// but none of them is a ceiling: a controller this subtree lacks costs the
 		// operator visibility rather than enforcement, so it degrades rather than
-		// refusing. pids is included opportunistically — the documented
-		// `Delegate=cpu memory` does not carry it.
+		// refusing. pids is included opportunistically: an older unit
+		// with `Delegate=cpu memory` does not carry it.
 		for _, controller := range []string{"memory", "cpu", "pids"} {
 			if containsString(available, controller) {
 				wanted = append(wanted, controller)

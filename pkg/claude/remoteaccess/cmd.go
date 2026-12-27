@@ -110,8 +110,9 @@ func runSetup(p *setupParams) error {
 	fmt.Println()
 	fmt.Println("On the phone:")
 	fmt.Printf("  1. Transfer %s to the device and install it (iOS: Settings → Profile; Android: Settings → Security → install a certificate).\n", res.P12Path)
-	fmt.Println("  2. Browse to https://<this-machine>:" + portOf(p.Bind) + " — accept the self-signed warning, pick the installed client cert, then enter the passphrase.")
-	fmt.Println("  (A self-signed server cert shows a browser warning on LAN; a mesh/tunnel preset with a real cert avoids it.)")
+	fmt.Printf("  2. Install %s there too and trust it as a certificate authority. The dashboard offers it too: Config, Daemon & network, Remote access, Download CA cert.\n", res.CACertPath)
+	fmt.Println("  3. Browse to https://<this-machine>:" + portOf(p.Bind) + ", pick the installed client cert, then enter the passphrase.")
+	fmt.Println("  Never click through a certificate warning there: it means that the authority from step 2 is not trusted on the device, or that something else answers and could capture the passphrase.")
 	return nil
 }
 
@@ -137,7 +138,7 @@ func addClientCmd() *cobra.Command {
 				os.Exit(1)
 			}
 			fmt.Printf("✅ Issued device %q → %s\n", res.Name, res.P12Path)
-			fmt.Println("   Transfer it to the device and install it as a client certificate.")
+			fmt.Println("   Transfer it to the device and install it as a client certificate. Trust the certificate authority there too (~/.tclaude/data/remote-access/ca.crt), and never click through a certificate warning.")
 		},
 	}.ToCobra()
 	return c

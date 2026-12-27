@@ -14,7 +14,7 @@ import (
 type RestoreParams struct {
 	Branch   string `pos:"true" help:"Branch name to restore (local or remote)"`
 	Path     string `long:"path" optional:"true" help:"Custom path for the worktree (defaults to ../<repo>-<branch>)"`
-	Detached bool   `long:"detached" short:"d" help:"Don't start/attach to a Claude session"`
+	Detached bool   `long:"detached" short:"d" help:"Don't start/attach to a session"`
 }
 
 func RestoreCmd() *cobra.Command {
@@ -24,7 +24,7 @@ func RestoreCmd() *cobra.Command {
 		Long: "Restore a previously deleted worktree.\n\n" +
 			"If the local branch still exists, creates a worktree from it.\n" +
 			"If only the remote branch remains, fetches and creates a local tracking branch.\n" +
-			"Then sets up a worktree and starts a Claude session.",
+			"Then sets up a worktree and starts a session.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		ValidArgsFunc: func(p *RestoreParams, cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) == 0 {
