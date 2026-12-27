@@ -223,7 +223,9 @@ for it; those standing by are not, nor is a Steward from before there were seats
 made the Steward in the dashboard. What was written before an agent took the seat does not
 count as new for it.
 
-The members' list has the agent's name with "as the Steward", and `@steward` names it. The role
+The members' list has the agent's name with "as the Steward", and `@steward` names it, as does
+its name without the ending that a Steward gets (`@Stewie` for `Stewie-c9a6bc94`), unless somebody
+in the channel is called that. The dashboard shows the Steward by this short name. The role
 can be there [from the start](#who-is-in-it-from-the-start) (`--member steward`), but cannot be
 invited or be an admin. The operator adds it or takes it out, and so does an admin of the
 channel, which to add it must be allowed to message who is the Steward then. An agent whose name

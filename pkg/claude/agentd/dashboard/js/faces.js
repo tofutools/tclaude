@@ -5,7 +5,7 @@
 import { computed } from '@preact/signals';
 import { h } from 'preact';
 import htm from 'htm';
-import { nameOperatorBy, OPERATOR } from './chat-tab-model.js';
+import { nameOperatorBy, nameStewardBy, OPERATOR, stewardShort } from './chat-tab-model.js';
 import { remoteNodeID } from './fleet-model.js';
 import { dashboardState } from './snapshot-store.js';
 
@@ -27,6 +27,16 @@ export const aboutOf = (id) => said.value[id] || NOTHING;
 // operatorName is what the operator calls themselves, '' while they have not said.
 export const operatorName = () => aboutOf(OPERATOR).name || '';
 nameOperatorBy(operatorName);
+
+// stewardNamed is the Steward's short name (stewardShort), the same object while it says the same.
+let seated = null;
+const steward = computed(() => {
+  const now = stewardShort(dashboardState.snapshot.value);
+  if (JSON.stringify(now) !== JSON.stringify(seated)) seated = now;
+  return seated;
+});
+export const stewardNamed = () => steward.value;
+nameStewardBy(stewardNamed);
 
 export const FACE_COLORS = ['red', 'blue', 'green', 'purple', 'teal', 'brown', 'amber', 'grey'];
 

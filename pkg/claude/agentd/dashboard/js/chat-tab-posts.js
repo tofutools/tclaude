@@ -6,8 +6,8 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { asYou, authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
-import { Face, operatorName, OperatorMark, StatusSign } from './faces.js';
+import { asYou, authorLook, bothNames, authorName, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -55,18 +55,19 @@ export function TaskFor({ start, plain = false }) {
 export function PostText({ post }) {
   // The same post is the same text: a new snapshot redraws none of them.
   const you = operatorName();
+  const steward = stewardNamed();
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
-      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? part.text : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
+      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? mentionText(part) : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
     return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
-  }, [post, you]);
+  }, [post, you, steward]);
 }
 
 // Avatar and the names have the author's card (chat-tab-card.js); in a row that leads
 // somewhere a click stays the row's (click).
 export function Avatar({ post, click = false }) {
-  const { initials, look } = authorLook(post.author, post.author_name);
+  const { initials, look } = authorLook(post.author, calledHere(post.author, post.author_name));
   return html`<${Face} id=${post.author} class="chat-avatar" plain=${`chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true" after=${html`<${HarnessCorner} id=${post.author} />`}>${initials}<//>`;
 }
 
@@ -89,7 +90,7 @@ function EditPost({ post, writing, onClose }) {
     if (busy) return;
     const final = box.current.final(text);
     if (postText(final) === written) { close(); return; }
-    const nothing = !post.files?.length && !post.pick && nothingIn(final, writing.people.map(({ name }) => name));
+    const nothing = !post.files?.length && !post.pick && nothingIn(final, bothNames(writing.people).map(({ name }) => name));
     if (nothing) { refusal.refuse(nothing); box.current.focus(); return; }
     setBusy(true);
     setError('');

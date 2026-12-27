@@ -65,7 +65,7 @@ export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
   if (thread?.done) return { kind: 'done', text: 'done' };
   if (thread?.proposed) return { kind: 'proposed', text: toConfirm(thread) ? 'done?' : `done? ${thread.proposed.to.name} confirms` };
-  if (thread?.waits_for) return { kind: 'other', text: `waiting for ${thread.waits_for.name}` };
+  if (thread?.waits_for) return { kind: 'other', text: `waiting for ${calledHere(thread.waits_for.id, thread.waits_for.name)}` };
   return { kind: 'open', text: 'open' };
 }
 
@@ -102,6 +102,7 @@ export const isAgent = (id) => !!id && id.startsWith('agt_') && !isThere(id);
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
   if (!id || isThere(id)) return {};
+  if (id === theSteward()?.id) name = theSteward().full;
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
 export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
@@ -125,6 +126,23 @@ export const ownKey = (channel) => (directWith(channel?.address) ? channel.addre
 const STEWARD_SUFFIX = /-[0-9a-f]{8}$/i;
 const isSteward = (id, { steward_active: seat, steward_roster: roster } = {}) => !!id && (id === seat || !!roster?.some((one) => one.agent_id === id));
 export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? name.replace(STEWARD_SUFFIX, '') || name : name);
+
+// stewardShort is the agent in the seat as posts show it and can name it, { id, name, full }: by its
+// name without that suffix. null when it has none, or another agent is really called so.
+export function stewardShort(snapshot) {
+  const id = snapshot?.steward_active;
+  const full = (id && (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title) || '';
+  const name = stewardName(full, id, snapshot);
+  if (name === full || notWritten(name, operatorName()) || snapshot.agents.some((agent) => agent.agent_id !== id && agent.title?.toLowerCase() === name.toLowerCase())) return null;
+  return { id, name, full };
+}
+// theSteward is stewardShort of the snapshot; faces.js says it.
+let theSteward = () => null;
+export const nameStewardBy = (steward) => { theSteward = steward; };
+// calledHere is what an agent is called in the chat: the Steward by its short name.
+export const calledHere = (id, name) => (id && id === theSteward()?.id ? theSteward().name : name);
+// bothNames are the names that people can be written with: the Steward has two.
+export const bothNames = (people) => people.flatMap((person) => (person.id && person.id === theSteward()?.id ? [person, { ...person, name: theSteward().name }] : [person]));
 
 const counted = (keys) => { const times = new Map(); for (const key of keys) times.set(key, (times.get(key) || 0) + 1); return times; };
 
@@ -337,7 +355,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
 // that is folded away.
 export const firstNew = (posts, fresh) => (fresh ? posts.find((post) => post.seq > fresh.after && post.seq <= fresh.upTo
   && post.author !== OPERATOR && !post.deleted_at && !isNotice(post)) : undefined);
-export const noticeSources = (posts) => [...new Set(posts.map((post) => post.author_name || post.source))].join(', ');
+export const noticeSources = (posts) => [...new Set(posts.map((post) => calledHere(post.author, post.author_name) || post.source))].join(', ');
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -346,7 +364,8 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function mentionParts(text, mentions = []) {
   const byName = new Map();
   for (const mention of mentions) {
-    for (const name of [mention.name, mention.written, mention.id]) if (name) byName.set(name.toLowerCase(), mention);
+    const steward = mention.id && mention.id === theSteward()?.id ? theSteward() : null;
+    for (const name of [mention.name, mention.written, mention.id, steward?.name, steward?.full]) if (name) byName.set(name.toLowerCase(), mention);
   }
   if (!byName.size || !text.includes('@')) return [text];
   const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escaped).join('|');
@@ -417,7 +436,7 @@ export function authorLook(id, name = '') {
   return { initials, look: String(hash % AVATAR_LOOKS) };
 }
 
-export const authorName = (post) => (post.author === OPERATOR ? operatorName() || 'You' : post.author_name || post.author);
+export const authorName = (post) => (post.author === OPERATOR ? operatorName() || 'You' : calledHere(post.author, post.author_name) || post.author);
 
 // These stand where a channel's id would. CHAT_LIST is the list alone, which is
 // a page of its own in a narrow window; the bare tab opens a channel instead.
@@ -496,8 +515,9 @@ function nameFit(name, typed) {
   return own.includes(typed) ? 3 : -1;
 }
 
-function personFit({ id, name, role = '' }, typed) {
-  const fit = nameFit(name, typed);
+function personFit({ id, name, full = '', role = '' }, typed) {
+  const fits = [name, full].filter(Boolean).map((one) => nameFit(one, typed)).filter((one) => one >= 0);
+  const fit = fits.length ? Math.min(...fits) : -1;
   if (fit >= 0 || typed.length < 2) return fit;
   if (role && nameFit(role, typed) >= 0) return 4;
   return id.startsWith('agt_') && (id.startsWith(typed) || id.startsWith(`agt_${typed}`)) ? 5 : -1;
@@ -519,8 +539,10 @@ const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.sl
 // An agent goes by its id when another one has its name too, or the name cannot be used
 // (writtenThere). everybody offers @channel.
 // Those who are not in the channel (away) come after all others, and few until one types.
+// The Steward goes by its short name, and is found by its whole one too (full).
 export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true } = {}) {
   const typed = query.toLowerCase();
+  all = all.map((person) => (person.id && person.id === theSteward()?.id ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
   const people = all.filter(({ away }) => !away);
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
@@ -591,9 +613,12 @@ export const postNotes = (post) => [
 export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.state?.name || post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', ') || (post.task_for ? 'Read the thread: it is your task.' : ''));
 
 // asYou is a line of a post for the operator's own screen: their mention is "@you", or the name
-// they gave themselves. What is edited, copied or given to an agent keeps @operator.
-export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR)
-  ? mentionParts(text, mentions).map((part) => (typeof part === 'string' ? part : part.mention.id === OPERATOR ? `@${operatorName() || 'you'}` : part.text)).join('') : text);
+// they gave themselves, and the Steward's its short name. What is edited, copied or given to an
+// agent keeps what was written.
+export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR || id === theSteward()?.id)
+  ? mentionParts(text, mentions).map((part) => (typeof part === 'string' ? part : part.mention.id === OPERATOR ? `@${operatorName() || 'you'}` : mentionText(part))).join('') : text);
+// mentionText is how a part of mentionParts shows an agent.
+export const mentionText = ({ mention, text }) => `@${calledHere(mention.id, text.slice(1))}`;
 export const shownLine = (post) => asYou(postLine(post), post.mentions);
 
 // startNote is how the start of an agent went, '' for one that is there.

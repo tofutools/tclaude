@@ -138,7 +138,45 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParti
 			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: db.ChatSteward}, db.ChatSteward})
 		}
 	}
+	// So is the Steward's short name, for who can be named by the whole one.
+	steward, err := chatStewardShort()
+	if err != nil {
+		return nil, err
+	}
+	n.addShort(steward)
 	return n, nil
+}
+
+// addShort lets a name mean the Steward too, if its whole one can be used. A name that somebody
+// has, or that an edited post had for somebody, is theirs.
+func (n *chatNames) addShort(short chatRosterName) {
+	if short.ID != "" && slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.ID == short.ID }) &&
+		!slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.folded == short.folded }) {
+		n.roster = append(n.roster, short)
+	}
+}
+
+// chatStewardSuffix is what a Steward's agent has behind its name, which only tells it from the
+// Stewards before it (stewardName in dashboard/js/chat-tab-model.js).
+var chatStewardSuffix = regexp.MustCompile(`(?i)-[0-9a-f]{8}$`)
+
+// chatStewardShort is the agent that has the Steward's seat now, by its name without that suffix;
+// without an id when there is none, or its name has no suffix.
+func chatStewardShort() (chatRosterName, error) {
+	id, err := db.ActiveStewardAgent()
+	if err != nil || id == "" {
+		return chatRosterName{}, err
+	}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return chatRosterName{}, err
+	}
+	whole := chatAgentName(conv)
+	short := chatStewardSuffix.ReplaceAllString(whole, "")
+	if short == "" || short == whole || agent.PassesForOperator(short) {
+		return chatRosterName{}, nil
+	}
+	return chatRosterName{chatParticipant{ID: id, Name: short}, chatFold(short)}, nil
 }
 
 func (n *chatNames) canRead(id string) bool {
@@ -241,6 +279,10 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 		}
 	}
 	text = chatFold(text)
+	steward, err := chatStewardShort()
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{by.ID: true}
 	out := []chatParticipant{}
 	for _, l := range links {
@@ -257,7 +299,7 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 				return nil, err
 			}
 			name := cmp.Or(chatAgentName(conv), id)
-			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) {
+			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
 				continue
 			}
 			seen[id] = true
@@ -276,6 +318,11 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 		}
 	}
 	return out, nil
+}
+
+// in reports whether the text, which is folded, has this name of the agent behind an "@".
+func (p chatRosterName) in(id, text string) bool {
+	return id != "" && p.ID == id && strings.Contains(text, "@"+p.folded)
 }
 
 // chatGroupConvs lists the conversations of a group's members and owners.

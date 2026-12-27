@@ -10,10 +10,11 @@ import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { askForEmojis, createSmileys, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
 import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
-import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
+import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention, bothNames } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
 import { latelyIn } from './chat-tab-reactions.js';
+import { StewardMark } from './chat-tab-direct.js';
 import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 import { useSteady } from './use-steady.js';
@@ -31,7 +32,7 @@ function namesIn(line, people, names) {
       at += text.length;
     }
   };
-  if (line.includes('@')) note(mentionParts(line, [{ id: 'operator', name: 'operator' }, { id: 'channel', name: 'channel' }, ...people].filter(({ name }) => line.toLowerCase().includes(`@${name.toLowerCase()}`))), () => 'chat-mention');
+  if (line.includes('@')) note(mentionParts(line, [{ id: 'operator', name: 'operator' }, { id: 'channel', name: 'channel' }, ...bothNames(people)].filter(({ name }) => line.toLowerCase().includes(`@${name.toLowerCase()}`))), () => 'chat-mention');
   if (line.includes('#')) {
     const links = [...names.all.values()].flatMap(({ id, group, name, kind }) => [name, `${group || ''}/${kind === 'main' ? 'main' : name}`].filter((text) => text && line.toLowerCase().includes(`#${text.toLowerCase()}`)).map((text) => ({ id, text: text.toLowerCase() })));
     note(channelParts(line, links), () => 'chat-channel-link');
@@ -297,7 +298,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
           : query.sign === ':' ? html`<span class="chat-names-emoji" aria-hidden="true">${choice.id}</span>`
           : query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
-        <span class="chat-names-name">${query.sign === ':' ? `:${choice.name}:` : choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}
+        <span class="chat-names-name">${query.sign === ':' ? `:${choice.name}:` : choice.name}</span>${query.sign === '@' && html`<${StewardMark} channel=${choice} /><${Signs} id=${choice.id} />`}
         ${[choice.role, choice.hint].filter(Boolean).map((hint) => html`<small key=${hint}>${hint}</small>`)}
         ${query.sign === '@' && facts(choice) && html`<small class="chat-names-note">${facts(choice)}</small>`}</li>`)}
     </ul>`}

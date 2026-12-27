@@ -8,7 +8,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { asYou, authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
+import { asYou, authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf, bothNames } from './chat-tab-model.js';
 import { ProfileFields, profileTitle, useProfile } from './chat-tab-profile.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
@@ -73,7 +73,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   const save = async () => {
     const final = box.current?.final(text) ?? text;
     if (postText(final) === wordsOf(post)) { close(); return; }
-    const nothing = !post.files?.length && !post.pick && nothingIn(final, people.map(({ name }) => name));
+    const nothing = !post.files?.length && !post.pick && nothingIn(final, bothNames(people).map(({ name }) => name));
     if (nothing) { refusal.refuse(nothing); box.current?.focus(); return; }
     setBusy(true);
     setError('');
