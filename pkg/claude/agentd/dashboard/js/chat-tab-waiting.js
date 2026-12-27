@@ -8,6 +8,7 @@ import { Ended } from './chat-tab-question.js';
 import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
+import { WaitingThere } from './chat-tab-there.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
 import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
@@ -51,8 +52,9 @@ function ConfirmRow({ row, actions, several, onOpen }) {
   </li>`;
 }
 
-export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, onOpen, onBack, onRetry, onClick = null }) {
+export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, there = null, onShow = null, onOpen, onBack, onRetry, onClick = null }) {
   const { phase, error, rows, confirm = [], more, moreConfirm } = waiting;
+  const elsewhere = !!there?.view.value.rows.length;
   const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
   const several = useConfirms(confirms, confirm, { more: moreConfirm });
@@ -67,12 +69,13 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
     ${phase !== 'ready' && html`<${AsyncLoadState} label="Questions" retry=${onRetry} request=${{ phase, hasLoaded: false, error: error?.message || null }} />`}
     ${phase === 'ready' && error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
     ${phase === 'ready' && html`<div class="chat-waiting">
-      ${yours.length ? list(yours) : !confirm.length && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      ${yours.length ? list(yours) : !confirm.length && !elsewhere && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
       ${!confirm.length && several.bar}
       ${confirm.length > 0 && html`<h3 class=${`ui-eyebrow${yours.length ? ' chat-waiting-heading' : ' chat-waiting-first'}`}>To confirm</h3>
         ${several.bar}
         <ul class="chat-waiting-list">${confirm.map((row) => html`<${ConfirmRow} key=${row.thread} row=${row} actions=${actions} several=${several} onOpen=${onOpen} />`)}</ul>
         ${moreConfirm && html`<p class="chat-waiting-more">There are more to confirm. They show when these are.</p>`}`}
+      ${elsewhere && html`<${WaitingThere} there=${there} onOpen=${onShow} notify=${actions.notify} first=${!yours.length && !confirm.length} />`}
       ${others.length > 0 && html`<h3 class="ui-eyebrow chat-waiting-heading">Waiting for somebody else</h3>${list(others)}`}
       ${more && html`<p class="chat-waiting-more">There are more. They show when these are answered.</p>`}
     </div>`}

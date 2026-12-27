@@ -19,13 +19,23 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, sent: [], met: [], next: 4,
+  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], sent: [], met: [], next: 4,
     posts: [post('po_000000000001@laptop', 1, 'Hello'), post(T, 2, 'Which day?', { state: { thread: T, replies: 1, version: 2 } })] };
+  // Two on a page. The texts come only when the machines are asked.
+  there.page = (after, read) => {
+    const from = after ? there.waits.findIndex((one) => one.post === after) + 1 : 0;
+    const rows = there.waits.slice(from, from + 2).map((one) => ({ ...one, ...(read ? there.texts[one.post] : {}) }));
+    const more = Math.max(0, there.waits.length - from - 2);
+    return { rows, more, next: more ? rows.at(-1).post : '' };
+  };
   const read = (what) => { there.reads[what] += 1; if (there.away) throw Object.assign(new Error("laptop doesn't answer"), { status: 424, code: 'peer_unreachable' }); };
   const api = {
     channels: async () => [],
     channelsThere: async () => { there.asked += 1; if (there.answer instanceof Error) throw there.answer; return there.answer; },
-    waiting: async () => ({ rows: [], more: false }),
+    waiting: async () => ({ rows: [], more: false, there: there.page('', false) }),
+    waitingThere: async (after = '') => { there.textsAsked += 1; return there.page(after, true); },
+    seenThere: async (posts) => { there.seen.push(posts); },
+    dropThere: async (id) => { if (there.refuse) throw there.refuse; there.dropped.push(id); there.waits = there.waits.filter((one) => one.post !== id); },
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
     history: async (id) => { read('channel'); return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? there.posts : [], more: false }; },
     thread: async (id) => { read('thread'); return { channel: plans, first: there.posts.find((one) => one.id === id), posts: id === T ? [post('po_000000000003@laptop', 3, 'Tuesday', { thread: T })] : [], more: false }; },
@@ -342,4 +352,106 @@ test('the field over the list finds the channels there', async (t) => {
     assert.equal(said.at(-1).item, plans.id);
     await unmount();
   }
+});
+
+const waits = (id, why, extra = {}) => ({ why, machine: 'laptop', channel_id: plans.id, channel: plans.id, thread: T, post: `po_${id}@laptop`, created_at: at(20), ...extra });
+
+test('what is for the operator there has its number in the list, till it was in view', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, state, there, row, words, press, pass, settle, unmount } = await setup(t, { phone });
+    const set = (counts) => harness.act(() => state.setThere(counts));
+    const number = (name) => row(name).querySelector('.ui-badge-warn')?.textContent || '';
+    await set({ [plans.id]: 2 });
+    assert.equal(number('plans'), '2');
+    assert.equal(number('nightly'), '');
+    await press(row('laptop'));
+    assert.equal(number('laptop'), '2', 'folded, the machine has it');
+    await press(row('laptop'));
+    assert.deepEqual(there.seen, []);
+
+    await press(row('plans'));
+    await pass(4);
+    assert.deepEqual(there.seen, [['po_000000000001@laptop', T]]);
+    await pass(30);
+    assert.equal(there.seen.length, 1, 'a question stays, and the same is not said again');
+    there.posts = [...there.posts, post('po_000000000007@laptop', 4, '@operator look')];
+    await pass(20);
+    assert.equal(there.seen.length, 2);
+    assert.ok(there.seen[1].includes('po_000000000007@laptop'));
+    await set({});
+    assert.ok(words(root));
+    await settle();
+    await unmount();
+  }
+});
+
+test('Waiting for you has what other machines ask, with texts that the page asks for by itself', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, state, there, press, pass, words, said, settle, unmount } = await setup(t, { phone });
+    const lines = () => [...root.querySelectorAll('.chat-waiting-there')].map(words);
+    const open = async (page) => { await harness.act(() => state.show({ page })); await settle(); };
+    await open('waiting');
+    await pass(80);
+    assert.equal(there.textsAsked, 0, 'nothing waits there, so no machine is asked');
+    assert.match(words(root.querySelector('.chat-waiting')), /^Nothing waits for you/);
+
+    there.waits = [waits('0000000000a1', 'asked'), waits('0000000000a2', 'named'), waits('0000000000a3', 'thread')];
+    there.texts = { 'po_0000000000a1@laptop': { author_name: 'bob@laptop', body: '**Which day?**\nTuesday or Friday', channel: 'ch:web/plans@laptop' }, 'po_0000000000a2@laptop': { problem: 'laptop doesn’t answer', code: 'peer_unreachable' } };
+    await harness.act(() => state.refresh());
+    await settle();
+    assert.equal(there.textsAsked, 1);
+    assert.doesNotMatch(words(root.querySelector('.chat-waiting')), /Nothing waits/);
+    assert.match(lines()[0], /^BLWhich day\?bob@laptop asks you · # web\/plans on laptop · /);
+    assert.match(lines()[1], /A post for youon laptop · .*laptop doesn’t answer/);
+    assert.equal(lines().length, 2);
+
+    // The plain refresh asks no machine, and what was read stays.
+    await harness.act(() => state.refresh());
+    await settle();
+    assert.equal(there.textsAsked, 1);
+    assert.match(lines()[0], /Which day\?/);
+
+    await press([...root.querySelectorAll('.chat-waiting button')].find((one) => words(one) === 'Show 1 more'));
+    assert.equal(lines().length, 3);
+    await harness.act(() => state.refresh());
+    await settle();
+    assert.equal(lines().length, 3, 'the second page stays');
+    const asked = there.textsAsked;
+    await pass(18);
+    assert.equal(there.textsAsked, asked);
+    await pass(6);
+    assert.equal(there.textsAsked, asked + 2, 'one has no text yet: both pages again');
+
+    const remove = root.querySelector('.chat-waiting-there .chat-waiting-remove');
+    assert.equal(remove.title, 'Remove here. The question stays open on laptop.');
+    await press(remove);
+    assert.deepEqual(there.dropped, ['po_0000000000a1@laptop']);
+    assert.equal(lines().length, 2);
+
+    await press(root.querySelector('.chat-waiting-there .chat-waiting-open'));
+    assert.equal(said.at(-1).item, `po_12ab34cd56ef~${plans.id}`);
+    const last = there.textsAsked;
+    await pass(120);
+    assert.equal(there.textsAsked, last, 'nobody looks at it');
+    await unmount();
+  }
+});
+
+test('one that could not be removed stays, and it is said', async (t) => {
+  const { harness, root, state, there, press, settle, notes } = await setup(t);
+  there.waits = [waits('0000000000a1', 'named')];
+  await harness.act(() => state.show({ page: 'waiting' }));
+  await settle();
+  there.refuse = new Error('No connection');
+  await press(root.querySelector('.chat-waiting-remove'));
+  assert.deepEqual(notes, ['No connection']);
+  assert.equal(root.querySelectorAll('.chat-waiting-there').length, 1);
+  assert.equal(root.querySelector('.chat-waiting-remove').disabled, false);
+});
+
+test('the number at Waiting for you counts what is for the operator there', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { waitingCount } = await harness.importDashboardModule('js/chat-tab-model.js');
+  assert.equal(waitingCount({ waiting: 1, confirm: 2, there: { [plans.id]: 3, [nightly.id]: 1 } }), 7);
+  assert.equal(waitingCount({ waiting: 1 }), 1);
 });
