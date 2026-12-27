@@ -138,4 +138,9 @@ test('only groups with somebody online', async (t) => {
   assert.deepEqual(order(), ['a', 'e', 'b', 'c', 'd'], 'and by all of them while they are shown');
   folds.setOnlineOnly(false);
   assert.equal(folds.all.value, false);
+  assert.deepEqual(withSomebody(groupNodes({ channels: rooms().filter(({ group }) => group !== 'c1'), groups: all, prefs })).away, ['b', 'c2', 'd'], 'a subgroup counts whose channel is not in the list');
+  const free = ['x', 'y'].map((name) => ({ id: `ch_${name}`, kind: 'topic', group: '', no_group: true, name }));
+  folds.setOnlineOnly(true);
+  folds.shows({ channels: [...rooms(), ...free], groups: all }, all, '');
+  assert.equal(folds.moves({ channel: free[1] }).length, 2, 'channels in no group are moved as before');
 });

@@ -213,4 +213,8 @@ test('a Steward goes without its suffix, and the one that has the seat is marked
   const index = jumpIndex({ channels: [now], agents: [{ agent_id: 'agt_2', title: 'Other-0011aabb' }], stewards: snapshot });
   assert.deepEqual(jumpIn(index, 'c9a6').map(({ name }) => name), ['Stewie'], 'its whole name finds it');
   assert.deepEqual(jumpIn(index, 'other').map(({ name }) => name), ['Other']);
+  const both = jumpIndex({ channels: [now], agents: [{ agent_id: 'agt_1', title: now.name }, { agent_id: 'agt_2', title: 'Stewie-0011aabb' }], stewards: snapshot });
+  assert.deepEqual(jumpIn(both, 'stew').map(({ name }) => name).sort(), ['Stewie-0011aabb', 'Stewie-c9a6bc94'], 'also when only one of them has a direct message');
+  const [seat] = jumpIn(jumpIndex({ agents: [{ agent_id: 'agt_1', title: now.name }], stewards: snapshot }), 'stewie');
+  assert.deepEqual([seat.name, seat.channel.steward], ['Stewie', true], 'the mark is there before the first message');
 });

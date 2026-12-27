@@ -192,14 +192,19 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const retired = new Set(gone.map((agent) => agent.agent_id));
   const facts = (id) => [...(by.get(id)?.groups || []), ...(roles.get(id) || []), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
   const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, of: { id: id || channel.id, name, groups: by.get(id)?.groups || [channel.group || ''] }, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
-  const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, stewardName(agent.title || agent.agent_id, agent.agent_id, stewards), hint, agent.title, agent.agent_id);
   const own = ownChannels(channels);
+  // A Steward has its whole name where another one that can be found would be called the same.
+  const names = new Map([...gone.filter(({ title }) => title), ...agents].map((agent) => [agent.agent_id, agent.title || agent.agent_id]));
+  for (const channel of own) if (isDirect(channel) && directWith(channel.address)) names.set(directWith(channel.address), channel.name);
+  const called = counted([...names].map(([id, name]) => stewardName(name, id, stewards).toLowerCase()));
+  const nameOf = (id, name) => { const short = stewardName(name, id, stewards); return called.get(short.toLowerCase()) > 1 ? name : short; };
+  const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id, ...(agent.agent_id === stewards.steward_active && { steward: true }) }, nameOf(agent.agent_id, agent.title || agent.agent_id), hint, agent.title, agent.agent_id);
   // What is found has all its groups beside it, and needs no prefix.
   const direct = directChannels(own, { ...stewards, agents }).map((channel) => (channel.prefix ? { ...channel, prefix: undefined } : channel));
   const known = new Set(direct.map((channel) => directWith(channel.address)));
   return [
     ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
-    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), channel.full, directWith(channel.address))),
+    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.full ? nameOf(directWith(channel.address), channel.full) : channel.name, facts(directWith(channel.address)), channel.full, directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
     ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
     ...there.map((channel) => row(1, channel, channel.name, [`on ${channel.machine}`, channel.kind !== 'main' && channel.group].filter(Boolean).join(' · '), channel.description)),

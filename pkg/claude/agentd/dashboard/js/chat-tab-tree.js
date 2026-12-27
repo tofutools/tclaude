@@ -30,21 +30,25 @@ const NONE = { posts: 0, named: 0 };
 // groupNodes are the groups as the Groups tab nests and orders them, those only that have
 // a channel or something under them that has: { group, main, topics, children, of, inside, mute }.
 // of is the snapshot's group, null for one that is not in it; those come last. inside is
-// what is new under the row, all together.
+// what is new under the row, all together. online: an agent in it is, or in a group under it,
+// also one without a row.
 export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs = dashPrefs }) {
   const byGroup = new Map(channelTree(channels).map((entry) => [entry.group, entry]));
   const real = inOrder(groups.filter((group) => !group.virtual), prefs);
   const known = new Map(real.map((group) => [group.name, group]));
   const muted = new Map(mutes.groups.map((one) => [one.group, { ...one, from: 'group' }]));
+  const awake = new Set();
   const node = (group, children, mute = null) => {
     const { main = null, topics = [] } = byGroup.get(group) || {};
     if (!main && !topics.length && !children.length) return null;
     const inside = children.reduce((sum, child) => add(add(sum, child.main?.unread), child.inside), topics.reduce((sum, { unread }) => add(sum, unread), NONE));
-    return { group, main, topics: topicsInOrder(topics, group, prefs), children, of: known.get(group) || null, inside, mute };
+    return { group, main, topics: topicsInOrder(topics, group, prefs), children, of: known.get(group) || null, inside, mute, online: awake.has(group) };
   };
   const from = ({ group, children }, above = null) => {
     const mute = longer(above, muted.get(group.name));
-    return node(group.name, children.map((child) => from(child, mute)).filter(Boolean), mute);
+    const under = children.map((child) => from(child, mute));
+    if (children.some((child) => awake.has(child.group.name)) || known.get(group.name).members?.some(({ online }) => online)) awake.add(group.name);
+    return node(group.name, under.filter(Boolean), mute);
   };
   return [
     ...buildGroupTree(real.map(({ name, parent }) => ({ name, parent })), () => true).map((root) => from(root)).filter(Boolean),
@@ -67,10 +71,11 @@ export const ONLINE = 'tclaude.dash.chat.onlineonly';
 export function withSomebody(roots, current = '') {
   const away = [];
   const keep = (node) => {
+    if (node.free) return node;
     const from = away.length;
     const children = node.children.map(keep).filter(Boolean);
     const news = add(node.inside, node.main?.unread);
-    if (children.length || node.of?.members?.some(({ online }) => online) || news.posts > 0 || news.named > 0
+    if (children.length || node.online || news.posts > 0 || news.named > 0
       || (current && [node.main, ...node.topics].some((channel) => channel?.id === current))) return { ...node, children };
     away.splice(from, Infinity, node.group);
     return null;
