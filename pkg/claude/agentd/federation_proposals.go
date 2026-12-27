@@ -665,7 +665,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		shareMembersOnOperatorAccept(p, changes)
 	}
 	if human || db.FederationPeerUnrestricted(row.Peer) {
-		openChannelsOnAccept(p, changes)
+		openChannelsOnAccept(changes)
 	}
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
@@ -1086,13 +1086,11 @@ func shareMembersOnOperatorAccept(p proto.PeerProposalPayload, changes []db.Prop
 	}
 }
 
-// openChannelsOnAccept opens the chat channels over each inbound edge of a peer's proposal that an
-// operator just accepted, or that is accepted since the peer may do everything here.
-func openChannelsOnAccept(p proto.PeerProposalPayload, changes []db.ProposalLocalChange) {
-	local, err := proposalLocalID()
-	if err != nil || p.Origin == local {
-		return
-	}
+// openChannelsOnAccept opens the chat channels over each inbound edge that an operator just
+// accepted, or that is accepted since the peer may do everything here. Whoever proposed it first:
+// the peer may have added or changed it in a counter. No choice of the operator's is lost, as
+// there is none before the edge is decided (remoteLinkChannelsShown).
+func openChannelsOnAccept(changes []db.ProposalLocalChange) {
 	off := false
 	for _, c := range changes {
 		if c.Link != nil && c.Link.Direction == "in" {
@@ -1242,6 +1240,10 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 	}
 	if link == nil || link.LocalGroupID != g.ID {
 		writeError(w, 404, "not_found", "no link in this group")
+		return
+	}
+	if in.Channels != nil && link.LocalState == "pending" {
+		writeError(w, 409, "pending", "this link is not decided yet; its chat channels can be turned off once it is active")
 		return
 	}
 	var hidden, off, channelsOff *bool

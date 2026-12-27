@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -3205,7 +3206,7 @@ func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (re
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}
 	if read, err = chatReads(r, by, c); err != nil {
 		t.Fatal(err)
 	}
@@ -3219,7 +3220,7 @@ func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (re
 // "", use the open channels of a group on another machine.
 func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID string) bool {
 	t.Helper()
-	link, err := chatLinkToMachine(httptest.NewRequest(http.MethodGet, "/", nil), conv, slug, peer, remoteGroupID)
+	link, err := chatLinkToMachine(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, conv, slug, peer, remoteGroupID)
 	if err != nil {
 		t.Fatal(err)
 	}

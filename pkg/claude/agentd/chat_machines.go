@@ -57,6 +57,9 @@ func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) 
 	if !chatMachinesOn() {
 		return nil, nil
 	}
+	if known, err := db.GetFederationPeer(peer); err != nil || known == nil {
+		return nil, err
+	}
 	links, err := db.ListFederationGroupLinks(0)
 	if err != nil {
 		return nil, err
@@ -85,9 +88,9 @@ func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) 
 }
 
 // remoteLinkChannelsShown is a cross-node link's half of the chat channels for a list, nil while
-// the chat is not used across machines.
+// the chat is not used across machines, and until the link is decided.
 func remoteLinkChannelsShown(l *db.FederationGroupLink) *bool {
-	if !chatMachinesOn() {
+	if !chatMachinesOn() || l.LocalState == "pending" {
 		return nil
 	}
 	on := !l.ChannelsOff

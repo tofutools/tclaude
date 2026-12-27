@@ -2,7 +2,9 @@ package agentd_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -155,6 +158,7 @@ func TestChatMachines_WhatALinkGives(t *testing.T) {
 	_, err = db.UntrustFederationPeer(bob)
 	require.NoError(t, err)
 	assert.False(t, from(operator, main.ID) || from(ann, main.ID), "a machine that is not linked any more")
+	assert.False(t, to("", agentd.PermChatRead) || to(member, agentd.PermChatRead), "nor to it")
 }
 
 // The switch at a link between machines: shown and taken only while the chat is used across them.
@@ -188,4 +192,94 @@ func TestChatMachines_TheSwitchAtALink(t *testing.T) {
 	setChatMachines(t, true, false)
 	assert.Nil(t, shown())
 	assert.Equal(t, http.StatusBadRequest, set(false))
+}
+
+// Whoever of the two proposed a link first, it opens channels here when the operator agreed to it
+// as it is: by a counter of their own, or by accepting one of the other machine.
+func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	setChatMachines(t, true, true)
+	g := f.HaveGroup("negotiated")
+	gid, err := db.FederationGroupIdentity(g.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
+	into := func(mode string) proto.ProposalItem {
+		return proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: g.Name,
+			Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: mode, Status: "pending"}
+	}
+	decide := func(id string, body map[string]any) {
+		t.Helper()
+		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+id+"/decision", body)
+		require.Less(t, rec.Code, 300, rec.Body.String())
+	}
+	active := func(id string) {
+		t.Helper()
+		fedEventually(t, "the link is active here", func() bool {
+			l, _ := db.GetFederationGroupLink(id)
+			return l != nil && l.LocalState == "active"
+		})
+	}
+
+	t.Run("our operator counters", func(t *testing.T) {
+		item := into(db.LinkModeMembersToMembers)
+		first := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
+		link := "xlink_" + first.ID + "_" + item.ID
+		sendProposalControl(p, proto.KindPeerProposal, first)
+		fedEventually(t, "the proposal is here", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil })
+		require.True(t, linkChannelsOff(t, link), "nobody here agreed yet")
+		require.Equal(t, http.StatusConflict, fedHuman(t, f, http.MethodPatch, "/v1/groups/"+g.Name+"/links/"+link, map[string]any{"channels": true}).Code)
+		item.Mode = db.LinkModeOwnersToMembers
+		decide(first.ID, map[string]any{"revision": 1, "decision": "counter", "items": []proto.ProposalItem{item}})
+		var next proto.PeerProposalPayload
+		fedEventually(t, "our counter at the peer", func() bool {
+			agentd.FlushFederationOutboxForTest()
+			for _, env := range p.envelopes(proto.KindPeerProposal) {
+				if env.DecodePayload(&next) == nil && next.ID == first.ID && next.Revision == 2 {
+					return true
+				}
+			}
+			return false
+		})
+		id := sendProposalControl(p, proto.KindPeerProposalDecision, proto.PeerProposalDecisionPayload{ID: next.ID, Revision: 2, RevisionHash: proposalDigest(t, next), Decision: "accept", ItemIDs: []string{item.ID}, AppliedIDs: []string{item.ID}})
+		require.Equal(t, proto.AckAccepted, fedAckOf(t, p, id).Status)
+		active(link)
+		assert.False(t, linkChannelsOff(t, link))
+	})
+
+	t.Run("the other machine counters", func(t *testing.T) {
+		source := f.HaveGroup("our-side")
+		sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
+		fedEventually(t, "catalog", func() bool {
+			raw, _, _ := db.GetFederationCatalog(p.id.ID())
+			return strings.Contains(raw, linkRemoteGroup)
+		})
+		rec := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers})
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+		var ours proto.PeerProposalPayload
+		fedEventually(t, "our proposal at the peer", func() bool {
+			agentd.FlushFederationOutboxForTest()
+			for _, env := range p.envelopes(proto.KindPeerProposal) {
+				if env.DecodePayload(&ours) == nil && ours.Origin == p.agentdID && ours.Revision == 1 {
+					return true
+				}
+			}
+			return false
+		})
+		added := into(db.LinkModeMembersToMembers)
+		counter := ours
+		counter.Items = append(append([]proto.ProposalItem(nil), ours.Items...), added)
+		counter.Author, counter.Revision, counter.PreviousHash = p.id.ID(), 2, proposalDigest(t, ours)
+		sendProposalControl(p, proto.KindPeerProposal, counter)
+		link := "xlink_" + ours.ID + "_" + added.ID
+		fedEventually(t, "the counter is here", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil })
+		require.True(t, linkChannelsOff(t, link), "nobody here agreed yet")
+		var ids []string
+		for _, item := range counter.Items {
+			ids = append(ids, item.ID)
+		}
+		decide(ours.ID, map[string]any{"revision": 2, "decision": "accept", "item_ids": ids})
+		active(link)
+		assert.False(t, linkChannelsOff(t, link))
+	})
 }

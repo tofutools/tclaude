@@ -30,9 +30,12 @@ func migrateV387toV388(d *sql.DB) error {
 			return fmt.Errorf("migrate v387→v388 (link channels): %w", err)
 		}
 	}
-	if links && peers {
-		if _, err := tx.Exec(`UPDATE federation_group_links SET channels_off = 1 WHERE direction = 'in' AND members_hidden = 1
-			AND peer NOT IN (SELECT instance_id FROM federation_peers WHERE trust_level = ?)`, FederationTrustUnrestricted); err != nil {
+	if links {
+		stays := `UPDATE federation_group_links SET channels_off = 1 WHERE direction = 'in' AND members_hidden = 1`
+		if peers {
+			stays += ` AND peer NOT IN (SELECT instance_id FROM federation_peers WHERE trust_level = '` + FederationTrustUnrestricted + `')`
+		}
+		if _, err := tx.Exec(stays); err != nil {
 			return fmt.Errorf("migrate v387→v388 (link channels): %w", err)
 		}
 	}
