@@ -132,8 +132,8 @@ function StartFailed({ post, time, found, onAgain }) {
 }
 
 // PostRow is one post. writing ({ people, actions }) is there where the
-// operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
+// operator can write; reactions alone where they can only react. found marks it for a moment. news are the channel's threads with answers for the operator.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
   useChanging(post.id, editing);
   const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
@@ -149,7 +149,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const { named, text } = unreadOf(news?.[post.id]);
   const state = withPicks(post.state, post.id, writing?.picks);
-  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: writing?.reactions?.open }).flat().filter((entry) => entry.bar);
+  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
@@ -166,7 +166,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
       ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
       <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
-      ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
+      ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${reactions} />`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} /><${MuteLine} post=${post} offline=${writing.offline} />`}
       <div class="chat-post-foot">
@@ -186,12 +186,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   </article>`;
 }
 
-function Notices({ posts, onThread, writing, news, found }) {
+function Notices({ posts, onThread, writing, reactions, news, found }) {
   const [open, setOpen] = useState(() => posts.some((post) => post.id === found));
   return html`<div class="chat-notices" data-post=${posts[0].id}>
     <button data-ui-exempt type="button" class="chat-notices-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ⏱ ${posts.length} automatic ${posts.length === 1 ? 'notice' : 'notices'} · ${noticeSources(posts)}</button>
-    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} news=${news} found=${post.id === found} />`)}
+    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} reactions=${reactions} news=${news} found=${post.id === found} />`)}
   </div>`;
 }
 
@@ -204,7 +204,7 @@ const lastOf = (writing, id) => (writing?.last?.post === id ? writing.last.state
 class KeptPost extends Component {
   shouldComponentUpdate(next) {
     const { post, news, last } = this.props;
-    return !same(this.props, next, ['post', 'follows', 'onThread', 'threadOpen', 'writing', 'found'])
+    return !same(this.props, next, ['post', 'follows', 'onThread', 'threadOpen', 'writing', 'reactions', 'found'])
       || newsOf(news, post.id) !== newsOf(next.news, post.id) || last !== next.last;
   }
   render(props) { return html`<${PostRow} ...${props} />`; }
@@ -212,7 +212,7 @@ class KeptPost extends Component {
 class KeptNotices extends Component {
   shouldComponentUpdate(next) {
     const { posts, news } = this.props;
-    return !same(this.props, next, ['onThread', 'writing', 'found', 'last']) || posts.length !== next.posts.length
+    return !same(this.props, next, ['onThread', 'writing', 'reactions', 'found', 'last']) || posts.length !== next.posts.length
       || posts.some((post, at) => post !== next.posts[at] || newsOf(news, post.id) !== newsOf(next.news, post.id));
   }
   render(props) { return html`<${Notices} ...${props} />`; }
@@ -330,7 +330,7 @@ function Anchor({ post, shown, domRef, onClick }) {
 // begins anew with another filter. sending are posts that are not there yet (sendingIn).
 // places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
 // the scroll bar.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
@@ -617,8 +617,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
           if (item.kind === 'done') return html`<${DoneRun} key=${item.key} posts=${item.posts} open=${item.open} news=${news} />`;
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${found} />`;
-          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === found} />`;
+          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} reactions=${reactions} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${found} />`;
+          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} reactions=${item.post.sending ? null : reactions} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === found} />`;
         })}
       </div>
     </div>

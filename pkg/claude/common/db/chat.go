@@ -518,6 +518,9 @@ type ChatThread struct {
 	Done    bool
 	// WaitsFor is the participant that was asked and has not answered.
 	WaitsFor string
+	// Untold is why whoever it waits for on another machine will not answer (chat_untold.go), ""
+	// when they can or are here.
+	Untold string
 	// UpdatedBy last asked, answered an ask, marked it done or reopened it.
 	UpdatedBy string
 	UpdatedAt time.Time
@@ -534,7 +537,7 @@ type ChatThread struct {
 	Start *ChatStart
 }
 
-const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
+const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for, IIF(t.waits_for = '', '', t.waits_untold),
 	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at, t.title,
 	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq), ` + chatStartNewestSQL + ` FROM chat_threads t`
 
@@ -542,7 +545,7 @@ func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
 	var updated, last, listed, proposed dbTimestamp
 	var start string
-	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed,
+	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.Untold, &t.UpdatedBy, &updated, &t.Version, &listed,
 		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &t.Name, &last, &start)
 	if err == nil {
 		t.Start, err = chatStartNewest(start)
@@ -600,7 +603,7 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	}
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
+		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for, waits_untold = '',
 			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version, `+chatNoProposal,
 		rootID, channelID, state, to.waitsFor, by, dbTime(now), version)
 	if err == nil {
@@ -1326,7 +1329,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if in.answers() {
 		// An answer from whom it waits for.
-		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
+		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', waits_untold = '', updated_by = ?, updated_at = ?
 			WHERE root_id = ? AND waits_for = ?`,
 			in.Author, dbTime(now), root, in.Author)
 		if err == nil {

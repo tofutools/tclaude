@@ -270,12 +270,16 @@ test('a drawing in progress survives the terminal dropping', async (t) => {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('silence sends after a countdown that shows, and never when off', async (t) => {
-  const s = await setup(t, { silence: 1 });
+  // It shows for 5.5 s of the clock, over a second of real time, and both are awaited: with 1 s it
+  // showed for 100 ms of real time, which a loaded machine missed.
+  const s = await setup(t, { silence: 6 });
+  const step = () => s.harness.act(() => wait(100));
   await s.mic();
   await s.harness.act(() => s.speech.last().hear('quiet now', false));
-  await s.harness.act(() => wait(800));
-  assert.match(s.$('.companion-silence').textContent, /Sending in 1s/);
-  await s.harness.act(() => wait(500));
+  await waitUntil(() => s.$('.companion-silence'), 'the countdown never showed', step);
+  assert.match(s.$('.companion-silence').textContent, /Sending in [1-6]s/);
+  assert.deepEqual(s.posted, [], 'not before it is over');
+  await waitUntil(() => s.posted.length, 'the countdown never sent', step);
   assert.equal(s.posted.length, 1);
   assert.match(s.posted[0].body.body, /^\[dictated\] quiet now/);
   assert.equal(s.speech.last().aborted, true);

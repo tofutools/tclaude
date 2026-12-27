@@ -11,9 +11,9 @@ import { ArchivedBlock } from './chat-tab-manage.js';
 import { TabName } from './agent-group-prefix-view.js';
 import { DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
+import { CHAT_ELSEWHERE, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { machineMute, MuteBell, muteText } from './chat-tab-mute.js';
-import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
+import { listedMachines, machineRows, MachinesButton, offText, SilentLine, useMachineFolds } from './chat-tab-machines.js';
 import { AwayLine, foldable, NO_CHANNELS, OnlineButton, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
@@ -88,6 +88,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const { roots, away, free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, opened: state.open.value.channel });
   const machines = state.machines?.list.value || [];
   const machineFolds = useMachineFolds(prefs);
+  const there = listedMachines(machines, { answeringOnly: machineFolds.answeringOnly(), current: state.page.value === CHAT_ELSEWHERE ? state.elsewhere.item.value : '' });
   const jump = useJump({ finder, own, snapshot, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
@@ -119,8 +120,9 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
           ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} onGroup=${onGroup} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
         </div>`)}
         <${AwayLine} folds=${folds} away=${away} />
-        ${machines.length > 0 && html`<${Heading} text="On other machines" />
-          ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} mute=${machineMute(list.mutes, machine.name)} onMute=${onMuteMachine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
+        ${machines.length > 0 && html`<${Heading} text="On other machines"><${MachinesButton} folds=${machineFolds} /><//>
+          ${there.listed.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} mute=${machineMute(list.mutes, machine.name)} onMute=${onMuteMachine} folds=${machineFolds} onOpen=${onOpen} />`)}
+          <${SilentLine} folds=${machineFolds} silent=${there.silent} />`}
         ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${state.morePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>

@@ -92,7 +92,7 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 	h := newPeerChatFlow(t)
 	bob := h.fh.peer.id.ID()
 	paths := h.paths(h.post(h.plans, "", "hello"))
-	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-3, "every route is tried here, with a post, an offer of a file and a piece of it")
+	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-4, "every route that reads is tried here, with a post, an offer of a file and a piece of it")
 	d, err := db.Open()
 	require.NoError(t, err)
 	all := func(want int, why string) {

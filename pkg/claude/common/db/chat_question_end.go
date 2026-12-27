@@ -107,7 +107,7 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.T
 // chatQuestionGoneTx has the thread wait for nobody if it waits because of the question,
 // which is so for its newest one.
 func chatQuestionGoneTx(tx *sql.Tx, p *ChatPost, by string, version int64, now time.Time) error {
-	_, err := tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?, version = ?
+	_, err := tx.Exec(`UPDATE chat_threads SET waits_for = '', waits_untold = '', updated_by = ?, updated_at = ?, version = ?
 		WHERE root_id = ? AND waits_for <> '' AND NOT EXISTS (
 			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND `+chatLiveQuestion("q")+`)`,
 		by, dbTime(now), version, p.Thread(), p.Seq)
@@ -160,7 +160,7 @@ func reopenChatQuestionTx(tx *sql.Tx, p *ChatPost, c *ChatChannel, by string, ve
 	if _, err := tx.Exec(`UPDATE chat_posts SET ended = ?, version = ? WHERE id = ?`, open.stored(), version, p.ID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE chat_threads SET waits_for = ?, updated_by = ?, updated_at = ?, version = ?
+	if _, err := tx.Exec(`UPDATE chat_threads SET waits_for = ?, waits_untold = '', updated_by = ?, updated_at = ?, version = ?
 		WHERE root_id = ? AND state = 'open' AND proposed_to = '' AND NOT EXISTS (
 			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND `+chatLiveQuestion("q")+`)`,
 		p.Asks, by, dbTime(now), version, p.Thread(), p.Seq); err != nil {

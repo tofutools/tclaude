@@ -72,10 +72,15 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		}
 	}
 	// One answer for all that is not let in: why is nothing for the other machine.
-	if in, err := chatNoticeLetIn(n, conv); err != nil {
+	let, err := chatNoticeLetIn(n, conv)
+	if err == nil && let && n.Why == db.ChatWakeAsked {
+		// Who can't answer there is not asked, so that whoever asks can turn to somebody else.
+		let, err = chatNoticeOpen(n, conv, PermChatPost)
+	}
+	if err != nil {
 		refuse(fedCodeInternal, "could not check it")
 		return
-	} else if !in {
+	} else if !let {
 		refuse(fedCodeNotExported, "not for anybody here")
 		return
 	}
@@ -86,7 +91,7 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		refuse("too_many_notices", "too many of its notices wait there")
 		return
 	}
-	_, err := db.AddChatNoticeThere(n, conv, env.ID, env.ExpiresAt)
+	_, err = db.AddChatNoticeThere(n, conv, env.ID, env.ExpiresAt)
 	if err != nil && !errors.Is(err, db.ErrFederationDuplicate) {
 		slog.Error("federation: a chat notice could not be stored", "error", err)
 		refuse(fedCodeInternal, "could not store it")
@@ -108,11 +113,16 @@ func chatNoticeRequest() (*http.Request, error) {
 
 // chatNoticeReadable reports whether somebody here may read the group's open channels there now.
 func chatNoticeReadable(n db.ChatNoticeThere, conv string) (bool, error) {
+	return chatNoticeOpen(n, conv, PermChatRead)
+}
+
+// chatNoticeOpen is chatNoticeReadable, or with PermChatPost whether they may post there.
+func chatNoticeOpen(n db.ChatNoticeThere, conv, slug string) (bool, error) {
 	r, err := chatNoticeRequest()
 	if err != nil {
 		return false, err
 	}
-	link, err := chatLinkToMachine(r, conv, PermChatRead, n.Peer, n.Group)
+	link, err := chatLinkToMachine(r, conv, slug, n.Peer, n.Group)
 	return link != nil, err
 }
 

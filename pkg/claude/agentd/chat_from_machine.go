@@ -96,7 +96,7 @@ func chatOnlyThere(ref string) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
-		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in and answered, its files saved with `chat files`, and nothing else yet"}
+		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in, answered and reacted to, its files saved with `chat files`, and nothing else yet"}
 }
 
 // chatMachineRef is what stands behind the "@" in an address: the operator's label for the
@@ -272,7 +272,7 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, chatFileMissing: http.StatusConflict, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, chatFileMissing: http.StatusConflict, "too_many_wakes": http.StatusConflict, "reaction_limit": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -627,25 +627,13 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
 	defer cancel()
-	// Which group a thread is in is found by reading: a machine counts posts that it refuses.
-	for len(groups) > 1 {
-		var page chatPageFromThere
-		route, q := "thread", url.Values{"post": {chatWord(send["thread"])}, "limit": {"1"}, "max_chars": {"1"}}
-		if name := chatWord(send["channel"]); name != "" {
-			route = "history"
-			q.Del("post")
-			q.Set("channel", name)
-		}
-		if err = groups[0].ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil {
-			groups = groups[:1]
-		} else if groups = groups[1:]; !chatIsNotFound(err) {
-			writeChatError(w, err)
-			return true
-		}
+	g, err := chatGroupOf(ctx, groups, by, chatWord(send["channel"]), chatWord(send["thread"]))
+	if err != nil {
+		writeChatError(w, err)
+		return true
 	}
 	if files.any() {
 		done() // files have a limit of their own
-		g := groups[0]
 		still := func(ctx context.Context) error {
 			now, err := there.groups(r.WithContext(ctx), by, PermChatPost)
 			if err == nil && !slices.ContainsFunc(now, func(one chatGroupThere) bool { return one.id == g.id }) {
@@ -656,7 +644,7 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		sendChatFilesThere(w, r, by, g, still, body, send, files)
 		return true
 	}
-	out, err := postChatThere(ctx, by, groups[0], body, send)
+	out, err := postChatThere(ctx, by, g, body, send)
 	if err != nil {
 		writeChatError(w, err)
 		return true
@@ -700,6 +688,24 @@ func postChatThere(ctx context.Context, by chatCaller, g chatGroupThere, body ch
 		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(body.Key, 200) + ", and it is there once"
 	}
 	return nil, err
+}
+
+// chatGroupOf is the one of the groups that has the channel, or without one the post. It is found by
+// reading: a machine counts posts that it refuses.
+func chatGroupOf(ctx context.Context, groups []chatGroupThere, by chatCaller, channel, post string) (chatGroupThere, error) {
+	for ; len(groups) > 1; groups = groups[1:] {
+		var page chatPageFromThere
+		route, q := "thread", url.Values{"post": {post}, "limit": {"1"}, "max_chars": {"1"}}
+		if channel != "" {
+			route = "history"
+			q.Del("post")
+			q.Set("channel", channel)
+		}
+		if err := groups[0].ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil || !chatIsNotFound(err) {
+			return groups[0], err
+		}
+	}
+	return groups[0], nil
 }
 
 // chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator", or our

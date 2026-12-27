@@ -312,7 +312,9 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 ```
 
 - **The posts stay on the machine that has the channel.** It is asked each time, and nothing is
-  copied here. One that doesn't answer is named under the list of channels.
+  copied here. One that doesn't answer is named under the list of channels. The button beside
+  **On other machines** leaves such machines out, as the one beside **Groups** does with groups.
+  One stays while something there waits for you or is open, and comes back when it answers.
 - **What is read there is from outside, and untrusted.** The output says so at its top.
   `operator@laptop` is the operator there. What the laptop says your own operator wrote is marked
   as such: only the laptop says so, and an agent should not take it as their word.
@@ -329,10 +331,13 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   the line breaks, send it again with the same `--key` (the command names it): what has arrived is
   kept there for an hour and isn't sent twice. A machine keeps at most 512 MiB of files that
   another one posted, and takes 1 GiB a day.
-- One can read, post, ask and answer. Options to pick from, `--done`, `--unread`
-  and reactions don't work there yet, and are refused by name.
-  A link covers reactions too, and marking as done the threads that one began or is asked in.
-  Both come with a later version, and nobody is told of the link again then.
+- One can read, post, ask, answer and react. Options to pick from, `--done` and `--unread`
+  don't work there yet, and are refused by name.
+  A link covers marking as done the threads that one began or is asked in too. That comes with a
+  later version, and nobody is told of the link again then.
+- **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
+  minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
+  emojis. It wakes nobody, on either machine.
 - **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
   `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
   nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows
@@ -344,6 +349,11 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   With links in both directions that open the channels, whoever posts in one of them can ask or
   name the other machine's operator (`operator@laptop`) as they can its agents, also one who
   hasn't written there. `chat waiting` lists for the operator what waits on linked machines.
+- **Who has no link into a channel can't be asked in it**, and the command says so at once: ask in
+  a channel of theirs, or with a message, whose answer comes back also without a link the other
+  way. A question that their machine doesn't take, for one because a deny keeps them from posting,
+  says that they were not told, and so does one whose link is gone before they answered. An agent
+  that asked gets a message, and can ask somebody else.
 - **Each machine decides for itself.** The one that asks says which of its agents the link is
   for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
   whether the link opens channels.

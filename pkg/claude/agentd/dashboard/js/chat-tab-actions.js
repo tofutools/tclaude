@@ -151,6 +151,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     },
     async react(id, emoji, on) {
       // A refusal means too that something changed.
+      if (id.includes('@')) return void await state.elsewhere.react(id, emoji, on);
       try { state.take(await api.react(id, emoji, on)); } finally { void state.refresh(); }
     },
     setMute,
