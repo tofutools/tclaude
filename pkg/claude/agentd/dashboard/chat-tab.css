@@ -866,6 +866,3 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-profile-status > input { flex: 1 1 auto; min-width: 0; }
 .chat-profile-status > select { flex: none; width: 140px; }
 .chat-profile-emoji { padding: 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
-/* On the phone it stands right after the name too, which otherwise takes all the room. */
-:root[data-layout="phone"] .phone-chat-row .phone-chat-name:has(+ .chat-steward-mark) { flex: 0 1 auto; }
-.phone-chat-name + .chat-steward-mark { margin-right: auto; }
