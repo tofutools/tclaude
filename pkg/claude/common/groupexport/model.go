@@ -353,6 +353,8 @@ type Message struct {
 	ToRecipients   string `json:"to_recipients"`
 	CcRecipients   string `json:"cc_recipients"`
 	OriginalToConv string `json:"original_to_conv"`
+	// OperatorAuthored marks the operator's mail, which has no from_conv, like tclaude's own.
+	OperatorAuthored bool `json:"operator_authored,omitempty"`
 }
 
 // Conv is one agent's conversation .jsonl.

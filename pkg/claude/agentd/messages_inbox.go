@@ -355,6 +355,11 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		return
 	}
 	files.payload = body.Attachments
+	if db.ImportedSender(orig.FromConv) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf(
+			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
+		return
+	}
 	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
 		return
 	}
@@ -535,7 +540,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		"created_at": m.CreatedAt.Format(time.RFC3339),
 	}
 	operatorAuthored := db.IsOperatorAgentMessage(m.ID)
-	replyable := !operatorAuthored && m.FromConv != ""
+	replyable := !operatorAuthored && m.FromConv != "" && !db.ImportedSender(m.FromConv)
 	remoteLabel, remoteAddr := remoteSenderLabel(m.ID)
 	if remoteLabel != "" {
 		resp["from_title"] = remoteLabel

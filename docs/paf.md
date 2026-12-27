@@ -188,11 +188,14 @@ nothing. A head alias the file says such a conversation created is credited the
 same way. Mail from a sender that is not on this node is kept as it is. The
 preview and the reply list the affected messages by archived id.
 
-Mail from the source's operator lands as this node's operator's only on an
-import by this node's human, or by a peer with unrestricted trust. On a
-restricted peer's import it lands from an unknown sender instead, because an
-agent reads operator mail as this node's human's word. The preview and the
-reply list it by archived id.
+Mail from the source's operator lands from "operator (imported)", whoever imports
+the file, because an agent reads operator mail as the word of this node's human.
+The file marks such mail with `operator_authored`, and the preview and the reply
+list it by archived id. Other mail without a sender is tclaude's own, such as a
+startup context, and lands from "tclaude (imported)". A file written before that
+mark existed does not say which of the two it is, so all of it lands as
+tclaude's. Nobody can be answered at either name. Restoring a backup of tclaude is no import and
+keeps the senders.
 
 ## How tclaude uses PAF
 

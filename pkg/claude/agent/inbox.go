@@ -456,7 +456,7 @@ func actorHeader(title, agentID, convID string) string {
 		}
 		return "human operator"
 	}
-	if title == "" {
+	if title == "" || title == id {
 		return id
 	}
 	return fmt.Sprintf("%s (%s)", title, id)
@@ -516,7 +516,7 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 		fmt.Fprintf(stdout, "  Subject:    %s\n", m.Subject)
 	}
 	fmt.Fprintf(stdout, "  Date:       %s\n", m.CreatedAt.Format(time.RFC3339))
-	replyable := !db.IsOperatorAgentMessage(m.ID) && m.FromConv != ""
+	replyable := !db.IsOperatorAgentMessage(m.ID) && m.FromConv != "" && !db.ImportedSender(m.FromConv)
 	fmt.Fprintf(stdout, "  Replyable:  %t\n", replyable)
 	if replyable {
 		fmt.Fprintf(stdout, "  Reply-To:   %s\n", actorID(m.FromAgent, m.FromConv))

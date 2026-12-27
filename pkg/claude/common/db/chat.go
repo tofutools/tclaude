@@ -36,6 +36,9 @@ const (
 	// ChatImportedOperator is the operator that an imported file speaks of. A file can come
 	// from another machine, so that is nobody here. It is shown as it is.
 	ChatImportedOperator = "operator (imported)"
+	// ImportedTclaude is the sender of an imported file's mail that no agent wrote and that the
+	// file does not mark as its operator's: the tclaude over there, such as a startup context.
+	ImportedTclaude = "tclaude (imported)"
 
 	// ChatSteward is a stored member that means whoever has the Steward's seat now, and
 	// nobody while it is empty. It is nobody's id, and writes nothing itself.

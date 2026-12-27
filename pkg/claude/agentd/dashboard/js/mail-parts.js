@@ -312,8 +312,8 @@ export function MessageHeaders({ message, extra = null }) {
     <div class="mail-headers">
       ${message.operator_authored
         ? html`<${HeaderRow} label="From">${senderLabel(message)}</${HeaderRow}>`
-        : message.from_conv && html`<${HeaderRow} label="From">${message.from_title ? `${message.from_title} ` : ''}<span class="mail-cid"
-          title=${idTooltip(message.from_agent, message.from_conv)}>${shortAgentId(message.from_agent, message.from_conv)}</span></${HeaderRow}>`}
+        : message.from_conv && html`<${HeaderRow} label="From">${message.from_title ? `${message.from_title} ` : ''}${message.from_title !== message.from_conv && html`<span class="mail-cid"
+          title=${idTooltip(message.from_agent, message.from_conv)}>${shortAgentId(message.from_agent, message.from_conv)}</span>`}</${HeaderRow}>`}
       <${HeaderRow} label="To">${to}</${HeaderRow}>
       ${message.cc_recipients?.length > 0 && html`<${HeaderRow} label="Cc"><${RecipientNames} recipients=${message.cc_recipients} /></${HeaderRow}>`}
       <${HeaderRow} label="Group">${message.group || ''}</${HeaderRow}><${HeaderRow} label="Date">${when}</${HeaderRow}>

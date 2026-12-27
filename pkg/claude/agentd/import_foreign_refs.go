@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 )
 
@@ -94,6 +95,7 @@ func importOwnConvs(exp *groupexport.Export) map[string]bool {
 // warning naming the messages by archived id.
 func remapImportForeignSenders(exp *groupexport.Export, local func(string) bool) []string {
 	own := importOwnConvs(exp)
+	own[db.ChatImportedOperator], own[db.ImportedTclaude] = true, true // of a file that was imported before
 	fresh := map[string]string{}
 	remap := func(conv string) (string, bool) {
 		if own[conv] {
@@ -141,26 +143,22 @@ func remapImportForeignSenders(exp *groupexport.Export, local func(string) bool)
 	return warnings
 }
 
-// remapImportOperatorMail gives the file's operator mail (from_conv "") one
-// fresh sender, for a restricted peer's import. An agent's inbox reads an
-// empty sender as "From: human operator", and agents take the operator's word
-// as authoritative, so a peer's file must not speak as this node's human
-// (tcl-mzx9jm). This node's human, and a peer with unrestricted trust, import
-// genuine operator history as it is. The fresh sender is no agent and has no
-// name. It returns a warning naming the messages by archived id.
-func remapImportOperatorMail(exp *groupexport.Export) []string {
-	sender := ""
+// nameImportOperatorMail names the sender of the file's mail that no agent wrote. A file can
+// come from another machine, so its operator is not the one here and its tclaude not this one,
+// whoever imports it; an agent takes the word of both as authoritative. It returns a warning
+// that names the operator's messages by archived id.
+func nameImportOperatorMail(exp *groupexport.Export) []string {
 	var ids []string
 	for i := range exp.Messages {
 		m := &exp.Messages[i]
-		if m.FromConv != "" {
-			continue
+		switch {
+		case m.FromConv != "":
+		case m.OperatorAuthored:
+			m.FromConv = db.ChatImportedOperator
+			ids = append(ids, fmt.Sprint(m.ID))
+		default:
+			m.FromConv = db.ImportedTclaude
 		}
-		if sender == "" {
-			sender = uuid.NewString()
-		}
-		m.FromConv = sender
-		ids = append(ids, fmt.Sprint(m.ID))
 	}
 	if len(ids) == 0 {
 		return nil
@@ -169,9 +167,8 @@ func remapImportOperatorMail(exp *groupexport.Export) []string {
 	if len(ids) == 1 {
 		noun = "archived message"
 	}
-	return []string{fmt.Sprintf(
-		"%d %s from the source's operator land from an unknown sender, not as this node's operator: a peer's file does not speak for this node's human (archived ids: %s)",
-		len(ids), noun, listBounded(ids))}
+	return []string{fmt.Sprintf("%d %s from the operator of the file: shown as from %q (archived ids: %s)",
+		len(ids), noun, db.ChatImportedOperator, listBounded(ids))}
 }
 
 // maxForeignListed bounds how many dropped entries a warning names.

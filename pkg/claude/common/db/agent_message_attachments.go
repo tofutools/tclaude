@@ -115,6 +115,12 @@ func countUnprocessedRegularMessageBacklog(q dbExecQuerier, m *AgentMessage) (in
 	return n, err
 }
 
+// ImportedSender reports whether a message's sender stands for the operator or the tclaude of
+// an imported file. It is its own name, no conversation, and there is nobody to answer.
+func ImportedSender(conv string) bool {
+	return conv == ChatImportedOperator || conv == ImportedTclaude
+}
+
 func IsOperatorAgentMessage(messageID int64) bool {
 	d, err := Open()
 	if err != nil {
