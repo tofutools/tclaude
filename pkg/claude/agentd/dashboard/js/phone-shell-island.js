@@ -312,7 +312,7 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
       ${page ? html`<button data-ui-exempt type="button" class="phone-bar-back" aria-label="Back" onClick=${() => page.onBack?.()}><${Chevron} dir="left" size=${22} /></button>
         <h1 class="phone-bar-title">${page.title || ''}${page.sub && html`<small class="phone-bar-sub">${page.sub}</small>`}</h1>
         ${(page.actions || []).map((act) => html`<button data-ui-exempt key=${act.key || act.label} type="button"
-          class=${`phone-bar-act${act.danger ? ' danger' : ''}`} aria-label=${act.label} title=${act.label}
+          class=${`phone-bar-act${act.danger ? ' danger' : ''}`} aria-label=${act.label} title=${act.label} aria-pressed=${act.on === undefined ? undefined : act.on ? 'true' : 'false'}
           disabled=${!!act.disabled} aria-disabled=${act.muted ? 'true' : undefined} onClick=${act.onClick}>${act.icon || act.label}</button>`)}`
       : html`${desktopOther
           ? html`<button data-ui-exempt type="button" class="phone-bar-back" aria-label=${`Back: ${desktopOther.label}`} onClick=${desktopOther.onClick}><${Chevron} dir="left" size=${22} /></button>`

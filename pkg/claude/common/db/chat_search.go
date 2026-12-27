@@ -25,6 +25,8 @@ type ChatSearch struct {
 	Channels []string
 	// First: only those that begin a thread, written by somebody.
 	First bool
+	// NoStarts leaves out the entries that a start failed.
+	NoStarts bool
 	// Post is the one post to find, by its id.
 	Post string
 	// Authors are the participants of whom one wrote it, nil for anybody.
@@ -195,6 +197,9 @@ func searchChatPosts(ctx context.Context, d *sql.DB, in ChatSearch, among string
 		need(`chat_posts_fts MATCH ?`, words)
 	}
 	where = append(where, `p.deleted_at IS NULL`)
+	if in.NoStarts {
+		need(`p.source <> ?`, ChatSourceStart)
+	}
 	if in.First {
 		where = append(where, `p.root_id IS NULL AND p.source = ''`)
 	}

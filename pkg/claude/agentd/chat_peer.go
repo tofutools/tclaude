@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -29,7 +30,12 @@ const (
 	chatPeerBytesPerDay    = 16 << 20
 	// chatPeerPostBodyLimit holds a post of 64 KiB with JSON's escapes.
 	chatPeerPostBodyLimit = 400 << 10
+	// A search, or a page with a filter, costs more than a page: so many at once, and so long each.
+	chatPeerSearchesAtOnce = 2
 )
+
+// chatPeerSearchTime is a variable for the tests.
+var chatPeerSearchTime = 2 * time.Second
 
 // peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
 // is the group's identity (grp_…), and so is what stands for it among the agent's groups.
@@ -38,6 +44,7 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
 	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
 	"GET /v1/groups/{name}/chat/files":    handlePeerChatFiles,
+	"GET /v1/groups/{name}/chat/search":   handlePeerChatSearch,
 	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
 
 	"POST /v1/groups/{name}/chat/files":       handlePeerChatFileOffer,
@@ -153,15 +160,106 @@ func handlePeerChatChannels(w http.ResponseWriter, r *http.Request, by chatCalle
 
 // handlePeerChatHistory serves ?channel=, by its id or its name in the group.
 func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
-	if !chatPeerQuery(w, r, append([]string{"channel"}, chatPeerPageParams...)...) {
+	if !chatPeerQuery(w, r, slices.Concat([]string{"channel"}, chatPeerPageParams, chatPeerFilterParams)...) {
 		return
+	}
+	if chatFiltering(r.URL.Query()) {
+		done, ok := admitChatPeerSearch(w, by)
+		if !ok {
+			return
+		}
+		defer done()
 	}
 	c, err := chatPeerChannel(r, by, g, r.URL.Query().Get("channel"))
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{})
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch}})
+}
+
+// chatPeerFilterParams are those of a filter that work over a link. What is new to somebody there
+// is not known here.
+var chatPeerFilterParams = slices.DeleteFunc(slices.Clone(chatFilterParams), func(name string) bool { return name == "new_after" })
+
+// chatCanSearch is in a page's "can" for a linked machine: the channel can be searched and filtered
+// from there. An older tclaude says nothing.
+const chatCanSearch = "search"
+
+// handlePeerChatSearch finds posts in the one channel of ?channel=, by its id or its name in the
+// group. Names of agents and channels are not searched.
+func handlePeerChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	if !chatPeerQuery(w, r, append([]string{"channel"}, chatPeerSearchParams...)...) {
+		return
+	}
+	q := r.URL.Query()
+	c, err := chatPeerChannel(r, by, g, q.Get("channel"))
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	q.Set("in", c.ID)
+	in, err := chatSearchOf(q, true)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	done, ok := admitChatPeerSearch(w, by)
+	if !ok {
+		return
+	}
+	defer done()
+	out := chatSearchJSON{Agents: []chatAgentHitJSON{}, Channels: []chatChannelJSON{}, Direct: []chatChannelJSON{}, Hits: []chatHitJSON{}, Messages: true}
+	ctx, cancel := context.WithTimeout(r.Context(), chatSearchTime(by))
+	defer cancel()
+	if err := chatSearchPosts(ctx, r, by, q, in, &out, func(c *db.ChatChannel) chatChannelJSON { return chatChannelView(c, by) }); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = chatSearchStopped("")
+		}
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+var chatPeerSearchParams = []string{"q", "from", "since", "until", "before", "limit"}
+
+// chatSearchTime is how long a search of the caller's may take.
+func chatSearchTime(by chatCaller) time.Duration {
+	if by.here() {
+		return chatSearchTimeout
+	}
+	return chatPeerSearchTime
+}
+
+// chatSearchStopped says that a search was not finished, which is not the same as nothing found.
+func chatSearchStopped(more string) error {
+	return &chatRefError{status: http.StatusServiceUnavailable, code: "timeout", message: "the search took too long and was stopped; search for more words" + more}
+}
+
+var chatPeerSearches = struct {
+	sync.Mutex
+	open map[string]int
+}{open: map[string]int{}}
+
+// admitChatPeerSearch lets a machine search only so often at once.
+func admitChatPeerSearch(w http.ResponseWriter, by chatCaller) (done func(), ok bool) {
+	from, _ := db.ParseChatElsewhere(by.ID)
+	chatPeerSearches.Lock()
+	defer chatPeerSearches.Unlock()
+	if chatPeerSearches.open[from.Machine] >= chatPeerSearchesAtOnce {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": chatMachineLimited, "retry_after_seconds": 1,
+			"error": fmt.Sprintf("your machine searches the chat here %d times at this moment, all its agents and its operator together; try again in a moment", chatPeerSearchesAtOnce)})
+		return nil, false
+	}
+	chatPeerSearches.open[from.Machine]++
+	return func() {
+		chatPeerSearches.Lock()
+		defer chatPeerSearches.Unlock()
+		if chatPeerSearches.open[from.Machine]--; chatPeerSearches.open[from.Machine] <= 0 {
+			delete(chatPeerSearches.open, from.Machine)
+		}
+	}, true
 }
 
 func chatPeerChannel(r *http.Request, by chatCaller, g *db.AgentGroup, ref string) (*db.ChatChannel, error) {

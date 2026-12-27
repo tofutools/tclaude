@@ -798,9 +798,19 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-mute-own { display: flex; align-items: center; gap: 8px; }
 .chat-mute-own input { flex: 1; min-width: 0; }
 
+/* The search in a channel (chat-tab-search-row.js). */
+.chat-channel-search { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
+.chat-channel-search > .ui-btn { flex: none; }
+.chat-search-field { position: relative; display: flex; flex: 1 1 0; align-items: center; min-width: 0; }
+.chat-channel-search .chat-search-field > .ui-input { flex: 1; min-width: 0; padding-left: 28px; padding-right: 100px; }
+.chat-search-field > input::-webkit-search-cancel-button { display: none; }
+.chat-search-sign { position: absolute; left: 8px; font-size: 11px; pointer-events: none; }
+.chat-search-end { position: absolute; right: 4px; display: flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12px; pointer-events: none; }
+.chat-search-end > button { pointer-events: auto; }
+.chat-search-keys { display: flex; gap: 3px; margin-right: 4px; }
+.chat-search-keys kbd { padding: 0 5px; border: 1px solid var(--ui-line); border-radius: 4px; font: inherit; font-size: 11px; }
 /* The filter at the top of a channel (chat-tab-filter.js). */
 .chat-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--chat-line); }
-.chat-filter > input { flex: 1 1 220px; min-width: 0; }
 .chat-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
 /* The button that opens the filter, and the list of whom, look switched on (ui.css) while
@@ -821,8 +831,11 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-filter-hidden { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-filter-hidden:hover { text-decoration: underline; }
 .chat-tab .chat-filter-clear { margin-left: auto; }
+/* With words the number stands in their field, and only Clear is left. */
+.chat-filter-says[data-short] { flex: none; margin-left: auto; }
 .chat-found-answer { display: block; max-width: 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .chat-found-answer:hover { text-decoration: underline; }
+::highlight(chat-found) { background-color: color-mix(in srgb, var(--chat-you) 35%, transparent); }
 .chat-found-answer mark { border-radius: 2px; background: color-mix(in srgb, var(--chat-you) 35%, transparent); color: inherit; }
 
 /* Things of tclaude that a text names (chat-tab-refs.js). A long name is cut, a task's stage stays. */
