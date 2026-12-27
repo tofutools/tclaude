@@ -296,11 +296,11 @@ func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
 	for kind, edit := range map[string]func() int{
 		"roles": func() int {
 			return humanReq(t, f, http.MethodPatch, "/v1/roles/shown",
-				map[string]any{"name": "shown", "permissions": []string{reviewerSlug, agentd.PermHumanNotify}}).Code
+				map[string]any{"name": "shown", "permissions": []string{reviewerSlug, agentd.PermHumanClipboard}}).Code
 		},
 		"profiles": func() int {
 			return humanReq(t, f, http.MethodPatch, "/v1/spawn-profiles/shown", profileBody("shown", map[string]any{
-				"permission_overrides": map[string]string{reviewerSlug: "grant", agentd.PermHumanNotify: "grant"}})).Code
+				"permission_overrides": map[string]string{reviewerSlug: "grant", agentd.PermHumanClipboard: "grant"}})).Code
 		},
 	} {
 		restore := agentd.StubApprovalWithSideEffectForTest(true, func() { assert.Equal(t, http.StatusOK, edit()) })
