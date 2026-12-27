@@ -131,6 +131,6 @@ test('two of one name in the same groups, or no longer agents, have their id bes
   const gone = (id) => ({ id: `ch_${id}`, kind: 'direct', address: `dm:agt_${id}`, name: 'lead', version: 1, private: true });
   const agents = [agent('a1a1a1a1', 'fix', ['shop']), agent('b2b2b2b2', 'fix', ['shop']), agent('c3c3c3c3', 'lead', ['shop'])];
   const { lately, places, more } = placeCommands({ snapshot: { ...snapshot, agents }, channels: [gone('d4d4d4d4e5'), gone('e5e5e5e5f6')], does: {} });
-  const hints = [...lately, ...places, ...more].filter(({ id }) => id.startsWith('chat-dm:')).map(({ label, hint }) => `${label}: ${hint}`).sort();
+  const hints = [...lately, ...places, ...more].filter(({ id }) => id?.startsWith('chat-dm:')).map(({ label, hint }) => `${label}: ${hint}`).sort();
   assert.deepEqual(hints, ['DM fix: shop · agt_a1a1a1a1 · online', 'DM fix: shop · agt_b2b2b2b2 · online', 'DM lead: no longer an agent · agt_d4d4d4d4', 'DM lead: no longer an agent · agt_e5e5e5e5', 'DM lead: shop · online']);
 });
