@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -51,6 +52,27 @@ func onDisk(t *testing.T, folders ...string) (names, files int, taken int64) {
 	return names, files, taken
 }
 
+// Scenario: a file goes to six agents at once, and it takes the room of one.
+func TestStoredOnce_ForManyRecipients(t *testing.T) {
+	h := newChatFileFlow(t)
+	var cc []string
+	for i := range 5 {
+		conv := fmt.Sprintf("chat-many-aaaa-bbbb-cccc-%012d", i)
+		h.f.HaveConvWithTitle(conv, fmt.Sprint("many", i))
+		h.f.HaveMember("alpha", conv)
+		cc = append(cc, conv)
+	}
+	data := bytes.Repeat([]byte("0123456789abcdef"), (300<<10)/16)
+	rec := h.withFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "cc": cc, "body": "look"}, chatTestFile{"film.mp4", string(data)})
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	names, files, taken := onDisk(t, h.stored)
+	used := h.storedFiles()
+	t.Logf("%-30s once:  %d names, %d files, %d KiB, counted %d KiB", "to six agents", names, files, taken>>10, used.AgentsBytes>>10)
+	assert.Equal(t, 6, names)
+	assert.Equal(t, 1, files)
+	assert.EqualValues(t, len(data), used.AgentsBytes)
+}
+
 // Scenario: the same file comes in twice, by each way that there is. It takes the room of one.
 func TestStoredOnce_EveryWayIn(t *testing.T) {
 	size := 300 << 10 // the most that every way takes
@@ -60,30 +82,30 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(h.staging, token, "film.mp4"), data, 0o600))
 		return token
 	}
-	ok := func(code int, body string) {
-		t.Helper()
-		require.Less(t, code, 300, body)
+	ok := func(h *chatFileFlow, rec *httptest.ResponseRecorder) {
+		h.t.Helper()
+		require.Less(h.t, rec.Code, 300, rec.Body.String())
 	}
 	for name, send := range map[string]func(h *chatFileFlow, n int){
 		"an agent's message": func(h *chatFileFlow, n int) {
 			rec := h.withFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "body": "look"}, chatTestFile{"film.mp4", string(data)})
-			ok(rec.Code, rec.Body.String())
+			ok(h, rec)
 		},
 		"a file inside the message": func(h *chatFileFlow, n int) {
-			rec := h.call(chatAnn, http.MethodPost, "/v1/messages", map[string]any{"to": chatBob, "body": "look", "attachments": []map[string]any{{"name": "film.mp4", "data": data}}})
-			ok(rec.Code, rec.Body.String())
+			rec := h.call(chatAnn, http.MethodPost, "/v1/messages", map[string]any{"to": chatBob, "body": "look", "attachments": []map[string]any{{"name": "log.txt", "data": data}}})
+			ok(h, rec)
 		},
 		"a post": func(h *chatFileFlow, n int) {
 			rec := h.postFiles(chatAnn, map[string]any{"channel": "ch:alpha/main"}, chatTestFile{"film.mp4", string(data)})
-			ok(rec.Code, rec.Body.String())
+			ok(h, rec)
 		},
 		"a post from the dashboard": func(h *chatFileFlow, n int) {
 			rec := h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:alpha/main", "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))})
-			ok(rec.Code, rec.Body.String())
+			ok(h, rec)
 		},
 		"a message from the dashboard": func(h *chatFileFlow, n int) {
-			rec := testharness.Serve(dashMessageMux(t), testharness.JSONRequest(t, http.MethodPost, "/api/operator-message", map[string]any{"to": chatBob, "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))}))
-			ok(rec.Code, rec.Body.String())
+			rec := testharness.Serve(dashMessageMux(h.t), testharness.JSONRequest(h.t, http.MethodPost, "/api/operator-message", map[string]any{"to": chatBob, "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))}))
+			ok(h, rec)
 		},
 		"notify-human": func(h *chatFileFlow, n int) {
 			meta, err := json.Marshal(map[string]any{"name": "film.mp4", "body": "look"})
@@ -93,11 +115,12 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 			req.Header.Set("Content-Type", "video/mp4")
 			req.Header.Set("X-Tclaude-Notify-Metadata", base64.RawURLEncoding.EncodeToString(meta))
 			rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, chatAnn))
-			ok(rec.Code, rec.Body.String())
+			ok(h, rec)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newChatFileFlow(t)
+			require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermHumanNotify, db.PermEffectGrant, "test"))
 			human := filepath.Join(config.DataDir(), "human-message-files")
 			send(h, 1)
 			names, files, one := onDisk(t, h.stored, human)
