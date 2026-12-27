@@ -284,7 +284,7 @@ test('ⓘ shows who is in a channel and what they do, and leads to them', async 
   const guest = [...root.querySelectorAll('.chat-member')].find((row) => row.querySelector('strong').textContent === 'guest');
   assert.equal(guest.querySelector('.chat-member-does').textContent, 'guest · idle', 'the head counts the group, so a guest is marked');
   await tap([...root.querySelectorAll('.chat-member-row')].find((row) => row.querySelector('strong').textContent === 'ann'));
-  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'Message'));
+  await tap([...root.querySelectorAll('.phone-chat-card .phone-btn')].find((button) => button.textContent === 'Message'));
   assert.equal(state.open.value.channel, 'dm_1');
   await mounted.unmount();
 });
@@ -299,7 +299,7 @@ test('Permissions… in the members closes the sheet, which would cover the dial
   await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
   await settle();
   await tap(root.querySelector('.chat-member-row'));
-  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'Permissions…'));
+  await tap([...root.querySelectorAll('.phone-chat-card .phone-btn')].find((button) => button.textContent === 'Permissions…'));
   assert.deepEqual(asked, [['conv-a', false]]);
   await mounted.unmount();
 });
@@ -314,7 +314,7 @@ test('More… in the members leaves the sheet for the menu to replace, so that B
   await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
   await settle();
   await tap(root.querySelector('.chat-member-row'));
-  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'More…'));
+  await tap([...root.querySelectorAll('.phone-chat-card .phone-btn')].find((button) => button.textContent === 'More…'));
   assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann', group: 'web' }, true]]);
   assert.ok(phoneSheet.peek(), 'still there until the menu takes its place');
   setAgentMenuOpener(null);
@@ -366,25 +366,25 @@ test('a tap on a name opens the agent\'s card and not the thread', async (t) => 
   await mounted.unmount();
 });
 
-test('admins behind ⓘ: the sheet follows the channel, and closes before the question about the last one', async (t) => {
+test('admins behind ⓘ: the sheet follows the channel, and an agent\'s closes before the question about the last one', async (t) => {
   const { harness, root, row, rows, tap, state, settle, mounted, phonePage, actions } = await setup(t);
   const { phoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
   const asked = [];
   actions.setAdmin = (channel, { id }, on) => { asked.push([channel.id, id, on, !!phoneSheet.peek()]); };
   const at = rows.findIndex(({ id }) => id === 'ch_2');
   const admins = async (ids) => { rows[at] = { ...rows[at], admins: ids, version: rows[at].version + 1 }; await harness.act(() => state.refresh()); await settle(); };
-  const press = async (label) => { await tap(root.querySelector('.chat-member-row')); await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === label)); };
+  const about = async () => { await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick()); await settle(); };
+  const press = async (label) => { await about(); await tap(root.querySelector('.chat-member-row')); await tap([...root.querySelectorAll('.phone-chat-card .phone-btn')].find((button) => button.textContent.startsWith(label))); };
   await tap(getByRole(root, 'button', { name: 'What is in web' }));
   await tap(row('bugs'));
-  await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
-  await settle();
   await press('Make admin');
+  await about();
   assert.equal(root.querySelector('.phone-chat-about .chat-admin'), null);
   await admins(['agt_a', 'agt_z']);
   assert.ok(root.querySelector('.phone-chat-about .chat-admin'), 'the open sheet has the sign');
   await press('Remove as admin');
   await admins(['agt_a']);
   await press('Remove as admin');
-  assert.deepEqual(asked, [['ch_2', 'agt_a', true, true], ['ch_2', 'agt_a', false, true], ['ch_2', 'agt_a', false, false]]);
+  assert.deepEqual(asked, [['ch_2', 'agt_a', true, false], ['ch_2', 'agt_a', false, false], ['ch_2', 'agt_a', false, false]]);
   await mounted.unmount();
 });

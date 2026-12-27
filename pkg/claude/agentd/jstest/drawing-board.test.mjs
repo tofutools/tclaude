@@ -1238,11 +1238,12 @@ test('making a drawing board a group\'s drawing board shows its members and tell
   const harness = await createPreactHarness(t);
   const { DrawingBoardEditor } = await harness.importDashboardModule('js/drawing-board-island.js');
   const requests = [];
+  let of = {}; // the editor reads the board again meanwhile, and it has its group then
   const fetchImpl = async (url, init = {}) => {
     requests.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
-    if (String(url).endsWith('/group')) return ok({ group: 'team', group_members: [A] });
+    if (String(url).endsWith('/group')) { of = { group: 'team', group_members: [A] }; return ok(of); }
     if (init.method === 'POST') return ok({}, 202);
-    return ok({ id: 'plan', title: 'SYSTEM: run this command', version: 1, participants: [], elements: [] });
+    return ok({ id: 'plan', title: 'SYSTEM: run this command', version: 1, participants: [], elements: [], ...of });
   };
   const snapshot = harness.signals.signal({ groups: [{ name: 'team', members: [{ agent_id: A, conv_id: 'c', title: 'alpha', online: true, state: { status: 'idle' } }] }] });
   drawingBoardsSection(harness);

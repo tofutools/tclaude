@@ -19,6 +19,8 @@ import { FilterCombobox } from './filter-combobox.js';
 import { ChoiceCombobox } from './choice-combobox.js';
 import { GroupCombobox } from './group-picker.js';
 import { agentCandidates, groupMembers, groupsForPicker } from './message-access-dialog-model.js';
+import { peopleOrder } from './people-order.js';
+import { useSteady } from './use-steady.js';
 import { idTooltip, shortAgentId } from './helpers.js';
 import { wizWord } from './slop.js';
 
@@ -74,7 +76,9 @@ export function choiceAgents(choices = []) {
 // agentPickerItems are the snapshot's agents a picker offers: the online
 // ones, or every one with includeOffline.
 export function agentPickerItems(snapshot, { includeOffline = false, identity = 'agent', sudo = null } = {}) {
-  return agentCandidates(snapshot, { includeOffline }).map((agent) => agentPickerItem(agent, { identity, sudo }));
+  const order = peopleOrder();
+  const of = (agent) => ({ id: agentKey(agent), name: agent.title || '', online: !!agent.online, groups: agent.groups });
+  return agentCandidates(snapshot, { includeOffline }).sort((a, b) => order(of(a), of(b))).map((agent) => agentPickerItem(agent, { identity, sudo }));
 }
 
 // AgentPickerDialog is the 🔍 dialog. onChoose gets the picked agent's id (its
@@ -83,9 +87,10 @@ export function agentPickerItems(snapshot, { includeOffline = false, identity = 
 //   sudo: the active sudo grants by agent, shown when descriptor.showSudo
 export function AgentPickerDialog({ descriptor, snapshot, onChoose, onClose, confirmDiscard, sudo = null }) {
   const [includeOffline, setIncludeOffline] = useState(false);
-  const items = useMemo(() => agentPickerItems(snapshot, {
+  const steady = useSteady(includeOffline, ({ key }) => key);
+  const items = useMemo(() => steady(agentPickerItems(snapshot, {
     includeOffline, identity: descriptor.identity, sudo: descriptor.showSudo ? sudo : null,
-  }), [snapshot, includeOffline, descriptor.identity, descriptor.showSudo, sudo]);
+  })), [snapshot, includeOffline, descriptor.identity, descriptor.showSudo, sudo]);
   return html`<${Dialog} id="cron-pick-target-modal" dialogClass="add-member-modal" onClose=${onClose}
     dirty=${false} blocked=${false} confirmDiscard=${confirmDiscard} title=${html`${descriptor.title} <span class="muted"><${Words} plain="— pick agent" wizard="— pick hero"/></span>`}>
     <div class="agent-picker">

@@ -26,14 +26,11 @@ type ChatNews struct {
 	Authors map[string]ChatAuthorNews
 }
 
-// ChatNewsOf sums up what is new for the participant.
-func ChatNewsOf(participant string) (ChatNews, error) {
+// ChatNewsOf sums up what is new for the participant: unread is what ChatUnreadOf gives of all
+// their channels.
+func ChatNewsOf(participant string, unread map[string]*ChatUnread) (ChatNews, error) {
 	out := ChatNews{Groups: map[string]ChatCount{}, Authors: map[string]ChatAuthorNews{}}
 	d, err := Open()
-	if err != nil {
-		return out, err
-	}
-	unread, err := ChatUnreadOf(participant, nil)
 	if err != nil {
 		return out, err
 	}
@@ -57,39 +54,45 @@ func ChatNewsOf(participant string) (ChatNews, error) {
 	}
 	type row struct {
 		author string
-		named  bool
+		kind   int // 0 fresh, 1 named, 2 the threads of WaitsSeen
 		count  int
 		news   ChatAuthorNews
 	}
 	rows, err := queryRows(d, func(s rowScanner) (r row, err error) {
-		return r, s.Scan(&r.author, &r.named, &r.count, &r.news.ChannelID, &r.news.RootID, &r.news.Newest)
-	}, chatUnreadRows+`SELECT a.author, a.named, a.count, p.channel_id, COALESCE(p.root_id, ''), p.id FROM (
-			SELECT author, 0 AS named, COUNT(*) AS count, MAX(n) AS n FROM fresh GROUP BY author
-			UNION ALL
-			SELECT author, 1, COUNT(*), MAX(n) FROM named GROUP BY author
-		) a JOIN chat_posts p ON p.n = a.n ORDER BY a.named`, participant, "", 0)
+		return r, s.Scan(&r.author, &r.kind, &r.count, &r.news.ChannelID, &r.news.RootID, &r.news.Newest)
+	}, chatNewsQuery, participant, "", 0)
 	if err != nil {
 		return out, err
 	}
 	for _, r := range rows {
+		if r.kind == 2 {
+			out.WaitsSeen += r.count
+			continue
+		}
 		// The one that names the participant comes last, and so wins.
 		r.news.ChatCount = out.Authors[r.author].ChatCount
-		if r.named {
+		if r.kind == 1 {
 			r.news.Named = r.count
 		} else {
 			r.news.Posts = r.count
 		}
 		out.Authors[r.author] = r.news
 	}
-	for _, count := range []string{chatWaitingCount, chatProposalCount} {
-		var n int
-		if err := d.QueryRow(chatUnreadRows+count+` AND t.root_id NOT IN (SELECT COALESCE(root_id, id) FROM named)`, participant, "", 0).Scan(&n); err != nil {
-			return out, err
-		}
-		out.WaitsSeen += n
-	}
 	return out, nil
 }
+
+// chatNewsQuery is one query, so that chatUnreadRows, which costs by the length of the history,
+// is worked out once.
+var chatNewsQuery = chatUnreadRows + `SELECT a.author, a.kind, a.count, p.channel_id, COALESCE(p.root_id, ''), p.id FROM (
+			SELECT author, 0 AS kind, COUNT(*) AS count, MAX(n) AS n FROM fresh GROUP BY author
+			UNION ALL
+			SELECT author, 1, COUNT(*), MAX(n) FROM named GROUP BY author
+		) a JOIN chat_posts p ON p.n = a.n
+	UNION ALL
+	SELECT '', 2, (` + chatWaitingCount + chatNotNamed + `) + (` + chatProposalCount + chatNotNamed + `), '', '', ''
+	ORDER BY 2`
+
+const chatNotNamed = ` AND t.root_id NOT IN (SELECT COALESCE(root_id, id) FROM named)`
 
 // ChatNewThread is a conversation with something new in it: a thread, or a post
 // that nobody answered.

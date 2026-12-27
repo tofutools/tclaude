@@ -275,6 +275,9 @@ type ChatConfig struct {
 	// UndoSeconds is how long a picked option, or several confirmed threads, can be undone
 	// before they are sent; 0 sends at once, unset is DefaultChatUndoSeconds.
 	UndoSeconds *int `json:"undo_seconds,omitempty"`
+	// DirectShown is how many direct messages the list shows, the most recent ones; 0 is
+	// all, unset DefaultChatDirectShown.
+	DirectShown *int `json:"direct_shown,omitempty"`
 	// Smileys: a smiley that is typed, such as :), becomes an emoji. On by default: only an
 	// explicit false turns it off.
 	Smileys *bool `json:"smileys,omitempty"`
@@ -286,9 +289,20 @@ const (
 	MaxChatUndoSeconds     = 30
 )
 
+// DefaultChatDirectShown is chat.direct_shown's default.
+const DefaultChatDirectShown = 10
+
+// ChatDirectShown is the resolved chat.direct_shown.
+func (c *Config) ChatDirectShown() int {
+	if c == nil || c.Chat == nil || c.Chat.DirectShown == nil || *c.Chat.DirectShown < 0 {
+		return DefaultChatDirectShown
+	}
+	return *c.Chat.DirectShown
+}
+
 // ChatUndoSeconds is the resolved chat.undo_seconds.
 func (c *Config) ChatUndoSeconds() int {
-	if c == nil || c.Chat == nil || c.Chat.UndoSeconds == nil || len(validateChat(c.Chat)) > 0 {
+	if c == nil || c.Chat == nil || c.Chat.UndoSeconds == nil || *c.Chat.UndoSeconds < 0 || *c.Chat.UndoSeconds > MaxChatUndoSeconds {
 		return DefaultChatUndoSeconds
 	}
 	return *c.Chat.UndoSeconds

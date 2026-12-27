@@ -8,6 +8,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { jumpIn, jumpIndex } from './chat-tab-model.js';
 import { Check, Input } from './ui-components.js';
+import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
 
@@ -61,8 +62,9 @@ export function useJump({ finder, own, snapshot, lately }) {
     const has = new Set(own.map((channel) => channel.id));
     return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately });
   }, [looking, own, all, agents, groups, gone, lately]);
+  const steady = useSteady(query, ({ channel }) => channel.id);
   const search = (go) => { setQuery(''); go(text, messages); };
-  return { query, setQuery, text, messages, setMessages, search, found: useMemo(() => jumpIn(index, query), [index, query]) };
+  return { query, setQuery, text, messages, setMessages, search, found: useMemo(() => steady(jumpIn(index, query)), [index, query]) };
 }
 
 // JumpField opens the first hit with Enter. Where there is a search (onSearch(text,
