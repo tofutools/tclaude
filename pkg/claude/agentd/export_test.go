@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -237,4 +238,47 @@ func WheelDrawAPIJSON(d db.WheelDraw) ([]byte, error) { return json.Marshal(whee
 // ApprovalTitleForTest is what an access request calls the agent that asks.
 func ApprovalTitleForTest(conv, title string) string {
 	return newAgentApprovalRequest(httptest.NewRequest(http.MethodPost, "/v1/x", nil), "x", conv, title, 0).convTitle
+}
+
+// MachineLinksNoticeForTest is the text about the links with all machines.
+func MachineLinksNoticeForTest() (subject, body string, err error) { return machineLinksNotice() }
+
+// LinkCarriesForTest is what a link carries as the operator is told, and beside it whether it
+// really lets mail and chat through: into the group here, or, for one that leads away, out of it
+// for the operator.
+func LinkCarriesForTest(t *testing.T, l *db.FederationGroupLink) (toldMail, toldChannels bool, why string, mail, channels bool) {
+	t.Helper()
+	fail := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	told, err := linkCarries(l)
+	fail(err)
+	if l.Direction == "in" {
+		mail, channels, err = linkIntoGroupLetsThrough(l)
+		fail(err)
+	} else {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		peer, err := db.GetFederationPeer(l.Peer)
+		fail(err)
+		mail = peer != nil && groupLinkSenderAllowed(r, "", *l)
+		out, err := chatLinkToMachine(r, "", PermChatRead, l.Peer, l.RemoteGroupID)
+		fail(err)
+		channels = out != nil
+	}
+	return told.Messages, told.Channels, told.Why, mail, channels
+}
+
+func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, err error) {
+	target, err := db.FederationGroupIdentity(l.LocalGroupID)
+	if err != nil {
+		return false, false, err
+	}
+	mail = inboundGroupLink(l.Peer, &proto.GroupLinkMailAuthority{ProposalID: l.ProposalID, ItemID: l.ItemID, SourceGroupID: l.RemoteGroupID, GroupID: target}) != nil
+	if !chatMachinesOn() {
+		return mail, false, nil
+	}
+	open, err := chatLinkIntoGroup(db.ChatElsewhere{Machine: l.Peer}, l.LocalGroupID)
+	return mail, open != nil, err
 }

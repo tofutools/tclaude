@@ -85,6 +85,7 @@ async function setup(t, { preview = { instance_id: 'inst_carol', fingerprint: FP
     pools: async () => [],
     previewTrust: async (o) => { log.push(['preview', o]); return preview; },
     trust: async (o) => { log.push(['trust', o]); return { ok: true }; },
+    messagesOnly: async (link) => { log.push(['messagesOnly', link.id]); return { ok: true }; },
     untrust: async (id) => { log.push(['untrust', id]); return { ok: true }; },
     setHubEnabled: async (on) => { log.push(['hub', on]); return { ok: true }; },
     grants: async (target) => { log.push(['grants', target]); return target === 'inst_forge' ? [
@@ -396,10 +397,85 @@ test('Unrestrict and Untrust confirm with the consequence before acting', async 
   assert.deepEqual(s.log.find((l) => l[0] === 'trust'), ['trust', { instance: 'inst_forge', level: 'unrestricted', confirmFingerprint: FP_FORGE }]);
   await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
   assert.match(s.confirms.at(-1).body, /grant you gave it \(2\)/);
+  assert.match(s.confirms.at(-1).body, /as soon as you share the group with it/);
   assert.deepEqual(s.log.find((l) => l[0] === 'untrust'), ['untrust', 'inst_forge']);
   await s.click([...s.mounted.container.querySelectorAll('.fa-identity button')].find((b) => b.textContent === 'Disconnect'));
   assert.match(s.confirms.at(-1).body, /no peer can reach this node/);
   assert.deepEqual(s.log.find((l) => l[0] === 'hub'), ['hub', false]);
+});
+
+const ALL = { messages: true, channels: true }; const MAIL = { messages: true, channels: false };
+const LINKS = [
+  { id: 'xlink_a', group: 'web', remote_group: 'plans', direction: 'in', restricted: ALL, unrestricted: ALL },
+  { id: 'xlink_b', group: 'web', remote_group: 'plans', direction: 'out', restricted: ALL, unrestricted: ALL },
+  { id: 'xlink_c', group: 'db', remote_group: 'plans', direction: 'in', restricted: MAIL, unrestricted: MAIL },
+  { id: 'xlink_d', group: 'docs', remote_group: 'plans', direction: 'in', restricted: ALL, unrestricted: ALL },
+  { id: 'xlink_e', group: 'ops', remote_group: 'plans', direction: 'in', restricted: { why: 'unshared' }, unrestricted: ALL },
+  { id: 'xlink_f', group: 'ops', remote_group: 'plans', direction: 'out', restricted: { why: 'unconfirmed' }, unrestricted: { why: 'unconfirmed' } },
+];
+
+test('Restrict names the links that still open channels here, and sets the ticked ones to messages only', async (t) => {
+  const s = await setup(t, { preview: { instance_id: 'inst_lab', level: 'restricted', was: 'unrestricted', links: LINKS } });
+  await s.show();
+  const open = () => s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  const named = () => [...s.mounted.container.querySelectorAll('#fleet-restrict-modal .fa-links:not(.fa-links-ending) [data-link]')].map((li) => li.dataset.link);
+  await open();
+  assert.deepEqual(named(), ['xlink_a', 'xlink_d'], 'those into a group here');
+  assert.match(s.q('[data-link="xlink_a"]').textContent, /plans on lab → web\s*messages only/);
+  assert.match(s.q('.fa-links-ending').textContent, /carry nothing from now on, messages neither.*plans on lab → ops$/s);
+  await s.check(s.q('[data-link="xlink_a"] input'));
+  await s.click([...s.mounted.container.querySelectorAll('#fleet-restrict-modal button')].find((b) => b.textContent === 'Cancel'));
+  assert.equal(s.log.some((l) => ['trust', 'messagesOnly'].includes(l[0])), false, 'cancelled, nothing is changed');
+
+  const lower = s.actions.trust;
+  s.actions.trust = async () => { throw new Error('no answer'); };
+  await open();
+  await s.check(s.q('[data-link="xlink_a"] input'));
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.equal(s.q('#fleet-restrict-modal [role="alert"]').textContent, 'no answer');
+  assert.equal(s.log.some((l) => l[0] === 'messagesOnly'), false, 'not restricted, so no link is touched');
+  s.actions.trust = lower;
+  const good = s.actions.messagesOnly;
+  await s.check(s.q('[data-link="xlink_d"] input'));
+  // The one that is gone is done, and the other is tried all the same.
+  s.actions.messagesOnly = async (link) => { throw link.id === 'xlink_d' ? Object.assign(new Error('no link in this group'), { status: 404 }) : new Error('busy'); };
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.match(s.q('#fleet-restrict-modal [role="alert"]').textContent, /lab is restricted, but a link still opens chat channels: busy/);
+  assert.deepEqual(named(), ['xlink_a']);
+  s.actions.messagesOnly = good;
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.deepEqual(s.log.filter((l) => ['trust', 'messagesOnly'].includes(l[0])), [['trust', { instance: 'inst_lab', level: 'restricted' }], ['messagesOnly', 'xlink_a']], 'restricted once, before the link');
+  assert.equal(s.q('#fleet-restrict-modal'), null);
+  assert.equal(s.toasts.at(-1), 'lab is now restricted, 1 link set to messages only');
+});
+
+test('Restrict works without links, and when they cannot be read', async (t) => {
+  const s = await setup(t);
+  await s.show();
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  assert.equal(s.q('#fleet-restrict-modal .fa-links'), null);
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.equal(s.toasts.at(-1), 'lab is now restricted');
+  s.actions.previewTrust = async () => { throw new Error('no answer'); };
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  assert.match(s.q('#fleet-restrict-modal').textContent, /links could not be read \(no answer\)/);
+  assert.equal(s.q('#fleet-restrict-submit').disabled, false);
+});
+
+test('Trust says which old links are live again with it', async (t) => {
+  const answer = { instance_id: 'inst_carol', fingerprint: FP_NEW, level: 'restricted', was: '', links: LINKS, profile: null, plan: null };
+  const s = await setup(t, { preview: answer });
+  await s.show();
+  await s.click(s.q('[data-fa="trust"]'));
+  assert.match(s.q('.fa-links-again').textContent, /trusted before.*still there\. When you trust it, they carry:/);
+  const said = () => [...s.mounted.container.querySelectorAll('.fa-links-again li')].map((li) => [...li.children].map((one) => one.textContent));
+  const open = 'messages and open chat channels';
+  assert.deepEqual(said(), [
+    ['plans on carol-buildbox → web', open], ['web → plans on carol-buildbox', open], ['plans on carol-buildbox → db', 'messages only'], ['plans on carol-buildbox → docs', open],
+    ['plans on carol-buildbox → ops', `nothing until you share ops with it, then ${open}`], ['ops → plans on carol-buildbox', 'nothing until it confirms the link'],
+  ]);
+  await s.check(s.q('input[name="fa-level"]:not(:checked)'));
+  assert.equal(said()[4][1], open, 'an unrestricted peer sees every group');
 });
 
 test('a peer view hands fleet administration back to this node', async (t) => {
