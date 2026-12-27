@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
+// setChatMachines switches the chat, and says whether the operator was told of the links there are.
 func setChatMachines(t *testing.T, chat, machines bool) {
 	t.Helper()
 	cfg, err := config.Load()
@@ -23,8 +24,12 @@ func setChatMachines(t *testing.T, chat, machines bool) {
 	if cfg.Features == nil {
 		cfg.Features = &config.FeaturesConfig{}
 	}
-	cfg.Features.Chat, cfg.Features.ChatMachines = chat, machines
+	cfg.Features.Chat = chat
 	require.NoError(t, config.Save(cfg))
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_group_links SET channels_told = ?`, machines)
+	require.NoError(t, err)
 }
 
 // What a link between machines gives in the chat, on the machine that has the channel and on the
@@ -189,7 +194,7 @@ func TestChatMachines_TheSwitchAtALink(t *testing.T) {
 	assert.Equal(t, false, shown())
 	assert.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, g.Name, in.ID), "the others stay")
 	assert.Equal(t, http.StatusOK, set(true))
-	setChatMachines(t, true, false)
+	setChatMachines(t, false, true)
 	assert.Nil(t, shown())
 	assert.Equal(t, http.StatusBadRequest, set(false))
 }
@@ -233,7 +238,6 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		sendProposalControl(p, proto.KindPeerProposal, first)
 		fedEventually(t, "the proposal is here", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil })
 		require.True(t, linkChannelsOff(t, link), "nobody here agreed yet")
-		require.Equal(t, http.StatusConflict, fedHuman(t, f, http.MethodPatch, "/v1/groups/"+g.Name+"/links/"+link, map[string]any{"channels": true}).Code)
 		item.Mode = db.LinkModeOwnersToMembers
 		decide(t, first.ID, map[string]any{"revision": 1, "decision": "counter", "items": []proto.ProposalItem{item}})
 		var next proto.PeerProposalPayload

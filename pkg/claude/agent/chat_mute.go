@@ -15,7 +15,7 @@ import (
 )
 
 type chatMuteParams struct {
-	What  string `pos:"true" help:"A channel (ch:…), a direct message (dm:…), any post of a thread (po_…), or a group's name"`
+	What  string `pos:"true" help:"A channel (ch:…), a direct message (dm:…), any post of a thread (po_…), a group's name, or @machine for all of a linked one"`
 	For   string `long:"for" optional:"true" help:"For how long: 30m, 4h, 2d or 1w"`
 	Until string `long:"until" optional:"true" help:"Until when: 08:00 (the next time it is that), tomorrow (08:00), 2026-12-27, or 2026-12-27T09:00"`
 }
@@ -25,7 +25,9 @@ func chatMuteCmd() *cobra.Command {
 		Use: "mute", Short: "For the operator: hear nothing of a channel, a thread or a group, for good or for a time",
 		Long: "For the operator, not for agents. In what is muted new posts give no number and no push. A post that names or asks the operator " +
 			"still gives the number, but no push. A group takes its subgroups along, and channels that are made later. Without " +
-			"--for and --until it holds until 'chat unmute'. Muting again changes the time. Agents have 'chat unfollow'.",
+			"--for and --until it holds until 'chat unmute'. Muting again changes the time. Agents have 'chat unfollow'.\n\n" +
+			"What is on a linked machine is muted as it is written, ch:web/plans@laptop or po_…@laptop, and @laptop is all of it. " +
+			"There a post that names the operator gives no number either, only one that asks.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatMuteParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatMute(p, cliStdout, cliStderr))

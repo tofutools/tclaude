@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,9 +77,18 @@ func TestSpawnQueue_ATrustedMachinesSpawnStaysItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	main, err := db.ChatMainChannel(g.ID)
 	require.NoError(t, err)
-	versions, err := db.ChatVersions()
+	posts, err := db.ListChatPosts(main.ID, db.ChatPostPage{Limit: 10})
 	require.NoError(t, err)
-	assert.Zero(t, versions[main.ID], "no thread")
+	assert.Empty(t, posts, "no link lets that machine post here")
+	assert.Zero(t, main.LastSeq, "nor was there a post")
+	started := false
+	for _, m := range fh.f.ListGroupMembers("crew") {
+		if m.Title == "waiter" {
+			started = true
+			fh.f.AssertSpawnInitialPrompt(m.ConvID, "Paint the shed", 10*time.Second)
+		}
+	}
+	assert.True(t, started, "the agent has its task itself")
 }
 
 // Scenario: the trust is lowered, or the link removed, while the spawn waits. It does not
