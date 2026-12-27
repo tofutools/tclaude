@@ -557,6 +557,14 @@ For a thread that the agent has not been in, it says so instead: `a thread of 38
 you have not been in, the first post and the last 10, read it before you answer: tclaude
 agent chat thread po_… -n 10`.
 
+An agent that [cannot run tclaude](agents-and-groups.md) could not follow such a line. It
+gets the post whole, up to 48 K characters, and before it what it has not seen of the
+thread: in one that it has not been in the first post and the newest answers, as many as
+fit, with how many are left out. It cannot answer in the chat either. A line under the post
+says so to whoever wrote it, on the page only for the last such post in a place, and says
+when the post could not be given whole. In the answer to a post it is `mute` in `wakes`:
+`answer` when it can read but not answer, `read` when it got only a pointer.
+
 Several posts at once come as [one summary](agents-and-groups.md#one-notice-at-a-time),
 with one line for each thread or direct message. `tclaude agent chat status` shows all
 that waits for the agent, chat and other mail, whenever it asks.

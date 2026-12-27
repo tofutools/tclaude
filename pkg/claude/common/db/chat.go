@@ -1360,6 +1360,17 @@ func ListChatReplies(rootID string, page ChatPostPage) ([]*ChatPost, error) {
 	return page.list(d, `p.root_id = ?`, rootID)
 }
 
+// CountChatReplies counts a thread's answers after and before those numbers, without deleted
+// ones and those of the participant.
+func CountChatReplies(rootID, without string, after, before int64) (n int, err error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	err = d.QueryRow(`SELECT COUNT(*) FROM chat_posts WHERE root_id = ? AND seq > ? AND seq < ? AND deleted_at IS NULL AND +author <> ?`, rootID, after, before, without).Scan(&n)
+	return n, err
+}
+
 // ChatSeqBefore returns the number of the channel's last post before the time, 0 for none.
 func ChatSeqBefore(channelID string, at time.Time) (int64, error) {
 	d, err := Open()

@@ -96,14 +96,16 @@ func recipientReadsInbox(m *db.AgentMessage) bool {
 
 // convReadsInbox reports whether the agent of a running conversation can surely run tclaude, and
 // so read its inbox. One that nothing is known of is taken to.
-func convReadsInbox(convID string) bool {
+func convReadsInbox(convID string) bool { return convRunsTclaude(convID) == harness.RunsYes }
+
+func convRunsTclaude(convID string) harness.Runs {
 	sess, err := db.FindSessionByConvID(convID)
 	if err != nil || sess == nil {
-		return true
+		return harness.RunsYes
 	}
 	h, err := harness.Resolve(sess.Harness)
 	if err != nil || h.UsesCommandInput() {
-		return true
+		return harness.RunsYes
 	}
 	tools := ""
 	if h.ToolGovernance != nil {
@@ -123,7 +125,7 @@ func convReadsInbox(convID string) bool {
 			approval = ""
 		}
 	}
-	return launchRunsTclaude(h, mode, sess.SandboxImplementation, approval, tools) == harness.RunsYes
+	return launchRunsTclaude(h, mode, sess.SandboxImplementation, approval, tools)
 }
 
 // briefNote says that the agent was only pointed at its briefing and cannot follow, or perhaps

@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // Whom a post wakes (docs/chat.md), and what they get. Nobody is started: the
@@ -22,7 +23,15 @@ type chatWakeJSON struct {
 	Online bool   `json:"online"`
 	// CanStart: it is offline, and the operator can resume it.
 	CanStart bool `json:"can_start"`
+	// Mute says that it cannot run tclaude, and so cannot answer in the chat: chatMute,
+	// or chatMuteUnread when the post cannot be given to it whole either.
+	Mute string `json:"mute,omitempty"`
 }
+
+const (
+	chatMute       = "answer"
+	chatMuteUnread = "read"
+)
 
 // chatOnline: the operator counts as online.
 func chatOnline(participant string) bool {
@@ -33,10 +42,23 @@ func chatOnline(participant string) bool {
 	return err == nil && conv != "" && isConvOnline(conv)
 }
 
-func chatWakeViews(wakes []db.ChatWake) []chatWakeJSON {
+// post is the post, or for one that is not stored its text alone.
+func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 	out := []chatWakeJSON{}
 	for _, w := range wakes {
 		view := chatWakeJSON{chatParticipant: chatParticipant{ID: w.AgentID, Name: chatParticipantName(w.AgentID)}, Why: w.Why, Online: isConvOnline(w.Conv)}
+		if convRunsTclaude(w.Conv) == harness.RunsNot {
+			view.Mute = chatMute
+			text := post.Body
+			if post.ID != "" {
+				if texts, err := chatPostTexts(w.AgentID, []*db.ChatPost{post}); err == nil {
+					text = texts[0]
+				}
+			}
+			if !chatPastesWhole(unixLines(text)) {
+				view.Mute = chatMuteUnread
+			}
+		}
 		if !view.Online {
 			a, err := db.GetAgent(w.AgentID)
 			away, awayErr := db.GetAgentFederationPresence(w.AgentID)
@@ -232,7 +254,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		unresolved = slices.DeleteFunc(unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
 	view := chatChannelView(c, by)
-	out := map[string]any{"wakes": chatWakeViews(wakes), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}
+	out := map[string]any{"wakes": chatWakeViews(wakes, &db.ChatPost{Body: body.Body}), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
 	}
@@ -351,6 +373,15 @@ func chatAuthorLabel(p *db.ChatPost) string {
 	return name + " (" + p.Author + ")"
 }
 
+// chatPasteAuthor is the author as a line that is pasted names them.
+func chatPasteAuthor(p *db.ChatPost) string {
+	from := chatAuthorLabel(p)
+	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		return p.Author
+	}
+	return from
+}
+
 // text is the posts, which have one author.
 func (m *chatWakeMessage) text() (string, error) {
 	if m.closed {
@@ -360,24 +391,28 @@ func (m *chatWakeMessage) text() (string, error) {
 	for _, p := range m.posts {
 		all = append(all, p.Post)
 	}
+	texts, err := chatPostTexts(m.agent, all)
+	return strings.TrimSpace(strings.Join(texts, "\n\n")), err
+}
+
+// chatPostTexts is what each post says, for the agent.
+func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 	files, err := db.ChatFilesOf(all)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	links, err := chatLinkViews(m.agent, all)
+	links, err := chatLinkViews(agentID, all)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var b strings.Builder
-	for i, p := range all {
-		if i > 0 {
-			b.WriteString("\n\n")
-		}
+	var out []string
+	for _, p := range all {
 		if !p.DeletedAt.IsZero() {
-			b.WriteString("(deleted)")
+			out = append(out, "(deleted)")
 			continue
 		}
-		b.WriteString(agent.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, m.agent, p.ChannelID))
+		var b strings.Builder
+		b.WriteString(agent.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, agentID, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {
@@ -385,8 +420,9 @@ func (m *chatWakeMessage) text() (string, error) {
 			}
 			fmt.Fprintf(&b, "\nFiles (save with `tclaude agent chat files %s`): %s", p.ID, strings.Join(names, ", "))
 		}
+		out = append(out, b.String())
 	}
-	return strings.TrimSpace(b.String()), nil
+	return out, nil
 }
 
 // nudge is what the agent gets, whole or, when that is too long or could not be
@@ -397,11 +433,7 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	if len(m.posts) > 1 {
 		head = fmt.Sprintf("[system: %d new chat posts #%d", len(m.posts), messageID)
 	}
-	from := chatAuthorLabel(one)
-	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
-		from = one.Author
-	}
-	head += " from " + from
+	head += " from " + chatPasteAuthor(one)
 	if pasteSafeLine(m.address) && !strings.Contains(m.address, "]") {
 		head += " in " + m.address
 	} else {
@@ -418,6 +450,9 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		head += "; proposes the thread as done, and you confirm"
 	case db.ChatWakeNamed:
 		head += "; names you"
+	}
+	if runs := m.runsTclaude(); runs != harness.RunsYes {
+		return m.wholeNudge(messageID, head, runs)
 	}
 	then := ""
 	if m.why == db.ChatWakeProposed {

@@ -731,8 +731,8 @@ agent whose tools are denied, a Gemini agent in `plan`, a pi agent in
 own sandbox), could not follow that, so it gets the whole briefing in its
 prompt. The same holds for a handoff to a clone or a
 reincarnated agent, for mail (up to 48 K characters), and for what is said again
-after a compaction or Clear context. A post in the chat is
-still only a pointer when it is long. If a briefing is too long for a launch (about 80 KB), the answer to the
+after a compaction or Clear context, and for
+[what it is told of in the chat](chat.md). If a briefing is too long for a launch (about 80 KB), the answer to the
 spawn says that the agent has not got it. Worktree path and branch ride the
 welcome when the worktree lives outside the launch directory.
 
