@@ -1,3 +1,5 @@
+import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
+import { chatStartHint } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -313,6 +315,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     defaultTerminal: current.defaultTerminal,
     normalizeNames: current.normalizeNames,
     remoteSpawn: !!(current.remote || current.target),
+    chat: current.chat,
   }), [current]);
   const rememberedEffort = (model) => actions.rememberedEffort(model);
   // A reopened queued spawn restores its stored draft over a fresh one, so a
@@ -341,7 +344,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       autoFocus: actions.autoFocusDefault(),
       rememberedEffort,
     });
-    return current.options.role ? { ...value, role: current.options.role } : value;
+    const start = { chatThread: current.options.chatThread, chatIn: current.options.from?.thread || null };
+    return { ...value, ...start, ...(current.options.role ? { role: current.options.role } : {}) };
   }, [current]);
   // carried is what the opener already typed (the phone's short spawn
   // sheet: its prompt and name). It is the operator's input, so it survives
@@ -694,6 +698,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     return () => clearTimeout(timer);
   }, [draft.harness, draft.sandbox, draft.sandboxImpl, draft.approval, draft.cwd]);
 
+  const chatPlaces = useChatPlaces(draft.group, { on: current.chat, load: actions.loadChatPlaces || loadChatPlaces });
+  const hasTask = !!draft.initialMessage.trim();
   const update = (key, value) => {
     touched.current.add(key);
     operatorSet.current.add(key);
@@ -1364,8 +1370,14 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Initial msg</span>
       <textarea id="agent-spawn-init-msg" rows="4" value=${draft.initialMessage} disabled=${busy}
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
-        placeholder="optional — the new agent's task brief; delivered to its inbox, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
+        placeholder="optional — the new agent's task, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
     </label>
+    ${chatPlaces && draft.harness !== 'shell' && html`<label class="cron-create-row" id="agent-spawn-chat-thread-row">
+      <span class="cron-create-label">Chat thread</span>
+      <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null}
+        hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
+      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces)}</small></span>
+    </label>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">
       <span class="cron-create-label">Saved prompts</span>

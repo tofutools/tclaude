@@ -6919,6 +6919,8 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
    still grows to fill like the inputs. */
 .sbx-section textarea,
 .cron-create-row textarea { flex: 1 1 auto; }
+/* The choice of a chat thread, and what it means under it. */
+.chat-start-field { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .cron-create-row select { text-overflow: ellipsis; }
 /* A standard select in a form row takes the row's flex sizing; its skin is
    ui.css's. */

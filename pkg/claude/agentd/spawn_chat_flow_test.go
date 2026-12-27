@@ -3,7 +3,9 @@ package agentd_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +25,8 @@ type startPost struct {
 	Mentions                 []struct{ ID string }
 	AuthorName               string      `json:"author_name"`
 	TaskFor                  *startedFor `json:"task_for"`
+	Retry                    *struct{ Name, Profile string }
+	Version                  int64
 	State                    *struct {
 		Replies int
 		Start   *startedFor
@@ -234,7 +238,10 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.NotContains(t, entry.Body, "TOKEN")
 	require.Len(t, entry.Mentions, 1)
 	assert.Equal(t, chatAgentID(t, chatAnn), entry.Mentions[0].ID)
+	require.NotNil(t, entry.Retry, "the operator can try again")
+	assert.Equal(t, "worker", entry.Retry.Name)
 
+	seen := max(h.startPosts("", "channel=ch:alpha")[0].Version, entry.Version)
 	rec.fail = nil
 	again := h.mustSpawn(chatAnn, map[string]any{"name": "next", "chat_thread": root.ID})
 	assert.Equal(t, root.ID, again.Chat.Thread)
@@ -245,6 +252,11 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	next := &startedFor{ID: again.AgentID, Name: "next", State: "running"}
 	assert.Equal(t, next, root.State.Start, "the mark goes")
 	thread = h.threadPosts(root.ID)
+	for _, p := range thread {
+		assert.Nil(t, p.Retry, "another one was started")
+	}
+	open := h.threadPosts(fmt.Sprintf("%s&changed_after=%d", root.ID, seen))
+	assert.True(t, slices.ContainsFunc(open, func(p startPost) bool { return p.ID == entry.ID }), "an open thread hears of it")
 	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
 }
 
@@ -281,4 +293,57 @@ func TestSpawnChat_AScheduleStartsNoThread(t *testing.T) {
 	require.Equal(t, "spawned", runCronNow(t, f, job.ID))
 	h := &chatFlow{t, f}
 	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+}
+
+// Scenario: a form asks where the task can go. It gets what the caller may choose.
+func TestChatPlaces_WhatTheCallerMayChoose(t *testing.T) {
+	h := newChatFlow(t)
+	h.create(chatAnn, "alpha", "ops")
+	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	places := func(conv, group string) (code int, standard string, names []string) {
+		rec := h.call(conv, http.MethodGet, "/v1/chat/places?group="+group, nil)
+		var out struct {
+			Default string
+			Places  []struct {
+				ID, Address string
+				Linked      bool
+			}
+		}
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		}
+		standard = out.Default
+		for _, p := range out.Places {
+			name := p.Address
+			if p.Linked {
+				name += " linked"
+			}
+			names = append(names, name)
+			if p.ID == standard {
+				standard = p.Address
+			}
+		}
+		return rec.Code, standard, names
+	}
+	_, standard, names := places(chatAnn, "alpha")
+	assert.Equal(t, "ch:alpha/main", standard)
+	assert.Equal(t, []string{"ch:alpha/main", "ch:alpha/hush", "ch:alpha/ops"}, names)
+	_, _, names = places(chatBob, "alpha")
+	assert.Equal(t, []string{"ch:alpha/main", "ch:alpha/ops"}, names, "not the private one")
+	code, _, _ := places(chatEve, "alpha")
+	assert.Equal(t, http.StatusNotFound, code)
+	code, _, _ = places("", "nowhere")
+	assert.Equal(t, http.StatusNotFound, code)
+
+	a, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	b, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	_, err = db.InsertAgentGroupLink(a.ID, b.ID, db.LinkModeMembersToMembers, "", true)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPatch, "/v1/groups/alpha", map[string]any{"chat_start_channel": "none"}).Code)
+	_, standard, names = places("", "alpha")
+	assert.Equal(t, "none", standard)
+	assert.Contains(t, names, "ch:beta/main linked")
 }

@@ -415,6 +415,8 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 
 .chat-notices-toggle { margin: 2px 16px 2px 62px; padding: 2px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
 .chat-notices-toggle:hover { color: var(--ui-text); }
+/* tclaude's own entry in a thread: no picture, no name. */
+.chat-start-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 16px 6px 62px; color: var(--ui-muted); font-size: 12.5px; }
 
 /* Files of a post */
 .chat-files, .chat-pictures { display: flex; gap: 8px; }

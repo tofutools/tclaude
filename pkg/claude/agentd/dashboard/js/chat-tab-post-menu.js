@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { placeFor } from './chat-tab-place.js';
-import { canDelete, canEdit, canWrite, chatLocation, needsYou, OPERATOR } from './chat-tab-model.js';
+import { canDelete, canEdit, canWrite, chatLocation, needsYou, OPERATOR, postLine } from './chat-tab-model.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { muteText } from './chat-tab-mute.js';
 import { ENDS } from './chat-tab-question.js';
@@ -65,6 +65,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   ], [
     writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
     writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: withWhole((it) => { creating.value = it; }) },
+    writing && channel && channel.kind !== 'direct' && actions.spawn && first && there && { key: 'start-agent', icon: '✦', label: 'Start an agent here…', run: () => actions.spawn(channel, { id: post.id, title: postLine(post) }) },
   ], [
     post.body && there && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.left_out ? whole().then(({ body }) => body) : post.body, 'Text', notify) },
     channel && { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },

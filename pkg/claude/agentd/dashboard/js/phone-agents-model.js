@@ -4,6 +4,7 @@
 // what the spawn sheet offers. No DOM, no rendering: phone-agents-island.js
 // renders these.
 
+import { chatStartBody } from './chat-start-model.js';
 import { VARIANT_ORDER, memberVariant } from './group-activity.js';
 import { isAwayPlaceholder } from './agent-presence.js';
 import { signal } from '@preact/signals';
@@ -252,8 +253,8 @@ export function spawnChoices(snapshot) {
 // desktop form normalizes it) and a profile when one is picked. What it
 // leaves out the daemon fills from the group's default profile and
 // directory, as for `tclaude agent spawn`, the profile's agent name among it.
-export function spawnBody({ prompt = '', name = '', profile = '' } = {}) {
-  const body = { initial_message: String(prompt) };
+export function spawnBody({ prompt = '', name = '', profile = '', chatThread = '' } = {}) {
+  const body = { ...(prompt ? { initial_message: String(prompt) } : {}), ...chatStartBody(chatThread) };
   const named = normalizeSpawnName(name);
   if (named) body.name = named;
   if (profile) body.profile = profile;

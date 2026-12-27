@@ -873,7 +873,7 @@ const phoneChatDescriptor = createIslandDescriptor({
     const dashboardStateModule = import('./snapshot-store.js');
     const prefsModule = import('./prefs.js');
     const filterModule = import('./chat-tab-filter.js');
-    const openSpawn = ({ groupName, from }) => openPhoneSpawn({ group: groupName, from });
+    const openSpawn = ({ groupName, defaultGroup, from }) => openPhoneSpawn({ group: groupName || defaultGroup, from: { ...from, anyGroup: !groupName } });
     const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
       islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
     ]);

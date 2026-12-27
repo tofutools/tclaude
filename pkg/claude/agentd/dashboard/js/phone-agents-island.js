@@ -25,6 +25,8 @@
 // confirmations and transactions are the desktop's; the short spawn sheet
 // posts the same spawn route `tclaude agent spawn` does.
 
+import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
+import { carriedStart, chatStartHint, isThreadID, startNow } from './chat-start-model.js';
 import { h, render } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -129,11 +131,15 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const choices = spawnChoices(state.snapshot.value);
   const { profiles } = choices;
   // One that was opened from a place of a group spawns into that group.
-  const groups = from ? choices.groups.filter((g) => g.name === initial) : choices.groups;
+  const groups = from && initial && !from.anyGroup ? choices.groups.filter((g) => g.name === initial) : choices.groups;
   const [group, setGroup] = useState(groups.some((g) => g.name === initial) ? initial : groups[0]?.name || '');
-  const [profile, setProfile] = useState('');
-  const [name, setName] = useState('');
+  const [profile, setProfile] = useState(profiles.includes(from?.profile) && from.profile !== groups.find((g) => g.name === group)?.profile ? from.profile : '');
+  const [name, setName] = useState(from?.name || '');
   const [prompt, setPrompt] = useState('');
+  const [chatThread, setChatThread] = useState(carriedStart(from));
+  const chatPlaces = useChatPlaces(group, { on: !!state.snapshot.value?.chat, load: (of) => loadChatPlaces(of, fetchImpl) });
+  // In a thread that is there, what is said in it is the task.
+  const ready = !!prompt.trim() || isThreadID(chatThread);
   const [busy, setBusy] = useState(false);
   // A second tap before the re-render must not spawn twice.
   const lock = useRef(false);
@@ -148,10 +154,10 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const fallback = groups.find((g) => g.name === group)?.profile || '';
   const submit = async (event) => {
     event?.preventDefault?.();
-    if (!prompt.trim() || !group || lock.current) return;
+    if (!ready || !group || lock.current) return;
     lock.current = true;
     setBusy(true);
-    const body = spawnBody({ prompt: prompt.trim(), name, profile });
+    const body = spawnBody({ prompt: prompt.trim(), name, profile, chatThread });
     try {
       const response = await fetchImpl(`/api/groups/${encodeURIComponent(group)}/spawn`, {
         method: 'POST', credentials: 'same-origin',
@@ -173,7 +179,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     <${SheetTitle}>New agent<//>
     ${from?.note && html`<p class="phone-sheet-meta">${from.note}</p>`}
     <label class="phone-agents-label">Group
-      <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => setGroup(event.currentTarget.value)}>
+      <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => { setGroup(event.currentTarget.value); setChatThread((now) => startNow(now, false)); }}>
         ${groups.map((g) => html`<option key=${g.name} value=${g.name} selected=${g.name === group}>${g.name}</option>`)}
       </select>
     </label>
@@ -184,9 +190,13 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       </select>
     </label>
     <label class="phone-agents-label">Prompt
-      <textarea name="what-should-it-do" class="ui-input phone-agents-field" rows="4" placeholder="What should it do?" ...${PROSE}
+      <textarea name="what-should-it-do" class="ui-input phone-agents-field" rows="4" placeholder=${isThreadID(chatThread) ? 'Optional: the thread is its task' : 'What should it do?'} ...${PROSE}
         value=${prompt} onInput=${(event) => setPrompt(event.currentTarget.value)}></textarea>
     </label>
+    ${chatPlaces && html`<label class="phone-agents-label">Chat thread
+      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${from?.thread || null} hasText=${!!prompt.trim()} onChange=${setChatThread} />
+      <small class="ui-hint">${chatStartHint(chatThread, !!prompt.trim(), chatPlaces)}</small>
+    </label>`}
     <label class="phone-agents-label">Name
       <input name="optional" class="ui-input phone-agents-field" placeholder="Optional" autocapitalize="off" autocomplete="off"
         value=${name} onInput=${(event) => setName(event.currentTarget.value)} />
@@ -194,8 +204,8 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     ${guard.asking
       ? html`<${DiscardAsk} what="this prompt" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
-          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from ? { from } : {}) }); } },
-          { key: 'spawn', label: busy ? 'Spawning…' : 'Spawn', tone: 'pri', type: 'submit', disabled: busy || !prompt.trim() },
+          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from ? { from } : {}) }); } },
+          { key: 'spawn', label: busy ? 'Spawning…' : 'Spawn', tone: 'pri', type: 'submit', disabled: busy || !ready },
         ]} />`}
   </form>`;
 }
