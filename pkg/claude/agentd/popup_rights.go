@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -51,6 +52,7 @@ type rightsSummary struct {
 type rightsRoute struct {
 	summary rightsSummary
 	say     func(s *rightsSummary, raw []byte) error
+	noBody  string // what the handler takes a request without a body for, "" when it refuses one
 }
 
 // routeOf reads the body into a T, as the handler does, and has say put it in words.
@@ -86,6 +88,20 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		route := routeOf(r.PathValue("conv"), (*rightsSummary).move)
 		route.summary.from = group
 		return route
+	case "POST /v1/groups/{name}/spawn":
+		route := routeOf(group, func(s *rightsSummary, body *agent.SpawnRequest) error { return s.spawn(r, body) })
+		route.noBody = "{}"
+		return route
+	case "POST /v1/scribe":
+		return routeOf("", (*rightsSummary).scribe)
+	case "/v1/roles", "/v1/roles/{name}":
+		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
+			return routeOf(r.PathValue("name"), (*rightsSummary).role)
+		}
+	case "/v1/spawn-profiles", "/v1/spawn-profiles/{name}":
+		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
+			return routeOf(r.PathValue("name"), (*rightsSummary).profile)
+		}
 	}
 	return nil
 }
@@ -93,7 +109,9 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 // facts says which rights the request gives and who gets them, "" for none.
 func (route *rightsRoute) facts(r *http.Request, raw []byte) (string, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return "", nil
+		if raw = []byte(route.noBody); len(raw) == 0 {
+			return "", nil
+		}
 	}
 	s := route.summary
 	s.shown = &shownRights{}
@@ -112,6 +130,10 @@ func (e errUnclearRequest) Error() string {
 	return "the operator cannot be asked about this request as it is: " + e.why
 }
 
+// plainSpawnRequest is agent.SpawnRequest without its own way of being decoded, which takes
+// fields that nobody knows.
+type plainSpawnRequest agent.SpawnRequest
+
 // decodeClearly decodes raw as the handlers do, but refuses what a reader could take for
 // something else: a field that is there twice or that the handler doesn't know, and more
 // after the end.
@@ -123,13 +145,19 @@ func decodeClearly(raw []byte, body any) error {
 	if key != "" {
 		return errUnclearRequest{"it has the field " + quoted(key) + " twice"}
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(body); err != nil {
-		return errUnclearRequest{clipRunes(err.Error(), 200)}
+	strict := []any{body}
+	if _, ok := body.(*agent.SpawnRequest); ok {
+		strict = append(strict, &plainSpawnRequest{})
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errUnclearRequest{"there is more after the end of its JSON"}
+	for _, into := range strict {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(into); err != nil {
+			return errUnclearRequest{clipRunes(err.Error(), 200)}
+		}
+		if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+			return errUnclearRequest{"there is more after the end of its JSON"}
+		}
 	}
 	return nil
 }
@@ -251,6 +279,7 @@ type shownRights struct {
 	target string // who, by resolvedTarget.identity; "" when the name stood for nobody
 	row    *shownRow
 	limits map[string]string // what a group's grants were limited to
+	birth  string            // what new agents get, as sayBirth has it
 }
 
 // shownRow is what the agent had of its own when the operator was asked about a revoke.

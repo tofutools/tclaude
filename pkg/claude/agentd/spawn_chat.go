@@ -178,27 +178,18 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	direct := func(why string) {
 		req.chat = &chatStart{begun: true, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: why}}
 	}
-	unable := ""
-	switch {
-	case req.h != nil && req.h.Name == harness.ShellName:
-		unable = "a shell cannot read the chat"
-	case body.NonInteractive:
-		unable = "a one-shot run cannot read the chat"
-	case !chatEnabled():
-		if !explicit {
-			return nil
+	unable := req.chatUnable(req.identity)
+	if unable == chatIsOff && !explicit {
+		return nil
+	}
+	if unable == "" {
+		switch runs := req.runsTclaude(); {
+		case runs == harness.RunsNot:
+			unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
+		case runs == harness.RunsIfAllowed && !explicit:
+			// Whoever names a place knows their own settings.
+			unable = "in its approval mode the agent runs tclaude only if your settings allow that; name a channel or a thread if they do"
 		}
-		unable = "the chat is off"
-	case req.runsTclaude() == harness.RunsNot:
-		unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
-	case req.runsTclaude() == harness.RunsIfAllowed && !explicit:
-		// Whoever names a place knows their own settings.
-		unable = "in its approval mode the agent runs tclaude only if your settings allow that; name a channel or a thread if they do"
-	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
-		o, is := req.identity.overrides[slug]
-		return is && o.Effect == db.PermEffectDeny
-	}):
-		unable = "the agent may not use the chat"
 	}
 	if unable != "" && thread {
 		return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
@@ -250,6 +241,64 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	}
 	req.chat = &chatStart{at: at, by: by, text: text, files: files, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
 	return nil
+}
+
+const chatIsOff = "the chat is off"
+
+// chatUnable is why the new agent can have no thread, "" when it can. Whether its sandbox and
+// approval mode let it run tclaude is not in it: a popup is written before those are settled.
+func (req *spawnRequest) chatUnable(identity launchIdentity) string {
+	switch {
+	case req.h != nil && req.h.Name == harness.ShellName:
+		return "a shell cannot read the chat"
+	case req.body.NonInteractive:
+		return "a one-shot run cannot read the chat"
+	case !chatEnabled():
+		return chatIsOff
+	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
+		o, is := identity.overrides[slug]
+		return is && o.Effect == db.PermEffectDeny
+	}):
+		return "the agent may not use the chat"
+	}
+	return ""
+}
+
+// sayChatStart is where the thread with the task goes, for the popup of the spawn, "" when there
+// is none. It posts nothing: resolveChatStart decides again, and gives the agent the task directly
+// when its sandbox or approval mode, not known here yet, keeps it from the chat.
+func (req *spawnRequest) sayChatStart(r *http.Request, identity launchIdentity) (string, error) {
+	body := &req.body
+	if origin, _ := r.Context().Value(spawnQueueOriginKey{}).(string); origin == "" || req.chatUnable(identity) != "" ||
+		req.requestedTask == "" && strings.TrimSpace(body.ChatThread) == "" {
+		return "", nil
+	}
+	id, err := db.AgentIDForConv(req.spawnerConvID)
+	if err != nil {
+		return "", err
+	}
+	by := chatCaller{Conv: req.spawnerConvID, ID: id}
+	at, err := chatStartPlaceOf(r, by, req.g, body)
+	if at.Default {
+		// The group's default is never a reason to refuse a spawn.
+		if err != nil || at.Channel == nil {
+			return "", nil
+		}
+		if may, err := chatStartMay(r, by, at); err != nil || !may {
+			return "", nil
+		}
+	}
+	if err != nil || at.Channel == nil {
+		return "", err
+	}
+	says := "Its task starts a thread in " + chatAddress(at.Channel)
+	if at.Thread != "" {
+		says = "It takes part in the thread " + at.Thread + " in " + chatAddress(at.Channel)
+	}
+	if at.LetIn {
+		says += ", and it is let into that channel"
+	}
+	return says, nil
 }
 
 // runsTclaude reports whether the agent can run tclaude, and so read the chat.

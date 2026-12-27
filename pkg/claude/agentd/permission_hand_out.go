@@ -137,9 +137,17 @@ func sayGrants(grants []conferredGrant) string {
 			lines = append(lines, "  - "+grant.Slug+" with the scope "+grant.Scope)
 			continue
 		}
-		lines = append(lines, "  - "+grant.Slug+", "+renderConferredScope(scope))
+		lines = append(lines, "  - "+grant.Slug+", "+sayLimit(scope))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// sayLimit is what a grant is limited to, each value in quotes (sayScope).
+func sayLimit(scope PermissionScope) string {
+	if len(scope) == 0 {
+		return "with no limit"
+	}
+	return "limited to " + sayScope(scope)
 }
 
 // sayGrant is one grant to one target as the operator is asked for it.
@@ -148,7 +156,7 @@ func sayGrant(slug string, scope PermissionScope, target *resolvedTarget) string
 	if target.Sentinel {
 		who = "every agent, by the default list"
 	}
-	return fmt.Sprintf("%s, %s, for %s", slug, renderConferredScope(scope), who)
+	return fmt.Sprintf("%s, %s, for %s", slug, sayLimit(scope), who)
 }
 
 // sayOwner is one new owner as the operator is asked for it.
@@ -244,6 +252,11 @@ func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, r
 	if hasWriteProofApprovalContinuation(r, caller, perm, approval) {
 		return true
 	}
+	if shownRightsOf(r).birth == says && operatorApprovedRequest(r, caller) {
+		// The popup of the gate said the same.
+		markWriteProofHumanApproval(r, perm, approval)
+		return true
+	}
 	timeout := parseAskHumanHeader(r)
 	if timeout <= 0 || popupBaseURL == "" {
 		writeError(w, refusal.Status, refusal.Kind,
@@ -272,6 +285,9 @@ func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, r
 // for each right.
 func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride) string {
 	lines := []string{who}
+	if !owner && len(overrides) == 0 {
+		return who + "\n  - no rights of its own"
+	}
 	if owner {
 		lines = append(lines, "  - owner of its group, for good")
 	}
@@ -282,6 +298,12 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 			continue
 		}
 		lines = append(lines, sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}}))
+	}
+	if len(denied) > 1 && !slices.ContainsFunc(permissionRegistry, func(spec PermSlug) bool {
+		_, said := overrides[spec.Slug]
+		return !said
+	}) {
+		denied = []string{"  - denied: every other permission"}
 	}
 	return strings.Join(append(lines, denied...), "\n")
 }
@@ -314,18 +336,54 @@ func mayGiveByProfile(w http.ResponseWriter, r *http.Request, caller string, ref
 		writeSpawnFailure(w, refusal)
 		return false
 	}
-	given, err := profileRoleGrants(after)
+	says, err := sayProfile(before, after, reach)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return false
 	}
-	maps.Copy(given, after.PermissionOverrides)
-	says := sayBirth(reach+", by the spawn profile "+strconv.Quote(clipRunes(after.Name, 80)), isTrue(after.IsOwner), given)
 	return askToHandOut(w, r, caller, PermPermissionsGrant, refusal, says)
 }
 
+// libraryReach is whom a profile in the library gives its rights.
+const libraryReach = "Every new agent, in any group"
+
+// sayProfile is what the agents of a spawn profile get. before is the profile as it was, nil
+// for none.
+func sayProfile(before, after *db.SpawnProfile, reach string) (string, error) {
+	given, err := profileRoleGrants(after)
+	if err != nil {
+		return "", err
+	}
+	maps.Copy(given, after.PermissionOverrides)
+	who := reach + ", by the spawn profile " + strconv.Quote(clipRunes(after.Name, 80))
+	if before != nil {
+		who += nameBefore(before.Name, after.Name)
+	}
+	return sayBirth(who, isTrue(after.IsOwner), given), nil
+}
+
+// sayRole is sayProfile for a role.
+func sayRole(before, after *db.Role) string {
+	given := map[string]db.PermissionOverride{}
+	for _, grant := range after.Permissions {
+		given[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
+	}
+	who := "Every new agent with the role " + strconv.Quote(clipRunes(after.Name, 80))
+	if before != nil {
+		who += nameBefore(before.Name, after.Name)
+	}
+	return sayBirth(who, false, given)
+}
+
+func nameBefore(was, is string) string {
+	if was == is {
+		return ""
+	}
+	return ", named " + strconv.Quote(clipRunes(was, 80)) + " until now"
+}
+
 // mayGiveByRole is mayGiveByProfile for a role (roleConferralFailureFor).
-func mayGiveByRole(w http.ResponseWriter, r *http.Request, caller string, refusal *spawnFailure, role *db.Role) bool {
+func mayGiveByRole(w http.ResponseWriter, r *http.Request, caller string, refusal *spawnFailure, before, after *db.Role) bool {
 	if refusal == nil {
 		return true
 	}
@@ -333,12 +391,7 @@ func mayGiveByRole(w http.ResponseWriter, r *http.Request, caller string, refusa
 		writeSpawnFailure(w, refusal)
 		return false
 	}
-	given := map[string]db.PermissionOverride{}
-	for _, grant := range role.Permissions {
-		given[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
-	}
-	says := sayBirth("Every new agent with the role "+strconv.Quote(clipRunes(role.Name, 80)), false, given)
-	return askToHandOut(w, r, caller, PermPermissionsGrant, refusal, says)
+	return askToHandOut(w, r, caller, PermPermissionsGrant, refusal, sayRole(before, after))
 }
 
 // handOutSlugs are the permissions by which one gives others permissions.

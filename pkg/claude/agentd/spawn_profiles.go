@@ -582,7 +582,7 @@ func handleSpawnProfiles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, nil, p, "", libraryProfileReach),
-			nil, p, "Every new agent, in any group") {
+			nil, p, libraryReach) {
 			return
 		}
 		id, err := db.CreateSpawnProfile(p)
@@ -1404,7 +1404,7 @@ func handleSpawnProfileByName(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, existing, p, "", libraryProfileReach),
-			existing, p, "Every new agent, in any group") {
+			existing, p, libraryReach) {
 			return
 		}
 		if fail := peerProfileEditFailure(r, existing, p); fail != nil {

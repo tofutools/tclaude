@@ -2684,6 +2684,13 @@ func StubCapturingApprovalForTest(decision bool) (*[]CapturedApproval, func()) {
 	return captured, func() { RequestHumanApprovalImpl = prev }
 }
 
+// StubApprovalFuncForTest has decide answer each ask-human request by what it shows.
+func StubApprovalFuncForTest(decide func(body string) bool) (restore func()) {
+	prev := RequestHumanApprovalImpl
+	RequestHumanApprovalImpl = func(req *approvalRequest, _ string) bool { return decide(req.bodyPreview) }
+	return func() { RequestHumanApprovalImpl = prev }
+}
+
 // StubWaitingApprovalForTest makes each ask-human request wait until the
 // returned answer func is called, as a real popup waits for the human. raised
 // receives one value per request that reached the popup.
