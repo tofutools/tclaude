@@ -322,7 +322,11 @@ func TestHandOut_ClearingAnOwnerScopeOfAnotherName(t *testing.T) {
 // Every wave of an agent's deploy gives what was judged at the deploy: neither a profile that
 // was off then, nor what a profile got since.
 func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
-	h := newHandOut(t, agentd.PermTemplatesUse, agentd.PermProfilesManage)
+	h := newHandOut(t)
+	spawned := h.f.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
+	require.Equal(t, http.StatusOK, spawned.Code)
+	deployer := spawned.ConvID
+	require.NoError(t, db.GrantAgentPermission(deployer, agentd.PermTemplatesUse, "test"))
 	for name, slug := range map[string]string{"off": agentd.PermHumanNotify, "wider": ""} {
 		body := map[string]any{"name": name, "harness": "claude"}
 		if slug != "" {
@@ -342,12 +346,12 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 		}}).Code)
 
 	deploy := map[string]any{"group_name": "made", "mission": "m", "cwd": t.TempDir()}
-	rec := h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", deploy)
+	rec := h.call(deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
 	proof := proofAsked.FindStringSubmatch(rec.Body.String())
 	require.NotNil(t, proof, rec.Body.String())
 	require.NoError(t, os.WriteFile(filepath.Join(proof[1], ".tclaude-write-proof-"+proof[2]), nil, 0o600))
 	deploy["write_proof_token"] = proof[2]
-	rec = h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", deploy)
+	rec = h.call(deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	agentd.WaitForBackgroundForTest()
 
@@ -358,7 +362,9 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 	wider.PermissionOverrides = map[string]db.PermissionOverride{agentd.PermHumanNotify: {Effect: db.PermEffectGrant}}
 	require.NoError(t, db.UpdateSpawnProfile(wider))
 
-	settleWaveMember(t, h.f, memberByRole(t, "made", "lead"))
+	lead := memberByRole(t, "made", "lead")
+	require.NotEmpty(t, lead, rec.Body.String())
+	settleWaveMember(t, h.f, lead)
 	agentd.WaitForBackgroundForTest()
 	assert.Empty(t, memberByRole(t, "made", "late"), "its rights were not judged at the deploy")
 	dev := memberByRole(t, "made", "dev")
