@@ -289,19 +289,20 @@ func TestHandOut_GroupSettingsApproved(t *testing.T) {
 	assert.Contains(t, (*shown)[0].Body, "rich")
 }
 
-// The popup says what is given and to whom, whatever else is in the request.
+// The popup says what is given and to whom.
 func TestHandOut_PopupNamesTheGrant(t *testing.T) {
 	h := newHandOut(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	shown, restore := agentd.StubCapturingApprovalForTest(true)
 	t.Cleanup(restore)
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
-		map[string]any{"note": strings.Repeat("x", 70<<10), "target": "default", "slug": agentd.PermHumanNotify}), handLead)
+		map[string]any{"target": "default", "slug": agentd.PermHumanNotify}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
 	rec := testharness.Serve(h.f.Mux, req)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
-	assert.Contains(t, (*shown)[0].Body, "human.notify, an UNSCOPED grant, for every agent")
+	assert.Contains(t, (*shown)[0].Body, agentd.PermHumanNotify)
+	assert.Contains(t, (*shown)[0].Body, "every agent, by the default list")
 }
 
 // Taking away an owner scope that names another group gives the owners what it kept from them.

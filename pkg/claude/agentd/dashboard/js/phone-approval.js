@@ -14,7 +14,7 @@ import htm from 'htm';
 import { decideAccessRequest } from './companion-approval.js';
 import { postDismiss } from './decision-dismiss.js';
 import { answerDecision, DecisionForm, DecisionThumbs } from './decision-form.js';
-import { ago, approvalAsk, approvalTiming, cardOptions, countdown, waitWords } from './phone-now-model.js';
+import { ago, approvalAsk, approvalFactLines, approvalTiming, cardOptions, countdown, waitWords } from './phone-now-model.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { Button, Input } from './ui-components.js';
@@ -88,6 +88,7 @@ export function PhoneApprovalCard({ request, fetchImpl, notify, from = '', group
   const { left, waitLeft, extendable, ceilingSecs } = approvalTiming(request, now);
   const expired = left === 0;
   const ask = approvalAsk(request);
+  const facts = approvalFactLines(request);
   const name = from || request.conv_title || 'An agent';
   const when = ago(request.created_at, now);
   const meta = `asks ${ask.meta}${when ? ` · ${when}` : ''}`;
@@ -102,7 +103,8 @@ export function PhoneApprovalCard({ request, fetchImpl, notify, from = '', group
       ${left !== null && html`<${StatePill} tone="key" title="Declined automatically when this runs out">${expired ? 'timing out' : countdown(left)}<//>`}
     </div>
     ${ask.slugs.length > 0 && html`<div class=${`phone-approval-slugs${onMore ? ' phone-approval-more' : ''}`} aria-label="Permissions" onClick=${onMore || undefined}>${ask.slugs.map((slug) => html`<code key=${slug} class="phone-approval-slug">${slug}</code>`)}</div>`}
-    ${ask.why && html`<div class=${`phone-approval-why${onMore ? ' phone-approval-more' : ''}`} onClick=${onMore || undefined}>${ask.plan ? `“${ask.why}”` : ask.why}</div>`}
+    ${facts.length > 0 && html`<div class="phone-approval-facts" tabindex="0">${facts.map((line) => html`<div key=${line}>${line}</div>`)}</div>`}
+    ${facts.length === 0 && ask.why && html`<div class=${`phone-approval-why${onMore ? ' phone-approval-more' : ''}`} onClick=${onMore || undefined}>${ask.plan ? `“${ask.why}”` : ask.why}</div>`}
     ${left !== null && html`<div class="phone-approval-timing">
       <span>${expired ? 'Declining…' : html`Auto-denies in <b>${countdown(left)}</b>`}</span>
       ${waitLeft !== null && html`<span>${extendable ? `agent waits ${countdown(waitLeft)}` : 'agent stops waiting then'}</span>`}

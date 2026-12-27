@@ -151,63 +151,9 @@ func sayGrant(slug string, scope PermissionScope, target *resolvedTarget) string
 	return fmt.Sprintf("%s, %s, for %s", slug, renderConferredScope(scope), who)
 }
 
-// withGrantFacts puts what a grant gives, and to whom, on the gate's popup. shown is what it
-// said, and "" when there was none.
-func withGrantFacts(r *http.Request) (withFacts *http.Request, shown *string) {
-	shown = new(string)
-	return withApprovalFacts(r, func(raw []byte) string {
-		var body permissionsMutateReq
-		if !decodeLikeHandler(raw, &body) {
-			return ""
-		}
-		scope, _, err := parsePermissionScope(body.Scope)
-		if err != nil {
-			return ""
-		}
-		target, err := resolveTarget(body.Target)
-		if err != nil {
-			return ""
-		}
-		*shown = sayGrant(strings.TrimSpace(body.Slug), scope, target)
-		return *shown
-	}), shown
-}
-
 // sayOwner is one new owner as the operator is asked for it.
 func sayOwner(g *db.AgentGroup, convID string) string {
 	return fmt.Sprintf("Ownership of the group %s for agent %s", g.Name, sayAgent(peerAgentID(convID), convDisplayTitle(convID)))
-}
-
-// sayAgent names an agent to the operator: its id, and its title on one line. A title can be
-// anything, the first words of a conversation too, so it is quoted and cut.
-func sayAgent(id, title string) string {
-	return id + " " + strconv.Quote(clipRunes(title, 80))
-}
-
-func clipRunes(s string, most int) string {
-	if r := []rune(s); len(r) > most {
-		return string(r[:most-1]) + "…"
-	}
-	return s
-}
-
-// withOwnerFacts is withGrantFacts for a new owner of g.
-func withOwnerFacts(r *http.Request, g *db.AgentGroup) (withFacts *http.Request, shown *string) {
-	shown = new(string)
-	return withApprovalFacts(r, func(raw []byte) string {
-		var body struct {
-			Conv string `json:"conv"`
-		}
-		if !decodeLikeHandler(raw, &body) {
-			return ""
-		}
-		convID, fail := resolveGroupMemberConv(strings.TrimSpace(body.Conv))
-		if fail != nil {
-			return ""
-		}
-		*shown = sayOwner(g, convID)
-		return *shown
-	}), shown
 }
 
 // addedGrants leaves out of is what was already gives: an edit is judged by what it adds.
@@ -279,10 +225,9 @@ func notHeldError(slug string) error {
 
 // mayHandOut lets a request through that gives others rights, when the caller has them
 // (refusal is nil) or the operator approves. says is what the operator is shown: who gets
-// what. shown is what the popup of an earlier gate said, "" for none: when it was the same,
-// and approved, that is the approval.
-func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm, shown string, refusal error, says string) bool {
-	if caller == "" || refusal == nil || shown == says && operatorApprovedRequest(r, caller) {
+// what. When a gate's popup named what the request gives, and was approved, that is the approval.
+func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, refusal error, says string) bool {
+	if caller == "" || refusal == nil || shownRightsOf(r).named && operatorApprovedRequest(r, caller) {
 		return true
 	}
 	return askToHandOut(w, r, caller, perm, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, says)
@@ -311,7 +256,7 @@ func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, r
 	}
 	defer approvals.release(slot)
 	req := newAgentApprovalRequest(r, perm, caller, convDisplayTitle(caller), timeout)
-	req.bodyPreview, req.bodyLabel = says+"\n\nThe agent that asks may not give this by itself: "+refusal.Msg, "What it gives"
+	req.bodyPreview, req.bodyLabel = says+"\n\nRequest:\nThe agent that asks may not give this by itself: "+refusal.Msg, factsLabel
 	req.targetGroup, req.targetConvID, req.targetConvTitle = extractApprovalTargets(r, "")
 	if !requestHumanApproval(req, popupBaseURL) {
 		writeError(w, http.StatusForbidden, "permission",

@@ -1,9 +1,11 @@
 package agentd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -324,7 +326,6 @@ func groupOwnersView(g *db.AgentGroup) ([]ownerJSON, error) {
 // records "" for human-issued grants and the agent's conv-id for
 // agent-issued ones.
 func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
-	r, shown := withOwnerFacts(r, g)
 	grantedBy, ok := requireGroupPermission(w, r, PermGroupsOwnersManage, g)
 	if !ok {
 		return
@@ -337,7 +338,10 @@ func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 		writeSpawnFailure(w, fail)
 		return
 	}
-	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage, *shown,
+	if approvedOtherTarget(w, r, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}) {
+		return
+	}
+	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage,
 		checkOwnership(grantedBy, grantConferee{agentID: peerAgentID(convID)}, g), sayOwner(g, convID)) {
 		return
 	}
@@ -437,13 +441,15 @@ func handleGroupMembersMove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	if !requireGroupActive(w, g) || !routeMembershipMutationAllowed(w, g) {
 		return
 	}
-	var body struct {
-		To              string `json:"to"`
-		KeepSandbox     bool   `json:"keep_sandbox,omitempty"`
-		KeepEnvironment bool   `json:"keep_environment,omitempty"`
-		KeepPermissions bool   `json:"keep_permissions,omitempty"`
+	// Kept for the popup of the second gate.
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxApprovalRestoreBody))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	var body moveBody
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
@@ -479,6 +485,9 @@ func handleGroupMembersMove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	res, _, err := agent.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	if approvedOtherTarget(w, r, &resolvedTarget{Key: res.ConvID, AgentID: res.AgentID}) {
 		return
 	}
 	moved, err := db.MoveAgentGroupMember(res.ConvID, g.ID, target.ID, db.MoveOptions{

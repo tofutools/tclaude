@@ -131,6 +131,11 @@ func (a *approvalRegistry) readBody(s *approvalTicket, body io.Reader) ([]byte, 
 }
 
 func refuseApprovalBody(w http.ResponseWriter, err error) {
+	var unclear errUnclearRequest
+	if errors.As(err, &unclear) {
+		writeError(w, http.StatusBadRequest, "unclear_request", unclear.Error())
+		return
+	}
 	var overLimit *http.MaxBytesError
 	if errors.Is(err, errApprovalBodyTooLarge) || errors.As(err, &overLimit) {
 		writeError(w, http.StatusRequestEntityTooLarge, "approval_body_too_large",

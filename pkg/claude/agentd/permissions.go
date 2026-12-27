@@ -1305,7 +1305,12 @@ func resolveTarget(target string) (*resolvedTarget, error) {
 	if target == targetSentinelDefault {
 		return &resolvedTarget{Sentinel: true}, nil
 	}
-	res, _, err := agent.ResolveSelector(target)
+	return resolveAgentTarget(target)
+}
+
+// resolveAgentTarget resolves a selector that can only name an agent.
+func resolveAgentTarget(target string) (*resolvedTarget, error) {
+	res, _, err := agent.ResolveSelector(strings.TrimSpace(target))
 	if err != nil {
 		return nil, err
 	}
@@ -2002,7 +2007,6 @@ func auditedCallerWithSudoGrant(callerConvID, perm string, decisionGrantID int64
 // is the sole vocabulary shared by grants, dashboard controls, sudo, imports,
 // and authorization gates.
 func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
-	r, shown := withGrantFacts(r)
 	granter, ok := requirePermission(w, r, PermPermissionsGrant)
 	if !ok {
 		return
@@ -2036,6 +2040,9 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
+	if approvedOtherTarget(w, r, target) {
+		return
+	}
 	if refusal := refuseExternalStewardGrant(target.Key, body.Slug); refusal != "" {
 		writeError(w, http.StatusConflict, externalStewardCeilingCode, refusal)
 		return
@@ -2053,7 +2060,7 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 	// granter can never cover.
 	conferee := grantConferee{agentID: target.AgentID}
 	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
-	if !mayHandOut(w, r, granter, PermPermissionsGrant, *shown, refusal, sayGrant(body.Slug, scope, target)) {
+	if !mayHandOut(w, r, granter, PermPermissionsGrant, refusal, sayGrant(body.Slug, scope, target)) {
 		return
 	}
 	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {
@@ -2135,6 +2142,9 @@ func handlePermissionsDeny(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
+	if approvedOtherTarget(w, r, target) {
+		return
+	}
 	if err := db.SetAgentPermissionOverride(target.Key, body.Slug, db.PermEffectDeny, granterLabel(granter)); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -2175,6 +2185,12 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 	target, err := resolveTarget(body.Target)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	if approvedOtherTarget(w, r, target) {
+		return
+	}
+	if approvedOtherRow(w, r, target, body.Slug) {
 		return
 	}
 	// When the operator has just allowed this very call, it is their doing.
