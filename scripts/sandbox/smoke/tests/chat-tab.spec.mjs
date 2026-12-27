@@ -127,7 +127,7 @@ test('a thread opens and closes by keyboard, straight after a load', async ({ pa
     await expect(page.locator('.chat-thread-pane .chat-post').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.chat-thread-pane')).toHaveCount(0);
-    await expect(chip(page)).toBeFocused();
+    await expect(field(page)).toBeFocused();
   }
 });
 
@@ -262,6 +262,19 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await page.locator('.chat-edit .cm-content').fill('Ready for the shelves, changed');
   await page.keyboard.press('Enter');
   await expect(mine.locator('.chat-edited')).toBeVisible();
+  // One goes on in the field, where the arrow up changes the last post.
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await written(page.locator('.chat-edit .cm-content')).toBe('Ready for the shelves, changed');
+  await page.keyboard.type(' again');
+  await page.keyboard.press('Enter');
+  await expect(mine.locator('.chat-text')).toHaveText('Ready for the shelves, changed again');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.chat-edit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.chat-edit')).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
   await mine.hover();
   await mine.getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click();

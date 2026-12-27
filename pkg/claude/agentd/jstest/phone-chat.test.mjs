@@ -165,6 +165,21 @@ test('a post of the operator is changed in a sheet', async (t) => {
   await h.mounted.unmount();
 });
 
+test('the arrow up in the empty field opens the sheet for the last post', async (t) => {
+  const h = await setup(t);
+  await h.tap(h.row('web'));
+  const field = h.root.querySelector('.chat-channel-pane .chat-composer textarea');
+  field.focus();
+  await h.harness.act(() => h.harness.fireEvent(field, 'keydown', { key: 'ArrowUp' }));
+  await h.settle();
+  assert.equal(h.root.querySelector('.phone-chat-edit textarea').value, 'post 3');
+  await h.harness.act(() => h.harness.fireEvent(h.harness.document, 'keydown', { key: 'Escape' }));
+  await h.settle();
+  assert.equal(h.root.querySelector('.phone-chat-edit'), null);
+  assert.equal(h.harness.document.activeElement, field);
+  await h.mounted.unmount();
+});
+
 test('Enter starts a line, and a text outlives the page', async (t) => {
   const store = memory();
   const h = await setup(t, { store });

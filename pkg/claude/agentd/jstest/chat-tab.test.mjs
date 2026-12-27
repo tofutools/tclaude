@@ -1754,9 +1754,9 @@ test('a channel that is opened has the cursor in its field, unless one is at som
   await go({ channel: 'ch_1' });
   assert.equal(document.activeElement, button);
   dialog.remove();
-  // A thread that closes gives the focus back to its post, not to the field.
+  // So it has when a thread closes.
   await go({ channel: 'ch_1', thread: 'po_2' });
   await go({ channel: 'ch_1', closing: true });
-  assert.ok(!focused());
+  assert.ok(focused());
   await mounted.unmount();
 });

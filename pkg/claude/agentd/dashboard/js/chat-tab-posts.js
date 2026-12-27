@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { peopleInEdit, asYou, authorLook, bothNames, authorName, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -18,6 +18,7 @@ import { Choices, Sending, withPicks } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
+import { toField } from './chat-tab-focus.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
 import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
@@ -73,8 +74,8 @@ export function Avatar({ post, click = false }) {
   return html`<${Face} id=${post.author} class="chat-avatar" plain=${`chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true" after=${html`<${HarnessCorner} id=${post.author} />`}>${initials}<//>`;
 }
 
-// EditPost is a post's text while its author changes it.
-function EditPost({ post, writing, onClose }) {
+// EditPost is a post's text while its author changes it. how is what asked for it (asked).
+function EditPost({ post, writing, how, onClose }) {
   const written = wordsOf(post);
   const [text, setText] = useState(written);
   const [busy, setBusy] = useState(false);
@@ -82,10 +83,13 @@ function EditPost({ post, writing, onClose }) {
   const root = useRef(null);
   const box = useRef(null);
   const refusal = useRefusal(root);
-  useLayoutEffect(() => { box.current.focus(); }, []);
-  // The focus stays in the pane when the field goes.
-  const close = () => {
-    root.current?.closest('.chat-scroll')?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    box.current.focusEnd();
+    root.current.scrollIntoView?.({ block: 'nearest' });
+  }, [how]);
+  // The focus goes to where one writes, or stays in the pane.
+  const close = (byKey = false) => {
+    if (root.current && !toField(root.current, byKey || !!how.up)) root.current.closest('.chat-scroll')?.focus({ preventScroll: true });
     onClose();
   };
   const save = async () => {
@@ -108,13 +112,13 @@ function EditPost({ post, writing, onClose }) {
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     event.preventDefault();
-    close();
+    close(true);
   };
   return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
     <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${peopleInEdit(writing.people, post.mentions)} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
     ${refusal.hint}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${close}>Cancel<//>
+    <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${() => close()}>Cancel<//>
       <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>
   </div>`;
 }
@@ -135,10 +139,10 @@ function StartFailed({ post, time, found, onAgain }) {
 // PostRow is one post. writing ({ people, actions }) is there where the
 // operator can write; reactions alone where they can only react, and answers where they can confirm that the thread is done. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, reactions = writing?.reactions, answers = writing?.actions, news = null, found = false }) {
-  const [editing, setEditing] = useState(false);
-  useChanging(post.id, editing);
+  const [editing, setEditing] = useState(null);
+  useChanging(post.id, !!editing);
   const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
-  useLayoutEffect(() => { if (wanted) { asked.value = null; setEditing(true); } }, [wanted]);
+  useLayoutEffect(() => { if (wanted) { setEditing(asked.value); asked.value = null; } }, [wanted]);
   // One that a filter shows because of an answer says so, which a line has no room for.
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
@@ -150,7 +154,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const { named, text } = unreadOf(news?.[post.id]);
   const state = withPicks(post.state, post.id, writing?.picks);
-  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: reactions?.open }).flat().filter((entry) => entry.bar);
+  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing({}), react: reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
@@ -158,7 +162,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
-        : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
+        : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => { setEditing(null); if (editing.unfolded) unfold(post.id, false); }} />`
         : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && !(settled && !editing) && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${post.question && !post.choices && !settled && !post.deleted_at && html`<${Ended} post=${post} picks=${writing?.picks} bare />`}
@@ -321,7 +325,7 @@ function Anchor({ post, shown, domRef, onClick }) {
 // anywhere else the post at the top of the view stays where it is, whatever is
 // added above or below it or changes height. `since` is the day that is said
 // already, by the first post above the replies. endRef receives what goes to the
-// end, for the field below. A line marks what is new (fresh, see
+// end, for the field below, and upRef what the arrow up does in it (changeLast). A line marks what is new (fresh, see
 // firstNew), and a button goes to it while it is further up; with fromNew the list
 // begins there. focus is a post, { post }, that it begins at instead and marks; the
 // feed can then be a window that ends before the newest post, and grows at the bottom.
@@ -331,7 +335,7 @@ function Anchor({ post, shown, domRef, onClick }) {
 // begins anew with another filter. sending are posts that are not there yet (sendingIn).
 // places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
 // the scroll bar.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
@@ -528,6 +532,24 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   if (jump) jump.list.go = (way) => { if (boxRef.current && places.length) void goTo(nextPlace(places, way, { at: jump.at.peek(), sideOf })); };
   if (endRef) endRef.current = toEnd;
+  // changeLast lets the operator change their newest post of those that are loaded, and says
+  // whether there is one. In a thread its first post is the last to be asked, once all answers
+  // are there. An answer that was picked and is not sent yet is taken back instead.
+  const changeLast = () => {
+    const { posts: now, older: more, newer: ends } = feed.view.peek();
+    if (!writing || ends) return false;
+    const waits = sending.findLast((post) => post.sending.state === 'waits');
+    if (waits) { waits.sending.undo(); return true; }
+    const last = now.findLast(canEdit) || (anchor && !more && canEdit(anchor) ? anchor : null);
+    if (!last) return false;
+    if (writing.edit) { writing.edit(last); return true; }
+    elsewhere();
+    const unfolded = !!onThread && isLine(last);
+    if (unfolded) unfold(last.id);
+    asked.value = { id: last.id, pane: onThread ? 'channel' : 'thread', up: true, unfolded };
+    return true;
+  };
+  if (upRef) upRef.current = changeLast;
   // A post that is folded or unfolded stays where it is, also at the end of the list.
   const onFold = (event) => {
     const row = event.target.closest('.chat-folded-line, .chat-fold')?.closest('[data-post]');

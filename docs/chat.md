@@ -1408,6 +1408,15 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   is there, unless you are typing somewhere else by then. On a phone it has not, as the
   keyboard would cover the posts.
 - A thread that opens has the cursor in its field, so you can write at once; Esc closes it.
+- **↑** in the empty field changes your last post there: in a channel or a direct message your
+  newest post, in a thread your newest answer, or its first post if that is yours and you have
+  not answered. It passes over what can't be changed, looks only at the posts that are loaded,
+  and unfolds a done post for the while. An answer that you picked and that can still be taken
+  back is taken back instead. With anything in the field, ↑ moves the cursor.
+- **Esc** in an edit, and **Save** and **Cancel**, lead back to the field, with what you had written
+  there and the cursor where it was. So does closing a thread or the members at the right: to the
+  thread's field if a thread is still open, else to the channel's. On a touch screen only a key
+  does that, as a tap would bring up the screen's keyboard.
 - **Mark done** and **Reopen** are at the top of a thread, and on a post you point at in
   a channel. A post that is done is one line there: who wrote it, its first line, how many
   replies, and when. Three or more in a row are one line together, which opens to a line each;

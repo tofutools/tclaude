@@ -10,6 +10,7 @@ import { formatAttachmentSize, middleCut } from './attachment-files.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { bothNames, calledHere } from './chat-tab-model.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
+import { useField } from './chat-tab-focus.js';
 import { NamesContext } from './chat-tab-names.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
@@ -27,10 +28,11 @@ const html = htm.bind(h);
 
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
-// post is sent: it is shown, wherever the operator was reading. limits are for its files. phone is the field
+// post is sent: it is shown, wherever the operator was reading. onUp is for the arrow up in the empty
+// field: their last post is changed (PostList). limits are for its files. phone is the field
 // on a phone: Enter starts a line there, there is a button for the camera, and what the agents
 // do stands in the box. plain: words alone, and nobody to name or ask. On a computer that is below it, in a space that is always kept.
-export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, limits = FILE_LIMITS, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onSpawn = null, plain = false }) {
+export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, limits = FILE_LIMITS, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onUp = null, onSpawn = null, plain = false }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -53,6 +55,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   useEffect(() => { if (focusNow) box.current?.focus(); }, []);
   // So is that of a channel that was opened (chat-tab-focus.js).
   useEffect(() => { if (takeFocus?.key && takeFocus.may()) box.current?.focusEnd(); }, [takeFocus?.key]);
+  useField(root, () => box.current?.focus({ preventScroll: true }));
   // A file can be dropped anywhere on the pane.
   const handlers = useRef(null);
   handlers.current = intake.handlers;
@@ -110,7 +113,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
   const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} bar=${phone} />`}</div>`;
   return html`${phone && about && html`<${StuckBar} about=${about} />`}<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
-    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} enterSends=${!phone}
+    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} onUp=${onUp && (() => !draft.files.length && onUp())} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}

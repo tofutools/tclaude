@@ -1,7 +1,23 @@
 // chat-tab-focus.js -- on a computer a channel that is opened has the focus in its message
-// field, unless somebody is at something else by then.
+// field, unless somebody is at something else by then. And what closes gives it back to the field.
 
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+
+const fields = new WeakMap(); // what gives a pane's field the focus, by the element around it
+
+export function useField(root, focus) {
+  useLayoutEffect(() => { fields.set(root.current, focus); }, []);
+}
+
+// toField gives the focus to the field of the pane that an element is in, where the cursor was,
+// and says whether there is one. Where one touches the screen the field would bring up its
+// keyboard: there only a key (byKey) leads to it.
+export function toField(from, byKey = false) {
+  const root = from?.closest?.('.chat-pane')?.querySelector('.chat-composer:not(.chat-edit)');
+  if (!fields.has(root) || (!byKey && globalThis.matchMedia?.('(pointer: coarse)').matches)) return false;
+  fields.get(root)();
+  return root.contains(globalThis.document.activeElement);
+}
 
 const BUSY = '[role="dialog"], [role="menu"], [role="listbox"], .modal-overlay, .chat-card';
 const FIELD = 'input, textarea, select, [contenteditable="true"], .cm-content';
