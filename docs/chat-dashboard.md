@@ -403,7 +403,7 @@ the same row and filter, once that machine's tclaude can search; what is new to 
 **▽ Filter** beside it, or at the top when the search is put away, opens a row with what to show:
 done threads, by whom, days, what is for you or new, and posts with files. All that is on must fit,
 the words too. Both go through the whole channel, not only what is loaded. A post that is there because of an answer
-shows that answer in a line under it, and a click on it opens the thread there.
+shows that answer in a line under it, and a click on it opens the thread at that answer.
 
 Done threads can be shown, hidden, or hidden once they are done for more than a number of days:
 1, 3, 7, 30 or your own, up to 365. That counts from when a thread was marked as done, not from
