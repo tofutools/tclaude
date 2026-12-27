@@ -3,9 +3,11 @@ package agentd
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -127,12 +129,47 @@ func chatAllThreadPRs(by chatCaller, root string, state *chatThreadJSON) error {
 		return err
 	}
 	state.PRs, state.MorePRs = all[root], 0
+	if state.Done || len(state.PRs) == 0 {
+		return nil
+	}
+	proxied, err := gitProxyActivated()
+	if err != nil {
+		return err
+	}
 	for _, pr := range state.PRs {
-		if isForgePresentedPRURL(pr.URL) && !pr.over() && !presentedPRCacheFresh(pr.URL, time.Now()) {
+		if proxied && pr.By == nil {
+			// Whoever put it on the task was not asked for its repository.
+			continue
+		}
+		if now := time.Now(); isForgePresentedPRURL(pr.URL) && !pr.over() && !presentedPRCacheFresh(pr.URL, now) && chatPRsAsked.may(prStateKey(pr.URL), now) {
 			schedulePresentedPRRefresh("", pr.URL)
 		}
 	}
 	return nil
+}
+
+// chatPRAsks says when each pull request was last asked for here: for one that can't be read the
+// cache stays old.
+type chatPRAsks struct {
+	sync.Mutex
+	at map[string]time.Time
+}
+
+var chatPRsAsked chatPRAsks
+
+// may says whether one is to be asked for now, and notes that it is.
+func (a *chatPRAsks) may(key string, now time.Time) bool {
+	a.Lock()
+	defer a.Unlock()
+	maps.DeleteFunc(a.at, func(_ string, at time.Time) bool { return now.Sub(at) >= branchLinkTTL })
+	if _, lately := a.at[key]; lately {
+		return false
+	}
+	if a.at == nil {
+		a.at = map[string]time.Time{}
+	}
+	a.at[key] = now
+	return true
 }
 
 // chatPRChange is a pull request to link to a thread, or to take off.
@@ -208,7 +245,9 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 	}
 	whose := by.ID
 	if change.Of != "" {
-		// Whoever says so is believed when that agent has it.
+		if _, ok := requireCrossAgentPermission(w, r, PermAgentPR, change.Of); !ok {
+			return
+		}
 		if agent, err := db.AgentIDForConv(change.Of); err == nil && agent != "" {
 			if row, err := db.GetAgentPR(agent, url); err == nil && row.ID != 0 {
 				whose = agent
@@ -230,7 +269,20 @@ const presentPRCommand = "tclaude agent present-pr %s --thread %s"
 
 // chatNewThreadHint goes with the first post of a thread.
 func chatNewThreadHint(root string) string {
-	return fmt.Sprintf("PR for this? "+presentPRCommand+" · Finished? tclaude agent chat done %s --propose \"…\"", "<url>", root, root)
+	return fmt.Sprintf("PR for this? "+presentPRCommand+" · Finished? tclaude agent chat done %s", "<url>", root, root)
+}
+
+// chatPRsOnThreads says which of the pull requests, by key, any thread shows.
+func chatPRsOnThreads(keys []string) (map[string]bool, error) {
+	on, err := db.ChatPRsOnThreads(keys)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := db.ChatThreadTaskRefURLs()
+	for _, url := range refs {
+		on[prStateKey(url)] = true
+	}
+	return on, err
 }
 
 // chatUnlinkedPRHint names a pull request that the agent presented since the thread began and
@@ -251,12 +303,9 @@ func chatUnlinkedPRHint(by chatCaller, view *chatThreadJSON) string {
 	for _, url := range urls {
 		keys = append(keys, prStateKey(url))
 	}
-	on, err := db.ChatPRsOnThreads(keys)
+	on, err := chatPRsOnThreads(keys)
 	if err != nil {
 		return ""
-	}
-	for _, pr := range view.PRs {
-		on[prStateKey(pr.URL)] = true
 	}
 	urls = slices.DeleteFunc(urls, func(url string) bool { return on[prStateKey(url)] })
 	if len(urls) == 0 {
@@ -283,7 +332,7 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 		return ""
 	}
 	key := prStateKey(url)
-	if on, err := db.ChatPRsOnThreads([]string{key}); err != nil || on[key] {
+	if on, err := chatPRsOnThreads([]string{key}); err != nil || on[key] {
 		return ""
 	}
 	root, err := db.LastOpenChatThreadOf(by.ID, time.Now().Add(-chatLately))
@@ -294,7 +343,7 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 	if err != nil || c.ReadOnly() {
 		return ""
 	}
-	if state, err := chatThreadState(by, root); err != nil || slices.ContainsFunc(state.PRs, func(pr chatThreadPRJSON) bool { return samePRURL(pr.URL, url) }) {
+	if via, err := chatThreadChangeRefused(r, by, c, p); err != nil || via != nil {
 		return ""
 	}
 	return fmt.Sprintf("You wrote in the thread %s%s lately. If it belongs there: "+presentPRCommand, root, chatThreadCalled(p), chatShellArg(url), root)
@@ -334,7 +383,11 @@ func chatOverPRLines(r *http.Request, by chatCaller) []string {
 		if err != nil || len(state.PRs) == 0 || slices.ContainsFunc(state.PRs, func(pr chatThreadPRJSON) bool { return !pr.over() }) {
 			continue
 		}
-		out = append(out, fmt.Sprintf("All pull requests of the thread %s%s are merged or closed. Is it done? tclaude agent chat done %s --propose \"…\"", root, chatThreadCalled(p), root))
+		how := " --propose \"…\""
+		if p.Author == by.ID {
+			how = "" // who began it marks it done
+		}
+		out = append(out, fmt.Sprintf("All pull requests of the thread %s%s are merged or closed. Is it done? tclaude agent chat done %s%s", root, chatThreadCalled(p), root, how))
 		if len(out) == chatOverPRsMax {
 			break
 		}

@@ -877,23 +877,32 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 // requireChatThreadChange refuses to mark a thread done or open and to link its tasks for an
 // agent that uses the channel only by a link, unless it began the thread or is waited for there.
 func requireChatThreadChange(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost) bool {
-	via, err := chatOnlyByLink(r, by, c)
-	if err == nil && via != nil {
-		var first *db.ChatPost
-		if first, err = db.GetChatPost(p.Thread()); err == nil && first.Author != by.ID {
-			var state map[string]db.ChatThread
-			state, err = db.ChatThreadsOf([]*db.ChatPost{first})
-			if t := state[first.ID]; err == nil && t.WaitsFor != by.ID && t.ProposedTo != by.ID {
-				writeError(w, http.StatusForbidden, "auth", "you use this channel by the link from "+via.Name+
-					": there only who began a thread, or is asked in it, marks it done; you can propose it with done --propose")
-				return false
-			}
-		}
-	}
+	via, err := chatThreadChangeRefused(r, by, c, p)
 	if err != nil {
 		writeChatError(w, err)
+	} else if via != nil {
+		writeError(w, http.StatusForbidden, "auth", "you use this channel by the link from "+via.Name+
+			": there only who began a thread, or is asked in it, marks it done or links something to it; you can propose it with done --propose")
 	}
-	return err == nil
+	return err == nil && via == nil
+}
+
+// chatThreadChangeRefused returns the group whose link is all that lets the caller in, when that
+// is why it can't change the thread, else nil.
+func chatThreadChangeRefused(r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost) (*db.AgentGroup, error) {
+	via, err := chatOnlyByLink(r, by, c)
+	if err != nil || via == nil {
+		return nil, err
+	}
+	first, err := db.GetChatPost(p.Thread())
+	if err != nil || first.Author == by.ID {
+		return nil, err
+	}
+	state, err := db.ChatThreadsOf([]*db.ChatPost{first})
+	if t := state[first.ID]; err != nil || t.WaitsFor == by.ID || t.ProposedTo == by.ID {
+		return nil, err
+	}
+	return via, nil
 }
 
 // requireChatAskInside refuses that an agent that uses the channel only by a link has a thread

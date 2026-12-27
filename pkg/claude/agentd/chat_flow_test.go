@@ -408,7 +408,7 @@ func TestChat_CLI(t *testing.T) {
 		out, errs, rc = h.cli(chatAnn, "message", "ch:ui", fmt.Sprintf("post %d\n\x1b[31mred", i+1), "--key", fmt.Sprint("key", i))
 		require.Zero(t, rc, errs)
 	}
-	assert.Regexp(t, `^Posted in ch:alpha/ui: #5 \(po_[0-9a-f]{12}\)\.\n$`, out)
+	assert.Regexp(t, `^Posted in ch:alpha/ui: #5 \(po_[0-9a-f]{12}\)\.\nPR for this\? .*\n$`, out)
 	out, _, rc = h.cli(chatAnn, "message", "ch:ui", "post 5\n\x1b[31mred", "--key", "key4")
 	require.Zero(t, rc)
 	assert.Contains(t, out, "Already posted in ch:alpha/ui: #5")

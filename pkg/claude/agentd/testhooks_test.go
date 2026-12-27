@@ -1445,6 +1445,13 @@ func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number 
 	return func() { presentedPRInfoResolver = prev }
 }
 
+// ForgetChatPRsAskedForTest has threads ask for their pull requests again at once.
+func ForgetChatPRsAskedForTest() {
+	chatPRsAsked.Lock()
+	defer chatPRsAsked.Unlock()
+	chatPRsAsked.at = nil
+}
+
 // SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
 func SavePresentedPRTitleForTest(url, title string) {
 	now := time.Now()

@@ -110,6 +110,30 @@ func ChatPRsOnThreads(keys []string) (map[string]bool, error) {
 	return out, err
 }
 
+// ChatThreadTaskRefURLs returns the links of all tasks that are on threads.
+func ChatThreadTaskRefURLs() ([]string, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := queryRows(d, func(s rowScanner) (t GroupTask, err error) {
+		var more string
+		err = s.Scan(&t.RefKind, &t.RefURL, &more)
+		t.MoreRefs = decodeMoreRefs(more)
+		return t, err
+	}, `SELECT ref_kind, ref_url, more_refs FROM group_tasks
+		WHERE (ref_url <> '' OR more_refs <> '') AND id IN (SELECT task_id FROM chat_thread_tasks)`)
+	var out []string
+	for _, t := range tasks {
+		for _, ref := range t.Refs() {
+			if ref.URL != "" {
+				out = append(out, ref.URL)
+			}
+		}
+	}
+	return out, err
+}
+
 func chatThreadPRRows(query string, of []string) ([]ChatThreadPR, error) {
 	d, err := Open()
 	if err != nil {

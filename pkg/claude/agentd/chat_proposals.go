@@ -91,7 +91,9 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, po
 		return
 	}
 	if post.propose {
-		view.Hint = chatUnlinkedPRHint(by, view)
+		if via, err := chatThreadChangeRefused(r, by, sent.channel, sent.post); err == nil && via == nil {
+			view.Hint = chatUnlinkedPRHint(by, view)
+		}
 	}
 	writeJSON(w, http.StatusOK, view)
 }

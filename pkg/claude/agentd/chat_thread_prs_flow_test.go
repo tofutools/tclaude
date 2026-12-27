@@ -53,6 +53,7 @@ func (h *chatFlow) linkPR(conv, thread, field, url string) int {
 
 // forge answers for the pull requests by number, and says how often each was asked for.
 func forge(t *testing.T, states map[int]string) (asked func(n int) int) {
+	agentd.ForgetChatPRsAskedForTest()
 	calls := make(chan int, 1000)
 	counts := map[int]int{}
 	t.Cleanup(agentd.SetPresentedPRInfoWithChecksResolverForTest(func(url string) (int, string, string, string, bool) {
@@ -144,9 +145,7 @@ func TestChatThreadPRs_WhoSeesWhat(t *testing.T) {
 
 	assert.NotEqual(t, http.StatusOK, h.linkPR(chatEve, first.ID, "link_pr", shopPR(3)), "she can't post there")
 	h.linkGroups("beta", "alpha", db.LinkModeMembersToMembers)
-	if rec := h.call(chatEve, http.MethodGet, "/v1/chat/threads?post="+first.ID, nil); rec.Code == http.StatusOK {
-		assert.Equal(t, []int{1}, h.openedPRs(chatEve, first.ID).numbers(), "without the task's")
-	}
+	assert.Equal(t, []int{1}, h.openedPRs(chatEve, first.ID).numbers(), "without the task's")
 	assert.Equal(t, http.StatusBadRequest, h.linkPR(chatAnn, first.ID, "link_pr", "javascript:alert(1)"))
 }
 
@@ -194,8 +193,10 @@ func TestChatThreadPRs_Reminders(t *testing.T) {
 	assert.Contains(t, run("post", "ch:alpha", "I move the button"), "PR for this? tclaude agent present-pr <url> --thread po_")
 	assert.NotContains(t, run("post", "dm:ann", "just us"), "PR for this?")
 	first := h.say(chatAnn, "and the menu")
-	assert.NotContains(t, run("post", "--thread", first.ID, "on it"), "PR for this?")
+	assert.NotContains(t, run("post", "ch:alpha", "--thread", first.ID, "on it"), "PR for this?")
 
+	h.boardTask(map[string]any{"title": "The menu", "thread": h.say(chatAnn, "another").ID, "add_refs": []string{shopPR(5)}})
+	assert.NotContains(t, run("present-pr", shopPR(5)), "You wrote in", "it is on a thread by the task")
 	assert.Contains(t, run("present-pr", shopPR(1)), "You wrote in the thread "+first.ID+" (“and the menu”) lately. If it belongs there: tclaude agent present-pr "+shopPR(1)+" --thread "+first.ID)
 	assert.Empty(t, h.openedPRs(chatBob, first.ID).PRs, "a reminder links nothing")
 	assert.Contains(t, run("done", first.ID, "--propose", "it is there"), "Your pull request "+shopPR(1)+" is on no thread.")
@@ -209,4 +210,12 @@ func TestChatThreadPRs_Reminders(t *testing.T) {
 	assert.Contains(t, run("status"), "All pull requests of the thread "+first.ID+" (“and the menu”) are merged or closed. Is it done? tclaude agent chat done "+first.ID+" --propose")
 	require.Equal(t, http.StatusOK, h.linkPR(chatBob, first.ID, "link_pr", shopPR(8)))
 	assert.NotContains(t, run("status"), "merged or closed", "one is still open")
+
+	// Eve has the channel by a link alone, and could not link it.
+	require.NoError(t, db.SetAgentPermissionOverride(chatEve, agentd.PermSelfPR, db.PermEffectGrant, "test"))
+	h.linkGroups("beta", "alpha", db.LinkModeMembersToMembers)
+	h.send(chatEve, map[string]any{"thread": first.ID, "body": "I looked at it"})
+	out, errs, rc := h.cli(chatEve, "present-pr", shopPR(9))
+	require.Zero(t, rc, errs)
+	assert.NotContains(t, out, "You wrote in")
 }

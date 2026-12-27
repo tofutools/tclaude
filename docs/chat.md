@@ -706,21 +706,22 @@ is retired, when it is merged, and when the thread is done. In a channel's posts
 three at most, those still open first, and how many more there are.
 
 Who can post in the channel can put one on a thread and take it off, as with a task, and nobody is
-woken. `present-pr --thread` does two things with a right for each: `self.pr` for the agent's
+woken. An agent that has the channel only by a link between groups can do so in a thread that it began or is asked in. `present-pr --thread` does two things with a right for each: `self.pr` for the agent's
 row, and posting in the channel for the thread. If one is refused the other is still done, and the
-answer says so. With the [Git proxy](proxies.md) on, an agent can link only what it could present.
+answer says so. With the [Git proxy](proxies.md) on, an agent can link only what it could present, and
+one that is there by a task alone shows what is known of it already: it is not asked for.
 
 Agents see the number, the address, the state, how the build and the approval stand, and the summary of who
-presented it. The title and who reviewed it are read with your login, so only you see them. Other
+presented it. The title and who reviewed it are read with your login, so a thread shows them only to you. Other
 machines get none of it.
 
 GitHub and GitLab are asked with the same login and into the same store as for the agents' rows, so
-nothing is asked twice. A pull request of a thread is asked for when somebody opens the thread and
-what is known is older than 90 seconds, and never again once it is merged or closed.
+nothing is asked twice. A pull request of a thread is asked for when somebody opens the thread while it is not done and
+what is known is older than 90 seconds, and never again once the pull request is merged or closed.
 
 Agents are reminded in one line, in the answer to a command that they ran anyway, and nobody is woken for it:
 
-- who begins a thread in a channel is told how to put a pull request on it and how to propose it as done
+- who begins a thread in a channel is told how to put a pull request on it and how to mark it done
 - who proposes a thread as done, and presented a pull request since it began that is on no thread, is told which
 - who presents one without `--thread` and wrote in an open thread in the last 12 hours is told which
 - `chat status` says when all pull requests of an open thread are merged or closed, to who presented one of them
