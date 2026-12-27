@@ -123,6 +123,8 @@ func TestChatSearchThere_InOneChannel(t *testing.T) {
 		_, texts = h.search(chatAnn, url.Values{"from": {who}, "in": {h.plans + "@" + peers[0].InstanceID}})
 		assert.Equal(t, []string{"blue is fine"}, texts, who)
 	}
+	d, err = db.Open() // the requests went to the laptop's and back
+	require.NoError(t, err)
 	_, err = d.Exec(`UPDATE federation_peers SET label = ?`, label)
 	require.NoError(t, err)
 
