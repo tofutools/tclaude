@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,6 +71,7 @@ func groupsCmd() *cobra.Command {
 			groupsSetOwnerScopesCmd(),
 			groupsSetContextCmd(),
 			groupsSetReinjectCmd(),
+			groupsSetTaskChannelCmd(),
 			groupsSetEnvironmentCmd(),
 			groupsSetMaxMembersCmd(),
 			groupsSetNotificationsCmd(),
@@ -1903,6 +1905,69 @@ func runGroupsSetReinject(p *groupsSetReinjectParams, stdout, stderr io.Writer) 
 		return MapDaemonErrorToRC(err)
 	}
 	fmt.Fprintf(stdout, "%s: re-inject after compact set to %s\n", resp.Group, resp.ReinjectAfterCompact)
+	return rcOK
+}
+
+// --- groups set-task-channel ---
+
+type groupsSetTaskChannelParams struct {
+	Group    string `pos:"true" help:"Group to configure"`
+	Channel  string `pos:"true" optional:"true" help:"'main' (the default), 'none', or a channel of the group or of one it is linked to: ch:name, ch:group/name, or its id. Omit to reset to main."`
+	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
+}
+
+func groupsSetTaskChannelCmd() *cobra.Command {
+	return boa.CmdT[groupsSetTaskChannelParams]{
+		Use:   "set-task-channel",
+		Short: "Set in which chat channel the tasks of a group's new agents are posted",
+		Long: "With the chat on, the task that an agent is spawned with becomes a thread, and the agent reads it " +
+			"there. This says where, for spawns that do not say it themselves (`tclaude agent spawn --thread-in`): " +
+			"the group's main channel, another one, or 'none' for no thread. Gated on the " +
+			"`groups.settings.default-context` permission (or the `groups.admin` umbrella).",
+		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *groupsSetTaskChannelParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.Group).SetAlternativesFunc(completeGroupNames)
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
+		RunFunc: func(p *groupsSetTaskChannelParams, _ *cobra.Command, _ []string) {
+			os.Exit(runGroupsSetTaskChannel(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runGroupsSetTaskChannel(p *groupsSetTaskChannelParams, stdout, stderr io.Writer) int {
+	if p.Group == "" {
+		fmt.Fprintf(stderr, "Error: group name is required\n")
+		return rcInvalidArg
+	}
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stdout, stderr)
+	if rc != rcOK {
+		return rc
+	}
+	channel := strings.TrimSpace(p.Channel)
+	if channel == db.ChatMainName {
+		channel = ""
+	}
+	var resp struct {
+		Group            string `json:"group"`
+		ChatStartChannel string `json:"chat_start_channel"`
+	}
+	if err := DaemonRequest(http.MethodPatch, "/v1/groups/"+url.PathEscape(p.Group), map[string]string{"chat_start_channel": channel}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return MapDaemonErrorToRC(err)
+	}
+	switch resp.ChatStartChannel {
+	case "":
+		fmt.Fprintf(stdout, "%s: the tasks of new agents are posted in the main channel\n", resp.Group)
+	case db.ChatStartNone:
+		fmt.Fprintf(stdout, "%s: new agents get their task directly, without a thread\n", resp.Group)
+	default:
+		fmt.Fprintf(stdout, "%s: the tasks of new agents are posted in %s\n", resp.Group, cmp.Or(channel, resp.ChatStartChannel))
+	}
 	return rcOK
 }
 

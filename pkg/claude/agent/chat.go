@@ -152,6 +152,8 @@ type chatPost struct {
 	// Channels are those it names that the reader can read.
 	Channels []ChatLink  `json:"channels,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
+	// TaskFor is the agent that was started with the post as its task.
+	TaskFor *chatStarted `json:"task_for,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
 	Pick    *chatPick    `json:"pick,omitempty"`
@@ -841,6 +843,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		line += p.State.String()
 	}
 	fmt.Fprintln(stdout, line)
+	if p.TaskFor != nil && p.DeletedAt == "" {
+		fmt.Fprintln(stdout, "  "+p.TaskFor.String())
+	}
 	if p.Title != "" {
 		fmt.Fprintln(stdout, "  "+chatLine(p.Title))
 	}

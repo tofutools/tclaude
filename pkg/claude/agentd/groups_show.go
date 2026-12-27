@@ -41,6 +41,9 @@ type groupShowContext struct {
 	// ReinjectAfterCompact is what members get again after a compaction or
 	// /clear: contexts, identity or off.
 	ReinjectAfterCompact string `json:"reinject_after_compact"`
+	// ChatStartChannel is where a new agent's task goes as a thread: "main", "none" or a
+	// channel's address.
+	ChatStartChannel string `json:"chat_start_channel,omitempty"`
 }
 
 // groupShowSettings is the group's settings, behind groups.settings.read.
@@ -105,7 +108,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	if allowed {
 		out.Context = &groupShowContext{
 			Text: g.DefaultContext, Hash: db.GroupContextHash(g.DefaultContext),
-			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(),
+			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: groupChatStartShown(g),
 		}
 	} else {
 		out.Withheld = append(out.Withheld, groupShowWithheld{Section: "context", Slug: PermGroupsContextRead})

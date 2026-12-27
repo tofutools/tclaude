@@ -109,6 +109,8 @@ func pushChatPost(id string) error {
 	}
 	proposes := confirms == db.ChatOperator
 	switch {
+	case p.Source == db.ChatSourceStart:
+		what = " couldn't be started"
 	case p.Asks == db.ChatOperator:
 		what = " asks you"
 	case c.Kind == db.ChatDirect:

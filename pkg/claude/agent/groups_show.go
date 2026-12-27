@@ -68,6 +68,7 @@ type GroupShow struct {
 		Hash                 string   `json:"hash"`
 		DefaultPrompts       []string `json:"default_prompts,omitempty"`
 		ReinjectAfterCompact string   `json:"reinject_after_compact"`
+		ChatStartChannel     string   `json:"chat_start_channel,omitempty"`
 	} `json:"context,omitempty"`
 	Settings *struct {
 		DefaultCwd          string                     `json:"default_cwd,omitempty"`
@@ -189,6 +190,9 @@ func printGroupShow(w io.Writer, g GroupShow) {
 		fmt.Fprintln(w, "\nStartup context:")
 		line("  hash", c.Hash)
 		line("  reinject", c.ReinjectAfterCompact)
+		if c.ChatStartChannel != "" {
+			line("  threads for tasks", c.ChatStartChannel)
+		}
 		line("  saved prompts", strings.Join(c.DefaultPrompts, ", "))
 		if c.Text == "" {
 			fmt.Fprintln(w, "  (empty)")

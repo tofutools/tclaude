@@ -958,6 +958,9 @@ type dashboardGroup struct {
 	// ReinjectAfterCompact is what tclaude re-injects into member agents after
 	// a compaction or /clear: "contexts" (default), "identity" or "off".
 	ReinjectAfterCompact string `json:"reinject_after_compact"`
+	// ChatStartChannel is where a new agent's task goes as a thread: "" for the main channel,
+	// "none", or a channel's id.
+	ChatStartChannel string `json:"chat_start_channel,omitempty"`
 	// Mission and SourceTemplate are deployment provenance (JOH-245): what
 	// the group was deployed against and the template it was
 	// instantiated/deployed from. Both "" for a group not created from a

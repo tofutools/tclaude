@@ -69,6 +69,7 @@ agent_group_permissions.scope_json
 agent_group_permissions.slug
 agent_groups.attachment_label
 agent_groups.attachment_url
+agent_groups.chat_start_channel
 agent_groups.default_profile
 agent_groups.default_prompts
 agent_groups.descr
@@ -319,6 +320,13 @@ chat_reactions.tell
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id
+chat_starts.agent_id
+chat_starts.name
+chat_starts.post_id
+chat_starts.root_id
+chat_starts.started_by
+chat_starts.state
+chat_starts.why
 chat_thread_tasks.added_by
 chat_thread_tasks.root_id
 chat_thread_tasks.task_id

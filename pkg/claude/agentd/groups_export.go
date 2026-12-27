@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,6 +175,11 @@ func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, wo
 		exp.Taskboard = nil
 	}
 	exp.Chat = chat
+	if at := exp.Group.ChatStartChannel; at != db.ChatStartNone && (chat == nil ||
+		!slices.ContainsFunc(chat.Channels, func(c groupexport.ChatChannel) bool { return c.ID == at })) {
+		// Nothing tells of a channel that is not in the file.
+		exp.Group.ChatStartChannel = ""
+	}
 
 	for i := range exp.Convs {
 		c := &exp.Convs[i]

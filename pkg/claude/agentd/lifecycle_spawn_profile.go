@@ -50,6 +50,8 @@ type spawnParams struct {
 	// sees one version of each.
 	defaultProfiles *pinnedDefaultProfiles
 	explicitLaunch  map[string]db.ExplicitLaunchValue
+	// chat is the thread that the agent's task goes to (spawn_chat.go), nil for none.
+	chat *chatStart
 	// relaunchOverrides are the agent's per-agent relaunch-policy rows,
 	// resolved at the first spawn (resolveRelaunchOverrides).
 	relaunchOverrides []db.RelaunchPolicyOverride

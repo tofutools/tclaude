@@ -54,6 +54,10 @@ type SpawnResponse struct {
 	TaskRefURL   string `json:"task_ref_url,omitempty"`
 	TaskRefState string `json:"task_ref_state,omitempty"`
 
+	// Chat says where the agent finds its task; nil without a thread, and with a daemon from
+	// before threads for tasks.
+	Chat *SpawnChat `json:"chat,omitempty"`
+
 	// Queued is set when the instance was at capacity and the spawn now waits
 	// in the capacity queue (HTTP 202): no agent exists yet, and there is no ETA.
 	Queued      bool   `json:"queued,omitempty"`
@@ -61,6 +65,25 @@ type SpawnResponse struct {
 	Position    int    `json:"position,omitempty"`
 	QueueReason string `json:"queue_reason,omitempty"`
 }
+
+// SpawnChat says where a spawned agent finds its task (SpawnRequest.ChatChannel).
+type SpawnChat struct {
+	// State is SpawnChatPosted, or SpawnChatDirect when the agent got the text itself; Reason
+	// says why.
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	// Thread and Post are ids; Post is another one than Thread when the agent was started in a
+	// thread that was there.
+	Thread  string `json:"thread,omitempty"`
+	Post    string `json:"post,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+const (
+	SpawnChatPosted = "posted"
+	SpawnChatDirect = "direct"
+)
 
 type nonInteractiveSpawnResponse struct {
 	Notes    []string `json:"notes,omitempty"`
@@ -333,6 +356,15 @@ type SpawnRequest struct {
 	// (the group-member "Description" column). Keep it terse — the
 	// agent's actual task brief goes in InitialMessage instead.
 	Descr string `json:"descr,omitempty"`
+	// ChatChannel is where InitialMessage goes as a thread of the chat, for the agent to read
+	// there: "" for the group's default (its main channel, unless the group says another or
+	// none), "none" for no thread, or a channel that the group reaches: its id, ch:name, or
+	// ch:group/name. Where a thread cannot be had, the agent gets the text itself. Only with
+	// the chat on.
+	ChatChannel string `json:"chat_channel,omitempty"`
+	// ChatThread starts the agent in a thread that is there already (po_…); InitialMessage, if
+	// there is one, becomes a post in it. Not with ChatChannel.
+	ChatThread string `json:"chat_thread,omitempty"`
 	// TaskURL is an optional per-agent task-reference link (http(s)) —
 	// the work item the agent is on (a Linear issue, GitHub issue/PR,
 	// ticket, …), rendered as a clickable label in the dashboard's Task
@@ -926,6 +958,10 @@ type SpawnParams struct {
 	// after `--timeout` claims `-t`, both simply get no short.
 	// TestCommandTreeConstructs guards this class of regression.
 	Task      string `long:"task" optional:"true" help:"Task-reference link (http(s)) for the new agent — e.g. its Linear issue or GitHub PR. Rendered as a clickable label in the dashboard's Task column"`
+	// ThreadIn and Thread are down here for the same reason.
+	ThreadIn string `long:"thread-in" optional:"true" help:"With the chat on: the channel in which the task (--initial-message) becomes a thread that the new agent reads and answers in: ch:name, ch:group/name, an id, or 'none' to give it the text directly. Default: the group's setting (tclaude agent groups set-task-channel), else its main channel"`
+	Thread   string `long:"thread" optional:"true" help:"Start the agent in a chat thread that is there already (po_…): it reads all of it as its task. An --initial-message becomes a post in it"`
+
 	TaskLabel string `long:"task-label" optional:"true" help:"Optional display label overriding the auto-derived one for --task (Linear/AWB->issue id, GitHub->repo/#nnn, else host)"`
 
 	// Effort and Model are declared last so boa's short-flag enricher
@@ -2014,6 +2050,8 @@ func (r *spawnRun) buildRequest() bool {
 		Descr:                  r.merged.Descr,
 		TaskURL:                strings.TrimSpace(r.p.Task),
 		TaskLabel:              strings.TrimSpace(r.p.TaskLabel),
+		ChatChannel:            strings.TrimSpace(r.p.ThreadIn),
+		ChatThread:             strings.TrimSpace(r.p.Thread),
 		InitialMessage:         r.initialMessage,
 		ReplyTo:                strings.TrimSpace(r.p.ReplyTo),
 		Cwd:                    r.cwd,
@@ -2300,6 +2338,13 @@ func (r *spawnRun) report() bool {
 			fmt.Fprintf(r.stdout, "  Task:    %s\n", r.resp.TaskRefURL)
 		} else {
 			fmt.Fprintf(r.stdout, "  Task:    %s (pending — binds when the agent finishes registering)\n", r.resp.TaskRefURL)
+		}
+	}
+	if c := r.resp.Chat; c != nil {
+		if c.State == SpawnChatPosted {
+			fmt.Fprintf(r.stdout, "  Thread:  %s in %s (read it: tclaude agent chat thread %s)\n", c.Thread, chatLine(c.Channel), c.Thread)
+		} else {
+			fmt.Fprintf(r.stdout, "  Thread:  none, the agent has its task directly: %s\n", chatLine(c.Reason))
 		}
 	}
 	// Echo the resolved launch shape + provenance so a spawn that inherited a

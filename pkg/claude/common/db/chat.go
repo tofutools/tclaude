@@ -520,17 +520,23 @@ type ChatThread struct {
 	ListedAt time.Time
 	// Name is what somebody called it, "" for none: then it goes by its first line.
 	Name string
+	// Start is its newest start of an agent that has not led to a running one, nil for none.
+	Start *ChatStart
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
 	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at, t.title,
-	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq) FROM chat_threads t`
+	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq), ` + chatStartOpenSQL + ` FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
 	var updated, last, listed, proposed dbTimestamp
+	var start string
 	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed,
-		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &t.Name, &last)
+		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &t.Name, &last, &start)
+	if err == nil {
+		t.Start, err = chatStartOpen(start)
+	}
 	t.UpdatedAt, t.LastAt, t.ListedAt, t.ProposedAt = updated.Time(), last.Time(), listed.Time(), proposed.Time()
 	return t, err
 }
@@ -688,7 +694,11 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 			p.Pick.Words = p.Pick.WordsOf(body)
 			body = p.Pick.Text()
 		}
-		if err := CheckChatBody(body, files); err != nil {
+		start, err := chatStartOfTx(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := CheckChatBody(body, files || start != nil); err != nil {
 			return err
 		}
 		if out = p; p.Body == body {
@@ -704,6 +714,9 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		if p.Asks != "" {
 			// Named by the asking, not by the text.
 			mentions = append([]string{p.Asks}, mentions...)
+		}
+		if start != nil {
+			mentions = append([]string{start.Agent}, mentions...)
 		}
 		var confirms string
 		if err := tx.QueryRow(`SELECT proposed_to FROM chat_threads WHERE root_id = ? AND proposed_post = ?`, p.Thread(), p.ID).Scan(&confirms); err == nil {
@@ -765,7 +778,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err := setChatLinksTx(tx, p.ID, nil); err != nil {
 			return err
 		}
-		for _, table := range []string{"chat_post_files", "chat_reactions"} {
+		for _, table := range []string{"chat_post_files", "chat_reactions", "chat_starts"} {
 			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE post_id = ?`, id); err != nil {
 				return err
 			}
@@ -1008,6 +1021,9 @@ type NewChatPost struct {
 	// Title and Mail are for a message between agents.
 	Title string
 	Mail  ChatMail
+	// Start says for which new agent the post is a task: only its Agent and Name count. Such
+	// a post can do without a text.
+	Start *ChatStart
 	// HasFiles: the sender sent files. A retry has it without Files, and is not
 	// told from one with other files.
 	HasFiles bool
@@ -1045,6 +1061,12 @@ func (in *NewChatPost) sent(root string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// answers reports whether the post can be the answer that a thread waits for: no notice is, and
+// not that an agent was started in it without a word.
+func (in *NewChatPost) answers() bool {
+	return in.Source == "" && (in.Start == nil || strings.TrimSpace(in.Body) != "")
+}
+
 func (in *NewChatPost) check() error {
 	switch {
 	case in.Author == "":
@@ -1074,7 +1096,7 @@ func (in *NewChatPost) check() error {
 			return err
 		}
 	}
-	return CheckChatBody(in.Body, in.HasFiles || in.Pick != nil)
+	return CheckChatBody(in.Body, in.HasFiles || in.Pick != nil || in.Start != nil)
 }
 
 // CheckChatBody refuses what cannot be the text of a post. Only one with files
@@ -1191,7 +1213,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if err := chatChoicesChangedTx(tx, root, c.Version+1); err != nil {
 			return post, created, err
 		}
-	} else if root != "" && in.Source == "" {
+	} else if root != "" && in.answers() {
 		if err := chatWordsTx(tx, root, in.Author, c.Version+1); err != nil {
 			return post, created, err
 		}
@@ -1202,6 +1224,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if err := addChatFilesTx(tx, id, in.Files); err != nil {
 		return post, created, err
+	}
+	if in.Start != nil {
+		if err := addChatStartTx(tx, post, in.Start, now); err != nil {
+			return post, created, err
+		}
 	}
 	if in.Author == ChatOperator && in.Source == "" {
 		// Whoever writes has read what is above, as far as it was shown.
@@ -1253,7 +1280,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if in.WaitsFor != "" || in.Done || in.Reopen && (done || proposed) {
 		return post, created, setChatThreadTx(tx, post.Thread(), c.ID, in.Author, chatThreadChange{done: in.Done, waitsFor: in.WaitsFor}, c.Version+1, now)
 	}
-	if in.Source == "" {
+	if in.answers() {
 		// An answer from whom it waits for.
 		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
 			WHERE root_id = ? AND waits_for = ?`,

@@ -390,3 +390,15 @@ func GroupLinkedInto(convID string, groupID int64) (*AgentGroup, error) {
 	}
 	return nil, nil
 }
+
+// GroupLinksInto reports whether the members of a group can use the open channels of another by
+// a link between the two.
+func GroupLinksInto(fromID, toID int64) (bool, error) {
+	links, err := ListAgentGroupLinks(fromID, LinkOut)
+	for _, l := range links {
+		if l.Channels && l.ToGroupID == toID && roleSatisfiesLinkMode("member", l.Mode) {
+			return true, nil
+		}
+	}
+	return false, err
+}

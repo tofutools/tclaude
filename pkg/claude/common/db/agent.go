@@ -28,7 +28,11 @@ type AgentGroup struct {
 	// a compaction or /clear boundary: one of the ReinjectAfterCompact*
 	// values, "" meaning the default (ReinjectContexts).
 	ReinjectAfterCompact string
-	RemoteControl        *bool // remote-control policy for agents spawned into this group; tri-state: nil = inherit (defer to the spawn profile), false = actively deny (force off), true = actively opt-in (force on). Overrides the profile default (JOH-262)
+	// ChatStartChannel is where a new agent's task goes as a thread: "" for the main channel,
+	// ChatStartNone, or a channel's id.
+	ChatStartChannel string
+
+	RemoteControl *bool // remote-control policy for agents spawned into this group; tri-state: nil = inherit (defer to the spawn profile), false = actively deny (force off), true = actively opt-in (force on). Overrides the profile default (JOH-262)
 	// AttachmentURL is the group's optional persistent http(s) reference
 	// (a Linear project, GitHub board, design doc, …). AttachmentLabel is an
 	// optional display override; callers derive a compact label when blank.
@@ -301,7 +305,7 @@ func scanAgentGroup(s rowScanner) (*AgentGroup, error) {
 		&g.DefaultProfile, &g.SandboxProfile, &g.SandboxProfileID,
 		&g.MaxMembers, &g.NotifyEnabled, &remoteControl, &g.AttachmentURL, &g.AttachmentLabel, &g.Mission,
 		&g.MissionHeader, &g.SourceTemplate, &g.SourceTemplateID, &createdAt, &archivedAt, &parentID, &g.RouteGeneration,
-		&g.OwnerScopesJSON, &environmentJSON, &g.ReinjectAfterCompact, &defaultPrompts); err != nil {
+		&g.OwnerScopesJSON, &environmentJSON, &g.ReinjectAfterCompact, &defaultPrompts, &g.ChatStartChannel); err != nil {
 		return nil, err
 	}
 	environment, err := unmarshalEnvironmentColumn(environmentJSON)

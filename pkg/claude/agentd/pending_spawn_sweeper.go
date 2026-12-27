@@ -70,6 +70,7 @@ func startPendingSpawnSweeper(stop <-chan struct{}) {
 
 // sweepPendingSpawns is one sweep over every pending_spawns row.
 func sweepPendingSpawns() {
+	defer settleChatStarts()
 	pending, err := db.ListPendingSpawns()
 	if err != nil {
 		slog.Warn("pending-spawn sweeper: list failed", "error", err)
