@@ -28,7 +28,7 @@ func markChatRead(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 		}
 		var unread []*db.ChatPost
 		if err == nil {
-			unread, _, err = db.ListChatUnread(by.ID, []string{c.ID}, 1000)
+			unread, _, err = db.ListChatUnread(r.Context(), by.ID, []string{c.ID}, 1000)
 		}
 		if err != nil {
 			writeChatError(w, err)
@@ -79,13 +79,16 @@ func chatChannelsToMark(r *http.Request, by chatCaller, one string) ([]*db.ChatC
 		ids, err = db.ListChatOperatorChannels(false)
 	}
 	var muted map[string]db.ChatMute
+	var direct map[string]db.ChatDirectRow
 	if err == nil && by.operator() {
-		// What came in a muted one is to be new after it.
-		muted, err = db.ChatMutedChannels()
+		// What came in a muted one is to be new after it, and in a closed one when it is back.
+		if muted, err = db.ChatMutedChannels(); err == nil {
+			direct, err = db.ChatDirectRows(by.ID, nil)
+		}
 	}
 	var out []*db.ChatChannel
 	for _, id := range ids {
-		if _, ok := muted[id]; ok {
+		if _, ok := muted[id]; ok || direct[id].Closed {
 			continue
 		}
 		c, err := db.GetChatChannel(id)

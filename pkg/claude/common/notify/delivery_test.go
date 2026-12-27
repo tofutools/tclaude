@@ -129,3 +129,9 @@ func TestDeliveryConfigValidatesTheChannel(t *testing.T) {
 		assert.Empty(t, good, "delivery %q must be accepted", ok)
 	}
 }
+
+// A test that turns notifications on must not start this binary again, which would run all its
+// tests once more in the background.
+func TestSendToDesktop_NotFromATest(t *testing.T) {
+	require.ErrorIs(t, sendToDesktop("", "title", "body"), errRefusedInTest)
+}

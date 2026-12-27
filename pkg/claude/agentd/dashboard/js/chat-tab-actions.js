@@ -215,6 +215,13 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (state.open.peek().channel === channel.id) state.leave();
       notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
     }),
+    // closeDirect takes a direct message out of the list. When it is the open one, what was
+    // open before shows.
+    closeDirect: (channel) => orToast(async () => {
+      state.closing(channel.id);
+      await api.closeDirect(channel.id, channel.last_seq);
+      undoable(`Closed ${channel.name}.`, () => api.openDirect(channel.id));
+    }),
     everything: api.everything,
     retired: api.retired,
     members: api.members,

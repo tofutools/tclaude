@@ -8,8 +8,9 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
+import { DirectRows } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
+import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { foldable, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
@@ -85,7 +86,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
-        ${directChannels(own).map((channel) => row(channel))}
+        <${DirectRows} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
         <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
         ${free.topics.map((channel) => row(channel))}
         <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />

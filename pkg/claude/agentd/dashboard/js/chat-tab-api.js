@@ -63,6 +63,10 @@ export function createChatAPI({ fetchImpl } = {}) {
     // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
     mute: (what) => send('POST', 'mutes', what),
     unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
+    // closeDirect takes a direct message out of the list, up to a post, and openDirect notes
+    // that it was opened, which has it back.
+    closeDirect: (channel, seq) => send('POST', 'direct', { channel, closed: true, seq }),
+    openDirect: (channel) => send('POST', 'direct', { channel }),
     // everything is each channel there is, archived ones too.
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has

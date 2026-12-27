@@ -1257,6 +1257,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap always opens it.">
           <${Toggle} id="cfg-chat-click-opens-thread" />
         </${Setting}>
+        <${Setting} title="Direct messages in the list" forId="cfg-chat-direct-shown" k="chat.direct_shown" badges=${['refresh']}
+          summary="How many direct messages the list shows, the most recent ones. Empty = 10. 0 = all."
+          more="The rest unfolds below them. One with something new or waiting for you always shows. Those you closed do not count.">
+          <${ConfigInput} type="number" id="cfg-chat-direct-shown" min="0" step="1" placeholder="10" />
+        </${Setting}>
       </${Group}>
       <${Group} title="Writing">
         <${Setting} title="Formatting while you type, on the phone too" forId="cfg-chat-format-on-phone" k="chat.format_on_phone" badges=${['refresh']}
