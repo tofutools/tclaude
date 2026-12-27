@@ -743,6 +743,9 @@ func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *
 	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
 		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
 		r.Header = req.Header
+		served, over := context.WithCancel(r.Context()) // as acceptPeerViewOpen, once the answer is sent
+		defer over()
+		r = r.WithContext(served)
 		rec := answer(peer.InstanceID, peerViewPrincipalFrom(ctx), r)
 		if rec == nil {
 			return fedPeerViewReply{}, errPeerViewOffline
@@ -824,12 +827,34 @@ func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) 
 
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
-	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces} {
 		l.mu.Lock()
 		clear(l.at)
 		l.mu.Unlock()
 	}
+	chatGivenFiles.mu.Lock()
+	clear(chatGivenFiles.hours)
+	chatGivenFiles.mu.Unlock()
 }
+
+// SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
+func SetChatGivenPerDayForTest(bytes int64) func() {
+	chatGivenFiles.mu.Lock()
+	defer chatGivenFiles.mu.Unlock()
+	before := chatGivenFiles.perDay
+	chatGivenFiles.perDay = bytes
+	return func() { SetChatGivenPerDayForTest(before) }
+}
+
+// SetChatFilesThereForTest sets how much is kept of other machines' files, and has no pause before
+// a piece is asked for again.
+func SetChatFilesThereForTest(bytes int64) func() {
+	most, pause := chatFilesThereMostBytes, chatFetchPause
+	chatFilesThereMostBytes, chatFetchPause = bytes, 0
+	return func() { chatFilesThereMostBytes, chatFetchPause = most, pause }
+}
+
+func TidyChatFilesThereForTest() { tidyChatFilesThere() }
 
 // HoldPerMinuteForTest stops the clock of what a machine may do in a minute: on a slow computer a
 // test needs longer than that to use it up.
@@ -3439,4 +3464,22 @@ func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
 	quit, done := make(chan struct{}), make(chan struct{})
 	go func() { defer close(done); runLinkChannelsNotice(quit) }()
 	return func() { close(quit); <-done; linkChannelsGather = prev }
+}
+
+// ChatFetchForTest is a file of another machine by its content, to open without that machine.
+type ChatFetchForTest struct {
+	Machine, Hash string
+	Size          int64
+}
+
+type ChatFetchReaderForTest struct{ *chatFetchReader }
+
+func (r ChatFetchReaderForTest) Begin() error { return r.begin() }
+
+func (k ChatFetchForTest) Open(ctx context.Context, piece func(at, length int64) ([]byte, error)) ChatFetchReaderForTest {
+	return ChatFetchReaderForTest{&chatFetchReader{ctx: ctx, key: chatFetchKey{k.Machine, k.Hash, k.Size},
+		piece: func(_ context.Context, at, length int64) (chatFilePieceJSON, error) {
+			data, err := piece(at, length)
+			return chatFilePieceJSON{Size: k.Size, Offset: at, Data: data}, err
+		}}}
 }

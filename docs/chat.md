@@ -318,9 +318,15 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   as such: only the laptop says so, and an agent should not take it as their word.
 - Posts, channels and agents have `@laptop` behind their ids, so that each can be copied into the
   next command. In a post `@bob@laptop` names Bob there.
-- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread` and
-  reactions don't work there yet, and are refused by name.
-  A link covers opening and sending files too, reactions, and marking as done the threads that one
+- **Files of a post** are seen and saved as those here: on the page, and with
+  `tclaude agent chat files po_12ab34cd56ef@laptop`. One is fetched when somebody opens it, once
+  for all who do, and stays on this machine for a week after it was last opened, 2 GiB in all at
+  most (`~/.tclaude/data/chat-files-there`, not in the backup). Each opening asks the laptop
+  whether that reader may, so the copy opens nothing once the link or the post is gone, nor while
+  the laptop doesn't answer. A machine gets at most 4 GiB of files a day from another.
+- One can read, post, ask and answer. Sending files, options to pick from, `--done`,
+  `--unread` and reactions don't work there yet, and are refused by name.
+  A link covers sending files too, reactions, and marking as done the threads that one
   began or is asked in. These come with a later version, and nobody is told of the link again then.
 - **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
   `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
