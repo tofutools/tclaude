@@ -617,7 +617,7 @@ func newAgentApprovalRequest(r *http.Request, perm, callerConv, callerTitle stri
 		id:        newApprovalID(),
 		perm:      perm,
 		convID:    callerConv,
-		convTitle: callerTitle,
+		convTitle: shownTitle(callerConv, callerTitle),
 		method:    r.Method,
 		path:      path,
 		rawQuery:  query,

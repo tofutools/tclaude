@@ -87,6 +87,7 @@ func (ar *snapshotAgentRows) add(convID string) *dashboardAgent {
 		AgentID:           b.AgentID,
 		ConvID:            convID,
 		Title:             b.Title,
+		OwnTitle:          b.OwnTitle,
 		agentLocationView: b.Loc,
 		repoLinksView:     links,
 		taskRefView:       ar.prs.taskRefFor(b.AgentID),

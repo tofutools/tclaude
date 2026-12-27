@@ -235,4 +235,6 @@ func FanOutWithContent(g *db.AgentGroup, fromConv string, content func(string) (
 func WheelDrawAPIJSON(d db.WheelDraw) ([]byte, error) { return json.Marshal(wheelDrawToJSON(d)) }
 
 // ApprovalTitleForTest is what an access request calls the agent that asks.
-func ApprovalTitleForTest(conv string) string { return convDisplayTitle(conv) }
+func ApprovalTitleForTest(conv, title string) string {
+	return newAgentApprovalRequest(httptest.NewRequest(http.MethodPost, "/v1/x", nil), "x", conv, title, 0).convTitle
+}

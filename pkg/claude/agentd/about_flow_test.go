@@ -167,19 +167,20 @@ func TestAbout_TheDashboardShowsNoAgentAsTheOperator(t *testing.T) {
 			rows = append(rows, g.Members...)
 		}
 		var got []string
-		own := ""
+		var own []string
 		for _, r := range rows {
 			if r.AgentID == bob {
 				got = append(got, r.Title)
-				own += r.Own
+				own = append(own, r.Own)
 			}
 		}
 		assert.Equal(t, []string{want, want}, got, title)
-		assert.Equal(t, map[bool]string{true: title}[want == bob], own, "what renaming starts from")
+		real := map[bool]string{true: title}[want == bob]
+		assert.Equal(t, []string{real, real}, own, "what renaming starts from")
 		rec = testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/mailboxes?include_empty=1", nil))
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.Contains(t, rec.Body.String(), `"title":"`+want+`"`, title)
-		assert.Equal(t, want, agentd.ApprovalTitleForTest(chatBob), "who asks for access")
+		assert.Equal(t, want, agentd.ApprovalTitleForTest(chatBob, title), "who asks for access")
 	}
 }
 

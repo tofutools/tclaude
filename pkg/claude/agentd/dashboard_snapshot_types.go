@@ -1123,6 +1123,8 @@ type dashboardAgent struct {
 	AgentID string `json:"agent_id,omitempty"`
 	ConvID  string `json:"conv_id"`
 	Title   string `json:"title"`
+	// OwnTitle is dashboardMember.OwnTitle.
+	OwnTitle string `json:"own_title,omitempty"`
 	// agentLocationView carries `branch` (current branch) plus the
 	// startup/current directory split — see agent_location_view.go.
 	agentLocationView
