@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
 import { comboLabels, comboPick } from './combobox-helpers.mjs';
 import { mountNameHost, submitName, waitForNameDialog } from './resource-name-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./process-context-fixture.json', import.meta.url), 'utf8'));
 
@@ -607,8 +608,9 @@ for (const status of ['idle', 'unavailable']) {
 }
 
 test('Both links an agent to its steps, a step to its performers, and a run card to all of its agents, on hover only', async (t) => {
+  holdClock(t);
   const { harness, root, details } = await mountFocus(t, { fused: true });
-  const wait = (ms) => harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  const wait = (ms) => harness.act(() => pass(ms));
   const lines = () => [...root.querySelectorAll('.gf-links path.gf-link')].length;
   const hover = (el) => harness.act(() => el.dispatchEvent(new harness.window.Event('pointerover', { bubbles: true })));
   const fe = details('frontend-squad');

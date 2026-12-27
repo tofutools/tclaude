@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertDifferentNode, assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const keysOf = (state) => state.panes.value.map((pane) => pane.key);
 const stripOf = (state) => state.segments.value.map((segment) => (segment.type === 'group'
@@ -853,6 +854,7 @@ test('double-click renames a group without collapsing it or moving the active te
 });
 
 test('a single pointer click on a group pill collapses it only after the double-click grace period', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { state, container } = await mountStrip(harness, ['a', 'b', 'c']);
   const { GROUP_COLLAPSE_CLICK_DELAY_MS } = await harness.importDashboardModule('js/tab-controls.js');
@@ -864,7 +866,7 @@ test('a single pointer click on a group pill collapses it only after the double-
   // a double-click still has time to cancel it.
   await harness.act(() => harness.fireEvent(pill(), 'click'));
   assert.equal(state.groups.value[0].collapsed, false, 'not collapsed within the grace period');
-  await new Promise((resolve) => { setTimeout(resolve, GROUP_COLLAPSE_CLICK_DELAY_MS + 60); });
+  await pass(GROUP_COLLAPSE_CLICK_DELAY_MS + 60);
   assert.equal(state.groups.value[0].collapsed, true, 'collapses once the grace period elapses with no second click');
 
   // A keyboard-activated click (detail 0) has no double-click to wait for and

@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const peer = (id, label, online = true) => ({ instance_id: id, label, trusted: true, online, level: 'restricted' });
 const status = (peers) => ({ enabled: true, instance_id: 'inst_self', name: 'desk', hub: { state: 'connected' }, peers });
@@ -229,6 +230,7 @@ test('a failed status read keeps the fused set; a fleet that is gone drops it; /
 
 
 test('a node popover hides a while after the pointer leaves it, unless it comes back', async (t) => {
+  holdClock(t);
   const { harness, stateMod, island } = await load(t);
   const state = stateMod.createFleetState({ activeTab: harness.signals.signal('groups'), search: '?nodes=all' });
   state.setStatus(three);
@@ -237,7 +239,7 @@ test('a node popover hides a while after the pointer leaves it, unless it comes 
   const fuse = c.querySelector('button.node-fuse');
   const root = fuse.closest('.node-pick');
   const { CLICK_CLOSE_MS } = await harness.importDashboardModule('js/hover-popover.js');
-  const wait = (ms) => harness.act(() => new Promise((r) => setTimeout(r, ms)));
+  const wait = (ms) => harness.act(() => pass(ms));
   await harness.act(() => harness.fireEvent(fuse, 'click'));
   assert.ok(c.querySelector('.node-fuse-pop'));
   await harness.act(() => harness.fireEvent(root, 'mouseleave'));

@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 // BUILTINS stand in for the daemon's built-in ways of working: the step-list
 // fixtures (process-quickstart-starters.json, which the Go side proves
@@ -877,6 +878,7 @@ test('a process with an agreement gate opens in the step list, and the gate edit
 });
 
 test('the fallback names a spawn profile, for the process and per step, and the preview shows it', async (t) => {
+  holdClock(t);
   const api = fakeApi({ preview: () => ({}) });
   api.spawnProfileNames = async () => ['sonnet-dev', 'opus-lead'];
   const context = { ...EMPTY_CONTEXT, groups: [{ ...EMPTY_CONTEXT.groups[0], defaultSpawnProfile: 'sonnet-dev', roles: [{ role: 'qa', count: 0 }] }] };
@@ -895,7 +897,7 @@ test('the fallback names a spawn profile, for the process and per step, and the 
   const own = () => steps(root)[0].querySelector('[data-step-fallback] .gq-fallback-select');
   assert.match(own().querySelector('option[value=""]').textContent, /as the process: spawn opus-lead/);
   await setValue(own(), 'fail', 'change');
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await pass(450);
   await settle();
   const last = api.calls.preview.at(-1);
   assert.deepEqual(last.view.template.fallback, { action: 'spawn', profile: 'opus-lead' });
@@ -907,6 +909,7 @@ test('the fallback names a spawn profile, for the process and per step, and the 
 });
 
 test('who-now reads the server\'s resolve-preview; the process fallback and anyone free are pickable', async (t) => {
+  holdClock(t);
   const api = fakeApi({ preview: (view) => Object.fromEntries(Object.entries(view.template.nodes)
     .filter(([, node]) => node.performer?.kind === 'agent')
     .map(([id, node]) => [id, node.performer.anyone
@@ -929,7 +932,7 @@ test('who-now reads the server\'s resolve-preview; the process fallback and anyo
   await setValue(fallback, 'spawn', 'change');
   assert.equal(editor.querySelector('[data-process-fallback]').dataset.processFallback, 'spawn');
   assert.equal(editor.querySelector('[data-process-fallback] .gq-profile-select').dataset.profile, '', 'the group\'s default, which it has');
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await pass(450);
   await settle();
   const last = api.calls.preview.at(-1);
   assert.equal(last.group, 'webshop');
@@ -937,7 +940,7 @@ test('who-now reads the server\'s resolve-preview; the process fallback and anyo
   assert.deepEqual(last.view.template.nodes[steps(root)[0].dataset.step].performer.role, 'qa');
   assert.match(editor.querySelector('.gq-whonow').textContent, /a new sonnet-dev · step 1/, 'who-now is the server\'s answer');
   await setValue(steps(root)[0].querySelector('.gq-who-select'), 'anyone', 'change');
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await pass(450);
   await settle();
   assert.match(editor.querySelector('.gq-whonow').textContent, /search · step 1/);
 });
@@ -1057,6 +1060,7 @@ test('right-click structure: branch a "you" step, and delete names what goes wit
 });
 
 test('the problems line names the step, selects it on a click, and its node is outlined', async (t) => {
+  holdClock(t);
   const api = fakeApi({ stored: { tmpl_ship: SHIP_VIEW } });
   api.validateTemplate = async () => [
     { scope: 'node', targetId: 'review', severity: 'error', code: 'missing_prompt', message: 'agent performer requires prompt' },
@@ -1070,7 +1074,7 @@ test('the problems line names the step, selects it on a click, and its node is o
   // The editor validates after a pause: poll for its answer, up to a limit.
   for (const deadline = Date.now() + 5000; !card.querySelector('[data-mini-problems]');) {
     if (Date.now() > deadline) assert.fail('the problems line never appeared');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await pass(50);
     await settle();
   }
   const line = card.querySelector('[data-mini-problems]');

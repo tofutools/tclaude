@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const PR = 'https://github.com/tofutools/tclaude/pull/3046';
 
@@ -14,7 +15,7 @@ const PR = 'https://github.com/tofutools/tclaude/pull/3046';
 async function leave(harness, root) {
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
   await harness.act(() => { harness.fireEvent(root, 'mouseleave'); });
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+  await harness.act(() => pass(HOVER_CLOSE_MS + 20));
 }
 
 test('review state collapses decision and counts', async (t) => {
@@ -57,6 +58,7 @@ test('footer filters use review state', async (t) => {
 });
 
 test('the review pill opens a reviewer panel without fetching', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRReviewBadge } = await harness.importDashboardModule('js/pr-review-badge.js');
   const saved = globalThis.fetch;
@@ -111,6 +113,7 @@ test('the review pill opens a reviewer panel without fetching', async (t) => {
 });
 
 test('a merge request\'s review panel reads as GitLab', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRReviewBadge } = await harness.importDashboardModule('js/pr-review-badge.js');
   const MR = 'https://gitlab.example.test:8929/acme/sub/app/-/merge_requests/7';
@@ -149,6 +152,7 @@ test('a merge request\'s review panel reads as GitLab', async (t) => {
 });
 
 test('a PR popover follows hover and keyboard focus only, never a click', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRReviewBadge } = await harness.importDashboardModule('js/pr-review-badge.js');
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
@@ -157,7 +161,7 @@ test('a PR popover follows hover and keyboard focus only, never a click', async 
     <${PRReviewBadge} url=${PR} prNumber=${3046} reviews=${reviews} prState="open" />
   `);
   const panel = () => mounted.container.querySelector('.rv-panel');
-  const wait = (ms) => harness.act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const wait = (ms) => harness.act(() => pass(ms));
   try {
     const root = mounted.container.querySelector('.rv-hover');
     const badge = mounted.container.querySelector('.rv-badge');
@@ -198,6 +202,7 @@ test('a PR popover follows hover and keyboard focus only, never a click', async 
 });
 
 test('opening a PR popover closes the one still in its leave grace', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { PRReviewBadge } = await harness.importDashboardModule('js/pr-review-badge.js');
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
@@ -222,7 +227,7 @@ test('opening a PR popover closes the one still in its leave grace', async (t) =
 
     await harness.act(() => { harness.fireEvent(second, 'mouseleave'); });
     assert.deepEqual(panels(), [other], 'with nothing new opening, the grace still applies');
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+    await harness.act(() => pass(HOVER_CLOSE_MS + 20));
     assert.deepEqual(panels(), []);
   } finally {
     await mounted.unmount();

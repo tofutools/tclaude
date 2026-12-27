@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys, comboPick, comboChoose } from './combobox-helpers.mjs';
+import { holdClock, pass, waitUntil } from './held-clock.mjs';
+
+holdClock(); // the dialog's reads are debounced
 
 const groups = [{
   name: 'alpha',
@@ -121,17 +124,17 @@ async function flush(harness, turns = 8) {
 
 // settleUntil lets the dialog's async loads land until cond holds, failing
 // with what was awaited after a time limit rather than trusting one sleep.
-async function settleUntil(harness, cond, what, limitMs = 3000) {
+async function settleUntil(harness, cond, what, limitMs = 5000) {
   const deadline = Date.now() + limitMs;
   while (!cond()) {
     if (Date.now() > deadline) assert.fail(`timed out waiting for ${what}`);
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    await harness.act(() => pass(10));
     await flush(harness);
   }
 }
 
 async function settleWorktrees(harness) {
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  await harness.act(() => pass(400));
   await flush(harness);
 }
 
@@ -756,18 +759,20 @@ test('worktree creation reports backend-owned config-lock retry progress', async
       }
       if (url.startsWith('/api/worktrees/progress?id=')) {
         polledProgressID = decodeURIComponent(url.split('=')[1]);
-        setTimeout(() => finishCreate(), 10);
+        finishCreate();
         return json({ retrying: true, attempt: 2, max: 10 });
       }
       throw new Error(`unexpected URL ${url}`);
     },
   });
 
-  const selected = await actions.resolveWorktree({
+  let selected;
+  void actions.resolveWorktree({
     worktree: '__new__', wtRepo: '/repo', worktreeBranch: 'worker', worktreeBase: 'main',
   }, {
     phase: 'ready', repo: '/repo', repoRoot: '/repo', worktrees: [],
-  }, (message) => progress.push(message), (report) => { timing = report; });
+  }, (message) => progress.push(message), (report) => { timing = report; }).then((value) => { selected = value; });
+  await waitUntil(() => selected, 'the worktree is made', () => pass(50));
 
   assert.equal(timing.worktree_progress_id, postedProgressID);
   assert.ok(timing.worktree_http_ms >= 0);
@@ -1241,7 +1246,7 @@ test('Preact agent-spawn replaces sparse profile fields but keeps manual overrid
     // The new-worktree choice is offered once the worktrees have loaded.
     for (let attempt = 0; !host.querySelector('#agent-spawn-worktree [data-key="__new__"]'); attempt += 1) {
       if (attempt > 300) assert.fail('timed out waiting for the worktrees to load');
-      await harness.act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+      await harness.act(() => pass(10));
       await comboKeys(harness, host.querySelector('#agent-spawn-worktree'));
     }
     await comboPick(harness, host.querySelector('#agent-spawn-worktree'), '__new__');
@@ -1675,7 +1680,7 @@ test('Preact agent-spawn shows the daemon unsandboxed-autonomy warning and clear
     state.open({ groupName: 'alpha' });
     await flush(harness);
     // The debounced probe fires on a timer; let it land.
-    await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+    await harness.act(async () => { await pass(400); });
     await flush(harness);
 
     const alert = host.querySelector('#agent-spawn-autonomy-warning');
@@ -1695,14 +1700,14 @@ test('Preact agent-spawn shows the daemon unsandboxed-autonomy warning and clear
     const sandbox = host.querySelector('#agent-spawn-sandbox');
     setValue(sandbox, 'on');
     await harness.act(() => harness.fireEvent(sandbox, 'change'));
-    await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+    await harness.act(async () => { await pass(400); });
     await flush(harness);
     assertAbsent(host.querySelector('#agent-spawn-autonomy-warning'), 'a clean re-probe clears the warning');
 
     const sandboxImpl = host.querySelector('#agent-spawn-sandbox-impl');
     setValue(sandboxImpl, 'tclaude-layer');
     await harness.act(() => harness.fireEvent(sandboxImpl, 'change'));
-    await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+    await harness.act(async () => { await pass(400); });
     await flush(harness);
     assert.equal(probes.at(-1).sandboxImplementation, 'tclaude-layer',
       'changing the implementation re-probes with the new selection');
@@ -1729,7 +1734,7 @@ test('Preact agent-spawn renders sandbox boundary disclosures as info, not warni
     assert.equal(initialNotice.hidden, false, 'the live region remains in the accessibility tree');
     assert.match(initialNotice.className, /sandbox-info-pending/,
       'the empty live region is visually clipped without using hidden');
-    await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+    await harness.act(async () => { await pass(400); });
     await flush(harness);
 
     const notice = host.querySelector('#agent-spawn-sandbox-info');
@@ -2508,7 +2513,7 @@ test('a worktree picked from the box is the operator\'s: a fill that would reset
     await flush(harness);
     for (let attempt = 0; !(await comboKeys(harness, host.querySelector('#agent-spawn-worktree'))).includes('__new__'); attempt += 1) {
       if (attempt > 300) assert.fail('timed out waiting for the worktrees to load');
-      await harness.act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+      await harness.act(() => pass(10));
     }
     const worktree = host.querySelector('#agent-spawn-worktree');
     await comboPick(harness, worktree, '__new__');

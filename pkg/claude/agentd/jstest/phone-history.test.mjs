@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 async function setup(t) {
   return setupWith(t, await createPreactHarness(t));
@@ -295,6 +296,7 @@ for (const guard of GUARDS) {
 {
   const guard = GUARDS[0];
   test(`a kept draft in ${guard.name} steps Forward onto its own entry, never adds one`, async (t) => {
+    holdClock(t);
     const harness = await createPreactHarness(t);
     const { steps, land } = browser(harness);
     const { routes, phonePage, sheet, announced, tick } = await setupWith(t, harness);
@@ -313,7 +315,7 @@ for (const guard of GUARDS) {
     assert.deepEqual(steps, ['forward'], 'kept, it steps Forward onto the form\'s entry');
     assert.deepEqual(announced, [], 'recording no entry of its own');
     await harness.act(async () => { land(); routes.restoreOverlays({ phone: '1' }); await tick(); });
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await pass(450);
     assert.deepEqual(announced, [], 'landed, nothing is recorded later either');
 
     await back();
@@ -326,6 +328,7 @@ for (const guard of GUARDS) {
 }
 
 test('a step Forward that never lands (nothing ahead) records the step as before', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { steps } = browser(harness);
   const { routes, sheet, announced, tick } = await setupWith(t, harness);
@@ -335,7 +338,7 @@ test('a step Forward that never lands (nothing ahead) records the step as before
   await harness.act(async () => { routes.restoreOverlays({}); await tick(); });
   assert.deepEqual(steps, ['forward']);
   assert.deepEqual(announced, []);
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await pass(450);
   assert.equal(form.open(), true);
   assert.deepEqual(announced.map((detail) => detail.closed), [false], 'so the form still has its step');
 });
@@ -353,6 +356,7 @@ test('with nothing ahead (the Navigation API says so) the step is recorded at on
 });
 
 test('a dialog\'s Discard? raised by Back is no step of its own; the dialog steps Forward onto its entry', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { steps, land } = browser(harness);
   const { routes, sheet, announced, tick } = await setupWith(t, harness);
@@ -379,7 +383,7 @@ test('a dialog\'s Discard? raised by Back is no step of its own; the dialog step
   await harness.act(async () => { land(); routes.restoreOverlays({ phone: '1' }); form.discard(); await tick(); });
   assert.equal(form.open(), false);
   assert.deepEqual(announced.map((detail) => detail.closed), [true], 'one step back, off the dialog\'s entry');
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await pass(450);
   assert.deepEqual(announced.map((detail) => detail.closed), [true]);
 });
 

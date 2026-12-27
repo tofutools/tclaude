@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertDifferentNode, assertSameNode } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 async function mountedAdapter(t, events = {}, options = {}) {
   const harness = await createPreactHarness(t);
@@ -149,6 +150,7 @@ test('editor interaction layering raises one node without changing semantic laye
 });
 
 test('editor connection feedback covers pointer, keyboard, timing, and cleanup without changing hit geometry', async (t) => {
+  holdClock(t);
   const received = [];
   const feedback = ({ phase, source, candidate = {} }) => {
     if (source.nodeId === 'end' && source.port === 'out') {
@@ -216,7 +218,7 @@ test('editor connection feedback covers pointer, keyboard, timing, and cleanup w
   assert.equal(hitTests, 0);
   frames.shift()();
   assert.equal(hitTests, 1, 'one frame performs one elementFromPoint lookup');
-  await new Promise((resolve) => setTimeout(resolve, 55));
+  await pass(55);
   assert.match(tooltip.textContent, /output port/);
   assert.ok(tooltip.classList.contains('is-visible'));
   assert.equal(endIn.getAttribute('aria-describedby'), tooltip.id);

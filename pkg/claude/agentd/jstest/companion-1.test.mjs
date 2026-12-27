@@ -16,6 +16,7 @@ import {
   setup,
   floated,
 } from './companion-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 test('with nothing pinned a single Steward chip invites the operator in', async (t) => {
   const { view, harness } = await setup(t);
@@ -365,6 +366,7 @@ test('agents outside every group can be pinned', async (t) => {
 });
 
 test('a kept agent that needs the operator says so on its dock pill, which peeks', async (t) => {
+  holdClock(t);
   const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A]) });
   const { view, harness, snap, controller } = await setup(t, { prefs, snapshot: snapshotWith({ aStatus: 'awaiting_permission' }) });
   assert.match(view.container.textContent, /1 companion need you/);
@@ -376,7 +378,7 @@ test('a kept agent that needs the operator says so on its dock pill, which peeks
   assert.ok(pill.classList.contains('needs'));
   await harness.act(async () => {
     pill.querySelector('.overlay-dock-item').dispatchEvent(new harness.window.Event('mouseenter'));
-    await new Promise((r) => setTimeout(r, 260));
+    await pass(260);
   });
   await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   assert.match(view.container.querySelector('.companion-peek').textContent, /Allow this command/);
@@ -588,6 +590,7 @@ test('placement model: clamping, snap zones and status folding', async (t) => {
 });
 
 test('the companion reports the operator view and plays a guidance cue once', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { CompanionApp } = await harness.importDashboardModule('js/companion-island.js');
   const doc = harness.document;
@@ -611,11 +614,11 @@ test('the companion reports the operator view and plays a guidance cue once', as
   assert.equal(doc.querySelector('.companion-guide-note'), null, 'a cue live before the page loaded is not replayed');
   await harness.act(async () => {
     snap.value = { groups: [], companion_cues: [{ id: 1, note: 'old' }, { id: 2, agent_name: 'steward', tab: 'processes', target: 'save draft', note: 'Save once the diff looks right' }] };
-    await new Promise((r) => setTimeout(r, 600));
+    await pass(600);
   });
   // The cue plays from an effect that runs as that act settles; give its
   // navigation and target search time inside a second act so its render flushes.
-  await harness.act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+  await harness.act(async () => { await pass(600); });
   assert.deepEqual(navigated, ['/processes']);
   const note = doc.querySelector('.companion-guide-note');
   assert.ok(note, 'the cue note is shown');
