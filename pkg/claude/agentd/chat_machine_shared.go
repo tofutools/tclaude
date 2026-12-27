@@ -35,6 +35,9 @@ var chatSharedReads = struct {
 	reads map[chatSharedKey]*chatSharedRead
 }{reads: map[chatSharedKey]*chatSharedRead{}}
 
+// chatSharedRun starts a shared reading.
+var chatSharedRun = goBackground
+
 // askShared is do for the operator's readings: who asks for what is being read just now, or was read
 // a moment ago, gets that answer. Whether a link still opens it was asked before, for each.
 func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error) {
@@ -58,7 +61,7 @@ func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error
 		read = &chatSharedRead{done: make(chan struct{})}
 		chatSharedReads.reads[key] = read
 		// It goes on when the first who asked is gone: others may wait for it.
-		goBackground(func() {
+		chatSharedRun(func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatMachineWait)
 			defer cancel()
 			read.reply, read.err = askChatMachine(ctx, c.peer, c.req)

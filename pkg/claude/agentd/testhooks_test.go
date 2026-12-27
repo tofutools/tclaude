@@ -752,6 +752,14 @@ func SetChatSharedForTest(d time.Duration) func() {
 	return func() { chatSharedFor = prev }
 }
 
+// ChatSharedUncountedForTest starts the operator's readings on another machine so that
+// WaitForBackgroundForTest doesn't wait for them: for a test whose other machine waits itself.
+func ChatSharedUncountedForTest() func() {
+	prev := chatSharedRun
+	chatSharedRun = func(f func()) { go f() }
+	return func() { chatSharedRun = prev }
+}
+
 // ResetChatTheresForTest forgets the posts that were read on other machines.
 func ResetChatTheresForTest() {
 	chatTheresRead.Lock()
