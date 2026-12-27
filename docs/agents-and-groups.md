@@ -495,6 +495,8 @@ oldest first, without their texts:
 - About ten lines at most. The last one says how many of the rest are from the
   operator or ask the agent something.
 - To be in the list is not to be read: a message stays unread until the agent reads it.
+- An agent that cannot run tclaude gets no summary, but one message after the other, each
+  with its whole text.
 - What waits is kept when the daemon restarts.
 - [Reactions](chat.md#reactions) to the agent's posts come as one more line under a
   notice, once. They lead to no notice of their own.
@@ -727,7 +729,9 @@ Codex agent in the raw `read-only` or `workspace-write` sandbox, an OpenCode
 agent whose tools are denied, a Gemini agent in `plan`, a pi agent in
 `read-only`), or perhaps cannot (a Claude Code agent in `dontAsk` without its
 own sandbox), could not follow that, so it gets the whole briefing in its
-prompt. If that is too long for a launch (about 80 KB), the answer to the
+prompt. The same holds for all that comes later: a handoff to a clone or a
+reincarnated agent, mail (up to 48 K characters), and what is said again
+after a compaction or Clear context. If that is too long for a launch (about 80 KB), the answer to the
 spawn says that the agent has not got it. Worktree path and branch ride the
 welcome when the worktree lives outside the launch directory.
 

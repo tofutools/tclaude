@@ -729,7 +729,7 @@ func enrollReincarnationHandoff(target, caller, followUp, successorTitle, preset
 	// decision and the prompt build (spawn does the same): config.Load is
 	// uncached, so two reads could disagree and leave a row born
 	// delivered+read whose launch prompt only pointed at the inbox.
-	inlineCap := spawnInlineMaxChars()
+	inlineCap := handoffInlineCap(spawnArgs, followUp)
 	// Same strictness as spawn: an empty body has nothing to inline.
 	// decodeReincarnateBody already guarantees followUp != "", so this only
 	// ever falls to the pointer form on an over-long handoff.

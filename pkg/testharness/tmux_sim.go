@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -734,7 +735,7 @@ func (t *TmuxSim) hasSession(name string) bool {
 }
 
 // setBuffer models `tmux set-buffer -b <name> <data>` — it stores the
-// trailing data argument under the named buffer. injectTextAndSubmit stages
+// trailing data argument under the named buffer, after what is there with -a. injectTextAndSubmit stages
 // multiline input this way before pasting it.
 func (t *TmuxSim) setBuffer(args []string) {
 	name := ""
@@ -746,6 +747,9 @@ func (t *TmuxSim) setBuffer(args []string) {
 	// The data is the final positional argument.
 	data := args[len(args)-1]
 	t.mu.Lock()
+	if slices.Contains(args[:len(args)-1], "-a") {
+		data = t.buffers[name] + data
+	}
 	t.buffers[name] = data
 	t.mu.Unlock()
 }

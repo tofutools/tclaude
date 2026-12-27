@@ -1370,6 +1370,14 @@ func clearContextBrief(conv string) string {
 		slog.Warn("clear context: compose startup context failed", "conv", short8(conv), "error", err)
 		return note
 	}
+	if !convReadsInbox(conv) {
+		whole, err := startupctx.ComposeReinjectionWithBrief(agentID, startupctx.BoundaryReset)
+		if err == nil && isValidInitialMessage(whole.Body) {
+			reinjection = whole
+		} else {
+			slog.Warn("clear context: the agent cannot read its inbox, and its briefing does not fit", "conv", short8(conv), "error", err)
+		}
+	}
 	if reinjection.Body == "" || !isValidInitialMessage(reinjection.Body) {
 		return note
 	}

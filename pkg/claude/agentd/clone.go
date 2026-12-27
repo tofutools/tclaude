@@ -550,7 +550,7 @@ func (r *cloneRun) enrollLaunch(args *clcommon.SpawnArgs, convID string) {
 			slog.Warn("clone arrival: identity unavailable", "error", err)
 		}
 	}
-	inlineCap := spawnInlineMaxChars()
+	inlineCap := handoffInlineCap(args, p.FollowUp)
 	r.res.HandoffInlined = spawnBriefingFitsLaunch(p.FollowUp, inlineCap)
 	r.res.HandoffMsgID = insertCloneHandoff(p.HandoffGroupID, p.HandoffFrom, convID, p.FollowUp, r.res.HandoffInlined)
 	// The prompt names the clone by the title it was ACTUALLY launched with

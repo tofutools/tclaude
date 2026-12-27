@@ -56,6 +56,18 @@ type Reinjection struct {
 // "identity" re-injects identity only after a compaction too, and "off"
 // re-injects nothing at either boundary.
 func ComposeReinjection(agentID string, boundary Boundary) (Reinjection, error) {
+	return compose(agentID, boundary, false)
+}
+
+// ComposeReinjectionWithBrief is the same for an agent that cannot read its inbox: after a reset,
+// where nothing carries over, the original briefing itself is there and not a pointer to it. The
+// briefing has the group's and the profile's context as they were at the spawn, so those are not
+// added again.
+func ComposeReinjectionWithBrief(agentID string, boundary Boundary) (Reinjection, error) {
+	return compose(agentID, boundary, true)
+}
+
+func compose(agentID string, boundary Boundary, withBrief bool) (Reinjection, error) {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
 		return Reinjection{}, nil
@@ -147,7 +159,18 @@ func ComposeReinjection(agentID string, boundary Boundary) (Reinjection, error) 
 		if snap != nil {
 			profileContext = snap.ProfileContext
 		}
-		if body := ContextBody(groupName, groupContext, profileContext, "", nil); body != "" {
+		brief := ""
+		if withBrief && boundary == BoundaryReset && snap != nil && snap.BriefMessageID > 0 {
+			if m, err := db.GetAgentMessage(snap.BriefMessageID); err == nil && m != nil {
+				brief = strings.TrimSpace(m.Body)
+			}
+		}
+		if brief != "" {
+			sections = append(sections, "Your original startup briefing, to pick your work back up:\n\n"+brief)
+			pointless := *snap
+			pointless.BriefMessageID = 0
+			snap = &pointless
+		} else if body := ContextBody(groupName, groupContext, profileContext, "", nil); body != "" {
 			sections = append(sections, body)
 		}
 		if ref := briefReference(agentID, snap, boundary); ref != "" {

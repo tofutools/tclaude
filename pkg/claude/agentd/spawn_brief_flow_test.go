@@ -160,3 +160,42 @@ func TestSpawn_TheSweeperGoesByWhatTheLaunchDid(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: an agent that perhaps cannot run tclaude, and one that can, are cloned with a long
+// handoff, get a long mail, and have their context cleared. The first gets every text whole; the
+// other is pointed at its inbox.
+func TestSpawn_WhatComesLaterIsWholeForAnAgentThatCannotReadItsInbox(t *testing.T) {
+	long := func(what string) string { return what + " " + strings.Repeat("and the door, ", 400) + "end of " + what }
+	for approval, whole := range map[string]bool{"dontAsk": true, "auto": false} {
+		t.Run(approval, func(t *testing.T) {
+			f := newFlow(t)
+			f.HaveGroup("crew")
+			spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "approval": approval, "sandbox": "off", "initial_message": long("task")})
+			require.Equal(t, http.StatusOK, spawn.Code, string(spawn.Raw))
+			agentd.WaitForBackgroundForTest()
+
+			id, err := db.InsertAgentMessage(&db.AgentMessage{FromConv: "peer-aaaa-bbbb-cccc", ToConv: spawn.ConvID, Subject: "more", Body: long("mail")})
+			require.NoError(t, err)
+			nudge := agentd.MessageNudgeTextForTest(id)
+			assert.Equal(t, whole, strings.Contains(nudge, "end of mail"))
+			assert.Equal(t, !whole, strings.Contains(nudge, "inbox read"))
+
+			c := f.AsHuman().CloneWith(spawn.ConvID, map[string]any{"no_copy_conv": true, "follow_up": long("handoff")})
+			require.Equal(t, http.StatusOK, c.Code, string(c.Raw))
+			prompt, ok := f.World.SpawnInitialPrompt(c.NewConv)
+			require.True(t, ok)
+			assert.Equal(t, whole, strings.Contains(prompt, "end of handoff"))
+
+			require.Equal(t, http.StatusOK, postReincarnate(t, reincDashMux(t), spawn.ConvID, map[string]any{"mode": "clear"}).Code)
+			agentd.WaitForBackgroundForTest()
+			agentID, err := db.AgentIDForConv(spawn.ConvID)
+			require.NoError(t, err)
+			after, err := db.GetAgent(agentID)
+			require.NoError(t, err)
+			require.NotEqual(t, spawn.ConvID, after.CurrentConvID)
+			prompt, ok = f.World.SpawnInitialPrompt(after.CurrentConvID)
+			require.True(t, ok)
+			assert.Equal(t, whole, strings.Contains(prompt, "end of task"))
+		})
+	}
+}
