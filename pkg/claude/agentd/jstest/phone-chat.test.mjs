@@ -208,6 +208,46 @@ test('the files of a draft come back too, and one that does not is named', async
   assert.equal(drafts.of('ch_1').value.error, '');
 });
 
+test('a post waits for the kept files, and does not go when one is missing', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
+  const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
+  const lies = (name) => ({ name, file: new File(['x'], name) });
+  // names are those that were kept, kept what the browser still has.
+  const open = (names, kept) => {
+    const texts = new Map([['tclaude.phone.chat.files', JSON.stringify([['ch_1', names]])], ['tclaude.phone.chat.drafts', JSON.stringify([['ch_1', 'see files']])]]);
+    const store = { getItem: (key) => texts.get(key) ?? null, setItem: (key, value) => texts.set(key, value) };
+    let arrive;
+    const loaded = new Promise((resolve) => { arrive = () => resolve(kept); });
+    const saved = [];
+    const drafts = keptDrafts(store, createDrafts(), { load: () => loaded, save: async (at, files) => { saved.push(files.map(({ name }) => name)); } });
+    drafts.of('ch_1');
+    const posts = [];
+    const send = () => drafts.send('ch_1', { channel: 'ch_1' }, async (post) => { posts.push(post.files.map(({ name }) => name)); return {}; });
+    return { drafts, arrive, saved, posts, send, texts };
+  };
+
+  const whole = open(['a.pdf', 'b.pdf'], [lies('a.pdf'), lies('b.pdf')]);
+  const sending = whole.send();
+  assert.deepEqual(whole.posts, []);
+  whole.arrive();
+  assert.equal(await sending, true);
+  assert.deepEqual(whole.posts, [['a.pdf', 'b.pdf']]);
+  assert.equal(whole.texts.get('tclaude.phone.chat.files'), '[]', 'they do not come back after that');
+  assert.deepEqual(whole.saved.at(-1), []);
+
+  // Two of one name, and one that was taken out before the browser had written that.
+  const part = open(['image.jpg', 'image.jpg'], [lies('image.jpg'), lies('taken-out.pdf')]);
+  const refused = part.send();
+  part.arrive();
+  assert.equal(await refused, false);
+  assert.deepEqual(part.posts, []);
+  assert.match(part.drafts.of('ch_1').value.error, /^Not attached any more: image\.jpg\. /);
+  assert.deepEqual(part.drafts.of('ch_1').value.files.map(({ name }) => name), ['image.jpg']);
+  assert.equal(await part.send(), true, 'the next time it goes as it stands there');
+  assert.deepEqual(part.posts, [['image.jpg']]);
+});
+
 test('Now has the questions of the chat, and a tap opens the thread', async (t) => {
   const harness = await createPreactHarness(t);
   const { ChatQuestions } = await harness.importDashboardModule('js/phone-chat-now.js');

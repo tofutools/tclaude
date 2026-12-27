@@ -30,6 +30,7 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
     },
   };
   const watched = new Set();
+  const loading = new Map();
   const of = (at) => {
     const draft = drafts.of(at);
     if (!watched.has(at)) {
@@ -46,9 +47,16 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
         if (text.trim()) texts.set(at, text);
         write(store, TEXTS, [...texts].slice(-TEXTS_KEPT));
       });
-      keepFiles({ at, draft, drafts, store: files, names, effect });
+      const back = keepFiles({ at, draft, drafts, store: files, names, effect });
+      if (back) loading.set(at, back.finally(() => loading.delete(at)));
     }
     return draft;
   };
-  return { ...drafts, of };
+  // A post waits for its files that are still being read. When one is missing it says so, and
+  // is not sent without it.
+  const send = async (at, ...rest) => {
+    if (loading.has(at) && !await loading.get(at)) return false;
+    return drafts.send(at, ...rest);
+  };
+  return { ...drafts, of, send };
 }

@@ -34,24 +34,35 @@ export function createFileStore({ idb = globalThis.indexedDB, now = Date.now } =
   };
 }
 
+const inTime = (what, ms) => {
+  let timer;
+  return Promise.race([what, new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('too slow')), ms); })]).finally(() => clearTimeout(timer));
+};
+
 // keepFiles brings back the files of the draft at, and keeps what changes. The names are kept
-// apart, so that it can say which files did not come back.
-export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (file) => URL.createObjectURL(file) }) {
+// apart, so that it can say which files did not come back. While they are being read it answers
+// a promise of whether all are back, which sending waits for; else null.
+export function keepFiles({ at, draft, drafts, store, names, effect, wait = 3000, urlOf = (file) => URL.createObjectURL(file) }) {
   const before = names.get(at);
   let last = draft.peek().files;
   let ready = !before.length;
+  let loading = null;
   const save = (files) => {
     names.set(at, files.map(({ name }) => name));
     store.save(at, files).catch(() => {});
   };
   if (before.length) {
-    void store.load(at).catch(() => []).then((kept) => {
-      const files = kept.map(({ file, name }, index) => ({ id: `kept-${index}`, file, name, size: file.size, url: (file.type || '').startsWith('image/') ? urlOf(file) : '' }));
+    loading = inTime(store.load(at), wait).catch(() => []).then((kept) => {
+      // By name and number: a camera can name all its photos the same. One that is not among the
+      // names was taken out.
+      const lost = [...before];
+      const back = kept.filter(({ name }) => lost.includes(name) && lost.splice(lost.indexOf(name), 1));
+      const files = back.map(({ file, name }, index) => ({ id: `kept-${index}`, file, name, size: file.size, url: (file.type || '').startsWith('image/') ? urlOf(file) : '' }));
       ready = true;
       drafts.addFiles(at, (now) => [...files, ...now]);
-      const lost = before.filter((name) => !files.some((file) => file.name === name));
       if (lost.length) drafts.refuse(at, `Not attached any more: ${lost.join(', ')}. Please attach ${lost.length > 1 ? 'them' : 'it'} again.`);
       if (draft.peek().files !== last || lost.length) { last = draft.peek().files; save(last); }
+      return !lost.length;
     });
   }
   effect(() => {
@@ -60,4 +71,5 @@ export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (fi
     last = files;
     save(files);
   });
+  return loading;
 }
