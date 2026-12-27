@@ -138,8 +138,9 @@ func (r *fedGrantResolver) grant(peer string, groupID int64, slug string) *db.Fe
 		return grant
 	}
 	// An inbound link shares its group's member status with the linking
-	// peer (federation_link_visibility.go).
-	if slug == PermAgentsStatusRead && linkDerivedPeerStatusShare(peer, groupID) {
+	// peer (federation_link_visibility.go) while the group is shared with it,
+	// the rule that its mail and chat follow too (carriageOf).
+	if slug == PermAgentsStatusRead && fedExplicitGroupGrant(grants, groupID, "") != nil && linkDerivedPeerStatusShare(peer, groupID) {
 		return &db.FederationPeerGrant{Peer: peer, Slug: slug, Scope: db.FederationGroupScope(groupID)}
 	}
 	return nil

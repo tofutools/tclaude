@@ -19,8 +19,8 @@ import (
 //     the linked group: linkDerivedStatusRead. An explicit deny of the slug
 //     still wins.
 //   - On the node the link sends into (an "in" link), the linking peer holds
-//     agents.status.read for the group the link delivers into, as if the
-//     operator had shared it: linkDerivedPeerStatusShare.
+//     agents.status.read for the group the link delivers into, while that
+//     group is shared with it: linkDerivedPeerStatusShare.
 //
 // It is exactly what a manual agents.status.read grant scoped to the group
 // gives: read-only member visibility (names, roles, agent ids, runtime status
@@ -107,7 +107,8 @@ func linkSenderMember(conv string, l db.FederationGroupLink) bool {
 }
 
 // linkDerivedPeerStatusShare reports whether an active inbound link from
-// peer into groupID shares the group's member status with that peer.
+// peer into groupID shares the group's member status with that peer. The
+// caller asks whether the group is shared with it.
 func linkDerivedPeerStatusShare(peer string, groupID int64) bool {
 	links, err := db.ListFederationGroupLinks(groupID)
 	if err != nil {
