@@ -137,9 +137,17 @@ func sayGrants(grants []conferredGrant) string {
 			lines = append(lines, "  - "+grant.Slug+" with the scope "+grant.Scope)
 			continue
 		}
-		lines = append(lines, "  - "+grant.Slug+", "+renderConferredScope(scope))
+		lines = append(lines, "  - "+grant.Slug+", "+sayLimit(scope))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// sayLimit is what a grant is limited to, each value in quotes (sayScope).
+func sayLimit(scope PermissionScope) string {
+	if len(scope) == 0 {
+		return "with no limit"
+	}
+	return "limited to " + sayScope(scope)
 }
 
 // sayGrant is one grant to one target as the operator is asked for it.
@@ -148,7 +156,7 @@ func sayGrant(slug string, scope PermissionScope, target *resolvedTarget) string
 	if target.Sentinel {
 		who = "every agent, by the default list"
 	}
-	return fmt.Sprintf("%s, %s, for %s", slug, renderConferredScope(scope), who)
+	return fmt.Sprintf("%s, %s, for %s", slug, sayLimit(scope), who)
 }
 
 // sayOwner is one new owner as the operator is asked for it.
@@ -291,8 +299,11 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 		}
 		lines = append(lines, sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}}))
 	}
-	if len(denied) > 10 {
-		denied = []string{fmt.Sprintf("  - denied: %d other permissions", len(denied))}
+	if len(denied) > 1 && !slices.ContainsFunc(permissionRegistry, func(spec PermSlug) bool {
+		_, said := overrides[spec.Slug]
+		return !said
+	}) {
+		denied = []string{"  - denied: every other permission"}
 	}
 	return strings.Join(append(lines, denied...), "\n")
 }

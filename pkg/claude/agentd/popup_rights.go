@@ -52,6 +52,7 @@ type rightsSummary struct {
 type rightsRoute struct {
 	summary rightsSummary
 	say     func(s *rightsSummary, raw []byte) error
+	noBody  string // what the handler takes a request without a body for, "" when it refuses one
 }
 
 // routeOf reads the body into a T, as the handler does, and has say put it in words.
@@ -88,7 +89,9 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		route.summary.from = group
 		return route
 	case "POST /v1/groups/{name}/spawn":
-		return routeOf(group, func(s *rightsSummary, body *agent.SpawnRequest) error { return s.spawn(r, body) })
+		route := routeOf(group, func(s *rightsSummary, body *agent.SpawnRequest) error { return s.spawn(r, body) })
+		route.noBody = "{}"
+		return route
 	case "POST /v1/scribe":
 		return routeOf("", (*rightsSummary).scribe)
 	case "/v1/roles", "/v1/roles/{name}":
@@ -106,7 +109,9 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 // facts says which rights the request gives and who gets them, "" for none.
 func (route *rightsRoute) facts(r *http.Request, raw []byte) (string, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return "", nil
+		if raw = []byte(route.noBody); len(raw) == 0 {
+			return "", nil
+		}
 	}
 	s := route.summary
 	s.shown = &shownRights{}

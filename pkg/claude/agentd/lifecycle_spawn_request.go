@@ -905,7 +905,9 @@ func (req *spawnRequest) resolveBirth(r *http.Request, federationJob bool, worke
 func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request) *spawnFailure {
 	body := &req.body
 	spawnerConvID := req.spawnerConvID
+	g := req.g
 	profileTiers := req.profileTiers
+	h := req.h
 	var fieldFail *spawnFailure
 	// Identity, the auto-focus toggle and the birth-time access controls ride
 	// the same tier stack, and for the same reason group-context inclusion does:
