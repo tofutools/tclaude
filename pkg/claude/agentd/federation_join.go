@@ -85,6 +85,7 @@ func handleFederationJoin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Preview {
+		auditNothingDone(r)
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}

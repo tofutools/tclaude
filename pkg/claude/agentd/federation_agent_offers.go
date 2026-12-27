@@ -317,6 +317,7 @@ func handleFederationShareAgent(w http.ResponseWriter, r *http.Request) {
 	backupQueued = true
 	o.Descriptor.Inline = nil
 	if teleport != nil {
+		auditRowWritten(r)
 		recordFederationAudit("teleport.send", peer.InstanceID, teleport.SourceAgent, in.Group, fmt.Sprintf("offer=%s chain=%s hop=%d credentials=%s clone=%t", d.ID, teleport.Chain, len(teleport.Hops), teleport.Credentials, teleport.Clone), 200)
 	}
 	setAuditTargetLabel(r, in.Group+"@"+peerDisplay(peer))

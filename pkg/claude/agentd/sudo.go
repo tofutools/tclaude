@@ -751,6 +751,7 @@ func handleSudoRevokeBulk(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
+		setAuditDetail(r, fmt.Sprintf("all agents, %d grants", n))
 		writeJSON(w, http.StatusOK, map[string]any{"revoked": n, "scope": "all"})
 		return
 	}
@@ -769,6 +770,8 @@ func handleSudoRevokeBulk(w http.ResponseWriter, r *http.Request) {
 			"resolve conv: "+err.Error())
 		return
 	}
+	setAuditTargetConv(r, res.ConvID)
+	setAuditTargetLabel(r, auditConvLabel(res.ConvID))
 	n, err := db.RevokeSudoGrantsByConv(res.ConvID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())

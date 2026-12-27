@@ -74,6 +74,7 @@ func handleFederationPeerAgentViews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
+		setAuditDetail(r, "peer="+peer.InstanceID+" "+in.Policy)
 		tellingOfLinkChannels.Lock() // a message that is being made says who comes in
 		err := db.SetFederationPeerAgentViews(peer.InstanceID, in.Policy)
 		tellingOfLinkChannels.Unlock()

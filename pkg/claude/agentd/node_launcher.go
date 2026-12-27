@@ -370,6 +370,7 @@ func serveNodeLauncher(w http.ResponseWriter, r *http.Request, actor, access str
 			return
 		}
 		warnings = specWarnings
+		auditRowWritten(r)
 		recordFederationAudit("node.launcher", actor, "", "", fmt.Sprintf("install %s: %s (start_daemon=%t, serve %s)", l.Status().Path, spec.Exe, spec.Options.StartDaemon, serveFlagNames(spec.ServeArgs)), http.StatusOK)
 	case strings.HasSuffix(r.URL.Path, "/uninstall"):
 		if req.StartDaemon != nil || len(req.ServeArgs) > 0 {
@@ -380,6 +381,7 @@ func serveNodeLauncher(w http.ResponseWriter, r *http.Request, actor, access str
 			writeLauncherError(w, err)
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("node.launcher", actor, "", "", "uninstall "+l.Status().Path, http.StatusOK)
 	default:
 		writeError(w, http.StatusNotFound, "not_found", "unknown launcher action")

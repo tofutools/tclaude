@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -274,6 +275,7 @@ func handleFederationDefaultPeerProfile(w http.ResponseWriter, r *http.Request) 
 		}
 		id = p.ID
 	}
+	setAuditDetail(r, cmp.Or(auditClip(in.Profile, 120), "none"))
 	if e := db.SetDefaultFederationNodeProfile(id); e != nil {
 		writeFedErr(w, e)
 		return
@@ -308,6 +310,10 @@ func handleFederationNodeProfileApply(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		writeFedErr(w, e)
 		return
+	}
+	setAuditDetail(r, "peer="+peer.InstanceID)
+	if !in.Apply {
+		auditNothingDone(r)
 	}
 	if in.Apply && in.Token == "" {
 		writeError(w, 400, "preview_required", "preview this profile before applying")

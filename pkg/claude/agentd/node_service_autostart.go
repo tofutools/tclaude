@@ -257,6 +257,7 @@ func serveNodeServiceAutostart(w http.ResponseWriter, r *http.Request, actor, ac
 			writeAutostartError(w, err)
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("node.service.autostart", actor, "", "", "install "+a.Paths.Unit+": "+strings.Join(launcher.RedactArgv(spec.Argv), " "), http.StatusOK)
 		st := nodeServiceStatus(false)
 		st.Autostart.Warnings = append(st.Autostart.Warnings, warnings...)
@@ -271,6 +272,7 @@ func serveNodeServiceAutostart(w http.ResponseWriter, r *http.Request, actor, ac
 			writeAutostartError(w, err)
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("node.service.autostart", actor, "", "", "uninstall "+a.Paths.Unit, http.StatusOK)
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "action must be install or uninstall")

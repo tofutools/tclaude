@@ -423,6 +423,7 @@ func serveNodeService(w http.ResponseWriter, r *http.Request, actor, access stri
 		return
 	}
 	info := currentLauncher(false)
+	auditRowWritten(r)
 	recordFederationAudit("node.restart", actor, "", "", "restart via "+method+" ("+info.Kind+")", http.StatusAccepted)
 	writeJSON(w, http.StatusAccepted, NodeRestartResult{Method: method, Launcher: info.Kind})
 }

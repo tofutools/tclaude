@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
@@ -395,6 +396,7 @@ func handleFederationTeleportSwitch(w http.ResponseWriter, r *http.Request) {
 		cfg.Federation.Teleport.Disabled = in.Disabled
 		return nil
 	})
+	setAuditDetail(r, "disabled="+strconv.FormatBool(in.Disabled))
 	if err != nil {
 		writeError(w, 500, "config", err.Error())
 		return

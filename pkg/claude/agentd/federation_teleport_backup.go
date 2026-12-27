@@ -733,6 +733,7 @@ func beginTeleportReport(w http.ResponseWriter, r *http.Request, caller, finding
 			writeError(w, 409, "lease", "lease changed")
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("teleport.report", l.Peer, l.TargetAgent, "", "offer="+l.Offer+" return="+l.ReturnID, 200)
 	} else if l.Findings != findings {
 		writeError(w, 409, "report_pending", "a different report is already pending")
@@ -782,7 +783,11 @@ func handleTeleportRecover(w http.ResponseWriter, r *http.Request) {
 	if l.State == "recovering" {
 		rt.resumeTeleportBackup(l)
 	} else {
+		before := l.Revision
 		rt.beginTeleportRecovery(l, teleportLeaseLostBriefing(*l))
+		if l.Revision != before {
+			auditRowWritten(r)
+		}
 	}
 	writeJSON(w, 202, map[string]any{"state": l.State, "offer": l.Offer, "epoch": l.Epoch, "error": l.LastError})
 }

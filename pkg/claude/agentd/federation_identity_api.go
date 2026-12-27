@@ -54,6 +54,7 @@ func handleFederationIdentityRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Apply {
+		auditNothingDone(r)
 		journal, err := loadIdentityJournal()
 		if err != nil {
 			writeFedErr(w, err)
@@ -179,6 +180,7 @@ func handleFederationIdentityRecover(w http.ResponseWriter, r *http.Request) {
 	}
 	preview := map[string]any{"old": old.InstanceID, "new": req.New, "old_fingerprint": proto.Fingerprint(old.PubKey), "new_fingerprint": proto.Fingerprint(key), "label": old.Label, "trust_level": old.TrustLevel, "grants": grants, "pools": memberships, "profile": profile, "rules": db.FederationIdentityColumns, "warning": "This explicitly transfers the old peer's authority to the replacement. Unrestricted trust permits every exported capability. History and consumed enrollment records remain under the old identity; model capabilities are revoked."}
 	if !req.Apply {
+		auditNothingDone(r)
 		writeJSON(w, 200, preview)
 		return
 	}
@@ -198,6 +200,7 @@ func handleFederationIdentityRecover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "recovery", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.identity.recovered", req.New, "", "", "old="+old.InstanceID, 200)
 	preview["applied"] = true
 	writeJSON(w, 200, preview)
@@ -217,6 +220,7 @@ func handleFederationIdentityRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Apply {
+		auditNothingDone(r)
 		stops, err := whatStops(instance, true)
 		if err != nil {
 			writeFedErr(w, err)
@@ -240,6 +244,7 @@ func handleFederationIdentityRevoke(w http.ResponseWriter, r *http.Request) {
 		writeFedErr(w, err)
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.identity.revoked", instance, "", "", "operator revoked old identity", 200)
 	writeJSON(w, 200, map[string]any{"revoked": instance, "stopped": stopped})
 	_ = reloadFederation()
@@ -255,6 +260,7 @@ func handleFederationIdentityRecoverLocal(w http.ResponseWriter, r *http.Request
 		_ = json.Unmarshal(raw, &previous)
 	}
 	if !req.Apply {
+		auditNothingDone(r)
 		writeJSON(w, 200, map[string]any{"previous": previous, "effect": "create a fresh unlinked identity; preserve local peer grants and records; peers and hub must explicitly recover/rebind the old identity; existing model capabilities and queued encrypted mail are retired; any pending signed rotation is abandoned and its public journal archived", "apply": "federation identity recover-local --apply"})
 		return
 	}
@@ -263,6 +269,7 @@ func handleFederationIdentityRecoverLocal(w http.ResponseWriter, r *http.Request
 		writeError(w, 409, "identity_recovery", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.identity.local_recovery", next.ID(), "", "", "operator created an unlinked replacement; re-pair required", 200)
 	writeJSON(w, 200, map[string]any{"instance_id": next.ID(), "fingerprint": proto.Fingerprint(next.Pub), "previous": previous, "re_pair_required": true})
 	_ = reloadFederation()

@@ -140,6 +140,8 @@ func dashboardCleanupGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such group "+body.Group, http.StatusNotFound)
 		return
 	}
+	setAuditGroup(r, g.Name)
+	setAuditDetail(r, fmt.Sprintf("remove %d members", len(body.Members)))
 
 	// Snapshot the owner roster once so each conv-id is an O(1) lookup
 	// and the ownerless-group warning can compare before/after.
@@ -320,6 +322,7 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid mode "+mode+" (expected unjoin, retire, delete or reinstate)", http.StatusBadRequest)
 		return
 	}
+	setAuditDetail(r, fmt.Sprintf("%s %d agents", mode, len(body.Agents)))
 
 	// Pre-pass: resolve every target and decide which will actually be
 	// deleted. The worktree "shared with a survivor" check needs the

@@ -257,6 +257,7 @@ func handleModelProxyLeases(w http.ResponseWriter, r *http.Request) {
 		modelError(w, 503, "model gateway lease revocation unavailable")
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("models.lease.revoke", l.Peer, l.Worker, l.Proxy, "request="+l.Request+" lease="+l.ID, 200)
 	writeJSON(w, 200, map[string]bool{"revoked": true})
 }

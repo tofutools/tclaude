@@ -72,12 +72,14 @@ func handleClaudeSubscription(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 503, "unavailable", "could not store the token")
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.claude_subscription.set", "", "", "", "stored", 200)
 	case http.MethodDelete:
 		if err := os.Remove(claudeSubscriptionTokenPath()); err != nil && !os.IsNotExist(err) {
 			writeError(w, 503, "unavailable", "could not forget the token")
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.claude_subscription.forget", "", "", "", "removed", 200)
 	}
 	_, at, err := readClaudeSubscriptionToken()

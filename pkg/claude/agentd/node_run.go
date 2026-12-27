@@ -224,6 +224,7 @@ func serveNodeRun(w http.ResponseWriter, r *http.Request, actor, peer string, au
 			writeError(w, status, code, err.Error())
 			return
 		}
+		auditRowWritten(r)
 		recordNodeRunAudit(j, "accepted")
 		writeJSON(w, 202, j)
 		return
@@ -312,6 +313,7 @@ func serveNodeRunSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 500, "script_settings_failed", "could not save local script settings")
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.node.exec.settings", "operator", "", "", fmt.Sprintf("accept_remote_scripts=%t", current.AcceptRemoteScripts), 200)
 	}
 	settings, err := currentNodeRunSettings()

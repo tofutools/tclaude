@@ -642,6 +642,7 @@ func handleDashboardGit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		request.Path = canonical
+		setAuditDetail(r, request.Mode+" 1 repository")
 	}
 	started := time.Now()
 	repos, issues, err := dashboardGitHomes(ctx, group, request.Path)

@@ -2062,6 +2062,7 @@ func handleDashboardSudoAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "revoke all: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+		setAuditDetail(r, fmt.Sprintf("all agents, %d grants", n))
 		writeJSON(w, http.StatusOK, map[string]any{"revoked": n, "scope": "all"})
 		return
 	}
@@ -2082,6 +2083,8 @@ func handleDashboardSudoAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "agent not found", http.StatusNotFound)
 		return
 	}
+	setAuditTargetConv(r, actor.CurrentConvID)
+	setAuditTargetLabel(r, auditConvLabel(actor.CurrentConvID))
 	n, err := db.RevokeSudoGrantsByAgent(actor.AgentID)
 	if err != nil {
 		http.Error(w, "revoke by agent: "+err.Error(), http.StatusInternalServerError)

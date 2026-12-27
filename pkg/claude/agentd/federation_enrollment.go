@@ -466,6 +466,7 @@ func handleFederationEnroll(w http.ResponseWriter, r *http.Request) {
 			slug := strings.TrimSpace(give.Slug)
 			gives = append(gives, map[string]any{"slug": slug, "scope": strings.TrimSpace(give.Scope), "sensitive": slugFederationReach[slug].Sensitive})
 		}
+		auditNothingDone(r)
 		writeJSON(w, 200, map[string]any{"trust": gift.trust, "gives": gives, "master_fingerprint": proto.Fingerprint(ed25519.PublicKey(t.Claims.MasterKey))})
 		return
 	}
@@ -533,6 +534,9 @@ func handleFederationEnroll(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			writeError(w, 409, "enrollment", e.Error())
 			return
+		}
+		if becomeNode {
+			auditRowWritten(r)
 		}
 		recordFederationAudit("federation.enroll.complete", t.Claims.Master, "", "", fedEnrollAuditDetail(t.Claims.TokenID, becomeNode, gift), 200)
 		broadcastFederationCatalogs()

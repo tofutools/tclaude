@@ -240,7 +240,7 @@ func handleProcessRunConcernRaise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(request.Reason)
-	setAuditDetail(r, "run: "+runID+", concern: "+stripControl(processConcernHeadline(reason)))
+	setAuditDetail(r, "run: "+runID)
 	source := db.ProcessConcernSourceAgent
 	if caller == "" {
 		source = db.ProcessConcernSourceOperator

@@ -185,7 +185,7 @@ func servePeerAccessRequest(w http.ResponseWriter, r *http.Request, v *peerView,
 	go waitHumanApproval(req, popupBaseURL)
 	writeJSON(w, 202, ack)
 }
-func servePeerAccessDecision(w http.ResponseWriter, req *approvalRequest, decision string, ttl *int, groupID *int64, proxy *string, maxUSD *float64) {
+func servePeerAccessDecision(w http.ResponseWriter, r *http.Request, req *approvalRequest, decision string, ttl *int, groupID *int64, proxy *string, maxUSD *float64) {
 	if decision != "approve" && decision != "deny" {
 		writeError(w, 400, "invalid_arg", "peer decisions are approve, deny, or extend")
 		return
@@ -201,6 +201,7 @@ func servePeerAccessDecision(w http.ResponseWriter, req *approvalRequest, decisi
 		select {
 		case req.decision <- outcomeDeny:
 			req.peerDecisionQueued = true
+			auditRowWritten(r) // as below
 			writeJSON(w, 200, map[string]any{"decision": "deny"})
 		default:
 			writeError(w, 409, "already_decided", "decision already queued")
@@ -255,6 +256,7 @@ func servePeerAccessDecision(w http.ResponseWriter, req *approvalRequest, decisi
 		writeError(w, 409, "already_decided", "decision already queued")
 		return
 	}
+	auditRowWritten(r) // applyPeerAccessOutcome writes it, with what came of it
 	writeJSON(w, 200, map[string]any{"decision": decision})
 }
 func applyPeerAccessOutcome(req *approvalRequest, outcome approvalOutcome) bool {

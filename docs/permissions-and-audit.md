@@ -578,8 +578,8 @@ durable decision; no other slug gets an always-allow shortcut.
 The daemon records a symbolic `audit_log` row for the commands on its audit
 list, from both the CLI and the dashboard: **who** ran **what** against **which
 target**, when, and with what outcome. Not every command is on the list. Reads
-leave no row, allowed or refused, and neither do some changes, such as saving
-roles, profiles, templates and wheels. Rows are symbolic — actor, verb, target,
+leave no row, allowed or refused, apart from those through the proxies below.
+Neither do some changes, such as saving templates and wheels. Rows are symbolic — actor, verb, target,
 group, a short bounded detail — never pane content, prompts, or subprocess
 output.
 
@@ -602,6 +602,24 @@ Four properties make the trail defensible rather than decorative:
   redacts the spawn rows already stored the same way, though scraps of the old
   rows can stay in the database file's free pages. Rotate a token you believe
   was exposed.
+
+Besides starting, stopping and messaging agents, the trail records these:
+
+- **Rights:** grants, denials and their revocation, `peer-reach`, sudo, the
+  answers to access requests, the locks on resources, and what a linked machine
+  may do here: grants, trust, node profiles and groups, proposals, and the
+  members and invites of hubs and boards.
+- **What agents start with:** saving, importing and deleting sandbox profiles,
+  roles and spawn profiles, and which are the default.
+- **The operator's logins:** each call through the git, GitHub, GitLab, Linear,
+  AWB and HTTP proxies, harness logins that are copied or restored, the Claude
+  subscription, and model gateways.
+- **What runs programs:** process runs that are started, paused, decided,
+  amended or cancelled, plugins, jobs, scripts and updates on a node, its
+  service, creating and cleaning up worktrees, and terminals that are ended.
+
+A row's path keeps names and ids. Its query is never stored, and neither is an
+invite's token or its hash.
 
 Browse and filter the trail in the dashboard's **Diagnostics › Audit** view. Retention
 defaults to 30 days; set `audit.retention_days` in

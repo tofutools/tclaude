@@ -295,6 +295,7 @@ func handleSandboxProfiles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Query().Get("dry_run") != "" {
+			auditNothingDone(r)
 			existing, err := db.GetSandboxProfile(p.Name)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -414,6 +415,7 @@ func handleSandboxProfileByName(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Query().Get("dry_run") != "" {
+			auditNothingDone(r)
 			if p.Name != existing.Name {
 				collision, err := db.GetSandboxProfile(p.Name)
 				if err != nil {
@@ -536,7 +538,9 @@ func handleSandboxProfileDirectories(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"created": creatable})
 		return
-	} else if r.PathValue("action") != "inspect" {
+	} else if r.PathValue("action") == "inspect" {
+		auditNothingDone(r)
+	} else {
 		writeError(w, http.StatusNotFound, "not_found", "unknown sandbox-profile directory action")
 		return
 	}
