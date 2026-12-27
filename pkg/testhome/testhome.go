@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -68,21 +69,31 @@ func Run(run func() int) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	keep := map[string]string{"GOPATH": filepath.Join(home, "go")}
-	if dir, err := os.UserCacheDir(); err == nil {
-		keep["GOCACHE"] = filepath.Join(dir, "go-build")
-	}
-	if dir, err := os.UserConfigDir(); err == nil {
-		keep["GOENV"] = filepath.Join(dir, "go", "env")
-	}
-	for name, value := range keep {
-		if os.Getenv(name) == "" {
-			_ = os.Setenv(name, value)
-		}
-	}
+	keepGo(home)
 	if err := os.Setenv("HOME", scratch); err != nil {
 		fmt.Fprintln(os.Stderr, "a HOME for the tests:", err)
 		return 1
 	}
 	return run()
+}
+
+// keepGo names Go's settings and caches as they are in home. What go env -w has set stays so,
+// as a variable would go before it.
+func keepGo(home string) {
+	set := func(name, value string) {
+		if os.Getenv(name) == "" {
+			_ = os.Setenv(name, value)
+		}
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		set("GOENV", filepath.Join(dir, "go", "env"))
+	}
+	written, _ := os.ReadFile(os.Getenv("GOENV"))
+	named := func(name string) bool { return strings.Contains("\n"+string(written), "\n"+name+"=") }
+	if !named("GOPATH") {
+		set("GOPATH", filepath.Join(home, "go"))
+	}
+	if dir, err := os.UserCacheDir(); err == nil && !named("GOCACHE") {
+		set("GOCACHE", filepath.Join(dir, "go-build"))
+	}
 }

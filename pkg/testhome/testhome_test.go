@@ -69,6 +69,7 @@ func TestRunHasAHomeOfItsOwn(t *testing.T) {
 		t.Setenv(name, "") // put back after the test
 	}
 	t.Setenv("HOME", accountHome())
+	t.Setenv("GOENV", filepath.Join(t.TempDir(), "none")) // not what the account has set
 	var scratch string
 	code := Run(func() int {
 		scratch = os.Getenv("HOME")
@@ -95,4 +96,22 @@ func TestRunHasAHomeOfItsOwn(t *testing.T) {
 		}
 		return 0
 	})
+}
+
+func TestKeepGoLeavesWhatGoEnvHasSet(t *testing.T) {
+	home := t.TempDir()
+	env := filepath.Join(home, "goenv")
+	if err := os.WriteFile(env, []byte("GOFLAGS=-trimpath\nGOCACHE=/fast/cache\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOENV", env)
+	t.Setenv("GOCACHE", "")
+	t.Setenv("GOPATH", "")
+	keepGo(home)
+	if got := os.Getenv("GOCACHE"); got != "" {
+		t.Errorf("GOCACHE = %q goes before what go env -w has set", got)
+	}
+	if got, want := os.Getenv("GOPATH"), filepath.Join(home, "go"); got != want {
+		t.Errorf("GOPATH = %q, want %q", got, want)
+	}
 }
