@@ -38,15 +38,19 @@ export function whyNot(error, machine) {
 }
 
 // plainPost is a post without what leads nowhere from here: tasks, and channels in its text.
-// Who picked is told by an id: people are the names in the thread.
+// Who picked is told by an id: people are the names in the thread, kept from reading to reading,
+// as a later one brings only what changed.
 const plainPost = (people) => (post) => ({
   ...post, channels: undefined,
   ...(post.state ? { state: { ...post.state, tasks: undefined } } : {}),
   ...(post.choices?.picked_by ? { choices: { ...post.choices, picked_by: people.get(post.choices.picked_by) || post.choices.picked_by } } : {}),
 });
-export function plainThread(answer) {
+export function plainThread(answer, people = new Map()) {
   const all = [answer.first, ...answer.posts].filter(Boolean);
-  const people = new Map(all.flatMap((post) => [[post.author, post.author_name], ...[post.state?.waits_for, ...(post.mentions || [])].filter(Boolean).map(({ id, name }) => [id, name])]));
+  for (const post of all) {
+    people.set(post.author, post.author_name);
+    for (const { id, name } of [post.state?.waits_for, ...(post.mentions || [])].filter(Boolean)) people.set(id, name);
+  }
   return { ...answer, first: answer.first && plainPost(people)(answer.first), posts: answer.posts.map(plainPost(people)) };
 }
 
@@ -59,13 +63,21 @@ export function createElsewhere({ api, now = Date.now }) {
   const busy = signal(false);
   let due = 0;
   let silent = 0;
+  let running = null; // the feed that is being read
+  let more = false; // and it was asked for again since
   const check = async () => {
     const mine = feed.peek();
     if (!mine) return;
+    if (running === mine) { more = true; return; }
+    running = mine;
     due = Infinity;
     busy.value = true;
-    await mine.reread();
-    if (mine !== feed.peek()) return;
+    do {
+      more = false;
+      await mine.reread();
+      if (mine !== feed.peek()) return;
+    } while (more);
+    running = null;
     busy.value = false;
     silent = mine.view.peek().error ? silent + 1 : 0;
     if (!silent) readAt.value = now();
@@ -83,14 +95,15 @@ export function createElsewhere({ api, now = Date.now }) {
       due = 0; // with the next tick
       readAt.value = 0;
       if (!address) return;
-      feed.value = createFeed(async (part) => plainThread(await api.thread(address, part)));
+      const people = new Map();
+      feed.value = createFeed(async (part) => plainThread(await api.thread(address, part), people));
     },
     async send(post) {
       try {
         return await api.post(post);
       } catch (error) {
         const unsure = !error.status || error.status >= 500 || UNSURE.includes(error.code);
-        throw Object.assign(error, { unsure, ...(unsure && error.status ? { said: `${machineOf(item.peek())} didn’t answer, so your post may have arrived or not.` } : {}) });
+        throw Object.assign(error, { unsure, ...(unsure && error.status ? { said: `${machineOf(post.thread)} didn’t answer, so your post may have arrived or not.` } : {}) });
       } finally { void check(); }
     },
   };
