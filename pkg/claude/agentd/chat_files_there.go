@@ -397,14 +397,14 @@ func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64, siz
 	for try := 1; ; try++ {
 		length := min(*size, f.key.size-at)
 		ctx, cancel := context.WithTimeout(context.Background(), fedPeerViewTimeout)
-		began := time.Now()
+		began := chatLineNow()
 		got, err := piece(ctx, at, length)
 		cancel()
 		if err == nil && (got.Offset != at || got.Size != f.key.size || int64(len(got.Data)) != length) {
 			return nil, &chatRefError{status: chatMachineFailed, code: "peer_invalid_response", message: "the file came broken; try again"}
 		}
 		if err == nil {
-			if time.Since(began) < chatFastPiece {
+			if chatLineNow().Sub(began) < chatFastPiece {
 				*size = min(*size*2, chatFilePiece)
 			}
 			return got.Data, nil
@@ -416,7 +416,7 @@ func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64, siz
 		switch ref.code {
 		case "peer_busy", chatPiecesBusy:
 		case "peer_unreachable":
-			if time.Since(began) < chatFastPiece && try >= 3 {
+			if chatLineNow().Sub(began) < chatFastPiece && try >= 3 {
 				return nil, err // it is away, and not slow
 			}
 			*size = max(*size/4, chatSmallestPiece)

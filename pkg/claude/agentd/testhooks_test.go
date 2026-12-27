@@ -904,6 +904,16 @@ func SetChatGivenPerDayForTest(bytes int64) func() {
 	return func() { SetChatGivenPerDayForTest(before) }
 }
 
+// ChatLineNowForTest is the time by that clock.
+func ChatLineNowForTest() time.Time { return chatLineNow() }
+
+// SetChatLineClockForTest is the clock by which pieces of files between machines are fast or slow.
+func SetChatLineClockForTest(now func() time.Time) func() {
+	before := chatLineNow
+	chatLineNow = now
+	return func() { chatLineNow = before }
+}
+
 // SetChatFilesThereForTest sets how much is kept of other machines' files, and has no pause before
 // a piece is asked for again.
 func SetChatFilesThereForTest(bytes int64) func() {

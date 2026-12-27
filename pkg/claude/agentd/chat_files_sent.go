@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,9 +30,16 @@ const (
 	// chatSendingKept is how long the outcome can be asked for.
 	chatSendingKept = time.Hour
 	// chatSendingMost is how long one goes on.
-	chatSendingMost   = 6 * time.Hour
-	chatSendingRounds = 5
+	chatSendingMost = 6 * time.Hour
+	// chatOfferedAgain is well before the other machine lets go of what waits (chatStagedFor).
+	chatOfferedAgain = 20 * time.Minute
+	// chatSmallestSentPiece comes through in its time at 5 KB a second.
+	chatSmallestSentPiece = 32 << 10
+	chatSendingRounds     = 5
 )
+
+// chatLineNow times the pieces of files between machines.
+var chatLineNow = time.Now
 
 // chatSending is a post that is on its way. chatSendings.Mutex guards what changes.
 type chatSending struct {
@@ -331,12 +339,16 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 			what[name] = v
 		}
 	}
-	err := chatTries(ctx, func() error {
-		ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
-		defer cancel()
-		return g.askNow(ctx, by, http.MethodPost, "files", nil, what, &is)
-	})
-	if err != nil {
+	var offered time.Time
+	offer := func() error {
+		offered = chatLineNow()
+		return chatTries(ctx, func() error {
+			ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
+			defer cancel()
+			return g.askNow(ctx, by, http.MethodPost, "files", nil, what, &is)
+		})
+	}
+	if err := offer(); err != nil {
 		if older := g.takesNoFiles(ctx, by, what, err); older != nil {
 			return older
 		}
@@ -346,13 +358,28 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 	if len(is.Have) != len(files) {
 		return broken
 	}
-	before := int64(0)
+	before, size, there := int64(0), int64(chatTakenPiece), slices.Clone(is.Have)
+	// The machine keeps for an hour what waits for its post. Offered again, a whole file stays, and
+	// one that has not begun is awaited anew.
+	again := func() error {
+		if chatLineNow().Sub(offered) < chatOfferedAgain {
+			return nil
+		}
+		err := offer()
+		var ref *chatRefError
+		if errors.As(err, &ref) && ref.code == chatMachineLimited {
+			// It takes no offers just now. The pieces and the post have limits of their own.
+			offered = offered.Add(time.Minute - chatOfferedAgain)
+			return nil
+		}
+		return err
+	}
 	for i, f := range files {
-		have := is.Have[i]
+		have := there[i]
 		if have < 0 || have > f.Size {
 			return broken
 		}
-		if err := f.send(ctx, by, g, have, func(n int64) { s.went(before + n) }); err != nil {
+		if err := f.send(ctx, by, g, have, &size, again, func(n int64) { s.went(before + n) }); err != nil {
 			return err
 		}
 		before += f.Size
@@ -381,8 +408,9 @@ func (g chatGroupThere) takesNoFiles(ctx context.Context, by chatCaller, where m
 	return &chatRefError{status: http.StatusConflict, code: "no_files_there", message: chatMachineRef(g.peer) + " takes no files yet: its tclaude is older. Nothing was sent"}
 }
 
-// send sends what is missing there of the file.
-func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupThere, have int64, went func(int64)) error {
+// send sends what is missing there of the file, in pieces of about size. They shrink when one took
+// long and didn't come through, and grow while they go fast. again is called before each.
+func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupThere, have int64, size *int64, again func() error, went func(int64)) error {
 	if have == f.Size {
 		return nil
 	}
@@ -394,23 +422,40 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 	stuck := 0
 	for have < f.Size {
 		went(have)
-		data := make([]byte, min(chatTakenPiece, f.Size-have))
-		if _, err := io.ReadFull(io.NewSectionReader(in, have, f.Size-have), data); err != nil {
-			return errors.New("a file changed while it was sent; attach it again")
+		if err := again(); err != nil {
+			return err
 		}
+		var data []byte
 		q := url.Values{"sha256": {f.SHA256}, "size": {strconv.FormatInt(f.Size, 10)}, "offset": {strconv.FormatInt(have, 10)}}
 		var is struct {
 			Have int64 `json:"have"`
 		}
+		// A piece that did arrive, but whose answer was lost, is not stored again: the machine
+		// says how much it has, whatever the size of the next try.
 		err := chatTries(ctx, func() error {
+			data = make([]byte, min(*size, f.Size-have))
+			if _, err := io.ReadFull(io.NewSectionReader(in, have, f.Size-have), data); err != nil {
+				return errors.New("a file changed while it was sent; attach it again")
+			}
 			ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
 			defer cancel()
-			return g.askNow(ctx, by, http.MethodPost, "files/piece", q, data, &is)
+			began := chatLineNow()
+			err := g.askNow(ctx, by, http.MethodPost, "files/piece", q, data, &is)
+			fast := chatLineNow().Sub(began) < chatFastPiece
+			var ref *chatRefError
+			switch {
+			case err == nil && fast:
+				*size = min(*size*2, chatTakenPiece)
+			case !fast && errors.As(err, &ref) && ref.code == "peer_unreachable":
+				*size = max(*size/4, chatSmallestSentPiece)
+			}
+			return err
 		})
 		if err != nil {
 			return err
 		}
-		if is.Have < have+int64(len(data)) {
+		// Another post may be sending the same file, in smaller pieces.
+		if is.Have < have+min(int64(len(data)), chatSmallestSentPiece) {
 			stuck++
 		}
 		if is.Have < 0 || is.Have > f.Size || stuck > 3 {
