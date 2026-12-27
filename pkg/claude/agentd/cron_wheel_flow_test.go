@@ -339,6 +339,16 @@ func TestTriggerWheel_MessageActionDrawsAndRendersTheEntry(t *testing.T) {
 		"the entry is rendered like the body template")
 	assert.Equal(t, "wheel \"pr-prompts\": size", msgs[0].Subject, "no subject template: the entry's subject")
 
+	// Another PR, with the wheel locked by the operator.
+	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceWheel, wheel, true))
+	_, err = db.UpsertAgentPRDetails(agentID, "https://github.com/tofutools/tclaude/pull/791", "ready", "open", "feature3", false)
+	require.NoError(t, err)
+	agentd.RunTriggerTickForTest(time.Now().UTC().Add(90 * time.Second))
+	msgs, err = db.ListAgentMessagesForConv(author, 10)
+	require.NoError(t, err)
+	require.Len(t, msgs, 2)
+	assert.Contains(t, []string{msgs[0].Body, msgs[1].Body}, "Is PR 791 small enough to review?")
+
 	// A disabled wheel refuses the action and sends nothing.
 	setWheelEnabled(t, wheel, false)
 	_, err = db.UpsertAgentPRDetails(agentID, "https://github.com/tofutools/tclaude/pull/790", "ready", "open", "feature2", false)
@@ -346,10 +356,10 @@ func TestTriggerWheel_MessageActionDrawsAndRendersTheEntry(t *testing.T) {
 	agentd.RunTriggerTickForTest(time.Now().UTC().Add(2 * time.Minute))
 	rows, err = db.ListTriggerFirings(created.ID, 10)
 	require.NoError(t, err)
-	require.Len(t, rows, 2)
+	require.Len(t, rows, 3)
 	assert.Equal(t, "wheel_unavailable", rows[0].Actions[0].Outcome)
 	assert.True(t, strings.Contains(rows[0].Actions[0].Detail, "disabled"), rows[0].Actions[0].Detail)
-	assert.Equal(t, 1, msgRowCount(t, author))
+	assert.Equal(t, 2, msgRowCount(t, author))
 }
 
 // What the operator's schedule draws from a wheel that agents can edit says so. A wheel that the
@@ -360,7 +370,7 @@ func TestCronWheel_TheOperatorsScheduleNamesAnEditableWheel(t *testing.T) {
 	const ann = "cwh9-anna-aaaa-bbbb-cccc-000000000001"
 	f.HaveConvWithTitle(ann, "ann")
 	f.HaveMember("crew", ann)
-	wheel := haveWheel(t, testWheel{Name: "notes", GroupID: g.ID, Entries: []db.WheelEntry{{Text: "Text.", Subject: "topic", Weight: 1}}})
+	wheel := haveWheel(t, testWheel{Name: "notes", GroupID: g.ID, Entries: []db.WheelEntry{{Text: "Text.", Subject: "to\npic", Weight: 1}}})
 	rec := humanReq(t, f, http.MethodPost, "/v1/cron", map[string]any{"target": "group:crew", "interval": "10m",
 		"body": "Mine.", "body_wheel_id": wheel, "queue_when_offline": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -377,18 +387,18 @@ func TestCronWheel_TheOperatorsScheduleNamesAnEditableWheel(t *testing.T) {
 	}
 	m := latest()
 	assert.Equal(t, "Mine.\n\nFrom the wheel \"notes\", which agents can edit:\n\nText.", m.Body)
-	assert.Equal(t, "[cron] wheel \"notes\": topic", m.Subject)
+	assert.Equal(t, "[cron] wheel \"notes\": to pic", m.Subject)
 
-	name := "no\ntes\":\n\n{{pr.title}} " + strings.Repeat("x", 100)
+	name := "no\ntes\":\n\n{{pr.title}} " + strings.Repeat("x", 70)
 	patchWheel(t, wheel, db.WheelPatch{Name: &name})
 	first, rest, _ := strings.Cut(strings.TrimPrefix(latest().Body, "Mine.\n\n"), "\n")
-	assert.Regexp(t, `^From the wheel "no tes: pr\.title x+…?", which agents can edit:$`, first, "a name stays in its line")
+	assert.Regexp(t, `^From the wheel "no tes: pr\.title x+…", which agents can edit:$`, first, "a name stays in its line")
 	assert.Equal(t, "\nText.", rest)
 
 	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceWheel, wheel, true))
 	m = latest()
 	assert.Equal(t, "Mine.\n\nText.", m.Body)
-	assert.Equal(t, "[cron] topic", m.Subject)
+	assert.Equal(t, "[cron] to\npic", m.Subject)
 }
 
 // A draw shown in a cron run or a trigger outcome reads exactly like one from

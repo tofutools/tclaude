@@ -81,16 +81,29 @@ func wheelMessageBody(prefix, entryText string) string {
 // plainWheelName is a wheel's name without what could end the line or the quotes that it stands
 // in, or be filled in by a trigger's template: agents give names too.
 func plainWheelName(name string) string {
-	name = strings.Map(func(r rune) rune {
-		switch {
-		case r == '"' || r == '{' || r == '}':
+	return oneLine(strings.Map(func(r rune) rune {
+		if r == '"' || r == '{' || r == '}' {
 			return -1
-		case !unicode.IsPrint(r):
+		}
+		return r
+	}, name))
+}
+
+func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
 			return ' '
 		}
 		return r
-	}, name)
-	return strings.Join(strings.Fields(name), " ")
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// wheelLocked says whether the operator has locked the wheel. When that cannot be read it is
+// not, so that a message rather has the line of asWheelWords than lacks it.
+func wheelLocked(id string) bool {
+	locked, err := db.GroupResourceLocks(resourceKindWheel)
+	return err == nil && locked[id]
 }
 
 // asWheelWords is what of a drawn entry goes into a message of the operator's: with a line that
@@ -101,7 +114,7 @@ func asWheelWords(wh *db.Wheel, entry db.WheelEntry) db.WheelEntry {
 	name := `"` + clipRunes(plainWheelName(wh.Name), 80) + `"`
 	entry.Text = "From the wheel " + name + ", which agents can edit:\n\n" + entry.Text
 	if entry.Subject != "" {
-		entry.Subject = "wheel " + name + ": " + entry.Subject
+		entry.Subject = "wheel " + name + ": " + oneLine(entry.Subject)
 	}
 	return entry
 }
@@ -150,10 +163,9 @@ func fireCronWheelJob(j *db.AgentCronJob, runID int64) (string, string) {
 	// tied to the message once that is queued. A draw whose message is never
 	// queued (a full queue, a DB error) stays recorded without a message.
 	draws := map[string]int64{}
-	// Read before the draw, so that nothing can be written in between.
-	marked := owner == "" && !db.GroupResourceLocked(resourceKindWheel, wh.ID)
 	var refusal string
 	content := func(conv string) (string, string, error) {
+		marked := owner == "" && !wheelLocked(wh.ID)
 		entry, drawID, err := DrawWheel(context.Background(), wh.ID, peerAgentID(conv), src)
 		if err != nil {
 			refusal = wheelDrawErrorText(err)
@@ -376,7 +388,7 @@ func drawTriggerWheel(rule *db.TriggerRule, ownerConv string, firingID int64, in
 		slog.Info("triggers: wheel unavailable", "rule", rule.ID, "wheel", wheelID, "reason", reason)
 		return db.WheelEntry{}, 0, reason
 	}
-	marked := (rule.OperatorAuthored || ownerConv == "") && !db.GroupResourceLocked(resourceKindWheel, wh.ID)
+	marked := (rule.OperatorAuthored || ownerConv == "") && !wheelLocked(wh.ID)
 	entry, drawID, err := DrawWheel(context.Background(), wh.ID, peerAgentID(targetConv),
 		WheelDrawSource{Kind: "trigger", ID: db.TriggerDrawSourceID(firingID, index)})
 	if err != nil {
