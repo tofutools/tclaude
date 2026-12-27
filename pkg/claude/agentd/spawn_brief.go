@@ -111,7 +111,19 @@ func convReadsInbox(convID string) bool {
 			tools = *profile.ToolGovernance
 		}
 	}
-	return launchRunsTclaude(h, sess.HarnessBuiltinMode, sess.SandboxImplementation, sess.ApprovalPolicy, tools) == harness.RunsYes
+	// A mode that is not one of the harness's says nothing about the agent.
+	mode, approval := sess.HarnessBuiltinMode, sess.ApprovalPolicy
+	if h.Sandbox != nil {
+		if _, err := h.Sandbox.ValidateMode(mode); err != nil {
+			mode = ""
+		}
+	}
+	if h.Approval != nil {
+		if _, err := h.Approval.ValidatePolicy(approval); err != nil {
+			approval = ""
+		}
+	}
+	return launchRunsTclaude(h, mode, sess.SandboxImplementation, approval, tools) == harness.RunsYes
 }
 
 // briefNote says that the agent was only pointed at its briefing and cannot follow, or perhaps
