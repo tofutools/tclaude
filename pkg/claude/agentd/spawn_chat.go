@@ -546,7 +546,7 @@ func chatStartFailed(postID, why string) {
 	}
 	name := cmp.Or(s.Name, s.Agent)
 	entry := db.NewChatPost{ChannelID: p.ChannelID, ReplyTo: p.ID, Author: s.Agent, AuthorName: "tclaude", Source: db.ChatSourceStart, Mentions: []string{s.By},
-		Body: name + " couldn't be started: " + why + ".\nThe task is still open. To try again, start an agent in this thread: `tclaude agent spawn --thread " + p.Thread() + "`"}
+		Body: name + chatStartFailedWords + ": " + why + ".\nThe task is still open. To try again, start an agent in this thread: `tclaude agent spawn --thread " + p.Thread() + "`"}
 	if s.By != db.ChatOperator {
 		if conv, err := db.CurrentConvForAgent(s.By); err == nil && conv != "" {
 			entry.Wakes = []db.ChatWake{{AgentID: s.By, Conv: conv, Why: db.ChatWakeNamed}}
@@ -565,6 +565,9 @@ func chatStartFailed(postID, why string) {
 	}
 	chatPushes.add(added)
 }
+
+// chatStartFailedWords follow the agent's name in the entry of a failed start.
+const chatStartFailedWords = " couldn't be started"
 
 // chatStartReads reports whether the new agent can read the thread by now.
 func chatStartReads(s *db.ChatStart) bool {

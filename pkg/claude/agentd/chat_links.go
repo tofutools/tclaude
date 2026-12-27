@@ -24,7 +24,14 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 	if !chatLinkPattern.MatchString(body) || !chatLinkPattern.MatchString(agent.ChatWithoutCode(body)) {
 		return nil, nil
 	}
-	channels, err := chatSearchChannels(r, by)
+	var channels []*db.ChatChannel
+	var err error
+	if by.here() {
+		channels, err = chatSearchChannels(r, by)
+	} else if channels, err = db.ListChatGroupChannels(in.GroupID, true); err == nil {
+		// Of the group that the link leads to.
+		channels, err = chatReadable(r, by, channels)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +102,7 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 
 // chatLinkViews are the channels that each of the posts names, as far as the reader, an
 // agent id or operator, can read them.
-func chatLinkViews(reader string, posts []*db.ChatPost) (map[string][]agent.ChatLink, error) {
+func chatLinkViews(reads func(*db.ChatChannel) (bool, error), posts []*db.ChatPost) (map[string][]agent.ChatLink, error) {
 	links, err := db.ChatLinksOf(posts)
 	if err != nil {
 		return nil, err
@@ -107,10 +114,14 @@ func chatLinkViews(reader string, posts []*db.ChatPost) (map[string][]agent.Chat
 			c, asked := channels[l.Channel]
 			if !asked {
 				if c, err = db.GetChatChannel(l.Channel); errors.Is(err, db.ErrChatChannelNotFound) {
-					c = nil
+					channels[l.Channel] = nil
+					continue
 				} else if err != nil {
 					return nil, err
-				} else if !chatCanRead(reader, c) {
+				}
+				if can, err := reads(c); err != nil {
+					return nil, err
+				} else if !can {
 					c = nil
 				}
 				channels[l.Channel] = c
@@ -122,4 +133,17 @@ func chatLinkViews(reader string, posts []*db.ChatPost) (map[string][]agent.Chat
 		}
 	}
 	return out, nil
+}
+
+// chatReader says for chatLinkViews what the caller can read, whatever request it is.
+func chatReader(by chatCaller) func(*db.ChatChannel) (bool, error) {
+	if by.here() {
+		return chatReaderOf(by.ID)
+	}
+	return func(c *db.ChatChannel) (bool, error) { return chatReads(nil, by, c) }
+}
+
+// chatReaderOf is chatReader for a participant of this machine.
+func chatReaderOf(id string) func(*db.ChatChannel) (bool, error) {
+	return func(c *db.ChatChannel) (bool, error) { return chatCanRead(id, c), nil }
 }

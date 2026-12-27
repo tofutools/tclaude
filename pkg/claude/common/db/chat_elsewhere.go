@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -113,4 +114,18 @@ func ChatNameElsewhere(participant string) (name string, err error) {
 		err = nil
 	}
 	return name, err
+}
+
+// ChatPostedFrom counts what a machine has posted since, and the bytes of its texts.
+func ChatPostedFrom(machine string, since time.Time) (posts int, bytes int64, err error) {
+	d, err := Open()
+	if err != nil {
+		return 0, 0, err
+	}
+	operator := ChatElsewhere{Machine: machine}.String()
+	// By channel, as the index of times is.
+	err = d.QueryRow(`SELECT COUNT(*), COALESCE(SUM(length(CAST(p.body AS BLOB))), 0)
+		FROM chat_channels c CROSS JOIN chat_posts p ON p.channel_id = c.id AND p.created_at >= ?
+		WHERE p.author = ? OR substr(p.author, 1, length(?)) = ?`, dbTime(since), operator, operator+"/", operator+"/").Scan(&posts, &bytes)
+	return posts, bytes, err
 }

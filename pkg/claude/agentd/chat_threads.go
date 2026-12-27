@@ -88,9 +88,13 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 	if err != nil {
 		return chatNamed{}, err
 	}
+	var outside func(text string) (*chatNames, error)
+	if by.here() {
+		outside = func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) }
+	}
 	out, err := resolveChatMentions(body, c, before, linked, func() bool {
-		return by.operator() || silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
-	}, func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) })
+		return by.operator() || by.agent() && silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
+	}, outside)
 	if err != nil || files {
 		return out, err
 	}
@@ -191,6 +195,14 @@ type chatSent struct {
 
 // answer is what the sender learns beside the post.
 func (s chatSent) answer(by chatCaller) map[string]any {
+	if !by.here() {
+		// Whom it reaches, and not whether they are there.
+		told := []map[string]string{}
+		for _, w := range s.wakes {
+			told = append(told, map[string]string{"id": w.AgentID, "name": chatParticipantName(w.AgentID), "why": w.Why})
+		}
+		return map[string]any{"created": s.created, "told": told}
+	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
@@ -331,8 +343,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
 	name := db.ChatOperator
-	if !by.operator() {
+	if by.agent() {
 		name = chatAgentName(by.Conv)
+	} else if !by.here() {
+		name = by.Name
 	}
 	ids, names := chatNamesOf(named)
 	if ask.ID != "" && names[ask.ID] == "" {
@@ -354,6 +368,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	// Last, so that a refused post stores nothing and leaves an upload as it was.
 	if !retry && !files.store(w, by) {
+		return sent, false
+	}
+	if !retry && !by.here() && !chatPeerMayStore(w, r, by, c, len(sent.wakes), len(text)) {
 		return sent, false
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
@@ -524,7 +541,7 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
 	out["channel_name"], out["kind"] = view.Name, view.Kind
 	out["mentioned"] = chatMentionViews(mentions[p.ID])
-	links, err := chatLinkViews(by.ID, []*db.ChatPost{p})
+	links, err := chatLinkViews(chatReader(by), []*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -532,7 +549,7 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	if len(links) > 0 {
 		out["channels"] = links[p.ID]
 	}
-	if link := chatPostURL(p); link != "" {
+	if link := chatPostURL(p); link != "" && by.here() {
 		out["url"] = link
 	}
 	if len(unresolved) > 0 {
@@ -680,7 +697,7 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	out := map[string]any{"first": first[0]}
-	if link := chatPostURL(p); link != "" {
+	if link := chatPostURL(p); link != "" && by.here() {
 		out["url"] = link
 	}
 	if by.operator() {
@@ -820,6 +837,19 @@ func requireChatThreadChange(w http.ResponseWriter, r *http.Request, by chatCall
 // of somebody else wait for another such agent: who is waited for may mark it done.
 func requireChatAskInside(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, root, asked string) bool {
 	if root == "" || asked == "" || asked == db.ChatOperator {
+		return true
+	}
+	if !by.here() {
+		// Whoever is of a linked machine has the channel by a link alone.
+		first, err := db.GetChatPost(root)
+		if err != nil {
+			writeChatError(w, err)
+			return false
+		}
+		if chatReadsOnlyByLink(asked, c) && first.Author != by.ID && first.Author != asked {
+			writeError(w, http.StatusForbidden, "auth", "you use this channel by a link: in a thread that you did not begin, ask somebody who is in the channel")
+			return false
+		}
 		return true
 	}
 	via, err := chatOnlyByLink(r, by, c)

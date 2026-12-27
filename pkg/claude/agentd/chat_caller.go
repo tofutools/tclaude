@@ -28,13 +28,15 @@ func (k chatCallerKind) String() string {
 }
 
 // chatCaller is who a chat request comes from, or for whom tclaude asks or posts by itself.
-// theOperator, agentHere and chatCallerOf alone make one.
+// theOperator, agentHere and chatCallerOf alone make one (servePeerChat adds the name).
 type chatCaller struct {
 	kind chatCallerKind
 	// Conv is the conversation of an agent here, "" for everybody else.
 	Conv string
 	// ID is the participant. One of a linked machine is a peerPrincipal.
 	ID string
+	// Name is what an agent of a linked machine is called there, "" for everybody else.
+	Name string
 }
 
 func (c chatCaller) operator() bool { return c.kind == chatOperatorHere }

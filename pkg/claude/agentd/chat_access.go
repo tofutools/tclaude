@@ -152,6 +152,9 @@ func chatIsInAsSteward(id string, c *db.ChatChannel) (bool, error) {
 // it aside: itself, or by a link.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
 	if !by.here() {
+		if slug != PermChatRead && slug != PermChatPost {
+			return false, nil // a link gives those two and nothing else
+		}
 		link, err := chatLinkFromMachine(by, c)
 		return link != nil, err
 	}
@@ -272,8 +275,13 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 // requireChatPost gates a post in a channel that the caller can read.
 func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
 	if !by.here() {
-		refuseChatCaller(w, r, by, PermChatPost)
-		return false
+		ok, err := chatHolds(r, by, PermChatPost, c)
+		if err != nil {
+			writeChatError(w, err)
+		} else if !ok {
+			refuseChatCaller(w, r, by, PermChatPost)
+		}
+		return err == nil && ok
 	}
 	if c.Kind == db.ChatDirect {
 		// Between those two, by the rule for messages (requireChatDirect).

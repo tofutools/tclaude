@@ -404,7 +404,7 @@ func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	links, err := chatLinkViews(agentID, all)
+	links, err := chatLinkViews(chatReaderOf(agentID), all)
 	if err != nil {
 		return nil, err
 	}

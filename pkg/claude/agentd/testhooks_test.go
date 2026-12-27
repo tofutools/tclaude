@@ -696,6 +696,38 @@ func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
 }
 
+// PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
+func PeerChatRoutePatterns() []string {
+	var out []string
+	for pattern := range peerChatRoutes {
+		out = append(out, pattern)
+	}
+	return out
+}
+
+// PeerAgentViewHandlerForTest answers an agent of a linked machine, for the groups that its
+// machine checked.
+func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
+	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
+}
+
+// SpendInboundMailForTest uses up n of what a linked machine can send agents here in a minute.
+func SpendInboundMailForTest(instanceID string, n int) bool {
+	return currentFederation().allowInboundN(instanceID, n)
+}
+
+// PeerViewBodyLimitForTest is how large a request of a linked machine to path may be.
+func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) }
+
+// ResetChatPeerLimitsForTest forgets what linked machines asked for.
+func ResetChatPeerLimitsForTest() {
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
+		l.mu.Lock()
+		clear(l.at)
+		l.mu.Unlock()
+	}
+}
+
 // ChatRoutePatterns are the patterns of all chat routes.
 func ChatRoutePatterns() []string {
 	var out []string
@@ -3212,6 +3244,11 @@ func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (re
 	}
 	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
 		t.Fatal(err)
+	}
+	for _, slug := range []string{PermChatChannelsManage, PermChatChannelsCreateUngrouped, PermGroupsMembersManage, ""} {
+		if more, err := chatHolds(r, by, slug, c); err != nil || more {
+			t.Fatalf("a link gives reading and posting only, not %q (%v)", slug, err)
+		}
 	}
 	return read, post
 }

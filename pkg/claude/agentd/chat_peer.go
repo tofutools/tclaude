@@ -1,0 +1,278 @@
+package agentd
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+)
+
+// The chat for linked machines: the open channels of a group here, for whom a link from there
+// gives them (chatLinkFromMachine). The link is the only way in. No grant opens these routes, and
+// unrestricted trust doesn't either, so that they are no part of what a peer view lists as held or
+// left out. Everything here is answered by the chat's own code, for a caller who is not of this
+// machine; what is not one of these routes stays closed.
+
+// What a machine can do, all its agents and its operator together. Whom its posts wake counts as
+// its mail does (fedInboundMailPerMinute).
+const (
+	chatPeerReadsPerMinute = 120
+	// chatPeerPostsPerMinute counts those that are refused too.
+	chatPeerPostsPerMinute = 20
+	chatPeerPostsPerDay    = 1000
+	chatPeerBytesPerDay    = 16 << 20
+	// chatPeerPostBodyLimit holds a post of 64 KiB with JSON's escapes.
+	chatPeerPostBodyLimit = 400 << 10
+)
+
+// peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal).
+var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
+	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
+	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
+	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
+	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
+}
+
+func addPeerChatRules(rules map[string]peerViewRule) {
+	for pattern, handler := range peerChatRoutes {
+		rule := peerViewRule{feature: "groups.chat", requires: PermChatRead, group: true, byLink: true}
+		serve := func(w http.ResponseWriter, r *http.Request, v *peerView, _ peerViewRule) {
+			servePeerChat(w, r, v, handler)
+		}
+		if strings.HasPrefix(pattern, "GET ") {
+			rule.serve = serve
+		} else {
+			rule.write = serve
+		}
+		rules[pattern] = rule
+	}
+}
+
+// servePeerChat finds out who asks and for which group. Without a link that opens the group's
+// channels nothing is there, whatever the reason.
+func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup)) {
+	nothing := func() { writeError(w, http.StatusNotFound, "not_found", "object not found") }
+	if !chatMachinesOn() {
+		nothing()
+		return
+	}
+	machine := v.peer.InstanceID
+	if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
+		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
+		return
+	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
+		chatPeerLimited(w, fmt.Sprintf("has tried to post here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
+		return
+	}
+	// The authority holds no gate: what asks for a right on the way is refused.
+	a := &peerGrantAuthority{peer: machine, author: peerFollowUpAuthor(v, machine), principal: peerPrincipal(v, machine), operator: v.agent == nil}
+	r = r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a))
+	by, err := chatCallerOf(r)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if v.agent != nil {
+		by.Name = v.agent.Name
+	}
+	g, err := chatGroupForMachine(by, r.PathValue("name"))
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if g == nil {
+		nothing()
+		return
+	}
+	a.group = g
+	v.groupName = g.Name
+	handler(w, r, by, g)
+}
+
+// chatPeerQuery refuses what a route doesn't know, rather than answer something else than was
+// asked for.
+func chatPeerQuery(w http.ResponseWriter, r *http.Request, known ...string) bool {
+	for name := range r.URL.Query() {
+		if !slices.Contains(known, name) {
+			writeError(w, http.StatusBadRequest, "invalid_arg", proto.SafeName(name, false)+" does not work in a channel on another machine")
+			return false
+		}
+	}
+	return true
+}
+
+var chatPeerPageParams = []string{"limit", "max_chars", "before", "after", "changed_after", "since", "until", "around", "notices"}
+
+func handlePeerChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	if !chatPeerQuery(w, r) {
+		return
+	}
+	channels, err := chatGroupChannels(g.ID, false)
+	if err == nil {
+		channels, err = chatReadable(r, by, channels)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out := []chatChannelJSON{}
+	for _, c := range channels {
+		out = append(out, chatChannelView(c, by))
+	}
+	if err := addChatUnread(by, out); err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
+}
+
+// handlePeerChatHistory serves ?channel=, by its id or its name in the group.
+func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	if !chatPeerQuery(w, r, append([]string{"channel"}, chatPeerPageParams...)...) {
+		return
+	}
+	c, err := chatPeerChannel(r, by, g, r.URL.Query().Get("channel"))
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{})
+}
+
+func chatPeerChannel(r *http.Request, by chatCaller, g *db.AgentGroup, ref string) (*db.ChatChannel, error) {
+	asked := ref
+	if ref != "" && !db.IsChatChannelID(ref) {
+		ref = "ch:" + g.Name + "/" + ref
+	}
+	c, err := resolveChatChannel(r, by, ref, false)
+	if err == nil && c.GroupID != g.ID {
+		return nil, chatNoChannel(proto.SafeName(asked, false))
+	}
+	return c, err
+}
+
+// handlePeerChatThread serves the thread that ?post= is in.
+func handlePeerChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	if !chatPeerQuery(w, r, append([]string{"post"}, chatPeerPageParams...)...) {
+		return
+	}
+	id := r.URL.Query().Get("post")
+	_, c, err := resolveChatPost(r, by, id)
+	if err == nil && c.GroupID != g.ID {
+		err = chatNoPost(proto.SafeName(id, false))
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if !r.URL.Query().Has("post") {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "which post?")
+		return
+	}
+	handleChatThread(w, r, by)
+}
+
+// handlePeerChatPost adds a post or an answer. It takes what works over a link, and refuses the
+// rest of a post's fields.
+func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	var body struct {
+		// Channel is its id or its name in the group. It may be left out with Thread.
+		Channel string `json:"channel"`
+		Thread  string `json:"thread"`
+		Body    string `json:"body"`
+		Key     string `json:"key"`
+		Ask     string `json:"ask"`
+	}
+	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
+		return
+	}
+	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask}
+	if body.Thread != "" {
+		_, c, err := resolveChatPost(r, by, body.Thread)
+		if err == nil && c.GroupID != g.ID {
+			err = chatNoPost(proto.SafeName(body.Thread, false))
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	if body.Channel != "" || body.Thread == "" {
+		c, err := chatPeerChannel(r, by, g, body.Channel)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		post.Channel = c.ID
+	}
+	if sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{}); ok {
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
+	}
+}
+
+// chatPeerMayStore is asked right before a post is stored: whether the link is still there, and
+// whether the machine has room for it and for whom it wakes.
+func chatPeerMayStore(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, wakes, size int) bool {
+	if !requireChatPost(w, r, by, c) {
+		return false
+	}
+	from, _ := db.ParseChatElsewhere(by.ID)
+	posts, bytes, err := db.ChatPostedFrom(from.Machine, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		writeChatError(w, err)
+		return false
+	}
+	if posts >= chatPeerPostsPerDay {
+		chatPeerLimited(w, fmt.Sprintf("has posted here %d times in the last 24 hours", posts), time.Hour)
+		return false
+	}
+	if bytes+int64(size) > chatPeerBytesPerDay {
+		chatPeerLimited(w, fmt.Sprintf("has posted %d MiB of text here in the last 24 hours, and more is not taken", chatPeerBytesPerDay>>20), time.Hour)
+		return false
+	}
+	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(from.Machine, min(wakes, fedInboundMailPerMinute)) {
+		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", fedInboundMailPerMinute), time.Minute)
+		return false
+	}
+	return true
+}
+
+// chatPeerLimited refuses what is over a limit, which is the machine's: who is refused may have
+// done nothing.
+func chatPeerLimited(w http.ResponseWriter, what string, wait time.Duration) {
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "machine_limited", "retry_after_seconds": int(wait / time.Second),
+		"error": "your machine " + what + ", all its agents and its operator together; nothing is stored, try again in " + map[bool]string{true: "a minute", false: "an hour"}[wait <= time.Minute]})
+}
+
+// peerChatPostPath reports whether path is the route that posts.
+func peerChatPostPath(path string) bool {
+	group, ok := strings.CutPrefix(path, "/v1/groups/")
+	if ok {
+		group, ok = strings.CutSuffix(group, "/chat/posts")
+	}
+	return ok && group != "" && !strings.Contains(group, "/")
+}
+
+// chatPeerLimiter counts what each machine asks for in a minute.
+type chatPeerLimiter struct {
+	mu    sync.Mutex
+	limit int
+	at    map[string][]time.Time
+}
+
+var (
+	chatPeerReads = &chatPeerLimiter{limit: chatPeerReadsPerMinute, at: map[string][]time.Time{}}
+	chatPeerPosts = &chatPeerLimiter{limit: chatPeerPostsPerMinute, at: map[string][]time.Time{}}
+)
+
+func (l *chatPeerLimiter) allow(machine string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return allowPerMinute(l.at, machine, l.limit)
+}

@@ -235,7 +235,7 @@ func TestPeerGroupGateGrantsAreGroupLocal(t *testing.T) {
 // only unrestricted trust reaches names a slug a peer will be granted for it.
 func TestPeerViewRulesMatchFederationReach(t *testing.T) {
 	for pattern, rule := range peerViewRules() {
-		if rule.publicRead && rule.requires == "" {
+		if rule.byLink || rule.publicRead && rule.requires == "" {
 			continue
 		}
 		reach, known := slugFederationReach[rule.requires]
