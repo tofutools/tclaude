@@ -151,7 +151,7 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 
 	// Start session unless detached
 	if !detached {
-		fmt.Printf("\nStarting Claude session...\n")
+		fmt.Printf("\nStarting session...\n")
 
 		newParams := &session.NewParams{
 			Dir: worktreePath,

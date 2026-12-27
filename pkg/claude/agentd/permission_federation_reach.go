@@ -98,8 +98,9 @@ const peerInboxWatchWhy = "delivers another member's mail into the calling agent
 // and the slug only revalidates an agent owner no path creates.
 const peerTriggersManageWhy = "trigger rules are authored only by this node's operator"
 
-// peerChatWhy: linked machines are a later step of the chat.
-const peerChatWhy = "the chat stays on its own machine for now"
+// peerChatWhy: between machines a link between two groups opens the open
+// channels (docs/chat-machines.md), not a grant.
+const peerChatWhy = "on another machine, a link to one of its groups opens the chat's channels, not a permission"
 
 const peerAboutWhy = "what an agent says of itself stays on its own machine for now"
 

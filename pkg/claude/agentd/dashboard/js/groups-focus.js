@@ -103,7 +103,7 @@ export function RunKindFilter({ state, wizard = false, source = processContext }
   const counts = source.status.value === 'ready' ? runKindCounts(source.context.value) : null;
   return html`
     <${ViewMenuSep} />
-    <${ViewMenuHeading} title=${wizard ? 'Which rites each party shows' : 'Which runs each group’s Processes section shows'}>${wizard ? 'Rites' : 'Processes'}<//>
+    <${ViewMenuHeading} title=${wizard ? 'Which rites each party shows' : 'Which process runs each group shows'}>${wizard ? 'Rites' : 'Processes'}<//>
     <div class="groups-run-kinds" role="group" aria-label=${wizard ? 'Show rites' : 'Show processes'}>
       ${RUN_KINDS.map((kind) => {
         const checked = runFilterHas(filter, kind);

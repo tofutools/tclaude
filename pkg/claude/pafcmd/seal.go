@@ -27,7 +27,7 @@ func identityPath() string { return filepath.Join(config.DataDir(), "federation"
 type encryptParams struct {
 	File string   `descr:"PAF file to encrypt" positional:"true"`
 	Out  string   `long:"out" short:"o" help:"Write the encrypted PAF here (conventionally <name>.paf.age)."`
-	To   []string `long:"to" help:"A recipient: a federation peer's instance id, name or label, or an age1… recipient. Repeatable."`
+	To   []string `long:"to" help:"A recipient: a federation peer's instance id or label, or an age1… recipient. Repeatable."`
 }
 
 func encryptCmd() *cobra.Command {

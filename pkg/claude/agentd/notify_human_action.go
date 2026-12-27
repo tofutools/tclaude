@@ -41,7 +41,7 @@ const humanActionTitleRunes = 40
 // humanActionTabs are the dashboard tabs an action can go to.
 var humanActionTabs = map[string]struct{ label, path string }{
 	"groups":      {"Groups", "/"},
-	"terminals":   {"Terminals", "/terminals"},
+	"terminals":   {"Collab", "/terminals"},
 	"automations": {"Automations", "/automations"},
 	"processes":   {"Processes", "/automations/processes"},
 	"plugins":     {"Plugins", "/plugins"},

@@ -110,8 +110,9 @@ func runSetup(p *setupParams) error {
 	fmt.Println()
 	fmt.Println("On the phone:")
 	fmt.Printf("  1. Transfer %s to the device and install it (iOS: Settings → Profile; Android: Settings → Security → install a certificate).\n", res.P12Path)
-	fmt.Println("  2. Browse to https://<this-machine>:" + portOf(p.Bind) + " — accept the self-signed warning, pick the installed client cert, then enter the passphrase.")
-	fmt.Println("  (A self-signed server cert shows a browser warning on LAN; a mesh/tunnel preset with a real cert avoids it.)")
+	fmt.Printf("  2. Install %s there too and trust it as a certificate authority. The dashboard's add-device page offers it for download.\n", res.CACertPath)
+	fmt.Println("  3. Browse to https://<this-machine>:" + portOf(p.Bind) + ", pick the installed client cert, then enter the passphrase.")
+	fmt.Println("  Never click through a certificate warning there: it means that the authority from step 2 is not trusted on the device, or that something else answers and could capture the passphrase.")
 	return nil
 }
 

@@ -399,9 +399,8 @@ shower as well as by members.
 
 The operator sets or clears a lock from the dashboard
 (`POST /api/resource-locks`). An agent does it with
-`tclaude agent resources lock|unlock <kind> <id>` (`POST /v1/resource-locks`;
-not for a wheel, which only you, or a linked peer with the grant, lock and
-unlock) when it holds `groups.resources.lock` in every group the resource
+`tclaude agent resources lock|unlock <kind> <id>` (`POST /v1/resource-locks`)
+when it holds `groups.resources.lock` in every group the resource
 belongs to (each group a process template is pinned to); a resource in no group
 needs an unscoped grant. The same grant lets the agent change the resource while
 it is locked, as the operator can, including a re-show that replaces a locked
