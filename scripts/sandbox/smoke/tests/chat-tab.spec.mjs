@@ -1791,16 +1791,31 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   const post = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
   const button = page.locator('.chat-filter-button');
   const row = page.locator('.chat-filter');
-  await button.click();
+  const search = page.locator('.chat-channel-pane .chat-search');
+  const words = search.locator('input[type=search]');
+  await field(page).click();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(words).toBeFocused();
   await page.keyboard.type('violet');
-  await expect(row.locator('.chat-filter-says')).toContainText('1 of ');
+  await expect(search).toContainText('1 of ');
   await expect(post('The green one is not.')).toHaveCount(0);
   await expect(post('The violet button is ready.')).toHaveCount(1);
   await page.reload();
-  await expect(row.locator('input[type=search]')).toHaveValue('violet');
+  await expect(words).toHaveValue('violet');
   await expect(post('The green one is not.')).toHaveCount(0);
-  await row.getByRole('button', { name: 'Clear' }).click();
+  await words.press('Escape');
+  await expect(words).toHaveValue('');
   await expect(post('The green one is not.')).toHaveCount(1);
+  // The switch puts the row away, also after a reload, and the filter is reached at the top then.
+  const magnifier = page.locator('.chat-head .chat-search-button');
+  await magnifier.click();
+  await page.reload();
+  await expect(magnifier).toHaveAttribute('aria-pressed', 'false');
+  await expect(search).toHaveCount(0);
+  await expect(page.locator('.chat-head .chat-filter-button')).toBeVisible();
+  await magnifier.click();
+  await expect(words).toBeFocused();
+  await button.click();
 
   // Its thread is done, and goes.
   await post('The green one is not.').hover();
