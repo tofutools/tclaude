@@ -3,6 +3,8 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,10 +116,14 @@ type chatListed struct {
 	Totals map[string]int
 }
 
+// of gives the names, that of a direct message with its two members in alphabetical order: they
+// were added at the same moment, and then their random ids say who comes first.
 func (l chatListed) of(along, kind string) (names []string) {
 	for _, c := range l.Channels {
 		if c.Along == along && c.Kind == kind {
-			names = append(names, c.Name)
+			members := strings.Split(c.Name, ", ")
+			slices.Sort(members)
+			names = append(names, strings.Join(members, ", "))
 		}
 	}
 	return names
