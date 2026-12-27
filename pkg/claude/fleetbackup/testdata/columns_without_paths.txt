@@ -601,6 +601,7 @@ federation_peer_grants.peer
 federation_peer_grants.scope
 federation_peer_grants.slug
 federation_peer_grants.spawn_policy
+federation_peer_human_chat.peer
 federation_peer_proposals.authority
 federation_peer_proposals.body
 federation_peer_proposals.decision

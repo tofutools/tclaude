@@ -31,13 +31,14 @@ type chatFilterJSON struct {
 
 // chatFoundJSON is an answer for which a post is shown that does not fit itself.
 type chatFoundJSON struct {
-	Post       string         `json:"post"`
-	Seq        int64          `json:"seq"`
-	Author     string         `json:"author"`
-	AuthorName string         `json:"author_name,omitempty"`
-	Outside    bool           `json:"outside,omitempty"`
-	CreatedAt  string         `json:"created_at"`
-	Piece      []db.ChatPiece `json:"piece"`
+	Post        string         `json:"post"`
+	Seq         int64          `json:"seq"`
+	Author      string         `json:"author"`
+	AuthorName  string         `json:"author_name,omitempty"`
+	FromMachine string         `json:"from_machine,omitempty"`
+	Outside     bool           `json:"outside,omitempty"`
+	CreatedAt   string         `json:"created_at"`
+	Piece       []db.ChatPiece `json:"piece"`
 }
 
 // chatFiltered are the posts of a channel that fit a request's filter.
@@ -146,7 +147,7 @@ func (f *chatFiltered) view(by chatCaller, c *db.ChatChannel, readSeq *int64) (c
 }
 
 // addFound says of each post for which answer it is shown.
-func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) error {
+func (f *chatFiltered) addFound(parent context.Context, by chatCaller, posts []chatPostJSON) error {
 	var ids []string
 	at := map[string]int{}
 	for i, p := range posts {
@@ -165,7 +166,8 @@ func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) er
 	}
 	for _, hit := range found {
 		p := hit.Post
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), Outside: chatFromOutside(p),
+		name, machine := chatAuthorFor(by, p)
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: chatFromOutside(p),
 			CreatedAt: rfc3339(p.CreatedAt), Piece: hit.Piece}
 	}
 	return err

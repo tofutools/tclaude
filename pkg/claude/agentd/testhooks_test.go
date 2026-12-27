@@ -3433,6 +3433,9 @@ func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
 // TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
 func TellOfLinkChannelsForTest() error { return tellOfLinkChannels() }
 
+// TellOfPeerHumanChatForTest is what it does then too.
+func TellOfPeerHumanChatForTest() error { return tellOfPeerHumanChat() }
+
 // CountChatUnreadForTest counts how often what is new for the operator is worked out.
 func CountChatUnreadForTest() (count func() int64, restore func()) {
 	var n atomic.Int64
@@ -3512,4 +3515,11 @@ func (k ChatFetchForTest) Open(ctx context.Context, piece func(at, length int64)
 			data, err := piece(at, length)
 			return chatFilePieceJSON{Size: k.Size, Offset: at, Data: data}, err
 		}}}
+}
+
+// ForgetHumanChatShownForTest is a restart, for what the machines were shown.
+func ForgetHumanChatShownForTest() {
+	peerHumanChatShown.Lock()
+	defer peerHumanChatShown.Unlock()
+	clear(peerHumanChatShown.at)
 }

@@ -59,7 +59,7 @@ func Cmd() *cobra.Command {
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{
 			proposalsCmd(), boardsCmd(), hubCmd(), accessCmd(), actionCmd(), linksCmd(), statusCmd(), nodeRunCmd(), nodeScriptSettingsCmd(), identityCmd(), connectCmd(), joinCmd(), disconnectCmd(), auditCmd(),
-			jobsCmd(), reposCmd(), modelsCmd(), peersCmd(), trustCmd(), untrustCmd(), agentViewsCmd(), nodeProfilesCmd(), enrollTokenCmd(), enrollCmd(), becomeNodeCmd(), enrollmentsCmd(),
+			jobsCmd(), reposCmd(), modelsCmd(), peersCmd(), trustCmd(), untrustCmd(), agentViewsCmd(), humanChatCmd(), nodeProfilesCmd(), enrollTokenCmd(), enrollCmd(), becomeNodeCmd(), enrollmentsCmd(),
 			grantCmd(), extendCmd(), revokeCmd(), grantsCmd(), sharesCmd(), remoteCmd(), peerViewCmd(), nodesCmd(), nodeLabelsCmd(), sessionsCmd(), fileCmd(), humanInboxCmd(), attachCmd(), viewersCmd(), kickCmd(),
 			sendCmd(), outboxCmd(), notifyCmd(), inboxCmd(), awayCmd(), returnCmd(), answerCmd(),
 			spawnRequestCmd(), requestsCmd(), offerConfigCmd(), offersCmd(), shareAgentCmd(), moveAgentCmd(), movesCmd(), teleportControlCmd(),
@@ -522,6 +522,44 @@ func agentViewsCmd() *cobra.Command {
 				os.Exit(rc)
 			}
 			fmt.Fprintf(cliStdout, "agent views from %s: %s\n", out.Label, out.Policy)
+		},
+	}.ToCobra()
+}
+
+type humanChatParams struct {
+	Peer string `pos:"true" help:"Trusted peer label or instance id"`
+	Set  string `pos:"true" optional:"true" alts:"on,off" help:"on or off; omitted shows it"`
+}
+
+func humanChatCmd() *cobra.Command {
+	return boa.CmdT[humanChatParams]{
+		Use:         "human-chat",
+		Short:       "Show or set whether a peer's operator may see and answer what waits for you in the chat here, also in private channels, and your direct messages (its rights still bound it)",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *humanChatParams, _ *cobra.Command, _ []string) {
+			var out struct {
+				Label   string `json:"label"`
+				Reads   bool   `json:"reads"`
+				Answers bool   `json:"answers"`
+				Why     string `json:"why"`
+			}
+			if p.Set == "" {
+				if rc := agent.RequireDaemonOrExit(cliStderr); rc != 0 {
+					os.Exit(rc)
+				}
+				if e := agent.DaemonGet("/v1/federation/peers/human-chat?peer="+url.QueryEscape(p.Peer), &out); e != nil {
+					os.Exit(fail(cliStderr, e))
+				}
+			} else if rc := post(cliStderr, "/v1/federation/peers/human-chat", map[string]any{"instance": p.Peer, "off": p.Set == "off"}, &out); rc != 0 {
+				os.Exit(rc)
+			}
+			says := "cannot see it: " + out.Why
+			if out.Answers {
+				says = "can read and answer it"
+			} else if out.Reads {
+				says = "can read it, not answer"
+			}
+			fmt.Fprintf(cliStdout, "what waits for you in the chat: the operator of %s %s\n", out.Label, says)
 		},
 	}.ToCobra()
 }

@@ -76,6 +76,20 @@ func messageNudgeText(msgID int64) string {
 		msgID, msgID)
 }
 
+// messageOperatorAt says from which machine the operator wrote the message, as ", from hub", or ""
+// for this one. It is pasted, so a name that can't be is replaced.
+func messageOperatorAt(id int64) string {
+	p, err := db.ChatPostOfMessage(id)
+	if err != nil || p == nil {
+		return ""
+	}
+	at := chatOperatorAt(p)
+	if at != "" && (!pasteSafeLine(at) || strings.ContainsAny(at, "];")) {
+		return ", from another machine"
+	}
+	return at
+}
+
 // messageNudgeTextFor chooses inline-vs-pointer delivery exactly once for a
 // claimed row. The returned consumed flag must be committed with the same
 // attempt after the text lands; recomputing it later could disagree if config
@@ -100,7 +114,7 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	}
 	if db.IsOperatorAgentMessage(m.ID) {
 		if chatAnswerable(m.ID) {
-			return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d. Answer with: tclaude agent reply %d]", m.ID, m.ID, m.ID), false
+			return fmt.Sprintf("[system: new agent message #%d from the human operator%s. Read it with: tclaude agent inbox read %d. Answer with: tclaude agent reply %d]", m.ID, messageOperatorAt(m.ID), m.ID, m.ID), false
 		}
 		return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d.]", m.ID, m.ID), false
 	}
@@ -201,7 +215,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	fmt.Fprintf(&b, "[system: new agent message #%d", m.ID)
 	switch {
 	case operatorAuthored:
-		b.WriteString(" from the human operator")
+		b.WriteString(" from the human operator" + messageOperatorAt(m.ID))
 	case sender != "":
 		fmt.Fprintf(&b, " from %s", sender)
 	}
@@ -595,7 +609,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	}
 	resp["replyable"] = replyable
 	if operatorAuthored {
-		resp["from_title"] = "human operator"
+		resp["from_title"] = "human operator" + messageOperatorAt(m.ID)
 	} else if there != nil {
 		resp["from_title"] = there.from()
 	} else if m.FromConv == "" && remoteLabel == "" {
