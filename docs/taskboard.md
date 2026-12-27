@@ -89,10 +89,11 @@ tclaude agent taskboard ls crew --backlog         # list it, after the ideas
   started (`N in backlog`). An epic itself is not parked.
 - **Who.** Parking and bringing back is a change of the task:
   `taskboard.write` defers any task, `taskboard.own` only your own.
-- **Moves.** A parked task moved to another group stays parked unless the
-  move names a stage. An unassigned task reopens in the stage it was
-  closed in, so a parked one dropped and reopened is parked again (an
-  assigned one comes back started, in next, as any reopen does).
+- **Moves.** A parked task moved to another group stays parked unless the move
+  names a stage. Moved to a group on another node with the CLI, it lands in the
+  ideas; `--stage backlog` keeps it parked. An unassigned task reopens in the
+  stage it was closed in, so a parked one dropped and reopened is parked again
+  (an assigned one comes back started, in next, as any reopen does).
 - **Columns.** `backlog` is a built-in name, so a custom column cannot take
   it, and `--stage backlog` always names the stage.
 
@@ -1035,13 +1036,12 @@ tclaude agent permissions slugs | grep taskboard.options
   node's board context, the agent gets a board's options summary only where
   it also holds `taskboard.options.read` for that node and group.
 
-**Changed in this release.** `taskboard.write` used to change a board's
-options and `taskboard.read` used to read them. They no longer do, and there
-is no alias. Owners keep both through ownership, and members read their own
-group's board options through membership. An agent or a linked node that
-changed options under an explicit `taskboard.write` grant needs
-`taskboard.options.write` (or `taskboard.options.own.write` for its own
-group's board) now.
+**Changed in November 2026.** `taskboard.write` used to change a board's options
+and `taskboard.read` used to read them. They no longer do, and there is no
+alias. Owners keep both through ownership, and members read their own group's
+board options through membership. An agent or a linked node that changed options
+under an explicit `taskboard.write` grant needs `taskboard.options.write` (or
+`taskboard.options.own.write` for its own group's board) now.
 
 Before board options, the idle check ran on every board with
 `taskboard.idle_grace` (default 5 minutes). Board options first made it
@@ -1370,11 +1370,10 @@ tclaude federation grant bob taskboard.options.write --scope group=crew
 - An import's title lookups run as the linked node, which holds no proxy
   grant here, so each ref keeps its id as its title.
 
-From the CLI, add `--peer <node>` to any verb: `ls <group>`, `ls --summary`,
-`show`, `activity` (`history`), `comment add|edit|rm|ls`, `add` (including imports), `ask`, `edit`, `move`, `promote`,
-`demote`, `block`, `unblock`, `drop`, `done`, `reopen`, `assign`, `unassign`, and
-`groups set-taskboard-writers`. `take`, `release` and `report` act on
-yourself, so they have no `--peer`.
+From the CLI, add `--peer <node>` to any verb, and to
+`groups set-taskboard-writers`. The exceptions are `take`, `release` and
+`report`, which act on yourself, and `move-to-group`, which takes
+`<group>@<peer>`.
 
 An agent on the calling node also needs its own grant for the linked node. It
 needs the same slug, scoped with `--scope peer=<node>/<group>`. A verb that
@@ -1436,14 +1435,15 @@ A move happens in two steps, so a failure never leaves a silent duplicate.
 First, the drop's permissions are checked here. If this node would refuse
 the drop, nothing is created anywhere. Then:
 
-1. The linked node creates the task (`transfer-in`), with the same title,
-   brief and ref, in the ideas or in next. Its history notes where it came
-   from (`moved from alice/web tk_…`), and the node name is the one the
-   linked node knows the caller by. In a move between two linked nodes,
-   driven from a third, the source node is the caller's claim, marked with
-   who sent it (`moved from carol/web tk_… (via alice)`). If this step is
-   refused, nothing changes. If it times out, the target may have the task
-   already, so check it before you retry.
+1. The linked node creates the task (`transfer-in`), with the same title, brief
+   and ref, in the ideas or in the stage that the move names (next or the
+   backlog). Its history notes where it came from (`moved from alice/web tk_…`),
+   and the node name is the one the linked node knows the caller by. In a move
+   between two linked nodes, driven from a third, the source node is the
+   caller's claim, marked with who sent it
+   (`moved from carol/web tk_… (via alice)`). If this step is refused, nothing
+   changes. If it times out, the target may have the task already, so check it
+   before you retry.
 2. Only then is the original dropped here, with the reason
    `moved to bob/crew`. Its assignee, if any, is told. This takes the same
    source-side permission as a local move. If this step fails for a
@@ -1452,7 +1452,7 @@ the drop, nothing is created anywhere. Then:
    and names both copies, and the original is left for you to drop.
 
 The task's files go with it, in the same `transfer-in` request. The task's
-history, assignee and dependencies stay behind with the dropped
+history, comments, assignee and dependencies stay behind with the dropped
 original. A clone runs only the first step. Only an open or blocked task moves
 to another node; a done or dropped one can be cloned.
 
@@ -1556,6 +1556,11 @@ the **Quest board**), below its Agents and Resources sections.
   default, and a line under the list says how many tasks the filter hides,
   with *show all*. *Reset* puts the default back. The dashboard remembers the
   filter per group, for you only.
+- **Backlog**, a chip after the *List | Lanes* switch, says how many tasks are
+  [parked](#the-backlog). Click it to show or hide them: a column before the
+  lanes, or a band after the ideas in the *List*. Drop a card or row on the chip
+  to park it, or use ⋯ *Move to backlog*; ⋯ *Back to ideas* brings it back. The
+  dashboard remembers per group whether it is shown, for you only.
 - The section opens on its own when something waits on you. If you fold or open
   it yourself, the dashboard remembers that per group.
 
@@ -1576,6 +1581,8 @@ a CLI verb:
 | Drag a queued task onto the Ideas line | `demote <task>` |
 | ✓ *Next* on an idea | `promote <task>` |
 | ⋯ *Block…* (asks the reason in a dialog) / ⋯ *Unblock* | `block <task> --reason …` / `unblock <task>` |
+| ⋯ *Start* / *Not started*, on a task an agent holds | `start <task>` / `hold <task>` |
+| ⋯ *Run with a process…*, where the board offers processes | `tclaude process run <template> --task <task>` |
 | ✓ *Done* | `done <task>` |
 | ⋯ *Drop…* (asks an optional reason in a dialog), or drag the task onto the Groups view's bin | `drop <task> [--reason …]` |
 | ✎ *Edit*, or a click on the task's title (in the list or on a lanes card): the edit form | `edit <task> --title … --body … --ref …`, and the verbs below for where it is, the assignee and its files |
@@ -1723,7 +1730,7 @@ fades.
 ### Board options in the dashboard
 
 ⚙ *Board options* opens a drawer on the right, over the board, so the board
-stays in view. It has three tabs:
+stays in view. It has three tabs, and a fourth in a group that uses processes:
 
 - **Triggers**: the [idle check](#idle-without-report) (its switch, the grace
   period, the nudge, who is told, and the custom columns whose tasks are not
@@ -1741,6 +1748,9 @@ stays in view. It has three tabs:
   column's ⋯ renames, moves or removes it, and *＋ column* adds one. Those
   column changes apply at once, as on the board; the rest of the drawer saves
   with *Save*. Each lane's limit and its own at-limit choice are here too.
+- **Way of working**: the process a new task follows, started when the task is
+  taken or started (`process`); *None* unless you pick one. See
+  [A run for a board task](processes.md#a-run-for-a-board-task).
 
 Every value says where it comes from: *default*, *global* (the operator's
 `taskboard.*` config) or *set on this board*, with the value it would inherit
@@ -1773,8 +1783,9 @@ wait. *Set limit…* on In progress's or a custom column's ⋯ sets that lane's
 limit and what it does when full, at once.
 
 The link `/groups?board-options=<group>` opens the drawer on a board, and
-`#idle`, `#events`, `#columns` or `#limits` after it scrolls to that part. A linked node's
-board is `?board-options=<node-id>:<group>`. Back closes the drawer.
+`#idle`, `#events`, `#columns`, `#limits` or `#process` after it scrolls to that
+part. A linked node's board is `?board-options=<node-id>:<group>`. Back closes
+the drawer.
 
 ### A task's link
 
@@ -1889,12 +1900,12 @@ per epic ([Epics on the board](#epics-on-the-board)) (*triage* unless you
 pick another). The dashboard remembers both per group, for you only.
 
 The lanes view lays the same board out as a grid. It has five columns: *Ideas*,
-*Next*, *In progress*, *Blocked* and *Done this week*. *Blocked* also holds
-stalled tasks. A blocked task is only blocked; what needs you is what stands
-in your lane (*You*), in any column, with the open questions on other tasks
-as cards in its *In progress*. A board's [custom
-columns](#custom-columns) come after *In progress*, with blue heads; their
-cards say *⏸ no idle alarm* while an agent holds them.
+*Next*, *In progress*, *Blocked* and *Done this week*. The Backlog, when shown,
+is a column before them. *Blocked* also holds stalled tasks. A blocked task is
+only blocked; what needs you is what stands in your lane (*You*), in any column,
+with the open questions on other tasks as cards in its *In progress*. A board's
+[custom columns](#custom-columns) come after *In progress*, with blue heads;
+their cards say *⏸ no idle alarm* while an agent holds them.
 
 A custom column's head has a ⋯ with *Rename…*, *Move left*, *Move right* and
 *Remove*, and the last head has *＋ column*, while the board has room for

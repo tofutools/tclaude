@@ -242,16 +242,18 @@ system's reduced-motion setting on, windows go and come at once.
 
 ### The dock
 
-The dock rests at the right of the footer. From the right: **Open PRs**, the Steward's
-pill, then ☰, with a pill for each minimized window or tab to its left. It takes only
-the room the footer has left, and never covers or pushes the other controls. When the
-pills don't all fit, the ones that don't fold into a **+N** button at their left end,
-which lists them; it takes an amber edge when one of them needs you. With no room even for one pill beside **+N**,
-they fold into ☰ itself, which then shows how many and lists them under its actions.
-Only after that, with no room left at all, does the Steward's pill leave the footer.
-On a phone the footer drops the version text and keeps the refresh time and ☰, with
-the Steward's pill beside them when it fits. The dock's menus open upwards, above any
-overlay window.
+The dock rests at the right of the footer. From the right: **Open PRs**, the
+Steward's pill, then ☰, with a pill for each minimized window or tab to its
+left. It takes only the room the footer has left, and never covers or pushes the
+other controls. When the pills don't all fit, the ones that don't fold into a
+**+N** button at their left end, which lists them; it takes an amber edge when
+one of them needs you. With no room even for one pill beside **+N**, they fold
+into ☰ itself, which then shows how many and lists them under its actions. Only
+after that, with no room left at all, does the Steward's pill leave the footer.
+In a window narrower than 620 pixels the footer drops the version text and keeps
+the refresh time and ☰, with the Steward's pill beside them when it fits. The
+phone layout has no footer; see [On a phone](dashboard.md#on-a-phone). The
+dock's menus open upwards, above any overlay window.
 
 ![The footer at 1000 pixels wide: the version text on the left; on the right a +3 button whose list is open above it, one minimized agent terminal, ☰, the Steward's pill and Open PRs](assets/companion-footer-dock.png)
 
@@ -309,13 +311,17 @@ closes the panel.
 ## Decisions
 
 When an agent asks you to choose (`tclaude agent notify-human --option`, two to
-six options), its tab shows the question, any mock, and a button per option.
-The agent's recommendation has a **★**. You can **Add a note (optional)**. Your
-choice goes back to the agent as mail, even if it's offline.
+six options), its tab shows a card with the question, thumbnails of attached
+images, and up to two options to answer with one click, the agent's
+recommendation (**★**) first. **Open ⤢** opens the whole decision: the full
+text, every file, all options (keys 1 to 9 pick one), a note, and **Dismiss**,
+**Later** and **Send**. Your choice goes back to the agent as mail, even if it's
+offline.
 
-Decisions from every agent also wait in one queue: a **◆ N to decide** pill, and a
-tab of the same name in the window. The same buttons are in the
-[Messages](dashboard-messages.md) reader, without the note.
+Decisions from every agent also wait in one queue: the **◆ N to decide** pill
+opens it, as a tab of the Steward's window while that is showing, else in a
+window of its own. The [Messages](dashboard-messages.md) reader has a button per
+option and **Open ⤢** for the same form.
 
 When a decision no longer matters, **Dismiss** takes it off the queue without an
 answer. **Dismiss all (N)** in the to-decide tab asks once, naming the count, then
@@ -326,7 +332,7 @@ message naming its dismissed decisions, so it stops waiting. A dismissed decisio
 dismissal can't both happen: whichever comes first counts, and the other is refused.
 Decisions from a peer node are answered and dismissed on that node.
 
-![A decision at the top of the Steward's tab, with one button per option, a star on the recommended option, and a field for a note](assets/companion-decision.png)
+![A decision at the top of the Steward's tab, with an Open button, two options to answer with one click, a star on the recommended one, and one more behind “+1 more…”](assets/companion-decision.png)
 
 ## Action links
 
@@ -539,13 +545,15 @@ does not change one on its own. Each slug is given once, so this only adds: a de
 stays, and so does a permission you took off that Steward. A level slug with a stored
 deny is not given. Stored permissions reach new Stewards only.
 
-While an agent in the window holds elevated access, its tab and pill show **🔓**, and
-a band above its terminal lists what it holds. **End sudo** appears when it holds
-temporary sudo and ends that, with no confirmation; it can ask again. A sudo grant
-stored for all future Stewards ends for them too, and the band says so on that grant.
-Permanent access is listed but stays, including standing permissions stored for future
-Stewards: change standing permissions in the 🛡 editor or **Config > Steward**,
-and access from a group or from owning one in Groups.
+While an agent in the window holds elevated access, its tab and pill show **🔓**,
+and a band above its terminal lists what it holds. Each grant has its own
+action: **+30m** and **End** for temporary sudo, **Revoke…** for a standing
+permission of its own, and a link to the group for one that comes from a group.
+With several grants they fold into a count, and **End sudo** ends all temporary
+sudo at once, with no confirmation; it can ask again. A sudo grant stored for
+all future Stewards ends for them too. Revoking a stored standing permission
+asks whether it is for this Steward only or for future ones too. **Manage…**
+opens the permissions editor.
 
 ### Making another agent the Steward
 

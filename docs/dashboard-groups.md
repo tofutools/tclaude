@@ -56,10 +56,10 @@ Below them, **Columns** lists what you can hide: ID, State, Process, Last, Age,
 CWD, Branch, Role, Task link and Description. ID is off by default. Click a
 column header to sort.
 
-Last, **Processes** picks which runs each group's Processes section shows:
-**Running**, **Planned** and **Done**, each with its count. Running and
-Planned are on by default, and at least one stays on. It is there only where
-processes are available.
+Last, **Processes** picks which runs each group's Automations section shows:
+**Running**, **Planned** and **Done**, each with its count. Running and Planned
+are on by default, and at least one stays on. It is there only where processes
+are available.
 
 ### Bottom of the page
 
@@ -152,15 +152,16 @@ Automations tab uses, and 🗑, or dragging the row onto the trash bin, deletes
 it after a confirmation. A global row offers only ✎, since a change there
 reaches every group.
 
-A ⏱ chip with a count on a member's name shows that automations address
-that member. It shows only when there is at least one, and counts the cron
-jobs and standing orders addressed to the member; triggers apply to a whole
-group, so they are never counted for one member. The group header has no
-chip: the Automations section line carries the group's count. Clicking a
-chip opens a small panel listing them, each with its switch, ▶ for a cron
-job and ✎. **Show in section** opens Automations and narrows it to that
-member, dimming the other rows, until you clear the filter on the section
-line. **＋ add** schedules a cron job for that member.
+A ⏱ chip with a count on a member's name shows that automations address that
+member. It shows only when there is at least one, and counts the cron jobs and
+standing orders addressed to the member; triggers apply to a whole group, so
+they are never counted for one member. A yellow pause mark on the clock means
+that some or all of them are off; the tooltip says how many. The group header
+has no chip: the Automations section line carries the group's count. Clicking a
+chip opens a small panel listing them, each with its switch, ▶ for a cron job
+and ✎. **Show in section** opens Automations and narrows it to that member,
+dimming the other rows, until you clear the filter on the section line. **＋
+add** schedules a cron job for that member.
 
 ✎ on a spawn cron job, a trigger rule, or a standing order with conditions,
 and **Trigger…** in the **＋** menu, open the editor docked at the right edge
@@ -249,8 +250,8 @@ Items only appear when they apply to that agent.
 | Group | Items |
 |---|---|
 | Look | `view messages`, `terminals & windows…`, `summary…` (online agents), `export debug info` |
-| Change | `edit`, `make owner` / `revoke owner`, `permissions`, `+ sudo`, notify on/off, remote on/off, `⚡ enable fast mode` (Codex), `⏰ schedule…`, `💰 usage budget…` |
-| Restart | `reincarnate`, `↻ restart`, `⚠ restart without sandbox` / `🔒 restore sandbox + restart`, `🧩 sandbox implementation / profile…` |
+| Change | `edit`, `make owner` / `revoke owner`, `permissions`, `+ sudo`, `✦ make Steward…`, notify on/off, remote on/off, `📱 Open in Claude app ↗` (Claude Code), `⚡ enable fast mode` (Codex), `⏰ schedule…`, `💰 usage budget…` |
+| Restart | `compact` (where the harness can), `reincarnate`, `↻ restart`, `⚠ restart without sandbox` / `🔒 restore sandbox + restart`, `🧩 sandbox implementation / profile…` |
 | Send elsewhere | `move to…`, `teleport to…`, `clone to…` (`clone…` without a fleet), `📸 snapshot…`, `⤓ export (PAF)…`, `morph…`, `⌂ recall home…` (when visiting) |
 | Remove | In a group: `remove`, `retire`. Ungrouped: `retire`, `delete`. |
 
@@ -511,9 +512,8 @@ for phases act on the whole team. See
 
 ## Agents and processes
 
-Each group card shows its sections: **Subgroups**, **Agents**, **Resources**
-and **Automations**, which holds the processes. A group with nothing attached
-shows **Resources** as a single line.
+A group's processes are in its **Automations** section. A group with nothing
+attached shows **Resources** as a single line.
 
 - **Agents** is the roster, with run counts on each group header and an
   optional **Process** column. Hover an agent to draw dashed lines to the

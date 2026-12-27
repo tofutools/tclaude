@@ -69,11 +69,15 @@ Give it an idea and it can do more:
 
 > I want to add a health check endpoint. Get someone on it.
 
-It restates the idea, asks what it can't find out itself, and writes a brief. Once
-you approve, it starts a worker and follows the work through to a pull request. When
-it needs your taste, it sends a **decision**: a question with one button per option.
+It restates the idea, asks what it can't find out itself, and writes a brief.
+Once you approve, it starts a worker and follows the work through to a pull
+request. When it needs your taste, it sends a **decision**: a question with up
+to two options to answer with one click, and **Open ⤢** for all of them.
 
-![A decision at the top of the Steward's tab. It asks where the health check should live, with buttons for Admin server, recommended with a star, New server and Ask the team, and a field for a note.](../assets/companion-decision.png)
+![A decision at the top of the Steward's tab. It asks where the health check
+should live, with an Open button, buttons for Admin server, recommended with a
+star, and New server, and one more option behind “+1
+more…”.](../assets/companion-decision.png)
 
 ## What you learned
 

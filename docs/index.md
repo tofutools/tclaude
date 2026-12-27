@@ -41,7 +41,7 @@ agents, and the daemon, read [Architecture](architecture.md).
 | Get alerted when an agent needs you | [Notifications](notifications.md) |
 | Form agent teams that talk to each other | [Agents and groups](agents-and-groups.md) |
 | Keep a short list of what each group does next | [Task boards](taskboard.md) |
-| Let a group talk in shared channels | [Chat](chat.md) |
+| Talk with your agents in channels and threads (off by default) | [Chat](chat.md) |
 | Give yourself and your agents a picture and a status | [Pictures and status](about.md) |
 | Spawn agents and manage their lifecycle | [Spawning and lifecycle](spawning-and-lifecycle.md) |
 | Control what agents may do, and see what they did | [Permissions and audit](permissions-and-audit.md) |
@@ -51,7 +51,7 @@ agents, and the daemon, read [Architecture](architecture.md).
 | Link your instance with colleagues' or your other machines | [Federation](federation.md) |
 | Export, snapshot, share or archive an agent's state | [Portable Agent Format](paf.md) |
 | Confine what agents can touch | [Sandboxing](sandboxing.md) and [network filtering](network-filtering.md) |
-| Give tokenless agents git/GitHub/Linear access | [Proxies](proxies.md) |
+| Give tokenless agents git, GitHub, GitLab, Linear, AWB or HTTP API access | [Proxies](proxies.md) |
 | Run enforced multi-step workflows | [Processes](processes.md) |
 | Share a workflow as a file | [Portable Workflow Format](pwf.md) |
 | Back up every agent and group | [Backup](backup.md) |
@@ -155,12 +155,18 @@ The baseline setup (always runs):
 - checks for tmux;
 - installs Claude Code hooks in `~/.claude/settings.json` and offers the
   command-backed Claude Code status bar;
-- when Codex is on `PATH`, offers Codex hooks and a curated Codex status
-  line — no flag needed on a machine that has Codex;
-- when Copilot CLI is present, offers enabling its copy-on-select clipboard
-  bridging;
+- when Codex is on `PATH`, installs and trusts its hooks and offers a curated
+  Codex status line — no flag needed on a machine that has Codex;
+- when Copilot CLI is on `PATH`, installs its hooks and offers enabling its
+  copy-on-select clipboard bridging;
 - when Gemini CLI is on `PATH`, installs its hooks in `~/.gemini/settings.json`
   and offers its alternate-screen renderer so the mouse wheel scrolls;
+- offers Claude Code's fullscreen TUI, unless `settings.json` already sets `tui`;
+- offers to set a timeout for Claude Code's AskUserQuestion (never under
+  `--yes`, since it affects all your sessions);
+- on macOS, offers to install `terminal-notifier` with Homebrew, for clickable
+  notifications;
+- on a new install, makes tclaude's own sandbox the default for new agents;
 - registers the `tclaude://` protocol handler on WSL for clickable
   notifications; and
 - asks once, on first run only, whether desktop notifications should be
@@ -402,6 +408,10 @@ messaging, spawning, permissions, the dashboard), run `tclaude agentd serve`
 in a non-sandboxed terminal. The tutorial
 [Run a team through a lead](learn/team-lead.md) walks through it step by step.
 The reference starts at [Agents and groups](agents-and-groups.md).
+
+The [chat](chat.md) is optional and off by default. Switched on, it gives each
+group channels and threads where you and your agents ask, answer and decide,
+in the dashboard, on the phone and on the command line.
 
 Use `tclaude <command> --help` for the live flag reference; these guides
 focus on workflows and the behavior that is easy to miss from help text.

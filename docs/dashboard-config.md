@@ -27,10 +27,11 @@ A trusted peer's per-node page has a Config tab when that peer shares
 `node.config.read` with you. It edits the peer's settings through the
 [remote Config tab](federation-admin.md#remote-config-tab) API:
 
-- A row you may not change is read-only, and says what it needs: a grant
-  such as `node.config.agents`, or **Change on the node itself** for the keys
-  only the node changes (shell commands, the hub link, audit retention). The
-  rail marks a section **partial** or **read-only**.
+- A row you may not change is read-only, and says what it needs: a grant such as
+  `node.config.agents`, or **Change on the node itself** for the keys only the
+  node changes (such as shell commands, the hub link, audit retention, backups
+  and phone notifications). The rail marks a section **partial** or
+  **read-only**.
 - A secret shows only as **set** or **not set**. The peer never sends its
   value, not even under unrestricted trust. Where you may change it,
   **Replace** takes a new value and **Clear** removes it. The save
@@ -38,12 +39,12 @@ A trusted peer's per-node page has a Config tab when that peer shares
 
 ### In a fused view
 
-When a fused view spans several nodes, **Config of** at the top of the tab
-picks the node it edits. It starts on this node. A peer is edited as on its
-own page, through this node, and the header and the save confirmation name
-the node. Switching nodes with unsaved changes asks first. The sections read
-from this node itself (Installation and the remote-access setup) and the
-settings with no key link to the peer's own page instead.
+When a fused view spans several nodes, **Config of** at the top of the tab picks
+the node it edits. It starts on this node. A peer is edited as on its own page,
+through this node, and the header and the save confirmation name the node.
+Switching nodes with unsaved changes asks first. The sections read from this
+node itself (Installation, Backups and the remote-access setup) and the settings
+with no key link to the peer's own page instead.
 
 ## Appearance
 
@@ -255,6 +256,10 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 | Launch | Spawn profile | `steward.profile` | global default profile |
 | Launch | Start directory | `steward.dir` (Browse… opens the directory picker) | `~/.tclaude/scribe`; a set directory must exist when the Steward is summoned |
 | Knowledge base | Source download | `steward.source_download` | `ask` |
+| Knowledge base | Stored source | none; it acts at once | what this machine holds now, with a way to fetch or remove it |
+| External stewards | Allow external stewards | `steward.external_enabled` | off; see [External stewards](external-steward.md) |
+| External stewards | Your external stewards | none; it acts at once | make, renew and revoke credentials |
+| External stewards | Workers per external steward | `steward.external_max_children` | 3 |
 | Name and startup | Name | `steward.name` | Steward |
 | Name and startup | Startup prompt | `steward.startup_prompt` | empty |
 
@@ -601,13 +606,17 @@ Auto-cleanup is irreversible.
 These keys only exist in `config.json`. The form keeps them when it saves.
 
 - Top level: `status_snapshot`, `host`, `experimental_harnesses`, `conv_watch`,
-  `session_watch`, `audit`, `federation`, `updates`, `snapshots`, `routes`,
-  `taskboard` ([Task boards](taskboard.md) retention, and the idle check's
-  global defaults `idle_check` and `idle_grace`).
+  `session_watch`, `audit`, `federation`, `updates.scripts`,
+  `updates.harnesses`, `snapshots`, `routes`, `capacity` ([Capacity limits and
+  the spawn
+  queue](spawning-and-lifecycle.md#capacity-limits-and-the-spawn-queue)), `tmux`
+  ([control mode](sessions.md#control-mode), on by default), `taskboard` ([Task
+  boards](taskboard.md) retention, and the idle check's global defaults
+  `idle_check` and `idle_grace`).
 - `features`: `taskboard` (on; `false` turns it off, see [Task boards](taskboard.md)).
 - `agent`: `branch_history_pr_enrichment`, `resource_delegation_dir`, `morph`,
   `spawn_legacy_injection`, `spawn_inline_max_chars`, `message_inline_max_chars`,
   `notice_gap_seconds` ([one notice at a time](agents-and-groups.md#one-notice-at-a-time)),
   `linear_proxy`, `awb_proxy`, `http_proxies`, `model_proxy_disabled`.
 - `session`: `tmux_name_style`, `auto_name_from_prompt`.
-- `notifications`: `known_types`.
+- `notifications`: `known_types`, `push` ([Notifications](notifications.md)).

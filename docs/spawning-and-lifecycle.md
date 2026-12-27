@@ -247,9 +247,9 @@ human bypasses the agent-only ones — but not all seven are agent-only.
 
 *The global cross-harness spawn policy matrix: which harness may spawn which, with a reason returned to the refused spawner*
 
-**1. Group restriction.** An agent may only spawn into a group it belongs
-to or owns (`403 group_restricted`). Config:
-`agent.spawn_group_restriction`, `agent.spawn_allowed_groups`.
+**1. Group restriction.** An agent may only spawn into a group it belongs to or
+owns (`403 group_restricted`). The global `agent.spawn` permission is not held
+to this. Config: `agent.spawn_group_restriction`, `agent.spawn_allowed_groups`.
 
 **2. Rate limit.** At most 10 spawns per agent per rolling hour by default
 (`429 rate_limited`; `agent.spawn_max_per_hour`). A runaway loop stalls
@@ -296,17 +296,18 @@ the spawn fails closed. The CLI answers the handshake automatically, so an
 authorized caller never sees it. Exempt: humans, unconfined parents, and
 Codex read-only children.
 
-An agent's schedule, trigger or process step starts agents only in a folder
-that the agent can write in itself, the same as when it starts one directly.
-Nobody is there to answer the challenge then, so at each start the daemon goes
-by the rules of the owner's own sandbox, as they were at its last launch and as
-they are now. For an owner in `tclaude-layer` that is every folder those rules
-let it write. For one in its harness's own sandbox it is the folder it was
-launched in and those below (hidden ones like `.git` excepted), with that
-folder's Git repository, and the agents started must use that same sandbox. What
-the operator owns starts agents in any folder. See
-[Spawning on a schedule](teams-at-scale.md#spawning-on-a-schedule) for what is
-checked when one is saved.
+An agent's schedule, trigger or process step starts agents only in a folder that
+the agent can write in itself, the same as when it starts one directly. Nobody
+is there to answer the challenge then, so at each start the daemon goes by the
+rules of the owner's own sandbox, as they were at its last launch and as they
+are now. For an owner in `tclaude-layer` that is every folder those rules let it
+write. For one in its harness's own sandbox it is the folder it was launched in
+and those below (hidden ones like `.git` excepted), with that folder's Git
+repository, and the agents started must use that same sandbox. What the operator
+owns, or an agent without a sandbox, starts agents in any folder. An owner whose
+own sandbox is read-only can start none that write. See [Spawning on a
+schedule](teams-at-scale.md#spawning-on-a-schedule) for what is checked when one
+is saved.
 
 The repository grant is the repository itself and its git metadata, never
 the folder that holds it: for a repo at `~/src/project`, a child gets
@@ -641,21 +642,25 @@ harness state (a private `CODEX_HOME` or OpenCode state included).
 The identity copy is all-or-nothing: if any membership, grant or ownership
 cannot be written, the clone is stopped and the command fails, so a clone never
 runs with only part of its source's identity. Group ownerships are not copied
-unless you pass `--copy-ownership` (memberships, roles and grants always are). `--group <name>` also adds the clone to one more group in the same
-request; an agent caller needs `groups.members.add` for that group, just as
-for adding a member directly. That clone launches under the group's sandbox
-profile and environment from its first launch; `--keep-sandbox` and
-`--keep-environment` keep the source's instead (the dashboard's clone dialog
-offers the same as checkboxes). Its handoff message says which group each
-comes from. A groups clone launches every member under the new group's.
-`--cwd <dir>` starts the clone in another
-directory, typically a git worktree; an agent caller must prove it can write
-there. A clone records no spawn lineage, so `@self-spawned` and `@descendants`
-grants never reach it through the agent that cloned it. It does carry its
-source's launch record: what the source set explicitly at spawn stays explicit
-for the clone, a re-applied spawn profile treats both alike, and after a
-compaction the clone is re-briefed as its source would be (the same group
-context choice and profile startup context).
+unless you pass `--copy-ownership` (memberships, roles and grants always are).
+`--group <name>` also adds the clone to one more group in the same request; an
+agent caller needs `groups.members.add` for that group, just as for adding a
+member directly. An agent that clones another one needs the permissions that the
+other has itself, and one that clones itself into another group needs what that
+group gives its members; otherwise it adds `--ask-human`. See [What an agent can
+give others](permissions-and-audit.md#what-an-agent-can-give-others). That clone
+launches under the group's sandbox profile and environment from its first
+launch; `--keep-sandbox` and `--keep-environment` keep the source's instead (the
+dashboard's clone dialog offers the same as checkboxes). Its handoff message
+says which group each comes from. A groups clone launches every member under the
+new group's. `--cwd <dir>` starts the clone in another directory, typically a
+git worktree; an agent caller must prove it can write there. A clone records no
+spawn lineage, so `@self-spawned` and `@descendants` grants never reach it
+through the agent that cloned it. It does carry its source's launch record: what
+the source set explicitly at spawn stays explicit for the clone, a re-applied
+spawn profile treats both alike, and after a compaction the clone is re-briefed
+as its source would be (the same group context choice and profile startup
+context).
 
 Agent-initiated clones are rate-limited by the daemon's clone cooldown
 (default one minute).
@@ -719,8 +724,8 @@ a linked node, the dialog says the cascade happens on that node; keeping
 them is only possible from there.
 
 `reinstate <selector>` returns a retired agent to active status — old
-memberships and grants do **not** come back. Authorization is
-`agent.promote` or ownership.
+memberships and grants do **not** come back. Authorization is `agent.promote`: a
+retired agent is in no group, so owning one does not help.
 
 `delete <selector>` is the permanent wipe: all database rows, the
 transcript, the session token. It first retires the agent, with the same

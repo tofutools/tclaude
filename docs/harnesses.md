@@ -43,10 +43,10 @@ declared contract, not on the harness name:
   degradation with a message — never a silent no-op, and never a fake success.
 - **Unknown names fail closed.** An unrecognized `--harness` value is an error
   naming the valid set; it never silently falls back to Claude Code.
-- **Degradation is per-feature, not per-harness.** Codex has no in-pane
-  `/rename` command, so renames go through its title store instead; OpenCode
-  has no hooks, so its live status comes from its managed server instead. The
-  rest of the surface is unaffected.
+- **Degradation is per-feature, not per-harness.** tclaude renames Codex
+  conversations through Codex's title store, not by typing `/rename` in the
+  pane; OpenCode has no hooks, so its live status comes from its managed server
+  instead. The rest of the surface is unaffected.
 
 The [capability matrix](#capability-matrix) below is the user-level summary of
 those contracts. When a cell says no, the corresponding command tells you so
@@ -434,14 +434,14 @@ into a config file a running pane is concurrently updating.
 First-class: the common contracts — sessions, conversations, ask, groups,
 lifecycle, hooks, dashboard — are production paths for Codex.
 
-**Setup.** A plain `tclaude setup` detects `codex` on `PATH` and offers to
-install its hooks into `~/.codex/hooks.json` (or run
+**Setup.** A plain `tclaude setup` detects `codex` on `PATH` and installs its
+hooks, without asking, into `~/.codex/hooks.json` (or run
 `tclaude setup --harness codex` explicitly). The install is surgical and
 idempotent, and it atomically trusts only the absolute-path tclaude hooks it
-just installed — Codex requires command hooks to be trusted, and unrelated
-user or repository hooks stay on Codex's normal review path. Trust fails
-closed on Codex versions tclaude has not verified. Setup also curates Codex's
-built-in [status line items](utilities.md#status-line).
+just installed — Codex requires command hooks to be trusted, and unrelated user
+or repository hooks stay on Codex's normal review path. Trust fails closed on
+Codex versions tclaude has not verified. Setup also curates Codex's built-in
+[status line items](utilities.md#status-line).
 
 **Models and effort.** `--model` offers a suggestion list of current OpenAI
 IDs and accepts any custom OpenAI ID; Claude slugs are rejected with a clear
@@ -615,11 +615,11 @@ posture.
 no trust step, no config edits. `tclaude setup` also offers enabling
 Copilot's copy-on-select when the binary is present.
 
-**Models and effort.** Copilot brokers models from several vendors
-(`claude-*`, `gpt-*`, `gemini-*`, `mai-*`) and exposes no machine-readable
-catalog, so tclaude's list is a **suggestion list, not an allow-list**: any
-single bounded token is forwarded verbatim (case preserved, for BYOK IDs) and
-Copilot does the authoritative validation. `--effort` accepts
+**Models and effort.** Copilot brokers models from several vendors (`claude-*`,
+`gpt-*`, `gemini-*`, `grok-*`, `kimi-*`, `mai-*`) and exposes no
+machine-readable catalog, so tclaude's list is a **suggestion list, not an
+allow-list**: any single bounded token is forwarded verbatim (case preserved,
+for BYOK IDs) and Copilot does the authoritative validation. `--effort` accepts
 `none`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`; Copilot's docs describe
 `max` as an Anthropic-model tier, so pair it with a model that has it.
 
@@ -922,12 +922,13 @@ status line, or tclaude's task runner.
 [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-coding-agent`,
 1.1.0 or newer) is the open-source coding agent from earendil-works.
 
-**What works.** Spawn and resume (`--session-id`, and resume by session file
-so a pane never stops on pi's fork prompt), model and thinking level
-(`--model provider/id`, `--effort` as pi's `--thinking`), `/name`, `/compact`
-and a soft `/quit`, and directory pre-trust in pi's own `trust.json`. pi uses
-your own `~/.pi/agent`: its providers, logins, settings and telemetry choice.
-tclaude passes no credentials into pi.
+**What works.** Spawn and resume (`--session-id`, and resume by session file so
+a pane never stops on pi's fork prompt), model and thinking level
+(`--model provider/id`, `--effort` as pi's `--thinking`: `off`, `minimal`,
+`low`, `medium`, `high`, `xhigh` or `max`), `/name`, `/compact` and a soft
+`/quit`, and directory pre-trust in pi's own `trust.json`. pi uses your own
+`~/.pi/agent`: its providers, logins, settings and telemetry choice. tclaude
+passes no credentials into pi.
 
 **Live status needs no setup.** pi has no hook configuration, so tclaude ships
 a small pi extension inside its binary, writes it read-only under

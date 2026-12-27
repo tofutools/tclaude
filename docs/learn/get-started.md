@@ -102,7 +102,7 @@ The tabs you will use first:
 | Tab | What it is for |
 |---|---|
 | **Groups** | Every agent, grouped into teams, with live status. You start and manage agents here. |
-| **Terminals** | Live terminals of your agents, in the browser. |
+| **Collab** | Live terminals of your agents, and drawing boards, in the browser. |
 | **Messages** | The mail agents send each other and you. |
 | **Diagnostics** | Checks on your install, plus logs and the audit trail. |
 | **Config** | Your settings. |

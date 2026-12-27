@@ -31,8 +31,9 @@ every gate; an agent caller is checked against permission slugs.
 
 ## The slug model
 
-Every gated action maps to a named **permission slug**. The live registry —
-192 slugs — is the source of truth:
+Every gated action maps to a named **permission slug**. The live registry, about
+250 slugs, is the source of truth. It leaves out the slugs of proxies that are
+switched off:
 
 ```bash
 tclaude agent permissions slugs
@@ -41,11 +42,14 @@ tclaude agent permissions slugs
 Slugs fall into recognizable families: `self.*` (an agent acting on itself),
 `agent.*` (acting on any other agent), `groups.*` (roster and settings
 administration, including `groups.members.*`, `groups.settings.*`,
-`groups.link.*`, and `groups.triggers.*`), `permissions.*`, `human.*`
-(channels to the operator), `message.direct`, `templates.*`, `process.*`,
-`profiles.manage`, `roles.manage`, `routes.publish`/`routes.consume`/`routes.publish-host`,
-`sandbox-profiles.*`, `triggers.*`, and `proxy.*`. Don't memorize the list;
-query the registry.
+`groups.link.*`, and `groups.triggers.*`), `permissions.*`, `human.*` (channels
+to the operator), `message.direct`, `templates.*`, `process.*`,
+`profiles.manage`, `roles.manage`,
+`routes.publish`/`routes.consume`/`routes.publish-host`, `sandbox-profiles.*`,
+`triggers.*`, `proxy.*`, `chat.*`, `taskboard.*`, `drawing-boards.*`,
+`wheels.*`, `resources.*`, `dashboard.*`, `config.*`, and `node.*` and
+`sessions.*` (mostly for [linked machines](federation-peers.md)). Don't memorize
+the list; query the registry.
 
 An agent may perform an action when the slug appears in its **effective
 set**, the union of:
@@ -59,10 +63,15 @@ set**, the union of:
 - grants contributed by group ownership (see below),
 - slugs conferred by membership: a few group-scoped slugs are every active
   member's in that group, checked live at each request. They are
-  `groups.messages.schedule`, `groups.context.read` (read the group's
-  startup context with `groups show`), and `groups.resources.read` /
-  `groups.resources.write` (read and change the group's drawing boards; see
-  [Drawing boards › Group drawing boards are their members'](drawing-boards.md#group-drawing-boards-are-their-members)).
+  `groups.messages.schedule`, `groups.context.read` (read the group's startup
+  context with `groups show`), `groups.resources.read` /
+  `groups.resources.write` (read and change the group's drawing boards and the
+  process templates pinned to it, and read its process runs; see [Drawing boards
+  › Group drawing boards are their
+  members'](drawing-boards.md#group-drawing-boards-are-their-members)),
+  `chat.read`, `chat.post` and `chat.channels.create` (see [Chat](chat.md)), and
+  `taskboard.read`, `taskboard.own` and `taskboard.options.own.read` (see [Task
+  board](taskboard.md#permissions)).
 
 An explicit per-agent **deny** beats everything except sudo. A sudo grant with a
 scope speaks only for what the scope covers. For anything else, everything is as
@@ -155,33 +164,39 @@ popup for such a request says so.
 
 `tclaude setup --install-default-agent-permissions` (idempotent) grants the
 self-management baseline: `self.rename`, `self.compact`, `self.interrupt`,
-`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.about`, `self.introspect`, `self.pr`,
-`self.tags`, `self.dir-repair`, `self.process`, `self.page`, `groups.pages.read`,
-`groups.pages.patch`, plus `process.templates.read`, `usage.read`, and `costs.read`.
-The two `groups.pages.*` defaults share a live page within its group
-([Live pages](live-page.md#sharing-a-page-with-the-group)); `groups.pages.manage`
-(eval and close) is not a default.
-The account read permissions expose quotas/forecasts and cost history through
-[`tclaude usage` and `tclaude costs`](usage-and-costs.md).
-Self-reincarnation deliberately needs no slug at all. These defaults let an
-agent manage its own conversation without letting it touch anyone else's —
-every cross-agent verb still needs a separate grant. See
-[Spawning and lifecycle](spawning-and-lifecycle.md) for the `--target`
-manager pattern and the slugs it checks.
+`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.about`,
+`self.introspect`, `self.pr`, `self.tags`, `self.dir-repair`, `self.process`,
+`self.page`, `groups.pages.read`, `groups.pages.patch`, plus
+`process.templates.read`, `usage.read`, and `costs.read`. The two
+`groups.pages.*` defaults share a live page within its group ([Live
+pages](live-page.md#sharing-a-page-with-the-group)); `groups.pages.manage` (eval
+and close) is not a default. `auto-permit.enter-worktree` is not one either: it
+lets tclaude answer Claude Code's safety check for EnterWorktree on the agent's
+behalf. Without it the agent waits there until somebody presses a key. The
+account read permissions expose quotas/forecasts and cost history through
+[`tclaude usage` and `tclaude costs`](usage-and-costs.md). Self-reincarnation
+deliberately needs no slug at all. These defaults let an agent manage its own
+conversation without letting it touch anyone else's — every cross-agent verb
+still needs a separate grant. See [Spawning and
+lifecycle](spawning-and-lifecycle.md) for the `--target` manager pattern and the
+slugs it checks.
 
 ### What ownership contributes
 
-Owning an active group structurally contributes grants scoped to that group:
-the `groups.*` roster/settings/attachment/nest/archive/schedule slugs,
-`groups.link.remove` (but not `groups.link.add`: see
-[Inter-group links](agents-and-groups.md#inter-group-links)),
-the read slugs `groups.context.read` and `groups.settings.read` (what
-`groups show` shows of the group), and the `groups.members.<verb>` manager
-slugs, `process.runs.start` (binding
-a new process run to the group), plus unscoped `human.notify` and
-`process.runs.read`. Ownership never confers slugs that mutate shared
-configuration (`process.templates.manage`, `agent.sandbox-impl`,
-`sandbox.harness-config`, `human.clipboard`, `usage-rules.manage`, and similar). `groups set-owner-scopes` can narrow what
+Owning an active group structurally contributes grants scoped to that group: the
+`groups.*` roster/settings/attachment/nest/archive/schedule slugs,
+`groups.link.remove` (but not `groups.link.add`: see [Inter-group
+links](agents-and-groups.md#inter-group-links)), the read slugs
+`groups.context.read` and `groups.settings.read` (what `groups show` shows of
+the group), and the `groups.members.<verb>` manager slugs, `process.runs.start`
+(binding a new process run to the group), `process.advance`,
+`templates.instantiate`, the group's `chat.*` slugs (but not
+`chat.channels.create_ungrouped`), and its `taskboard.*` slugs (but not
+`taskboard.own` and `taskboard.options.own.*`, which are for members), plus
+unscoped `human.notify` and `process.runs.read`. Ownership never confers slugs
+that mutate shared configuration (`process.templates.manage`,
+`agent.sandbox-impl`, `sandbox.harness-config`, `human.clipboard`,
+`usage-rules.manage`, and similar). `groups set-owner-scopes` can narrow what
 owning a particular group confers — it only takes reach away, never adds.
 
 A group template can carry owner scopes too, and every group deployed from it
@@ -248,12 +263,15 @@ evaluation rules:
   sources, and if none passes, the request gets a 403.
 
 The registry advertises which dimensions each slug supports (`group`,
-`spawn_profile`, `sandbox_profile`, `process_template`, `resource`, `target_agent`, `channel`, and proxy-specific
+`spawn_profile`, `sandbox_profile`, `process_template`, `resource`,
+`target_agent`, `channel`, `peer` for [remote actions](#federation-scopes),
+`max` for how many chat channels an agent may have made, and proxy-specific
 dimensions). Two relational matchers exist on `agent.retire`,
-`groups.members.retire` and `agent.standdown`: `target_agent=@self-spawned` (agents the grantee spawned)
-and `@descendants` (its spawn lineage, up to 64 generations). Lineage is
-recorded only for agent-initiated spawns made after the feature existed;
-reincarnation preserves descendants, but a clone is not a child.
+`groups.members.retire` and `agent.standdown`: `target_agent=@self-spawned`
+(agents the grantee spawned) and `@descendants` (its spawn lineage, up to 64
+generations). Lineage is recorded only for agent-initiated spawns made after the
+feature existed; reincarnation preserves descendants, but a clone is not a
+child.
 
 Both `agent.spawn` and `groups.members.spawn` accept the three spawn dimensions.
 A `sandbox_profile` scope is matched against the profile the spawn will
@@ -285,11 +303,13 @@ sandbox lineage. Omitting all inherited profiles remains human-only.
 
 ### Federation scopes
 
-Remote actions use ordinary slugs with `--scope peer=<trusted-peer>[/<group>]`:
-`message.direct`, `groups.members.spawn`, `agent.spawn` and `routes.consume`.
-`agent.spawn` accepts only the peer, without a group suffix. Labels resolve
-to trusted instance ids at grant time; `peer=` cannot be combined with any
-other scope dimension.
+Remote actions use ordinary slugs with `--scope peer=<trusted-peer>[/<group>]`,
+such as `message.direct`, `groups.members.spawn`, `agent.spawn`,
+`routes.consume` and `sessions.watch`. All of them are in [Agent
+grants](federation-peers.md#agent-grants-what-your-agents-may-do-remotely).
+`agent.spawn` accepts only the peer, without a group suffix. Labels resolve to
+trusted instance ids at grant time; `peer=` cannot be combined with any other
+scope dimension.
 
 Local and remote grants are disjoint: unscoped grants, local scopes, defaults
 and group ownership never authorize remote actions, and peer-scoped grants
@@ -337,16 +357,16 @@ authorizes a send.
 
 ### The operator's lock on a resource
 
-A process template, a collab drawing board or a live page can be locked against
-agent changes. While it is locked, any change an agent makes is refused with
-`resource_locked` (403), and no grant overrides that (not a slug, a sudo
-elevation of another slug, group ownership or `groups.admin`), except
-`groups.resources.lock` itself. Reads stay open: a group's members still read
-a locked drawing board. For a process template the lock refuses a save, a delete, a
-library-listing change, an unpin and an import over it; pinning it to
-another group is still allowed. For a drawing board it refuses the agent's patches,
-and for a page it refuses patches, eval, close and a re-show, by the shower
-as well as by members.
+A process template, a drawing board, a [wheel](wheels.md) or a live page can be
+locked against agent changes. While it is locked, any change an agent makes is
+refused with `resource_locked` (403), and no grant overrides that (not a slug, a
+sudo elevation of another slug, group ownership or `groups.admin`), except
+`groups.resources.lock` itself. Reads stay open: a group's members still read a
+locked drawing board. For a process template the lock refuses a save, a delete,
+a library-listing change, an unpin and an import over it; pinning it to another
+group is still allowed. For a drawing board it refuses the agent's patches, and
+for a page it refuses patches, eval, close and a re-show, by the shower as well
+as by members.
 
 The operator sets or clears a lock from the dashboard
 (`POST /api/resource-locks`). An agent does it with
@@ -408,7 +428,7 @@ tclaude agent sudo request agent.stop groups.members.spawn \
   --duration 30m --reason "winding down the review team"
 tclaude agent sudo ls          # my active elevations
 tclaude agent sudo ls --all    # everyone's (human view)
-tclaude agent sudo revoke <id> # end one early (or --conv <agent>, or --all)
+tclaude agent sudo revoke <id> # operator only: end one early (or --conv <agent>, or --all)
 ```
 
 Every agent-originated request raises a human-approval popup — there is no
@@ -467,7 +487,8 @@ These count:
   grant. A rejected save changes nothing and gives both back, but a save that fails
   after writing some fields keeps its uses. Reads spend nothing, and neither does an
   agent also covered by `groups.admin` or, for most of these slugs, by owning the group.
-- `message.direct`, `human.notify`, `human.clipboard`.
+- `message.direct`, `human.notify`, `human.clipboard`, `agent.sandbox-impl`,
+  `dashboard.forms.capture` and `dashboard.forms.fill`.
 - `templates.manage`, `templates.instantiate`, `profiles.manage`, `roles.manage`,
   `prompts.manage`, `process.templates.manage`, `process.runs.start`,
   `process.runs.manage`, `process.advance`, `usage-rules.manage` and

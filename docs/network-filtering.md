@@ -382,5 +382,5 @@ these were read from pi's source at 1.1.0. Web tools, MCP servers and a first
 - [Sandboxing](sandboxing.md) — the profile model, implementations, and
   composition rules.
 - [Group routes](group-routes.md) — publishing services across the wall.
-- [Credential proxies](proxies.md) — git/GitHub/Linear access that needs no
-  network hole at all.
+- [Credential proxies](proxies.md) — git, GitHub, GitLab, Linear and other
+  access that needs no network hole at all.

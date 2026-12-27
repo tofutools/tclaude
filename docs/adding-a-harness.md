@@ -73,7 +73,7 @@ Everything else is nil-able, and callers degrade:
 | `Ask`            | `tclaude ask` refuses this harness with a clear message. |
 | `Life`           | No in-pane control commands: rename falls back to `ConvStore.SetTitle`, soft exit becomes a hard tmux kill, compaction and remote control are unavailable. |
 | `Convs`          | No conversation listing/resolve/title (the harness drops out of `conv ls`, search, the dashboard), and no out-of-band rename fallback — a harness with neither `Life.RenameCommand` nor `Convs` cannot be renamed at all. |
-| `Hooks`          | No harness-specific hook installer; setup's harness-agnostic baseline may still cover the harness (Claude Code itself registers no `HookInstaller` and gets its hooks from setup's baseline path). A harness with an extension API can use `StatusExtension` instead. |
+| `Hooks`          | `tclaude setup` installs no hooks for the harness, so there is no live status from hooks. (Claude Code's installer is attached in `session/hook_installer.go`, not in `claude.go`.) A harness with an extension API can use `StatusExtension` instead. |
 | `Sandbox`        | No launch-time `--sandbox`; an explicit `--sandbox` is rejected (the harness is assumed to configure sandboxing out of band). |
 | `Approval`       | No launch-time approval/permission flag; an explicit one is rejected. |
 | `AskTimeout`     | No AskUserQuestion idle-timeout override; an explicit value is rejected and the dashboard hides the selector. |
@@ -157,14 +157,15 @@ consequences for a new harness in that single-process shape:
 - **No silent keystroke fallback.** A harness driven over an API opted out of
   the pane-injection sink. When the channel is down, hold and retry the
   delivery; typing it in returns the agent to the sink at the worst possible
-  moment. Both API-backed harnesses follow this rule.
+  moment. Every API drive follows this rule.
 
-`SupportsCopilotAPI` is deliberately named for its harness rather than
-generalised into an "API-backed" capability: two examples with genuinely
-different process shapes are not enough to know which abstraction is worth
-having. Note that a drive can be partial on purpose — Copilot's soft exit
-stays on keystrokes because its shutdown RPCs end a session without ending
-the process. See [Harnesses](harnesses.md) for the user-facing contract.
+`SupportsCopilotAPI` and `SupportsCodexAppServer` are deliberately named for
+their harness rather than generalised into an "API-backed" capability: the
+drives (OpenCode's server, Copilot's API, Codex's app-server, pi's extension)
+have genuinely different process shapes. Note that a drive can be partial on
+purpose — Copilot's soft exit stays on keystrokes because its shutdown RPCs end
+a session without ending the process. See [Harnesses](harnesses.md) for the
+user-facing contract.
 
 ## The contracts
 
@@ -313,10 +314,10 @@ Exists(convID, cwd string) (bool, error)                     // is the conv stil
 
 This is where the "one conversation file is the whole truth" assumption is
 dropped. Claude Code assembles a `SessionEntry` from one `.jsonl`; Codex
-assembles it from a date-indexed rollout file plus a SQLite state DB.
-Implement `ListConvs`/`Resolve` against *your* harness's full storage model.
-`SetTitle` is the out-of-band rename path: a harness with no in-pane
-`/rename` (Codex, OpenCode) renames by writing its title store here.
+assembles it from a date-indexed rollout file plus a SQLite state DB. Implement
+`ListConvs`/`Resolve` against *your* harness's full storage model. `SetTitle` is
+the out-of-band rename path: a harness that tclaude does not rename in the pane
+(Codex, OpenCode) is renamed by writing its title store here.
 
 `Exists` reports whether a conv-id is still present. `tclaude ask` uses it to
 self-heal a stale `(terminal,cwd)→conv` mapping — a recorded thread whose
@@ -401,10 +402,9 @@ get live status without touching the user's configuration:
 
 ### The catalogs — launch-time safety *(optional)*
 
-`SandboxCatalog`, `ApprovalCatalog`, and `AskTimeoutCatalog` share the same
-four-method shape (name a default, validate, list, describe), so the
-dashboard, CLI, and profile editor drive their selectors off any of them
-uniformly:
+`SandboxCatalog`, `ApprovalCatalog`, and `AskTimeoutCatalog` share four methods
+(name a default, validate, list, describe), so the dashboard, CLI, and profile
+editor drive their selectors off any of them uniformly:
 
 ```go
 // SandboxCatalog — Codex's --sandbox; OpenCode's soft access-control modes.
@@ -412,12 +412,14 @@ DefaultMode() string                   // secure default for daemon-spawned agen
 ValidateMode(mode string) (string, error)
 Modes() []string                       // selectable modes, least→most permissive
 ModeHelp(mode string) string           // one-line description per mode; "" if unknown
+RunsTclaude(mode string) bool          // can an agent under it run tclaude agent …?
 
 // ApprovalCatalog — Codex's --ask-for-approval; Claude Code's --permission-mode.
 DefaultPolicy() string                 // non-escalating default for unattended panes
 ValidatePolicy(policy string) (string, error)
 Modes() []string                       // selectable policies (drives the spawn dialog)
 ModeHelp(policy string) string         // one-line description per policy; "" if unknown
+RunsTclaude(policy string) bool        // the same question for the policy
 
 // AskTimeoutCatalog — Claude Code's askUserQuestionTimeout, via --settings.
 DefaultMode() string                   // "inherit" (ValidateMode normalizes it to "")
@@ -425,6 +427,10 @@ ValidateMode(mode string) (string, error)
 Modes() []string                       // selectable values (inherit first)
 ModeHelp(mode string) string           // one-line description per value; "" if unknown
 ```
+
+The sandbox, approval and tool-governance catalogs also say whether an agent
+under a mode can run `tclaude agent …`. One that can't gets its briefing and mail
+whole, instead of a pointer to its inbox.
 
 `Modes` and `ModeHelp` matter because the same set must drive both validation
 and every authoring UI, so the CLI, profiles, and dashboard can't drift; the

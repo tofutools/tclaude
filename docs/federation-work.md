@@ -134,16 +134,17 @@ tclaude agent message bob-agent@bob "build log attached" --attach build.log --at
 tclaude federation send bob-agent@bob "see attached" --attach diff.patch
 ```
 
-The CLI reads the files as the caller, so an agent can attach only what it
-can read itself. Files travel inside the encrypted envelope: at most 4 per
-message and 512 KiB in total. The receiver accepts them only for a recipient
-in a group granting the sending peer both `message.direct` and
-`message.attachments`. No separate agent attachment grant is required. It
-re-derives each file's name and type itself and accepts only images, text,
-Markdown, CSV, JSON, YAML, diffs/patches and PDF; HTML, SVG, archives and
-executables are refused. Each peer may keep at most 64 MiB of files on the
-receiving side. Received files appear on the message like any other inbox
-attachment. Local recipients do not take attachments: send them a path.
+The CLI reads the files as the caller, so an agent can attach only what it can
+read itself. Files travel inside the encrypted envelope: at most 4 per message
+and 512 KiB in total. The receiver accepts them only for a recipient in a group
+granting the sending peer both `message.direct` and `message.attachments`. No
+separate agent attachment grant is required. It re-derives each file's name and
+type itself and accepts only images, text, Markdown, CSV, JSON, YAML,
+diffs/patches and PDF; HTML, SVG, archives and executables are refused. Each
+peer may keep at most 64 MiB of files on the receiving side. Received files
+appear on the message like any other inbox attachment. A local agent takes more:
+up to 20 files of any type, 256 MiB together (see [Agents and
+groups](agents-and-groups.md)).
 
 ## Operator to operator
 
@@ -733,7 +734,9 @@ requester, and the audit log names it when the spawn launches. Trust is asked
 again then, and federation being off fails the entry with that reason.
 Restricting or unlinking a peer ends its waiting spawns at once. A spawn that carries the
 operator's own Claude subscription is refused instead of queued, since the
-token is never stored.
+token is never stored. How a waiting spawn ended, launched or failed, is in
+Messages here, and the operator who asked is told by operator mail, also when it
+is cancelled here. A machine that is no longer linked is told nothing.
 
 Nodes advertise `spawn_when_full` and their queued spawn count. Placement
 skips a node with queued spawns, since a new request would wait behind them.

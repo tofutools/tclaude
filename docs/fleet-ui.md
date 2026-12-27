@@ -39,50 +39,48 @@ fleet views.
 
 **nodes ▾**, after the node buttons, shows several nodes together: tick the
 nodes (all by default), and **Groups** lists the ticked nodes' groups as one
-tree (see [Groups on several nodes](#groups-on-several-nodes)),
-**Terminals** shows the open terminals on the ticked nodes, a peer's labelled
-with its node — its initial on the tab, the full name in the pane header — while
-this node's go unlabelled (the others stay open, out of sight), and **Messages**
-their mail (see [Messages on several nodes](#messages-on-several-nodes)); the
-button reads e.g. `2/3`. Clicking a node's name (or its **only**) shows that node
-alone, as does unticking all but one. A fused view is always this node's page:
-the peers in it show what they share with you, so this node's own groups and
-controls work as on its own view. Fusing from a peer's page goes to this
-node's page, and so does an address that names both a peer and a fused set.
-Every other tab shows this node, says so in a strip at the top, and a peer's
-own view opens from its node button. The header's quota bars show one node at
-a time, because quota percentages do not add up across machines. A node pill
-before them names whose they are (this node by default), and its menu lists
-each ticked node's peak quota. A node that does not share usage
-(`costs.read`) is locked there, with the reason. **Usage** opens with a per-node summary: each
-ticked node's spend today and this month, and its peak quota. The spend is
-totalled across the nodes that share it; quota is shown per node only. The
-views below it show this node.
-**Automations** lists this node's jobs, then each ticked peer's under its
-node pill, with the same filter, kind and page. A peer that trusts you
-unrestricted shares its list, and its cron jobs and standing orders run,
-pause and delete in place through its routes. Editing one opens on that
-node's own view. A peer's exports stay on that node, and a peer that shares
-less is locked, with the reason.
-**Diagnostics › Audit** gets a **node** filter: this node, one ticked peer
-(paged through its routes, under `federation.audit.read`), or **all nodes**,
-which merges each node's newest page newest first, with a node pill on each
-row and the nodes that withhold theirs shown locked. **Logs** and
+tree (see [Groups on several nodes](#groups-on-several-nodes)), **Terminals**
+shows the open terminals on the ticked nodes, a peer's labelled with its node —
+its initial on the tab, the full name in the pane header — while this node's go
+unlabelled (the others stay open, out of sight), and **Messages** their mail
+(see [Messages on several nodes](#messages-on-several-nodes)); the button reads
+e.g. `2/3`. Clicking a node's name (or its **only**) shows that node alone, as
+does unticking all but one. A fused view is always this node's page: the peers
+in it show what they share with you, so this node's own groups and controls work
+as on its own view. Fusing from a peer's page goes to this node's page, and so
+does an address that names both a peer and a fused set. Every other tab shows
+this node, says so in a strip at the top (on **Chat** the channels are this
+node's, but **Waiting for you** has all ticked nodes), and a peer's own view
+opens from its node button. The header's quota bars show one node at a time,
+because quota percentages do not add up across machines. A node pill before them
+names whose they are (this node by default), and its menu lists each ticked
+node's peak quota. A node that does not share usage (`costs.read`) is locked
+there, with the reason. **Usage** opens with a per-node summary: each ticked
+node's spend today and this month, and its peak quota. The spend is totalled
+across the nodes that share it; quota is shown per node only. The views below it
+show this node. **Automations** lists this node's jobs, then each ticked peer's
+under its node pill, with the same filter, kind and page. A peer that trusts you
+unrestricted shares its list, and its cron jobs and standing orders run, pause
+and delete in place through its routes. Editing one opens on that node's own
+view. A peer's exports stay on that node, and a peer that shares less is locked,
+with the reason. **Diagnostics › Audit** gets a **node** filter: this node, one
+ticked peer (paged through its routes, under `federation.audit.read`), or **all
+nodes**, which merges each node's newest page newest first, with a node pill on
+each row and the nodes that withhold theirs shown locked. **Logs** and
 **Performance** are one daemon's own, so they get a **node** switch instead:
-this node or one ticked peer, read through its routes when it trusts this
-node unrestricted (anything less shows why it is refused). On **Access**, one
+this node or one ticked peer, read through its routes when it trusts this node
+unrestricted (anything less shows why it is refused). On **Access**, one
 machine's own settings, the strip also names each ticked peer, and an
-unrestricted peer's Access opens on its own view from there. On **Config**
-the strip is a node picker over the ticked nodes: the tab edits one at a
-time, this node first, and a picked peer in the same way as on its own page
-(see [On a peer's page](dashboard-config.md#on-a-peers-page)).
-**Plugins** and **Processes** keep each node's set intact: this node's as
-before, then a section per ticked peer under its node pill. A peer that
-trusts you unrestricted shows its plugins (check, run, install from its
-catalog, delete, all on that node) and its process templates (delete there;
-open and edit on its own view). A peer that shares less is collapsed and
-locked, with the reason. The fused set is part of the address
-(`?nodes=all`, or the ticked instance IDs), so a reload keeps it.
+unrestricted peer's Access opens on its own view from there. On **Config** the
+strip is a node picker over the ticked nodes: the tab edits one at a time, this
+node first, and a picked peer in the same way as on its own page (see [On a
+peer's page](dashboard-config.md#on-a-peers-page)). **Plugins** and
+**Processes** keep each node's set intact: this node's as before, then a section
+per ticked peer under its node pill. A peer that trusts you unrestricted shows
+its plugins (check, run, install from its catalog, delete, all on that node) and
+its process templates (delete there; open and edit on its own view). A peer that
+shares less is collapsed and locked, with the reason. The fused set is part of
+the address (`?nodes=all`, or the ticked instance IDs), so a reload keeps it.
 
 ## The map
 
@@ -287,32 +285,38 @@ with. CLI: `tclaude federation access request --node <peer> --permission <slug>
 
 In a fused view, Groups lists every group on the ticked nodes, named
 `group@node` with the node's colour on the suffix. It is the same Groups view
-under the same toolbar: the filter and
-**▾ view** (offline members, columns, and the virtual groups) apply to every
-node's groups, and the filter counts them all. The virtual groups (Ungrouped,
-Retired, Conversations, Replaced generations) show per node, named
-`Ungrouped@node` and so on: this node's work and page as on its own view,
-and a peer that trusts you unrestricted shows its own (their first page, read
-through its peer routes). A restricted peer's are not shared. Process runs show on this node's own groups; a peer's runs are
-not shared across nodes, so its groups say so instead. On a peer's rows, the
+under the same toolbar: the filter and **▾ view** (offline members, columns, and
+the virtual groups) apply to every node's groups, and the filter counts them
+all. The virtual groups (Ungrouped, Retired, Conversations, Replaced
+generations) show per node, named `Ungrouped@node` and so on: this node's work
+and page as on its own view, and a peer that trusts you unrestricted shows its
+own (their first page, read through its peer routes). A restricted peer's are
+not shared. Process runs show on this node's own groups; a peer's runs are not
+shared across nodes, so its groups say so instead. On a peer's rows, the
 controls that peer shares with you run through its peer routes, exactly as on
 its per-node view: the status dot (stop, or wake a stopped agent), restart,
 sandbox restart, retire, clone, the group's spawn button (the regular spawn
 dialog, aimed at that node, as above), its ✉ message button (one agent at a
-time) and the group settings it grants (`groups.settings`, as above: the
-quick options, rename and the ⚙ menu's settings items), which go to that
-node's own group. Under unrestricted trust a peer's rows also take what no peer
-grant covers: advancing a process, re-briefing or standing down a force, group
-ownership, the auto-join default, promoting, reinstating, hiding a window,
-deleting a past generation, member permissions, sudo, new cron jobs, standing
-orders, saving as a template (edited afterwards on that node's own dashboard),
-pulling, syncing and cleaning up its repositories and worktrees, and links
-(within that node: a link from its group offers no cross-node targets). Each
-opens the dialog it opens here, reading and saving on that node. This node's groups work as on its own view; on a peer's
-page their group settings still go straight to this node. Everything else stays an overview: click a group's `@node`
-suffix to act on it in that node's dashboard. An unreachable node keeps its last rows, marked
-stale; a node no longer trusted drops them. The old `/fleet` address opens this
-view with every node ticked. CLI: `tclaude agent groups ls --all-nodes`; actions are
+time) and the group settings it grants (`groups.settings`, as above: the quick
+options, rename and the ⚙ menu's settings items), which go to that node's own
+group. With the grant for it, a peer's rows also take advancing a process
+(`process.advance`), re-briefing a force (`templates.instantiate`), the group's
+owners (`groups.owners.manage`; in practice only removing one, as a peer cannot
+confer what an owner gets), member permissions
+(`groups.settings.member-permissions`) and links within that node
+(`groups.link.add`, `groups.link.remove`); see [Peer
+grants](federation-peers.md#peer-grants-what-a-peer-may-see-and-do). Under
+unrestricted trust they also take what no peer grant covers: standing down a
+force, the auto-join default, promoting, reinstating, hiding a window, deleting
+a past generation, sudo, new cron jobs, standing orders, saving as a template
+(edited afterwards on that node's own dashboard), and pulling, syncing and
+cleaning up its repositories and worktrees. Each opens the dialog it opens here,
+reading and saving on that node. This node's groups work as on its own view; on
+a peer's page their group settings still go straight to this node. Everything
+else stays an overview: click a group's `@node` suffix to act on it in that
+node's dashboard. An unreachable node keeps its last rows, marked stale; a node
+no longer trusted drops them. The old `/fleet` address opens this view with
+every node ticked. CLI: `tclaude agent groups ls --all-nodes`; actions are
 `tclaude federation action ... --node NODE`.
 
 An agent that teleported off its home node is marked on both ends, in single-node
@@ -330,39 +334,41 @@ and fused views alike:
 The markers come from the agent's federation presence (`tclaude agent whoami`
 shows the same).
 
-To send an agent elsewhere without dragging, use the **send elsewhere** section of
-its row's ⚙ menu (single-node and fused views). Each item opens one dialog with
-a mode bar: **Move** to a group on another node, **Clone** (here, continuing in
-the clone dialog), **Morph** into another spawn profile (a dry run previews the
-change and what happens to the history; for another harness, its *History
-carry-over* section sets the target window, the budget, what is cut first, how
-a large cut is handled and, under Advanced, how much of each category is kept,
-with a live estimate from the dry run; *Keep a backup* leaves a stopped clone of
-the agent's current form), **Teleport** to another node (its home
-keeps a placeholder), and **Recall home** (from the placeholder at home, or ⌂
-`⌂ recall home…` where it runs: straight to its origin, retaking its home identity). Another
-node's agent offers **move here** and **clone** (on that node), plus **Morph** when that
-node trusts this one unrestricted. Dropping an agent
-onto another node's group opens the same dialog on Move, pre-filled. A peer's
-agent moves here, or, when that peer trusts this node unrestricted, on to a
-third node: the peer sends it, and its own ⚙ Fleet config → Moves follows it. In the
-fused view a drop onto a group on the agent's own node works as on that node's
-Groups view (move or add to a group, retire to the bin, and Ctrl-drop (⌘-drop on a Mac) to
-open the clone dialog for that group) — for this node always, and for a peer that
-trusts this one unrestricted. A peer's group controls there (create a subgroup, delete a
-stuck pending spawn, and the rest its grants cover) act on that peer; the few that
-only its own dashboard runs (the links manager, its messages, sudo) are
-greyed out; hover or focus one to see why, with the grant it needs, as on the
-peer's own page. Each node's links show on its own groups there, and its triggers and queued spawns
+To send an agent elsewhere without dragging, use the **send elsewhere** section
+of its row's ⚙ menu (single-node and fused views). Each item opens one dialog
+with a mode bar: **Move** to a group on another node, **Clone** (here,
+continuing in the clone dialog), **Morph** into another spawn profile (a dry run
+previews the change and what happens to the history; for another harness, its
+*History carry-over* section sets the target window, the budget, what is cut
+first, how a large cut is handled and, under Advanced, how much of each category
+is kept, with a live estimate from the dry run; *Keep a backup* leaves a stopped
+clone of the agent's current form), **Teleport** to another node (its home keeps
+a placeholder), and **Recall home** (from the placeholder at home, or ⌂
+`⌂ recall home…` where it runs: straight to its origin, retaking its home
+identity). Another node's agent offers **move here** and **clone** (on that
+node), plus **Morph** when that node trusts this one unrestricted. Dropping an
+agent onto another node's group opens the same dialog on Move, pre-filled. A
+peer's agent moves here, or, when that peer trusts this node unrestricted, on to
+a third node: the peer sends it, and its own ⚙ Fleet config → Moves follows it.
+In the fused view a drop onto a group on the agent's own node works as on that
+node's Groups view (move or add to a group, retire to the bin, and Ctrl-drop
+(⌘-drop on a Mac) to open the clone dialog for that group) — for this node
+always, and for a peer that trusts this one unrestricted. A peer's group
+controls there (create a subgroup, delete a stuck pending spawn, and the rest
+its grants cover) act on that peer; the few that only its own dashboard runs
+(the links manager, its messages, the template manager) are greyed out; hover or
+focus one to see why, with the grant it needs, as on the peer's own page. Each
+node's links show on its own groups there, and its triggers and queued spawns
 too for this node and peers that trust it unrestricted (a queued spawn launches,
 edits and discards on its node). Group headers drag the same way there: nest a
 group under another on its node, pull it back out, reorder it (the fused view
-keeps its own order), Ctrl-drop (⌘-drop on a Mac) to clone, or drop it on the bin to delete. Nodes a
-mode cannot use stay listed with the reason; the right-hand panel says what
-carries over. Until this node is connected to a hub with a linked peer, **move
-to…** and **teleport to…** stay in the menu greyed out, saying why (as the
-node chips do); connect under ⚙ Fleet config → Hub. CLI: `tclaude federation move-agent`, `tclaude agent clone`,
-`tclaude agent morph`, `tclaude agent teleport`.
+keeps its own order), Ctrl-drop (⌘-drop on a Mac) to clone, or drop it on the
+bin to delete. Nodes a mode cannot use stay listed with the reason; the
+right-hand panel says what carries over. Until this node is connected to a hub
+with a linked peer, **move to…** and **teleport to…** stay in the menu greyed
+out, saying why (as the node chips do); connect under ⚙ Fleet config → Hub. CLI:
+`tclaude federation move-agent`, `tclaude agent clone`, `tclaude agent morph`,
+`tclaude agent teleport`.
 
 The right-hand panel lists the shown nodes' profiles, roles, saved prompts,
 templates and sandbox profiles, one card per name. Picking another node's copy
@@ -431,16 +437,22 @@ The inter-group link dialog's **To** row has a **This node | Peer node 🌐**
 switch on nodes with cross-node links. **Peer node** lists only known peers you
 trust at least *limited* and only the groups they share with you; an older peer
 is listed but unavailable. With no hub connection the switch is greyed out with
-the reason, and local links work as before. The note under the pickers says
-what happens: if the peer granted you `groups.link.accept` for that group, the
-link needs no prompt and shows **connecting** until the peer acknowledges this
-exact edge; otherwise it sends a link request that the peer's operator approves
-or declines within 24 hours. *Also ask for the reverse link* asks for the other
-direction separately.
+the reason, and local links work as before. The note under the pickers says what
+happens: if the peer granted you `groups.link.accept` for that group, the link
+needs no prompt and shows **connecting** until the peer acknowledges this exact
+edge; otherwise it sends a link request that the peer's operator approves or
+declines within 24 hours. *Also ask for the reverse link*, ticked by default,
+asks for the other direction separately. *Members can message each other* and
+*Members can see each other's member lists* are ticked too; untick one to leave
+it out.
 
 The Inter-group links list then gets **This node** and **Peer side** columns.
 Each row is one directed edge. A peer that is offline shows its side as
-*unknown*, with what it last reported, never as active or revoked. Deleting a
+*unknown*, with what it last reported, never as active or revoked. A link that
+is in place but carries nothing now shows **rests**, with the reason under it.
+The buttons on a row say what the link carries, and a click changes it: **chat
+channels** or **messages only**, and on a cross-node link **members visible** or
+**members hidden** and **messaging on** or **messaging off**. Deleting a
 cross-node edge stops delivery on this node immediately, including queued
 messages; a pending request reads **cancel request** instead. The 🌐 popover
 lists the same edges.
@@ -449,8 +461,10 @@ An incoming request appears in **Messages → Access requests** as a 🌐 link
 request naming the exact edge and mode, with **Approve**, **Approve + allow
 future links into** the group (which also grants that peer `groups.link.accept`
 for it), and **Decline**. Approving authorizes only that edge, never broader
-messaging from the peer. A request this node sent shows read-only, waiting for
-the peer's operator.
+messaging from the peer. A link can also open the group's open chat channels to
+the other side: the request says which, and when you ask for a link or send a
+proposal, the dialog **This also opens chat channels** tells you. A request this
+node sent shows read-only, waiting for the peer's operator.
 
 ## Peer proposals
 
@@ -539,27 +553,35 @@ sharing**, **Profiles & pools**, **Offers**, **Jobs & repos**, **Moves**,
 - **Peers** — while a peer views an agent terminal here, a panel on top shows
   who watches or drives which agent; **Disconnect…** closes that view (the peer
   can reopen it while any sessions.watch/attach grant covers that group, or at
-  once if it is unrestricted). Below: trusted peers (level, grants, pools) and hub-visible instances
-  waiting to be trusted. To trust one: **Trust…**, compare the fingerprint
-  shown in full with the other operator, tick the check, pick the level and
-  confirm. Unrestricted repeats that it grants every peer permission on all
-  groups, including ones created later. Restrict, unrestrict and untrust from
-  the row. A peer whose signing key is changing is marked next to
-  its fingerprint (and on its map card): **new key pending** is information
-  only — the successor waits out this node's detection window and is not yet
-  accepted; **⚠ competing keys** needs explicit recovery, and its dialog shows
-  both fingerprints in full plus the `tclaude federation identity recover-peer`
-  preview and the apply to run only after verifying the new fingerprint with
-  the peer's operator. Rotating this node's key is under **settings…**; recovery
-  stays in the CLI.
-- **Harnesses** — each node's harnesses in one table: version, ↑ when an
-  update exists, 🔑 when a login is present. Click a cell to install or update
-  (if workers are busy, choose to run now or when they are idle), or, for
-  login-file harnesses, to push your login to a peer (agents there then act as
-  you), back up or restore the node's login files. **Update all…** updates a
-  node's harnesses when its workers are idle. A peer needs to share
+  once if it is unrestricted). Below: trusted peers (level, grants, pools) and
+  hub-visible instances waiting to be trusted. To trust one: **Trust…**, compare
+  the fingerprint shown in full with the other operator, tick the check, pick
+  the level and confirm. Unrestricted repeats that it grants every peer
+  permission on all groups, including ones created later. Restrict, unrestrict
+  and untrust from the row. The dialogs name the links between groups that the
+  change touches. **Restrict…** lists the links that still open chat channels,
+  each with a tick to have it carry messages only, and those that carry nothing
+  from then on. **Untrust…** says what stops. When a change makes old links
+  carry something again, **Old links work again** lists them, with **Messages
+  only** and **Remove** for each. See [Group links and peer
+  proposals](federation-peers.md#group-links-and-peer-proposals). A peer whose
+  signing key is changing is marked next to its fingerprint (and on its map
+  card): **new key pending** is information only — the successor waits out this
+  node's detection window and is not yet accepted; **⚠ competing keys** needs
+  explicit recovery, and its dialog shows both fingerprints in full plus the
+  `tclaude federation identity recover-peer` preview and the apply to run only
+  after verifying the new fingerprint with the peer's operator. Rotating this
+  node's key is under **settings…**; recovery stays in the CLI.
+- **Harnesses** — each node's harnesses in one table: version, ↑ when an update
+  exists, 🔑 when a login is present. Click a cell to install or update (if
+  workers are busy, choose to run now or when they are idle), or, for login-file
+  harnesses, to push your login to a peer (agents there then act as you), back
+  up or restore the node's login files. **Update all…** updates a node's
+  harnesses when its workers are idle. A peer needs to share
   `node.harnesses.read` (and `.install`, `node.credentials.receive` to change
-  anything).
+  anything). **Custom updates** below lists each node's own status and update
+  scripts (`updates.scripts`); a peer shows there when it shares `node.update`.
+  See [Custom update scripts](federation-admin.md#custom-update-scripts).
 - **Run scripts** — run one shell script on several nodes. Tick nodes (or
   **all online**), write the script, set the timeout, **Run** and confirm. Each
   node gets a pane with state, exit code, duration and output; **full stdout**

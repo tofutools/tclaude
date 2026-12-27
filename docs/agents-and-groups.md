@@ -237,11 +237,12 @@ scale](teams-at-scale.md).
 Owners (`grant-owner` / `revoke-owner`) can message members without being
 members themselves, and ownership structurally contributes permissions: the
 group-scoped `groups.*` roster and settings slugs plus the
-`groups.members.<verb>` manager slugs for the owned group, and unscoped
-`human.notify` and `process.runs.read`. It never confers slugs that mutate
-shared configuration. `groups set-owner-scopes` lets you narrow what owning
-a particular group confers (it only takes reach away). Details on
-[Permissions and audit](permissions-and-audit.md).
+`groups.members.<verb>` manager slugs for the owned group, the slugs of its chat
+and task board, `templates.instantiate`, `process.advance` and
+`process.runs.start`, and unscoped `human.notify` and `process.runs.read`. It
+never confers slugs that mutate shared configuration. `groups set-owner-scopes`
+lets you narrow what owning a particular group confers (it only takes reach
+away). Details on [Permissions and audit](permissions-and-audit.md).
 
 ### Group startup context
 

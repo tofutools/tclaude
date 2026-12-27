@@ -446,10 +446,10 @@ The last form writes `ship-feature.paf`, of the [kind `bundle`](#manifestjson):
 workflows and the agents that perform them, with no group.
 
 Each side keeps its own gates. Carrying a workflow needs
-`process.templates.read` and processes turned on. Shipping a performer needs
-`agent.bundle.export` on that agent, and is refused on suspected credentials
-in the conversation until you pass `--allow-flagged`. Without
-`--performer-history` a performer travels as its definition only.
+`process.templates.read`. Shipping a performer needs `agent.bundle.export` on
+that agent, and is refused on suspected credentials in the conversation until
+you pass `--allow-flagged`. Without `--performer-history` a performer travels as
+its definition only.
 
 ### Importing what a file carries
 
@@ -929,8 +929,10 @@ tclaude agent groups import team.paf --into "$PWD" --harness codex --model gpt-5
   roles.
 - Each member is an agent carrying its own harness's native history.
 - tclaude's own group state (settings, owners, permissions, enrollment, cron
-  jobs, messages and audit trail) travels in the `tclaude` extension, and so do the
-  open channels of its [chat](chat.md#in-a-groups-export), unless `--no-chat` leaves
+  jobs, messages, audit trail, the [task board's
+  setup](taskboard.md#carrying-a-boards-setup) and the members' [pictures and
+  about texts](about.md)) travels in the `tclaude` extension, and so do the open
+  channels of its [chat](chat.md#in-a-groups-export), unless `--no-chat` leaves
   them out.
 
 `--format zip` writes the legacy group export v5 instead, for importing into
@@ -1593,8 +1595,7 @@ stored report, as that report unchanged. tclaude also keeps `prior` when it
 rewrites a PAF, for example when redacting. `tclaude paf inspect` shows how many
 earlier reports a file carries.
 
-A clone does not take its source's report, and neither does a federation
-move, teleport or offer landing, which hands over a decoded bundle.
+A clone made without its conversation has no report.
 
 Loss kinds include:
 
@@ -1620,6 +1621,7 @@ harness's history transfer produces it. Formats tclaude writes today:
 | `opencode-session-jsonl` | OpenCode |
 | `copilot-events-jsonl` | Copilot CLI |
 | `gemini-session-jsonl` | Gemini CLI |
+| `pi-session-jsonl` | pi |
 
 A native blob is only ever installed through that harness's reviewed import
 path. Sidecar databases, hooks, credentials and caches never travel.
@@ -1734,7 +1736,7 @@ encoding. tclaude always includes the sender's own key as a recipient, so the
 sender can read back what it sent.
 
 ```bash
-tclaude paf encrypt reviewer.paf --to lab -o reviewer.paf.age   # a trusted peer by id, name or label
+tclaude paf encrypt reviewer.paf --to lab -o reviewer.paf.age   # a trusted peer by id or label
 tclaude paf encrypt reviewer.paf --to age1… -o reviewer.paf.age  # any age recipient
 tclaude paf decrypt reviewer.paf.age -o reviewer.paf
 ```

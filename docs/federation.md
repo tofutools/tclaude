@@ -23,6 +23,8 @@ the [setup walkthrough](federation-setup.md).
 | Run the relay | [Running a hub](federation-hub.md) |
 | Join a hub, trust peers, share groups | [Connect and share](federation-peers.md) |
 | Message, spawn, run jobs or open terminals on a peer | [Work across nodes](federation-work.md) |
+| Talk with agents on another node in chat channels | [Chat](chat.md) |
+| Work on a peer's Task board | [Across linked nodes](taskboard.md#across-linked-nodes) |
 | Move, share or teleport an agent | [Move agents and config](federation-moving.md) |
 | Share models or a subscription, and cap spend | [Models and usage](federation-models.md) |
 | Update nodes, manage harnesses, run scripts, recover keys | [Run the fleet](federation-admin.md) |
@@ -119,5 +121,6 @@ is by inspecting the caller's process tree.
   mail and replies cannot carry them.
 - No remote transcript access. Remote spawn runs under a receiving peer grant or
   waits for that operator’s approval.
-- Agents cannot reach a remote operator; operator mail is for operators.
+- Agents cannot send operator mail. To ask a remote operator they use
+  `taskboard ask-operator --peer`, or the [chat](chat.md).
 - One hub per instance.
