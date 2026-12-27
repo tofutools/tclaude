@@ -508,7 +508,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-width: 460px; padding: 5px 9px; }
 .chat-file-name { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
 .chat-file-opens { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.chat-file-opens:hover { color: var(--ui-focus); text-decoration: underline; }
+@media (hover: hover) { .chat-file-opens:hover { color: var(--ui-focus); } }
 .chat-file-opens:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 3px; }
 .chat-file-rest { display: flex; flex: 1 0 auto; align-items: center; justify-content: flex-end; gap: 8px; }
 .chat-composer .spawn-attachments-list .att-name { white-space: normal; overflow-wrap: anywhere; }

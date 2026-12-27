@@ -78,10 +78,10 @@ test('View asks first too: a machine that is away is no damaged file', async (t)
 
 test('a click on a file’s name opens it, as View does', async (t) => {
   const plan = { ...picture, id: 1, filename: 'plan.md', previewable: false, markdown: true };
-  for (const [where, post] of [['here', 'po_1'], ['there', 'po_1@inst_a']]) {
-    await t.test(where, async (inner) => {
+  for (const [where, layout] of [['here', ''], ['there', ''], ['here', 'phone'], ['there', 'phone']]) {
+    await t.test(`${where} ${layout || 'computer'}`, async (inner) => {
       let away = where === 'there';
-      const { harness, container, click } = await draw(inner, plan, { id: post, answer: () => (away ? new Response(JSON.stringify({ error: 'laptop does not answer' }), { status: 424 }) : new Response('# The plan')) });
+      const { harness, container, click } = await draw(inner, plan, { id: where === 'there' ? 'po_1@inst_a' : 'po_1', layout, answer: () => (away ? new Response(JSON.stringify({ error: 'laptop does not answer' }), { status: 424 }) : new Response('# The plan')) });
       const name = container.querySelector('button.chat-file-name');
       assert.equal(name.getAttribute('aria-label'), 'View plan.md');
       const [view] = container.querySelectorAll('.chat-file-rest button');
