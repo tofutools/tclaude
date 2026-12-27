@@ -3,6 +3,7 @@ package agentd
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -277,7 +279,7 @@ var spawnQueueRun sync.Mutex
 
 func startSpawnQueue(stop <-chan struct{}) {
 	go func() {
-		reconcileSpawnQueue()
+		reconcileSpawnQueue(time.Now())
 		runSpawnQueue()
 		ticker := time.NewTicker(spawnQueueTick)
 		defer ticker.Stop()
@@ -300,17 +302,24 @@ func startSpawnQueue(stop <-chan struct{}) {
 	}()
 }
 
+// cutOffLaunches are the reserved agents of the entries that a previous daemon left launching
+// and whose launch has a record: these are never put back in the queue, also when that record
+// goes. Guarded by spawnQueueRun.
+var cutOffLaunches = map[string]bool{}
+
 // reconcileSpawnQueue settles entries a previous daemon left launching. The
 // launch reserved its agent id before the fork (a pending spawn row, then the
-// enrolled agent), so either record means it launched; neither means it
-// never reached the spawner and it goes back to its place.
-func reconcileSpawnQueue() {
+// enrolled agent). Without either record it never reached the spawner, and it
+// goes back to its place. With one, it is not launched again: once its agent
+// runs it is launched, and when none does within pendingSpawnLaunchGrace of the
+// launch it has failed. The requester is told of either, as of any launch.
+func reconcileSpawnQueue(now time.Time) {
 	spawnQueueRun.Lock()
 	defer spawnQueueRun.Unlock()
-	reconcileSpawnQueueLocked()
+	reconcileSpawnQueueLocked(now)
 }
 
-func reconcileSpawnQueueLocked() {
+func reconcileSpawnQueueLocked(now time.Time) {
 	entries, err := db.ListSpawnQueue(false)
 	if err != nil {
 		slog.Warn("spawn queue: reconcile failed", "error", err)
@@ -320,17 +329,58 @@ func reconcileSpawnQueueLocked() {
 		if e.State != db.SpawnQueueLaunching {
 			continue
 		}
-		launched, err := spawnQueueLaunchStarted(e.ReservedAgent)
-		if err != nil {
+		if !cutOffLaunches[e.ReservedAgent] {
+			started, err := spawnQueueLaunchStarted(e.ReservedAgent)
+			if err != nil {
+				slog.Warn("spawn queue: reconcile entry failed", "queue_id", e.ID, "error", err)
+				continue
+			}
+			if !started {
+				_, _ = db.RequeueSpawnQueueEntry(e.ID)
+				continue
+			}
+			cutOffLaunches[e.ReservedAgent] = true
+		}
+		runs, err := reservedAgentRuns(e.ReservedAgent)
+		switch {
+		case err != nil:
 			slog.Warn("spawn queue: reconcile entry failed", "queue_id", e.ID, "error", err)
 			continue
+		case runs:
+			finishSpawnQueueEntry(e, db.SpawnQueueLaunched, "launched as "+e.ReservedAgent+", while the daemon restarted", e.ReservedAgent)
+		case now.Sub(e.UpdatedAt) >= pendingSpawnLaunchGrace:
+			finishSpawnQueueEntry(e, db.SpawnQueueFailed, "a restart of the daemon cut its launch off, and its agent "+e.ReservedAgent+
+				" does not run. It is not started again by itself", "")
+		default:
+			continue // it can still come up
 		}
-		if launched {
-			_, _ = db.FinishSpawnQueueEntry(e.ID, db.SpawnQueueLaunched, "launched as "+e.ReservedAgent+" (settled after a daemon restart)")
-		} else {
-			_, _ = db.RequeueSpawnQueueEntry(e.ID)
+		delete(cutOffLaunches, e.ReservedAgent)
+	}
+}
+
+// reservedAgentRuns reports whether the agent that a launch reserved has a live pane: by its
+// pending spawn, or by its conversation once it is enrolled. An agent can be enrolled before its
+// pane exists, so its record alone does not say that it came up.
+func reservedAgentRuns(agentID string) (bool, error) {
+	p, err := db.GetPendingSpawnByAgentID(agentID)
+	if err != nil {
+		return false, err
+	}
+	if p != nil {
+		s, err := db.LoadSession(p.Label)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if s != nil && s.TmuxSession != "" && session.IsTmuxSessionAlive(s.TmuxSession) {
+			return true, nil
 		}
 	}
+	a, err := db.GetAgent(agentID)
+	if err != nil || a == nil || a.CurrentConvID == "" {
+		return false, err
+	}
+	s, err := pickAliveSessionStrict(a.CurrentConvID)
+	return s != nil, err
 }
 
 func spawnQueueLaunchStarted(agentID string) (bool, error) {
@@ -365,7 +415,7 @@ func runSpawnQueue() {
 		head := entries[0]
 		if head.State == db.SpawnQueueLaunching {
 			// Only a crashed earlier pass leaves this; settle it first.
-			reconcileSpawnQueueLocked()
+			reconcileSpawnQueueLocked(time.Now())
 			if again, err := db.GetSpawnQueueEntry(head.ID); err != nil || again == nil || again.State == db.SpawnQueueLaunching {
 				return
 			}

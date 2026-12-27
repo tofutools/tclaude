@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,32 +207,131 @@ func TestSpawnQueue_AgentVisibilityCancelAndRetiredRequester(t *testing.T) {
 	assert.Contains(t, e.Reason, "retired")
 }
 
-// Scenario: a daemon crash leaves the head launching. Restart puts it back in
-// its place when no launch record exists, and settles it as launched when one does.
-func TestSpawnQueue_RestartReconcilesLaunchingEntries(t *testing.T) {
+// interruptedSpawn is a queued spawn whose launch a daemon restart cut off: it was claimed for
+// the agent id that is returned, and nothing settled it.
+func interruptedSpawn(t *testing.T, e db.SpawnQueueEntry) (id int64, reserved string) {
+	t.Helper()
+	id, _, err := db.InsertSpawnQueueEntry(&e, `{"name":"`+e.Name+`"}`, 0)
+	require.NoError(t, err)
+	reserved = db.NewAgentID()
+	ok, err := db.ClaimSpawnQueueEntry(id, reserved)
+	require.NoError(t, err)
+	require.True(t, ok)
+	return id, reserved
+}
+
+func spawnQueueNotices(t *testing.T) (subjects, bodies []string) {
+	t.Helper()
+	all, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, 100)
+	require.NoError(t, err)
+	for _, m := range all {
+		if strings.HasPrefix(m.Subject, "Queued spawn") {
+			subjects, bodies = append(subjects, m.Subject), append(bodies, m.Body)
+		}
+	}
+	return subjects, bodies
+}
+
+// Scenario: the daemon stopped before the launch reached the spawner. After the restart the
+// spawn has its place again, and its launch will tell of it.
+func TestSpawnQueue_RestartKeepsThePlaceOfWhatNeverStarted(t *testing.T) {
 	f := newFlow(t)
 	g := f.HaveGroup("team")
-	id, _, err := db.InsertSpawnQueueEntry(&db.SpawnQueueEntry{GroupID: g.ID, Name: "lost", RequesterKind: db.SpawnRequesterHuman}, `{"name":"lost"}`, 0)
-	require.NoError(t, err)
-	ok, err := db.ClaimSpawnQueueEntry(id, db.NewAgentID())
-	require.NoError(t, err)
-	require.True(t, ok)
-	id2, _, err := db.InsertSpawnQueueEntry(&db.SpawnQueueEntry{GroupID: g.ID, Name: "landed", RequesterKind: db.SpawnRequesterHuman}, `{"name":"landed"}`, 0)
-	require.NoError(t, err)
-	landed := db.NewAgentID()
-	ok, err = db.ClaimSpawnQueueEntry(id2, landed)
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-landed", AgentID: landed, GroupID: g.ID, Launching: true, CapacityReserved: true}))
-
-	agentd.ReconcileSpawnQueueForTest()
+	id, _ := interruptedSpawn(t, db.SpawnQueueEntry{GroupID: g.ID, Name: "lost", RequesterKind: db.SpawnRequesterHuman})
+	agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(time.Hour))
 	e, err := db.GetSpawnQueueEntry(id)
 	require.NoError(t, err)
 	assert.Equal(t, db.SpawnQueueQueued, e.State)
 	assert.Equal(t, 1, e.Position)
-	e2, err := db.GetSpawnQueueEntry(id2)
+	subjects, _ := spawnQueueNotices(t)
+	assert.Empty(t, subjects)
+}
+
+// Scenario: the daemon stopped after the agent's launch began, and the agent came up. Whoever
+// asked hears once that it launched.
+func TestSpawnQueue_RestartTellsOfTheAgentThatCameUp(t *testing.T) {
+	f := newFlow(t)
+	g := f.HaveGroup("team")
+	const requester = "req00000-aaaa-bbbb-cccc-222222222222"
+	haveLineageParent(t, f, "team", requester, "claude", "off", "", "bypassPermissions")
+	requesterID, err := db.AgentIDForConv(requester)
 	require.NoError(t, err)
-	assert.Equal(t, db.SpawnQueueLaunched, e2.State)
+	id, reserved := interruptedSpawn(t, db.SpawnQueueEntry{GroupID: g.ID, GroupName: "team", Name: "landed",
+		RequesterKind: db.SpawnRequesterAgent, RequesterAgent: requesterID, RequesterName: "asker"})
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-landed", AgentID: reserved, GroupID: g.ID, Launching: true, CapacityReserved: true}))
+	f.HaveAliveSession("land0000-aaaa-bbbb-cccc-222222222222", "spwn-landed", "tclaude-spwn-landed", f.TestCwd("landed"))
+
+	for range 2 {
+		agentd.ReconcileSpawnQueueAtForTest(time.Now())
+	}
+	e, err := db.GetSpawnQueueEntry(id)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueLaunched, e.State)
+	mails, err := db.ListAgentMessagesForConv(requester, 100)
+	require.NoError(t, err)
+	told := 0
+	for _, m := range mails {
+		if m.Subject == "[spawn queue] Queued spawn launched" {
+			told++
+			assert.Contains(t, m.Body, reserved)
+			assert.Contains(t, m.Body, `"landed"`)
+		}
+	}
+	assert.Equal(t, 1, told, "the agent that asked hears of it once")
+}
+
+// Scenario: an agent can be enrolled before its pane exists. That it is enrolled does not say that
+// it came up; a live pane does.
+func TestSpawnQueue_RestartLooksWhetherAnEnrolledAgentRuns(t *testing.T) {
+	f := newFlow(t)
+	g := f.HaveGroup("team")
+	const conv = "enro0000-aaaa-bbbb-cccc-222222222222"
+	f.HaveConvWithTitle(conv, "enrolled")
+	reserved, _, err := db.EnsureAgentForConv(conv, "test")
+	require.NoError(t, err)
+	id, _, err := db.InsertSpawnQueueEntry(&db.SpawnQueueEntry{GroupID: g.ID, RequesterKind: db.SpawnRequesterHuman}, `{}`, 0)
+	require.NoError(t, err)
+	_, err = db.ClaimSpawnQueueEntry(id, reserved)
+	require.NoError(t, err)
+
+	agentd.ReconcileSpawnQueueAtForTest(time.Now())
+	e, err := db.GetSpawnQueueEntry(id)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueLaunching, e.State)
+
+	f.HaveAliveSession(conv, "spwn-enrolled", "tclaude-spwn-enrolled", f.TestCwd("enrolled"))
+	agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(time.Hour))
+	subjects, _ := spawnQueueNotices(t)
+	assert.Equal(t, []string{"Queued spawn launched"}, subjects)
+}
+
+// Scenario: the daemon stopped after the launch began, and no agent came up. Whoever asked hears
+// once that it did not launch, after the time that an agent can take, and it is not started again:
+// not when the record of its launch goes meanwhile, either.
+func TestSpawnQueue_RestartTellsOfTheAgentThatNeverCame(t *testing.T) {
+	f := newFlow(t)
+	g := f.HaveGroup("team")
+	id, reserved := interruptedSpawn(t, db.SpawnQueueEntry{GroupID: g.ID, Name: "gone", RequesterKind: db.SpawnRequesterHuman})
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-gone", AgentID: reserved, GroupID: g.ID, Launching: true, CapacityReserved: true}))
+
+	agentd.ReconcileSpawnQueueAtForTest(time.Now())
+	subjects, _ := spawnQueueNotices(t)
+	assert.Empty(t, subjects, "it can still come up")
+	e, err := db.GetSpawnQueueEntry(id)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueLaunching, e.State)
+
+	require.NoError(t, db.DeletePendingSpawn("spwn-gone"))
+	for range 2 {
+		agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(time.Hour))
+	}
+	e, err = db.GetSpawnQueueEntry(id)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueFailed, e.State, "never put back in the queue")
+	subjects, bodies := spawnQueueNotices(t)
+	require.Equal(t, []string{"Queued spawn failed"}, subjects)
+	assert.Contains(t, bodies[0], "restart")
+	assert.Contains(t, bodies[0], reserved)
 }
 
 // Scenario: a sandboxed agent proves its directory and asks for a trusted
