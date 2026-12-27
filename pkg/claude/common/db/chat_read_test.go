@@ -42,5 +42,5 @@ func TestMigrateV360toV361_OldPostsAreRead(t *testing.T) {
 
 	post(NewChatPost{ReplyTo: first.ID, Mentions: []string{ChatOperator}})
 	assert.Equal(t, ChatUnread{ReadSeq: 2, Posts: 1, Named: 1,
-		Threads: map[string]ChatUnreadThread{first.ID: {ReadSeq: 2, Named: 1, LastSeq: 3}}}, unread())
+		Threads: map[string]ChatUnreadThread{first.ID: {ReadSeq: 2, Named: 1, LastSeq: 3, Seq: first.Seq}}}, unread())
 }

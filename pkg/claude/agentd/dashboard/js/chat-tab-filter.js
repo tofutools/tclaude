@@ -111,7 +111,7 @@ export function FoundAnswer({ post }) {
 export function FilterButton({ item, open, hidden = 0, nameOf, onToggle }) {
   const parts = filterParts(item, nameOf);
   const title = [parts.length ? `Filter: ${parts.join(', ')}` : 'Filter the posts', hidden > 0 && newText(hidden)].filter(Boolean).join('. ');
-  return html`<${Button} size="sm" class=${`chat-filter-button${parts.length ? ' active' : ''}`} aria-expanded=${open} title=${title} aria-label=${title} onClick=${onToggle}>▽ Filter${parts.length ? ` · ${parts.length}` : ''}${hidden > 0 && !open ? html` <span class="chat-filter-new">${hidden} new</span>` : ''}<//>`;
+  return html`<${Button} size="sm" class=${`chat-filter-button${parts.length ? ' active' : ''}`} aria-expanded=${open} title=${title} aria-label=${title} onClick=${onToggle}>▽<span class="chat-filter-word"> Filter</span>${parts.length ? ` · ${parts.length}` : ''}${hidden > 0 && !open ? html` <span class="chat-filter-new">${hidden} new</span>` : ''}<//>`;
 }
 
 // rowStays: with something on that is not remembered the row cannot be closed.

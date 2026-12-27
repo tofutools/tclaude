@@ -27,6 +27,7 @@ import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
+import { Marks, nextPlace } from './chat-tab-news.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
@@ -327,7 +328,9 @@ function Anchor({ post, shown, domRef, onClick }) {
 // openPost is the first post of openThread: it shows although a filter hides it, and is
 // scrolled to when it is out of view. opening (useOpening) outlives the list, which
 // begins anew with another filter. sending are posts that are not there yet (sendingIn).
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE }) {
+// places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
+// the scroll bar.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
@@ -355,6 +358,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const begun = useRef(!fromNew || !!focus);
   // The post that a hit opened stays in its place in the same way.
   const atPost = useRef(focus?.post || '');
+  const [lit, setLit] = useState(''); // the thread that was gone to
   const atDay = useRef(false); // it is the first post of a day that was picked
   const wasWindowed = useRef(false);
   // The list began at the line, and stays there until somebody scrolls: texts and
@@ -457,8 +461,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   const folding = useRef(false);
   const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };
+  // elsewhere: somebody goes to another place than the thread that is being fetched (goTo).
+  const goes = useRef(0);
+  const elsewhere = () => { goes.current += 1; stopGoing(); };
   const toEnd = async () => {
-    stopGoing();
+    elsewhere();
     if (feed.view.peek().newer || feed.moving?.()) await feed.toNewest();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
@@ -466,7 +473,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   // toDay goes to the first post of a day, or after it when that day has none.
   const toDay = async (picked) => {
-    stopGoing();
+    elsewhere();
     try {
       const id = await feed.openSince(new Date(`${picked}T00:00:00`).toISOString());
       if (id === null) return;
@@ -479,6 +486,46 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
       keep();
     } catch (error) { shellToast(`That day could not be opened: ${error.message}`, true); }
   };
+  // The line can be here while other posts are on their way: then it is asked for after them.
+  const toNew = () => {
+    goes.current += 1;
+    if (!feed.moving?.() || asking.current) { toLine(); return; }
+    stopGoing();
+    goingToLine.current = true;
+    void askForLine();
+  };
+  // goTo scrolls to a thread's post, which it has fetched when it isn't loaded, and lights it
+  // up. One that is loaded is asked for too while other posts are on their way.
+  const goTo = async ({ id, seq, at }) => {
+    elsewhere();
+    const mine = goes.current;
+    if (at !== 'here' || feed.moving?.()) {
+      await feed.openAt(seq);
+      if (mine !== goes.current || !boxRef.current) return;
+      const { error, posts: now } = feed.view.peek();
+      if (error) return; // the pane says it
+      if (!now.some((post) => post.id === id)) { shellToast('That thread is not there any more.', true); return; }
+      filled.current = 0;
+    }
+    begun.current = true;
+    unfold(id);
+    jump.at.value = id;
+    setLit(id);
+    atPost.current = id;
+    atDay.current = false;
+    place.current.atEnd = false;
+    keep();
+    // Once more when it is lit already.
+    for (const animation of rowsOf(boxRef.current, id)[0]?.getAnimations?.() || []) animation.currentTime = 0;
+  };
+  const sideOf = ({ id, at }) => {
+    if (at !== 'here') return at === 'older' ? -1 : 1;
+    const row = rowsOf(boxRef.current, id)[0]?.getBoundingClientRect();
+    const view = boxRef.current.getBoundingClientRect();
+    if (!row) return 0;
+    return row.bottom <= view.top ? -1 : row.top >= view.bottom ? 1 : 0;
+  };
+  if (jump) jump.list.go = (way) => { if (boxRef.current && places.length) void goTo(nextPlace(places, way, { at: jump.at.peek(), sideOf })); };
   if (endRef) endRef.current = toEnd;
   // A post that is folded or unfolded stays where it is, also at the end of the list.
   const onFold = (event) => {
@@ -531,11 +578,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
 
   const steady = useSteady(onThread, writing);
   const marked = hidden ? null : fresh;
+  const found = lit || focus?.post;
   const items = useMemo(() => timeline(shown, { since, fresh: marked }), [shown, since, marked, new Date().toDateString()]);
   // In a channel only: a thread's answers are not done by themselves.
   // Under a filter posts can follow each other here that do not in the channel: each has its line.
   const filtered = !!useContext(FilterContext)?.item;
-  const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
+  const rows = onThread && !filtered ? foldRuns(items, { found }) : items;
   // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
   // for the opening only: when a page with it is loaded later, somebody is reading there.
   // In a run it waits until that is open.
@@ -547,7 +595,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     // The thread made the channel narrower: first all is where it was.
     keep();
     if (isInView(boxRef.current, openThread) || (place.current.atEnd && opening.inView)) return;
-    stopGoing();
+    stopGoing(); // a thread that is being fetched (goTo) is still gone to
     begun.current = true;
     atPost.current = openThread;
     atDay.current = false;
@@ -557,7 +605,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
-      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
+      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       ${anchor && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
       <div key="content" class="chat-scroll-content">
@@ -569,11 +617,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
           if (item.kind === 'done') return html`<${DoneRun} key=${item.key} posts=${item.posts} open=${item.open} news=${news} />`;
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;
-          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === focus?.post} />`;
+          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${found} />`;
+          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === found} />`;
         })}
       </div>
     </div>
+    ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
     ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
   </div>`;
 }
