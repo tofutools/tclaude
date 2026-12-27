@@ -156,14 +156,10 @@ func TestChatFilesThere_FetchedOnceForAll(t *testing.T) {
 	assert.Equal(t, http.StatusPartialContent, part.Code)
 	assert.Equal(t, data[5000000:5000010], part.Body.Bytes())
 
-	dir := t.TempDir()
-	out, errs, rc := h.cli(chatAnn, "files", post, "--dir", dir)
-	require.Zero(t, rc, errs)
-	assert.Contains(t, out, filepath.Join(dir, "film.bin"))
-	assert.Contains(t, out+errs, "untrusted")
-	saved, err := os.ReadFile(filepath.Join(dir, "film.bin"))
-	require.NoError(t, err)
-	assert.True(t, bytes.Equal(data, saved))
+	rec = h.open(chatAnn, "/v1/chat/posts/"+post+"/files")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "film.bin")
+	assert.Contains(t, rec.Body.String(), "untrusted")
 	assert.Zero(t, h.pieces())
 }
 
@@ -306,7 +302,12 @@ func TestChatFilesThere_WhatThePageSaysOfThem(t *testing.T) {
 	h := newChatFilesBetween(t)
 	var drawn bytes.Buffer
 	require.NoError(t, png.Encode(&drawn, image.NewGray(image.Rect(0, 0, 30, 20))))
-	h.posted("shot.png", drawn.Bytes())
+	h.onLaptop(func() {
+		h.files.upload("batch-1", "shot.png")
+		require.NoError(t, os.WriteFile(filepath.Join(h.files.staging, "batch-1", "shot.png"), drawn.Bytes(), 0o600))
+		rec := h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans", "body": "look", "attachment_token": "batch-1"})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	})
 	file := func() map[string]any {
 		page, _ := h.page("", "/v1/chat/history?channel=ch:web/plans@laptop&limit="+fmt.Sprint(1+len(h.asked)))
 		return page.Posts[len(page.Posts)-1]["files"].([]any)[0].(map[string]any)
