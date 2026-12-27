@@ -60,6 +60,7 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 		h.plans = h.create("", "web", "plans")
 	})
 	h.link(alpha.ID, h.laptopID, "out", h.web, "web")
+	t.Cleanup(agentd.ChatSharedUncountedForTest()) // onLaptop waits for what is in the background
 	t.Cleanup(agentd.SetChatMachineForTest(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if peer != h.laptopID {
 			return nil

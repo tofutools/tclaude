@@ -151,6 +151,16 @@ func (v *chatMachineView) address(id, kind, group, name string) string {
 	return v.at("ch:" + group + "/" + name)
 }
 
+// channels are those of a list that are channels.
+func (v *chatMachineView) channels(list []chatChannelJSON) (out []chatChannelJSON) {
+	for _, c := range list {
+		if shown, ok := v.channel(c); ok {
+			out = append(out, shown)
+		}
+	}
+	return out
+}
+
 func (v *chatMachineView) channel(c chatChannelJSON) (out chatChannelJSON, ok bool) {
 	if !db.IsChatChannelID(c.ID) || c.Kind != db.ChatMain && c.Kind != db.ChatTopic {
 		return out, false

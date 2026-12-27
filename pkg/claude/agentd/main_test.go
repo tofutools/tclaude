@@ -65,6 +65,8 @@ func TestMain(m *testing.M) {
 	}
 	// Most tests want each message at once. Those of the gap set their own.
 	agentd.SetNoticeGapForTest(0)
+	// Most tests read what they have just changed on the other machine.
+	agentd.SetChatSharedForTest(0)
 	// The sessions of the fixtures are up at once, and most report nothing.
 	agentd.SetNoticeStartMaxForTest(0)
 	cleanupTemplate, err := db.PrepareMigrationTemplateForTest()

@@ -745,6 +745,21 @@ func ChatNoticesThereReadyForTest(agentID string) int {
 	return len(withoutChatUnread(agentID, msgs, func() bool { return true }))
 }
 
+// SetChatSharedForTest sets how long what the operator read on another machine is given again.
+func SetChatSharedForTest(d time.Duration) func() {
+	prev := chatSharedFor
+	chatSharedFor = d
+	return func() { chatSharedFor = prev }
+}
+
+// ChatSharedUncountedForTest starts the operator's readings on another machine so that
+// WaitForBackgroundForTest doesn't wait for them: for a test whose other machine waits itself.
+func ChatSharedUncountedForTest() func() {
+	prev := chatSharedRun
+	chatSharedRun = func(f func()) { go f() }
+	return func() { chatSharedRun = prev }
+}
+
 // ResetChatTheresForTest forgets the posts that were read on other machines.
 func ResetChatTheresForTest() {
 	chatTheresRead.Lock()
@@ -790,6 +805,14 @@ func ResetChatPeerLimitsForTest() {
 		clear(l.at)
 		l.mu.Unlock()
 	}
+}
+
+// HoldPerMinuteForTest stops the clock of what a machine may do in a minute: on a slow computer a
+// test needs longer than that to use it up.
+func HoldPerMinuteForTest() func() {
+	prev, now := perMinuteNow, time.Now()
+	perMinuteNow = func() time.Time { return now }
+	return func() { perMinuteNow = prev }
 }
 
 // ChatRoutePatterns are the patterns of all chat routes.
