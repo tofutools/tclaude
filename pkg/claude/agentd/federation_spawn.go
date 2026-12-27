@@ -228,7 +228,7 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 		return
 	}
 	place, err := fedSpawnChatPlaceIn(sp.Chat)
-	if err != nil || place != nil && (len(place.Groups) == 0 || env.From.Agent != "" && senderAgent == "") {
+	if err != nil || place != nil && (len(place.Groups) == 0 || env.From.Agent != "" && agentElsewhere(peer.InstanceID, senderAgent, senderName).ID == "") {
 		// Without the groups it could be any, and without its id an agent would pass for its operator.
 		refuse(fedCodeMalformed, "bad place in the chat")
 		return

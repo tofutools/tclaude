@@ -42,7 +42,7 @@ func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agent.
 	}
 	by := operatorElsewhere(req.FromInstance)
 	if req.FromAgent != "" {
-		by = chatCaller{kind: chatAgentElsewhere, ID: db.ChatElsewhere{Machine: req.FromInstance, Agent: req.FromAgent}.String(), Name: req.FromName}
+		by = agentElsewhere(req.FromInstance, req.FromAgent, req.FromName)
 	}
 	asked := &chatStartAsked{request: req.ID, by: by, text: strings.TrimSpace(req.Brief), profile: req.Profile, groups: req.Chat.Groups}
 	place := &agent.SpawnRequest{ChatChannel: req.Chat.Channel, ChatThread: req.Chat.Thread}
