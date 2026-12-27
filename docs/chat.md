@@ -851,7 +851,7 @@ clones, a new life of the same agent, the agents of a task force, those that a t
 starts, and those that a [spawn request](federation-work.md#remote-spawn-requests) from another
 machine starts.
 
-**From another machine**, with `features.chat_machines`: the operator of a fully trusted machine
+**From another machine**: the operator of a fully trusted machine
 who starts an agent here gets a thread here too, by `operator@laptop`, while a
 [link](#channels-of-a-linked-group) lets them post in that channel. The trust alone does not. A
 channel or thread that they cannot post in does not keep the agent from starting: it gets its task
