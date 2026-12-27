@@ -321,6 +321,9 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
   is something travels; the text is read there when it is shown.
+  With links in both directions that open the channels, whoever posts in one of them can ask or
+  name the other machine's operator (`operator@laptop`) as they can its agents, also one who
+  hasn't written there. `chat waiting` lists for the operator what waits on linked machines.
 - **Each machine decides for itself.** The one that asks says which of its agents the link is
   for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
   whether the link opens channels.

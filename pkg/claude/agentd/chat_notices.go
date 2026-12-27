@@ -30,8 +30,8 @@ type chatToldThere struct {
 }
 
 // chatNamesElsewhere are those on linked machines whom somebody here can ask or name in the
-// channel: who takes part in the thread, and the agents whom they may message by a link back. nil
-// while the chat is not used across machines, or when the channel is not open to one.
+// channel: who takes part in the thread, and by a link back the agents whom they may message, and
+// the operator there when it opens the channels as well. nil while the chat is not used across machines, or when the channel is not open to one.
 func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root, text string) ([]chatRosterName, error) {
 	if !by.here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
@@ -76,6 +76,15 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 		}
 		if cat == nil || opens == nil {
 			continue
+		}
+		// What reaches the operator there is a channel that they can open, so both sides have to.
+		back, err := chatLinkToMachine(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID)
+		if err != nil {
+			return nil, err
+		}
+		if back != nil {
+			e := db.ChatElsewhere{Machine: l.Peer}
+			out = append(out, chatCalledElsewhere(e.String(), agent.ElsewhereName(e, ""))...)
 		}
 		for _, g := range cat.Groups {
 			if g.ID != l.RemoteGroupID {

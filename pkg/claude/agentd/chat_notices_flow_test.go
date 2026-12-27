@@ -185,6 +185,56 @@ func TestChatNotices_WhoCanBeNamed(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// The operator of a linked machine can be asked and named before they wrote anything, while links in
+// both directions open the channels. It is that machine's operator alone.
+func TestChatNotices_TheOperatorThere(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	bob := db.ChatElsewhere{Machine: h.fh.peer.id.ID()}.String()
+	asked := h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "a secret question", "ask": "operator@bob"})
+	require.Len(t, asked.ToldThere, 1)
+	assert.Equal(t, bob, asked.ToldThere[0].ID)
+	named := h.here("", map[string]any{"channel": "ch:web/plans", "body": "a secret for @operator@bob"})
+	require.Len(t, named.ToldThere, 1)
+	assert.Equal(t, bob, named.ToldThere[0].ID)
+	for _, got := range h.got(2) {
+		assert.Empty(t, got.To, "to the operator there")
+	}
+	mine := h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "@operator, and nobody else"})
+	assert.Empty(t, mine.ToldThere, "the plain word is the operator here")
+
+	refused := func(why string) {
+		t.Helper()
+		for _, conv := range []string{h.carl, ""} {
+			req := testharness.JSONRequest(t, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans", "body": "x", "ask": "operator@bob"})
+			if conv == "" {
+				req = agentd.AsHumanPeer(req)
+			} else {
+				req = agentd.AsAgentPeer(req, conv)
+			}
+			rec := testharness.Serve(h.fh.f.Mux, req)
+			assert.Equal(t, http.StatusNotFound, rec.Code, why+": "+rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "both links have to open the chat channels", why)
+			assert.Empty(t, h.here(conv, map[string]any{"channel": "ch:web/plans", "body": "@operator@bob"}).ToldThere, why)
+		}
+	}
+	d, err := db.Open()
+	require.NoError(t, err)
+	for _, way := range []string{"in", "out"} {
+		_, err = d.Exec(`UPDATE federation_group_links SET channels_off = 1 WHERE direction = ?`, way)
+		require.NoError(t, err)
+		refused("messages only, " + way)
+		_, err = d.Exec(`UPDATE federation_group_links SET channels_off = 0`)
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = ?`, way)
+		require.NoError(t, err)
+		refused("no link, " + way)
+		_, err = d.Exec(`UPDATE federation_group_links SET local_state = 'active'`)
+		require.NoError(t, err)
+	}
+	h.got(2)
+	assert.Len(t, h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "@operator@bob again"}).ToldThere, 1, "open again")
+}
+
 // A machine that doesn't say that it takes notices gets none, and whoever names somebody there is
 // told so. What it was not told of doesn't come later.
 func TestChatNotices_AMachineThatTakesNone(t *testing.T) {

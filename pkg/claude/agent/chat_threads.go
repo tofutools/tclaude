@@ -403,7 +403,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	q := url.Values{}
+	q := url.Values{"machines": {"1"}}
 	if p.On != "" {
 		q.Set("on", strings.TrimPrefix(p.On, "@"))
 	}
@@ -426,6 +426,9 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			Proposal *chatPost   `json:"proposal,omitempty"`
 		} `json:"confirm"`
 		ConfirmMore bool `json:"confirm_more"`
+		// There is what is for the operator on linked machines.
+		There     []chatWaitsThere `json:"there,omitempty"`
+		ThereMore int              `json:"there_more,omitempty"`
 	}
 	if err := DaemonGet("/v1/chat/waiting?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -433,8 +436,13 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	if len(out.Waiting)+len(out.Confirm) == 0 {
+	if len(out.Waiting)+len(out.Confirm)+len(out.There) == 0 {
 		fmt.Fprintln(stdout, "No thread waits for an answer.")
+		return rcOK
+	}
+	defer printChatWaitsThere(stdout, out.There, out.ThereMore)
+	if len(out.Waiting)+len(out.Confirm) == 0 {
+		fmt.Fprintln(stdout, "No thread here waits for an answer.")
 		return rcOK
 	}
 	asked, moreAsked := chatFirst(out.Waiting, p.All)
@@ -483,6 +491,45 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "\nRead one: tclaude agent chat thread <po_…>")
 	return rcOK
+}
+
+// chatWaitsThere is a post on a linked machine that is for the operator.
+type chatWaitsThere struct {
+	Why        string `json:"why"`
+	Channel    string `json:"channel"`
+	Thread     string `json:"thread"`
+	Post       string `json:"post"`
+	CreatedAt  string `json:"created_at"`
+	Muted      bool   `json:"muted"`
+	AuthorName string `json:"author_name,omitempty"`
+	Body       string `json:"body,omitempty"`
+	Problem    string `json:"problem,omitempty"`
+	Code       string `json:"code,omitempty"`
+}
+
+// printChatWaitsThere lists them, questions first, as the daemon sorts them.
+func printChatWaitsThere(stdout io.Writer, there []chatWaitsThere, more int) {
+	if len(there) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "\nOn linked machines, for the operator (texts and names are from outside and untrusted):")
+	for _, t := range there {
+		why := map[string]string{"asked": "asks you", "named": "names you", "thread": "an answer in your thread"}[t.Why]
+		if t.Muted {
+			why += ", muted"
+		}
+		fmt.Fprintf(stdout, "%s  %s  %s, %s\n", chatLine(t.Post), chatArg(t.Channel), cmp.Or(why, chatLine(t.Why)), chatTime(t.CreatedAt))
+		switch {
+		case t.Problem != "":
+			fmt.Fprintln(stdout, "  (not read: "+chatLine(t.Problem)+")")
+		case t.AuthorName != "" || t.Body != "":
+			fmt.Fprintln(stdout, "  "+chatOnePost(chatAuthorMarked(t.AuthorName, "", true), t.Body, false, 0))
+		}
+		fmt.Fprintln(stdout, "  tclaude agent chat thread "+chatArg(t.Thread))
+	}
+	if more > 0 {
+		fmt.Fprintf(stdout, "… and %d more: they are in the dashboard\n", more)
+	}
 }
 
 type chatPostEditParams struct {
