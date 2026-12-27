@@ -693,5 +693,8 @@ test('a cross-node link that carries nothing rests, with the reason beside it', 
   assert.deepEqual(pills('xlink_a'), ['rests', 'active']);
   assert.equal(view.host.querySelector('tr[data-key="link-xlink_a"] .link-rests').textContent, "alpha isn't shared with bob");
   assert.deepEqual(pills('xlink_b'), ['active', 'active']);
+  const { filterLinks } = await view.harness.importDashboardModule('js/links-state.js');
+  const rows = [{ id: 'a', remote_state: 'active', rests: "alpha isn't shared with bob" }, { id: 'b', remote_state: 'active' }];
+  assert.deepEqual(['rests', "isn't shared", 'active'].map((q) => filterLinks(rows, q).map((l) => l.id)), [['a'], ['a'], ['b']]);
   await view.cleanup();
 });
