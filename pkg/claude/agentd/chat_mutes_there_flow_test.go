@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -129,6 +130,16 @@ func TestChatMuteThere_SilentOffAndForAgents(t *testing.T) {
 	setChatMachines(t, true, false)
 	assert.Empty(t, h.allMuted())
 	assert.Equal(t, http.StatusNotFound, h.mutes(map[string]any{"machine": "bob"}))
+	h.fh.f.HaveGroup("@team")
+	assert.Equal(t, http.StatusOK, h.mutes(map[string]any{"machine": "@team"}), "as the command writes it")
+	require.Len(t, h.allMuted(), 1)
+	assert.Equal(t, "@team", h.allMuted()[0]["group"])
+
+	_, err := db.UntrustFederationPeer(h.fh.peer.id.ID())
+	require.NoError(t, err)
+	there, err := db.ListChatMutesThere()
+	require.NoError(t, err)
+	assert.Empty(t, there, "they go with the trust")
 }
 
 // Scenario: Bob's machine is muted for four hours. No push comes meanwhile, also not for a

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -101,6 +102,17 @@ func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, chann
 	if given != 1 {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "send a channel, a thread or a group")
 		return m, nil, false
+	}
+	if strings.HasPrefix(machine, "@") {
+		// So the command writes a machine, and a group can be called that.
+		g, err := db.GetAgentGroupByName(machine)
+		if err != nil {
+			writeChatError(w, err)
+			return m, nil, false
+		}
+		if g != nil {
+			group, machine = machine, ""
+		}
 	}
 	if group == "" {
 		there, err := chatMuteThereOf(r, by, channel, thread, machine, old)
