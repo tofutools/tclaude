@@ -16,15 +16,16 @@ test('the choices: the group’s channel once, none, its others, and those of li
   assert.deepEqual(flat(placeOptions({ ...answer, default: 'none' })).slice(0, 3), ["Group's setting: no thread", '[web]', '# web (main)']);
   assert.equal(flat(placeOptions(answer, { thread: { id: 'po_1', title: 'Paint' } }))[0], 'In the thread: Paint');
   assert.deepEqual(['', 'none', 'ch_ui', 'po_1'].map(chatStartBody), [{}, { chat_channel: 'none' }, { chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
-  assert.equal(chatStartHint('', false, answer), 'Write a message to start a thread with it.');
-  assert.match(chatStartHint('', false, answer, 0), /or attach files/);
+  for (const value of ['', 'none', 'ch_ui']) assert.equal(chatStartHint(value, false, answer), 'Without a message or a file no thread is started.');
+  assert.match(chatStartHint('po_1', false, answer), /reads all of the thread/);
+  assert.match(chatStartHint('ch_ui', true, answer), /^The message starts a thread there/);
   assert.match(chatStartHint('', true, answer, 2), /The message and the files start a thread/);
   assert.match(chatStartHint('', true, { ...answer, default: 'none' }), /directly/);
 });
 
-test('without a message there is nothing to choose, but in a thread', async (t) => {
+test('the place can be chosen from the start, and the mark beside it says what comes of it', async (t) => {
   const { html, mount, importDashboardModule } = await createPreactHarness(t);
-  const { ChatStartSelect, ChatPlaceSetting } = await importDashboardModule('js/chat-start-field.js');
+  const { ChatStartField, ChatStartSelect, ChatPlaceSetting } = await importDashboardModule('js/chat-start-field.js');
   const got = [];
   const show = async (props) => {
     const view = await mount(html`<${ChatStartSelect} id="x" answer=${answer} value="" onChange=${(value) => got.push(value)} ...${props} />`);
@@ -33,14 +34,33 @@ test('without a message there is nothing to choose, but in a thread', async (t) 
     await view.unmount();
     return out;
   };
-  assert.deepEqual(await show({ hasText: false }), [true, '']);
-  assert.deepEqual(await show({ hasText: true, value: 'ch_ui' }), [false, 'ch_ui']);
-  assert.deepEqual(await show({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } }), [false, 'po_1']);
+  assert.deepEqual(await show({}), [false, '']);
+  assert.deepEqual(await show({ value: 'ch_ui' }), [false, 'ch_ui'], 'and stays without a message');
+  assert.deepEqual(await show({ disabled: true }), [true, '']);
+  assert.deepEqual(await show({ value: 'ch_ui' }), [false, 'ch_ui']);
+  assert.deepEqual(await show({ value: 'po_1', thread: { id: 'po_1', title: 'Paint' } }), [false, 'po_1']);
   assert.deepEqual(got, []);
-  assert.deepEqual(await show({ hasText: true, value: 'ch_web' }), [false, ''], 'the group’s own is the first choice');
+  assert.deepEqual(await show({ value: 'ch_web' }), [false, ''], 'the group’s own is the first choice');
   assert.deepEqual(got, [], 'and leaves the form as it was');
-  assert.deepEqual(await show({ hasText: true, value: 'ch_of_another_group' }), [false, '']);
+  assert.deepEqual(await show({ value: 'ch_of_another_group' }), [false, '']);
   assert.deepEqual(got, ['']);
+
+  const mark = async (props) => {
+    let open = '';
+    const view = await mount(html`<${ChatStartField} id="x" answer=${answer} value="" files=${0} open=${open} setOpen=${(id) => { open = id; }} onChange=${() => {}} ...${props} />`);
+    const button = view.container.querySelector('button');
+    const select = view.container.querySelector('select');
+    const said = view.container.querySelector(`#${select.getAttribute('aria-describedby')}`);
+    assert.equal(button.nextElementSibling, said);
+    button.click();
+    const out = [button.textContent, button.classList.contains('warn'), said.textContent, open];
+    await view.unmount();
+    return out;
+  };
+  assert.deepEqual(await mark({ hasText: false }), ['!', true, 'Without a message or a file no thread is started.', 'x']);
+  assert.deepEqual(await mark({ hasText: true }), ['i', false, 'The message starts a thread there, as a task for the new agent.', 'x']);
+  assert.deepEqual((await mark({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } })).slice(0, 2), ['i', false]);
+  assert.deepEqual((await mark({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' }, again: true }))[2], 'The task is in this thread already. Another try does not post it again.');
 
   const view = await mount(html`<${ChatPlaceSetting} id="y" answer=${answer} value="ch_gone" onChange=${() => {}} />`);
   assert.deepEqual([...view.container.querySelectorAll('option')].map((one) => one.textContent),

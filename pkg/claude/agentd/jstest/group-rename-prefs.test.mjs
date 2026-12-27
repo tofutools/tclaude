@@ -24,6 +24,7 @@ test('group rename migrates every name-keyed dashboard preference', async (t) =>
     'tclaude.dash.phone.tree.fold.alpha': '1',
     'tclaude.dash.groupOrder': JSON.stringify(['gamma', 'alpha', 'beta']),
     'tclaude.dash.spawn.lastGroup': 'alpha',
+    'tclaude.dash.chat.lastGroup': 'alpha',
     'tclaude.dash.mail.mailbox': 'group:alpha',
   });
 
@@ -42,6 +43,7 @@ test('group rename migrates every name-keyed dashboard preference', async (t) =>
   }
   assert.deepEqual(JSON.parse(prefs.getItem('tclaude.dash.groupOrder')), ['gamma', 'delta', 'beta']);
   assert.equal(prefs.getItem('tclaude.dash.spawn.lastGroup'), 'delta');
+  assert.equal(prefs.getItem('tclaude.dash.chat.lastGroup'), 'delta');
   assert.equal(prefs.getItem('tclaude.dash.mail.mailbox'), 'group:delta');
 });
 
@@ -51,6 +53,7 @@ test('group rename leaves unrelated and malformed aggregate preferences unchange
   const prefs = memoryPrefs({
     'tclaude.dash.groupOrder': '{bad',
     'tclaude.dash.spawn.lastGroup': 'beta',
+    'tclaude.dash.chat.lastGroup': 'beta',
     'tclaude.dash.mail.mailbox': 'group:beta',
   });
 
@@ -58,6 +61,7 @@ test('group rename leaves unrelated and malformed aggregate preferences unchange
 
   assert.equal(prefs.getItem('tclaude.dash.groupOrder'), '{bad');
   assert.equal(prefs.getItem('tclaude.dash.spawn.lastGroup'), 'beta');
+  assert.equal(prefs.getItem('tclaude.dash.chat.lastGroup'), 'beta');
   assert.equal(prefs.getItem('tclaude.dash.mail.mailbox'), 'group:beta');
 });
 
@@ -69,6 +73,7 @@ test('group rename clears stale destination state and keeps the source order pos
     'tclaude.dash.forcefold.delta': '1',
     'tclaude.dash.groupOrder': JSON.stringify(['gamma', 'delta', 'beta', 'alpha', 'omega']),
     'tclaude.dash.spawn.lastGroup': 'delta',
+    'tclaude.dash.chat.lastGroup': 'delta',
     'tclaude.dash.mail.mailbox': 'group:delta',
   });
 
@@ -79,5 +84,6 @@ test('group rename clears stale destination state and keeps the source order pos
   assert.deepEqual(JSON.parse(prefs.getItem('tclaude.dash.groupOrder')),
     ['gamma', 'beta', 'delta', 'omega']);
   assert.equal(prefs.getItem('tclaude.dash.spawn.lastGroup'), null);
+  assert.equal(prefs.getItem('tclaude.dash.chat.lastGroup'), null);
   assert.equal(prefs.getItem('tclaude.dash.mail.mailbox'), null);
 });

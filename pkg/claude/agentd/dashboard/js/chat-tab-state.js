@@ -66,6 +66,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const shown = signal(false);
   // How many times somebody opened a channel. Closing a thread is none.
   const opens = signal(0);
+  // The channel that the operator went to last, { channel }, and not the page by itself.
+  const picked = signal(null);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
   const held = new Set(); // the channel or thread with a post marked unread, while it is open
   let here = () => true; // whether the operator is at the page (chat-tab-presence.js)
@@ -312,11 +314,12 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // show opens a channel, and a thread beside it; or a page in their place. at is a
   // post to open it at, { post, seq }: in the thread, or else in the channel. item is what
   // a page of kept shows, and again reads that anew. closing: it only closes the thread.
-  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null, closing = false }, { correction = false, silent = false } = {}) {
+  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null, closing = false }, { correction = false, silent = false, chosen = !correction && !silent } = {}) {
     const channel = idOf(named);
     const before = open.peek();
     const same = before.channel === channel && before.thread === thread && page.peek() === next;
     if (channel && !closing && !(silent && before.channel === channel)) opens.value += 1;
+    if (channel && chosen && !closing) picked.value = { channel };
     if (same && channel && asked !== null && asked !== filter.peek()) { setFilter(asked, { silent }); return; }
     if (same && thread && at) {
       // The thread is open already: it goes to that answer.
@@ -454,6 +457,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     machines,
     focus,
     opens,
+    picked,
     via,
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
     show,
@@ -496,21 +500,21 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       past = past.filter((one) => one !== id);
       if (open.peek().channel !== id) return;
       const last = !home && past.findLast((id) => list.peek().channels.some((entry) => entry.id === id && !entry.closed));
-      show(last ? { channel: last } : { page: CHAT_LIST });
+      show(last ? { channel: last } : { page: CHAT_LIST }, { chosen: false });
       past = past.filter((one) => one !== id);
     },
     // toResults goes back to the page that what is open came from.
     toResults: (how) => show({ page: via.peek().page, item: via.peek().item }, how),
     // restore shows an address: Back and Forward, or a link. The bare tab
-    // keeps what is open.
-    restore(location) {
+    // keeps what is open. chosen: the operator went there just now.
+    restore(location, { chosen = false } = {}) {
       if (home && !location?.selection) {
         show({ page: CHAT_LIST }, { silent: true });
         announce(chatLocation(CHAT_LIST), true);
         return;
       }
       if (CHAT_PAGES.includes(location?.selection)) show({ page: location.selection, item: kept[location.selection] ? location.item || '' : '' }, { silent: true });
-      else if (location?.selection) show({ channel: location.selection, thread: location.item || '', filter: location.params?.filter ?? null }, { silent: true });
+      else if (location?.selection) show({ channel: location.selection, thread: location.item || '', filter: location.params?.filter ?? null }, { silent: true, chosen });
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread, filter.peek()), true);
       else if (shown.peek()) settle();
     },

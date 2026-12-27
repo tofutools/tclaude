@@ -25,8 +25,8 @@
 // confirmations and transactions are the desktop's; the short spawn sheet
 // posts the same spawn route `tclaude agent spawn` does.
 
-import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { carriedStart, chatStartHint, isThreadID, newFiles, newText, nothingNew, startNow, threadAction, threadOfFailure } from './chat-start-model.js';
+import { ChatStartField, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
+import { carriedStart, isThreadID, newFiles, newText, nothingNew, startNow, threadAction, threadOfFailure } from './chat-start-model.js';
 import { h, render } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -144,6 +144,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const picker = useRef(null);
   const camera = useRef(null);
   const [chatThread, setChatThread] = useState(carriedStart(from));
+  const [helpOpen, setHelpOpen] = useState('');
   // thread is the one it was opened on, or where a start that failed left the task.
   const [thread, setThread] = useState(from?.thread || null);
   const chatPlaces = useChatPlaces(group, { on: !!state.snapshot.value?.chat, load: (of) => loadChatPlaces(of, fetchImpl) });
@@ -216,10 +217,10 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       <${Button} size="sm" disabled=${busy} aria-label="Take a photo" title="Take a photo" onClick=${() => camera.current.click()}>📷<//>
       <input ref=${camera} name="spawn-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photo for the agent" onChange=${take} />
     </div>
-    ${chatPlaces && html`<label class="phone-agents-label">Chat thread
-      <${ChatStartSelect} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${thread} hasText=${hasTask} onChange=${setChatThread} />
-      <small class="ui-hint">${chatStartHint(chatThread, hasTask, chatPlaces, files.length, nothingNew(prompt, files, chatThread, thread))}</small>
-    </label>`}
+    ${chatPlaces && html`<div class="phone-agents-label"><label for="phone-spawn-chat-thread">Chat thread</label>
+      <${ChatStartField} id="phone-spawn-chat-thread" className="phone-agents-field" answer=${chatPlaces} value=${chatThread} thread=${thread} onChange=${setChatThread}
+        hasText=${hasTask} files=${files.length} again=${nothingNew(prompt, files, chatThread, thread)} open=${helpOpen} setOpen=${setHelpOpen} />
+    </div>`}
     <label class="phone-agents-label">Name
       <input name="optional" class="ui-input phone-agents-field" placeholder="Optional" autocapitalize="off" autocomplete="off"
         value=${name} onInput=${(event) => setName(event.currentTarget.value)} />

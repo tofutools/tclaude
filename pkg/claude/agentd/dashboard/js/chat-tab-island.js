@@ -6,7 +6,7 @@
 import { h, render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { effect } from '@preact/signals';
+import { effect, untracked } from '@preact/signals';
 import { rowOf } from './chat-tab-folds.js';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
@@ -45,6 +45,7 @@ import { useFolds } from './chat-tab-tree.js';
 import { useChatCommands } from './chat-tab-commands.js';
 import { Grip, useWidths } from './chat-tab-widths.js';
 import { NARROW } from './chat-tab-state.js';
+import { recordChatGroup, recordGroupInteraction } from './last-group.js';
 import { dashPrefs } from './prefs.js';
 import { toPath } from './nav-history-core.js';
 
@@ -238,7 +239,7 @@ export function ChatBadge({ snapshot }) {
 // where covered() says that another view lies over it, and width is always narrow.
 export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW), presence = createPresence({ doc, onBack: () => state.seen() }) }) {
   state.setHere(presence.here);
-  const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
+  const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location, { chosen: !!event.detail.chosen }); };
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && !covered() && doc.visibilityState !== 'hidden');
   const stop = effect(show);
@@ -253,6 +254,18 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     if (counted !== undefined && count !== counted && state.page.peek() === CHAT_WAITING) void state.refresh();
     counted = count;
   });
+  // The group whose channel is open is the one that a spawn starts with here, and elsewhere too
+  // once the operator went to it. Which group it is can be known later than the channel.
+  let noted = null;
+  const stopNotingGroup = effect(() => {
+    const picked = state.picked.value;
+    const channel = state.channel.value;
+    if (!channel?.group || channel.no_group || isDirect(channel)) return;
+    untracked(() => {
+      recordChatGroup(channel.group);
+      if (picked && picked !== noted && picked.channel === channel.id) { noted = picked; recordGroupInteraction(channel.group); }
+    });
+  });
   // Switched off while it is open: the tab goes, so leave it.
   const stopLeaving = effect(() => {
     if (dashboard.snapshot.value && !dashboard.snapshot.value.chat && dashboard.activeTab.value === 'chat') {
@@ -266,6 +279,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     presence.stop();
     stop();
     stopLeaving();
+    stopNotingGroup();
     stopCounting();
     width?.removeEventListener('change', measure);
     state.setShown(false);

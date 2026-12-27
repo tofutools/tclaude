@@ -104,6 +104,20 @@ func changeChatThreadTask(w http.ResponseWriter, r *http.Request, by chatCaller,
 
 // writeChatThreadState answers with the state of the thread that begins at root, and its tasks.
 func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
+	writeChatThreadPosted(w, by, root, nil)
+}
+
+// chatThreadPosted is the post that changed a thread's state.
+type chatThreadPosted struct {
+	ID      string `json:"id"`
+	Seq     int64  `json:"seq"`
+	Address string `json:"address"`
+	Channel string `json:"channel_name"`
+	Kind    string `json:"kind"`
+}
+
+// writeChatThreadPosted answers with the state, and with the post that changed it, nil for none.
+func writeChatThreadPosted(w http.ResponseWriter, by chatCaller, root string, posted *chatThreadPosted) {
 	first, err := db.GetChatPost(root)
 	if err != nil {
 		writeChatError(w, err)
@@ -125,7 +139,10 @@ func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
 		return
 	}
 	view.Tasks = tasks[root]
-	writeJSON(w, http.StatusOK, view)
+	writeJSON(w, http.StatusOK, struct {
+		chatThreadJSON
+		Posted *chatThreadPosted `json:"posted,omitempty"`
+	}{view, posted})
 }
 
 // taskboardThreadView is a chat thread that has a task.

@@ -408,7 +408,13 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   };
   let form = await open({ note: '', onSpawned: null, place: 'ch_ui' });
   const select = form.querySelector('#phone-spawn-chat-thread');
-  assert.deepEqual([select.value, select.disabled], ['ch_ui', true], 'without a prompt there is no thread');
+  assert.deepEqual([select.value, select.disabled], ['ch_ui', false]);
+  const mark = () => form.querySelector('.spawn-field-help-trigger').textContent;
+  assert.equal(mark(), '!', 'without a prompt there is no thread');
+  await harness.input(form.querySelector('textarea'), 'Paint');
+  assert.equal(mark(), 'i');
+  await harness.input(form.querySelector('textarea'), '');
+  assert.deepEqual([select.value, mark()], ['ch_ui', '!'], 'the choice stays');
   await harness.input(form.querySelector('textarea'), 'Paint');
   await harness.fireEvent(form, 'submit');
   await settle(harness);
@@ -453,7 +459,7 @@ test('after a failed start the sheet stands on its thread, and does not post the
   assert.equal(shellState.toast.value.message, 'Could not start it: the launch failed');
   const select = form.querySelector('#phone-spawn-chat-thread');
   assert.deepEqual([select.options[0].value, select.options[0].textContent], ['po_7', 'In the thread: Paint the shed']);
-  assert.match(form.querySelector('.ui-hint').textContent, /not post it again/);
+  assert.match(form.querySelector('#phone-spawn-chat-thread-hint').textContent, /not post it again/);
   await spawn();
   assert.equal(form.querySelector('textarea').value, 'Paint the shed\nin red', 'nothing that was typed is lost');
   await harness.input(form.querySelector('textarea'), 'Paint it blue');
