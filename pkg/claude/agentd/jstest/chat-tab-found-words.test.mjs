@@ -15,3 +15,16 @@ test('what is marked is what the search finds', async (t) => {
   assert.deepEqual(marked('a+b.c', 'x a+b.c y'), ['a+b.c'], 'its signs are no pattern');
   assert.equal(wordsOf(' "" +'), null);
 });
+
+test('only the text of a post is searched, and a word goes over what is drawn in it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { placesIn, textOf, wordsOf } = await harness.importDashboardModule('js/chat-tab-found-words.js');
+  const { h } = harness.preact;
+  const { container } = await harness.mount(h('div', {}, h('p', {}, 'Merge the ', h('b', {}, 'bran'), 'ch'), h('p', {}, 'es'),
+    h('pre', {}, h('code', {}, h('span', {}, 'git'), ' copy'), h('button', {}, 'Copy'))));
+  const { text, pieces } = textOf(container);
+  const marked = (q) => placesIn(text, wordsOf(q)).map(([from, to]) => text.slice(from, to));
+  assert.deepEqual(marked('merge branch'), ['Merge', 'branch'], 'two paragraphs are not one word');
+  assert.deepEqual(marked('copy'), ['copy'], 'not the button');
+  assert.ok(pieces.every(({ node, start }) => text.slice(start, start + node.data.length) === node.data));
+});

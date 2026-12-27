@@ -5,7 +5,7 @@
 import { useEffect } from 'preact/hooks';
 
 const NAME = 'chat-found';
-const TEXTS = '.chat-scroll .chat-text, .chat-scroll .chat-folded-line';
+const TEXTS = '.chat-scroll .chat-text, .chat-scroll .chat-folded-line[aria-expanded="false"] .chat-folded-text';
 // Text in one of these does not go on in the next.
 const BLOCK = /^(P|LI|PRE|TD|TH|H[1-6]|BLOCKQUOTE|DIV|BR|UL|OL|TABLE|TR)$/;
 
@@ -47,14 +47,16 @@ export function placesIn(text, pattern) {
 }
 
 // textOf is the text under a node with where each piece of it stands: a word can go over several.
-function textOf(root) {
+// What a button says is not of the post.
+export function textOf(root) {
   let text = '';
   const pieces = [];
   const walk = (node) => {
     if (node.nodeType === 3) { pieces.push({ node, start: text.length }); text += node.data; return; }
-    const apart = BLOCK.test(node.nodeName);
+    const button = node !== root && node.nodeName === 'BUTTON';
+    const apart = button || BLOCK.test(node.nodeName);
     if (apart) text += '\n';
-    node.childNodes.forEach(walk);
+    if (!button) node.childNodes.forEach(walk);
     if (apart) text += '\n';
   };
   walk(root);
@@ -85,7 +87,9 @@ export function useFoundWords(box, q) {
       asked = 0;
       CSS.highlights.set(NAME, new Highlight(...[...pane.querySelectorAll(TEXTS)].flatMap((text) => rangesIn(text, pattern))));
     };
-    const watch = new MutationObserver(() => { asked ||= requestAnimationFrame(mark); });
+    // Not for each key in the field for a message.
+    const ofPosts = ({ target }) => !(target.closest ? target : target.parentElement)?.closest('.chat-composer');
+    const watch = new MutationObserver((changes) => { if (changes.some(ofPosts)) asked ||= requestAnimationFrame(mark); });
     watch.observe(pane, { childList: true, characterData: true, subtree: true });
     mark();
     return () => { watch.disconnect(); cancelAnimationFrame(asked); CSS.highlights.delete(NAME); };
