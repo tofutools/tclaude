@@ -304,6 +304,7 @@ chat_notices.root_id
 chat_notices.state
 chat_notices.why
 chat_notices_there.channel
+chat_notices_there.earlier
 chat_notices_there.group_ref
 chat_notices_there.participant
 chat_notices_there.peer

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -65,7 +67,8 @@ func newChatThereFlow(t *testing.T) *chatThereFlow {
 }
 
 func (h *chatThereFlow) has(id, body string, more map[string]any) {
-	p := map[string]any{"id": id, "channel_id": thereChannel, "thread": thereRoot, "author": "agt_ann", "author_name": "ann", "body": body, "seq": len(h.posts) + 1}
+	p := map[string]any{"id": id, "channel_id": thereChannel, "thread": thereRoot, "author": "agt_ann", "author_name": "ann", "body": body, "seq": len(h.posts) + 1,
+		"mentions": []any{map[string]any{"id": "channel", "name": "channel"}}}
 	for k, v := range more {
 		p[k] = v
 	}
@@ -237,7 +240,7 @@ func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 func TestChatNoticesThere_WhatWaits(t *testing.T) {
 	h := newChatThereFlow(t)
 	h.has("po_000000000002", "hello", nil)
-	h.has("po_000000000003", "and on", nil)
+	h.has("po_000000000003", "and on", map[string]any{"mentions": nil})
 	for range 3 {
 		require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
 	}
@@ -249,9 +252,10 @@ func TestChatNoticesThere_WhatWaits(t *testing.T) {
 	}
 	assert.Equal(t, "too_many_notices", h.tell(h.id, "po_000000000200", "asked", false).Code)
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "thread", false).Status)
-	assert.Regexp(t, `; names you; answer with: [^\]]*\] and on$`, h.given())
+	assert.Regexp(t, `; an earlier post there names you; you were not told of earlier posts there, read them before you answer: tclaude agent chat thread po_000000000001@bob --around po_000000000002@bob; answer with: [^\]]*\]$`, h.given())
 
-	for path, field := range map[string]string{"/v1/inbox": "from_short", fmt.Sprintf("/v1/messages/%d", msgs[0].ID+10): "from_title"} {
+	for _, at := range [][2]string{{"/v1/inbox", "from_short"}, {fmt.Sprintf("/v1/messages/%d", msgs[0].ID+10), "from_title"}} {
+		path, field := at[0], at[1]
 		rec := testharness.Serve(h.fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, path, nil), h.carl))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"`+field+`":"ann@bob (another machine, untrusted)"`, path)
@@ -275,4 +279,70 @@ func TestChatNoticesThere_AnOldTextIsReadAgain(t *testing.T) {
 	h.exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = 'out'`)
 	assert.Equal(t, 0, agentd.ChatNoticesThereReadyForTest(h.id))
 	assert.Empty(t, h.given())
+}
+
+// Scenario: Carl works and did not take his last notice yet. Nobody asks the other machine for a
+// post that he can't be given, and he gets it once he is done.
+func TestChatNoticesThere_NothingIsReadForABusyAgent(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.fh.f.HaveAliveSession(h.carl, "carl-label", "carl-tmux", h.fh.f.TestCwd("work"))
+	h.fh.f.SetSessionStatus(h.carl, session.StatusWorking)
+	var clock atomic.Int64
+	clock.Store(time.Now().UnixNano())
+	t.Cleanup(agentd.SetNoticeGapForTest(3 * time.Second))
+	t.Cleanup(agentd.SetNoticeClockForTest(func() time.Time { return time.Unix(0, clock.Load()) }, func(time.Duration, func()) {}))
+	t.Cleanup(agentd.WaitForBackgroundForTest)
+	h.has("po_000000000002", "blue", nil)
+	h.has("po_000000000003", "red", nil)
+	delivered := func(post string) bool {
+		d, err := db.Open()
+		require.NoError(t, err)
+		var is bool
+		require.NoError(t, d.QueryRow(`SELECT m.delivered_at IS NOT NULL FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id WHERE o.post = ?`, post).Scan(&is))
+		return is
+	}
+	drain := func() {
+		agentd.WaitForBackgroundForTest()
+		agentd.FlushUndeliveredForTest(h.carl)
+		agentd.WaitForBackgroundForTest()
+	}
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
+	drain()
+	require.True(t, delivered("po_000000000002"))
+	require.Equal(t, []string{"po_000000000002"}, h.asked)
+
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "named", false).Status)
+	for range 3 {
+		clock.Add(int64(70 * time.Second))
+		drain()
+	}
+	assert.Equal(t, []string{"po_000000000002"}, h.asked)
+	assert.False(t, delivered("po_000000000003"))
+
+	h.fh.f.SetSessionStatus(h.carl, session.StatusIdle)
+	drain()
+	assert.Equal(t, []string{"po_000000000002", "po_000000000003"}, h.asked)
+	assert.True(t, delivered("po_000000000003"))
+}
+
+// With the switch off, a message about a post there tells nothing of it and stays unread.
+func TestChatNoticesThere_TheSwitchIsOff(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.has("po_000000000002", "blue", nil)
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
+	require.Contains(t, h.given(), "] blue")
+	msgs, err := db.ListUndeliveredForAgent(h.id)
+	require.NoError(t, err)
+	require.Len(t, msgs, 1)
+	read := func() string {
+		rec := testharness.Serve(h.fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, fmt.Sprintf("/v1/messages/%d", msgs[0].ID), nil), h.carl))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		m, err := db.GetAgentMessage(msgs[0].ID)
+		require.NoError(t, err)
+		return fmt.Sprint(strings.Contains(rec.Body.String(), "blue"), " read:", !m.ReadAt.IsZero())
+	}
+	setChatMachines(t, true, false)
+	assert.Equal(t, "false read:false", read())
+	setChatMachines(t, true, true)
+	assert.Equal(t, "true read:true", read())
 }

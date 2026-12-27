@@ -29,6 +29,7 @@ CREATE TABLE chat_notices_there (
 	post        TEXT NOT NULL,
 	participant TEXT NOT NULL,
 	why         TEXT NOT NULL CHECK(why IN ('asked', 'named', 'thread')),
+	earlier     TEXT NOT NULL DEFAULT '',
 	settled     INTEGER NOT NULL DEFAULT 0,
 	created_at  INTEGER NOT NULL,
 	UNIQUE(peer, post, participant)

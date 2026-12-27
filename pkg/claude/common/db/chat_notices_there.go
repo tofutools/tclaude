@@ -21,6 +21,9 @@ type ChatNoticeThere struct {
 	Participant string
 	// Why is ChatWakeAsked, ChatWakeNamed or ChatWakeThread.
 	Why string
+	// Earlier is the oldest post of the thread that the agent was to be told of and was not, as a
+	// newer notice took the place of that one.
+	Earlier string
 	// Settled: the question needs no answer any more.
 	Settled   bool
 	CreatedAt time.Time
@@ -95,13 +98,14 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 	if n.Participant != ChatOperator {
 		if n.Why != ChatWakeAsked {
 			// What the one said that this replaces is still so.
-			var named bool
-			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
-				WHERE o.peer = ? AND o.thread = ? AND o.participant = ? AND o.why = 'named' AND `+chatWakeWaiting+`)`, n.Peer, n.Thread, n.Participant).Scan(&named); err != nil {
+			var why string
+			err := tx.QueryRow(`SELECT o.why, IIF(o.earlier = '', o.post, o.earlier) FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
+				WHERE o.peer = ? AND o.thread = ? AND o.participant = ? AND o.why <> 'asked' AND `+chatWakeWaiting+` ORDER BY o.id LIMIT 1`, n.Peer, n.Thread, n.Participant).Scan(&why, &n.Earlier)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return 0, err
 			}
-			if named {
-				n.Why = ChatWakeNamed
+			if why == ChatWakeNamed {
+				n.Why = why
 			}
 			if _, err := tx.Exec(`DELETE FROM agent_messages WHERE id IN (SELECT m.id FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
 				WHERE o.peer = ? AND o.thread = ? AND o.participant = ? AND o.why <> 'asked' AND `+chatWakeWaiting+`)`, n.Peer, n.Thread, n.Participant); err != nil {
@@ -117,8 +121,8 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 		}
 		message, n.MessageID = id, id
 	}
-	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		message, n.Peer, n.Group, n.Channel, n.Thread, n.Post, n.Participant, n.Why, dbTime(n.CreatedAt)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, earlier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		message, n.Peer, n.Group, n.Channel, n.Thread, n.Post, n.Participant, n.Why, n.Earlier, dbTime(n.CreatedAt)); err != nil {
 		return 0, err
 	}
 	if n.Participant == ChatOperator {
@@ -166,8 +170,8 @@ func ChatNoticeThereOf(messageID int64) (*ChatNoticeThere, error) {
 	}
 	n := &ChatNoticeThere{MessageID: messageID}
 	var created dbTimestamp
-	err = d.QueryRow(`SELECT id, peer, group_ref, channel, thread, post, participant, why, settled, created_at FROM chat_notices_there WHERE message_id = ?`, messageID).
-		Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &n.Settled, &created)
+	err = d.QueryRow(`SELECT id, peer, group_ref, channel, thread, post, participant, why, earlier, settled, created_at FROM chat_notices_there WHERE message_id = ?`, messageID).
+		Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &n.Earlier, &n.Settled, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

@@ -515,11 +515,16 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", "message is not addressed to you")
 		return
 	}
-	if !isOperator && readChatThereFor(m) {
-		writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
-		return
+	var textThere *chatThereText
+	waits := false
+	if !isOperator {
+		var gone bool
+		if textThere, gone, waits = readChatThereFor(m); gone {
+			writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
+			return
+		}
 	}
-	if !isOperator && r.URL.Query().Get("keep-unread") != "1" {
+	if !isOperator && !waits && r.URL.Query().Get("keep-unread") != "1" {
 		if err := db.MarkAgentMessageRead(id); err != nil {
 			// User asked us to mark read; if we can't, that's a real
 			// failure they should see — surface it instead of silently
@@ -532,7 +537,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.Body += mailOptionLines(m)
-	there := fillChatThere(m)
+	there := fillChatThere(m, textThere)
 	forgetChatThereText(m.ID)
 	fillChatWake(m)
 	groupName := ""
@@ -717,7 +722,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
-		there := fillChatThere(m)
+		there := fillChatThere(m, nil)
 		fillChatWake(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
