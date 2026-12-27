@@ -95,9 +95,14 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 	enqueueDeliveryForConv(conv)
 }
 
+// chatNoticeRequest is what the permission checks take, as nobody asks here.
+func chatNoticeRequest() (*http.Request, error) {
+	return http.NewRequest(http.MethodGet, "http://tclaude/internal/chat-notice", nil)
+}
+
 // chatNoticeReadable reports whether somebody here may read the group's open channels there now.
 func chatNoticeReadable(n db.ChatNoticeThere, conv string) (bool, error) {
-	r, err := http.NewRequest(http.MethodGet, "http://tclaude/internal/chat-notice", nil)
+	r, err := chatNoticeRequest()
 	if err != nil {
 		return false, err
 	}
@@ -265,16 +270,21 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	}
 	peer, err := db.GetFederationPeer(n.Peer)
 	if err != nil || peer == nil {
-		return text, peer == nil && err == nil, err
+		return text, false, err
 	}
-	g := chatGroupThere{peer: peer, id: n.Group, name: n.Group}
-	if cat, _, err := fedCatalogFor(n.Peer); err == nil && cat != nil {
-		for _, known := range cat.Groups {
-			if known.ID == n.Group && known.Name != "" {
-				g.name = known.Name
-			}
-		}
+	r, err := chatNoticeRequest()
+	if err != nil {
+		return text, false, err
 	}
+	groups, err := chatGroupsThere(r, by, PermChatRead, peer)
+	if err != nil {
+		return text, false, err
+	}
+	at := slices.IndexFunc(groups, func(g chatGroupThere) bool { return g.id == n.Group })
+	if at < 0 {
+		return text, false, nil // the link went just now, which the next look sees
+	}
+	g := groups[at]
 	var page chatPageFromThere
 	q := url.Values{"post": {n.Thread}, "around": {n.Post}, "limit": {"1"}}
 	if err := g.ask(ctx, by, http.MethodGet, "thread", q, nil, &page); err != nil {
@@ -307,7 +317,14 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	if len(post.Files) > 0 && text.body != "" {
 		text.body += fmt.Sprintf("\n(with %d files, which stay on that machine)", len(post.Files))
 	}
-	text.ended = n.Why == db.ChatWakeAsked && (post.DeletedAt != "" || post.Asked == nil || post.Asked.Ended != nil)
+	if n.Why == db.ChatWakeAsked {
+		text.ended = post.DeletedAt != "" || post.Asked == nil || post.Asked.Ended != nil || post.Asked.Words
+		if page.First != nil && page.First.State != nil {
+			// Answered, done, or asked of somebody else by now.
+			state, ok := view.thread(*page.First.State)
+			text.ended = text.ended || ok && (state.WaitsFor == nil || state.WaitsFor.ID != db.ChatElsewhere{Machine: view.ours, Agent: n.Participant}.String())
+		}
+	}
 	return text, false, nil
 }
 

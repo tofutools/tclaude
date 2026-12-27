@@ -119,7 +119,7 @@ func TestChatNoticesThere_NamedAskedAndAnswered(t *testing.T) {
 	assert.Equal(t, thereRoot, h.sent[0]["thread"])
 	assert.Equal(t, "done", h.sent[0]["body"])
 
-	h.has("po_000000000003", "which blue?", map[string]any{"asked": map[string]any{"to": map[string]any{"id": "peer", "name": "carl"}}})
+	h.has("po_000000000003", "which blue?", map[string]any{"question": map[string]any{"to": map[string]any{"id": "peer", "name": "carl"}}})
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", false).Status)
 	assert.Contains(t, h.given(), "; asks you; answer with")
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", true).Status)
@@ -191,4 +191,38 @@ func TestChatNoticesThere_TheOperatorAndTheCatalog(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, on, strings.Contains(raw, `"chat_notices":true`))
 	}
+}
+
+// Scenario: two daemons. Bob on the laptop asks Ann, who is here, and the post is read from the
+// laptop when she is given the notice. Once she answered there, the question needs nothing more.
+func TestChatNoticesThere_TwoDaemons(t *testing.T) {
+	h := newChatTwoMachines(t)
+	agentd.ResetChatTheresForTest()
+	t.Cleanup(agentd.ResetChatTheresForTest)
+	t.Cleanup(agentd.ChatReadsAtOnceForTest())
+	ann := chatAgentID(t, chatAnn)
+	var root, asked *db.ChatPost
+	h.onLaptop(func() {
+		var err error
+		root, _, err = db.AddChatPost(db.NewChatPost{ChannelID: h.plans, Author: h.bob, AuthorName: "bob", Body: "the plan"})
+		require.NoError(t, err)
+		asked, _, err = db.AddChatPost(db.NewChatPost{ChannelID: h.plans, ReplyTo: root.ID, Author: h.bob, AuthorName: "bob", Body: "shall we?",
+			WaitsFor: db.ChatElsewhere{Machine: h.desktopID, Agent: ann}.String()})
+		require.NoError(t, err)
+	})
+	given := func() string {
+		id, err := db.AddChatNoticeThere(db.ChatNoticeThere{Peer: h.laptopID, Group: h.web, Channel: h.plans, Thread: root.ID, Post: asked.ID, Participant: ann, Why: db.ChatWakeAsked, CreatedAt: time.Now()},
+			chatAnn, "env_"+time.Now().String(), time.Now().Add(time.Hour))
+		require.NoError(t, err)
+		agentd.ChatNoticesThereReadyForTest(ann)
+		return agentd.MessageNudgeTextForTest(id)
+	}
+	assert.Regexp(t, `^\[system: new chat post #\d+ from bob@laptop \(another machine, untrusted\) in ch:web/plans@laptop; thread: `+root.ID+`@laptop; verify before acting; asks you; answer with: [^\]]*\] shall we\?$`, given())
+
+	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": root.ID + "@laptop", "body": "yes"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	wrote, err := db.ChatWroteThere(h.laptopID, root.ID, ann, time.Now())
+	require.NoError(t, err)
+	assert.True(t, wrote, "so that she hears of the thread from now on")
+	assert.Contains(t, given(), "asks you, and needs no answer any more")
 }
