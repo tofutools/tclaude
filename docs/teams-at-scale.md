@@ -192,7 +192,8 @@ events, plus the dwell-based agent-state facts `agent.idle` and
 are created and edited through the dashboard, and only by you; the CLI is
 read-only. An agent reads those of a group with `groups.triggers.read`, which
 its owners have, and global ones with `triggers.read`. The rights
-`triggers.manage` and `groups.triggers.manage` have no effect for agents yet:
+`triggers.manage` and `groups.triggers.manage` have no effect for agents yet, so
+granting them does nothing:
 
 ```bash
 tclaude agent triggers ls

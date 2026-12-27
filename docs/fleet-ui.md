@@ -306,17 +306,19 @@ confer what an owner gets), member permissions
 (`groups.settings.member-permissions`) and links within that node
 (`groups.link.add`, `groups.link.remove`); see [Peer
 grants](federation-peers.md#peer-grants-what-a-peer-may-see-and-do). Under
-unrestricted trust they also take what no peer grant covers: standing down a
-force, the auto-join default, promoting, reinstating, hiding a window, deleting
-a past generation, sudo, new cron jobs, standing orders, saving as a template
-(edited afterwards on that node's own dashboard), and pulling, syncing and
-cleaning up its repositories and worktrees. Each opens the dialog it opens here,
-reading and saving on that node. This node's groups work as on its own view; on
-a peer's page their group settings still go straight to this node. Everything
-else stays an overview: click a group's `@node` suffix to act on it in that
-node's dashboard. An unreachable node keeps its last rows, marked stale; a node
-no longer trusted drops them. The old `/fleet` address opens this view with
-every node ticked. CLI: `tclaude agent groups ls --all-nodes`; actions are
+unrestricted trust they also take: standing down a force, the auto-join default,
+promoting, reinstating, hiding a window, deleting a past generation, sudo, new
+cron jobs, standing orders, saving as a template (edited afterwards on that
+node's own dashboard), and pulling, syncing and cleaning up its repositories and
+worktrees. Some of these a peer grant also allows by other ways, such as the
+peer's own cron jobs (`groups.messages.schedule`) and templates
+(`templates.manage`). Each opens the dialog it opens here, reading and saving on
+that node. This node's groups work as on its own view; on a peer's page their
+group settings still go straight to this node. Everything else stays an
+overview: click a group's `@node` suffix to act on it in that node's dashboard.
+An unreachable node keeps its last rows, marked stale; a node no longer trusted
+drops them. The old `/fleet` address opens this view with every node ticked.
+CLI: `tclaude agent groups ls --all-nodes`; actions are
 `tclaude federation action ... --node NODE`.
 
 An agent that teleported off its home node is marked on both ends, in single-node
