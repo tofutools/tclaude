@@ -59,7 +59,7 @@ func TestCapabilitySameContinuationUnsupportedOnOpenCode(t *testing.T) {
 func TestCapabilityNextTurnReachesEveryHarness(t *testing.T) {
 	for _, h := range KnownHarnesses {
 		c := CapabilityFor(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, h)
-		assert.Equal(t, h != harness.ShellName, c.Supported(), h)
+		assert.Equal(t, h != harness.ShellName && h != harness.VibeName, c.Supported(), h)
 	}
 }
 
@@ -156,7 +156,18 @@ func TestPlatformCapabilityReportsWorstCase(t *testing.T) {
 	assert.Equal(t, StatusUnsupported, worst.Status)
 	assert.NotEmpty(t, worst.Detail)
 
-	fine := PlatformCapability(db.StandingTimingNextTurn, db.StandingTriggerSessionStart)
+	// Vibe has no hook source yet, so no order can be authored to work
+	// everywhere; across the hook-capable harnesses next-turn still does.
+	everywhere := PlatformCapability(db.StandingTimingNextTurn, db.StandingTriggerSessionStart)
+	assert.Equal(t, StatusUnsupported, everywhere.Status)
+	assert.Contains(t, everywhere.Detail, "vibe")
+	var hooked []string
+	for _, h := range KnownHarnesses {
+		if h != harness.VibeName {
+			hooked = append(hooked, h)
+		}
+	}
+	fine := ReduceCapability(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, hooked)
 	assert.Equal(t, StatusSupported, fine.Status)
 }
 

@@ -122,6 +122,7 @@ const HARNESS_LABELS = {
   copilot: { short: 'COP', long: 'GitHub Copilot CLI' },
   gemini: { short: 'GEM', long: 'Gemini CLI' },
   pi: { short: 'pi', long: 'pi' },
+  vibe: { short: 'Vibe', long: 'Mistral Vibe' },
 };
 
 export function harnessLabels(name) {

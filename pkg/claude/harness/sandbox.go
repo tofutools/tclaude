@@ -104,6 +104,11 @@ func SandboxOffMode(h *Harness) (string, error) {
 	if h == nil {
 		return "", fmt.Errorf("nil harness")
 	}
+	// A harness with no sandbox catalog (Vibe) has no sandbox of its own to
+	// turn off; the empty mode passes no sandbox setting at launch.
+	if h.Sandbox == nil {
+		return "", nil
+	}
 	var mode string
 	switch normalizeLineageHarness(h.Name) {
 	case DefaultName:

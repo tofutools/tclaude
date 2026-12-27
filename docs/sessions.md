@@ -32,7 +32,7 @@ tclaude -d
 ```
 
 `--harness` accepts `claude`, `codex`, `opencode`, `copilot`, `gemini`, `pi`,
-and `shell`.
+`vibe`, and `shell`.
 When unset, the harness (and model/effort) come from the global default spawn
 profile (dashboard, or `tclaude agent profiles default set`); explicit
 `--harness`, `--model`, or `--effort` flags win per field. When the profile

@@ -191,11 +191,13 @@ func TestVibeHomeAndBackup(t *testing.T) {
 
 	h := MustGet(VibeName)
 	require.NotNil(t, h.Backup)
-	assert.ElementsMatch(t, []string{".env", "oidc_tokens.json"}, h.Backup.LoginFiles)
+	assert.ElementsMatch(t, []string{"oidc_tokens.json"}, h.Backup.LoginFiles)
+	assert.NotContains(t, h.Backup.LoginFiles, ".env", "login names apply under every root, not only Vibe's")
 	stores := h.Backup.Stores()
 	require.Len(t, stores, 1)
 	assert.Equal(t, "/srv/vibe", stores[0].Dir)
 	assert.Equal(t, ".vibe", stores[0].Default)
 	assert.Contains(t, stores[0].Include, "logs/session/unified")
 	assert.NotContains(t, stores[0].Include, "logs", "logs beyond the session store are not backed up")
+	assert.NotContains(t, stores[0].Include, ".env", "Vibe's API key stays out of the backup")
 }

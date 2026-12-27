@@ -111,7 +111,7 @@ warning. Model and effort are remembered by the harness itself.
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only; no status hooks yet | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
-| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ message path only; no hook events yet | ❌ no hook source |
+| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook events yet | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
@@ -1102,7 +1102,17 @@ in a tmux pane. Support is at the minimum bar from
 - **Process name.** `vibe` is a launcher that execs a bundled native
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
   `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
-  process tree and are identified as that agent.
+  process tree and are identified as that agent. An organization config can
+  still force Vibe's shared app server; it then runs detached from every pane,
+  so its tools' calls are not identified as any agent (refused, never
+  attributed to another one).
+- **Who can start Vibe agents.** For now only the operator can spawn a Vibe
+  agent, and a Vibe agent cannot spawn others: Vibe declares no approval
+  posture yet, which spawn lineage needs on both sides.
+- **Sandbox.** Vibe has no sandbox of its own and does not run under
+  tclaude's sandbox yet, so a Vibe agent runs with the sandbox off. With
+  tclaude's sandbox as the install default, a Vibe spawn falls back to that
+  and the spawn answer says so; an explicit `harness-builtin` is refused.
 
 !!! warning "Folder trust"
     Vibe asks "Trust this folder?" the first time it starts in a folder (or a

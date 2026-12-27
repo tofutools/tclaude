@@ -17,6 +17,10 @@ const VibeName = "vibe"
 // `/rename <title>`, `/exit`, and the Ctrl+C quit window).
 const VibePinnedVersion = "3.2.9"
 
+// VibeBuiltinOSSandboxAbsenceReason is the harness-builtin refusal for Vibe.
+const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own and does not " +
+	"run under tclaude's sandbox yet"
+
 // vibeRuntimeProcess is the name the running Vibe TUI has in the process
 // table. `vibe` on PATH is a Python launcher that execs the bundled native
 // binary (`vibe/_bin/vibe-rs`), so after the exec both the process name and
@@ -38,6 +42,10 @@ func init() {
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
 		ResumeKeepsModel:          true,
+		// No sandbox of any kind, and no reviewed posture to record inside
+		// tclaude's wall yet (TclaudeLayerMode), so a Vibe launch runs with
+		// the sandbox off. The install default skips it with a disclosure.
+		BuiltinOSSandboxAbsenceReason: VibeBuiltinOSSandboxAbsenceReason,
 
 		// `--session-id <uuid>` starts a NEW session under a caller-chosen id
 		// and refuses one that already exists ("Session already exists"), and
@@ -117,13 +125,16 @@ func vibeHome() string {
 }
 
 // vibeBackup keeps Vibe's settings, custom agents, prompts and skills, and its
-// session store. The API key lives in .env and the Mistral sign-in in
-// oidc_tokens.json. Caches, logs, locks and plugin packages are left out.
+// session store. The Mistral sign-in is oidc_tokens.json. The API key lives in
+// .env, which the Include list leaves out; it is not named a login file
+// because login names are excluded under every backed-up root, and a generic
+// .env elsewhere must stay in the backup. Caches, logs, locks and plugin
+// packages are left out too.
 // Session meta.json records the working directory, but each session's store
 // is checksummed, so its paths are not rewritten on restore; `vibe --resume`
 // finds a session by id from any directory.
 var vibeBackup = &BackupContract{
-	LoginFiles: []string{".env", "oidc_tokens.json"},
+	LoginFiles: []string{"oidc_tokens.json"},
 	Paths: map[string]BackupPaths{".vibe": {
 		Settings: []string{"config.toml", "trusted_folders.toml", "local_projects.toml"},
 	}},

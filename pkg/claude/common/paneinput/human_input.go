@@ -40,10 +40,42 @@ func CheckHumanInput(lockTarget string) error {
 	return nil
 }
 
-// ScreenAwaitsHumanInput recognizes Claude's permission UI before its async
-// hook arrives. Both the question and modal footer are required; ordinary
-// model text mentioning permissions alone must not hold a pane.
+// ScreenAwaitsHumanInput recognizes a harness dialog that owns the keyboard
+// before (or without) a hook reporting it. Each signature pairs the dialog's
+// question with its modal footer or option row; ordinary model text mentioning
+// permissions alone must not hold a pane.
+//
+// Claude Code's permission UI is caught here ahead of its async hook. Mistral
+// Vibe has no tclaude hook at all, so its three modals are recognised only
+// here, and a pasted message with Enter would otherwise answer them: in Vibe
+// 3.2.9 it selects "Trust folder" on the folder-trust dialog and "Allow once"
+// on a tool approval.
 func ScreenAwaitsHumanInput(screen string) bool {
 	screen = strings.ToLower(screen)
-	return strings.Contains(screen, "do you want to proceed?") && strings.Contains(screen, "esc to cancel")
+	for _, signature := range humanInputScreens {
+		if containsAll(screen, signature...) {
+			return true
+		}
+	}
+	return false
+}
+
+var humanInputScreens = [][]string{
+	// Claude Code: permission prompt.
+	{"do you want to proceed?", "esc to cancel"},
+	// Vibe: tool approval ("Permission for the file_system.bash tool …").
+	{"permission for the ", "enter select", "esc reject"},
+	// Vibe: the ask-the-user question tool.
+	{"user input required", "enter select", "esc cancel"},
+	// Vibe: folder trust, shown for a folder with AGENTS.md, .vibe/ or .agents/.
+	{"trust this folder?", "1. trust folder", "2. don't trust"},
+}
+
+func containsAll(s string, parts ...string) bool {
+	for _, part := range parts {
+		if !strings.Contains(s, part) {
+			return false
+		}
+	}
+	return true
 }

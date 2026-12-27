@@ -688,6 +688,9 @@ type BuiltinOSSandboxInvalidError struct {
 	// refusal names the property this harness is actually missing. Empty falls
 	// back to the plain absence sentence.
 	Reason string
+	// OffOnly drops tclaude's sandbox from the remedy, for a harness that
+	// cannot run under it either (no TclaudeLayerMode).
+	OffOnly bool
 }
 
 func (e *BuiltinOSSandboxInvalidError) Error() string {
@@ -699,10 +702,12 @@ func (e *BuiltinOSSandboxInvalidError) Error() string {
 	if reason == "" {
 		reason = name + " has no built-in OS sandbox"
 	}
-	return fmt.Sprintf(
-		"sandbox implementation %q is invalid for %s: %s; "+
-			"use tclaude’s sandbox or spawn with the sandbox off",
-		"harness-builtin", name, reason)
+	remedy := "use tclaude’s sandbox or spawn with the sandbox off"
+	if e.OffOnly {
+		remedy = "spawn with the sandbox off"
+	}
+	return fmt.Sprintf("sandbox implementation %q is invalid for %s: %s; %s",
+		"harness-builtin", name, reason, remedy)
 }
 
 // ValidateHarnessBuiltinOSSandbox rejects a harness-builtin pin when the
@@ -714,14 +719,16 @@ func ValidateHarnessBuiltinOSSandbox(h *Harness) error {
 	}
 	name := ""
 	reason := ""
+	offOnly := false
 	if h != nil {
 		name = h.DisplayName
 		if name == "" {
 			name = h.Name
 		}
 		reason = h.BuiltinOSSandboxAbsenceReason
+		offOnly = strings.TrimSpace(h.TclaudeLayerMode) == ""
 	}
-	return &BuiltinOSSandboxInvalidError{Harness: name, Reason: reason}
+	return &BuiltinOSSandboxInvalidError{Harness: name, Reason: reason, OffOnly: offOnly}
 }
 
 // IsBuiltinOSSandboxInvalid reports whether err is the semantic applicability

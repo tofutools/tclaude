@@ -95,8 +95,8 @@ var vibeEndOfOptions = vibeOwnedFlag{
 
 const (
 	vibeUseResume = "let tclaude own the conversation identity — it pins the id before the " +
-		"pane starts and enrolls the agent against it; use `tclaude conv resume <id>` to attach " +
-		"to a different conversation"
+		"pane starts and enrolls the agent against it; use `tclaude session new --harness vibe " +
+		"-r <uuid>` to attach to a different conversation"
 	vibeUseDir = "launch from the directory you want (`--dir` on `session new`); tclaude " +
 		"starts the pane there and records it"
 	vibeUsePrompt = "pass the first turn as the launch's initial message (`--initial-prompt` " +

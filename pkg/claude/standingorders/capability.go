@@ -85,6 +85,11 @@ func CapabilityFor(timing, event, harnessName string) Capability {
 	if harnessName == harness.ShellName {
 		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "shell has no hook event source for standing orders"}
 	}
+	// Even the message path needs the trigger to be observed, and nothing
+	// reports a Vibe session start, prompt or tool call to tclaude yet.
+	if harnessName == harness.VibeName {
+		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "vibe has no hook event source for standing orders yet"}
+	}
 	actionTrigger := false
 	openCodeQueuedAction := false
 	switch event {
