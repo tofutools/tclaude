@@ -240,7 +240,9 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		fedEventually(t, "our counter at the peer", func() bool {
 			agentd.FlushFederationOutboxForTest()
 			for _, env := range p.envelopes(proto.KindPeerProposal) {
-				if env.DecodePayload(&next) == nil && next.ID == first.ID && next.Revision == 2 {
+				var got proto.PeerProposalPayload // a new one each time: a field that is left out would stay
+				if env.DecodePayload(&got) == nil && got.ID == first.ID && got.Revision == 2 {
+					next = got
 					return true
 				}
 			}
@@ -260,7 +262,9 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		fedEventually(t, "our proposal at the peer", func() bool {
 			agentd.FlushFederationOutboxForTest()
 			for _, env := range p.envelopes(proto.KindPeerProposal) {
-				if env.DecodePayload(&ours) == nil && ours.Origin == p.agentdID && ours.Revision == 1 {
+				var got proto.PeerProposalPayload // a new one each time: a field that is left out would stay
+				if env.DecodePayload(&got) == nil && got.Origin == p.agentdID && got.Revision == 1 {
+					ours = got
 					return true
 				}
 			}
