@@ -192,8 +192,8 @@ func TestRelaunchHandBackHelperProcess(t *testing.T) {
 }
 
 func TestRelaunchWaitStopsOnASignalDuringTheHandBack(t *testing.T) {
-	// A shell's background job ignores SIGINT, and what it starts does too: the helper would never
-	// stop. A signal that is caught here is at its default there.
+	// A shell starts what it runs in the background with SIGINT ignored, the helper would inherit
+	// that and wait forever. What is caught here is at its default in the helper.
 	caught := make(chan os.Signal, 1)
 	signal.Notify(caught, syscall.SIGINT)
 	defer signal.Stop(caught)

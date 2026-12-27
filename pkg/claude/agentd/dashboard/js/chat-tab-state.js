@@ -40,7 +40,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
   const machines = createMachines({ api, now, ...(prefs ? { prefs } : {}) });
-  const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
+  const elsewhere = createElsewhere({ api, now, closedIn, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
   const waitingThere = createWaitingThere({ api, now });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
@@ -51,6 +51,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // row is open. closedIn remembers which done threads are hidden in each channel.
   const filter = signal('');
   const filtering = signal(false);
+  // searching: the row of the search stays in this channel, although it is switched off.
+  const searching = signal(false);
   // Up to where the open channel was read when it was opened. null: the list, which says
   // it, is not there yet.
   let newAfter = null;
@@ -183,7 +185,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!shown.peek() || page.peek() !== CHAT_ELSEWHERE || !here()) return;
     const channel = elsewhere.channel.feed.peek()?.view.peek();
     const thread = elsewhere.thread.feed.peek()?.view.peek();
-    if (channel?.phase === 'ready' && !channel.newer && !(thread && narrow.peek())) machines.see(channel.channel.id, Math.max(channel.channel.last_seq || 0, ...channel.posts.map(({ seq }) => seq)));
+    // With a filter, what doesn't fit was not seen. Threads that are done and hidden count as seen.
+    const filter = elsewhere.filter.peek();
+    if (channel?.phase !== 'ready' || channel.newer || (thread && narrow.peek())) { /* not in view */ }
+    else if (filter !== rememberedOf(filter)) machines.seePosts(channel.channel.id, channel.posts.map(({ seq }) => seq));
+    else machines.see(channel.channel.id, Math.max(channel.channel.last_seq || 0, ...channel.posts.map(({ seq }) => seq)));
     const answers = thread?.phase === 'ready' ? [thread.first, ...thread.posts].filter(Boolean) : [];
     if (answers.length) machines.seePosts(thread.channel.id, answers.map(({ seq }) => seq));
     const inView = [...(channel?.phase === 'ready' && !(thread && narrow.peek()) ? channel.posts : []), ...answers];
@@ -366,6 +372,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         const remembered = at && !thread ? '' : closedIn.get(channel);
         filter.value = channel ? asked ?? remembered : '';
         filtering.value = false;
+        searching.value = false;
         newAfter = list.peek().channels.find((entry) => entry.id === channel)?.read_seq ?? null;
         channelFeed.value = channel ? channelFeedOf(channel, filter.peek(), thread ? 0 : at?.seq) : null;
       }
@@ -457,6 +464,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     refresh: () => loadList(),
     filter,
     filtering,
+    searching,
     setFilter,
     readTo,
     // showOwn shows what the operator just posted, which a filter could hide.

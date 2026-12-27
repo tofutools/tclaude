@@ -249,12 +249,13 @@ func TestHumanMessages_AttachmentInsertAndClearReturnExactPaths(t *testing.T) {
 	require.NoError(t, err)
 	_, err = MarkHumanMessageRead(readID)
 	require.NoError(t, err)
-	total, sender, totalCount, senderCount, err := HumanMessageAttachmentUsage("", "c")
+	sent, err := SentHumanMessageFiles("", "c")
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), total)
-	assert.Equal(t, int64(2), sender)
-	assert.Equal(t, 2, totalCount)
-	assert.Equal(t, 2, senderCount)
+	assert.ElementsMatch(t, []SentFile{{"/private/read", 1, true}, {"/private/unread", 1, true}}, sent)
+	sent, err = SentHumanMessageFiles("agt_other", "c")
+	require.NoError(t, err)
+	require.Len(t, sent, 2)
+	assert.False(t, sent[0].Mine || sent[1].Mine)
 
 	n, paths, err := DeleteReadHumanMessagesWithAttachments()
 	require.NoError(t, err)
@@ -285,12 +286,9 @@ func TestHumanMessages_AttachmentInsertAndClearReturnExactPaths(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n, "an answered decision clears like any read message")
 	assert.Equal(t, []string{"/private/mock"}, paths)
-	total, sender, totalCount, senderCount, err = HumanMessageAttachmentUsage("", "c")
+	sent, err = SentHumanMessageFiles("", "c")
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), total)
-	assert.Equal(t, int64(1), sender)
-	assert.Equal(t, 1, totalCount)
-	assert.Equal(t, 1, senderCount)
+	assert.Equal(t, []SentFile{{"/private/unread", 1, true}}, sent)
 }
 
 func TestHumanMessages_PagedFiltersRunInSQL(t *testing.T) {

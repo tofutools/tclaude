@@ -25,6 +25,7 @@ import { besidePanel } from './chat-tab-place.js';
 import { PushDialog } from './push-dialog.js';
 import { MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { FilterContext, useFilter } from './chat-tab-filter.js';
+import { useSearchKey, useSearchSwitch } from './chat-tab-search-row.js';
 import { EmojiPopover } from './chat-tab-emoji.js';
 import { MuteDialog } from './chat-tab-mute.js';
 import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
@@ -124,7 +125,11 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const people = peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready });
-  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
+  const row = useSearchSwitch(prefs);
+  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row });
+  const filterThere = useFilter(state.elsewhere, { row });
+  const searched = feed ? opened?.version > 0 && filter : state.elsewhere.searches.value && filterThere;
+  useSearchKey(state.shown.value, searched ? () => searched.onSearch(true) : null);
   const things = useRefs(state, state.findRefs);
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // Those who wrote here and are gone are found by name, in the panel.
@@ -204,7 +209,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${writing.picks} confirms=${writing.confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} confirms=${writing.confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
-      : there.channel && state.elsewhere.channel.feed.value ? html`<${ElsewhereChannel} onMute=${actions.mute ? (of) => setManaging({ what: 'mute', channel: of }) : null} writing=${writing} elsewhere=${state.elsewhere} known=${state.machines.find(there.channel)} here=${state.here} onBack=${state.leave} onThread=${(post) => showThere(post === there.thread ? '' : post)} />`
+      : there.channel && state.elsewhere.channel.feed.value ? html`<${ElsewhereChannel} onMute=${actions.mute ? (of) => setManaging({ what: 'mute', channel: of }) : null} writing=${writing} filter=${filterThere} elsewhere=${state.elsewhere} known=${state.machines.find(there.channel)} here=${state.here} onBack=${state.leave} onThread=${(post) => showThere(post === there.thread ? '' : post)} />`
       : there.thread && state.elsewhere.thread.feed.value ? html`<${ElsewherePane} ...${muteThere} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} mute=${state.list.value.mutes?.threads.find((one) => one.thread === threadView?.first?.id)} onMute=${actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}

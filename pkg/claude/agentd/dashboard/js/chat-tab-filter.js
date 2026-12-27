@@ -1,4 +1,4 @@
-// chat-tab-filter.js -- the filter at the top of a channel: words, done threads, by whom,
+// chat-tab-filter.js -- the filter at the top of a channel: words (chat-tab-search-row.js), done threads, by whom,
 // days, what is for the operator or new, and files. The daemon applies it to the whole
 // channel, page by page (docs/chat.md). It stands in the address. Which done threads are
 // hidden is remembered for each channel; the rest ends when the channel is left.
@@ -66,13 +66,18 @@ const small = (text) => text[0].toLowerCase() + text.slice(1);
 const shortDay = (day) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 // filterParts says in words what is on.
-export function filterParts(item, nameOf = (id) => id) {
+// there: on another machine, which doesn't know what is new to the operator here.
+export function filterParts(item, nameOf = (id) => id, there = false) {
   const filter = readFilter(item);
   return [
     filter.q && `“${filter.q}”`, (filter.open || filter.done) && small(doneText(filter)), filter.by && `by ${filter.by === OPERATOR ? 'you' : nameOf(filter.by)}`,
-    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && 'for you or new', filter.files && 'with files',
+    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && (there ? 'for you' : 'for you or new'), filter.files && 'with files',
   ].filter(Boolean);
 }
+
+// withoutWords is the part that the button and the menus are about.
+const NOTHING = readFilter('');
+export const withoutWords = (item) => filterItem({ ...readFilter(item), q: '' });
 
 export const newText = (count) => `${count} new ${count === 1 ? 'is' : 'are'} hidden`;
 
@@ -106,18 +111,17 @@ export function FoundAnswer({ post }) {
     <span>↳ ${found.author === OPERATOR ? 'You' : calledHere(found.author, found.author_name) || found.author}, ${dayLabel(found.created_at) === 'Today' ? '' : `${dayLabel(found.created_at)} `}${clockTime(found.created_at)}: </span>${(found.piece || []).map(({ text, match }, index) => (match ? html`<mark key=${index}>${text}</mark>` : text))}</button>`;
 }
 
-// FilterButton opens the row. With the row closed it says what is on, and what is new
-// and hidden.
-export function FilterButton({ item, open, hidden = 0, nameOf, onToggle }) {
-  const parts = filterParts(item, nameOf);
+// FilterButton opens the menus. With those closed it says what is on, and what is new and hidden.
+// The words are not in it: they stand beside it.
+export function FilterButton({ item, open, hidden = 0, nameOf, onToggle, there = false }) {
+  const parts = filterParts(withoutWords(item), nameOf, there);
   const title = [parts.length ? `Filter: ${parts.join(', ')}` : 'Filter the posts', hidden > 0 && newText(hidden)].filter(Boolean).join('. ');
   return html`<${Button} size="sm" class=${`chat-filter-button${parts.length ? ' active' : ''}`} aria-expanded=${open} title=${title} aria-label=${title} onClick=${onToggle}>▽<span class="chat-filter-word"> Filter</span>${parts.length ? ` · ${parts.length}` : ''}${hidden > 0 && !open ? html` <span class="chat-filter-new">${hidden} new</span>` : ''}<//>`;
 }
 
-// rowStays: with something on that is not remembered the row cannot be closed.
-export const rowStays = (item) => !!item && item !== rememberedOf(item);
+// rowStays: with something on that is not remembered the menus cannot be closed.
+export const rowStays = (item) => withoutWords(item) !== rememberedOf(item);
 
-const TYPING_MS = 300;
 // A year that is being typed is not a date yet.
 const FIRST_DAY = '2000-01-01';
 
@@ -143,34 +147,20 @@ function DaysChoice({ filter, dated, change, onDates }) {
   ]} />`;
 }
 
-// FilterRow is the filter. onFilter(item) sets it. counts is what the daemon says of it:
-// { matched, total, hidden_new }.
-export function FilterRow({ item, channel, people = [], counts = null, focusNow = false, onFilter }) {
-  const filter = readFilter(item);
-  const [words, setWords] = useState(filter.q);
+// FilterRow are the menus and switches. filter is the whole one, read, and change(patch) sets some
+// of it. counts is what the daemon says of it: { matched, total, hidden_new }.
+export function FilterRow({ filter, channel, people = [], counts = null, change, there = false }) {
   const [days, setDays] = useState(false);
-  const field = useRef(null);
-  const sent = useRef(filter.q);
-  // Another filter came from outside: Clear, or Back.
-  useEffect(() => { if (filter.q !== sent.current) { sent.current = filter.q; setWords(filter.q); } }, [filter.q]);
-  useEffect(() => { if (focusNow) field.current?.focus(); }, []);
   // The fields for the dates come at the right of the menu, on a phone out of sight.
   const from = useRef(null);
   useEffect(() => { if (days) from.current?.focus(); }, [days]);
-  const typing = useRef(0);
-  // Whatever changes it takes the words along, so nothing that was typed before comes after it.
-  const change = (patch) => { globalThis.clearTimeout(typing.current); const next = { ...filter, q: words, ...patch }; sent.current = next.q.trim(); onFilter(filterItem(next)); };
-  useEffect(() => {
-    if (words.trim() === filter.q) return undefined;
-    typing.current = globalThis.setTimeout(() => change({}), TYPING_MS);
-    return () => globalThis.clearTimeout(typing.current);
-  }, [words]);
   const toggle = (name, label) => html`<${Button} size="sm" class=${filter[name] ? 'active' : ''} pressed=${filter[name]} onClick=${() => change({ [name]: !filter[name] })}>${label}<//>`;
   const dated = !filter.last && (days || !!filter.from || !!filter.to);
   const onDay = (name) => (event) => { const day = event.currentTarget.value; if (!day || day >= FIRST_DAY) change({ [name]: day }); };
-  const clear = () => { globalThis.clearTimeout(typing.current); setWords(''); setDays(false); sent.current = ''; onFilter(''); };
-  return html`<div class="chat-filter" role="search" aria-label="Filter the posts" onKeyDown=${(event) => { if (event.key === 'Enter' && event.target === field.current && !event.isComposing) change({}); }}>
-    <${Input} size="sm" domRef=${field} type="search" name="chat-filter-words" value=${words} placeholder="Words, in posts and answers" aria-label="Words, in posts and answers" autocomplete="off" onInput=${(event) => setWords(event.currentTarget.value)} />
+  const { q, ...rest } = NOTHING;
+  const on = !!withoutWords(filterItem(filter));
+  const clear = (also = {}) => { setDays(false); change({ ...rest, ...also }); };
+  return html`<div class="chat-filter" role="group" aria-label="Filter the posts">
     <div class="chat-filter-chips">
       <${DoneChoice} filter=${filter} change=${change} />
       ${!isDirect(channel) && html`<${Select} size="sm" class=${filter.by ? 'active' : ''} name="chat-filter-by" aria-label="By whom" value=${filter.by} onChange=${(event) => change({ by: event.currentTarget.value })}>
@@ -179,25 +169,37 @@ export function FilterRow({ item, channel, people = [], counts = null, focusNow 
       <${DaysChoice} filter=${filter} dated=${dated} change=${change} onDates=${setDays} />
       ${dated && html`<label>From <${Input} size="sm" type="date" domRef=${from} name="chat-filter-from" value=${filter.from} min=${FIRST_DAY} max=${filter.to || null} onChange=${onDay('from')} /></label>
         <label>To <${Input} size="sm" type="date" name="chat-filter-to" value=${filter.to} min=${filter.from || FIRST_DAY} onChange=${onDay('to')} /></label>`}
-      ${toggle('mine', 'For you or new')}
+      ${toggle('mine', there ? 'For you' : 'For you or new')}
       ${toggle('files', 'With files')}
     </div>
-    ${item && html`<div class="chat-filter-says" role="status"><span>${counts ? html`<strong>${counts.matched} of ${counts.total} posts</strong>` : 'Looking…'}</span>
-      ${counts?.hidden_new > 0 && html`<button data-ui-exempt type="button" class="chat-filter-hidden" title="Show them: clears the filter" onClick=${clear}>${newText(counts.hidden_new)}</button>`}
-      <${Button} size="sm" class="chat-filter-clear" onClick=${clear}>Clear<//></div>`}
+    ${(on || counts?.hidden_new > 0) && html`<div class="chat-filter-says" data-short=${filter.q && !(counts?.hidden_new > 0) ? '' : null}><span role="status">${filter.q ? '' : counts ? html`<strong>${counts.matched} of ${counts.total} posts</strong>` : 'Looking…'}</span>
+      ${counts?.hidden_new > 0 && html`<button data-ui-exempt type="button" class="chat-filter-hidden" title="Show them: clears the search and the filter" onClick=${() => clear({ q })}>${newText(counts.hidden_new)}</button>`}
+      ${on && html`<${Button} size="sm" class="chat-filter-clear" onClick=${() => clear()}>Clear<//>`}</div>`}
   </div>`;
 }
 
 // useFilter is what the pane, the row and the button need of the open channel's filter.
-export function useFilter(state, { people = [], nameOf } = {}) {
+// row is the switch for the row of the search (useSearchSwitch).
+export function useFilter(state, { people = [], nameOf, row = { on: true, set: () => {} } } = {}) {
   const item = state.filter.value;
   const open = state.filtering.value;
+  const { q } = readFilter(item);
   const asked = useRef(false);
+  // Words in an address show the row, and who emptied the field keeps it.
+  const searching = row.on || !!q || state.searching.value;
   return {
-    item, open, people, focusNow: asked.current, nameOf: (id) => people.find((one) => one.id === id)?.name || nameOf?.(id) || id,
-    onToggle: () => { asked.current = true; state.filtering.value = !open; },
-    // The row stays under the hand that changes it, whatever is left on.
+    item, open, searching, asked, people, nameOf: (id) => people.find((one) => one.id === id)?.name || nameOf?.(id) || id,
+    onToggle: () => { state.filtering.value = !open; },
+    // Nothing may be hidden by words that are not seen: they go with the row.
+    onSearch: (on) => {
+      asked.current = on;
+      row.set(on);
+      state.searching.value = on;
+      if (!on && q) state.setFilter(withoutWords(item));
+    },
+    // What is changed stays under the hand, whatever is left on.
     onFilter: (next) => { state.filtering.value = true; state.setFilter(next); },
+    onWords: (next) => { state.searching.value = true; state.setFilter(next); },
     onFound: ({ thread, post, seq }) => state.show({ channel: state.open.peek().channel, thread, at: { post, seq } }),
   };
 }
