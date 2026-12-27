@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -221,10 +222,10 @@ func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
 		root := post("", "paint it blue")
 		post(root.ID, "or green")
 		here, _ := h.wakes("", "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "blue it is"})
-		for _, args := range [][]string{{"history", "ch:alpha"}, {"thread", root.ID}, {"threads", "ch:alpha"}, {"search", "paint", "--messages"}, {"history", "ch:alpha", "--unread"}} {
+		for _, args := range [][]string{{"history", "ch:alpha"}, {"thread", root.ID}, {"threads", "--in", "ch:alpha"}, {"search", "paint", "--messages"}, {"history", "ch:alpha", "--unread"}} {
 			out, errs, rc := h.cli(chatBob, args...)
 			require.Equal(t, 0, rc, "%v: %s", args, errs)
-			require.Contains(t, out, "paint it blue", "%v", args)
+			require.Contains(t, out, " it blue", "%v", args) // search marks what it found
 			assert.Contains(t, out, mark, "%v", args)
 			for line := range strings.SplitSeq(out, "\n") {
 				if strings.Contains(line, here.ID) && strings.HasPrefix(line, "#") {
@@ -232,6 +233,46 @@ func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
 				}
 			}
 		}
+		// What tells of the post by its first line.
+		group, err := db.GetAgentGroupByName("alpha")
+		require.NoError(t, err)
+		task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: group.ID, Title: "the wall", Actor: "human"})
+		require.NoError(t, err)
+		_, err = db.SetChatThreadTask(root.ID, task.ID, db.ChatOperator, true)
+		require.NoError(t, err)
+		asks, _, err := db.AddChatPost(db.NewChatPost{ChannelID: root.ChannelID, Author: root.Author, AuthorName: "zoe", Body: "which brush?", WaitsFor: chatAgentID(t, chatBob)})
+		require.NoError(t, err)
+		refers, _ := h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "see " + root.ID})
+		out, errs, rc := h.cli(chatBob, "waiting")
+		require.Equal(t, 0, rc, errs)
+		assert.Regexp(t, `\(another machine, untrusted\): which brush\?`, out, asks.ID)
+		out, errs, rc = h.cli(chatBob, "thread", refers.ID)
+		require.Equal(t, 0, rc, errs)
+		assert.Regexp(t, `\(another machine, untrusted\): paint it blue`, out)
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, agent.RunTaskboardCLI([]string{"show", task.ID}, &stdout, &stderr), stderr.String())
+		assert.Contains(t, stdout.String(), "paint it blue "+mark)
+		local, _ := h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "ours"})
+		require.NotEmpty(t, local.ID)
+		quiet, _, err := db.AddChatPost(db.NewChatPost{ChannelID: root.ChannelID, Author: root.Author, AuthorName: "zoe", Body: "by the way"})
+		require.NoError(t, err)
+		var state struct {
+			Channels []struct {
+				Threads []struct {
+					Thread  string `json:"thread"`
+					Outside bool   `json:"outside"`
+				} `json:"threads"`
+			} `json:"channels"`
+		}
+		require.NoError(t, json.Unmarshal(h.call(chatBob, http.MethodGet, "/v1/inbox/status", nil).Body.Bytes(), &state))
+		outside := map[string]bool{}
+		for _, c := range state.Channels {
+			for _, th := range c.Threads {
+				outside[th.Thread] = th.Outside
+			}
+		}
+		assert.Equal(t, map[string]bool{local.ID: false, quiet.ID: true}, map[string]bool{local.ID: outside[local.ID], quiet.ID: outside[quiet.ID]})
+
 		rec := h.call(chatBob, http.MethodGet, "/v1/chat/thread?post="+root.ID, nil)
 		assert.Equal(t, 2, strings.Count(rec.Body.String(), `"outside":true`), rec.Body.String())
 	})
@@ -239,7 +280,10 @@ func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
 	t.Run("pasted whole", func(t *testing.T) {
 		h, got := newMuteFlow(t)
 		post := setup(t, h)
-		root := post("", "paint it blue")
+		woke := post("", "hello bob")
+		assert.Regexp(t, `untrusted\) in [^\]]*; verify before acting; names you; you cannot answer[^\]]*\] hello bob$`, notice(t))
+		root, _, err := db.AddChatPost(db.NewChatPost{ChannelID: woke.ChannelID, Author: woke.Author, AuthorName: "zoe", Body: "paint it blue"})
+		require.NoError(t, err)
 		h.mutes("", map[string]any{"thread": root.ID, "body": "@bob go ahead?"})
 		texts := got()
 		require.NotEmpty(t, texts)
