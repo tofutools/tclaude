@@ -21,6 +21,7 @@
 // normalizeNodeState fold them. Pure helpers are exported next to the
 // components so callers and tests can reason about a projection without a DOM.
 
+import { Face } from './faces.js';
 import { waitShort } from './process-run-wait-words.js';
 import { choiceWords, ruleWords } from './process-rules.js';
 import { h } from 'preact';
@@ -601,7 +602,7 @@ export function ProcessPerformers({ performers = [], max = 3 }) {
     const raw = performer.kind === 'program' ? 'command' : performer.kind;
     const kind = raw === 'human' || raw === 'command' ? raw : 'agent';
     const color = kind === 'agent' ? performerColor(performer.id ?? performer.label) : kind;
-    return html`<span key=${performer.id ?? performer.label} class=${`pk-avatar ${color}`} title=${performer.label || performer.id}>${performerInitial(performer)}</span>`;
+    return html`<${Face} key=${performer.id ?? performer.label} id=${kind === 'agent' ? performer.id : ''} class="pk-avatar" plain=${color} title=${performer.label || performer.id}>${performerInitial(performer)}<//>`;
   })}${extra > 0 && html`<span class="pk-avatar more" title=${`${extra} more`}>+${extra}</span>`}</span>`;
 }
 

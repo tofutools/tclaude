@@ -17,6 +17,7 @@
 // showing an agent here first closes its Terminals-tab pane, and "open in
 // Terminals" closes this tab instead of fighting over the session.
 
+import { Face } from './faces.js';
 import { agentGroupMark, clashPrefixes, markTitle } from './agent-group-prefix.js';
 import { h, render } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -76,7 +77,7 @@ const PEEK_REFRESH_MS = 1500;
 function Avatar({ agent }) {
   const steward = agent?.steward;
   const mark = steward ? '✦' : agent?.scribe ? '✎' : (agent?.name || '?').slice(0, 1).toUpperCase();
-  return html`<span class=${`companion-avatar${steward ? ' steward' : agent?.scribe ? ' scribe' : ''}`} aria-hidden="true">${mark}</span>`;
+  return html`<${Face} id=${steward ? '' : agent?.agent_id} class="companion-avatar" plain=${steward ? 'steward' : agent?.scribe ? 'scribe' : ''} aria-hidden="true">${mark}<//>`;
 }
 
 function StatusDot({ status }) {

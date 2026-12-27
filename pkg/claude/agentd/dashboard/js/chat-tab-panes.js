@@ -10,6 +10,7 @@ import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js';
 import { canPropose, ProposeLine, proposing } from './chat-tab-propose.js';
+import { aboutOf, statusWords } from './faces.js';
 import { alongText, canWrite, cardForChannel, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
@@ -48,7 +49,7 @@ function Facts({ channel, snapshot, ids, onThreads }) {
 function factsOf(channel, snapshot, ids) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return [...(!directWith(channel.address) ? ['direct message between two agents', 'reading along'] : ['direct message', agentStatus(other)?.text || 'offline']), openThreads(channel)].filter(Boolean);
+    return [...(!directWith(channel.address) ? ['direct message between two agents', 'reading along'] : ['direct message', statusWords(aboutOf(directWith(channel.address)).status), agentStatus(other)?.text || 'offline']), openThreads(channel)].filter(Boolean);
   }
   const here = new Set(ids);
   const members = (snapshot?.agents || []).filter((agent) => here.has(agent.agent_id));

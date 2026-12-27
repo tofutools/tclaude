@@ -31,6 +31,7 @@
 import { h } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import { Button } from './ui-components.js';
 import { TaskReasonDialog } from './groups-taskboard-reason.js';
 import {
@@ -817,7 +818,7 @@ export function LaneHead({ lane, order, link = null }) {
   }
   const marker = order?.over?.kind === 'lane' && order.over.key === lane.id ? (order.over.after ? ' tb-order-after' : ' tb-order-before') : '';
   return html`<div class=${`tb-lane-head${marker}`} data-lane-agent=${lane.id} ...${order ? order.laneProps(lane) : {}}>
-    <span class=${`tb-lane-name${link ? ' tb-xlink' : ''}`} ...${link || {}} title=${lane.name}><span class="tb-avatar" aria-hidden="true">${lane.name.slice(0, 1).toUpperCase()}</span><span class="tb-lane-label">${lane.name}</span></span>
+    <span class=${`tb-lane-name${link ? ' tb-xlink' : ''}`} ...${link || {}} title=${lane.name}><${Face} id=${lane.id} class="tb-avatar" aria-hidden="true">${lane.name.slice(0, 1).toUpperCase()}<//><span class="tb-lane-label">${lane.name}</span></span>
     <span class=${`tb-lane-sub tb-lane-state-${lane.state.replace(/\s+/g, '-')}`}>${lane.state}${lane.member?.owner ? ' · owner' : ''}</span>
     <span class="tb-lane-sub">holds ${lane.holds}</span>
   </div>`;

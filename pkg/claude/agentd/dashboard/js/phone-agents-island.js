@@ -101,7 +101,7 @@ function AgentRow({ row, steward, onTap, onMore, under = null, last = false, kid
   return html`<li class=${cls}>
     <button data-ui-exempt type="button" class="phone-agent-row phone-holdable" ...${handlers} onClick=${() => onTap(row)}
       aria-label=${`${row.name}, ${row.pill.text}${row.detail ? ` (${row.detail})` : ''}${row.owner ? `, owner of ${row.group}` : ''}${under ? `, spawned by ${under.name}` : ''}${kids > 0 ? `, ${kids} ${kids === 1 ? 'worker' : 'workers'}` : ''}${forkAria(row)}: ${row.online ? 'open its terminal' : row.waking ? 'waking' : 'resume it'}`}>
-      <${Avatar} bot glyph=${steward ? '✦' : '🤖'} badge=${row.pill.badge} dim=${!row.online} />
+      <${Avatar} id=${steward ? '' : row.member?.agent_id} bot glyph=${steward ? '✦' : '🤖'} badge=${row.pill.badge} dim=${!row.online} />
       <span class="phone-agent-text">
         <span class="phone-agent-line"><span class="phone-agent-title">${row.name}</span><${ContextMeter} state=${row.member?.state || {}} /><${Pill} row=${row} /></span>
         <${MetaLine} row=${row} kids=${kids} />

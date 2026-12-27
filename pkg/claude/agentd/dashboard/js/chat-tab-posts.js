@@ -7,6 +7,7 @@ import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { Face, operatorName, OperatorMark, StatusSign } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -52,19 +53,20 @@ export function TaskFor({ start, plain = false }) {
 // PostText needs a body and mentions, and the channels in it if any.
 export function PostText({ post }) {
   // The same post is the same text: a new snapshot redraws none of them.
+  const you = operatorName();
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
-      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${part.text}</span>`));
+      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${you && part.mention.id === OPERATOR ? `@${you}` : part.text}</span>`));
     return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
-  }, [post]);
+  }, [post, you]);
 }
 
 // Avatar and the names have the author's card (chat-tab-card.js); in a row that leads
 // somewhere a click stays the row's (click).
 export function Avatar({ post, click = false }) {
   const { initials, look } = authorLook(post.author, post.author_name);
-  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}<${HarnessCorner} id=${post.author} /></span>`;
+  return html`<${Face} id=${post.author} class="chat-avatar" plain=${`chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true" after=${html`<${HarnessCorner} id=${post.author} />`}>${initials}<//>`;
 }
 
 // EditPost is a post's text while its author changes it.
@@ -148,7 +150,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`

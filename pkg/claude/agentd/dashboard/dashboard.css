@@ -1045,6 +1045,17 @@ table tr:hover { background: #161b22; }
    <button> so it is keyboard-reachable, but chrome-free so it still
    reads as a status dot. Online = green, click turns the agent off;
    offline = grey, click turns it back on. */
+/* Pictures of agents and of the operator (js/faces.js), in the square or circle of each place. */
+:root {
+  --face-red: #7d3a4a; --face-blue: #2f4f73; --face-green: #2b6a4d; --face-purple: #5b468c;
+  --face-teal: #23656e; --face-brown: #79502c; --face-amber: #9e6a03; --face-grey: #4a5568;
+}
+.face-image > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.face-operator {
+  display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--ui-badge-accent); color: var(--ui-badge-accent-text); font-size: 9.5px; font-weight: 800; vertical-align: 1px;
+}
+.face-status { font-size: 13px; cursor: default; }
 .status-dot {
   background: none; border: none; margin: 0; padding: 2px 5px;
   font: inherit; line-height: 1; cursor: pointer; border-radius: 4px;

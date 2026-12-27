@@ -12,6 +12,7 @@
 import { createContext, h } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Face } from './faces.js';
 import {
   ProcessFailure, ProcessMiniGraph, ProcessRunBadge, ProcessScopeChip, ProcessStateChip, ProcessTemplateVersion, runName, runState, runStateLabel,
 } from './process-kit.js';
@@ -359,7 +360,7 @@ function MemberRuns({ entries, label, onOpen }) {
   return html`<div class="gp-member-runs" data-process-member-runs>
     <span class="gp-member-runs-label">${label}</span>
     ${entries.map((entry) => html`<span key=${entry.runId} class="gp-member-run" data-process-member-run=${entry.runId}>
-      <span class="pk-avatar" title=${memberName(entry.member)}>${memberInitial(entry.member)}</span>
+      <${Face} id=${entry.member?.agent_id} class="pk-avatar" title=${memberName(entry.member)}>${memberInitial(entry.member)}<//>
       <${ProcessRunBadge} run=${entry.run} nodeId=${entry.nodeId} onOpen=${() => onOpen(entry.runId)} />
     </span>`)}
   </div>`;
