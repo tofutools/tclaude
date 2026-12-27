@@ -4,6 +4,10 @@
 export const NO_THREAD = 'none';
 export const isThreadID = (value) => String(value).startsWith('po_');
 
+// placesThere are the channels on another machine that it lets the operator here post in, from
+// its answer what a spawn there may set. null without any, and from an older tclaude.
+export const placesThere = (answer) => (answer?.chat?.places?.length ? { ...answer.chat, there: true } : null);
+
 export const placeName = (place) => `${place.private ? '🔒' : '#'} ${place.kind === 'main' ? place.group : place.linked ? `${place.group}/${place.name}` : place.name}`;
 
 // thread, here and below, is { id, title } of where the form was opened: a thread, or a channel in
@@ -24,7 +28,7 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   if (!standard) return parts;
   return [
     ...(thread ? [{ value: thread.id, label: `In ${isThreadID(thread.id) ? 'the thread' : 'this channel'}: ${thread.title || thread.id}` }] : []),
-    { value: '', label: own === NO_THREAD ? "Group's setting: no thread" : `Group's channel${chosen ? `: ${placeName(chosen)}` : ''}` },
+    { value: '', label: own === NO_THREAD ? (answer.there ? 'No thread, give it the text directly' : "Group's setting: no thread") : `Group's channel${chosen ? `: ${placeName(chosen)}` : ''}` },
     ...(own === NO_THREAD ? [] : [{ value: NO_THREAD, label: 'No thread, give it the text directly' }]),
     ...parts,
   ];
@@ -59,12 +63,16 @@ export const noThread = (value, hasText, again = false) => !again && !hasText &&
 export const chatStartHint = (value, hasText, answer, files = 0, again = false) => {
   if (again) return 'The task is in this thread already. Another try does not post it again.';
   if (isThreadID(value)) return 'The agent reads all of the thread. A message here becomes a post in it.';
-  if (noThread(value, hasText)) return 'Without a message or a file no thread is started.';
+  if (noThread(value, hasText)) return answer?.there ? 'Without a message no thread is started.' : 'Without a message or a file no thread is started.';
   if (value === NO_THREAD || (!value && answer?.default === NO_THREAD)) return 'The agent gets the message directly. Nobody sees it in the chat.';
+  if (answer?.there) return `The message starts a thread there in your name, as a task for the new agent.${files ? ' The files go to the agent alone.' : ''}`;
   return `${files ? 'The message and the files start' : 'The message starts'} a thread there, as a task for the new agent.`;
 };
 
-export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });
+// whoReads is what stands under the choice for another machine, '' where no thread is started.
+export const whoReads = (value, hasText, answer) => (!answer?.there || !hasText || (value || answer.default) === NO_THREAD ? '' : 'Everybody who can read the channel can read the message.');
+
+export const chatStartBody = (value, answer = null) => (!value ? (answer?.there && answer.default === NO_THREAD ? { chat_channel: NO_THREAD } : {}) : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });
 
 // carriedStart is where the opener of a form has the task go: from is { thread: { id, title } }
 // or { place }. chosen is what was picked in a form before, '' for the group's channel.
@@ -84,9 +92,10 @@ export const keptFiles = (files, kept = []) => files.length === kept.length && f
 const goTo = (path) => { void import('./nav-history.js').then(({ navigateToPath }) => navigateToPath(path)); };
 
 // threadAction is the button of the note after a start: to the thread of the new agent. null
-// when it has none.
-export function threadAction(answer, go = goTo) {
+// when it has none. machine is the one that answered, when it is not this one.
+export function threadAction(answer, go = goTo, machine = '') {
   const { thread, url } = answer?.chat || {};
+  if (thread && machine) return { label: 'Open the thread', run: () => go(`/chat/elsewhere/${encodeURIComponent(`${thread}@${machine}`)}`) };
   if (!thread || !url) return null;
   const { pathname } = new URL(url, 'http://localhost');
   return { label: 'Open the thread', run: () => go(pathname) };
