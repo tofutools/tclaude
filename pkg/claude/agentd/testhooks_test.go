@@ -745,6 +745,13 @@ func ChatNoticesThereReadyForTest(agentID string) int {
 	return len(withoutChatUnread(agentID, msgs, func() bool { return true }))
 }
 
+// SetChatSharedForTest sets how long what the operator read on another machine is given again.
+func SetChatSharedForTest(d time.Duration) func() {
+	prev := chatSharedFor
+	chatSharedFor = d
+	return func() { chatSharedFor = prev }
+}
+
 // ResetChatTheresForTest forgets the posts that were read on other machines.
 func ResetChatTheresForTest() {
 	chatTheresRead.Lock()

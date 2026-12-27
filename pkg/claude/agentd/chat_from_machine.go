@@ -613,14 +613,17 @@ type chatMachineProblem struct {
 
 // addChatMachineProblem notes why a group there gave no channels, once for each machine and reason.
 func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err error, last []chatChannelJSON, at time.Time) []chatMachineProblem {
-	one := chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error(), Groups: []string{chatOutsideLine(g.name, 200)}}
+	one := chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error(), Groups: []string{chatOutsideLine(g.name, 200)}, Channels: last, AsOf: rfc3339(at)}
 	var refused *chatRefError
 	if errors.As(err, &refused) {
 		one.Code = refused.code
 	}
 	for i, p := range problems {
 		if p.Machine == one.Machine && p.Problem == one.Problem {
-			problems[i].Groups = append(p.Groups, one.Groups...)
+			problems[i].Groups, problems[i].Channels = append(p.Groups, one.Groups...), append(p.Channels, last...)
+			if was, err := time.Parse(time.RFC3339, p.AsOf); one.AsOf != "" && (err != nil || at.Before(was)) {
+				problems[i].AsOf = one.AsOf
+			}
 			return problems
 		}
 	}
