@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -206,19 +207,24 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	}
 	at, err := chatStartPlaceOf(r, by, req.g, body)
 	soft := at.Default || replay && text != ""
+	// Its name may be news to whoever spawns.
+	place := "the group's channel for tasks"
+	if explicit {
+		place = cmp.Or(strings.TrimSpace(body.ChatThread), strings.TrimSpace(body.ChatChannel))
+	}
 	switch {
 	case err != nil && !soft:
 		writeChatError(w, err)
 		return errSpawnResponseWritten
 	case err != nil:
-		direct("its channel cannot be posted in: " + err.Error())
+		direct("no thread can be started in " + place)
 		return nil
 	case at.Channel == nil:
 		return nil
 	case soft:
 		may, err := chatStartMay(r, by, at)
 		if err != nil || !may {
-			direct("whoever started it may not post in " + chatAddress(at.Channel))
+			direct("whoever started it may not post in " + place)
 			return nil
 		}
 	default:
@@ -397,6 +403,18 @@ func chatStartWhy(kind string) string {
 	return "the launch was refused (" + guideText(strings.ReplaceAll(kind, "_", " "), 60) + ")"
 }
 
+// deferredDone is for a launch that went on in the background, when that is over. One that is
+// still pending is left to settleChatStarts.
+func (s *chatStart) deferredDone(agentID string, failure *spawnFailure) {
+	if s == nil {
+		return
+	}
+	if failure != nil {
+		s.settle(agentID, nil, failure)
+	}
+	startingChat.Delete(agentID)
+}
+
 func chatStartArrived(postID, agentID string) {
 	open, err := db.SetChatStartRunning(postID)
 	if err != nil {
@@ -451,6 +469,23 @@ func chatStartFailed(postID, why string) {
 	chatPushes.add(added)
 }
 
+// chatStartReads reports whether the new agent can read the thread by now.
+func chatStartReads(s *db.ChatStart) bool {
+	p, err := db.GetChatPost(s.PostID)
+	if err != nil {
+		return false
+	}
+	c, err := db.GetChatChannel(p.ChannelID)
+	return err == nil && chatCanRead(s.Agent, c)
+}
+
+// chatStartGrace is how long an agent that is in its group, but has not been seen to run, can
+// still come up; and chatEnterGrace how long one that runs can be on its way into the group.
+const (
+	chatStartGrace = 10 * time.Minute
+	chatEnterGrace = time.Minute
+)
+
 // settleChatStarts settles the starts that nobody waits for any more: the agent is there, or
 // it is not and nothing brings it.
 func settleChatStarts() {
@@ -478,7 +513,17 @@ func settleChatStarts() {
 		case err != nil:
 			slog.Warn("chat: could not look up an agent that is starting", "agent", s.Agent, "error", err)
 		case a != nil && a.CurrentConvID != "":
-			chatStartArrived(s.PostID, s.Agent)
+			// It is put in its group before it is launched. Its own process makes the session.
+			sessions, err := db.FindSessionsByConvID(a.CurrentConvID)
+			age := time.Since(s.At)
+			switch {
+			case err != nil:
+				slog.Warn("chat: could not look up the sessions of an agent that is starting", "agent", s.Agent, "error", err)
+			case len(sessions) == 0 && age > chatStartGrace:
+				chatStartFailed(s.PostID, chatStartWhy("timeout"))
+			case len(sessions) > 0 && (age > chatEnterGrace || chatStartReads(s)):
+				chatStartArrived(s.PostID, s.Agent)
+			}
 		default:
 			chatStartFailed(s.PostID, "its start was broken off")
 		}
@@ -495,15 +540,10 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a channel can be chosen on this machine only, with the chat on")
 		return "", false
 	}
-	by := chatCaller{ID: db.ChatOperator}
-	if !callerIsHuman(r) {
-		conv := confirmedAgentConv(r)
-		id, err := db.AgentIDForConv(conv)
-		if err != nil || id == "" {
-			writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
-			return "", false
-		}
-		by = chatCaller{Conv: conv, ID: id}
+	by, known := groupSettingCaller(r)
+	if !known {
+		writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
+		return "", false
 	}
 	at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: ref})
 	if err != nil {
@@ -516,9 +556,18 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	return at.Channel.ID, true
 }
 
+func groupSettingCaller(r *http.Request) (chatCaller, bool) {
+	if callerIsHuman(r) {
+		return chatCaller{ID: db.ChatOperator}, true
+	}
+	conv := confirmedAgentConv(r)
+	id, err := db.AgentIDForConv(conv)
+	return chatCaller{Conv: conv, ID: id}, err == nil && id != ""
+}
+
 // groupChatStartShown is the setting for a reader: "main", "none", or the channel's address;
-// "" with the chat off.
-func groupChatStartShown(g *db.AgentGroup) string {
+// "" with the chat off. One that the reader cannot read has no name.
+func groupChatStartShown(r *http.Request, g *db.AgentGroup) string {
 	if !chatEnabled() {
 		return ""
 	}
@@ -529,8 +578,12 @@ func groupChatStartShown(g *db.AgentGroup) string {
 		return db.ChatStartNone
 	}
 	c, err := db.GetChatChannel(g.ChatStartChannel)
-	if err != nil {
-		return g.ChatStartChannel
+	if err == nil && !requestFromPeerNode(r) && peerGrantFromRequest(r) == nil {
+		if by, known := groupSettingCaller(r); known {
+			if reads, err := chatReads(r, by, c); err == nil && reads {
+				return chatAddress(c)
+			}
+		}
 	}
-	return chatAddress(c)
+	return "a channel that you cannot read"
 }

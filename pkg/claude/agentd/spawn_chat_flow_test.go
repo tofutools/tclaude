@@ -149,6 +149,18 @@ func TestSpawnChat_Where(t *testing.T) {
 	assert.Nil(t, h.mustSpawn("", task(nil)).Chat)
 	assert.GreaterOrEqual(t, set("ch:alpha/nowhere"), 400)
 
+	// Who cannot read the group's channel gets the text directly, and nowhere hears its name.
+	rec = h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "veiled", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, http.StatusOK, set("ch:alpha/veiled"))
+	out = h.mustSpawn(chatBob, task(nil))
+	assert.Equal(t, "direct", out.Chat.State)
+	show := h.call(chatBob, http.MethodGet, "/v1/groups/alpha", nil)
+	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
+	assert.Contains(t, show.Body.String(), "a channel that you cannot read")
+	assert.NotContains(t, show.Body.String()+out.Raw, "veiled")
+	require.Equal(t, http.StatusOK, set("none"))
+
 	// With the chat off everything is as it was; who asks for a channel is told.
 	require.NoError(t, config.Save(&config.Config{}))
 	assert.Nil(t, h.mustSpawn("", task(nil)).Chat)
@@ -208,11 +220,14 @@ func TestSpawnChat_ABrokenOffStartIsSettled(t *testing.T) {
 		require.NoError(t, err)
 	}
 	start(db.NewAgentID())
+	h.f.HaveAliveSession(chatBob, "bob", "tclaude-bob", t.TempDir())
 	start(chatAgentID(t, chatBob))
+	start(chatAgentID(t, chatAnn)) // in its group, but nothing has been seen of its process
 	agentd.RunPendingSpawnSweepForTest()
 	agentd.RunPendingSpawnSweepForTest()
 	posts := h.startPosts("", "channel=ch:alpha")
-	require.Len(t, posts, 2)
+	require.Len(t, posts, 3)
+	assert.Equal(t, "starting", posts[2].TaskFor.State)
 	assert.Equal(t, "failed", posts[0].TaskFor.State)
 	assert.Equal(t, 1, posts[0].State.Replies, "said once")
 	assert.Equal(t, "running", posts[1].TaskFor.State)

@@ -188,7 +188,7 @@ CREATE TABLE "agent_groups" (
 			descr       TEXT NOT NULL DEFAULT '',
 			created_at  INTEGER NOT NULL
 		, archived_at INTEGER, default_cwd TEXT NOT NULL DEFAULT '', default_context TEXT NOT NULL DEFAULT '', max_members INTEGER NOT NULL DEFAULT 0, notify_enabled INTEGER NOT NULL DEFAULT 1, default_profile TEXT NOT NULL DEFAULT '', remote_control INTEGER, mission TEXT NOT NULL DEFAULT '', source_template TEXT NOT NULL DEFAULT '', parent_id INTEGER REFERENCES agent_groups(id) ON DELETE SET NULL, default_profile_id INTEGER, source_template_id INTEGER, sandbox_profile TEXT NOT NULL DEFAULT '', sandbox_profile_id INTEGER, attachment_url TEXT NOT NULL DEFAULT '', attachment_label TEXT NOT NULL DEFAULT '', route_generation INTEGER NOT NULL DEFAULT 0, owner_scopes_json TEXT NOT NULL DEFAULT ''
-			CHECK(length(CAST(owner_scopes_json AS BLOB)) BETWEEN 0 AND 262144), default_spawn_group INTEGER NOT NULL DEFAULT 0, environment_json TEXT NOT NULL DEFAULT '[]', reinject_after_compact TEXT NOT NULL DEFAULT '', default_prompts TEXT NOT NULL DEFAULT '[]', mission_header TEXT NOT NULL DEFAULT '') STRICT;
+			CHECK(length(CAST(owner_scopes_json AS BLOB)) BETWEEN 0 AND 262144), default_spawn_group INTEGER NOT NULL DEFAULT 0, environment_json TEXT NOT NULL DEFAULT '[]', reinject_after_compact TEXT NOT NULL DEFAULT '', default_prompts TEXT NOT NULL DEFAULT '[]', mission_header TEXT NOT NULL DEFAULT '', chat_start_channel TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_agent_groups_archived
 			ON agent_groups(archived_at);
@@ -3171,3 +3171,18 @@ CREATE TABLE chat_direct_list (
 	opened_at   INTEGER,
 	PRIMARY KEY (channel_id, participant)
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE chat_starts (
+	post_id    TEXT PRIMARY KEY REFERENCES chat_posts(id) ON DELETE CASCADE,
+	root_id    TEXT NOT NULL,
+	agent_id   TEXT NOT NULL,
+	name       TEXT NOT NULL DEFAULT '',
+	state      TEXT NOT NULL CHECK(state IN ('starting', 'running', 'failed')),
+	why        TEXT NOT NULL DEFAULT '',
+	started_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_starts_root ON chat_starts(root_id, created_at);
+
+CREATE INDEX idx_chat_starts_starting ON chat_starts(created_at) WHERE state = 'starting';

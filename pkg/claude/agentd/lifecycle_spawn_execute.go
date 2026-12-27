@@ -1460,6 +1460,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 					"label", label, "error", err)
 			}
 		}
+		p.chat.deferredDone(p.AgentID, fail)
 		mu.Lock()
 		defer mu.Unlock()
 		if !responded {

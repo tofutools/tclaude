@@ -108,7 +108,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	if allowed {
 		out.Context = &groupShowContext{
 			Text: g.DefaultContext, Hash: db.GroupContextHash(g.DefaultContext),
-			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: groupChatStartShown(g),
+			DefaultPrompts: slices.Clone(g.DefaultPrompts), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: groupChatStartShown(r, g),
 		}
 	} else {
 		out.Withheld = append(out.Withheld, groupShowWithheld{Section: "context", Slug: PermGroupsContextRead})

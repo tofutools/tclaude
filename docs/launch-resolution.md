@@ -343,6 +343,7 @@ dialog.
 |---|---|---|---|---|
 | Agent name and description | `identity` | not reapplied | yes | Set at spawn; a rename acts on the agent itself. |
 | Initial message, saved prompts, attachments | `initial_brief` | not reapplied | yes | Delivered once, as the opening brief. |
+| Chat thread for the task | `chat_thread` | not reapplied | yes | Where the opening task is posted, once. |
 | Task link | `task_link` | not reapplied | yes | Set at spawn; later changes act on the agent itself. |
 | Directory trust seeding | `trust_dir` | not reapplied | yes | Seeded once for the launch directory, which does not move. |
 | Worktree sync and fetch | `worktree_setup` | not reapplied | no | Prepares the worktree before the first launch. |
