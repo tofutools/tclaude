@@ -22,6 +22,7 @@ func migrateV388toV389(d *sql.DB) error {
 	why         TEXT NOT NULL CHECK(why IN ('asked', 'named', 'thread')),
 	state       TEXT NOT NULL CHECK(state IN ('new', 'asking', 'over')),
 	envelope_id TEXT NOT NULL DEFAULT '',
+	arrived     INTEGER NOT NULL DEFAULT 0,
 	created_at  INTEGER NOT NULL,
 	UNIQUE(post_id, participant)
 ) STRICT;

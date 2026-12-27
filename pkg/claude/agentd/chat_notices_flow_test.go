@@ -262,45 +262,73 @@ func TestChatNotices_TheQuestionEnds(t *testing.T) {
 }
 
 // By a link for the owners of the group there alone, nobody can be named whom no catalog tells for
-// an owner. Who wrote in the thread was one, as their own machine asked.
+// an owner. Who wrote in the thread was one, as their own machine asked. Who was only named in it,
+// by a link for all that is no more, is not told of it any longer.
 func TestChatNotices_ALinkForOwners(t *testing.T) {
 	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+	require.Len(t, h.here(h.carl, map[string]any{"thread": root, "body": "what does @zoe@bob say?"}).ToldThere, 2)
+	h.got(2)
 	d, err := db.Open()
 	require.NoError(t, err)
 	_, err = d.Exec(`UPDATE federation_group_links SET mode = ? WHERE direction = 'in'`, db.LinkModeOwnersToMembers)
 	require.NoError(t, err)
-	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
 	post := h.here(h.carl, map[string]any{"thread": root, "body": "@ann@bob and @zoe@bob"})
 	require.Len(t, post.ToldThere, 1)
 	assert.Equal(t, "ann@bob", post.ToldThere[0].Name)
 	assert.Equal(t, []string{"@zoe@bob"}, post.Unresolved)
-	assert.Equal(t, "agt_ann", h.got(1)[0].To)
+	assert.Equal(t, "agt_ann", h.got(3)[2].To)
 }
 
 // Scenario: Bob's machine is away while a thread goes on. One notice waits for each who is in it,
-// the newest, which says that they were named meanwhile, and one for each open question.
+// the newest, which says that they were named meanwhile, and one for the open question. If the
+// newest post is deleted, the one before it counts again.
 func TestChatNotices_AMachineThatIsAway(t *testing.T) {
 	h := newChatNoticeFlow(t, true)
 	root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
-	// The machine of these tests never says that a notice came.
-	asked := h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
-	last := h.here(h.carl, map[string]any{"thread": root, "body": "@ann@bob, look"})
-	for range 5 {
-		agentd.FlushFederationOutboxForTest()
-		last = h.here(h.carl, map[string]any{"thread": root, "body": "and on"})
-	}
-	agentd.FlushFederationOutboxForTest()
-	waits := map[string]string{}
-	rows, err := db.ListFederationOutbox(100)
-	require.NoError(t, err)
-	for _, r := range rows {
-		if r.Kind == proto.KindChatNotice && (r.State == db.FedOutboxQueued || r.State == db.FedOutboxSent) {
-			n, err := db.ChatNoticeOfEnvelope(r.EnvelopeID)
-			require.NoError(t, err)
-			waits[n.Post] = n.Why
+	h.fh.peer.disconnect()
+	fedEventually(t, "Bob's machine is away", func() bool {
+		for _, p := range fedStatus(t, h.fh.f).Peers {
+			if p.InstanceID == h.fh.peer.id.ID() {
+				return !p.Online
+			}
 		}
+		return false
+	})
+	waits := func() map[string]string {
+		agentd.FlushFederationOutboxForTest()
+		out := map[string]string{}
+		rows, err := db.ListFederationOutbox(100)
+		require.NoError(t, err)
+		for _, r := range rows {
+			if r.Kind == proto.KindChatNotice && (r.State == db.FedOutboxQueued || r.State == db.FedOutboxSent) {
+				n, err := db.ChatNoticeOfEnvelope(r.EnvelopeID)
+				require.NoError(t, err)
+				require.NotNil(t, n, "a question that never left is not settled there")
+				out[n.Post] = n.Why
+			}
+		}
+		return out
 	}
-	assert.Equal(t, map[string]string{asked.ID: "asked", last.ID: "named"}, waits)
+	h.here(h.carl, map[string]any{"thread": root, "body": "when?", "ask": "ann@bob"})
+	waits()
+	asked := h.here(h.carl, map[string]any{"thread": root, "body": "and where?", "ask": "ann@bob"})
+	assert.Equal(t, map[string]string{asked.ID: "asked"}, waits())
+	h.here(h.carl, map[string]any{"thread": root, "body": "@ann@bob, look"})
+	before, last := chatNoticePost{}, chatNoticePost{}
+	for range 3 {
+		waits()
+		before, last = last, h.here(h.carl, map[string]any{"thread": root, "body": "and on"})
+	}
+	assert.Equal(t, map[string]string{asked.ID: "asked", last.ID: "named"}, waits())
+
+	_, err := db.DeleteChatPost(last.ID, db.ChatOperator)
+	require.NoError(t, err)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0`)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{asked.ID: "asked", before.ID: "named"}, waits())
 }
 
 // A post is for 30 on other machines at most. A thread that more are in goes on.

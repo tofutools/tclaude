@@ -56,9 +56,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 	seen := map[string]bool{}
 	for _, l := range links {
 		if l.Mode != db.LinkModeMembersToMembers {
-			// Only the owners there have the channel by it, and no catalog says who they are. One
-			// who wrote here is one of them, as their machine asked that.
-			continue
+			continue // see chatReachesThere
 		}
 		if !chatLinkOpens(l, l.Peer) || seen[l.Peer+" "+l.RemoteGroupID] {
 			continue
@@ -115,15 +113,37 @@ func chatElsewhereIn(c *db.ChatChannel, root string) ([]string, error) {
 	}
 	var out []string
 	for _, id := range in {
-		if e, ok := db.ParseChatElsewhere(id); ok {
-			if link, err := chatLinkIntoGroup(e, c.GroupID); err != nil {
-				return nil, err
-			} else if link != nil {
-				out = append(out, id)
-			}
+		if reaches, err := chatReachesThere(id, c, root); err != nil {
+			return nil, err
+		} else if reaches {
+			out = append(out, id)
 		}
 	}
 	return out, nil
+}
+
+// chatReachesThere reports whether the thread is open to somebody on a linked machine. By a link
+// for the owners there alone it is to those of its agents who wrote in it: no catalog says who the
+// owners are, and their machine asks that before one of them writes.
+func chatReachesThere(id string, c *db.ChatChannel, root string) (bool, error) {
+	link, err := chatLinkOfElsewhere(id, c)
+	if err != nil || link == nil {
+		return false, err
+	}
+	e, _ := db.ParseChatElsewhere(id)
+	if e.Agent == "" {
+		return true, nil
+	}
+	links, err := db.ListFederationGroupLinks(c.GroupID)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(links, func(l db.FederationGroupLink) bool {
+		return l.Mode == db.LinkModeMembersToMembers && chatLinkOpens(l, e.Machine)
+	}) {
+		return true, nil
+	}
+	return db.ChatWroteIn(root, id)
 }
 
 // chatNoticesFor decides who on linked machines is told of a post, as chatWakes does for the
@@ -249,22 +269,26 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 			return db.ChatNoticeOver(n.ID)
 		}
 	} else {
-		// Not delivered yet: then it is not sent any more. Whether it arrived is not known for
-		// sure, so that it is settled there in any case.
+		// Not confirmed yet: then it is not sent any more.
 		if row, err := db.GetFederationOutbox(n.EnvelopeID); err != nil {
 			return err
 		} else if row != nil && (row.State == db.FedOutboxQueued || row.State == db.FedOutboxSent) {
 			if _, err := db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxExpired, "the question is settled"); err != nil {
 				return err
 			}
+			if !n.Arrived {
+				return db.ChatNoticeOver(n.ID) // nobody there knows of it
+			}
 		}
 		ttl = fedMailTTL
 	}
 	if !n.Asking && n.Why != db.ChatWakeAsked {
-		// Of a thread, one that waits is enough: the newest.
-		named, err := db.ReplaceChatNotices(n)
+		named, newer, err := db.ChatNoticesWaiting(n)
 		if err != nil {
 			return err
+		}
+		if newer {
+			return db.ChatNoticeOver(n.ID)
 		}
 		if named {
 			n.Why = db.ChatWakeNamed
@@ -284,7 +308,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 	if n.Asking {
 		return db.ChatNoticeOver(n.ID)
 	}
-	return db.ChatNoticeSent(n.ID, id, n.Why)
+	return db.ChatNoticeSent(n, id)
 }
 
 // chatNoticeCurrent reports whether somebody is to be told of a post still: it is there, and they
@@ -300,8 +324,7 @@ func chatNoticeCurrent(n *db.ChatNotice) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	link, err := chatLinkOfElsewhere(n.Participant, c)
-	return link != nil, err
+	return chatReachesThere(n.Participant, c, n.Thread)
 }
 
 // chatNoticeRowCurrent is chatNoticeCurrent for an envelope that waits in the outbox. That a
@@ -311,5 +334,11 @@ func chatNoticeRowCurrent(row db.FederationOutboxRow) (bool, error) {
 	if err != nil || n == nil {
 		return err == nil, err
 	}
-	return chatNoticeCurrent(n)
+	if current, err := chatNoticeCurrent(n); err != nil || current {
+		return current, err
+	}
+	if n.Why == db.ChatWakeAsked {
+		return false, nil
+	}
+	return false, db.ChatNoticeGone(*n, time.Now())
 }

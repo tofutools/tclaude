@@ -1278,6 +1278,11 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 		sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		res, err := rt.cl.Send(sctx, row.ToInstance, &proto.Sealed{Env: row.Sealed[:len(row.Sealed)-ed25519.SignatureSize], Sig: row.Sealed[len(row.Sealed)-ed25519.SignatureSize:]})
 		cancel()
+		if row.Kind == proto.KindChatNotice && (err != nil || res.Status == proto.SendDelivered) {
+			if err := db.ChatNoticeArrived(row.EnvelopeID); err != nil {
+				slog.Warn("chat: that a notice may have arrived could not be kept", "error", err)
+			}
+		}
 		if err != nil {
 			_ = db.UpdateFederationOutbox(row.EnvelopeID, db.FedOutboxQueued, time.Now().Add(fedBackoff(row.Attempts)), err.Error(), 1)
 			continue

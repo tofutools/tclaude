@@ -24,8 +24,10 @@ type ChatNotice struct {
 	// Asking: their machine was told of the question. Settled: the thread doesn't wait for them
 	// because of it any more.
 	Asking, Settled bool
-	EnvelopeID      string
-	CreatedAt       time.Time
+	// Arrived: the envelope may have come there.
+	Arrived    bool
+	EnvelopeID string
+	CreatedAt  time.Time
 }
 
 func addChatNoticesTx(tx *sql.Tx, p *ChatPost, groupID int64, notices []ChatNotice, now time.Time) error {
@@ -59,10 +61,10 @@ func OpenChatNotices(after int64, most int) ([]ChatNotice, error) {
 	}
 	return queryRows(d, func(s rowScanner) (n ChatNotice, err error) {
 		var created dbTimestamp
-		err = s.Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Asking, &n.Settled, &n.EnvelopeID, &created)
+		err = s.Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Asking, &n.Settled, &n.Arrived, &n.EnvelopeID, &created)
 		n.CreatedAt = created.Time()
 		return n, err
-	}, `SELECT n.id, n.post_id, n.root_id, n.channel_id, n.group_ref, n.participant, n.why, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.envelope_id, n.created_at
+	}, `SELECT n.id, n.post_id, n.root_id, n.channel_id, n.group_ref, n.participant, n.why, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.arrived, n.envelope_id, n.created_at
 		FROM chat_notices n WHERE n.state <> 'over' AND n.id > ? AND (n.state = 'new' OR `+chatNoticeSettled+`) ORDER BY n.id LIMIT ?`, after, most)
 }
 
@@ -73,26 +75,64 @@ func ForgetChatNotices(before time.Time) error {
 }
 
 // ChatNoticeSent keeps with which envelope a notice went out. A question stays open until it is
-// settled, and anything else is over with that.
-func ChatNoticeSent(id int64, envelope, why string) error {
-	return chatNoticeUpdate(`UPDATE chat_notices SET envelope_id = ?2, why = ?3, state = CASE why WHEN 'asked' THEN 'asking' ELSE 'over' END WHERE id = ?1`, id, envelope, why)
-}
-
-// ReplaceChatNotices takes back what waits to go out to the notice's participant about older posts
-// of its thread, but for questions, and reports whether one of those posts names them.
-func ReplaceChatNotices(n ChatNotice) (named bool, err error) {
+// settled. Anything else is over with that, and replaces what still waits of the thread's older
+// posts for its participant, but for questions: of a thread, one that waits is enough.
+func ChatNoticeSent(n ChatNotice, envelope string) error {
 	d, err := Open()
 	if err != nil {
-		return false, err
+		return err
 	}
-	const waits = ` FROM chat_notices o CROSS JOIN federation_outbox b ON b.envelope_id = o.envelope_id AND b.state IN ('` + FedOutboxQueued + `', '` + FedOutboxSent + `')
-		WHERE o.root_id = ?1 AND o.participant = ?2 AND o.id < ?3 AND o.why <> 'asked' AND o.envelope_id <> ''`
-	if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+waits+` AND o.why = 'named')`, n.Thread, n.Participant, n.ID).Scan(&named); err != nil {
-		return false, err
+	tx, err := d.Begin()
+	if err != nil {
+		return err
 	}
-	_, err = d.Exec(`UPDATE federation_outbox SET state = ?4, last_error = 'a newer notice of the thread replaces it', updated_at = ?5
-		WHERE envelope_id IN (SELECT o.envelope_id`+waits+`)`, n.Thread, n.Participant, n.ID, FedOutboxExpired, dbTime(time.Now()))
-	return named, err
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE chat_notices SET envelope_id = ?2, why = ?3, state = CASE why WHEN 'asked' THEN 'asking' ELSE 'over' END WHERE id = ?1`,
+		n.ID, envelope, n.Why); err != nil {
+		return err
+	}
+	if n.Why != ChatWakeAsked {
+		if _, err := tx.Exec(`UPDATE federation_outbox SET state = ?4, last_error = ?5, updated_at = ?6
+			WHERE envelope_id IN (SELECT o.envelope_id`+chatNoticesWaiting+` AND o.id < ?3)`,
+			n.Thread, n.Participant, n.ID, FedOutboxExpired, chatNoticeReplaced, dbTime(time.Now())); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+const chatNoticeReplaced = "a newer notice of the thread replaces it"
+
+// chatNoticesWaiting are the notices o, none of a question, that wait to go out to ?2 about posts
+// of the thread ?1.
+const chatNoticesWaiting = ` FROM chat_notices o CROSS JOIN federation_outbox b ON b.envelope_id = o.envelope_id AND b.state IN ('` + FedOutboxQueued + `', '` + FedOutboxSent + `')
+	WHERE o.root_id = ?1 AND o.participant = ?2 AND o.why <> 'asked' AND o.envelope_id <> ''`
+
+// ChatNoticesWaiting reports what waits beside a notice that is not of a question: whether an older
+// one says that they were named, in a post that is there still, and whether there is a newer one.
+func ChatNoticesWaiting(n ChatNotice) (named, newer bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, false, err
+	}
+	err = d.QueryRow(`SELECT EXISTS (SELECT 1`+chatNoticesWaiting+` AND o.id < ?3 AND o.why = 'named'
+			AND EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = o.post_id AND p.deleted_at IS NULL)),
+		EXISTS (SELECT 1`+chatNoticesWaiting+` AND o.id > ?3)`, n.Thread, n.Participant, n.ID).Scan(&named, &newer)
+	return named, newer, err
+}
+
+// ChatNoticeGone is for a notice whose post is gone before it went out: the one that it replaced
+// waits again, if that post is there.
+func ChatNoticeGone(n ChatNotice, now time.Time) error {
+	return chatNoticeUpdate(`UPDATE federation_outbox SET state = ?4, last_error = '', next_attempt_at = ?6, updated_at = ?6
+		WHERE state = ?5 AND last_error = ?7 AND expires_at > ?6 AND envelope_id = (SELECT o.envelope_id FROM chat_notices o CROSS JOIN chat_posts p ON p.id = o.post_id AND p.deleted_at IS NULL
+			WHERE o.root_id = ?1 AND o.participant = ?2 AND o.id < ?3 AND o.why <> 'asked' AND o.envelope_id <> '' ORDER BY o.id DESC LIMIT 1)`,
+		n.Thread, n.Participant, n.ID, FedOutboxQueued, FedOutboxExpired, dbTime(now), chatNoticeReplaced)
+}
+
+// ChatNoticeArrived keeps that the envelope may have come to the machine that it is for.
+func ChatNoticeArrived(envelope string) error {
+	return chatNoticeUpdate(`UPDATE chat_notices SET arrived = 1 WHERE envelope_id = ? AND envelope_id <> '' AND arrived = 0`, envelope)
 }
 
 // ChatNoticeOver ends a notice: nobody is to be told of it (any more).
