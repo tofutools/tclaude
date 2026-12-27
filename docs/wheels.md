@@ -56,6 +56,9 @@ rules (see [Groups › Resources](dashboard-groups.md#resources)):
   are enough, and membership implies them.
 - An **operator lock** (resource kind `wheel`) refuses every agent change,
   the owner's included. Draws still work.
+- What **your own** schedule or trigger draws goes out as your message. As agents can edit a
+  wheel, the drawn text starts with a line that names the wheel. Lock the wheel to send its
+  entries as your own words, without that line: read them first.
 - Drawing for another agent, or previewing its draws, needs write access:
   that is its bag. Drawing for yourself needs read access. A recipient is an
   agent id.
