@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -140,4 +141,25 @@ func TestChatElsewhere_IsNobodyHere(t *testing.T) {
 		// To confirm something is for somebody here.
 		assert.Equal(t, "bob to operator", h.change(chatBob, root.ID, map[string]any{"propose": true}))
 	}
+}
+
+// A file that has posts from a third machine: whoever wrote them becomes somebody new here, not
+// the agent with that id, and nobody of a linked machine.
+func TestChatElsewhere_InAnImportedFile(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	ann := chatAgentID(t, teamAnn)
+	group, err := db.GetAgentGroupByName("team")
+	require.NoError(t, err)
+	c, err := db.ChatMainChannel(group.ID)
+	require.NoError(t, err)
+	who := db.ChatElsewhere{Machine: linkedMachine(t, "laptop", ""), Agent: ann}.String()
+	_, _, err = db.AddChatPost(db.NewChatPost{ChannelID: c.ID, Author: who, AuthorName: "cat", Body: "from afar"})
+	require.NoError(t, err)
+	res := importArchiveOK(t, h.f, h.export("", "format=zip").Body.Bytes(), h.f.TestCwd("copy"), "copy")
+	posts := h.teamPosts("", "ch:copy/main")
+	last := posts[len(posts)-1]
+	assert.Equal(t, "from afar", last.Body)
+	assert.Equal(t, "cat", last.AuthorName)
+	assert.True(t, strings.HasPrefix(last.Author, "agt_"), last.Author)
+	assert.NotContains(t, []string{ann, chatAgentID(t, res.ConvRemaps[teamAnn])}, last.Author)
 }
