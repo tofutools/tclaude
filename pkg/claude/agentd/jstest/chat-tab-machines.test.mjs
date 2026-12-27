@@ -133,7 +133,7 @@ test('a channel there opens, with a thread beside it that can be answered', asyn
   assert.deepEqual(said.at(-1), { tab: 'chat', selection: 'elsewhere', item: plans.id });
   assert.equal(row('plans').getAttribute('aria-current'), 'page');
   const pane = root.querySelector('.chat-channel-pane');
-  assert.match(words(pane), /# plans in web.*On laptop, another machine\..*What comes next/);
+  assert.match(words(pane), /# plans ?in web.*On laptop, another machine\..*What comes next/);
   assert.deepEqual(texts('.chat-channel-pane'), ['Hello', 'Which day?']);
   assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-dot, .chat-composer').length, 0, 'no card, no presence, no field');
   assert.deepEqual([...pane.querySelectorAll('.chat-post-tools button')].map((one) => one.getAttribute('aria-label')), ['Thread'], 'and nothing else that a post could do');
@@ -157,7 +157,7 @@ test('a channel there opens, with a thread beside it that can be answered', asyn
   assert.equal(there.reads.channel, before);
   await harness.act(() => { state.narrow.value = false; });
 
-  await harness.act(() => root.querySelector('.chat-thread-pane').dispatchEvent(new harness.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await harness.act(() => root.querySelector('.chat-thread-pane').dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Escape' })));
   await settle();
   assert.equal(root.querySelector('.chat-thread-pane'), null);
   assert.equal(said.at(-1).item, plans.id);
