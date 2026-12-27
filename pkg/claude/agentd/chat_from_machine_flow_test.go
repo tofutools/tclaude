@@ -462,22 +462,43 @@ func TestChatFromMachine_AGroupIsNotItsName(t *testing.T) {
 	assert.Equal(t, []string{"the plan"}, texts(chatAnn, "ch:S_ljteam/plans@laptop"))
 	assert.Equal(t, []string{"for leads"}, texts(chatEve, "ch:web/plans@laptop"))
 	assert.Equal(t, []string{"for leads"}, texts("", "ch:web/plans@laptop"), "for who can use both, the name of now counts")
+	assert.Equal(t, http.StatusNotFound, h.call(chatAnn, http.MethodGet, "/v1/chat/history?channel=ch:web/plans@laptop", nil).Code, "nor is it another group for who can't use that one")
+	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "ch:web/plans@laptop", "x").Code)
+
+	// A channel that a post names leads there by its id, whatever its group is called.
+	rec := h.post(chatAnn, "ch:S_ljteam/plans@laptop", "see #plans")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	seen, errs, rc := h.cli(chatAnn, "history", "ch:S_ljteam/plans@laptop")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, seen, "see #plans ("+h.plans+"@laptop)")
 
 	// Two of one name are told apart by the channel's id, and an id alone is looked for in both.
 	catalog("web", "web")
-	rec := h.call("", http.MethodGet, "/v1/chat/history?channel=ch:web/plans@laptop", nil)
+	rec = h.call("", http.MethodGet, "/v1/chat/history?channel=ch:web/plans@laptop", nil)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusConflict, h.post("", "ch:web/plans@laptop", "x").Code)
 	out, errs, rc := h.cli("", "channels")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, h.plans+"@laptop")
 	assert.NotContains(t, out, "ch:web/plans@laptop")
-	assert.Equal(t, []string{"the plan"}, texts("", h.plans+"@laptop"))
+	assert.Equal(t, []string{"the plan", "see #plans"}, texts("", h.plans+"@laptop"))
 	page, _ := h.page("", "/v1/chat/history?channel="+h.plans+"@laptop")
 	id := page.Posts[0]["id"].(string)
 	rec = h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"thread": id, "body": "by its id"})
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodGet, "/v1/chat/threads?post="+id, nil).Code)
+}
+
+// An archived channel goes by its id: its name can be another one's by now.
+func TestChatFromMachine_AnArchivedChannel(t *testing.T) {
+	h := newChatTwoMachines(t)
+	h.onLaptop(func() {
+		h.mustPost("", "ch:web/plans", "the plan")
+		require.Equal(t, http.StatusOK, h.edit("", h.plans, map[string]any{"archived": true}))
+	})
+	rec := h.call(chatAnn, http.MethodGet, "/v1/chat/history?channel="+h.plans+"@laptop", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"address":"`+h.plans+`@laptop"`)
 }
 
 // A post from another machine reaches 30 agents at most.

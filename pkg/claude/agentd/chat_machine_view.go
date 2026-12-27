@@ -157,7 +157,11 @@ func (v *chatMachineView) channel(c chatChannelJSON) (out chatChannelJSON, ok bo
 	}
 	// The group is the one that was asked for, whatever the answer calls it.
 	group := v.group.name
-	return chatChannelJSON{ID: v.at(c.ID), Address: v.address(c.ID, c.Kind, group, c.Name), Kind: c.Kind, Group: chatOutsideLine(group, 200),
+	address := v.address(c.ID, c.Kind, group, c.Name)
+	if c.ArchivedAt != "" {
+		address = v.at(c.ID) // its name may be another channel's by now
+	}
+	return chatChannelJSON{ID: v.at(c.ID), Address: address, Kind: c.Kind, Group: chatOutsideLine(group, 200),
 		Name: v.channelName(c.Name), Descr: chatOutsideLine(c.Descr, 1000), Private: c.Private, ReadOnly: c.ReadOnly, ArchivedAt: chatOutsideTime(c.ArchivedAt),
 		CreatedBy: v.who(c.CreatedBy, "").ID, CreatedAt: chatOutsideTime(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version, MembersVersion: c.MembersVersion,
 		OpenThreads: max(0, c.OpenThreads), ByLink: v.group.via, Machine: v.ref}, true
@@ -276,14 +280,15 @@ func (v *chatMachineView) task(one any) any {
 		StageName: chatOutsideLine(word("stage_name"), 100), Status: chatOutsideWord(word("status"))}
 }
 
-// links are the channels that a post names with "#".
+// links are the channels that a post names with "#". Their address is the id: the machine calls
+// their groups as it does now, which need not be a name that is known here.
 func (v *chatMachineView) links(in []agent.ChatLink) []agent.ChatLink {
 	var out []agent.ChatLink
 	for _, l := range in {
 		if !db.IsChatChannelID(l.ID) || l.Kind != db.ChatMain && l.Kind != db.ChatTopic {
 			continue
 		}
-		out = append(out, agent.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.address(l.ID, l.Kind, l.Group, l.Name),
+		out = append(out, agent.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.at(l.ID),
 			Name: v.channelName(l.Name), Group: chatOutsideLine(l.Group, 200), Kind: l.Kind})
 	}
 	return out

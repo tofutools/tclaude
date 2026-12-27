@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -118,7 +119,8 @@ type chatGroupThere struct {
 	// what it is called, for the eye: the other machine's catalog has it in few letters.
 	id   string
 	name string
-	// linked is what it was called when the link was made.
+	// linked is what it was called when the link was made, "" once another group there is called so,
+	// whether the caller can use that one or not.
 	linked string
 	// twin: another group there that the caller can use has the same name.
 	twin bool
@@ -162,16 +164,21 @@ func chatGroupsThere(r *http.Request, by chatCaller, slug string, only *db.Feder
 		if peer == nil || g == nil {
 			continue
 		}
-		name := link.RemoteGroupName
+		name, linked := "", link.RemoteGroupName
 		// It may have been renamed since the link was made.
 		if cat, _, err := fedCatalogFor(l.Peer); err == nil && cat != nil {
 			for _, known := range cat.Groups {
-				if known.ID == l.RemoteGroupID && known.Name != "" {
+				if known.ID == l.RemoteGroupID {
 					name = known.Name
+				} else if known.Name != "" && known.Name == proto.SafeName(link.RemoteGroupName, false) {
+					linked = ""
 				}
 			}
 		}
-		out = append(out, chatGroupThere{peer: peer, id: l.RemoteGroupID, name: name, linked: link.RemoteGroupName, via: g.Name})
+		if name == "" {
+			name = cmp.Or(linked, l.RemoteGroupID)
+		}
+		out = append(out, chatGroupThere{peer: peer, id: l.RemoteGroupID, name: name, linked: linked, via: g.Name})
 	}
 	for i := range out {
 		for j := range out {
