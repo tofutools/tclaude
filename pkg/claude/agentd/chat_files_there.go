@@ -1,0 +1,530 @@
+package agentd
+
+import (
+	"cmp"
+	"context"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// The files of a post on another machine, asked from here (chat_peer_files.go is its side).
+//
+// A file is fetched when somebody opens it, once for all who do, and kept for a while. The copy
+// never decides who may read: each opening asks the machine, for that post and that reader, and
+// only its yes opens the copy. The machine names a hash with it, and by that hash only what came
+// from the same machine is found, never another file that is stored here.
+
+const (
+	chatFileThereMost = maxNotifyHumanAttachmentBytes
+	// chatFilesThereAtOnce is below what the other machine gives at once.
+	chatFilesThereAtOnce = 3
+	chatFilesThereDays   = 7 * 24 * time.Hour
+)
+
+// chatFilesThereMostBytes is how much is kept of all machines.
+var chatFilesThereMostBytes int64 = 2 << 30
+
+func chatFilesThereDir() string { return filepath.Join(config.DataDir(), "chat-files-there") }
+
+// askGroups asks the machine for the groups in which a post can be, until one has it.
+func (t *chatThere) askGroups(r *http.Request, by chatCaller, ask func(ctx context.Context, g chatGroupThere) error) error {
+	if !db.IsChatPostID(t.thing) {
+		return t.none()
+	}
+	groups, err := t.groups(r, by, PermChatRead)
+	if err != nil {
+		return err
+	}
+	done, err := admitChatMachine(by)
+	if err != nil {
+		return err
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
+	defer cancel()
+	for _, g := range groups {
+		if err = ask(ctx, g); err == nil || !chatIsNotFound(err) {
+			return err
+		}
+	}
+	return err
+}
+
+// askFiles asks for the files of a post, or a piece of one. It is never answered from what was
+// read a moment ago: the right is asked for each time.
+func (g chatGroupThere) askFiles(ctx context.Context, by chatCaller, q url.Values, out any) error {
+	c, err := g.call(by, http.MethodGet, "files", q, nil)
+	if err != nil {
+		return err
+	}
+	if c.as != nil {
+		ctx = withPeerViewPrincipal(ctx, c.as)
+	}
+	reply, err := askChatMachine(ctx, c.peer, c.req)
+	return c.answer(reply, err, out)
+}
+
+// chatFilesThere lists the files of a post there.
+func chatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, there *chatThere) {
+	err := there.askGroups(r, by, func(ctx context.Context, g chatGroupThere) error {
+		var in struct {
+			Files []*dashboardHumanMessageAttachment `json:"files"`
+			Can   *chatFilesCanJSON                  `json:"can"`
+		}
+		if err := g.askFiles(ctx, by, url.Values{"post": {there.thing}}, &in); err != nil {
+			return err
+		}
+		v := newChatMachineView(g, by)
+		v.files = in.Can
+		files := v.filesOf(there.thing, in.Files)
+		if files == nil {
+			files = []*dashboardHumanMessageAttachment{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"files": files, "machine": v.ref, "outside": chatOutsideNote(v.ref)})
+		return nil
+	})
+	if err != nil {
+		writeChatError(w, err)
+	}
+}
+
+// filesOf are a post's files as the machine tells of them. With an address here if they can be
+// opened: an older machine only names them.
+func (v *chatMachineView) filesOf(post string, in []*dashboardHumanMessageAttachment) (out []*dashboardHumanMessageAttachment) {
+	for _, f := range in {
+		if f == nil {
+			continue
+		}
+		one := &dashboardHumanMessageAttachment{Filename: chatOutsideLine(f.Filename, 255), ContentType: chatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)}
+		if f.ID > 0 && v.files != nil && v.files.Open {
+			one.ID, one.URL = f.ID, "/v1/chat/posts/"+url.PathEscape(v.at(post))+"/files/"+strconv.FormatInt(f.ID, 10)
+			media, _, _ := mime.ParseMediaType(peerAttachmentType(f.ContentType))
+			_, picture := previewableHumanImageTypes[media]
+			one.Previewable, one.Markdown = f.Previewable && picture, f.Markdown
+			one.Video, one.Audio = f.Video, f.Audio
+			if picture && f.Width > 0 && f.Height > 0 && f.Width <= 1<<16 && f.Height <= 1<<16 {
+				one.Width, one.Height = f.Width, f.Height
+			}
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+// chatFileThere serves one file of a post there, as handleChatFile does one here. With ?state it
+// says only how much of it is here.
+func chatFileThere(w http.ResponseWriter, r *http.Request, by chatCaller, there *chatThere) {
+	id, err := strconv.ParseInt(r.PathValue("file"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "a file's id is a number")
+		return
+	}
+	q := func(offset, length int64) url.Values {
+		return url.Values{"post": {there.thing}, "file": {strconv.FormatInt(id, 10)}, "offset": {strconv.FormatInt(offset, 10)}, "length": {strconv.FormatInt(length, 10)}}
+	}
+	var is chatFilePieceJSON
+	var group chatGroupThere
+	err = there.askGroups(r, by, func(ctx context.Context, g chatGroupThere) error {
+		is, group = chatFilePieceJSON{}, g
+		return g.askFiles(ctx, by, q(0, 0), &is)
+	})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if hash, err := hex.DecodeString(is.SHA256); err != nil || len(hash) != 32 || is.SHA256 != strings.ToLower(is.SHA256) || is.Size < 0 {
+		writeChatError(w, newChatMachineView(group, by).invalid())
+		return
+	}
+	if is.Size > chatFileThereMost {
+		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "the file is larger than the 256 MiB that are fetched from another machine")
+		return
+	}
+	want := chatFetchKey{group.peer.InstanceID, is.SHA256, is.Size}
+	if r.URL.Query().Has("state") {
+		state, have := want.state()
+		writeJSON(w, http.StatusOK, map[string]any{"state": state, "have_bytes": have, "size_bytes": is.Size})
+		return
+	}
+
+	// It is from outside: nothing in it runs in the dashboard. A browser may keep it, and asks
+	// each time whether it may still show it.
+	etag := `"` + is.SHA256 + `"`
+	h := w.Header()
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", etag)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
+	h.Set("Content-Type", peerAttachmentType(is.ContentType))
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(chatOutsideLine(is.Filename, 255))}))
+	if r.Method == http.MethodHead || r.Header.Get("If-None-Match") == etag {
+		http.ServeContent(w, r, "", time.Time{}, &chatFetchReader{ctx: r.Context(), key: want})
+		return
+	}
+	piece := func(ctx context.Context, offset, length int64) (out chatFilePieceJSON, err error) {
+		return out, group.askFiles(ctx, by, q(offset, length), &out)
+	}
+	file := &chatFetchReader{ctx: r.Context(), key: want, piece: piece}
+	defer file.Close()
+	// The first piece before the answer begins, so that a refusal can still be one.
+	if err := file.begin(); err != nil {
+		for _, name := range []string{"Cache-Control", "ETag", "Content-Type", "Content-Disposition"} {
+			h.Del(name)
+		}
+		writeChatError(w, err)
+		return
+	}
+	http.ServeContent(w, r, "", time.Time{}, file)
+}
+
+// chatFetchKey is a file by its content, as one machine named it.
+type chatFetchKey struct {
+	machine, hash string
+	size          int64
+}
+
+func (k chatFetchKey) path() string { return filepath.Join(chatFilesThereDir(), k.machine, k.hash) }
+
+// open opens the copy that is here, and notes that it was opened.
+func (k chatFetchKey) open() *os.File {
+	f, err := os.Open(k.path())
+	if err != nil {
+		return nil
+	}
+	if info, err := f.Stat(); err != nil || info.Size() != k.size {
+		_ = f.Close()
+		return nil
+	}
+	now := time.Now()
+	_ = os.Chtimes(k.path(), now, now)
+	return f
+}
+
+// state is "here", "fetching" or "" with how much there is.
+func (k chatFetchKey) state() (string, int64) {
+	if info, err := os.Stat(k.path()); err == nil && info.Size() == k.size {
+		return "here", k.size
+	}
+	chatFetches.Lock()
+	defer chatFetches.Unlock()
+	if f := chatFetches.of[k]; f != nil {
+		return "fetching", f.have
+	}
+	return "", 0
+}
+
+type chatPieceFrom func(ctx context.Context, offset, length int64) (chatFilePieceJSON, error)
+
+// chatFetch gets one file for all who wait for it. It ends when nobody does; what it has stays for
+// the next one.
+type chatFetch struct {
+	key  chatFetchKey
+	refs int
+	have int64
+	err  error
+	done bool
+	news chan struct{} // closed at each change
+}
+
+var chatFetches = struct {
+	sync.Mutex
+	of    map[chatFetchKey]*chatFetch
+	slots map[string]chan struct{}
+}{of: map[chatFetchKey]*chatFetch{}, slots: map[string]chan struct{}{}}
+
+func (k chatFetchKey) fetch(piece chatPieceFrom) (f *chatFetch, mine bool) {
+	chatFetches.Lock()
+	defer chatFetches.Unlock()
+	if f = chatFetches.of[k]; f != nil {
+		f.refs++
+		return f, false
+	}
+	slots := chatFetches.slots[k.machine]
+	if slots == nil {
+		slots = make(chan struct{}, chatFilesThereAtOnce)
+		chatFetches.slots[k.machine] = slots
+	}
+	f = &chatFetch{key: k, refs: 1, news: make(chan struct{})}
+	chatFetches.of[k] = f
+	go f.run(k.path(), slots, piece)
+	return f, true
+}
+
+func (f *chatFetch) leave() {
+	chatFetches.Lock()
+	f.refs--
+	chatFetches.Unlock()
+}
+
+// tell says how it goes. It reports whether to go on: not when it is over, or nobody waits.
+func (f *chatFetch) tell(have int64, done bool, err error) bool {
+	chatFetches.Lock()
+	defer chatFetches.Unlock()
+	f.have, f.done, f.err = have, done, err
+	over := done || err != nil || f.refs <= 0
+	if over {
+		if f.err == nil && !done {
+			f.err = context.Canceled
+		}
+		delete(chatFetches.of, f.key)
+	}
+	close(f.news)
+	f.news = make(chan struct{})
+	return !over
+}
+
+// wait returns how much there is, once it is more than at.
+func (f *chatFetch) wait(ctx context.Context, at int64) (int64, error) {
+	for {
+		chatFetches.Lock()
+		have, err, news := f.have, f.err, f.news
+		chatFetches.Unlock()
+		if have > at {
+			return have, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		select {
+		case <-news:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+}
+
+// chatFetchPause is before a piece is asked for again.
+var chatFetchPause = time.Second
+
+func (f *chatFetch) run(path string, slots chan struct{}, piece chatPieceFrom) {
+	partial := path + ".partial"
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		f.tell(0, false, err)
+		return
+	}
+	file, err := os.OpenFile(partial, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		f.tell(0, false, err)
+		return
+	}
+	defer func() { _ = file.Close() }()
+	have := int64(0)
+	if info, err := file.Stat(); err == nil {
+		have = min(info.Size(), f.key.size-1) / chatFilePiece * chatFilePiece
+	}
+	if err := file.Truncate(have); err != nil {
+		f.tell(0, false, err)
+		return
+	}
+	for have < f.key.size {
+		if !f.tell(have, false, nil) {
+			return
+		}
+		data, err := f.next(slots, piece, have)
+		if err == nil {
+			_, err = file.WriteAt(data, have)
+		}
+		if err != nil {
+			f.tell(have, false, err)
+			return
+		}
+		have += int64(len(data))
+	}
+	// The end is told only when the whole is what the machine said.
+	if hash, err := fileHash(file); err != nil || hash != f.key.hash {
+		_ = os.Remove(partial)
+		f.tell(0, false, cmp.Or(err, error(&chatRefError{status: chatMachineFailed, code: "peer_invalid_response", message: "the file came broken; try again"})))
+		return
+	}
+	if err := errors.Join(file.Sync(), os.Rename(partial, path)); err != nil {
+		f.tell(0, false, err)
+		return
+	}
+	shareStoredFile(path, f.key.size)
+	tidyChatFilesThere()
+	f.tell(have, true, nil)
+}
+
+// next gets one piece, and tries again when the machine was only busy or away for a moment.
+func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64) ([]byte, error) {
+	length := min(chatFilePiece, f.key.size-at)
+	slots <- struct{}{}
+	defer func() { <-slots }()
+	for try := 0; ; try++ {
+		ctx, cancel := context.WithTimeout(context.Background(), fedPeerViewTimeout)
+		got, err := piece(ctx, at, length)
+		cancel()
+		if err == nil && (got.Offset != at || got.Size != f.key.size || int64(len(got.Data)) != length) {
+			return nil, &chatRefError{status: chatMachineFailed, code: "peer_invalid_response", message: "the file came broken; try again"}
+		}
+		var ref *chatRefError
+		if err == nil || try == 2 || !errors.As(err, &ref) || ref.code != "peer_busy" && ref.code != "peer_unreachable" {
+			return got.Data, err
+		}
+		time.Sleep(chatFetchPause)
+	}
+}
+
+// chatFetchReader reads a file that is here, or as far as it has come. It fetches only when
+// something is read.
+type chatFetchReader struct {
+	ctx   context.Context
+	key   chatFetchKey
+	piece chatPieceFrom
+	pos   int64
+	file  *os.File
+	fetch *chatFetch
+}
+
+// begin has the file open with its first piece, or says why it can't be had.
+func (c *chatFetchReader) begin() error {
+	if c.file != nil || c.key.size == 0 {
+		return nil
+	}
+	for {
+		if c.file = c.key.open(); c.file != nil {
+			return nil
+		}
+		fetch, mine := c.key.fetch(c.piece)
+		if _, err := fetch.wait(c.ctx, 0); err != nil {
+			fetch.leave()
+			if !mine && c.ctx.Err() == nil {
+				continue // who began it may not read it any more, or went away
+			}
+			return err
+		}
+		path := c.key.path()
+		file, err := os.Open(path + ".partial")
+		if err != nil {
+			file, err = os.Open(path)
+		}
+		if err != nil {
+			fetch.leave()
+			return err
+		}
+		c.file, c.fetch = file, fetch
+		return nil
+	}
+}
+
+func (c *chatFetchReader) Read(out []byte) (int, error) {
+	if c.pos >= c.key.size {
+		return 0, io.EOF
+	}
+	if err := c.begin(); err != nil {
+		return 0, err
+	}
+	have := c.key.size
+	if c.fetch != nil {
+		var err error
+		if have, err = c.fetch.wait(c.ctx, c.pos); err != nil {
+			return 0, err
+		}
+	}
+	n, err := c.file.ReadAt(out[:min(int64(len(out)), have-c.pos)], c.pos)
+	c.pos += int64(n)
+	if n > 0 {
+		err = nil
+	}
+	return n, err
+}
+
+func (c *chatFetchReader) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekCurrent:
+		offset += c.pos
+	case io.SeekEnd:
+		offset += c.key.size
+	}
+	if offset < 0 {
+		return 0, errors.New("negative position")
+	}
+	c.pos = offset
+	return offset, nil
+}
+
+func (c *chatFetchReader) Close() {
+	if c.fetch != nil {
+		c.fetch.leave()
+	}
+	if c.file != nil {
+		_ = c.file.Close()
+	}
+}
+
+// tidyChatFilesThere removes the copies that nobody opened for a week, those of machines to which
+// no link opens channels any more, and the oldest when they are too many.
+func tidyChatFilesThere() {
+	machines, err := os.ReadDir(chatFilesThereDir())
+	if err != nil {
+		return
+	}
+	links, err := db.ListFederationGroupLinks(0)
+	if err != nil {
+		slog.Warn("chat: the copies of files from other machines could not be looked through", "error", err)
+		return
+	}
+	open := map[string]bool{}
+	for _, l := range links {
+		if l.Direction == "out" && carriageOf(&l, linkReachChat).Channels {
+			open[l.Peer] = true
+		}
+	}
+	type copied struct {
+		path string
+		at   time.Time
+		size int64
+	}
+	var kept []copied
+	total := int64(0)
+	for _, m := range machines {
+		dir := filepath.Join(chatFilesThereDir(), m.Name())
+		if !open[m.Name()] {
+			_ = os.RemoveAll(dir)
+			continue
+		}
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			if time.Since(info.ModTime()) > chatFilesThereDays {
+				_ = os.Remove(path)
+				return nil
+			}
+			kept, total = append(kept, copied{path, info.ModTime(), info.Size()}), total+info.Size()
+			return nil
+		})
+	}
+	slices.SortFunc(kept, func(a, b copied) int { return a.at.Compare(b.at) })
+	for _, f := range kept {
+		if total <= chatFilesThereMostBytes {
+			break
+		}
+		if strings.HasSuffix(f.path, ".partial") && time.Since(f.at) < time.Hour {
+			continue // it may be coming just now
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+		}
+	}
+}

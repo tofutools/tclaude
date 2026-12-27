@@ -808,12 +808,34 @@ func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) 
 
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
-	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces} {
 		l.mu.Lock()
 		clear(l.at)
 		l.mu.Unlock()
 	}
+	chatGivenFiles.mu.Lock()
+	clear(chatGivenFiles.hours)
+	chatGivenFiles.mu.Unlock()
 }
+
+// SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
+func SetChatGivenPerDayForTest(bytes int64) func() {
+	chatGivenFiles.mu.Lock()
+	defer chatGivenFiles.mu.Unlock()
+	before := chatGivenFiles.perDay
+	chatGivenFiles.perDay = bytes
+	return func() { SetChatGivenPerDayForTest(before) }
+}
+
+// SetChatFilesThereForTest sets how much is kept of other machines' files, and has no pause before
+// a piece is asked for again.
+func SetChatFilesThereForTest(bytes int64) func() {
+	most, pause := chatFilesThereMostBytes, chatFetchPause
+	chatFilesThereMostBytes, chatFetchPause = bytes, 0
+	return func() { chatFilesThereMostBytes, chatFetchPause = most, pause }
+}
+
+func TidyChatFilesThereForTest() { tidyChatFilesThere() }
 
 // HoldPerMinuteForTest stops the clock of what a machine may do in a minute: on a slow computer a
 // test needs longer than that to use it up.

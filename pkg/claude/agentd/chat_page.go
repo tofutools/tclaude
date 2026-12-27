@@ -239,6 +239,9 @@ func chatShorten(p chatPostJSON, most int) chatPostJSON {
 // chatPageAnswer answers with a page of the channel's own posts, or with rootID of that
 // thread's replies, under name: with changed_after= what changed after that version.
 func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, rootID, name string, out map[string]any) {
+	if !by.here() {
+		out["files"] = chatFilesCanJSON{Open: true}
+	}
 	ask, err := chatAskOf(r, c, rootID)
 	if err != nil {
 		writeChatError(w, err)

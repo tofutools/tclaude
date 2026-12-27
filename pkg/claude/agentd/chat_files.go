@@ -328,6 +328,10 @@ func chatFileViews(files []db.ChatFile) []*dashboardHumanMessageAttachment {
 	for _, f := range files {
 		view := dashboardHumanMessageAttachmentView(0, chatFileAsAttachment(f))
 		view.URL = fmt.Sprintf("/v1/chat/posts/%s/files/%d", f.PostID, f.ID)
+		if view.Previewable {
+			size := storedPictureSize(f.StoragePath)
+			view.Width, view.Height = size.X, size.Y
+		}
 		out = append(out, view)
 	}
 	return out
@@ -335,11 +339,22 @@ func chatFileViews(files []db.ChatFile) []*dashboardHumanMessageAttachment {
 
 // handleChatFiles lists a post's files.
 func handleChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if there, err := chatIsThere(by, r.PathValue("post")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatFilesThere(w, r, by, there)
+		return
+	}
 	p, _, err := resolveChatPost(r, by, r.PathValue("post"))
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
+	handleFilesOf(w, p, map[string]any{})
+}
+
+func handleFilesOf(w http.ResponseWriter, p *db.ChatPost, out map[string]any) {
 	files, err := db.ChatFilesOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
@@ -349,11 +364,19 @@ func handleChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if views == nil {
 		views = []*dashboardHumanMessageAttachment{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"files": views})
+	out["files"] = views
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleChatFile serves one file of a post.
 func handleChatFile(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if there, err := chatIsThere(by, r.PathValue("post")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatFileThere(w, r, by, there)
+		return
+	}
 	p, _, err := resolveChatPost(r, by, r.PathValue("post"))
 	if err != nil {
 		writeChatError(w, err)
@@ -364,22 +387,8 @@ func handleChatFile(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a file's id is a number")
 		return
 	}
-	file, err := db.GetChatFile(p.ID, id)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	if file == nil {
-		if !p.DeletedAt.IsZero() {
-			writeError(w, http.StatusGone, "attachment", "the post is deleted, and its files with it")
-			return
-		}
-		writeError(w, http.StatusNotFound, "not_found", "no such file on this post")
-		return
-	}
-	f, err := os.Open(file.StoragePath)
-	if err != nil {
-		writeError(w, http.StatusGone, "attachment", "this file is no longer available")
+	f, file := openChatFile(w, p, id)
+	if f == nil {
 		return
 	}
 	defer func() { _ = f.Close() }()
