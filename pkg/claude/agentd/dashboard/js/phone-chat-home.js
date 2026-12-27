@@ -12,7 +12,7 @@ import { DirectRows } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
-import { foldable, useGroupTree } from './chat-tab-tree.js';
+import { foldable, NO_CHANNELS, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
@@ -88,6 +88,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
         <${DirectRows} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
         <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
+        ${list.phase === 'ready' && !free.topics.length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
         ${free.topics.map((channel) => row(channel))}
         <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
         ${trees.map(({ key, rows }) => html`<div class="phone-chat-group" key=${key}>

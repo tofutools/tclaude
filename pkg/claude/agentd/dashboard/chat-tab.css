@@ -35,6 +35,8 @@ body.has-chat #tab-chat.active,
 .chat-list > * { flex: none; }
 .chat-list-heading { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 6px 8px; }
 .chat-list-heading h2 { margin: 0; }
+.chat-free-none { margin: 0 8px 10px; color: var(--ui-muted); font-size: 12px; }
+.chat-post-menu-part { display: contents; }
 .chat-direct { margin-bottom: 14px; }
 .chat-free { margin-bottom: 14px; }
 /* Who is in a new channel: chips, and the field that finds more. */

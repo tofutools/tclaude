@@ -50,12 +50,12 @@ function React({ post, reactions, close }) {
     ${shown.length > 0 && html`<ul class="phone-chat-reacted" aria-label="Reactions">${shown.map(({ emoji, who }) => html`<li key=${emoji}><span>${emoji}</span> ${whoReacted(who)}</li>`)}</ul>`}`;
 }
 
-function PostMenu({ post, entries, reactions, close }) {
+function PostMenu({ post, parts, reactions, close }) {
   return html`<div class="phone-chat-menu">
     <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${asYou(postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ')}</p>
     <${React} post=${post} reactions=${reactions} close=${close} />
-    <ul class="phone-menu">${entries.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
-      onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>
+    ${parts.map(({ title, items }) => html`${title && html`<h3 class="ui-eyebrow phone-chat-menu-title">${title}</h3>`}<ul class="phone-menu" aria-label=${title || null}>${items.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
+      onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>`)}
   </div>`;
 }
 
@@ -98,9 +98,9 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   </div>`;
 }
 
-// openPostMenu shows entries (postMenu) of a post. editPost is what Edit there opens.
-export function openPostMenu({ post, entries, reactions }) {
-  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, reactions, entries: entries.flat().filter(({ key }) => key !== 'react') } });
+// openPostMenu shows the parts (postMenu) of a post. editPost is what Edit there opens.
+export function openPostMenu({ post, parts, reactions }) {
+  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, reactions, parts: parts.map(({ title, items }) => ({ title, items: items.filter(({ key }) => key !== 'react') })).filter(({ items }) => items.length) } });
 }
 export function editPost({ post, channel, writing, actions }) {
   openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post, channel, snapshot: writing.snapshot, people: writing.people, names: writing.names, absent: writing.absent, actions } });

@@ -308,7 +308,7 @@ test('names alone are not sent: the field says why and keeps them, and a post ha
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await mine.locator('.chat-text').click({ button: 'right', position: { x: 160, y: 8 } });
-  await menu.getByRole('menuitem', { name: 'Delete…' }).click();
+  await menu.getByRole('menuitem', { name: 'Delete this post…' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
   await expect(mine).toHaveCount(0);
 });

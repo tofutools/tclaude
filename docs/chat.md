@@ -967,7 +967,8 @@ new question is both, and counts once.
   *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
   and in a narrow pane they are signs.
 - A right-click on a post, on the line of a done one, or on a row of *Threads* opens a menu with all
-  that can be done with it, *Mute…*, *Mark unread* and *New task* among it. The menu key and
+  that can be done with it: first what is about **this post**, then **its thread**, and at the
+  end *Delete this post…*. The menu key and
   Shift+F10 do the same, and on the phone touching and holding. Links, pictures, files and marked
   text keep the browser's own menu, and so does Shift.
 - **Rename…** in the menu of a thread's first post, or of its row in *Threads*, gives the thread a

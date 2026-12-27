@@ -14,7 +14,7 @@ import { ArchivedBlock } from './chat-tab-manage.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
-import { foldable, freeRows, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
+import { foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { Closable, DirectRows } from './chat-tab-direct.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
@@ -150,6 +150,7 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     ${heading('Direct messages', 'New direct message', onNewDirect)}
     <div class="chat-direct"><${DirectRows} channels=${own} snapshot=${snapshot} current=${current} row=${(channel) => (onClose ? html`<${Closable} key=${channel.id} channel=${channel} onClose=${onClose}>${row(channel)}<//>` : row(channel))} /></div>
     ${heading('Channels', 'New channel in no group', onNewFree)}
+    ${list.phase === 'ready' && !freeRows(free).length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
     <div class="chat-free" ...${on}>${freeRows(free).map((entry) => html`<div ...${look(entry)} key=${entry.key}><${ChannelRow} channel=${entry.channel} tree=${{ draggable: 'true' }}
       current=${entry.key === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} /></div>`)}</div>
     ${heading('Groups', 'New channel', onNewChannel, some && html`<${SyncButton} folds=${folds} roots=${roots} />`)}
