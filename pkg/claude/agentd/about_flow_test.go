@@ -141,6 +141,45 @@ func TestAbout_Pictures(t *testing.T) {
 	assert.Empty(t, h.about("", "eve").Color)
 }
 
+// Scenario: an agent takes a title that reads as the operator. The dashboard shows its id in
+// place of that, in every list, and leaves a title alone that only has the word in it.
+func TestAbout_TheDashboardShowsNoAgentAsTheOperator(t *testing.T) {
+	h := newChatFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	require.Equal(t, http.StatusOK, h.setAbout("", "me", map[string]any{"name": "Kari"}).Code)
+	bob, dash := chatAgentID(t, chatBob), agentd.BuildDashboardHandlerForTest()
+	for title, want := range map[string]string{"Kari (operator)": bob, "kari": bob, "k8s-operator": "k8s-operator"} {
+		h.f.HaveConvWithTitle(chatBob, title)
+		rec := testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		type row struct {
+			AgentID string `json:"agent_id"`
+			Title   string
+		}
+		var out struct {
+			Agents []row
+			Groups []struct{ Members []row }
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		rows := out.Agents
+		for _, g := range out.Groups {
+			rows = append(rows, g.Members...)
+		}
+		var got []string
+		for _, r := range rows {
+			if r.AgentID == bob {
+				got = append(got, r.Title)
+			}
+		}
+		assert.Equal(t, []string{want, want}, got, title)
+		rec = testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/mailboxes", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		if want == bob {
+			assert.NotContains(t, rec.Body.String(), title)
+		}
+	}
+}
+
 // Scenario: the operator is called Kari, and so is an agent. The name means the operator
 // wherever one can be named, never the agent, which is shown by its id.
 func TestAbout_TheOperatorsNameIsTheirs(t *testing.T) {

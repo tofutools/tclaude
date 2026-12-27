@@ -282,7 +282,7 @@ func stewardRosterViewWith(isAlive convAliveFn, title func(conv string) string) 
 		if err != nil || agentID == "" {
 			return stewardRosterEntry{}, false
 		}
-		out := stewardRosterEntry{AgentID: agentID, Name: title(conv), Seat: seat, Online: isAlive(conv)}
+		out := stewardRosterEntry{AgentID: agentID, Name: agent.ShownTitle(title(conv), agentID), Seat: seat, Online: isAlive(conv)}
 		if h := harnessForConv(conv); h != nil {
 			out.Harness = h.Name
 		}

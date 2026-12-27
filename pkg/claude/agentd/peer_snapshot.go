@@ -178,7 +178,7 @@ func (v *peerView) groups() ([]dashboardGroup, []dashboardAgent, error) {
 				if a == nil || !a.Active() && !db.AgentAway(aid) || a.CurrentConvID != m.ConvID {
 					continue
 				}
-				ar := dashboardMember{AgentID: aid, ConvID: m.ConvID, Title: agent.TitleFor(m.ConvID)}
+				ar := dashboardMember{AgentID: aid, ConvID: m.ConvID, Title: agent.ShownTitle(agent.TitleFor(m.ConvID), aid)}
 				// A viewer learns only of agents running on its own subscription.
 				if sub := subscriptions.forAgent(aid); sub != nil && v != nil && sub.Peer == v.peer.InstanceID {
 					ar.ClaudeSubscription = sub

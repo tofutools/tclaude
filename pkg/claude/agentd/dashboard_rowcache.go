@@ -196,9 +196,11 @@ func (rc *snapshotRowCache) inactiveActor(convID string) bool {
 }
 
 // titleFor resolves a conv's display name from the batch (custom title >
-// pending name > summary > first prompt > UnknownTitle) with zero queries.
+// pending name > summary > first prompt > UnknownTitle) with zero queries. It is what every
+// view of the snapshot shows, so that no agent is read as the operator in one of them.
 func (rc *snapshotRowCache) titleFor(convID string) string {
-	return agent.CachedTitleFromParts(rc.convIndex[convID], rc.agents[convID].PendingName)
+	a := rc.agents[convID]
+	return agent.ShownTitle(agent.CachedTitleFromParts(rc.convIndex[convID], a.PendingName), a.AgentID)
 }
 
 // createdFor returns a conv's Age timestamp from the batch, or "" when unknown.

@@ -330,6 +330,9 @@ func resolveRetiredByDisplay(retiredBy, retiredByAgent string) string {
 	name := ""
 	if a, _ := db.GetAgent(retiredByAgent); a != nil {
 		name = agent.CachedTitle(a.CurrentConvID)
+		if agent.PassesForOperator(name) {
+			return shortID
+		}
 	}
 	if name == "" || name == agent.UnknownTitle {
 		return shortID // name gone — the stable agent_id is the durable fallback
@@ -558,7 +561,7 @@ func labelForConv(convID string) string {
 	if convID == "" {
 		return ""
 	}
-	if t := agent.CachedTitle(convID); t != "" && t != agent.UnknownTitle {
+	if t := shownTitleOf(convID); t != "" && t != agent.UnknownTitle {
 		return t
 	}
 	if len(convID) >= 8 {
