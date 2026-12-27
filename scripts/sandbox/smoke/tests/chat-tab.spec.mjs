@@ -1765,7 +1765,7 @@ test('a muted channel says until when, a muted group mutes all its channels, and
 test('the top of a channel and of a thread beside it takes more rows, and no button leaves its pane', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 860 });
   await open(page, 'webshop');
-  await send(page, 'webshop', ['Which buttons fit?']);
+  await send(page, 'main', ['Which buttons fit?']);
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Which buttons fit?' });
   await post.hover();
   await post.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
