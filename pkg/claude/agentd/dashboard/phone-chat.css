@@ -34,6 +34,8 @@
 :root[data-layout="phone"] .phone-chat-row .chat-channel-mark { width: 16px; text-align: center; }
 :root[data-layout="phone"] .phone-chat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-layout="phone"] .phone-chat-name small { margin-left: 4px; font-size: 13px; font-weight: 400; color: var(--ui-muted-text); }
+:root[data-layout="phone"] .phone-chat-machine { color: var(--ui-text); font-weight: 600; }
+:root[data-layout="phone"] .phone-chat-machine small { display: block; margin-left: 0; }
 :root[data-layout="phone"] .phone-chat-row .ui-badge { flex: none; }
 :root[data-layout="phone"] .phone-chat-dot { flex: none; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--ui-badge-accent); }
 :root[data-layout="phone"] .phone-chat-main { display: flex; align-items: center; padding-left: calc(min(var(--depth, 0), 5) * 22px); }

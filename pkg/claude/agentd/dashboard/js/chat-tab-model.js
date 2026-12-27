@@ -92,8 +92,8 @@ export const isDirect = (channel) => channel?.kind === 'direct';
 export const directAddress = (agent) => DIRECT + agent;
 export const directWith = (address = '') => (address.startsWith(DIRECT) ? address.slice(DIRECT.length) : '');
 
-// isThere: an id of somebody on another machine, of whom nothing more is known here.
-const isThere = (id) => /^(?:peer:|(?:agt_[^@]*|operator|somebody)@)/.test(id);
+// isThere: an id of somebody or a channel on another machine, of whom nothing more is known here.
+const isThere = (id) => /^(?:peer:|(?:(?:agt|ch)_[^@]*|operator|somebody)@)/.test(id);
 export const isAgent = (id) => !!id && id.startsWith('agt_') && !isThere(id);
 
 // cardFor is what an element needs for the card of an agent, a channel or the operator
@@ -389,8 +389,8 @@ export const authorName = (post) => (post.author === OPERATOR ? operatorName() |
 // CHAT_WAITING is every thread that waits for somebody. CHAT_SEARCH is a search: what
 // it is for stands where a thread's id would (searchItem in chat-tab-search.js).
 // CHAT_THREADS is the open or the done threads, and which stands there too (threadsItem in
-// chat-tab-threads.js). CHAT_ELSEWHERE is a thread on a linked machine, by its address
-// po_…@machine (chat-tab-elsewhere.js).
+// chat-tab-threads.js). CHAT_ELSEWHERE is a channel or a thread on a linked machine, by its
+// address (placeThere in chat-tab-elsewhere.js).
 export const CHAT_LIST = 'list';
 export const CHAT_WAITING = 'waiting';
 export const CHAT_SEARCH = 'search';
@@ -403,6 +403,10 @@ export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH, C
 export function chatLocation(channel = '', thread = '', filter = '') {
   return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}), ...(filter ? { params: { filter } } : {}) };
 }
+
+// rowPlace is what to show for a row of the list, whose channel can be on another machine.
+export const rowPlace = (id) => (id.startsWith('ch_') && id.includes('@') ? { page: CHAT_ELSEWHERE, item: id } : { channel: id });
+export const locationOf = (id) => { const { channel, page, item } = rowPlace(id); return chatLocation(channel || page, item); };
 
 // What the operator can do: write where nothing is archived and they are in, change the posts
 // of their own, and delete any. An automatic notice is nobody's to change.

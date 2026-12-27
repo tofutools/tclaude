@@ -540,6 +540,26 @@ func chatNamesThere(body, ref string) string {
 type chatMachineProblem struct {
 	Machine string `json:"machine"`
 	Problem string `json:"problem"`
+	// Code tells one that doesn't answer (peer_unreachable) from one that opens nothing (not_found).
+	Code string `json:"code,omitempty"`
+	// Groups are those there that it is about.
+	Groups []string `json:"groups,omitempty"`
+}
+
+// addChatMachineProblem notes why a group there gave no channels, once for each machine and reason.
+func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err error) []chatMachineProblem {
+	one := chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error(), Groups: []string{chatOutsideLine(g.name, 200)}}
+	var refused *chatRefError
+	if errors.As(err, &refused) {
+		one.Code = refused.code
+	}
+	for i, p := range problems {
+		if p.Machine == one.Machine && p.Problem == one.Problem {
+			problems[i].Groups = append(p.Groups, one.Groups...)
+			return problems
+		}
+	}
+	return append(problems, one)
 }
 
 // chatChannelsThere are the open channels that links give to the caller on other machines, and
@@ -552,9 +572,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 	done, err := admitChatMachine(by)
 	if err != nil {
 		for _, g := range groups {
-			if one := (chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error()}); !slices.Contains(problems, one) {
-				problems = append(problems, one)
-			}
+			problems = addChatMachineProblem(problems, g, err)
 		}
 		return nil, problems, nil
 	}
@@ -585,10 +603,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 		}
 		view := newChatMachineView(g, by)
 		if err := calls[i].answer(replies[i], errs[i], &page); err != nil {
-			one := chatMachineProblem{Machine: view.ref, Problem: err.Error()}
-			if !slices.Contains(problems, one) {
-				problems = append(problems, one)
-			}
+			problems = addChatMachineProblem(problems, g, err)
 			continue
 		}
 		for _, c := range page.Channels {

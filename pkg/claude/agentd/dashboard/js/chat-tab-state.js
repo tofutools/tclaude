@@ -13,6 +13,7 @@ import { NO_MUTES } from './chat-tab-mute.js';
 import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
 import { createRefs } from './chat-tab-refs.js';
 import { createElsewhere } from './chat-tab-elsewhere.js';
+import { createMachines } from './chat-tab-machines.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
@@ -35,7 +36,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const search = createChatSearch({ api });
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
-  const elsewhere = createElsewhere({ api, now });
+  const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek() });
+  const machines = createMachines({ api, now });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.
@@ -357,6 +359,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error) || (page.peek() === CHAT_THREADS && threads.view.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
     if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
+    machines.tick();
     void tellRead();
   };
 
@@ -402,6 +405,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     search,
     threads,
     elsewhere,
+    machines,
     focus,
     opens,
     via,
@@ -509,6 +513,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       // still to take in the click on the tab that a correction would be of.
       void loadList();
       if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
+      machines.tick();
       timer = timers.setTimeout(tick, POLL_MS);
     },
   };
