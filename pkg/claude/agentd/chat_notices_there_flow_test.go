@@ -125,6 +125,11 @@ func TestChatNoticesThere_NamedAskedAndAnswered(t *testing.T) {
 	h.has("po_000000000003", "which blue?", map[string]any{"question": map[string]any{"to": map[string]any{"id": "peer", "name": "carl"}}})
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", false).Status)
 	assert.Contains(t, h.given(), "; asks you; answer with")
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	assert.Contains(t, h.given(), "; asks you; you cannot answer: you have no right to post there")
+	assert.NotContains(t, h.given(), "agent reply")
+	_, err = db.RevokeAgentPermission(h.carl, agentd.PermChatPost)
+	require.NoError(t, err)
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", true).Status)
 	assert.Contains(t, h.given(), "needs no answer any more")
 }

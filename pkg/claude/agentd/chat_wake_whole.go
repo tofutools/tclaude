@@ -55,6 +55,8 @@ func (m *chatWakeMessage) wholeNudge(messageID int64, head string, runs harness.
 	switch {
 	case runs == harness.RunsNot:
 		head += "; you cannot answer in the chat, so answer here: whoever wrote it looks in your terminal"
+	case m.silent:
+		head += chatCannotAnswerThere
 	case m.why == db.ChatWakeProposed:
 		head += "; confirm " + chatConfirmWith(m.thread)
 	default:

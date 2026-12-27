@@ -278,7 +278,12 @@ type chatWakeMessage struct {
 	posts                       []db.ChatWokenBy
 	// closed: the agent cannot read the channel any more.
 	closed bool
+	// silent: the agent cannot post in the channel.
+	silent bool
 }
+
+// chatCannotAnswerThere stands in place of how to answer, for an agent that cannot post there.
+const chatCannotAnswerThere = "; you cannot answer: you have no right to post there"
 
 // chatWakeOf returns what the message tells of, nil when it is another message.
 func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
@@ -290,7 +295,7 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
+	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c), silent: !chatCanPost(msg.ToAgent, c)}
 	for _, p := range posts {
 		// A question ends a proposal and the other way round, so the later one counts.
 		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || p.Why == db.ChatWakeNamed && m.why == "" {
@@ -298,6 +303,20 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 		}
 	}
 	return m, nil
+}
+
+// chatAnswerOpen reports whether whoever got the message can answer it, as far as the right to
+// post says. There is nothing to say of a message that tells of no post, nor with the chat off,
+// when the answer goes by mail.
+func chatAnswerOpen(m *db.AgentMessage, there *chatThereNotice) bool {
+	if there != nil {
+		return chatNoticeAnswerable(there.ChatNoticeThere)
+	}
+	if !chatEnabled() {
+		return true
+	}
+	wake, err := chatWakeOf(m)
+	return err != nil || wake == nil || !wake.silent
 }
 
 // unseenElsewhere is what the agent has not seen of the thread and the message does
@@ -471,13 +490,15 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	if runs := m.runsTclaude(); runs != harness.RunsYes {
 		return m.wholeNudge(messageID, head, runs)
 	}
-	then := ""
-	if m.why == db.ChatWakeProposed {
+	then, first := "", " before you answer"
+	if m.silent {
+		then, first = chatCannotAnswerThere, ""
+	} else if m.why == db.ChatWakeProposed {
 		then = "; then confirm " + chatConfirmWith(m.thread)
 	}
 	more := m.unseenElsewhere()
 	if more.Whole > 0 {
-		return fmt.Sprintf("%s; %s, read it before you answer: %s%s]", head, threadNeverIn(more.Whole), threadFirstRead(m.thread, more.Whole), then), false
+		return fmt.Sprintf("%s; %s, read it%s: %s%s]", head, threadNeverIn(more.Whole), first, threadFirstRead(m.thread, more.Whole), then), false
 	}
 	if more.Posts > 0 {
 		// An answer to half a thread is worse than one more command.
@@ -485,10 +506,12 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		if more.Posts > 1 {
 			posts = fmt.Sprintf("%d more posts", more.Posts)
 		}
-		return fmt.Sprintf("%s; %s in this thread since you last read it, read them before you answer: tclaude agent chat thread %s --after %d%s]", head, posts, m.thread, more.After, then), false
+		return fmt.Sprintf("%s; %s in this thread since you last read it, read them%s: tclaude agent chat thread %s --after %d%s]", head, posts, first, m.thread, more.After, then), false
 	}
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
-	if m.why == db.ChatWakeProposed {
+	if m.silent {
+		answer = chatCannotAnswerThere + "]"
+	} else if m.why == db.ChatWakeProposed {
 		answer = "; confirm " + chatConfirmWith(m.thread) + "]"
 	}
 	if body, err := m.text(); err == nil && pasteSafe(body) {

@@ -329,7 +329,11 @@ func TestChatFromMachine_WhatIsRefused(t *testing.T) {
 
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermChatPost, "deny", "test"))
 	assert.Equal(t, http.StatusOK, read(chatAnn, plans).Code)
-	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, plans, "x").Code)
+	refused := h.post(chatAnn, plans, "x")
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.Contains(t, refused.Body.String(), "but not post in "+plans)
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermChatRead, "deny", "test"))
+	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, plans, "x").Code, "it learns nothing of what it cannot read")
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, "deny", "test"))
 	assert.Equal(t, http.StatusNotFound, read(chatBob, plans).Code)
 
