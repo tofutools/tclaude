@@ -2,8 +2,6 @@
 // (phone-chat-model.js): a phone drops an app that is out of sight, also behind its camera.
 // They lie in the browser's IndexedDB until the post is sent, for a week at most.
 
-import { randomUUID } from './insecure-origin.js';
-
 const DAYS = 7 * 24 * 3600 * 1000;
 const STORE = 'files';
 
@@ -55,11 +53,7 @@ export function createFileStore({ idb = globalThis.indexedDB, now = Date.now } =
 // While they are being read it answers { back, names }, back a promise of whether all are back.
 // Else null.
 export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (file) => URL.createObjectURL(file) }) {
-  const ids = new WeakMap();
-  const idOf = (file) => {
-    if (!ids.has(file)) ids.set(file, randomUUID());
-    return ids.get(file);
-  };
+  const { idOf } = drafts;
   const before = names.get(at);
   let last = draft.peek().files;
   let ready = !before.length;
@@ -77,7 +71,7 @@ export function keepFiles({ at, draft, drafts, store, names, effect, urlOf = (fi
     const back = store.load(at).catch(() => []).then(async (kept) => {
       if (draft.peek().busy) await free();
       const files = kept.filter(({ id }) => before.some((one) => one.id === id));
-      for (const { id, file } of files) ids.set(file, id);
+      for (const { id, file } of files) drafts.knowFile(file, id);
       const lost = before.filter(({ id }) => !files.some((one) => one.id === id)).map(({ name }) => name);
       ready = true;
       drafts.addFiles(at, (now) => [...files.map(({ id, file, name }) => ({ id: `kept-${id}`, file, name, size: file.size, url: (file.type || '').startsWith('image/') ? urlOf(file) : '' })), ...now]);

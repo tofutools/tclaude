@@ -117,9 +117,12 @@ export function createChatAPI({ fetchImpl } = {}) {
     // post answers { id, thread, unresolved }: the names nobody goes by. The
     // same key posts once, however often it is sent. Who writes has read the channel, but only
     // to readTo if that is given.
-    post: ({ channel, thread, body, ask, done, token, key, readTo }) => send('POST', 'posts', {
-      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
+    // later: one with files to another machine is answered at once, { sending, key, size_bytes }.
+    post: ({ channel, thread, body, ask, done, token, key, readTo, later }) => send('POST', 'posts', {
+      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(later ? { later } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
     }),
+    // sending says how far such a post is.
+    sending: (key) => get('sending', { key }),
     // search finds names, and with params.messages what was written. signal ends it.
     search: (params, signal) => get('search', params, { signal }),
     // endQuestion ends a question without an answer, or with end false opens it again.

@@ -277,7 +277,7 @@ test('in a channel there one posts, names and asks those who are there', async (
     await harness.act(() => { option.dispatchEvent(new harness.window.Event('mousedown', { bubbles: true, cancelable: true })); option.click(); });
     there.unresolved = ['@agt_0c0c'];
     await press(pane.querySelector('.chat-send'));
-    assert.deepEqual(there.sent.map(({ channel: to, thread, body, ask, files }) => [to, thread, body, ask, files.length]), [[plans.id, '', 'Hi @agt_0c0c@laptop', bob.author, 0]]);
+    assert.deepEqual(there.sent.map(({ channel: to, thread, body, ask, files }) => [to, thread, body, ask, files]), [[plans.id, '', 'Hi @agt_0c0c@laptop', bob.author, undefined]]);
     assert.match(notes[0], /nobody was reached as @agt_0c0c: no such name on laptop/);
     there.refuse = Object.assign(new Error('x'), { status: 424, code: 'peer_unreachable' });
     await write(view, box, 'Again');
