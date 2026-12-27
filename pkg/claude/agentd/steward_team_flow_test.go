@@ -90,7 +90,8 @@ func TestStewardTeam(t *testing.T) {
 	lead := do(0, "/v1/groups/task/spawn", map[string]any{"name": "lead", "is_owner": true})["conv_id"].(string)
 	second := do(0, "/v1/groups/task/spawn", map[string]any{"name": "second"})["conv_id"].(string)
 	do(0, "/v1/groups/task/owners", map[string]any{"conv": second})
-	do(0, "/v1/groups/task/links", map[string]any{"to": "other", "mode": "members->members"})
+	// Owning a group doesn't give links.
+	do(1, "/v1/groups/task/links", map[string]any{"to": "other", "mode": "members->members"})
 
 	// Rights at birth take permissions.grant, which no sudo gives: the operator is asked, once,
 	// also when the directory has to be proved.
