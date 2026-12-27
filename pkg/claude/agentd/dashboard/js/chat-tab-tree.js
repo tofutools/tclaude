@@ -251,13 +251,13 @@ export function SyncButton({ folds, roots }) {
       : 'Off: this list has a folding and an order of its own. Click to have those of the Groups tab.'}><${SyncIcon} /><//>`;
 }
 
-// OnlineButton leaves out the groups with nobody online. AwayLine says at the end how many they
+// OnlineButton is on while all groups are shown; off, those with nobody online are left out. AwayLine says at the end how many they
 // are, and has the same switch.
-export const onlineText = (on) => (on ? 'On: only groups with somebody online, or with something new. Click to see all groups.' : 'Click to see only groups with somebody online.');
+export const allGroupsText = (all) => (all ? 'On: all groups are shown. Click to see only those with somebody online, or with something new.' : 'Off: only groups with somebody online, or with something new. Click to see all.');
 export function OnlineButton({ folds }) {
   void folds.changes.value;
-  const on = folds.onlineOnly();
-  return html`<${Button} size="sm" class="chat-online-only" pressed=${on} aria-label="Only groups with somebody online" title=${onlineText(on)} onClick=${() => folds.setOnlineOnly(!on)}><span class="chat-online-dot" aria-hidden="true"></span><//>`;
+  const all = !folds.onlineOnly();
+  return html`<${Button} size="sm" class="chat-all-groups" pressed=${all} aria-label="Show all groups" title=${allGroupsText(all)} onClick=${() => folds.setOnlineOnly(all)}><span class="chat-all-groups-sign" aria-hidden="true"></span><//>`;
 }
 
 export function AwayLine({ folds, away }) {

@@ -15,7 +15,8 @@ import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { asInList } from './chat-tab-direct.js';
-import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-panes.js';
+import { useJump } from './chat-tab-news.js';
+import { ChannelPane, ThreadNews, ThreadPane, channelFacts, usePlaces } from './chat-tab-panes.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
@@ -71,15 +72,17 @@ function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, ch
 // AgentLine is at the top of a direct message: Start for an agent that is offline,
 // and how much waits for it; in any channel, the new answers in its threads. With
 // neither there is no line.
-function AgentLine({ channel, writing, onThread }) {
+function AgentLine({ channel, feed, jump, writing, onThread }) {
+  const places = usePlaces(channel, feed);
   return html`<div class="phone-chat-agent">
     ${isDirect(channel) && canWrite(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
     ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
-    <${ThreadNews} channel=${channel} onThread=${onThread} actions=${writing.actions} />
+    <${ThreadNews} channel=${channel} onThread=${onThread} actions=${writing.actions} places=${places} jump=${jump} />
   </div>`;
 }
 
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onOwnCard, onMenu, filter }) {
+  const jump = useJump();
   const titled = channel && asInList(channel, state.list.value.channels, snapshot.value);
   const on = filterParts(filter.item).length;
   const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
@@ -98,8 +101,8 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
       onClick: () => onAbout() }] : channel?.version > 0 && !channel.along ? [{ key: 'about', icon: '⋯', label: `More about ${channel.name}`, onClick: () => onOwnCard(channel) }] : [])],
   }, active && !covered);
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} onTap=${onThread} hidden=${covered}>
-    ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
-    <${ChannelPane} filter=${filter} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
+    ${channel && html`<${AgentLine} channel=${channel} feed=${feed} jump=${jump} writing=${writing} onThread=${onThread} />`}
+    <${ChannelPane} jump=${jump} filter=${filter} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
 }

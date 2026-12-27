@@ -74,7 +74,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-tree-fold:hover .disclosure-tri { color: var(--ui-text-strong); }
 .chat-tree-fold + .chat-channel { padding-left: 4px; }
 .chat-list-tools { display: flex; gap: 6px; margin-left: auto; margin-right: 6px; }
-.chat-online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+/* A full dot and an empty ring: those online and those not. */
+.chat-all-groups-sign { display: inline-flex; gap: 3px; }
+.chat-all-groups-sign::before, .chat-all-groups-sign::after { content: ''; box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; }
+.chat-all-groups-sign::before { background: currentColor; }
 .chat-away { margin: 4px 8px 10px; color: var(--ui-muted); font-size: 12px; }
 .chat-away button { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-away button:hover { text-decoration: underline; }
@@ -140,6 +143,12 @@ span.chat-tree-fold { cursor: default; }
 .chat-archived-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .chat-read-only.chat-is-archived { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-read-only.chat-reads-along { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--along-bg); color: var(--along-text); }
+.chat-news-group { display: inline-flex; }
+.chat-news-group > :not(:first-child) { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.chat-news-group > :not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chat-tab .chat-news-way { color: var(--ui-warn-text); border-color: var(--chat-you); }
+.chat-news-count:empty { display: none; }
+.chat-news-count { display: inline-flex; align-items: center; padding: 0 8px; border: 1px solid var(--chat-you); color: var(--ui-warn-text); font-size: 12.5px; white-space: nowrap; }
 .chat-tab .chat-thread-news { gap: 0; white-space: pre; color: var(--ui-warn-text); border-color: var(--chat-you); }
 .chat-head { container-type: inline-size; }
 .chat-tab .chat-head .chat-think-done { margin-left: auto; }
@@ -147,7 +156,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-head-slim { display: none; }
 @container (max-width: 460px) { .chat-head-wide { display: none; } .chat-head-slim { display: inline; } }
 @container (max-width: 560px) {
-  .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where, .chat-threads-button span { display: none; }
+  .chat-facts:has(~ .chat-news-group), .chat-thread-news-where, .chat-threads-button span, .chat-head:has(.chat-news-group) .chat-filter-word { display: none; }
 }
 .chat-tab .chat-threads-button { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
@@ -223,6 +232,11 @@ span.chat-tree-fold { cursor: default; }
 .chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .chat-scroll:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-scroll-content { padding: 8px 0 14px; }
+/* The marks of threads with news, over the scroll bar (chat-tab-news.js). */
+.chat-marks { position: absolute; top: 0; bottom: 0; right: 0; width: 16px; pointer-events: none; }
+.chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
+.chat-marks > button::after { content: ""; position: absolute; top: 5px; right: 1px; width: 12px; height: 4px; border-radius: 2px; background: var(--chat-you); }
+.chat-marks > button:hover::after { top: 4px; height: 6px; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 /* Over the posts, so that nothing moves when it comes and goes. */
 /* A thread's first post in short, while it is scrolled away (chat-tab-posts.js). */

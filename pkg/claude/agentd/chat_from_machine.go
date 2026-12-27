@@ -189,8 +189,20 @@ func chatGroupsThere(r *http.Request, by chatCaller, slug string, only *db.Feder
 	return out, nil
 }
 
-// groups are those in which the address can be.
+// groups are those in which the address can be. Whoever can read there and not post is told that.
 func (t *chatThere) groups(r *http.Request, by chatCaller, slug string) ([]chatGroupThere, error) {
+	groups, err := t.groupsWith(r, by, slug)
+	if slug != PermChatPost || !chatIsNotFound(err) {
+		return groups, err
+	}
+	if _, reads := t.groupsWith(r, by, PermChatRead); reads != nil {
+		return nil, err
+	}
+	return nil, &chatRefError{status: http.StatusForbidden, code: "auth",
+		message: "you can read the chat there, but not post in " + proto.StripControls(t.written) + ": " + PermChatPost + " is denied to you"}
+}
+
+func (t *chatThere) groupsWith(r *http.Request, by chatCaller, slug string) ([]chatGroupThere, error) {
 	groups, err := chatGroupsThere(r, by, slug, t.peer)
 	if err != nil {
 		return nil, err

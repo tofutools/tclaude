@@ -383,6 +383,25 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 	return err == nil && ok
 }
 
+// chatCanPost reports whether an agent that is told of a post in the channel can answer it there.
+// It asks nobody. When that cannot be found out, or the channel is read-only for everybody, it is
+// yes: the answer itself then says why not.
+func chatCanPost(id string, c *db.ChatChannel) bool {
+	if c.Kind == db.ChatDirect || c.ReadOnly() {
+		return true
+	}
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
+		return true
+	}
+	r := httpRequestAsAgent(by.Conv)
+	if chatDenied(r, by, PermChatPost, chatContext(c)) {
+		return false
+	}
+	ok, err := chatHolds(r, by, PermChatPost, c)
+	return err != nil || ok
+}
+
 var chatAgentIDPattern = regexp.MustCompile(`^agt_[a-z0-9]+`)
 
 // find finds the participant at the start of text, which is folded and follows
@@ -586,7 +605,7 @@ func resolveChatParticipant(r *http.Request, by chatCaller, ref string, c *db.Ch
 	}
 	if names.elsewhere != nil && strings.Contains(name, "@") {
 		return chatParticipant{}, &chatRefError{status: http.StatusNotFound, code: "not_found",
-			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or be reached by a link from this group to theirs"}
+			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or their group and this one be linked in both directions; for its operator, both links have to open the chat channels"}
 	}
 	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !isOperatorsName(name) {
 		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",

@@ -11,6 +11,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // legacyRetryTmux models exactly what the pid-keyed soft-exit retry
@@ -93,7 +94,7 @@ func TestLegacySoftExitRetry_SendFailurePreservesDeliveredIntentThroughWindow(t 
 	// the 1s observer window comfortably outlasts this 200ms probe, so any
 	// clear observed here is the instant-clear regression, not the bounded
 	// cleanup.
-	assert.Never(t, func() bool { return readIntent() == "" },
+	testutil.Never(t, func() bool { return readIntent() == "" },
 		200*time.Millisecond, 10*time.Millisecond,
 		"a failed re-send must not instantly clear the delivered exit's intent")
 	rt.mu.Lock()
@@ -149,7 +150,7 @@ func TestLegacySoftExitRetry_FinalAttemptAlivePaneRetainsIntentThroughWindow(t *
 	// Every re-send succeeds and the pane stays alive, so the loop runs to
 	// completion within a few milliseconds; the 1s observer window
 	// comfortably outlasts this 200ms probe.
-	assert.Never(t, func() bool { return readIntent() == "" },
+	testutil.Never(t, func() bool { return readIntent() == "" },
 		200*time.Millisecond, 10*time.Millisecond,
 		"a still-alive pane after the final delivered re-send must not instantly clear the intent")
 
