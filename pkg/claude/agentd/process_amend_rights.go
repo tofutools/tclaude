@@ -47,7 +47,7 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 	if err != nil {
 		return "", nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 	}
-	if processOwnerIsPeer(scope.Owner) || scope.Kind == processScopeAgent {
+	if processOwnerIsPeer(scope.Owner) {
 		return "", nil, nil // no worker is ever spawned
 	}
 	var g *db.AgentGroup
@@ -127,6 +127,7 @@ func mayAmendSpawns(w http.ResponseWriter, r *http.Request, caller, runID string
 	if refusal == nil {
 		return false, true
 	}
+	refusal.Msg += "; the step can wait for a member instead, with the fallback {action: wait}"
 	ok = askToHandOut(w, r, caller, PermPermissionsGrant, refusal,
 		"Amending the run "+runID+". Its workers start as if you had written their steps\n"+says)
 	return ok, ok

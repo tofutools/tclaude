@@ -437,8 +437,8 @@ in it raises a concern.
   amendment is refused, or the operator approves it with `--ask-human`; the
   popup, and the card of a proposal, list the workers and their permissions.
   That is judged again when the worker is due: if the agent has retired or
-  lost a permission since, the step waits until a member takes it, or until
-  the operator amends it.
+  lost a permission since, the step waits. Hand it to a member with
+  `tclaude process assign`, or send the run back to before it and amend it.
   With `process.runs.manage` or `process.templates.manage` it
   applies at once. The run's overseer proposes one, and the operator applies
   or rejects it from a card that lists the steps it adds, removes, changes

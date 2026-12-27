@@ -3,7 +3,6 @@ package agentd_test
 import (
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
+	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
 type amendRights struct {
@@ -33,7 +33,10 @@ func newAmendRights(t *testing.T, fallback *model.PerformerFallback) *amendRight
 	a.has(agentd.PermProcessRunsManage)
 	require.Equal(t, http.StatusCreated, createProfile(t, f, map[string]any{"name": "wide", "harness": "claude",
 		"permission_overrides": map[string]any{agentd.PermPermissionsGrant: "grant"}}).Code)
-	dev := func(p *model.Performer) { p.Profile = "dev" }
+	dev := func(p *model.Performer) {
+		// Its own fallback: the template's can be amended while it is worked on.
+		p.Profile, p.Fallback = "dev", &model.PerformerFallback{Action: model.FallbackWait}
+	}
 	a.tmpl = chainTemplate("amendme", []string{"work", amendStep}, map[string]model.Node{
 		"work":    {Performer: agentStep("Build it.", dev)},
 		amendStep: {Performer: agentStep("Then this.", func(p *model.Performer) { p.Role, p.Fallback = "nobody-has-this", fallback })},
@@ -103,6 +106,7 @@ func TestProcessAmendRights(t *testing.T) {
 		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "X-Tclaude-Ask-Human")
+		assert.Contains(t, rec.Body.String(), "{action: wait}")
 		a.has(agentd.PermAgentSpawn)
 		rec = agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
@@ -195,12 +199,25 @@ func TestProcessAmendRights(t *testing.T) {
 		rec := processRuntimeRequest(t, a.f, http.MethodPost, "/v1/process/runs/run_am1/overseer", map[string]any{"overseer": a.agent})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		rec = agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
-		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		messages, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, 50)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		var proposed struct {
+			Amendment amendmentWire `json:"amendment"`
+		}
+		testharness.DecodeJSON(t, rec, &proposed)
+		card, err := db.GetHumanMessage(proposed.Amendment.MessageID)
 		require.NoError(t, err)
-		require.True(t, slices.ContainsFunc(messages, func(m *db.HumanMessage) bool {
-			return strings.Contains(m.Body, `A worker for the step "extra.v2"`) && strings.Contains(m.Body, "- "+agentd.PermPermissionsGrant)
-		}))
+		assert.Contains(t, card.Body, `A worker for the step "extra.v2"`)
+		assert.Contains(t, card.Body, "- "+agentd.PermPermissionsGrant)
+		pickOnCard(t, proposed.Amendment.MessageID, "Apply amendment", "", http.StatusOK)
+		assert.Equal(t, 1, a.granters())
+	})
+	t.Run("an agent that has retired", func(t *testing.T) {
+		a := newAmendRights(t, nil)
+		a.has(agentd.PermAgentSpawn, agentd.PermPermissionsGrant)
+		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+		require.Equal(t, http.StatusOK, humanReq(t, a.f, http.MethodPost, "/v1/agent/"+a.agent+"/retire", map[string]any{}).Code)
+		assert.Zero(t, a.granters())
 	})
 	t.Run("by the operator", func(t *testing.T) {
 		a := newAmendRights(t, nil)
