@@ -132,7 +132,7 @@ func TestChatMachines_WhatALinkGives(t *testing.T) {
 	deny := func(slug, verb string) {
 		t.Helper()
 		rec := postPermissionScope(t, f, verb, map[string]any{"target": member, "slug": slug})
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body)
 	}
 	deny(agentd.PermChatPost, "deny")
 	assert.True(t, to(member, agentd.PermChatRead))
