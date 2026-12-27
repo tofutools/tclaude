@@ -245,9 +245,9 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Start an agent…', onClick: () => actions.spawn(channel) }]} />`}
+    <${FoldRow} items=${folding} close=${close} />
     <${MembersList} parts=${parts} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} vacant=${vacant}
       onTakeOut=${takeOut} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} onCard=${(agent) => onCard(agent, { current: channel, members: here, onTakeOut: here.some(({ id, invited, steward }) => id === agent.id && (invited || steward)) && takeOut ? () => takeOut(here.find(({ id }) => id === agent.id)) : null })} />
-    <${FoldRow} items=${folding} close=${close} />
     ${muteItems({ channel, actions, onMute: form('mute') }).map((item) => html`<${ButtonRow} key=${item.key} buttons=${[{ key: item.key, label: item.label, onClick: item.key === 'mute' ? item.run : act(item.run) }]} />`)}
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },
