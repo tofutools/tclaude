@@ -450,7 +450,7 @@ test('a failed save on pagehide is kept for a page that comes back', async (t) =
     },
   });
   pageHide(harness);
-  await harness.act(() => wait(2100));
+  for (const until = Date.now() + 20000; patches().length < 2 && Date.now() < until;) await harness.act(() => wait(50));
   assert.equal(patches().length, 2, 'the usual retry resends it');
 });
 

@@ -20,6 +20,8 @@ tclaude dashboard:
 tclaude agent present-pr https://github.com/owner/repo/pull/42 --summary "ready for review" --state open
 ```
 
+For work that a chat thread is about, add `--thread po_…`: the thread then shows the PR too, with its build and approval.
+
 When the Git proxy is active, the URL must be canonical: a
 `https://github.com/<owner>/<repo>/pull/<number>` pull request, or a
 `https://<gitlab host>/<group>/<project>/-/merge_requests/<number>` merge

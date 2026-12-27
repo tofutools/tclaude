@@ -326,6 +326,16 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	var roots []string
+	for _, p := range posts {
+		if p.RootID == "" {
+			roots = append(roots, p.ID)
+		}
+	}
+	prs, err := chatThreadPRViews(by, roots, tasks)
+	if err != nil {
+		return nil, err
+	}
 	starts, err := db.ChatStartsOf(posts)
 	if err != nil {
 		return nil, err
@@ -363,6 +373,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 			view.State.Tasks = tasks[p.ID]
+			view.State.PRs, view.State.MorePRs = chatFirstPRs(prs[p.ID])
 		}
 		if !by.here() {
 			chatForElsewhere(&view)
@@ -627,6 +638,16 @@ func addChatChannelsThere(r *http.Request, by chatCaller, channels []chatChannel
 	there, silent, err := chatChannelsThere(r, by)
 	if err != nil {
 		return err
+	}
+	if by.operator() {
+		mutes, err := readChatMutesThere()
+		if err != nil {
+			return err
+		}
+		mutes.show(there)
+		for _, one := range silent {
+			mutes.show(one.Channels)
+		}
 	}
 	answer["channels"] = append(channels, there...)
 	if len(silent) > 0 {

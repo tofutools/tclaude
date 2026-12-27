@@ -48,7 +48,9 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		Channels  []inboxStatusChannel `json:"channels"`
 		More      bool                 `json:"more"`
 		Reactions string               `json:"reactions"`
-		Operator  *operatorNow         `json:"operator"`
+		// PRsOver are lines on threads whose pull requests are all merged or closed.
+		PRsOver  []string     `json:"prs_over"`
+		Operator *operatorNow `json:"operator"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -57,6 +59,9 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 	defer out.Operator.print(stdout)
 	if out.Reactions != "" {
 		defer fmt.Fprintln(stdout, chatLine(out.Reactions))
+	}
+	for _, line := range out.PRsOver {
+		defer fmt.Fprintln(stdout, chatLine(line))
 	}
 	if len(out.Lines)+len(out.Channels) == 0 {
 		fmt.Fprintln(stdout, "Nothing waits for you.")

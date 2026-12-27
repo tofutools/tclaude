@@ -1135,7 +1135,7 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   assert.equal(menu(), null);
   assert.equal(await right(text), true);
   const labels = items().map((one) => one.textContent);
-  const order = ['Open the thread', 'Answer in thread', 'React…', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Mark done', 'Reopen', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'New task', 'Delete this post…'];
+  const order = ['Open the thread', 'Answer in thread', 'React…', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Mark done', 'Reopen', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'Link a pull request', 'New task', 'Delete this post…'];
   assert.deepEqual(labels, order.filter((one) => labels.includes(one)), 'in their order');
   assert.deepEqual([...menu().querySelectorAll('.ui-menu-heading')].map((one) => one.textContent), ['This post', 'Its thread']);
   assert.equal(items().at(-1).parentElement.querySelectorAll('[role="menuitem"]').length, 1, 'Delete is by itself');

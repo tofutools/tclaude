@@ -149,6 +149,11 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 			out["reactions"] = line
 		}
 		told()
+		if by, err := chatCallerOf(r); err == nil && by.agent() && chatEnabled() {
+			if over := chatOverPRLines(r, by); len(over) > 0 {
+				out["prs_over"] = over
+			}
+		}
 		if status := operatorStatus(); status != nil {
 			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
 		}

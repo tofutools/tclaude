@@ -28,6 +28,7 @@ import { FilterContext, useFilter } from './chat-tab-filter.js';
 import { EmojiPopover } from './chat-tab-emoji.js';
 import { MuteDialog } from './chat-tab-mute.js';
 import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
+import { LinkPRDialog } from './chat-tab-prs.js';
 import { LinkTaskDialog, NewTaskFromThread } from './chat-tab-tasks.js';
 import { asInList } from './chat-tab-direct.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
@@ -218,6 +219,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     ${picking && html`<${EmojiPopover} key=${picking.post.id} from=${picking.from} lately=${writing.reactions.lately()} onPick=${(emoji) => writing.reactions.add(picking.post, emoji)} onClose=${writing.reactions.close} />`}
     ${things.card && html`<${RefCard} card=${things.card} hold=${things.hold} onClose=${things.close} />`}
     ${state.refs && html`<${LinkTaskDialog} refs=${state.refs} find=${state.findRefs} actions=${actions} />`}
+    <${LinkPRDialog} actions=${actions} />
     <${RenameDialog} actions=${actions} />
     <${NewTaskFromThread} snapshot=${snapshot.value} channel=${opened} actions=${actions} />
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}

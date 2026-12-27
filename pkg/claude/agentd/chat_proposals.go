@@ -86,6 +86,16 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, po
 	if !ok {
 		return
 	}
+	view, err := chatThreadState(by, sent.post.Thread())
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if post.propose {
+		if via, err := chatThreadChangeRefused(r, by, sent.channel, sent.post); err == nil && via == nil {
+			view.Hint = chatUnlinkedPRHint(by, view)
+		}
+	}
 	c := chatChannelView(sent.channel, by)
-	writeChatThreadPosted(w, by, sent.post.Thread(), &chatThreadPosted{ID: sent.post.ID, Seq: sent.post.Seq, Address: c.Address, Channel: c.Name, Kind: c.Kind})
+	writeChatThreadPosted(w, view, &chatThreadPosted{ID: sent.post.ID, Seq: sent.post.Seq, Address: c.Address, Channel: c.Name, Kind: c.Kind})
 }

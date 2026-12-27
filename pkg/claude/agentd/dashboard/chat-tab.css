@@ -337,7 +337,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-foot { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -1px 0 -10px; }
 .chat-post-follows .chat-post-foot { margin-bottom: -4px; }
 .chat-post-foot:has(.chat-thread-chip) { margin: 3px 0 2px; }
-.chat-post-foot:not(:has(button)) { display: none; }
+.chat-post-foot:not(:has(button, .chat-prs)) { display: none; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
 /* A post that is not sent yet: what it says stands where the real one has its buttons, so
    that nothing moves as that takes its place. */
@@ -847,6 +847,26 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-link-task .chat-task-more { flex: none; max-width: 40%; }
 .chat-link-task small { flex: none; color: var(--ui-muted); }
 .chat-task-new { margin-top: 8px; }
+
+/* The pull requests of a thread (chat-tab-prs.js). */
+.chat-prs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; font-size: 13px; }
+/* On the thread's line where the buttons have room beside them too, else below it. */
+.chat-post-foot:has(.chat-prs) { flex-wrap: wrap; }
+.chat-post-foot:has(.chat-prs) .chat-thread-chip { flex: none; }
+.chat-post-foot .chat-prs { flex: 1 0 100%; order: 1; }
+@container (min-width: 860px) { .chat-post-foot .chat-prs { flex: 0 1 auto; order: 0; } }
+.chat-prs-more { padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
+.chat-prs-more:hover { background: var(--ui-menu-hover); color: var(--ui-text); }
+.chat-post-folded .chat-prs { flex: none; flex-wrap: nowrap; font-size: 12px; }
+.chat-pr { position: relative; align-items: baseline; gap: 0 8px; padding: 3px 6px; }
+.chat-pr > .pr-chain { flex: none; }
+.chat-pr-title { display: -webkit-box; overflow: hidden; flex: 1 1 0; min-width: 0; color: var(--ui-text-strong); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chat-pr-by { overflow: hidden; flex: 0 1 auto; max-width: 30%; color: var(--ui-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* It has no room of its own: the title has it. */
+:root:not([data-layout="phone"]) .chat-pr .chat-task-off.ui-btn { position: absolute; top: 0; right: 0; background: var(--ui-bg); }
+.chat-link-pr { display: grid; gap: 8px; }
+.chat-link-pr .ui-hint { margin: 0; }
+.chat-link-pr-add { justify-self: start; }
 
 /* The chat threads of a task, on its board (task-threads.js). */
 .task-threads { min-width: 0; margin: 0; padding: 0; list-style: none; }

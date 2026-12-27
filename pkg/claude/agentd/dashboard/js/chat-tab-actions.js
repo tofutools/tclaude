@@ -11,6 +11,7 @@ import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
 import { uploadAttachments } from './message-access-dialog-actions.js';
+import { prRef } from './pr-chain.js';
 import { shellConfirm, shellToast } from './shell-state.js';
 import { dashboardState } from './snapshot-store.js';
 
@@ -278,6 +279,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     linkTask: (thread, { id, title }, on) => orToast(async () => {
       await api.linkTask(thread, id, on);
       if (!on) undoable(`${title || id} is no longer on this thread.`, () => orToast(() => api.linkTask(thread, id, true)));
+    }),
+    linkPR: (thread, pr, on) => orToast(async () => {
+      await api.linkPR(thread, pr, on);
+      void state.refresh();
+      const what = prRef(pr) || pr.summary || 'The pull request';
+      if (!on) undoable(pr.task ? `${what} is on this thread by its task alone now.` : `${what} is no longer on this thread.`, () => orToast(() => api.linkPR(thread, pr, true)));
     }),
     newTask: (group, task) => orToast(async () => {
       const made = await (await import('./taskboard-actions.js')).taskboardApi.create(group, task);

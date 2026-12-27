@@ -246,6 +246,16 @@
 :root[data-layout="phone"] .chat-link-task { padding: 0 0 16px; }
 :root[data-layout="phone"] .chat-link-task .chat-task-more { flex: 1 1 70%; max-width: none; }
 :root[data-layout="phone"] .chat-link-task input { min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .chat-pr { flex-wrap: wrap; align-items: center; padding-bottom: 8px; }
+:root[data-layout="phone"] .chat-pr-by { max-width: 45%; margin-left: auto; }
+:root[data-layout="phone"] .chat-pr-title { box-sizing: border-box; flex: 1 0 100%; order: 1; padding-left: 5px; }
+:root[data-layout="phone"] .chat-pr .chat-task-off { margin-block: -8px; }
+:root[data-layout="phone"] .chat-pr-title:empty { display: none; }
+:root[data-layout="phone"] .chat-prs { min-height: 32px; }
+:root[data-layout="phone"] .chat-prs-more { min-width: 40px; min-height: 40px; }
+:root[data-layout="phone"] .chat-link-pr { padding: 0 0 16px; }
+:root[data-layout="phone"] .chat-link-pr input { min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .chat-link-pr-add { width: 100%; min-height: 44px; }
 :root[data-layout="phone"] .chat-task-new { width: 100%; min-height: 44px; }
 :root[data-layout="phone"] .phone-chat-new-task label { display: grid; gap: 4px; margin-bottom: 12px; }
 :root[data-layout="phone"] .phone-chat-new-task :is(select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }

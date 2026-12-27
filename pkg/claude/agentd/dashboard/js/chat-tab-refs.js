@@ -99,7 +99,8 @@ export function createRefs({ load, timers = globalThis }) {
 
 // RefsContext: refs is a createRefs, open(thing) goes to a thing, find(text) searches
 // them, and peek(thing, element) shows its card, or with null lets it go. Where there is no
-// context a text keeps its bare ids.
+// context a text keeps its bare ids. prs is a createThreadPRs (chat-tab-prs.js), few how many
+// pull requests the line of a thread has.
 export const RefsContext = createContext(null);
 
 const firstLine = (post) => post.name || post.title || postTitle(post.text || '') || post.file?.filename || 'a post';
@@ -186,9 +187,9 @@ const WAIT_CARD_MS = 300;
 
 // useRefs is the context's value. What the live connection does not tell of, such as the
 // state of a pull request, is asked for now and then while the page is seen.
-export function useRefs(state, find) {
+export function useRefs(state, find, { few = 3 } = {}) {
   const hover = useHoverCard(WAIT_CARD_MS);
-  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
+  const value = useMemo(() => (state.refs ? { refs: state.refs, prs: state.prs, few, find, open: (thing) => openRef(thing, state.show), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
   useEffect(() => {
     if (!state.refs) return undefined;
     const timer = globalThis.setInterval(() => { if (state.here()) state.refs.changed({ all: true }); }, AGAIN_MS);

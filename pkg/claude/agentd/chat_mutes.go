@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -16,10 +17,12 @@ import (
 type chatMuteJSON struct {
 	// Until is left out when it holds until it is taken off.
 	Until string `json:"until,omitempty"`
-	// From is what was muted: "channel", also for a direct message, "thread" or "group", and
-	// Group is that group, which can be one above the channel's own.
-	From  string `json:"from"`
-	Group string `json:"group,omitempty"`
+	// From is what was muted: "channel", also for a direct message, "thread", "group" or
+	// "machine". Group is that group, which can be one above the channel's own, and Machine a
+	// linked machine.
+	From    string `json:"from"`
+	Group   string `json:"group,omitempty"`
+	Machine string `json:"machine,omitempty"`
 }
 
 func chatMuteView(m db.ChatMute) chatMuteJSON {
@@ -37,16 +40,24 @@ type chatMutedGroupJSON struct {
 	Until string `json:"until,omitempty"`
 }
 
+type chatMutedMachineJSON struct {
+	Machine string `json:"machine"`
+	Until   string `json:"until,omitempty"`
+}
+
 type chatMutedThreadJSON struct {
 	Thread  string `json:"thread"`
 	Channel string `json:"channel"`
 	Until   string `json:"until,omitempty"`
 }
 
-// addChatMutes adds to the operator's list of channels the groups and threads that are muted
-// themselves: some have no row in it.
+// addChatMutes adds to the operator's list of channels the groups, threads and linked machines
+// that are muted themselves: some have no row in it.
 func addChatMutes(out map[string]any) error {
 	mutes, err := db.ListChatMutes()
+	if err != nil {
+		return err
+	}
 	groups, threads := []chatMutedGroupJSON{}, []chatMutedThreadJSON{}
 	for _, m := range mutes {
 		if m.GroupID != 0 {
@@ -55,26 +66,70 @@ func addChatMutes(out map[string]any) error {
 			threads = append(threads, chatMutedThreadJSON{Thread: m.RootID, Channel: m.ChannelID, Until: rfc3339(m.Until)})
 		}
 	}
+	if chatMachinesOn() {
+		there, err := readChatMutesThere()
+		if err != nil {
+			return err
+		}
+		machines := []chatMutedMachineJSON{}
+		for _, m := range there.mutes {
+			ref := there.refs[m.Peer]
+			if m.Channel == "" {
+				machines = append(machines, chatMutedMachineJSON{Machine: ref, Until: rfc3339(m.Until)})
+			} else if m.Thread != "" {
+				threads = append(threads, chatMutedThreadJSON{Thread: m.Thread + "@" + ref, Channel: m.Channel + "@" + ref, Until: rfc3339(m.Until)})
+			}
+		}
+		out["muted_machines"] = machines
+	}
 	out["muted_groups"], out["muted_threads"] = groups, threads
-	return err
+	return nil
 }
 
-// chatMuteTarget finds what is to be muted. For a refusal it has written the answer.
-func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, thread, group string) (m db.ChatMute, ok bool) {
+// chatMuteTarget finds what is to be muted, or with old to be muted no more. there is set for what
+// is on another machine. For a refusal it has written the answer.
+func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, thread, group, machine string, old bool) (m db.ChatMute, there *db.ChatMuteThere, ok bool) {
 	if !by.operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator mutes; for a thread there is: tclaude agent chat unfollow po_…")
-		return m, false
+		return m, nil, false
 	}
 	given := 0
-	for _, s := range []string{channel, thread, group} {
+	for _, s := range []string{channel, thread, group, machine} {
 		if s != "" {
 			given++
 		}
 	}
 	if given != 1 {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "send a channel, a thread or a group")
-		return m, false
+		return m, nil, false
 	}
+	if strings.HasPrefix(machine, "@") {
+		// So the command writes a machine, and a group can be called that.
+		g, err := db.GetAgentGroupByName(machine)
+		if err != nil {
+			writeChatError(w, err)
+			return m, nil, false
+		}
+		if g != nil {
+			group, machine = machine, ""
+		}
+	}
+	if group == "" {
+		there, err := chatMuteThereOf(r, by, channel, thread, machine, old)
+		if err != nil {
+			writeChatError(w, err)
+			return m, nil, false
+		}
+		if there != nil {
+			setAuditDetail(r, "on "+there.Peer)
+			return m, there, true
+		}
+	}
+	m, ok = chatMuteHere(w, r, by, channel, thread, group)
+	return m, nil, ok
+}
+
+func chatMuteHere(w http.ResponseWriter, r *http.Request, by chatCaller, channel, thread, group string) (m db.ChatMute, ok bool) {
 	if group != "" {
 		g, err := db.GetAgentGroupByName(group)
 		if err != nil {
@@ -146,19 +201,33 @@ func handleChatMute(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		Channel string `json:"channel"`
 		Thread  string `json:"thread"`
 		Group   string `json:"group"`
+		Machine string `json:"machine"`
 		Until   string `json:"until"`
 		For     string `json:"for"`
 	}
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	m, ok := chatMuteTarget(w, r, by, body.Channel, body.Thread, body.Group)
+	m, there, ok := chatMuteTarget(w, r, by, body.Channel, body.Thread, body.Group, body.Machine, false)
 	if !ok {
 		return
 	}
 	var wrong string
 	if m.Until, wrong = chatMuteUntil(body.Until, body.For); wrong != "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", wrong)
+		return
+	}
+	if there != nil {
+		there.Until = m.Until
+		mutes, err := chatMutesThere{}, db.SetChatMuteThere(*there)
+		if err == nil {
+			mutes, err = readChatMutesThere()
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"mute": mutes.view(*there)})
 		return
 	}
 	if err := db.SetChatMute(m); err != nil {
@@ -170,11 +239,17 @@ func handleChatMute(w http.ResponseWriter, r *http.Request, by chatCaller) {
 
 func handleChatUnmute(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	q := r.URL.Query()
-	m, ok := chatMuteTarget(w, r, by, q.Get("channel"), q.Get("thread"), q.Get("group"))
+	m, there, ok := chatMuteTarget(w, r, by, q.Get("channel"), q.Get("thread"), q.Get("group"), q.Get("machine"), true)
 	if !ok {
 		return
 	}
-	was, err := db.EndChatMute(m)
+	var was bool
+	var err error
+	if there != nil {
+		was, err = db.EndChatMuteThere(*there)
+	} else {
+		was, err = db.EndChatMute(m)
+	}
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -182,11 +257,12 @@ func handleChatUnmute(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	writeJSON(w, http.StatusOK, map[string]any{"changed": was})
 }
 
-// chatMutedJSON is one entry in the list of what is muted: one of Channel, Thread and Group.
+// chatMutedJSON is one entry in the list of what is muted: one of Channel, Thread, Group and Machine.
 type chatMutedJSON struct {
 	Channel string `json:"channel,omitempty"`
 	Thread  string `json:"thread,omitempty"`
 	Group   string `json:"group,omitempty"`
+	Machine string `json:"machine,omitempty"`
 	// Name is what a command takes for the channel, of a thread the one that it is in.
 	Name  string `json:"name"`
 	Until string `json:"until,omitempty"`
@@ -218,6 +294,14 @@ func handleChatMutes(w http.ResponseWriter, _ *http.Request, by chatCaller) {
 			}
 		}
 		out = append(out, row)
+	}
+	there, err := readChatMutesThere()
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	for _, m := range there.mutes {
+		out = append(out, there.row(m))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"mutes": out})
 }

@@ -12,6 +12,7 @@ import { canPropose, proposing } from './chat-tab-propose.js';
 import { muteText } from './chat-tab-mute.js';
 import { ENDS } from './chat-tab-question.js';
 import { renaming } from './chat-tab-rename.js';
+import { linkingPR } from './chat-tab-prs.js';
 import { creating, isThread, linking } from './chat-tab-tasks.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { writeClipboard } from './insecure-origin.js';
@@ -64,6 +65,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
   ], [
     writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
+    writing && first && there && actions.linkPR && { key: 'pr', icon: '⎇', label: 'Link a pull request', run: () => { linkingPR.value = post; } },
     writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: withWhole((it) => { creating.value = it; }) },
     writing && channel && channel.kind !== 'direct' && actions.spawn && first && there && { key: 'start-agent', icon: '✦', label: 'Start an agent here…', run: () => actions.spawn(channel, { id: post.id, title: postLine(post) }) },
   ], [
@@ -76,7 +78,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
 }
 
 // What is about the whole thread, in the menu's order. The rest is about the post itself.
-const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'task', 'new-task', 'start-agent'];
+const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'task', 'pr', 'new-task', 'start-agent'];
 const OF_POST = ['thread', 'react', 'copy', 'link', 'unread', 'end', 'ask-again', 'edit'];
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
