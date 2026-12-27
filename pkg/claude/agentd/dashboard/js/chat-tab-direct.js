@@ -6,6 +6,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { directChannels, directWith, isDirect } from './chat-tab-model.js';
+import { MoreButton } from './chat-tab-more.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -25,11 +26,14 @@ export function directRows(channels, { limit = SHOWN, current = '' } = {}) {
 }
 
 // DirectRows draws them, each with row(channel).
-export function DirectRows({ channels, snapshot, current, row }) {
+// There are total of them, of which onMore gets more.
+export function DirectRows({ channels, snapshot, current, row, total = 0, onMore = null }) {
   const [open, setOpen] = useState(false);
   const { all, shown } = directRows(channels, { limit: snapshot?.chat?.direct_shown, current });
-  const more = all.length - shown.length;
+  const left = onMore ? total - all.length : 0;
+  const more = all.length + Math.max(0, left) - shown.length;
   return html`${(open ? all : shown).map(row)}
+    ${open && html`<${MoreButton} left=${left} onMore=${onMore} />`}
     ${more > 0 && html`<${Button} size="sm" class="chat-along-all chat-direct-more" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? 'Show fewer' : `${more} more`}<//>`}`;
 }
 

@@ -100,3 +100,96 @@ func TestChatAlong_ANameThatDoesNotReachIsSaid(t *testing.T) {
 	assert.Empty(t, h.send(chatAnn, map[string]any{"thread": asked.ID, "body": "@operator prod, ok?"}).Unresolved)
 	assert.Equal(t, "1 1 threads 1", h.unread("ch:alpha/plans"))
 }
+
+// chatListed is a list of channels with how many there are of what grows.
+type chatListed struct {
+	Channels []struct {
+		ID, Name, Kind, Along string
+		ReadOnly              bool `json:"read_only"`
+	}
+	Totals map[string]int
+}
+
+func (l chatListed) of(along, kind string) (names []string) {
+	for _, c := range l.Channels {
+		if c.Along == along && c.Kind == kind {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+func (h *chatFlow) listed(conv, query string) (out chatListed) {
+	h.t.Helper()
+	rec := h.call(conv, http.MethodGet, "/v1/chat/channels?"+query, nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out
+}
+
+// Scenario: the dashboard asks for as many direct messages as it shows, and for the next page.
+// Without a number they are all there.
+func TestChatList_DirectMessagesInPages(t *testing.T) {
+	h := newChatFlow(t)
+	h.mustPost(chatAnn, "dm:bob", "one")
+	h.mustPost(chatAnn, "dm:cat", "two")
+	h.mustPost(chatBob, "dm:cat", "three")
+	first := h.listed("", "along=1&pairs=1&direct=10")
+	assert.Equal(t, []string{"bob, cat"}, first.of("direct", "direct"), "the newest post first")
+	assert.Equal(t, map[string]int{"pairs": 3, "direct": 0}, first.Totals)
+	at := first.Channels[len(first.Channels)-1].ID
+	next := h.listed("", "along=1&pairs=1&pairs_after="+at)
+	assert.Equal(t, []string{"ann, cat"}, next.of("direct", "direct"))
+	assert.Len(t, next.Channels, 1, "and nothing else")
+	assert.Equal(t, 3, next.Totals["pairs"])
+	last := h.listed("", "along=1&pairs=5&pairs_after="+next.Channels[0].ID)
+	assert.Equal(t, []string{"ann, bob"}, last.of("direct", "direct"))
+	assert.Empty(t, h.listed("", "along=1&pairs=5&pairs_after="+last.Channels[0].ID).Channels)
+	assert.Equal(t, []string{"bob, cat", "ann, bob"}, h.listed("", "along=1&pairs=1&open="+last.Channels[0].ID).of("direct", "direct"), "what is open is there")
+	assert.Len(t, h.listed("", "along=1").of("direct", "direct"), 3)
+	assert.Empty(t, h.listed("", "pairs=5").of("direct", "direct"), "not without reading along")
+	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodGet, "/v1/chat/channels?along=1&pairs=many", nil).Code)
+
+	// An agent has its own, whatever it asks for.
+	for _, query := range []string{"along=1&pairs=5", "along=1&pairs=5&pairs_after=" + last.Channels[0].ID, "direct=0&pairs=0"} {
+		assert.ElementsMatch(t, []string{"ann", "cat"}, h.listed(chatBob, query).of("", "direct"), query)
+	}
+
+	// The operator's own: the most recent, and those with something new or open.
+	for _, name := range []string{"ann", "bob", "cat"} {
+		h.mustPost("", "dm:"+name, "hello")
+	}
+	mine := h.listed("", "direct=1")
+	assert.Equal(t, []string{"cat"}, mine.of("", "direct"))
+	assert.Equal(t, map[string]int{"direct": 3}, mine.Totals)
+	assert.ElementsMatch(t, []string{"cat", "ann"}, h.listed("", "direct=1&open=dm:"+chatAgentID(t, chatAnn)).of("", "direct"))
+	h.mustPost(chatAnn, "dm:operator", "new")
+	h.mustPost("", "dm:cat", "again")
+	assert.ElementsMatch(t, []string{"cat", "ann"}, h.listed("", "direct=1").of("", "direct"), "one with news is always there")
+	assert.Len(t, h.listed("", "").of("", "direct"), 3)
+}
+
+// Scenario: archived channels by themselves, in pages, what was archived last first.
+func TestChatList_ArchivedInPages(t *testing.T) {
+	h := newChatFlow(t)
+	for _, name := range []string{"one", "two", "three"} {
+		h.create(chatAnn, "alpha", name)
+		require.Equal(t, http.StatusOK, h.edit(chatAnn, "ch:alpha/"+name, map[string]any{"archived": true}))
+	}
+	h.mustPost("", "dm:ann", "hello")
+	all := h.listed("", "along=1&archived=only")
+	require.Len(t, all.Channels, 3)
+	seen, after := []string{}, ""
+	for range 2 {
+		page := h.listed("", "along=1&archived=only&archived_max=2&archived_after="+after)
+		assert.Equal(t, 3, page.Totals["archived"])
+		for _, c := range page.Channels {
+			assert.True(t, c.ReadOnly)
+			seen, after = append(seen, c.Name), c.ID
+		}
+	}
+	assert.ElementsMatch(t, []string{"one", "two", "three"}, seen)
+	some := h.listed("", "along=1&archived=1&archived_max=1")
+	assert.Contains(t, some.of("", "direct"), "ann", "the others are there as before")
+	assert.Equal(t, 3, some.Totals["archived"])
+}

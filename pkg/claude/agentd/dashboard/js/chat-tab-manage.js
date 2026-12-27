@@ -17,6 +17,7 @@ import { RowMenu } from './row-menu.js';
 import { SpawnIcon } from './spawn-icon.js';
 import { shellConfirmDiscard } from './shell-state.js';
 import { Dialog } from './ui-dialog.js';
+import { MoreButton } from './chat-tab-more.js';
 import { Button, Check, Input } from './ui-components.js';
 import { useSteady } from './use-steady.js';
 
@@ -193,32 +194,38 @@ export function InviteDialog({ channel, snapshot, actions, onClose, how = 'add' 
   <//>`;
 }
 
-const FIRST = 20;
-
 // ArchivedBlock is what is archived, folded at the end of the list. It is asked for when
 // it is opened, and again when the list has other channels than before, or at rises
-// (actions.archivedAt): the list does not have those that the operator is not in.
+// (actions.archivedAt): the list does not have those that the operator is not in. load(after)
+// answers a page, { rows, total }: the first one, or the one after a channel.
 export function ArchivedBlock({ load, channels, row, at = 0 }) {
   const [open, setOpen] = useState(false);
-  const [all, setAll] = useState(false);
-  const [view, setView] = useState({ phase: 'loading', rows: [], error: null });
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState({ phase: 'loading', rows: [], total: 0, error: null });
   const [again, setAgain] = useState(0);
   const has = channels.map(({ id }) => id).sort().join(' ');
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
-    load().then((rows) => { if (live) setView({ phase: 'ready', rows, error: null }); },
-      (error) => { if (live) setView((now) => (now.phase === 'ready' ? now : { phase: 'error', rows: [], error })); });
+    load().then(({ rows, total }) => { if (live) setView({ phase: 'ready', rows, total, error: null }); },
+      (error) => { if (live) setView((now) => (now.phase === 'ready' ? now : { phase: 'error', rows: [], total: 0, error })); });
     return () => { live = false; };
   }, [open, has, again, at]);
-  const shown = view.rows.slice(0, all ? undefined : FIRST);
+  const more = async () => {
+    setBusy(true);
+    try {
+      const { rows, total } = await load(view.rows.at(-1).id);
+      // It was read anew meanwhile: that is the list then.
+      setView((now) => (now === view ? { ...now, rows: [...now.rows, ...rows], total } : now));
+    } catch { /* the button is there still */ } finally { setBusy(false); }
+  };
   return html`<div class="chat-archived">
     <button data-ui-exempt type="button" class="chat-archived-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
-      <span class="chat-channel-mark" aria-hidden="true">${open ? '▾' : '▸'}</span><span>Archived channels${open && view.phase === 'ready' ? html` <small>${view.rows.length}</small>` : ''}</span></button>
+      <span class="chat-channel-mark" aria-hidden="true">${open ? '▾' : '▸'}</span><span>Archived channels${open && view.phase === 'ready' ? html` <small>${view.total}</small>` : ''}</span></button>
     ${open && html`<div role="group" aria-label="Archived channels">
       ${view.phase !== 'ready' && html`<${AsyncLoadState} label="Archived channels" retry=${() => setAgain(again + 1)} request=${{ phase: view.phase, hasLoaded: false, error: view.error?.message || null }} />`}
-      ${shown.map((channel) => row(channel, channel.no_group ? 'in no group' : channel.group || 'a deleted group'))}
-      ${view.rows.length > shown.length && html`<${Button} size="sm" class="chat-along-all" onClick=${() => setAll(true)}>Show all ${view.rows.length}<//>`}
+      ${view.rows.map((channel) => row(channel, channel.no_group ? 'in no group' : channel.group || 'a deleted group'))}
+      <${MoreButton} left=${view.total - view.rows.length} busy=${busy} onMore=${more} />
       ${view.phase === 'ready' && !view.rows.length && html`<p class="ui-empty chat-none">Nothing is archived.</p>`}
     </div>`}
   </div>`;
