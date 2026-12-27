@@ -1762,6 +1762,41 @@ test('a muted channel says until when, a muted group mutes all its channels, and
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });
 
+test('the top of a channel and of a thread beside it takes more rows, and no button leaves its pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 860 });
+  await open(page, 'webshop');
+  await send(page, 'webshop', ['Which buttons fit?']);
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Which buttons fit?' });
+  await post.hover();
+  await post.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
+  await expect(page.locator('.chat-thread-pane .chat-post').first()).toBeVisible();
+  for (const pane of ['channel', 'thread']) {
+    const heights = await page.evaluate(async (which) => {
+      const tab = document.querySelector('.chat-tab');
+      const head = document.querySelector(`.chat-${which}-pane .chat-head`);
+      const shown = [];
+      for (let width = 280; width <= 900; width += 20) {
+        tab.style.gridTemplateColumns = which === 'thread' ? `200px minmax(0, 1fr) ${width}px` : `200px ${width}px minmax(0, 1fr)`;
+        await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+        const box = head.getBoundingClientRect();
+        const parts = [...head.querySelectorAll('button, .chat-title, .ui-tag')].filter((part) => part.getClientRects().length).map((part) => [part, part.getBoundingClientRect()]);
+        for (const [part, at] of parts) {
+          const text = `${part.getAttribute('aria-label') || part.textContent} at ${width}`;
+          if (at.left < box.left - 1 || at.right > box.right + 1 || at.bottom > box.bottom + 1) throw new Error(`${text} is out of its pane`);
+          for (const [other, to] of parts) {
+            if (other !== part && !other.contains(part) && !part.contains(other) && at.left < to.right - 2 && to.left < at.right - 2 && at.top < to.bottom - 2 && to.top < at.bottom - 2) throw new Error(`${text} is over another`);
+          }
+        }
+        shown.push(Math.round(box.height));
+      }
+      tab.style.gridTemplateColumns = '';
+      return shown;
+    }, pane);
+    expect(heights.at(-1), 'one row where all fits').toBeLessThan(50);
+    expect(heights[0]).toBeGreaterThan(heights.at(-1));
+  }
+});
+
 test('Ctrl+K in the message field opens the palette, Esc gives the cursor back, and a name goes there', async ({ page }) => {
   await open(page, 'webshop');
   const palette = page.locator('#command-palette-modal');
