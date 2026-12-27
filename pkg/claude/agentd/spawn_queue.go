@@ -617,6 +617,34 @@ func tellSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string)
 	if _, err := recordHumanMessage("", subject, body); err != nil {
 		slog.Warn("spawn queue: tell operator failed", "queue_id", e.ID, "error", err)
 	}
+	if e.RequesterKind == db.SpawnRequesterPeer {
+		if state == db.SpawnQueueLaunched {
+			outcome := "launched"
+			if agentID != "" {
+				outcome += " as " + agentID
+			}
+			tellSpawnQueueMachine(e, subject, outcome)
+		} else {
+			tellSpawnQueueMachine(e, subject, "did not launch: "+reason)
+		}
+	}
+}
+
+// tellSpawnQueueMachine tells the operator of the machine that asked for the spawn, as mail between
+// operators. One that is not linked any more is told nothing.
+func tellSpawnQueueMachine(e *db.SpawnQueueEntry, subject, outcome string) {
+	p, err := liveFederationPeer(e.RequesterPeer)
+	if err == nil && p != nil {
+		name := ""
+		if e.Name != "" {
+			name = fmt.Sprintf(" (%q)", e.Name)
+		}
+		body := fmt.Sprintf("The spawn%s that you asked for in group %q, #%d in the spawn queue here, %s.\n\n(tclaude writes this by itself.)", name, e.GroupName, e.ID, outcome)
+		_, err = queueFederatedMail("", &fedTarget{peer: p, name: "operator", operator: true}, subject, body, "", nil)
+	}
+	if err != nil {
+		slog.Warn("spawn queue: tell the requesting machine failed", "queue_id", e.ID, "error", err)
+	}
 }
 
 // spawnQueueEntryJSON is the public shape of an entry: who, where, which
@@ -799,6 +827,9 @@ func handleSpawnQueueCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	if e.FedRequestID != 0 {
 		endQueuedFederationRequest(e.FedRequestID, "cancelled while queued for capacity")
+	}
+	if e.RequesterKind == db.SpawnRequesterPeer && peerNodeOf(r) != e.RequesterPeer {
+		tellSpawnQueueMachine(e, "Queued spawn cancelled", "was cancelled here and will not launch")
 	}
 	slog.Info("spawn queue entry cancelled", "queue_id", id, "by", cmp.Or(short8(conv), "operator"))
 	kickSpawnQueue()

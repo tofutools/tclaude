@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -59,6 +61,11 @@ func TestSpawnQueue_ATrustedMachinesSpawnStaysItsOwn(t *testing.T) {
 	e := queueOutcome(t)
 	require.Equal(t, db.SpawnQueueLaunched, e.State, e.Reason)
 	assert.Equal(t, machine, e.RequesterPeer)
+
+	mail := queueMailToMachine(t, fh)
+	assert.Equal(t, "Queued spawn launched", mail.Subject)
+	assert.Contains(t, mail.Body, `The spawn ("waiter") that you asked for in group "crew"`)
+	assert.Contains(t, mail.Body, "launched as agt_")
 
 	rows, err := db.ListAuditLog(db.AuditLogFilter{Limit: 100})
 	require.NoError(t, err)
@@ -132,6 +139,15 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 				}
 			}
 			assert.Equal(t, 1, notices)
+			outbox, err := db.ListFederationOutbox(50)
+			require.NoError(t, err)
+			mails := 0
+			for _, row := range outbox {
+				if row.Kind == proto.KindOperatorMail {
+					mails++
+				}
+			}
+			assert.Equal(t, map[bool]int{true: 0, false: 1}[name == "unlinked"], mails, "their operator is told while there is a link")
 			rows, err := db.ListAuditLog(db.AuditLogFilter{Limit: 100})
 			require.NoError(t, err)
 			assert.True(t, slices.ContainsFunc(rows, func(row db.AuditLogEntry) bool {
@@ -171,4 +187,48 @@ func TestSpawnQueue_ASpawnWithASubscriptionDoesNotWait(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "never stored")
 	assert.NotContains(t, rec.Body.String(), fakeSubscriptionToken)
+}
+
+// queueMailToMachine waits for the one mail to the other machine's operator.
+func queueMailToMachine(t *testing.T, fh *fedHarness) (mail proto.MailPayload) {
+	t.Helper()
+	fedEventually(t, "mail to the operator who asked", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		got := fh.peer.envelopes(proto.KindOperatorMail)
+		if len(got) == 0 {
+			return false
+		}
+		require.Len(t, got, 1)
+		assert.Empty(t, got[0].From.Agent)
+		require.NoError(t, got[0].DecodePayload(&mail))
+		return true
+	})
+	return mail
+}
+
+// Scenario: the operator here cancels a spawn that the other machine's operator asked for, and
+// that one reads it. When they cancel it themselves, nobody writes to them.
+func TestSpawnQueue_ACancelledSpawnIsToldToItsMachine(t *testing.T) {
+	for name, own := range map[string]bool{"here": false, "by themselves": true} {
+		t.Run(name, func(t *testing.T) {
+			fh := newFedHarness(t)
+			trustedMachineQueues(t, fh)
+			path := fmt.Sprintf("/api/spawn-queue/%d", queueOutcome(t).ID)
+			as := agentd.BuildDashboardHandlerForTest()
+			if own {
+				as = agentd.PeerViewHandler(fh.peer.id.ID())
+			}
+			rec := testharness.Serve(as, testharness.JSONRequest(t, http.MethodDelete, path, nil))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			if !own {
+				mail := queueMailToMachine(t, fh)
+				assert.Equal(t, "Queued spawn cancelled", mail.Subject)
+				assert.Contains(t, mail.Body, "was cancelled here and will not launch")
+				return
+			}
+			outbox, err := db.ListFederationOutbox(50)
+			require.NoError(t, err)
+			assert.False(t, slices.ContainsFunc(outbox, func(row db.FederationOutboxRow) bool { return row.Kind == proto.KindOperatorMail }))
+		})
+	}
 }

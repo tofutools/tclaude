@@ -71,5 +71,5 @@ test('a spawn of a trusted machine is tagged remote, and cancelling it does not 
   assert.match(row.textContent, /operator of linked node bob/);
   harness.fireEvent(row.querySelector('button[data-act="spawn-queue-cancel"]'), 'click');
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.match(asked[0], /other machine is not told/);
+  assert.match(asked[0], /operator of the other machine is told/);
 });
