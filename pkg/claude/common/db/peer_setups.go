@@ -74,8 +74,8 @@ func (m PeerMark) after(by ChangeBy, changed, switchedOn bool) PeerMark {
 	return PeerMark{Peer: by.Peer, Act: PeerActEnabled}
 }
 
-// mayEndTrustPause: who may switch on what was paused with the trust.
-func (by ChangeBy) mayEndTrustPause() bool { return by.Operator || by.Peer != "" && by.Full }
+// MayEndTrustPause: who may switch on what was paused with the trust.
+func (by ChangeBy) MayEndTrustPause() bool { return by.Operator || by.Peer != "" && by.Full }
 
 // switchedReason is why something is off once by has switched it to enabled (nil: left as it is).
 // An explicit decision clears an automatic pause's marker, but one that came with the end of the
@@ -88,7 +88,7 @@ func switchedReason(reason string, enabled *bool, by ChangeBy) (string, error) {
 		return "", nil
 	case !*enabled:
 		return reason, nil // it is off already
-	case !by.mayEndTrustPause():
+	case !by.MayEndTrustPause():
 		return "", ErrTrustPause
 	}
 	return "", nil
@@ -111,6 +111,23 @@ func requirePeerTrustTx(tx *sql.Tx, by ChangeBy) error {
 		return ErrPeerTrustEnded
 	}
 	return nil
+}
+
+// RequirePeerTrust reports ErrPeerTrustEnded when the trust in the machine that asks has ended.
+func RequirePeerTrust(by ChangeBy) error {
+	if by.Peer == "" {
+		return nil
+	}
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return requirePeerTrustTx(tx, by)
 }
 
 // The kinds of a PeerSetup.
@@ -306,7 +323,13 @@ func rebindPeerMarksTx(tx *sql.Tx, old, next string) error {
 			return err
 		}
 	}
-	return nil
+	// The runs that a restricted machine started itself name it as their owner.
+	if ok, err := txTableExists(tx, "process_runs"); err != nil || !ok {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE process_runs SET owner='peer:' || ? || substr(owner, length(?) + 6) WHERE `+processRunOwnedByPeer,
+		next, old, old, old, old)
+	return err
 }
 
 // MarkProcessRunChanged records that by changed what a run does or whom it reaches. If the trust

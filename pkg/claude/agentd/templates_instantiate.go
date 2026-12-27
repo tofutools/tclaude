@@ -1107,7 +1107,14 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		proofDirs:            spec.proofDirs,
 		codexGitCommonDir:    spec.codexGitCommonDir,
 		effectiveSandbox:     &effectiveSandbox,
+		byPeer:               by.Peer,
+		over:                 func() (bool, error) { return false, db.RequirePeerTrust(by) },
 	})
+	if wr.Ended {
+		for _, a := range waves[0].Agents[len(wr.Results):] {
+			wr.failMember(instantiateAgentResult{Name: a.Name, FinalName: g.Name + "-" + a.Name, Error: "not started: " + wr.EndedErr.Error()})
+		}
+	}
 	for _, res := range notStarted {
 		wr.failMember(res)
 	}

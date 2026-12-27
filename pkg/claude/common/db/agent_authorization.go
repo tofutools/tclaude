@@ -185,8 +185,8 @@ func retireAgentAuthorization(convID, by, reason string, requireCurrent bool, op
 	}
 	res, err := tx.Exec(`UPDATE agent_cron_jobs
 		SET enabled = 0, disabled_reason = ?
-		WHERE owner_agent = ? AND (enabled <> 0 OR disabled_reason <> ?)`,
-		CronDisabledReasonAgentRetired, agentID, CronDisabledReasonAgentRetired)
+		WHERE owner_agent = ? AND (enabled <> 0 OR disabled_reason NOT IN (?, ?))`,
+		CronDisabledReasonAgentRetired, agentID, CronDisabledReasonAgentRetired, DisabledReasonTrustEnded)
 	if err != nil {
 		return RetireAgentAuthorizationOutcome{}, fmt.Errorf("disable cron jobs: %w", err)
 	}
@@ -206,9 +206,9 @@ func retireAgentAuthorization(convID, by, reason string, requireCurrent bool, op
 	// paused for this reason is not counted twice.
 	res, err = tx.Exec(`UPDATE agent_standing_orders
 		SET enabled = 0, disabled_reason = ?, row_version = row_version + 1, updated_at = ?
-		WHERE owner_agent = ? AND (enabled <> 0 OR disabled_reason <> ?)`,
+		WHERE owner_agent = ? AND (enabled <> 0 OR disabled_reason NOT IN (?, ?))`,
 		StandingDisabledReasonAgentRetired, formatStandingTime(time.Now()),
-		agentID, StandingDisabledReasonAgentRetired)
+		agentID, StandingDisabledReasonAgentRetired, DisabledReasonTrustEnded)
 	if err != nil {
 		return RetireAgentAuthorizationOutcome{}, fmt.Errorf("disable standing orders: %w", err)
 	}

@@ -40,6 +40,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"trigger_rules", "made_by_peer", IdentityRebind},
 	{"agent_standing_orders", "made_by_peer", IdentityRebind},
 	{"process_runs", "made_by_peer", IdentityRebind},
+	{"process_runs", "owner", IdentityRebind},
 	{"group_wave_choreography", "made_by_peer", IdentityRebind},
 	{"pending_spawns", "made_by_peer", IdentityRebind},
 	// In a participant's name (ChatElsewhere): rebindChatElsewhereTx.

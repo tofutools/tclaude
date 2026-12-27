@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -73,6 +74,9 @@ func handleProcessRunAssign(w http.ResponseWriter, r *http.Request) {
 		}
 		writeProcessRuntimeError(w, err)
 		return
+	}
+	if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+		slog.Warn("process assign: keep who changed the run", "run", runID, "error", err)
 	}
 	view, err := loadProcessRunView(runID)
 	if err != nil {

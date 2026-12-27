@@ -349,7 +349,13 @@ func InsertTriggerRule(r *TriggerRule) (int64, error) {
 // triggerDoesSame: a and b do the same for the same agents. When they do it is no part of that.
 func triggerDoesSame(a, b *TriggerRule) bool {
 	return a.ScopeKind == b.ScopeKind && a.GroupID == b.GroupID && a.Source == b.Source &&
-		reflect.DeepEqual(a.AuthorIsAgent, b.AuthorIsAgent) && a.DraftFilter == b.DraftFilter && reflect.DeepEqual(a.Actions, b.Actions)
+		reflect.DeepEqual(a.AuthorIsAgent, b.AuthorIsAgent) && a.DraftFilter == b.DraftFilter && triggerActionsJSON(a) == triggerActionsJSON(b)
+}
+
+// triggerActionsJSON is what is stored of the actions: an empty list is the same as none.
+func triggerActionsJSON(r *TriggerRule) string {
+	raw, _ := json.Marshal(r.Actions)
+	return string(raw)
 }
 
 func UpdateTriggerRule(id, rowVersion int64, r *TriggerRule) error {

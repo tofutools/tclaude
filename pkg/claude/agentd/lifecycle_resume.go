@@ -86,7 +86,9 @@ func handleGroupResume(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	// re-enabling there would just re-create the "firing to nobody" state the
 	// auto-disable existed to prevent. Gate on live members so the rhythms come
 	// back exactly when the force does (a member re-added / re-spawned before the
-	// resume), and stay disabled when the group is still empty. Best-effort
+	// resume), and stay disabled when the group is still empty. What comes back is
+	// as it was before, so it keeps the mark of who set it up (db.PeerMark), also
+	// when a linked machine resumes the group. Best-effort
 	// tidy-up: a failure is logged and swallowed — the resume itself succeeded.
 	if live, err := groupHasLiveMembers(g.ID); err != nil {
 		slog.Warn("resume: could not check group liveness for rhythm re-enable", "group", g.Name, "err", err)

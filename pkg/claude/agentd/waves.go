@@ -54,6 +54,9 @@ type waveSpawnResult struct {
 	Failed       int
 	SpawnedConvs map[string]string
 	SpawnedOrder []string
+	// Ended: the deployment ended before all had spawned, or EndedErr kept it from telling.
+	Ended    bool
+	EndedErr error
 }
 
 // partitionWaves groups a template's agents into ordered waves by their Wave
@@ -140,8 +143,8 @@ type waveDeploy struct {
 	effectiveSandbox  *sandboxpolicy.Snapshot
 	// byPeer is the linked machine that deploys the template, "" for none.
 	byPeer string
-	// over tells before each agent that the deployment has ended meanwhile; nil: it hasn't.
-	over func() bool
+	// over tells before each agent whether the deployment has ended meanwhile; nil: it hasn't.
+	over func() (bool, error)
 }
 
 // waveDeployFromChoreography rebuilds a deployment's wave inputs from its
@@ -165,9 +168,9 @@ func waveDeployFromChoreography(c *db.WaveChoreography) waveDeploy {
 		codexGitCommonDir:    c.CodexGitCommonDir,
 		effectiveSandbox:     effectiveSandboxForWave(c),
 		byPeer:               c.MadeByPeer,
-		over: func() bool {
+		over: func() (bool, error) {
 			now, err := db.GetWaveChoreography(c.GroupID)
-			return err != nil || now == nil
+			return now == nil, err
 		},
 	}
 }
@@ -197,8 +200,11 @@ func spawnWaveAgents(g *db.AgentGroup, agents []db.GroupTemplateAgent, existing 
 		SpawnedOrder: []string{},
 	}
 	for _, a := range agents {
-		if d.over != nil && d.over() {
-			break
+		if d.over != nil {
+			if over, err := d.over(); over || err != nil {
+				wr.Ended, wr.EndedErr = true, err
+				break
+			}
 		}
 		res, spawned := spawnWaveAgent(g, a, existing, d)
 		if !spawned {
@@ -305,6 +311,7 @@ func spawnWaveAgent(g *db.AgentGroup, a db.GroupTemplateAgent, existing map[stri
 	params.EffectiveSandbox = waveSpawnSandbox(d.effectiveSandbox, launch, g.ID)
 	params.explicitLaunch = templateRolesExplicit(a.Role, roles, time.Now())
 	params.ReplyToConv, params.SpawnedByConv = d.caller, d.caller
+	params.RequesterPeer = d.byPeer
 	outcome, fail := executeSpawn(g, params)
 	proof.cleanup()
 	if fail != nil {
@@ -1019,7 +1026,12 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 		"agents", len(wave.Agents), "index", c.NextWave, "of", len(c.Waves))
 	deploy := waveDeployFromChoreography(c)
 	wr := spawnWaveAgents(g, wave.Agents, groupMemberNames(g), deploy)
-	if deploy.over() {
+	if wr.EndedErr != nil {
+		// Unknown whether it goes on: the next tick asks again, and finds who has spawned.
+		slog.Warn("wave runner: read the deployment", "group", c.GroupName, "error", wr.EndedErr)
+		return
+	}
+	if wr.Ended {
 		slog.Info("wave runner: deployment ended meanwhile", "group", c.GroupName)
 		cleanupDirWriteProofMarkers(c.ProofToken, c.ProofDirs)
 		return

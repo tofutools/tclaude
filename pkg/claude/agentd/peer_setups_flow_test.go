@@ -41,7 +41,7 @@ func createSetups(t *testing.T, h *peerProcessHarness, name string, call func(me
 	order["name"] = name + "-order"
 	create("/api/standing-orders", order)
 	s.run = "run_" + name
-	create("/v1/process/runs", map[string]any{"id": s.run, "templateId": "gate", "scope": map[string]any{"kind": "group", "group": "crew"}})
+	create("/v1/process/runs", map[string]any{"id": s.run, "templateId": "gate", "group": "crew", "authorizeProgramProfiles": []string{}})
 
 	jobs, err := db.ListAgentCronJobs()
 	require.NoError(t, err)
