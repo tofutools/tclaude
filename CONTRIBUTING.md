@@ -393,6 +393,8 @@ in the jstest suites, `require.Eventually` / `assert.Eventually` (or the local
 equivalent) in Go. An empirically tuned sleep or a widened margin is not a
 fix. A fixed wait is acceptable only to show that something does *not* happen
 within a window, and even then prefer driving a fake or injected clock.
+In the jstest suites that clock is `holdClock(t)` and `pass(ms)` (`held-clock.mjs`):
+timers of 40 ms and more run only when the test lets the time pass.
 
 Use the narrowest timing mechanism that matches the boundary:
 

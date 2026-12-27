@@ -5,12 +5,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const rect = (id, x, y) => ({ id, x, y, width: 100, height: 50, type: 'rectangle', version: 1, versionNonce: 1 });
 
 test('a focus request fits the view to its elements and selects them', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [island, overlay] = await Promise.all([
     harness.importDashboardModule('js/drawing-board-island.js'),
@@ -28,7 +30,7 @@ test('a focus request fits the view to its elements and selects them', async (t)
 
   const svg = root.querySelector('svg');
   svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 });
-  await harness.act(() => wait(150));
+  await harness.act(() => pass(150));
   assert.equal(overlay.drawingBoardFocus.value, null, 'the request is taken');
   const transform = root.querySelector('[data-drawing-board-viewport]').getAttribute('transform');
   const [, tx, ty] = transform.match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/) || [];

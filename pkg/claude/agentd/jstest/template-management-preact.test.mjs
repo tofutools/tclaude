@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys, comboPick } from './combobox-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 test('template model preserves the complete replace payload and stale references', async (t) => {
   const harness = await createPreactHarness(t);
@@ -308,6 +309,7 @@ test('template manager and editor retain native markup, wizard variants, nested 
 });
 
 test('deploy and group dialogs preserve native controls, collision preview, and mode payloads', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] =
     await Promise.all([
@@ -453,7 +455,7 @@ test('deploy and group dialogs preserve native controls, collision preview, and 
     host.querySelector('#template-deploy-context').value,
     /group lore[\s\S]*template lore/,
   );
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  await harness.act(() => pass(400));
   await comboPick(harness, host.querySelector('#template-deploy-worktree'), '__new__');
   await comboPick(harness, host.querySelector('#template-deploy-wt-base'), 'release');
   const reinforce = host.querySelector(
@@ -478,7 +480,7 @@ test('deploy and group dialogs preserve native controls, collision preview, and 
     true,
     'a worktree-backed submit waits for metadata to reload',
   );
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  await harness.act(() => pass(400));
   assert.equal(
     host.querySelector('#template-deploy-wt-base').dataset.value,
     'release',
@@ -492,7 +494,7 @@ test('deploy and group dialogs preserve native controls, collision preview, and 
   assert.equal(staleBase.closest('[hidden]') !== null, true);
   assert.equal((await comboKeys(harness, staleBase)).includes('release'), false,
     'changing repositories immediately removes stale branch choices');
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  await harness.act(() => pass(400));
   const reloadedBase = host.querySelector('#template-deploy-wt-base');
   const reloadedKeys = await comboKeys(harness, reloadedBase);
   assert.ok(reloadedKeys.includes('main'), 'a changed repository loads its own default branch');

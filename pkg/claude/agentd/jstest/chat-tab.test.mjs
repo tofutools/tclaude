@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const at = (minute) => new Date(2026, 5, 16, 10, minute).toISOString();
 const post = (seq, extra = {}) => ({ id: `po_${seq}`, seq, version: seq, author: 'agt_a', author_name: 'ann', body: `post ${seq}`, created_at: at(seq * 10), ...extra });
@@ -517,6 +518,7 @@ test('two agents of the same name are told apart in the list', async () => {
 });
 
 test('who is offline is said at the field, and starting them is offered under the post', async (t) => {
+  holdClock(t);
   const asked = [];
   const started = [];
   let refuse = '';
@@ -531,7 +533,7 @@ test('who is offline is said at the field, and starting them is offered under th
   const type = async (text) => {
     const field = root.querySelector('.chat-channel-pane textarea');
     await harness.act(() => { field.value = text; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
-    await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 450); }));
+    await harness.act(() => pass(450));
     await settle();
   };
   await type('look here @bob');
@@ -709,11 +711,12 @@ const crew = [agent('agt_a', 'ann', 'working', 'Bash'), agent('agt_b', 'bob', ''
 const withCrew = (snapshot) => ({ ...snapshot, agents: [...crew, guest], groups: [{ name: 'web', members: crew.map((one) => ({ ...one, role: one.title === 'ann' ? 'reviewer' : '' })) }] });
 
 test('what agents do is at their names and under the field, and the members are at the right', async (t) => {
+  holdClock(t);
   const did = [];
   const actions = { ...noActions, members: async () => ({ members: [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }] }), terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
   const { harness, snapshot, state, settle, root, mounted } = await setup(t, { actions });
   await harness.act(() => { snapshot.value = withCrew(snapshot.value); });
-  await harness.act(() => new Promise((done) => setTimeout(done, 1100)));
+  await harness.act(() => pass(1100));
   await settle();
   const dot = root.querySelector('.chat-post-head .chat-dot');
   assert.deepEqual([dot.getAttribute('aria-label'), dot.className], ['working: Bash', 'chat-dot chat-dot-working state-working']);

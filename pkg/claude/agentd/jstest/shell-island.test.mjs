@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByLabelText, getByRole } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 test('shell island reacts to snapshots while preserving keyed usage and footer nodes', async (t) => {
   const harness = await createPreactHarness(t);
@@ -265,6 +266,7 @@ test('footer open PR counter is neutral while only clean CI is running', async (
 });
 
 test('footer open PRs gives the pointer the shared hover grace to reach the popover', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createDashboardState }, { OpenPRs }] = await Promise.all([
     harness.importDashboardModule('js/snapshot-store.js'),
@@ -290,7 +292,7 @@ test('footer open PRs gives the pointer the shared hover grace to reach the popo
   // leave starts a fresh, complete grace period: 80% of it after that second
   // leave, the original timer would already have fired if it survived.
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/hover-popover.js');
-  const wait = (ms) => harness.act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const wait = (ms) => harness.act(() => pass(ms));
   await wait(HOVER_CLOSE_MS * 0.4);
   await harness.act(() => harness.fireEvent(root, 'mouseenter'));
   await harness.act(() => harness.fireEvent(root, 'mouseleave'));
@@ -737,6 +739,7 @@ test('footer open MRs shows your recently closed merge requests with their final
 });
 
 test('footer open PR titles open the PR details card unless turned off', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createDashboardState }, { dashPrefs }, { OpenPRs }] = await Promise.all([
     harness.importDashboardModule('js/snapshot-store.js'),
@@ -766,7 +769,7 @@ test('footer open PR titles open the PR details card unless turned off', async (
   // The card lingers briefly after the pointer leaves; wait that out so the
   // Escape below reaches a title with no card open.
   const { HOVER_CLOSE_MS } = await harness.importDashboardModule('js/pr-checks-hover.js');
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, HOVER_CLOSE_MS + 20)));
+  await harness.act(() => pass(HOVER_CLOSE_MS + 20));
   const title = c.querySelector('a.open-pr-title');
   await harness.act(() => harness.fireEvent(title, 'keydown', { key: 'Escape' }));
   assertAbsent(c.querySelector('#open-prs-popover'), 'Escape on a title with no card open closes the popover');

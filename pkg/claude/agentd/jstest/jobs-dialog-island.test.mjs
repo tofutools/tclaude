@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { assertAbsent, assertSameNode } from './assertions.mjs';
 import { createPreactHarness, getByRole } from './preact-harness.mjs';
 import { comboPick } from './combobox-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 function deferred() {
   let resolve;
@@ -245,6 +246,7 @@ test('cron action picker gates spawn and submits the full scheduled-worker paylo
 });
 
 test('cron explainer rejects stale responses while stacked pickers and live snapshots retain the draft', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { CronDialog } = await harness.importDashboardModule('js/jobs-dialog-island.js');
   const requests = [];
@@ -269,7 +271,7 @@ test('cron explainer rejects stale responses while stacked pickers and live snap
   assert.deepEqual(requests.map((request) => request.expr), ['@daily']);
   const cron = mounted.container.querySelector('#cron-create-cron');
   await harness.input(cron, '*/5 * * * *');
-  await new Promise((resolve) => setTimeout(resolve, 375));
+  await pass(375);
   assert.deepEqual(requests.map((request) => request.expr), ['@daily', '*/5 * * * *']);
   requests[1].resolve({ valid: true, description: 'every five minutes', next: [], tz: 'UTC' });
   await harness.act(() => requests[1].promise);
