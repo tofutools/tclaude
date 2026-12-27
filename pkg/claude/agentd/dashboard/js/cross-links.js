@@ -166,7 +166,7 @@ export function showCard(find, { focus, shown = null, missing = null }) {
   if (!live()) return;
   land((fallback) => (fallback ? null : find()), { missing, mark: (el) => {
     blip(el, { look: 'card-shown', ms: CARD_MS });
-    if (!document.querySelector('[aria-modal="true"], dialog[open]')) focus(el)?.focus?.({ preventScroll: true });
+    if (![...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(visible)) focus(el)?.focus?.({ preventScroll: true });
     shown?.();
   } });
 }

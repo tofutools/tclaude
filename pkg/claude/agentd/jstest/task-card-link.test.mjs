@@ -68,6 +68,11 @@ const shown = async (m, id = 'tk_1') => {
 test('a link to a card unfolds the board for it, outlines it and gives it the focus, and opens and stores nothing', async (t) => {
   const m = await mountBoard(t);
   assert.equal(m.card('tk_1'), null, 'the board is folded');
+  // The page has dialogs that are closed.
+  const closed = m.harness.document.createElement('div');
+  closed.innerHTML = '<div hidden><div aria-modal="true"></div></div>';
+  m.harness.document.body.append(closed);
+  t.after(() => closed.remove());
   const card = await shown(m);
   assert.ok(m.harness.document.querySelector('#drop-landing-layer .card-shown'), 'outlined');
   assert.equal(m.harness.document.activeElement, card.querySelector('.tb-title'), 'Enter opens it');
