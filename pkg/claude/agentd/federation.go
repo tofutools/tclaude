@@ -1231,6 +1231,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 	if err := db.ExpireFederationProposals(now); err != nil {
 		slog.Warn("federation: proposal expiry failed", "error", err)
 	}
+	settleChatUntold(now)
 	if rt.cl.Status().State != client.StateConnected {
 		return
 	}
@@ -1259,7 +1260,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 				slog.Warn("chat: a notice waits, as it could not be read whom it is for", "error", err)
 				continue
 			} else if !current {
-				_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "the post is not for them any more")
+				_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, db.ChatNoticeNotTheirs)
 				continue
 			}
 		}

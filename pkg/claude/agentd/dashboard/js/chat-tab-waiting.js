@@ -10,7 +10,7 @@ import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { WaitingThere } from './chat-tab-there.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
-import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, waitsForYou, calledHere } from './chat-tab-model.js';
+import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, threadStatus, untoldText, waitsForYou, calledHere } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -26,7 +26,7 @@ function WaitingRow({ row, picks, onOpen }) {
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} /><div class="chat-waiting-facts">${facts}</div>
-      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${calledHere(row.waits_for.id, row.waits_for.name)}</span></div>`}
+      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">${untoldText(row) ? threadStatus(row).text : `waits for ${calledHere(row.waits_for.id, row.waits_for.name)}`}</span></div>`}
       ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}
       ${yours && !post.choices && post.question && picks && canPickIn(row.channel) && html`<${Ended} post=${post} picks=${picks} />`}</div>
     <${Button} size="sm" class="chat-waiting-open" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>

@@ -59,13 +59,19 @@ export const toConfirm = (thread) => thread?.proposed?.to?.id === OPERATOR && !t
 // needsYou: the operator can answer in it wherever it is, also where they only read along.
 export const needsYou = (thread) => waitsForYou(thread) || toConfirm(thread);
 
+// untoldText says that whoever a thread waits for, on another machine, will not answer; '' when they can.
+export const untoldText = (thread) => ({ refused: 'was not told', closed: 'can’t read it any more' }[thread?.waits_for && thread.waits_untold] || '');
+
 // threadStatus is what a thread's chip says: 'you', 'done', 'other' (it waits
 // for `name`) or 'open'.
 export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
   if (thread?.done) return { kind: 'done', text: 'done' };
   if (thread?.proposed) return { kind: 'proposed', text: toConfirm(thread) ? 'done?' : `done? ${thread.proposed.to.name} confirms` };
-  if (thread?.waits_for) return { kind: 'other', text: `waiting for ${calledHere(thread.waits_for.id, thread.waits_for.name)}` };
+  if (thread?.waits_for) {
+    const who = calledHere(thread.waits_for.id, thread.waits_for.name), untold = untoldText(thread);
+    return { kind: 'other', text: untold ? `${who} ${untold}` : `waiting for ${who}` };
+  }
   return { kind: 'open', text: 'open' };
 }
 
