@@ -315,7 +315,7 @@ func TestChatNotices_SoManyAtMost(t *testing.T) {
 		names = append(names, fmt.Sprintf("@n%02d@bob", i))
 	}
 	assert.Len(t, h.here(h.carl, map[string]any{"thread": root.ID, "body": "good"}).ToldThere, 30)
-	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": strings.Join(names, " ")}), h.carl)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "look, " + strings.Join(names, " ")}), h.carl)
 	rec := testharness.Serve(h.fh.f.Mux, req)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "name fewer")
