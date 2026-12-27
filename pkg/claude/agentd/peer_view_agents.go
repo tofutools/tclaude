@@ -726,6 +726,13 @@ func agentPeerViewRefusal(instanceID, pattern string, r *http.Request, principal
 	if policy != db.FederationPeerAgentViewsAllow {
 		return http.StatusForbidden, "agent_views_off", "this node does not serve peer views to your agents"
 	}
+	if _, chat := peerChatRoutes[pattern]; chat {
+		// Its node asks for the link, and not for a grant (chatLinkToMachine).
+		if name := r.PathValue("name"); !slices.Contains(principal.Groups, name) {
+			return http.StatusForbidden, "agent_footprint", fmt.Sprintf("this touches group:%s, which your node did not check a link of the agent's for", name)
+		}
+		return 0, "", ""
+	}
 	spec, ok := agentPeerViewRoutes[pattern]
 	if !ok {
 		return http.StatusForbidden, "agent_principal", "this route is the remote operator's; an agent may not use it"

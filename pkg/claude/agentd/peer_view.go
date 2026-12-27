@@ -137,6 +137,9 @@ type peerViewRule struct {
 	// unrestrictedOnly rules are held only through unrestricted trust: they
 	// cannot be granted or requested (the human inbox across own nodes).
 	unrestrictedOnly bool
+	// byLink rules are held only through a group link, which the route asks for itself: no
+	// grant and no trust holds them, and a view's metadata leaves them out.
+	byLink bool
 	// invoke runs the route through this node's own dashboard handler under
 	// the peer's grants (peer_grant_routes.go); serve or write is
 	// servePeerInvoke.
@@ -329,6 +332,7 @@ func peerViewRules() map[string]peerViewRule {
 	addPeerHumanInboxRules(rules)
 	addPeerDrawingBoardRules(rules)
 	addPeerTaskboardRules(rules)
+	addPeerChatRules(rules)
 	addPeerHostRules(rules)
 	addPeerMailboxRules(rules)
 	addPeerUsageRules(rules)
@@ -394,6 +398,9 @@ func (v *peerView) allows(rule peerViewRule, groupID int64) bool {
 	if rule.unrestrictedOnly {
 		return v.unrestricted()
 	}
+	if rule.byLink {
+		return false
+	}
 	if v != nil && rule.accessRequest {
 		return peerHasAccess(v.peer.InstanceID)
 	}
@@ -426,6 +433,9 @@ func (v *peerView) metadata() peerViewMetadata {
 	hasAccess := peerHasAccess(v.peer.InstanceID)
 	features := map[string]peerViewRule{}
 	for _, rule := range peerViewRules() {
+		if rule.byLink {
+			continue
+		}
 		features[rule.feature] = rule
 	}
 	for _, rule := range features {

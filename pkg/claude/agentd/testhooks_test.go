@@ -696,6 +696,28 @@ func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
 }
 
+// PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
+func PeerChatRoutePatterns() []string {
+	var out []string
+	for pattern := range peerChatRoutes {
+		out = append(out, pattern)
+	}
+	return out
+}
+
+// PeerAgentViewHandlerForTest answers an agent of a linked machine, for the groups that its
+// machine checked.
+func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
+	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
+}
+
+// ResetChatPeerLimitsForTest forgets what linked machines asked for.
+func ResetChatPeerLimitsForTest() {
+	chatPeerReads.mu.Lock()
+	defer chatPeerReads.mu.Unlock()
+	clear(chatPeerReads.at)
+}
+
 // ChatRoutePatterns are the patterns of all chat routes.
 func ChatRoutePatterns() []string {
 	var out []string

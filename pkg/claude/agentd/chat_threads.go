@@ -524,7 +524,7 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
 	out["channel_name"], out["kind"] = view.Name, view.Kind
 	out["mentioned"] = chatMentionViews(mentions[p.ID])
-	links, err := chatLinkViews(by.ID, []*db.ChatPost{p})
+	links, err := chatLinkViews(chatReader(by), []*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -680,7 +680,7 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	out := map[string]any{"first": first[0]}
-	if link := chatPostURL(p); link != "" {
+	if link := chatPostURL(p); link != "" && by.here() {
 		out["url"] = link
 	}
 	if by.operator() {

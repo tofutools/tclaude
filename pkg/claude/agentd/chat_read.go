@@ -17,7 +17,7 @@ import (
 // middle marks only its posts. What it was not shown is still sent to it.
 func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatPageFound) error {
 	posts := found.posts
-	if by.operator() {
+	if by.operator() || !by.here() {
 		return nil
 	}
 	shown := []string{}
@@ -85,7 +85,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	var err error
 	if by.operator() {
 		unread, err = chatNews.channels()
-	} else {
+	} else if by.here() {
 		unread, err = db.ChatUnreadOf(by.ID, only)
 	}
 	if err != nil {
@@ -121,7 +121,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 				rows[i].Closed, rows[i].RecentAt, rows[i].Waits = d.Closed, rfc3339(d.RecentAt), d.Waits
 			}
 		}
-		if rows[i].Along != "" {
+		if rows[i].Along != "" || !by.here() {
 			continue
 		}
 		u := unread[rows[i].ID]

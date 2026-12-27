@@ -133,7 +133,7 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 		members, _ = db.ListChatMembers(c.ID)
 	}
 	out := chatChannelViewWith(c, by, members, chatParticipantName)
-	if c.Kind == db.ChatTopic {
+	if c.Kind == db.ChatTopic && by.here() {
 		// A failed read leaves them out, as with the names.
 		admins, _ := db.ChatAdmins(c.ID)
 		out.Admins = admins[c.ID]
@@ -269,6 +269,20 @@ func chatShownAuthor(p *db.ChatPost) string {
 	return p.AuthorName
 }
 
+// chatForElsewhere leaves out what is of use on this machine only: where a file is served, and why
+// an agent did not start.
+func chatForElsewhere(view *chatPostJSON) {
+	for _, f := range view.Files {
+		f.URL = ""
+	}
+	if view.TaskFor != nil {
+		view.TaskFor.Why = ""
+	}
+	if view.State != nil && view.State.Start != nil {
+		view.State.Start.Why = ""
+	}
+}
+
 func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) {
 	threads, err := db.ChatThreadsOf(posts)
 	if err != nil {
@@ -282,7 +296,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
-	links, err := chatLinkViews(by.ID, posts)
+	links, err := chatLinkViews(chatReader(by), posts)
 	if err != nil {
 		return nil, err
 	}
@@ -330,6 +344,9 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 			view.State.Tasks = tasks[p.ID]
+		}
+		if !by.here() {
+			chatForElsewhere(&view)
 		}
 		out = append(out, view)
 	}
