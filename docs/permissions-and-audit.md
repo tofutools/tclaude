@@ -123,6 +123,17 @@ for a grant, an owner, a group's settings, a spawn, a scribe, a spawn profile, a
 deploy of a template, a clone, joining a group, or amending a process run. The popup of a deploy lists the rights of each
 new agent.
 
+It also works for an import, which is asked for once, with all that its file gives:
+
+- `tclaude config import --apply`: nothing is written when it is refused. The preview says when
+  the bundle gives more than the agent may give.
+- `tclaude agent templates import` and `templates starters install`: without `--ask-human`, the
+  roles and profiles that give too much are left out, with a warning
+- spawn profiles from a file, and re-applying a profile to an agent, over the API
+
+A role or spawn profile that gets another name, or a profile that gets another alias, is judged
+by all that it gives: a template or a schedule may refer to that name already.
+
 The dashboard's deploy dialog and `tclaude agent templates show` list what each agent of a
 template gets, also by its role or profile, before anything is started.
 

@@ -725,6 +725,10 @@ tclaude config import --file setup.json                 # preview and diff
 tclaude config import --file setup.json --apply --replace
 ```
 
+An agent that applies a bundle needs `config.import` and what the bundle's roles, profiles and
+default permissions give. With `--ask-human` you are asked for what it lacks
+([What an agent can give others](permissions-and-audit.md#what-an-agent-can-give-others)).
+
 The versioned JSON envelope records creation time and the creating tclaude
 version. Its independently selectable sections are `profiles`, `roles`,
 `saved-prompts`, `templates`, `sandbox-profiles`, `default-permissions`, `process-templates`
