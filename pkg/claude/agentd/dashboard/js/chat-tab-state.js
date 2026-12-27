@@ -19,7 +19,7 @@ import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} } }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} }, now = Date.now }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -35,7 +35,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const search = createChatSearch({ api });
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
-  const elsewhere = createElsewhere({ api });
+  const elsewhere = createElsewhere({ api, now });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.

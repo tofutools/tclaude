@@ -116,15 +116,17 @@ export function ElsewherePane({ elsewhere, writing, onBack, here }) {
     if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
     pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready, address]);
+  // On the phone the head of the pane is the top bar, which has no room for it.
+  const status = first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`;
   const again = html`<${Button} size="sm" disabled=${busy} busy=${busy} onClick=${elsewhere.check}>${busy ? 'Trying…' : 'Try again'}<//>`;
   return html`<${NamesContext.Provider} value=${NO_NAMES}><${RefsContext.Provider} value=${null}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Thread on ${machine}`} tabindex="-1" ref=${pane}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Thread</h2>
       <span class="chat-facts">${elsewherePlace(channel)}</span>
-      ${first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`}
+      ${status}
     </div>
-    <p class="chat-outside"><span aria-hidden="true">⇄</span> <span><strong>On ${machine}, another machine.</strong> From outside: names and texts are as ${machine} sends them.</span></p>
+    <p class="chat-outside"><span aria-hidden="true">⇄</span> <span><strong>On ${machine}, another machine.</strong> From outside: names and texts are as ${machine} sends them.${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}</span></p>
     ${!ready && (error ? html`<div class="chat-silent" role="alert"><p>${whyNot(error, machine)}</p>${again}</div>` : html`<div class="empty" role="status">Asking ${machine}…</div>`)}
     ${ready && error && html`<div class="chat-silent" role="status"><p>${whyNot(error, machine)} This is from ${clockTime(new Date(elsewhere.readAt.value).toISOString())}.</p>${again}</div>`}
     ${ready && html`<${PostList} key=${address} feed=${elsewhere.feed.value} here=${here} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
