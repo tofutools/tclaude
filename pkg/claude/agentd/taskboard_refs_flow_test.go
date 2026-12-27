@@ -235,6 +235,22 @@ func TestTaskboardPRRefTitleIsForTheOperator(t *testing.T) {
 	assert.Contains(t, whole, reviewer)
 }
 
+// acme/shop#7 can be an issue or a pull request. What a lookup found is kept for all who read the
+// board, but for a pull request's title.
+func TestTaskboardLookupKeepsNoPRTitle(t *testing.T) {
+	h := newTaskboardFlow(t)
+	h.f.HaveGroup("crew")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/7", "https://github.com/acme/shop/pull/7", "title of seven")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/pull/8", "", "title of eight")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/9", "", "title of nine")
+	rec := h.call("", http.MethodPost, "/v1/groups/crew/taskboard/tasks",
+		map[string]any{"title": "all three", "add_refs": []string{"acme/shop#7", "acme/shop#8", "acme/shop#9"}})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "title of seven")
+	assert.NotContains(t, rec.Body.String(), "title of eight")
+	assert.Contains(t, rec.Body.String(), "title of nine", "an issue's title stays")
+}
+
 // A task cloned or moved in keeps all of its refs.
 func TestTaskboardTransferKeepsRefs(t *testing.T) {
 	h := newTaskboardFlow(t)

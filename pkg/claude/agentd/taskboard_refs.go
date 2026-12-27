@@ -261,9 +261,9 @@ func stampTaskRefStatus(views []taskboardTaskView, whole bool) {
 
 // taskboardShowsPRTitles reports whether the caller is the operator. The titles of pull requests
 // and who reviewed them are read with the operator's login, so agents and the grants of a linked
-// node get neither.
+// node get neither, and nor does what is built for nobody in particular (a nil request).
 func taskboardShowsPRTitles(r *http.Request) bool {
-	return callerIsHuman(r) && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil
+	return r != nil && callerIsHuman(r) && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil
 }
 
 // taskboardRefTracker is what a tracker said about a ref's issue at its
@@ -281,13 +281,23 @@ func taskRefTrackerCacheKey(kind, refURL, label string) string {
 	if k == "" {
 		return ""
 	}
+	if kind == "github" {
+		// The entries before this were kept without looking whether it is a pull request.
+		k += "\x00issue"
+	}
 	h := sha256.Sum256([]byte("task-ref\x00" + k))
 	return "tref_" + hex.EncodeToString(h[:8])
 }
 
-// saveTaskRefTracker keeps what a lookup found about a ref's issue.
-func saveTaskRefTracker(kind, refURL, label, title, status string) {
-	key := taskRefTrackerCacheKey(kind, refURL, label)
+// saveTaskRefTracker keeps what a lookup found about a ref's issue, for all who read the board.
+// A pull request's title is not for all of them (taskboardShowsPRTitles), so it is not kept.
+func saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status string) {
+	for _, u := range []string{refURL, resolvedURL} {
+		if _, pr := taskRefPRNumber(u); pr {
+			return
+		}
+	}
+	key := taskRefTrackerCacheKey(kind, firstNonEmpty(refURL, resolvedURL), label)
 	if key == "" || (title == "" && status == "") {
 		return
 	}
