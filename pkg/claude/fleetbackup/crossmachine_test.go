@@ -3,6 +3,7 @@ package fleetbackup_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,6 +109,12 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 			Files: []db.ChatFile{{Filename: "shot.png", ContentType: "image/png", SizeBytes: 9, StoragePath: filepath.Join(old, shot)}}})
 		require.NoError(t, err)
 
+		own, _, err := db.AddChatPost(db.NewChatPost{ChannelID: channel.ID, Author: db.ChatOperator, AuthorName: db.ChatOperator, Body: "mine"})
+		require.NoError(t, err)
+
+		mail, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: team.ID, ToConv: "conv-1", Body: "ship it", OperatorAuthored: true})
+		require.NoError(t, err)
+
 		_, err = fleetbackup.Run(context.Background(), cfg, store)
 		require.NoError(t, err)
 
@@ -136,6 +143,9 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 		}
 		assert.Equal(t, filepath.Join(home, shot), query[string](t, home, "SELECT storage_path FROM chat_post_files WHERE post_id = '"+post.ID+"'"))
 		assert.Equal(t, "a picture", read(shot))
+		assert.Equal(t, db.ChatOperator, query[string](t, home, "SELECT author FROM chat_posts WHERE id = '"+own.ID+"'"), "a restore is no import")
+		assert.Equal(t, "", query[string](t, home, fmt.Sprintf("SELECT from_conv FROM agent_messages WHERE id = %d", mail)))
+		assert.Equal(t, 1, query[int](t, home, fmt.Sprintf("SELECT COUNT(*) FROM operator_agent_messages WHERE message_id = %d", mail)))
 		// The conversation is where Claude Code looks for it, with only its
 		// working folder changed.
 		newConv := here(".claude/projects/ENC/conv-1.jsonl")

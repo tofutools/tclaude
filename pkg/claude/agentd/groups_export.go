@@ -598,9 +598,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	// conversations outside the file drop (import_foreign_refs.go).
 	foreignWarnings := dropImportForeignRefs(exp)
 	foreignWarnings = append(foreignWarnings, remapImportForeignSenders(exp, convExistsLocally)...)
-	if keep.restrictedPeer {
-		foreignWarnings = append(foreignWarnings, remapImportOperatorMail(exp)...)
-	}
+	foreignWarnings = append(foreignWarnings, nameImportOperatorMail(exp)...)
 	// The board's setup is previewed as the file carries it, checked: the
 	// import may still leave it out (board_options=false).
 	board, boardWarnings := sanitizeTaskboardSetup(exp.Taskboard, nil)
@@ -896,9 +894,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 	// (import_foreign_refs.go). A peer import already refused them.
 	foreignWarnings := dropImportForeignRefs(exp)
 	foreignWarnings = append(foreignWarnings, remapImportForeignSenders(exp, convExistsLocally)...)
-	if keep.restrictedPeer {
-		foreignWarnings = append(foreignWarnings, remapImportOperatorMail(exp)...)
-	}
+	foreignWarnings = append(foreignWarnings, nameImportOperatorMail(exp)...)
 	// The board's setup lands checked, or not at all when the import leaves
 	// it out.
 	if keep.noBoard {

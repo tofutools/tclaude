@@ -1319,7 +1319,12 @@ func handleDashboardMailboxMarkRead(w http.ResponseWriter, r *http.Request) {
 }
 
 // shownTitleOf is a conversation's cached title as people read it (agent.ShownTitle).
-func shownTitleOf(conv string) string { return shownTitle(conv, agent.CachedTitle(conv)) }
+func shownTitleOf(conv string) string {
+	if db.ImportedSender(conv) {
+		return conv
+	}
+	return shownTitle(conv, agent.CachedTitle(conv))
+}
 
 // shownTitle is agent.ShownTitle for a conversation's title that is read already. It looks
 // the id up only when it is needed.

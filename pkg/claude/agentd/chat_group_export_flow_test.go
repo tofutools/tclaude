@@ -165,7 +165,8 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 			require.NoError(t, json.Unmarshal(thread.Body.Bytes(), &answers))
 			require.Len(t, answers.Replies, 2)
 			assert.Equal(t, "see "+first.ID+" of "+ann, answers.Replies[0].Body, "ids in the text go along")
-			assert.Equal(t, db.ChatOperator, answers.Replies[1].Author)
+			assert.Equal(t, db.ChatImportedOperator, answers.Replies[1].Author)
+			assert.Equal(t, db.ChatImportedOperator, answers.Replies[1].AuthorName)
 
 			outside := h.teamPosts("", "ch:copy/ops")
 			require.Len(t, outside, 1)
@@ -180,9 +181,73 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 			// It goes on as any channel does.
 			mail = len(inboxOf(t, res.ConvRemaps[teamAnn]))
 			h.send(res.ConvRemaps[teamBob], map[string]any{"thread": first.ID, "body": "on it"})
-			assert.Equal(t, "1 1 threads 1", h.unread("ch:copy/main"), "the operator is in the thread")
+			assert.Equal(t, "1 0", h.unread("ch:copy/main"), "new, but not for the operator here, who wrote nothing in the thread")
 			assert.Len(t, inboxOf(t, res.ConvRemaps[teamAnn]), mail+1, "Ann is in the thread")
 		})
+	}
+}
+
+// Scenario: the operator wrote, asked, reacted, finished a thread and ended a question. In the
+// copy none of that is by the operator who is here, nor in a copy of the copy, and a name
+// that passes for the operator's is given to nobody.
+func TestChatGroupImport_TheFilesOperatorIsNobodyHere(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	said := h.send("", map[string]any{"channel": "ch:team/main", "body": "all fine"})
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPost, "/v1/chat/reactions", map[string]any{"post": said.ID, "emoji": "eyes"}).Code)
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": said.ID, "done": true}).Code)
+	ended := h.send(teamAnn, map[string]any{"channel": "ch:team/main", "body": "Which way?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, h.endQuestion("", ended.ID, map[string]any{"end": true}))
+	h.send(teamAnn, map[string]any{"channel": "ch:team/main", "body": "hello @operator"})
+
+	exp, err := groupexport.Unmarshal(h.export("", "format=zip").Body.Bytes())
+	require.NoError(t, err)
+	posts := exp.Chat.Channels[0].Posts
+	reacted := slices.IndexFunc(posts, func(p groupexport.ChatPost) bool { return p.ID == said.ID })
+	require.Len(t, posts[reacted].Reactions, 1)
+	posts[reacted].Reactions = append(posts[reacted].Reactions,
+		groupexport.ChatReaction{Emoji: posts[reacted].Reactions[0].Emoji, ID: "Operator", Name: "the operator", At: posts[reacted].CreatedAt})
+	file, err := groupexport.Marshal(exp)
+	require.NoError(t, err)
+	waiting := h.waiting("", "")
+
+	for _, as := range []string{"copy", "again"} {
+		res := importArchiveOK(t, h.f, file, h.f.TestCwd(as), as)
+		d, err := db.Open()
+		require.NoError(t, err)
+		count := func(who, table, column, of string) (n int) {
+			t.Helper()
+			require.NoError(t, d.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE `+column+` = ? AND `+of+` IN (
+				SELECT p.id FROM chat_posts p JOIN chat_channels c ON c.id = p.channel_id WHERE c.group_id = ?)`, who, res.GroupID).Scan(&n))
+			return n
+		}
+		for _, at := range [][3]string{
+			{"chat_posts", "author", "id"}, {"chat_posts", "author_name", "id"}, {"chat_posts", "asks", "id"}, {"chat_posts", "CASE WHEN ended <> '' THEN ended ->> 'by' END", "id"},
+			{"chat_threads", "updated_by", "root_id"}, {"chat_mentions", "participant", "post_id"},
+			{"chat_reactions", "participant", "post_id"}, {"chat_reactions", "name", "post_id"},
+		} {
+			assert.Zero(t, count(db.ChatOperator, at[0], at[1], at[2]), at)
+			assert.NotZero(t, count(db.ChatImportedOperator, at[0], at[1], at[2]), at)
+		}
+		assert.Zero(t, count("the operator", "chat_reactions", "name", "post_id"))
+		channels, err := db.ListChatGroupChannels(res.GroupID, true)
+		require.NoError(t, err)
+		admins, err := db.ChatAdmins("")
+		require.NoError(t, err)
+		for _, c := range channels {
+			assert.NotEqual(t, db.ChatOperator, c.CreatedBy)
+			var member int
+			require.NoError(t, d.QueryRow(`SELECT COUNT(*) FROM chat_members WHERE channel_id = ? AND participant IN (?, ?)`, c.ID, db.ChatOperator, db.ChatImportedOperator).Scan(&member))
+			assert.Zero(t, member)
+			assert.NotContains(t, admins[c.ID], db.ChatImportedOperator)
+		}
+		assert.Equal(t, waiting, h.waiting("", ""), "nothing in it waits for the operator")
+		assert.Empty(t, h.unread("ch:"+as+"/main"))
+		out, stderr, rc := h.cli("", "history", "ch:"+as+"/main")
+		require.Zero(t, rc, stderr)
+		assert.Contains(t, out, db.ChatImportedOperator)
+		rec := h.call("", http.MethodGet, "/v1/groups/"+as+"/export?format=zip", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		file = rec.Body.Bytes()
 	}
 }
 

@@ -160,10 +160,6 @@ type importKeep struct {
 	noChat bool
 	// fromPeer is a request from another machine, which cannot reach the chat.
 	fromPeer bool
-	// restrictedPeer is a federation peer importing under its grants
-	// (peer_import.go): its file's operator mail must not land as this node's
-	// operator's (remapImportOperatorMail).
-	restrictedPeer bool
 }
 
 // importForwardedKey marks a request a federation peer forwarded through its
@@ -186,7 +182,6 @@ func importKeepCaller(r *http.Request) bool {
 // readImportKeep reads the selection off an import request.
 func readImportKeep(r *http.Request) importKeep {
 	k := parseImportKeep(r.URL.Query(), importKeepCaller(r))
-	k.restrictedPeer = peerGrantFromRequest(r) != nil
 	forwarded, _ := r.Context().Value(importForwardedKey{}).(bool)
 	k.fromPeer = forwarded || requestFromPeerNode(r)
 	return k

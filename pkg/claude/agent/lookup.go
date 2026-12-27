@@ -567,6 +567,9 @@ func FreshTitle(convID string) string {
 // lands. Off that hot path, or where the monitor may not be running
 // (the CLI), use FreshTitle.
 func CachedTitle(convID string) string {
+	if db.ImportedSender(convID) {
+		return convID
+	}
 	row, _ := db.GetConvIndex(convID)
 	return CachedTitleFromParts(row, pendingName(convID))
 }

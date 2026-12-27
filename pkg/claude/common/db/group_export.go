@@ -294,7 +294,8 @@ func collectAudit(d *sql.DB, groupID int64) ([]groupexport.AuditEntry, error) {
 func collectMessages(d *sql.DB, groupID int64) ([]groupexport.Message, error) {
 	rows, err := d.Query(`
 		SELECT id, from_conv, to_conv, subject, body, created_at, delivered_at,
-		       read_at, parent_id, to_recipients, cc_recipients, original_to_conv
+		       read_at, parent_id, to_recipients, cc_recipients, original_to_conv,
+		       EXISTS (SELECT 1 FROM operator_agent_messages o WHERE o.message_id = agent_messages.id)
 		FROM agent_messages WHERE group_id = ? AND `+notChatWake+` ORDER BY id`, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("collect messages: %w", err)
@@ -306,7 +307,7 @@ func collectMessages(d *sql.DB, groupID int64) ([]groupexport.Message, error) {
 		var createdAt, deliveredAt, readAt dbTimestamp
 		if err := rows.Scan(&m.ID, &m.FromConv, &m.ToConv, &m.Subject, &m.Body,
 			&createdAt, &deliveredAt, &readAt, &m.ParentID,
-			&m.ToRecipients, &m.CcRecipients, &m.OriginalToConv); err != nil {
+			&m.ToRecipients, &m.CcRecipients, &m.OriginalToConv, &m.OperatorAuthored); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
 		m.CreatedAt = exportTimestamp(createdAt)
@@ -753,6 +754,9 @@ func (c *importCtx) permissionScope(slug, raw string) (string, error) {
 // actor route through here so that by the time enrollments() replays archived
 // metadata, createdActors is complete — see the importCtx.createdActors note.
 func (c *importCtx) ensureActor(conv, via string) (string, error) {
+	if ImportedSender(conv) {
+		return "", fmt.Errorf("%q is no conversation", conv)
+	}
 	pre, err := c.checkConversationCollision(conv)
 	if err != nil {
 		return "", err

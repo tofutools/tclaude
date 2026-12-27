@@ -1184,7 +1184,9 @@ func describeReply(c *auditCtx) {
 			if target == "" {
 				target = orig.FromConv
 			}
-			if target != "" {
+			if db.ImportedSender(target) {
+				c.fields.TargetLabel = target
+			} else if target != "" {
 				c.fields.TargetConv, c.fields.TargetLabel = resolveAuditTarget(target)
 			}
 		}

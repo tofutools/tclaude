@@ -446,10 +446,7 @@ func completeInboxMessageIDs(_ *cobra.Command, _ []string, toComplete string) []
 		if !strings.HasPrefix(idStr, toComplete) {
 			continue
 		}
-		desc := "from " + m.FromConv
-		if len(m.FromConv) >= 8 {
-			desc = "from " + m.FromConv[:8]
-		}
+		desc := "from " + shortAgentID("", m.FromConv)
 		if m.Subject != "" {
 			desc += " — " + m.Subject
 		}

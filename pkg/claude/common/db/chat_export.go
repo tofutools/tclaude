@@ -394,13 +394,18 @@ func (in *chatImport) keepOrNew(id, prefix, taken string) error {
 // participant finds who an id in the file is here. One of the file's agents is the
 // agent that this import made of it. Anybody else is not taken for the agent that has
 // that id here, as with the file's messages (agentd/import_foreign_refs.go): they get a
-// new id, and the posts keep the name.
+// new id, and the posts keep the name. The file's operator is ChatImportedOperator, also
+// when the operator imports it.
 func (in *chatImport) participant(id string) error {
 	if _, ok := in.ids[id]; ok {
 		return nil
 	}
-	if id == "" || id == ChatOperator || id == ChatEveryone {
+	switch id {
+	case "", ChatEveryone:
 		in.ids[id] = id
+		return nil
+	case ChatOperator, ChatImportedOperator:
+		in.ids[id] = ChatImportedOperator
 		return nil
 	}
 	if conv, ok := in.plan.ConvRemap[in.chat.Agents[id]]; ok && conv != "" {
@@ -427,6 +432,14 @@ func (in *chatImport) participant(id string) error {
 		in.ids[id] = id
 	}
 	return nil
+}
+
+// called is the name to store for an id in the file.
+func (in *chatImport) called(id, name string) string {
+	if in.ids[id] == ChatImportedOperator {
+		return ChatImportedOperator
+	}
+	return name
 }
 
 // channelNames are the channels' names, another one for a channel that is called as the
@@ -478,7 +491,7 @@ func (in *chatImport) channel(c groupexport.ChatChannel, name string) error {
 		admins = []string{c.CreatedBy}
 	}
 	for _, who := range admins {
-		if name == "" || who == "" || who == ChatOperator || who == ChatEveryone {
+		if name == "" || who == "" || in.ids[who] == ChatImportedOperator || who == ChatEveryone {
 			continue
 		}
 		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_admins (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
@@ -548,7 +561,7 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		body = chatWithoutFiles(body, p.Files)
 	}
 	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, ended, version, created_at, edited_at, deleted_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], p.AuthorName, title, body,
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], in.called(p.Author, p.AuthorName), title, body,
 		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), ended.stored(), seq,
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
 		return err
@@ -582,7 +595,7 @@ func (in *chatImport) start(id string, p groupexport.ChatPost) error {
 		state = ChatStartFailed
 	}
 	_, err := in.tx.Exec(`INSERT INTO chat_starts (post_id, root_id, agent_id, name, state, why, started_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, cmp.Or(in.ids[p.Root], id), in.ids[p.StartedFor.ID], in.text(p.StartedFor.Name), state, why, in.ids[p.Author], dbTimeText(p.CreatedAt))
+		id, cmp.Or(in.ids[p.Root], id), in.ids[p.StartedFor.ID], in.called(p.StartedFor.ID, in.text(p.StartedFor.Name)), state, why, in.ids[p.Author], dbTimeText(p.CreatedAt))
 	return err
 }
 
@@ -598,7 +611,7 @@ func (in *chatImport) reactions(postID string, reactions []groupexport.ChatReact
 			places[r.Emoji] = len(places) + 1
 		}
 		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, place) VALUES (?, ?, ?, ?, ?, ?)`,
-			postID, r.Emoji, in.ids[r.ID], r.Name, dbTimeText(r.At), places[r.Emoji]); err != nil {
+			postID, r.Emoji, in.ids[r.ID], in.called(r.ID, r.Name), dbTimeText(r.At), places[r.Emoji]); err != nil {
 			return err
 		}
 	}
@@ -655,15 +668,6 @@ func chatFileSize(n int64) string {
 const chatThreadsToMark = chatThreadsIn + ` UNION SELECT p.root_id FROM chat_mentions n JOIN chat_posts p ON p.id = n.post_id
 	WHERE n.participant = '` + ChatEveryone + `' AND n.channel_id = ?2 AND p.root_id IS NOT NULL`
 
-// chatOwnThreadsIn makes the threads of channel ?2 that ?1, the operator, began or wrote in
-// theirs, for what comes after post ?3. Migration 374 has the same rule.
-const chatOwnThreadsIn = `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at, follows)
-	SELECT ?1, p.channel_id, COALESCE(p.root_id, p.id), 0, ?4, ?3 FROM chat_posts p
-	WHERE p.channel_id = ?2 AND p.author = ?1 AND p.source = ''
-		AND NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.root_id = COALESCE(p.root_id, p.id) AND t.state = 'done' AND t.updated_by = ?1)
-	GROUP BY COALESCE(p.root_id, p.id)
-	ON CONFLICT DO UPDATE SET follows = excluded.follows WHERE follows = 0`
-
 // markRead: the operator and everybody in the group has read what the file brought.
 func (in *chatImport) markRead() error {
 	agents, err := queryRows(in.tx, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
@@ -677,9 +681,6 @@ func (in *chatImport) markRead() error {
 		}
 		id, last := in.ids[c.ID], int64(len(c.Posts))
 		if _, err := setChatReadingTx(in.tx, ChatOperator, ChatReading{ChannelID: id, Seq: last, Threads: true}, in.now); err != nil {
-			return err
-		}
-		if _, err := in.tx.Exec(chatOwnThreadsIn, ChatOperator, id, last, dbTime(in.now)); err != nil {
 			return err
 		}
 		for _, agentID := range agents {

@@ -460,6 +460,9 @@ func readBody(p *messageParams, stdin io.Reader, stderr io.Writer) (string, int)
 // pending fallback is what lets receipts, nudges, and inbox audience headers
 // name a freshly spawned Codex agent before its native title-store write lands.
 func titleFor(convID string) string {
+	if db.ImportedSender(convID) {
+		return convID
+	}
 	row, _ := db.GetConvIndex(convID)
 	return displayTitleFromParts(row, pendingName(convID))
 }
@@ -479,6 +482,9 @@ func short(convID string) string {
 // carries no agent_id (a resolved candidate that isn't an agent).
 func shortAgentID(agentID, convID string) string {
 	if agentID == "" {
+		if db.ImportedSender(convID) {
+			return convID
+		}
 		return short(convID)
 	}
 	if len(agentID) >= 12 {
@@ -508,6 +514,9 @@ const nudgeSenderNameMax = 32
 // line. Falls back to the bare short id when the sender has no indexed
 // title, or one that passes for the operator, so the label is never empty.
 func MessageSenderLabel(fromConv, fromAgent string) string {
+	if db.ImportedSender(fromConv) {
+		return fromConv
+	}
 	id := shortAgentID(fromAgent, fromConv)
 	name := NoticeSenderName(TitleFor(fromConv))
 	if name == "" {
@@ -593,6 +602,9 @@ func ShownTitle(title, id string) string {
 
 // SenderTitle is TitleFor for a sender, "" when it would pass for the operator.
 func SenderTitle(convID string) string {
+	if db.ImportedSender(convID) {
+		return convID
+	}
 	title := TitleFor(convID)
 	if PassesForOperator(title) {
 		return ""
