@@ -1560,7 +1560,7 @@ channel and to the list, and the phone's Back goes where you came from.
   details.
 - What the agents do is shown by the same signs as on the desktop, at their names and in
   the line under the field. While an agent there is stuck in its terminal, a red bar over the field
-  says so and for how long, with **Open terminal**. **Stuck in a terminal** is in the list here too: tap the picture
+  says so, for one agent also for how long, with **Open terminal**. **Stuck in a terminal** is in the list here too: tap the picture
   there for the agent's card, to write to it.
 - **ⓘ**, at the top of a channel or thread, shows who is there and what they do, with a
   field that finds them. Tap an agent to write to it, open its terminal, start it, or, with
