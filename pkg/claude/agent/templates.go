@@ -109,19 +109,18 @@ type templateAgentJSON struct {
 	EffectivePermissionOverrides map[string]db.PermissionOverride `json:"effective_permission_overrides,omitempty"`
 }
 
-// rights lists what a deploy gives the agent beyond its launch: a grant with its limit, and
-// what it is denied.
-func (a templateAgentJSON) rights() []string {
-	var out []string
+// rights lists what a deploy gives the agent beyond its launch, each with its limit, and what
+// it denies it.
+func (a templateAgentJSON) rights() (gets, mayNot []string) {
 	for _, slug := range db.SortedOverrideSlugs(a.EffectivePermissionOverrides) {
 		ov := a.EffectivePermissionOverrides[slug]
 		if ov.Effect == db.PermEffectGrant {
-			out = append(out, (db.PermissionGrant{Slug: slug, Scope: ov.Scope}).Display())
+			gets = append(gets, (db.PermissionGrant{Slug: slug, Scope: ov.Scope}).Display())
 		} else {
-			out = append(out, "not "+slug)
+			mayNot = append(mayNot, slug)
 		}
 	}
-	return out
+	return gets, mayNot
 }
 
 // effectiveOwner is the agent's owner bit for display: the daemon's derived
@@ -403,8 +402,12 @@ func renderTemplateHuman(stdout io.Writer, t templateJSON) {
 		if a.RoleRef != "" {
 			tags = append(tags, "role_ref="+a.RoleRef)
 		}
-		if rights := a.rights(); len(rights) > 0 {
-			tags = append(tags, "gets="+strings.Join(rights, ","))
+		gets, mayNot := a.rights()
+		if len(mayNot) > 0 {
+			tags = append(tags, "may not: "+strings.Join(mayNot, ","))
+		}
+		if len(gets) > 0 {
+			tags = append(tags, "gets="+strings.Join(gets, ","))
 		} else if len(a.Permissions) > 0 {
 			tags = append(tags, "perms="+strings.Join(permissionGrantDisplays(a.Permissions), ","))
 		}

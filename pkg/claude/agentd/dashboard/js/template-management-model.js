@@ -185,11 +185,14 @@ export function templateAgentRights(agent, adopted = null, roles = []) {
       all[grant.slug || grant] = grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant';
   }
   Object.assign(all, adopted?.permission_overrides, agent.effective_permission_overrides);
-  return Object.keys(all).sort().map((slug) => {
+  const gets = [], mayNot = [];
+  for (const slug of Object.keys(all).sort()) {
     const { effect, scope } = typeof all[slug] === 'string' ? { effect: all[slug] } : all[slug];
-    const limit = Object.entries(scope || {}).map(([dim, values]) => `${dim}: ${[].concat(values).join(', ')}`).join('; ');
-    return { slug, denied: effect !== 'grant', limit };
-  });
+    if (effect !== 'grant') { mayNot.push(slug); continue; }
+    const limits = Object.entries(scope || {}).map(([dim, values]) => `${dim.replaceAll('_', ' ')} ${[].concat(values).map((value) => `"${value}"`).join(' or ')}`);
+    gets.push(limits.length ? `${slug} (limited to ${limits.join(', and ')})` : slug);
+  }
+  return { gets, mayNot };
 }
 
 export function moveItem(items, index, direction) {

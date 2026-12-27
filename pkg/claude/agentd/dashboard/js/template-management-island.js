@@ -1283,8 +1283,8 @@ function DeployRosterPreview({ template, prefix, profiles, roles, defaultProfile
     return html`<div key=${`${agent.name}:${index}`} class="tp-row">
       <span class="tp-name">${shown}-${agent.name}</span>${meta &&
       html` <span class="tp-meta">${meta}</span>`}
-      ${rights.length > 0 && html`<span class="tp-rights" title="permissions of its own">🔑 ${rights.map((right, at) => html`${at > 0 && ', '}<span
-        class=${right.denied ? 'tp-denied' : ''}>${right.denied ? 'not ' : ''}${right.slug}${!right.denied && right.limit ? ` (${right.limit})` : ''}</span>`)}</span>`}
+      ${rights.gets.length > 0 && html`<span class="tp-rights">🔑 ${rights.gets.join(', ')}</span>`}
+      ${rights.mayNot.length > 0 && html`<span class="tp-rights tp-denied">may not: ${rights.mayNot.join(', ')}</span>`}
     </div>`;
   })}`;
 }

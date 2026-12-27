@@ -578,10 +578,8 @@ test('what a deploy gives an agent: its own over the default profile over that p
   const harness = await createPreactHarness(t);
   const { templateAgentRights } = await harness.importDashboardModule('js/template-management-model.js');
   const roles = [{ name: 'r', permissions: ['a.one', { slug: 'a.two', scope: { group: ['x', 'y'] } }] }];
-  assert.deepEqual(templateAgentRights({}, null, roles), []);
-  assert.deepEqual(templateAgentRights({ effective_permission_overrides: { 'a.one': 'deny' } }, { role_refs: ['r'], permission_overrides: { 'a.three': 'grant' } }, roles), [
-    { slug: 'a.one', denied: true, limit: '' },
-    { slug: 'a.three', denied: false, limit: '' },
-    { slug: 'a.two', denied: false, limit: 'group: x, y' },
-  ]);
+  assert.deepEqual(templateAgentRights({}, null, roles), { gets: [], mayNot: [] });
+  assert.deepEqual(templateAgentRights({ effective_permission_overrides: { 'a.one': 'deny' } }, { role_refs: ['r'], permission_overrides: { 'a.three': 'grant' } }, roles), {
+    gets: ['a.three', 'a.two (limited to group "x" or "y")'], mayNot: ['a.one'],
+  });
 });
