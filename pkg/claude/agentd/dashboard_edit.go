@@ -2348,6 +2348,10 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		// empty object is written unscoped, which is how the editor clears a
 		// scope; a slug absent from this map keeps whatever scope is stored.
 		Scopes map[string]json.RawMessage `json:"scopes"`
+		// Rules is slug → db.GrantRule for a grant with a scope. A slug absent
+		// from it keeps the rule that is stored beside a scope, and a new grant
+		// without one holds back.
+		Rules map[string]string `json:"rules"`
 		// Carry is the Steward editor's per-grant choice: true stores the slug
 		// for all future Stewards, false stops doing so. On a slug set back to
 		// default, true takes it off this Steward and keeps what is stored for
@@ -2401,6 +2405,12 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		if _, ok := body.Overrides[slug]; !ok {
 			http.Error(w, "scope given for slug "+slug+" which the overrides batch does not set",
 				http.StatusBadRequest)
+			return
+		}
+	}
+	for slug, rule := range body.Rules {
+		if _, err := parseGrantRule(rule); err != nil || body.Overrides[slug] != db.PermEffectGrant {
+			http.Error(w, "invalid rule "+strconv.Quote(rule)+" for slug "+slug+" (want adds or instead, on a grant)", http.StatusBadRequest)
 			return
 		}
 	}
@@ -2524,12 +2534,17 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		if effect != db.PermEffectGrant {
 			desired = ""
 		}
+		next := db.PermissionOverride{Effect: effect, Scope: desired}
+		if effect == db.PermEffectGrant {
+			next.Rule = ruleAfter(stored, desired, db.GrantRule(strings.TrimSpace(body.Rules[slug])))
+		}
 		// A scope change is a real change even when the effect is unchanged:
 		// narrowing an existing grant is the whole point of the scope pickers.
-		if held && stored.Effect == effect && stored.Scope == desired {
+		// So is its rule.
+		if held && stored == next {
 			continue // already at the requested grant/deny with the same scope
 		}
-		if err := db.SetAgentPermissionOverrideWithScope(res.ConvID, slug, effect, desired, granter); err != nil {
+		if err := db.SetAgentPermission(res.ConvID, slug, next, granter); err != nil {
 			http.Error(w, "set "+slug+": "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -2551,11 +2566,11 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 	effective, _ := db.ListAgentPermissionsForConv(res.ConvID)
 	// The editor reseeds its chips from the response, so it has to carry what
 	// was actually stored rather than what was posted.
-	savedScopes := map[string]PermissionScope{}
+	savedScopes, savedRules := map[string]PermissionScope{}, map[string]db.GrantRule{}
 	if saved, err := agentPermissionOverrides(res.ConvID); err == nil {
 		for slug, row := range saved {
 			if scope := permissionScopeFromJSON(row.Scope); len(scope) > 0 {
-				savedScopes[slug] = scope
+				savedScopes[slug], savedRules[slug] = scope, row.Rule
 			}
 		}
 	}
@@ -2569,6 +2584,7 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		"changed":   changed,
 		"overrides": overrides,
 		"scopes":    savedScopes,
+		"rules":     savedRules,
 		"effective": effective,
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -1001,30 +1002,50 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			return false
 		}
 		has := make([]conferredGrant, 0, len(rows))
-		stored := make(map[string]string, len(rows))
+		stored := make(map[string]db.PermissionOverride, len(rows))
 		for _, row := range rows {
 			has = append(has, conferredGrant{Slug: row.Slug, Scope: row.ScopeJSON})
-			stored[row.Slug] = row.ScopeJSON
+			stored[row.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: row.ScopeJSON, Rule: row.Rule}
 		}
 		keepShownLimits(u.r, u.normalizedPermissions)
 		conferred := make([]conferredGrant, 0, len(u.normalizedPermissions))
 		for i, grant := range u.normalizedPermissions {
 			if u.caller != "" && grant.Scope == "" && !grant.ScopeSpecified {
 				// A name alone keeps the limit that is there: what is judged is what is written.
-				grant.Scope = stored[grant.Slug]
-				u.normalizedPermissions[i].Scope = grant.Scope
+				grant.Scope = stored[grant.Slug].Scope
 			}
+			// Likewise the rule. A name alone keeps the limit that is there for the human too.
+			beside := grant.Scope
+			if beside == "" && !grant.ScopeSpecified {
+				beside = stored[grant.Slug].Scope
+			}
+			grant.Rule = ruleAfter(stored[grant.Slug], beside, grant.Rule)
+			u.normalizedPermissions[i] = grant
 			conferred = append(conferred, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
 		}
 		added := addedGrants(has, conferred)
-		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, checkGrantAttenuation(u.caller, grantConferee{}, added),
-			"For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added)) {
+		refusal := checkGrantAttenuation(u.caller, grantConferee{}, added)
+		var opens []conferredGrant
+		if u.caller != "" || peer != nil {
+			next := slices.Clone(u.normalizedPermissions)
+			for i, grant := range next {
+				if grant.Scope == "" && !grant.ScopeSpecified {
+					next[i].Scope = stored[grant.Slug].Scope
+				}
+			}
+			opens = groupHeldBackGrants(rows, next)
+		}
+		if refusal == nil {
+			refusal = checkHeldBack(u.caller, grantConferee{}, opens)
+		}
+		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, refusal,
+			sayHeldBack("For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added), opens)) {
 			return false
 		}
 		// A peer's caller reads as the human here, whom attenuation leaves
 		// unconstrained: hold its rows to the peer ceiling instead.
 		if peer != nil {
-			if err := peerGroupPermissionsFailure(peer.peer, u.g, u.normalizedPermissions); err != nil {
+			if err := peerGroupPermissionsFailure(peer.peer, u.g, u.normalizedPermissions, opens); err != nil {
 				writeError(w, http.StatusForbidden, "permission", err.Error())
 				return false
 			}

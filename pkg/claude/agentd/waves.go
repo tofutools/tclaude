@@ -553,8 +553,7 @@ func applyWaveAgentAccess(res *instantiateAgentResult, g *db.AgentGroup, conv st
 		}
 	}
 	for _, ov := range overrides {
-		if err := db.SetAgentPermissionOverrideWithScope(conv, ov.Slug,
-			ov.Override.Effect, ov.Override.Scope, d.granter); err != nil {
+		if err := db.SetAgentPermission(conv, ov.Slug, ov.Override, d.granter); err != nil {
 			slog.Warn("wave spawn: apply permission override failed",
 				"conv", conv, "slug", ov.Slug, "effect", ov.Override.Effect,
 				"scope", ov.Override.Scope, "error", err)

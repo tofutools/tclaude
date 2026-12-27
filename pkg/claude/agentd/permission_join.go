@@ -123,7 +123,7 @@ func (c clonedRights) check(caller string) error {
 func (c clonedRights) String() string {
 	overrides := make(map[string]db.PermissionOverride, len(c.perms))
 	for _, perm := range c.perms {
-		overrides[perm.Slug] = db.PermissionOverride{Effect: perm.Effect, Scope: perm.ScopeJSON}
+		overrides[perm.Slug] = perm.Override()
 	}
 	says := sayBirth(c.who, false, overrides)
 	if len(c.owns) > 0 && len(overrides) == 0 {

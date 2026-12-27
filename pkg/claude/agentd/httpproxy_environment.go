@@ -31,7 +31,7 @@ func rememberHTTPProxyLaunchGroup(label string, group *db.AgentGroup, overrides 
 	overrideSources := map[string]overridePermSource{}
 	if len(overrides) > 0 {
 		for slug, override := range overrides[0] {
-			overrideSources[slug] = overridePermSource{Effect: override.Effect, ScopeJSON: override.Scope}
+			overrideSources[slug] = overridePermSource{Effect: override.Effect, ScopeJSON: override.Scope, Rule: override.Rule}
 		}
 	}
 	now := time.Now()
@@ -68,7 +68,7 @@ func handleHTTPProxyEnvironment(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				for _, grant := range grants {
-					src.group[grant.Slug] = append(src.group[grant.Slug], grant.ScopeJSON)
+					src.addGroupGrant(grant.Slug, grant.ScopeJSON, grant.Rule)
 				}
 			}
 		}

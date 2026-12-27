@@ -219,7 +219,7 @@ func toAgentBundle(a *paf.Archive, key string, limit int64, dir string) (*agentb
 		d.Groups = append(d.Groups, agentbundle.Group{Name: g.Name, Role: g.Role})
 	}
 	for _, p := range ext.Permissions {
-		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: p.Slug, Effect: p.Effect, Scope: p.Scope, Source: p.Source})
+		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: p.Slug, Effect: p.Effect, Scope: p.Scope, Rule: p.Rule, Source: p.Source})
 	}
 	if ws := env.Workspace; ws != nil {
 		d.Paths = agentbundle.Paths{RepoURL: ws.RepoURL, Cwd: ws.Cwd, Worktree: ws.Worktree, Branch: ws.Branch}

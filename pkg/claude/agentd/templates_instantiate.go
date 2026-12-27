@@ -250,10 +250,12 @@ func composeTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role, prof 
 	// Tier 1: the referenced role's default grants.
 	for _, role := range roles {
 		for _, s := range role.Permissions {
-			candidate := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: s.Scope}
-			if existing, ok := eff[s.Slug]; ok && existing != candidate {
-				return false, nil, &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
-					fmt.Sprintf("roles grant %s with incompatible scopes", s.Slug)}
+			candidate := s.Override()
+			if existing, ok := eff[s.Slug]; ok {
+				if candidate, ok = db.MergeSameGrant(existing, candidate); !ok {
+					return false, nil, &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
+						fmt.Sprintf("roles grant %s with incompatible scopes", s.Slug)}
+				}
 			}
 			set(s.Slug, candidate)
 		}
@@ -293,7 +295,7 @@ func composeTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role, prof 
 		owner = true
 	}
 	for _, s := range a.Permissions {
-		set(s.Slug, db.PermissionOverride{Effect: db.PermEffectGrant, Scope: s.Scope})
+		set(s.Slug, s.Override())
 	}
 
 	out := make([]permOverride, 0, len(order))

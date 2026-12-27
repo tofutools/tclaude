@@ -12,6 +12,7 @@ type PermissionRow struct {
 	Exists bool
 	Effect string // PermEffectGrant or PermEffectDeny; groups only grant
 	Scope  string
+	Rule   GrantRule
 }
 
 // ScopeUpdate decides a row's new scope from its current state. It returns
@@ -26,7 +27,7 @@ var ErrHolderRetired = errors.New("retired or archived")
 // UpdateAgentPermissionScopes reads and rewrites agentID's grant rows for
 // slugs in one transaction, so a merge into a row cannot lose a concurrent
 // write and a refusal on one slug leaves the others unwritten. A row written
-// is always a grant.
+// is always a grant. A new one adds (GrantRule); one that is there keeps its rule.
 func UpdateAgentPermissionScopes(agentID string, slugs []string, grantedBy string, update ScopeUpdate) error {
 	d, err := Open()
 	if err != nil {
@@ -48,7 +49,7 @@ func UpdateAgentPermissionScopes(agentID string, slugs []string, grantedBy strin
 	}
 	for _, slug := range slugs {
 		var cur PermissionRow
-		switch err := tx.QueryRow(`SELECT effect, scope_json FROM agent_permissions WHERE agent_id = ? AND slug = ?`, agentID, slug).Scan(&cur.Effect, &cur.Scope); {
+		switch err := tx.QueryRow(`SELECT effect, scope_json, grant_rule FROM agent_permissions WHERE agent_id = ? AND slug = ?`, agentID, slug).Scan(&cur.Effect, &cur.Scope, &cur.Rule); {
 		case errors.Is(err, sql.ErrNoRows):
 		case err != nil:
 			return err
@@ -66,12 +67,12 @@ func UpdateAgentPermissionScopes(agentID string, slugs []string, grantedBy strin
 			}
 		default:
 			if _, err := tx.Exec(`INSERT INTO agent_permissions
-				(agent_id, slug, effect, granted_at, granted_by, scope_json) VALUES (?, ?, ?, ?, ?, ?)
+				(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule) VALUES (?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(agent_id, slug) DO UPDATE SET
 					effect = excluded.effect, granted_at = excluded.granted_at,
 					granted_by = excluded.granted_by, scope_json = excluded.scope_json,
 					birth_source = ''`,
-				agentID, slug, PermEffectGrant, dbTime(time.Now()), grantedBy, scope); err != nil {
+				agentID, slug, PermEffectGrant, dbTime(time.Now()), grantedBy, scope, GrantAdds.forScope(scope)); err != nil {
 				return err
 			}
 		}
@@ -105,7 +106,7 @@ func UpdateAgentGroupPermissionScopes(groupID int64, slugs []string, grantedBy s
 	routes := false
 	for _, slug := range slugs {
 		cur := PermissionRow{Effect: PermEffectGrant}
-		switch err := tx.QueryRow(`SELECT scope_json FROM agent_group_permissions WHERE group_id = ? AND slug = ?`, groupID, slug).Scan(&cur.Scope); {
+		switch err := tx.QueryRow(`SELECT scope_json, grant_rule FROM agent_group_permissions WHERE group_id = ? AND slug = ?`, groupID, slug).Scan(&cur.Scope, &cur.Rule); {
 		case errors.Is(err, sql.ErrNoRows):
 		case err != nil:
 			return err
@@ -124,10 +125,10 @@ func UpdateAgentGroupPermissionScopes(groupID int64, slugs []string, grantedBy s
 			}
 		default:
 			if _, err := tx.Exec(`INSERT INTO agent_group_permissions
-				(group_id, slug, granted_at, granted_by, scope_json) VALUES (?, ?, ?, ?, ?)
+				(group_id, slug, granted_at, granted_by, scope_json, grant_rule) VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT(group_id, slug) DO UPDATE SET
 					granted_at = excluded.granted_at, granted_by = excluded.granted_by, scope_json = excluded.scope_json`,
-				groupID, slug, dbTime(time.Now()), grantedBy, scope); err != nil {
+				groupID, slug, dbTime(time.Now()), grantedBy, scope, GrantAdds.forScope(scope)); err != nil {
 				return err
 			}
 		}

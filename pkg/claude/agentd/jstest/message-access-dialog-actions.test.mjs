@@ -270,3 +270,39 @@ test('a message to another node\'s agent goes through that node, text only', asy
   assert.deepEqual(calls.map((call) => call.url), ['/api/peer/inst_forge/operator-message']);
   assert.deepEqual(JSON.parse(calls[0].options.body), { to: 'agt_builder1', subject: 's', body: 'hi' });
 });
+
+test('a grant keeps its rule through the editor, and a new one adds', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createMessageAccessDialogActions } = await harness.importDashboardModule('js/message-access-dialog-actions.js');
+  const { grantRules } = await harness.importDashboardModule('js/message-access-dialog-model.js');
+  const { grantListToOverrides, grantOverridesToList } = await harness.importDashboardModule('js/permission-grant-list.js');
+  const alpha = { group: ['alpha'] };
+  const scopes = { old: alpha, fresh: alpha, open: {}, was: alpha };
+  const before = { old: 'grant', fresh: 'default', open: 'grant', was: 'grant' };
+  const rulesFor = (descriptor) => grantRules(descriptor, scopes, (slug) => before[slug], { old: alpha });
+  // "was" had no scope: narrowed now, it adds as a new one does.
+  assert.deepEqual(rulesFor({ mode: 'agent' }), { fresh: 'adds', was: 'adds' });
+  assert.deepEqual(rulesFor({ mode: 'group' }), { fresh: 'adds', was: 'adds' });
+  assert.deepEqual(rulesFor({ mode: 'buffer', overrides: { old: { effect: 'grant', scope: alpha, rule: 'instead' } } }),
+    { old: 'instead', fresh: 'adds', was: 'adds' });
+  assert.deepEqual(rulesFor({ mode: 'buffer', overrides: { old: { effect: 'grant', scope: alpha } } }), { fresh: 'adds', was: 'adds' });
+
+  const calls = [];
+  const actions = createMessageAccessDialogActions({
+    fetchImpl: async (url, options) => { calls.push(JSON.parse(options.body)); return response(200, { changed: 1 }); },
+    notify: () => {}, refresh: async () => {},
+  });
+  const selection = { old: 'grant', fresh: 'grant' };
+  const picked = { old: alpha, fresh: alpha };
+  const rules = { fresh: 'adds' };
+  await actions.savePermissions({ mode: 'agent', conv: 'c1' }, selection, picked, null, {}, rules);
+  await actions.savePermissions({ mode: 'group', group: 'team' }, selection, picked, null, {}, rules);
+  let kept = null;
+  await actions.savePermissions({ mode: 'buffer', onSave: async (value) => { kept = value; } }, selection, picked, null, {}, rules);
+  assert.deepEqual(calls[0].rules, rules);
+  assert.deepEqual(calls[1].permissions, [{ slug: 'old', scope: alpha }, { slug: 'fresh', scope: alpha, rule: 'adds' }]);
+  assert.deepEqual(kept, { old: { effect: 'grant', scope: alpha }, fresh: { effect: 'grant', scope: alpha, rule: 'adds' } });
+
+  const list = [{ slug: 'old', scope: alpha }, { slug: 'fresh', scope: alpha, rule: 'instead' }, 'open'];
+  assert.deepEqual(grantOverridesToList(grantListToOverrides(list)), list);
+});

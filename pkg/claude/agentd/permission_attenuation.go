@@ -420,6 +420,10 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 		if row.Effect != db.PermEffectGrant || row.ScopeJSON == "" {
 			continue
 		}
+		// One that adds holds nothing back, but for a number, which holds against ownership.
+		if scope, err := permissionScopeForEval(row.ScopeJSON); err == nil && row.Rule == db.GrantAdds && len(scope[ScopeDimMax]) == 0 {
+			continue
+		}
 		writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
 			"permission %q: you may not remove the scope the operator put on your own grant — "+
 				"clearing it would let you re-acquire %s unscoped. Ask the operator to change it, "+
@@ -437,12 +441,16 @@ func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *r
 	if !targetIsCaller(callerConvID, target) {
 		return false
 	}
-	// Its own grant, else those of its groups, which one of its own takes the place of.
+	// Its own grant and those of its groups.
 	held := resolveEffectivePermissionVerdict(callerConvID, slug, false, false).standing()
-	if held.Resolution != permAllow || slices.Contains(held.ScopeJSON, "") {
-		return false
+	var scopes []string
+	for _, tier := range held.tiers() {
+		if tier.Resolution != permAllow || len(tier.ScopeJSON) == 0 || slices.Contains(tier.ScopeJSON, "") {
+			return false
+		}
+		scopes = append(scopes, tier.ScopeJSON...)
 	}
-	for _, raw := range held.ScopeJSON {
+	for _, raw := range scopes {
 		own, err := permissionScopeForEval(raw)
 		if err != nil || len(own[ScopeDimMax]) == 0 {
 			continue
@@ -501,7 +509,7 @@ func normalizeBlueprintGrants(in []db.PermissionGrant) ([]db.PermissionGrant, *s
 				fmt.Sprintf("permission %q: %v", slug, err)}
 		}
 		out = append(out, db.PermissionGrant{
-			Slug: slug, Scope: canonical, ScopeSpecified: grant.ScopeSpecified,
+			Slug: slug, Scope: canonical, Rule: ruleBeside(canonical, grant.Rule), ScopeSpecified: grant.ScopeSpecified,
 		})
 	}
 	return out, nil
@@ -578,7 +586,7 @@ func agentPermissionOverrides(convID string) (map[string]db.PermissionOverride, 
 	}
 	out := make(map[string]db.PermissionOverride, len(rows))
 	for _, row := range rows {
-		out[row.Slug] = db.PermissionOverride{Effect: row.Effect, Scope: row.ScopeJSON}
+		out[row.Slug] = row.Override()
 	}
 	return out, nil
 }

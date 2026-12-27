@@ -224,6 +224,21 @@ export function permissionScopeSeed(snapshot, descriptor) {
   return out;
 }
 
+// grantRules is the rule to send for each scope in scoped. A grant that had a
+// scope when the editor opened keeps its rule: a buffered one carries it, and the
+// daemon keeps that of an agent's or a group's when none is sent. A new one adds to
+// what the agent's groups and the defaults give.
+export function grantRules(descriptor, scoped, effectBefore, scopesBefore) {
+  const out = {};
+  for (const [slug, scope] of Object.entries(scoped || {})) {
+    if (!Object.keys(scope || {}).length) continue;
+    const had = effectBefore(slug) === 'grant' && Object.keys(scopesBefore[slug] || {}).length > 0;
+    const rule = !had ? 'adds' : descriptor.mode === 'buffer' ? descriptor.overrides?.[slug]?.rule : '';
+    if (rule) out[slug] = rule;
+  }
+  return out;
+}
+
 // unreadableScopeSlugs is the set of this agent's grants whose stored scope
 // the daemon could not decode. Such a grant authorizes NOTHING at the gate, so
 // the editor must say exactly that: rendering it as unscoped would be the

@@ -28,7 +28,7 @@ func TestPermissionsGrantShowsTheScope(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	rc := runPermissionsMutate("/v1/permissions/grant", "Granted", "opsbot", "taskboard.read",
-		[]string{"group=crew"}, "", &stdout, &stderr)
+		[]string{"group=crew"}, "adds", "", &stdout, &stderr)
 	require.Equal(t, rcOK, rc, stderr.String())
 	assert.Contains(t, stdout.String(), "Effective: self.rename, taskboard.read [group=crew]")
 }

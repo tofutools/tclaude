@@ -909,6 +909,10 @@ type snapshotPermissionsView struct {
 	// An unscoped override is simply absent here, which is how a reader
 	// tells "no constraint" from "constrained to nothing".
 	Scopes map[string]map[string]PermissionScope `json:"scopes,omitempty"`
+	// Rules is the db.GrantRule beside each of Scopes, "" for a grant from
+	// before the rule. It is always there: a page sends rules only to a node that
+	// has it.
+	Rules map[string]map[string]db.GrantRule `json:"rules"`
 	// UnreadableScopes names the overrides whose stored scope this build
 	// cannot decode — conv-id → slugs. The gate refuses such a row, so the
 	// editor must NOT render it as unscoped: that is the widest possible
@@ -922,6 +926,17 @@ type snapshotPermissionsView struct {
 	// whatever arrives and falls back to free text, so a dimension added by
 	// a later phase needs no frontend change to become editable.
 	ScopeDimOptions map[ScopeDim]snapshotScopeDimOptions `json:"scope_dim_options,omitempty"`
+}
+
+// setRule records the rule beside a scope.
+func (v *snapshotPermissionsView) setRule(conv, slug string, rule db.GrantRule) {
+	if v.Rules == nil {
+		v.Rules = map[string]map[string]db.GrantRule{}
+	}
+	if v.Rules[conv] == nil {
+		v.Rules[conv] = map[string]db.GrantRule{}
+	}
+	v.Rules[conv][slug] = rule
 }
 
 // snapshotScopeDimOptions is one dimension's picker catalogue. Values may be
@@ -949,6 +964,7 @@ type dashboardGroup struct {
 	SandboxProfile             string                           `json:"sandbox_profile"`           // filesystem/environment profile assigned to this group; "" = inherit global
 	Permissions                []string                         `json:"permissions"`               // live additive grants held by current group members
 	PermissionScopes           map[string]PermissionScope       `json:"permission_scopes,omitempty"`
+	PermissionRules            map[string]db.GrantRule          `json:"permission_rules,omitempty"` // beside each of PermissionScopes
 	UnreadablePermissionScopes []string                         `json:"unreadable_permission_scopes,omitempty"`
 	// OwnerScopes narrows this group's STRUCTURAL owner-implied permission
 	// bypass (TCL-1071): slug → the scope an owner's bypass is confined to

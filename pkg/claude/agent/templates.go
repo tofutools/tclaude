@@ -115,7 +115,7 @@ func (a templateAgentJSON) rights() (gets, mayNot []string) {
 	for _, slug := range db.SortedOverrideSlugs(a.EffectivePermissionOverrides) {
 		ov := a.EffectivePermissionOverrides[slug]
 		if ov.Effect == db.PermEffectGrant {
-			gets = append(gets, (db.PermissionGrant{Slug: slug, Scope: ov.Scope}).Display())
+			gets = append(gets, (db.PermissionGrant{Slug: slug, Scope: ov.Scope, Rule: ov.Rule}).Display())
 		} else {
 			mayNot = append(mayNot, slug)
 		}

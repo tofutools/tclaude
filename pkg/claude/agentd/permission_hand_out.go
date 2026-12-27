@@ -302,7 +302,11 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 			denied = append(denied, "  - denied: "+slug)
 			continue
 		}
-		lines = append(lines, sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}}))
+		line := sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}})
+		if overrides[slug].Rule.HoldsBack(overrides[slug].Scope) {
+			line += ", instead of what its groups or the default list give"
+		}
+		lines = append(lines, line)
 	}
 	if len(denied) > 1 && !slices.ContainsFunc(permissionRegistry, func(spec PermSlug) bool {
 		_, said := overrides[spec.Slug]
@@ -376,7 +380,7 @@ func sayProfile(before, after *db.SpawnProfile, reach string) (string, error) {
 func sayRole(before, after *db.Role) string {
 	given := map[string]db.PermissionOverride{}
 	for _, grant := range after.Permissions {
-		given[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
+		given[grant.Slug] = grant.Override()
 	}
 	who := "Every new agent with the role " + strconv.Quote(clipRunes(after.Name, 80))
 	if before != nil {

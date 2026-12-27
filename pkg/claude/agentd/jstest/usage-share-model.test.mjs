@@ -41,7 +41,7 @@ test('a spawn billed to a share names the gateway and grants the worker its scop
     model_proxy: 'team-key@inst_forge',
     permission_overrides: {
       'message.direct': { effect: 'deny' },
-      'models.proxy': { effect: 'grant', scope: { peer: ['inst_forge'], http_proxy: ['team-key'] } },
+      'models.proxy': { effect: 'grant', scope: { peer: ['inst_forge'], http_proxy: ['team-key'] }, rule: 'adds' },
     },
   });
   assert.deepEqual(m.shareSpawnFields(null), {});

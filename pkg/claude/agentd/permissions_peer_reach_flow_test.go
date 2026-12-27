@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -136,14 +137,24 @@ func TestPeerReach_NamesMembersWhoseOwnGrantWinsOverTheGroups(t *testing.T) {
 	code, _, body := peerReach(t, fh, map[string]any{"target": own, "slugs": []string{"message.direct"}, "peer": "bob/lab"})
 	require.Equal(t, http.StatusOK, code, body)
 
-	rec := fedHuman(t, f, http.MethodPost, "/v1/permissions/peer-reach", map[string]any{"group": "ops", "slugs": []string{"message.direct"}, "peer": "bob/builders"})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var resp struct {
-		Warnings []string `json:"warnings"`
+	warnings := func() []string {
+		t.Helper()
+		rec := fedHuman(t, f, http.MethodPost, "/v1/permissions/peer-reach", map[string]any{"group": "ops", "slugs": []string{"message.direct"}, "peer": "bob/builders"})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var resp struct {
+			Warnings []string `json:"warnings"`
+		}
+		testharness.DecodeJSON(t, rec, &resp)
+		return resp.Warnings
 	}
-	testharness.DecodeJSON(t, rec, &resp)
-	require.Len(t, resp.Warnings, 1, "only the member with its own peer grant")
-	require.Contains(t, resp.Warnings[0], "own-reach has its own grant of message.direct")
+	require.Empty(t, warnings(), "the member's own reach adds to the group's")
+
+	held := ownRowOf(t, own, "message.direct")
+	held.Rule = db.GrantInstead
+	require.NoError(t, db.SetAgentPermission(own, "message.direct", held, "test"))
+	names := warnings()
+	require.Len(t, names, 1, "only the member whose own peer grant holds back")
+	require.Contains(t, names[0], "own-reach has its own grant of message.direct")
 }
 
 func TestPeerReach_RemovesAPeerGroupAfterThePeerIsUntrusted(t *testing.T) {

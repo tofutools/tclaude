@@ -2405,7 +2405,7 @@ test('Preact agent-spawn bills a spawn to a peer\'s usage share only for a harne
   await flush(harness);
   assert.equal(bodies.length, 1);
   assert.equal(bodies[0].model_proxy, 'team-key@inst_forge');
-  assert.deepEqual(bodies[0].permission_overrides['models.proxy'], { effect: 'grant', scope: { peer: ['inst_forge'], http_proxy: ['team-key'] } });
+  assert.deepEqual(bodies[0].permission_overrides['models.proxy'], { effect: 'grant', scope: { peer: ['inst_forge'], http_proxy: ['team-key'] }, rule: 'adds' });
   mounted.cleanup();
 });
 

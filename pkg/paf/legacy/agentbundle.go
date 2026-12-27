@@ -62,7 +62,9 @@ type Permission struct {
 	Slug   string          `json:"slug"`
 	Effect string          `json:"effect,omitempty"`
 	Scope  json.RawMessage `json:"scope,omitempty"`
-	Source string          `json:"source,omitempty"`
+	// Rule is db.GrantRule. Without it the grant holds back.
+	Rule   string `json:"rule,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 // Transfer is the continuation state an agent bundle carries for move and

@@ -33,7 +33,9 @@ type Permission struct {
 	Slug   string          `json:"slug"`
 	Effect string          `json:"effect"`
 	Scope  json.RawMessage `json:"scope,omitempty"`
-	Source string          `json:"source"`
+	// Rule is db.GrantRule. Without it the grant holds back.
+	Rule   string `json:"rule,omitempty"`
+	Source string `json:"source"`
 }
 type Paths struct {
 	RepoURL  string `json:"repo_url,omitempty"`

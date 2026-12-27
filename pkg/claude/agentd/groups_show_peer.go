@@ -85,7 +85,7 @@ func peerGroupShowView(v *peerView, row dashboardGroup) groupShowView {
 		settings := &groupShowSettings{
 			DefaultCwd: row.DefaultCwd, DefaultProfile: row.DefaultProfile, SandboxProfile: row.SandboxProfile,
 			MaxMembers: row.MaxMembers, NotifyEnabled: row.NotifyEnabled, RemoteControlPolicy: row.RemoteControlPolicy,
-			OwnerScopes: row.OwnerScopes, Permissions: row.Permissions, PermissionScopes: row.PermissionScopes,
+			OwnerScopes: row.OwnerScopes, Permissions: row.Permissions, PermissionScopes: row.PermissionScopes, PermissionRules: row.PermissionRules,
 			UnreadablePermissionScopes: row.UnreadablePermissionScopes,
 		}
 		for _, entry := range row.Environment {

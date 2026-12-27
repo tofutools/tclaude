@@ -15,7 +15,7 @@ import { isPageNode, nodeSnapshot } from './node-api.js';
 import { LockReason, NodeChip } from './lock-reason.js';
 import {
   DEFAULT_SUDO_POLICY, SUDO_DURATION_PRESETS, groupMembers, permissionRows,
-  permissionScopeSeed, permissionSeed, rowsByArea, scopeChips, scopeDimOptions, scopeDimRows,
+  grantRules, permissionScopeSeed, permissionSeed, rowsByArea, scopeChips, scopeDimOptions, scopeDimRows,
   RESOURCE_KIND_LABELS, SCOPE_CHIPS_SHOWN, SCOPE_COMBOBOX_DIMS, scopeComboItems, scopeCountText,
   SCOPE_NUMBER_DIMS, badScopeNumbers, scopeNumberValid, scopeCatalogueIndex, scopeValueLabel, umbrellaCover,
   scopeSupported, senderOnline, stewardAccessFor, sudoByAgent, sudoDurationSeconds, sudoDurationText, sudoGrantScope,
@@ -1075,8 +1075,11 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       ...Object.fromEntries(Object.entries(revokeKeep).filter(([slug, keep]) => keep && keepChoiceShown(slug)).map(([slug]) => [slug, true])),
     };
     try {
-      await (Object.keys(carry).length
-        ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry)
+      // A linked node from before the rules refuses them.
+      const rules = descriptor.mode === 'agent' && !snapshot?.permissions?.rules ? {}
+        : grantRules(descriptor, scoped, baselineEffect, scopeBaseline);
+      await (Object.keys(carry).length || Object.keys(rules).length
+        ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry, rules)
         : actions.savePermissions(descriptor, full, scoped, ownerScopePayload));
       state.close();
     }

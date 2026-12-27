@@ -210,7 +210,7 @@ func modelLaunchAllowed(r *http.Request, row *db.SessionRow, peer, name string) 
 				return false
 			}
 			for _, g := range grants {
-				src.group[g.Slug] = append(src.group[g.Slug], g.ScopeJSON)
+				src.addGroupGrant(g.Slug, g.ScopeJSON, g.Rule)
 			}
 		}
 	}

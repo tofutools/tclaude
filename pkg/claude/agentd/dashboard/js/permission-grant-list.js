@@ -19,6 +19,13 @@ export function grantScope(entry) {
   return typeof entry === 'string' ? null : entry?.scope || null;
 }
 
+// withRule is a grant with a scope and the rule beside it: 'adds' to what is
+// below it, or 'instead' of that. One without a rule holds back, so it is never
+// made up here.
+export function withRule(grant, rule) {
+  return rule ? { ...grant, rule } : grant;
+}
+
 // grantScopeLabel renders a scope the way the daemon's provenance line and the
 // permission editor's chips do, so one grant reads identically everywhere.
 export function grantScopeLabel(entry) {
@@ -49,7 +56,7 @@ export function toggleGrant(list, slug) {
 // the shape the "extract to profile" path writes. The scope travels with it.
 export function grantToOverride(entry) {
   const scope = grantScope(entry);
-  return scope ? { effect: 'grant', scope } : 'grant';
+  return scope ? withRule({ effect: 'grant', scope }, entry.rule) : 'grant';
 }
 
 // grantListToOverrides and grantOverridesToList bridge blueprint permissions
@@ -66,6 +73,6 @@ export function grantOverridesToList(overrides) {
     .filter(([, override]) => (typeof override === 'string' ? override : override?.effect) === 'grant')
     .map(([slug, override]) => {
       const scope = typeof override === 'object' && override ? override.scope : null;
-      return scope && Object.keys(scope).length ? { slug, scope } : slug;
+      return scope && Object.keys(scope).length ? withRule({ slug, scope }, override.rule) : slug;
     });
 }

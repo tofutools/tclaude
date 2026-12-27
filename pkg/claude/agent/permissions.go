@@ -102,6 +102,67 @@ type permissionsEffectiveResp struct {
 	// OwnedGroups names the active groups this target owns — what an
 	// owner-conferred slug is scoped to. Empty for a non-owner.
 	OwnedGroups []string `json:"owned_groups,omitempty"`
+	// Sources lists for each slug every source, highest first, also those that
+	// do not count. Absent from an older daemon's reply.
+	Sources map[string][]permissionSource `json:"sources,omitempty"`
+}
+
+// permissionSource mirrors agentd's.
+type permissionSource struct {
+	Source     string          `json:"source"`
+	Slug       string          `json:"slug,omitempty"`
+	Group      string          `json:"group,omitempty"`
+	Effect     string          `json:"effect"`
+	Scope      permissionScope `json:"scope,omitempty"`
+	Unreadable bool            `json:"unreadable,omitempty"`
+	Rule       string          `json:"rule,omitempty"`
+	HoldsBack  bool            `json:"holds_back,omitempty"`
+	HeldBack   bool            `json:"held_back,omitempty"`
+	Until      string          `json:"until,omitempty"`
+}
+
+// String is the source as a line of the listing.
+func (s permissionSource) String() string {
+	var out string
+	switch s.Source {
+	case "sudo":
+		out = "sudo"
+		if at, err := time.Parse(time.RFC3339, s.Until); err == nil {
+			out += " until " + at.Local().Format("2006-01-02 15:04")
+		}
+	case "override":
+		out = "agent grant"
+		if s.Effect == "deny" {
+			out = "agent deny"
+		}
+	case "group":
+		out = "group " + s.Group
+	case "default":
+		out = "the defaults"
+	case "owner":
+		out = "ownership"
+	case "member":
+		out = "group membership"
+	case "link":
+		out = "links"
+	default:
+		out = s.Source
+	}
+	if s.Slug != "" {
+		out += " (" + s.Slug + ")"
+	}
+	if s.Unreadable {
+		out += ", unreadable scope"
+	} else if rendered := renderPermissionScope(s.Scope); rendered != "" {
+		out += " " + rendered
+	}
+	if s.HeldBack {
+		return "held back: " + out
+	}
+	if s.HoldsBack {
+		out += ", instead of what is below it"
+	}
+	return out
 }
 
 // ambiguousCandidate is one entry of the daemon's typed `ambiguous`
@@ -131,6 +192,7 @@ type permissionsMutateResp struct {
 	Slug      string          `json:"slug"`
 	Scope     permissionScope `json:"scope,omitempty"`
 	Effective []string        `json:"effective"`
+	Notes     []string        `json:"notes,omitempty"`
 	Warnings  []string        `json:"warnings,omitempty"`
 }
 
@@ -350,6 +412,14 @@ func renderEffectivePerms(p *permissionsLsParams, stdout, stderr io.Writer) int 
 		ownerSet[s] = true
 	}
 	for _, s := range resp.Effective {
+		// One source fits beside the slug. More get a line each.
+		if sources := resp.Sources[s]; len(sources) > 1 {
+			fmt.Fprintf(stdout, "  %s\n", s)
+			for _, source := range sources {
+				fmt.Fprintf(stdout, "      %s\n", source)
+			}
+			continue
+		}
 		if note := permSourceNote(resp.Provenance[s], ownerSet[s], resp.OwnedGroups); note != "" {
 			fmt.Fprintf(stdout, "  %s  %s\n", s, note)
 		} else {
@@ -496,6 +566,7 @@ type permissionsGrantParams struct {
 	Slug     string   `pos:"true" help:"Permission slug to grant (see 'tclaude agent permissions slugs')"`
 	Scope    []string `long:"scope" optional:"true" help:"Limit the grant with dim=v1,v2. Repeat for multiple dimensions."`
 	AskHuman string   `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
+	Instead  bool     `long:"instead" optional:"true" help:"With --scope: hold the agent to this scope, in place of what its groups and the defaults give. Without it the grant adds to them."`
 	Limit    *int     `long:"limit" optional:"true" help:"For chat.channels.create and chat.channels.create_ungrouped: how many active channels the agent may have made. Short for --scope max=N"`
 }
 
@@ -544,7 +615,7 @@ func permissionsGrantCmd() *cobra.Command {
 			if p.Limit != nil {
 				p.Scope = append(p.Scope, fmt.Sprintf("max=%d", *p.Limit))
 			}
-			os.Exit(runPermissionsMutate("/v1/permissions/grant", "Granted", p.Target, p.Slug, p.Scope, p.AskHuman, cliStdout, cliStderr))
+			os.Exit(runPermissionsMutate("/v1/permissions/grant", "Granted", p.Target, p.Slug, p.Scope, grantRule(p.Scope, p.Instead), p.AskHuman, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -572,7 +643,7 @@ func permissionsDenyCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *permissionsDenyParams, _ *cobra.Command, _ []string) {
-			os.Exit(runPermissionsMutate("/v1/permissions/deny", "Denied", p.Target, p.Slug, nil, p.AskHuman, cliStdout, cliStderr))
+			os.Exit(runPermissionsMutate("/v1/permissions/deny", "Denied", p.Target, p.Slug, nil, "", p.AskHuman, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -597,14 +668,25 @@ func permissionsRevokeCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *permissionsRevokeParams, _ *cobra.Command, _ []string) {
-			os.Exit(runPermissionsMutate("/v1/permissions/revoke", "Revoked", p.Target, p.Slug, nil, p.AskHuman, cliStdout, cliStderr))
+			os.Exit(runPermissionsMutate("/v1/permissions/revoke", "Revoked", p.Target, p.Slug, nil, "", p.AskHuman, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
+// grantRule is the rule that a grant is sent with.
+func grantRule(scope []string, instead bool) string {
+	switch {
+	case instead:
+		return "instead"
+	case len(scope) > 0:
+		return "adds"
+	}
+	return ""
+}
+
 // runPermissionsMutate is shared between grant and revoke; the only
 // difference is the path and the verb used in success output.
-func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, askHumanRaw string, stdout, stderr io.Writer) int {
+func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, rule, askHumanRaw string, stdout, stderr io.Writer) int {
 	if target == "" {
 		fmt.Fprintln(stderr, "Error: target is required ('default' or a conv selector)")
 		return rcInvalidArg
@@ -616,6 +698,10 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 	scope, err := parsePermissionScopeFlags(scopeFlags)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
+	if rule != "" && len(scope) == 0 {
+		fmt.Fprintln(stderr, "Error: --instead needs a --scope to hold the agent to")
 		return rcInvalidArg
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
@@ -632,6 +718,7 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 	}
 	if len(scope) != 0 {
 		body["scope"] = scope
+		body["rule"] = rule
 	}
 	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -665,6 +752,9 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 	} else {
 		fmt.Fprintf(stdout, "%s %q on %s. Effective: %s\n",
 			verb, slug, label, strings.Join(resp.Effective, ", "))
+	}
+	for _, note := range resp.Notes {
+		fmt.Fprintln(stdout, note)
 	}
 	return rcOK
 }

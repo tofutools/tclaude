@@ -186,6 +186,8 @@ type Group struct {
 type GroupPermission struct {
 	Slug      string `json:"slug"`
 	ScopeJSON string `json:"scope_json,omitempty"`
+	// Rule is db.GrantRule. A reader that does not know it holds the grant back.
+	Rule      string `json:"rule,omitempty"`
 	GrantedAt string `json:"granted_at"`
 	GrantedBy string `json:"granted_by"`
 }
@@ -221,6 +223,8 @@ type Permission struct {
 	Slug      string `json:"slug"`
 	Effect    string `json:"effect"`
 	ScopeJSON string `json:"scope_json,omitempty"`
+	// Rule is db.GrantRule. A reader that does not know it holds the grant back.
+	Rule      string `json:"rule,omitempty"`
 	GrantedAt string `json:"granted_at"`
 	GrantedBy string `json:"granted_by"`
 }

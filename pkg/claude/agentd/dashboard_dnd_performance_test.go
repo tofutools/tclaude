@@ -10,10 +10,10 @@ import (
 // otherwise compositor-only pill movement into repeated style/paint work.
 func TestDashboardDnDHotPathAvoidsRedundantDOMWork(t *testing.T) {
 	sources := map[string]string{
-		"member":          string(mustReadFS(dashboardAssetsFS, "js/dnd.js")),
-		"group":           string(mustReadFS(dashboardAssetsFS, "js/group-reorder.js")),
-		"dock":            string(mustReadFS(dashboardAssetsFS, "js/dock-dnd.js")),
-		"reverse dock":    string(mustReadFS(dashboardAssetsFS, "js/dock-save-dnd.js")),
+		"member":           string(mustReadFS(dashboardAssetsFS, "js/dnd.js")),
+		"group":            string(mustReadFS(dashboardAssetsFS, "js/group-reorder.js")),
+		"dock":             string(mustReadFS(dashboardAssetsFS, "js/dock-dnd.js")),
+		"reverse dock":     string(mustReadFS(dashboardAssetsFS, "js/dock-save-dnd.js")),
 		"process template": string(mustReadFS(dashboardAssetsFS, "js/process-template-dnd.js")),
 	}
 

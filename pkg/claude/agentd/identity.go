@@ -634,9 +634,14 @@ const (
 //     else is answered as if the grant were not there.
 //  2. Per-conv override (agent_permissions.effect, written by the
 //     dashboard permanent-permission editor / `permissions` CLI) —
-//     grant => allow, deny => authoritative deny.
-//  3. Any active group the agent belongs to grants the slug — allow.
-//  4. Config default-permissions list (~/.tclaude/config.json) — allow.
+//     deny => authoritative deny, over all that is below.
+//  3. A per-conv grant, a grant of any active group the agent belongs to,
+//     and the config default-permissions list (~/.tclaude/config.json). They
+//     add up: one that covers the action is enough.
+//
+// A grant with a scope that holds back (db.GrantRule.HoldsBack) takes the place
+// of what is below it: an own one of its groups' and the defaults, a group's of
+// the defaults. Every one from before db.GrantRule does.
 //
 // Nothing matched => permUndecided.
 func resolvePermission(convID, slug string) permResolution {
@@ -718,6 +723,10 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 		admin.Resolution == permAllow && contextFreeResolution(admin) == permAllow {
 		return admin
 	}
+	// Grants that add take nothing away, so not what a scoped umbrella gives either.
+	if exact.Resolution == permAllow && admin.Resolution == permAllow && admin.Source != permSourceSudo {
+		return exact.over(admin)
+	}
 	return exact
 }
 
@@ -774,6 +783,8 @@ const (
 
 // permVerdict is a resolution plus the provenance behind it.
 type permVerdict struct {
+	// Slug is what the tier grants: the one asked for, or an umbrella over it.
+	Slug        string
 	Resolution  permResolution
 	Source      permSource
 	SudoGrantID int64
@@ -783,16 +794,18 @@ type permVerdict struct {
 	// what permissionProvenance renders for the listing, so enforcement and
 	// display read the same value.
 	ScopeJSON []string
-	// Below is what holds without this sudo grant: set on every sudo verdict,
-	// nil on all others. A sudo grant speaks only for its own scope; for
-	// anything else the answer is Below's.
+	// Below is what holds without this tier. Under a sudo grant it is always
+	// set, and may be a deny; under a standing grant only where that one adds
+	// (Adds) and something below allows. For what this tier's scope does not
+	// cover the answer is Below's.
 	Below *permVerdict
+	// Adds marks a standing grant that leaves what is below it in force.
+	Adds bool
 	// SudoUntil is when the sudo grant ends.
 	SudoUntil time.Time
 }
 
-// tiers lists the verdict and what is below it, sudo grants first; the last
-// one is what the agent holds, or is denied, without any sudo.
+// tiers lists the verdict and what is below it, sudo grants first.
 func (v permVerdict) tiers() []permVerdict {
 	out := []permVerdict{v}
 	for v.Below != nil {
@@ -802,10 +815,25 @@ func (v permVerdict) tiers() []permVerdict {
 	return out
 }
 
-// standing is the last of tiers.
+// standing is what the agent holds, or is denied, without any sudo. A grant that
+// adds has more tiers below it.
 func (v permVerdict) standing() permVerdict {
-	all := v.tiers()
-	return all[len(all)-1]
+	for v.Source == permSourceSudo && v.Below != nil {
+		v = *v.Below
+	}
+	return v
+}
+
+// over puts lower below the last tier of v, when every tier of v adds.
+func (v permVerdict) over(lower permVerdict) permVerdict {
+	if !v.Adds {
+		return v
+	}
+	if v.Below != nil {
+		lower = v.Below.over(lower)
+	}
+	v.Below = &lower
+	return v
 }
 
 // denies reports whether an explicit deny is in force for the action, so that
@@ -827,6 +855,7 @@ type sudoPermSource struct {
 type overridePermSource struct {
 	Effect    string
 	ScopeJSON string
+	Rule      db.GrantRule
 }
 
 // permSources is one agent's standing permission state — every source
@@ -848,8 +877,11 @@ type permSources struct {
 	sudo map[string][]sudoPermSource
 	// override maps slug → "grant" | "deny" (the per-conv override rows).
 	override map[string]overridePermSource
-	// group holds the slugs granted by the agent's active groups.
-	group map[string][]string
+	// group holds the scopes of what the agent's active groups grant, and
+	// groupAdds those of their grants that add to the defaults (db.GrantAdds).
+	// One in group with a scope holds the defaults back.
+	group     map[string][]string
+	groupAdds map[string][]string
 	// groupRows retains each grant's group identity for consumers whose
 	// authorization is structurally tied to one target group (routes). The
 	// ordinary resolver still unions group scopes through group above.
@@ -896,6 +928,7 @@ func loadPermSourcesForState(convID string, failOnTierReadError, allowAway bool)
 		sudo:       map[string][]sudoPermSource{},
 		override:   map[string]overridePermSource{},
 		group:      map[string][]string{},
+		groupAdds:  map[string][]string{},
 		groupRows:  map[string][]db.AgentGroupPermission{},
 
 		externalSteward: db.IsExternalStewardConv(convID),
@@ -916,20 +949,48 @@ func loadPermSourcesForState(convID string, failOnTierReadError, allowAway bool)
 	}
 	if overrides, err := db.ListAgentPermissionOverrideRowsForConv(convID); err == nil {
 		for _, row := range overrides {
-			out.override[row.Slug] = overridePermSource{Effect: row.Effect, ScopeJSON: row.ScopeJSON}
+			out.override[row.Slug] = overridePermSource{Effect: row.Effect, ScopeJSON: row.ScopeJSON, Rule: row.Rule}
 		}
 	} else if failOnTierReadError {
 		return permSources{}, fmt.Errorf("read permission overrides: %w", err)
 	}
 	if grants, err := db.ListAgentGroupPermissionRowsForConv(convID); err == nil {
 		for _, grant := range grants {
-			out.group[grant.Slug] = append(out.group[grant.Slug], grant.ScopeJSON)
+			out.addGroupGrant(grant.Slug, grant.ScopeJSON, grant.Rule)
 			out.groupRows[grant.Slug] = append(out.groupRows[grant.Slug], grant)
 		}
 	} else if failOnTierReadError {
 		return permSources{}, fmt.Errorf("read group permission grants: %w", err)
 	}
 	return out, nil
+}
+
+// addGroupGrant adds one group's grant of slug to the sources.
+func (src *permSources) addGroupGrant(slug, scopeJSON string, rule db.GrantRule) {
+	if scopeJSON == "" || rule.HoldsBack(scopeJSON) {
+		if src.group == nil {
+			src.group = map[string][]string{}
+		}
+		src.group[slug] = append(src.group[slug], scopeJSON)
+		return
+	}
+	if src.groupAdds == nil {
+		src.groupAdds = map[string][]string{}
+	}
+	src.groupAdds[slug] = append(src.groupAdds[slug], scopeJSON)
+}
+
+// scopesWhere returns the scopes that keep accepts, changed by it, in a map of its own.
+func scopesWhere(scopes map[string][]string, keep func(raw string) (string, bool)) map[string][]string {
+	out := make(map[string][]string, len(scopes))
+	for slug, list := range scopes {
+		for _, raw := range list {
+			if kept, ok := keep(raw); ok {
+				out[slug] = append(out[slug], kept)
+			}
+		}
+	}
+	return out
 }
 
 // resolveGroupBoundPermissionVerdictForRequest resolves a permission through
@@ -943,16 +1004,12 @@ func resolveGroupBoundPermissionVerdictForRequest(r *http.Request, convID, slug 
 		return permVerdict{}, err
 	}
 	src = localPermissionSources(src)
-	var targetScopes []string
+	delete(src.group, slug)
+	delete(src.groupAdds, slug)
 	for _, grant := range src.groupRows[slug] {
 		if grant.GroupID == targetGroupID {
-			targetScopes = append(targetScopes, grant.ScopeJSON)
+			src.addGroupGrant(slug, grant.ScopeJSON, grant.Rule)
 		}
-	}
-	if len(targetScopes) == 0 {
-		delete(src.group, slug)
-	} else {
-		src.group[slug] = targetScopes
 	}
 	defaultAllowed := false
 	if defaults, ok := r.Context().Value(permissionDefaultsKey{}).(map[string]bool); ok {
@@ -977,11 +1034,11 @@ func resolveGroupBoundPermissionVerdictForRequest(r *http.Request, convID, slug 
 // slug, paying no more queries than a single gate check.
 func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed bool) permVerdict {
 	if !src.resolvable {
-		return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+		return permVerdict{Slug: slug, Resolution: permUndecided, Source: permSourceNone}
 	}
 	if src.externalSteward {
 		if externalStewardRefuses(slug) {
-			return permVerdict{Resolution: permDeny, Source: permSourceNone}
+			return permVerdict{Slug: slug, Resolution: permDeny, Source: permSourceNone}
 		}
 		defaultAllowed = false
 	}
@@ -990,22 +1047,38 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 		// top: a use is spent only where nothing else covers the action.
 		grant := grants[max(0, slices.IndexFunc(grants, func(g sudoPermSource) bool { return g.Limited }))]
 		below := resolvePermissionVerdictFrom(src.withoutSudo(grant.ID), slug, defaultAllowed)
-		return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
+		return permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
 			ScopeJSON: []string{grant.ScopeJSON}, SudoUntil: grant.Until, Below: &below}
 	}
 	if override, ok := src.override[slug]; ok {
 		if override.Effect == db.PermEffectDeny {
-			return permVerdict{Resolution: permDeny, Source: permSourceOverride}
+			return permVerdict{Slug: slug, Resolution: permDeny, Source: permSourceOverride}
 		}
-		return permVerdict{Resolution: permAllow, Source: permSourceOverride, ScopeJSON: []string{override.ScopeJSON}}
+		own := permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceOverride, ScopeJSON: []string{override.ScopeJSON},
+			// An external steward is held to its pin: external_steward_spawn.go.
+			Adds: override.ScopeJSON != "" && !override.Rule.HoldsBack(override.ScopeJSON) && !src.externalSteward}
+		if below := src.belowOverride(slug, defaultAllowed); below.Resolution == permAllow {
+			return own.over(below)
+		}
+		return own
 	}
-	if scopes := src.group[slug]; len(scopes) != 0 {
-		return permVerdict{Resolution: permAllow, Source: permSourceGroup, ScopeJSON: scopes}
+	return src.belowOverride(slug, defaultAllowed)
+}
+
+// belowOverride resolves what the agent's groups and the defaults give.
+func (src permSources) belowOverride(slug string, defaultAllowed bool) permVerdict {
+	if holding, adding := src.group[slug], src.groupAdds[slug]; len(holding)+len(adding) != 0 {
+		groups := permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceGroup, ScopeJSON: slices.Concat(holding, adding),
+			Adds: len(holding) == 0}
+		if defaultAllowed {
+			return groups.over(permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceDefault})
+		}
+		return groups
 	}
 	if defaultAllowed {
-		return permVerdict{Resolution: permAllow, Source: permSourceDefault}
+		return permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceDefault}
 	}
-	return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+	return permVerdict{Slug: slug, Resolution: permUndecided, Source: permSourceNone}
 }
 
 // sudoWhere returns the grants that keep accepts, in a map of its own.
@@ -1191,7 +1264,6 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 		return err == nil && len(scope[ScopeDimPeer]) != 0
 	})
 	remote.override = map[string]overridePermSource{}
-	remote.group = map[string][]string{}
 	bound, _ := json.Marshal(PermissionScope{ScopeDimPeer: []string{actx.RemotePeer}})
 	bind := func(raw string) (string, bool) {
 		scope, err := permissionScopeForEval(raw)
@@ -1211,13 +1283,7 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 			remote.override[key] = grant
 		}
 	}
-	for key, scopes := range src.group {
-		for _, raw := range scopes {
-			if scoped, ok := bind(raw); ok {
-				remote.group[key] = append(remote.group[key], scoped)
-			}
-		}
-	}
+	remote.group, remote.groupAdds = scopesWhere(src.group, bind), scopesWhere(src.groupAdds, bind)
 	cfg, _ := config.LoadShared()
 	defaultAllowed := cfg.HasDefaultPermission(slug)
 	if r != nil {
@@ -1240,7 +1306,6 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 func localPermissionSources(src permSources) permSources {
 	local := src
 	local.override = map[string]overridePermSource{}
-	local.group = map[string][]string{}
 	localScope := func(raw string) bool {
 		scope, err := permissionScopeForEval(raw)
 		return err != nil || len(scope[ScopeDimPeer]) == 0
@@ -1251,13 +1316,8 @@ func localPermissionSources(src permSources) permSources {
 			local.override[slug] = override
 		}
 	}
-	for slug, scopes := range src.group {
-		for _, raw := range scopes {
-			if localScope(raw) {
-				local.group[slug] = append(local.group[slug], raw)
-			}
-		}
-	}
+	keep := func(raw string) (string, bool) { return raw, localScope(raw) }
+	local.group, local.groupAdds = scopesWhere(src.group, keep), scopesWhere(src.groupAdds, keep)
 	// Routes restrict group-tier rows to one local group after filtering.
 	local.groupRows = map[string][]db.AgentGroupPermission{}
 	for slug, rows := range src.groupRows {
@@ -1278,7 +1338,7 @@ func resolveRemotePermissionVerdictFrom(src permSources, slug string) permVerdic
 	// Copy only the requested slug. Do not mutate shared source maps: discovery
 	// and audit readers may evaluate local and remote actions from one snapshot.
 	remote := permSources{resolvable: src.resolvable, externalSteward: src.externalSteward,
-		override: map[string]overridePermSource{}, group: map[string][]string{}}
+		override: map[string]overridePermSource{}, group: map[string][]string{}, groupAdds: map[string][]string{}}
 	remote.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool { return grant.Slug == slug && hasPeer(grant.ScopeJSON) })
 	if override, ok := src.override[slug]; ok && (override.Effect == db.PermEffectDeny || hasPeer(override.ScopeJSON)) {
 		remote.override[slug] = override
@@ -1286,6 +1346,11 @@ func resolveRemotePermissionVerdictFrom(src permSources, slug string) permVerdic
 	for _, raw := range src.group[slug] {
 		if hasPeer(raw) {
 			remote.group[slug] = append(remote.group[slug], raw)
+		}
+	}
+	for _, raw := range src.groupAdds[slug] {
+		if hasPeer(raw) {
+			remote.groupAdds[slug] = append(remote.groupAdds[slug], raw)
 		}
 	}
 	return resolvePermissionVerdictFrom(remote, slug, false)

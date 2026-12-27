@@ -246,7 +246,7 @@ func updatePeerReach(w http.ResponseWriter, r *http.Request) {
 
 // shadowedGroupMembers names the group's members whose own grant of a slug
 // wins over the group's for remote actions: a peer-scoped grant of their
-// own (the resolver takes an agent's row before its groups' rows) or a deny.
+// own that holds back, or a deny.
 func shadowedGroupMembers(groupID int64, group string, slugs []string) []string {
 	members, err := db.ListAgentGroupMembers(groupID)
 	if err != nil {
@@ -264,7 +264,7 @@ func shadowedGroupMembers(groupID int64, group string, slugs []string) []string 
 			case db.PermEffectDeny:
 				own = append(own, slug+" (denied)")
 			case db.PermEffectGrant:
-				if len(state.Scopes[m.ConvID][slug][ScopeDimPeer]) != 0 {
+				if len(state.Scopes[m.ConvID][slug][ScopeDimPeer]) != 0 && state.Rules[m.ConvID][slug] != db.GrantAdds {
 					own = append(own, slug)
 				}
 			}

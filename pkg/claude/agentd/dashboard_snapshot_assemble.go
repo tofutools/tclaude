@@ -217,6 +217,7 @@ func assembleSnapshotPayload(r *http.Request, span *perfSpan, p snapshotPreload,
 			Grants:           map[string][]string{},
 			Overrides:        map[string]map[string]string{},
 			UnreadableScopes: map[string][]string{},
+			Rules:            map[string]map[string]db.GrantRule{},
 		},
 		Slugs: visiblePermissionRegistry(configuredProxyVisibility()),
 	}
@@ -309,13 +310,15 @@ func buildSnapshotGroups(r *http.Request, span *perfSpan, groups []*db.AgentGrou
 func (gb snapshotGroupsBuild) buildGroup(g *db.AgentGroup) dashboardGroup {
 	groupPermissions := []string{}
 	groupPermissionScopes := map[string]PermissionScope{}
+	var groupPermissionRules map[string]db.GrantRule
 	groupUnreadablePermissionScopes := []string{}
 	gb.gt.track(&gb.gt.perms, func() {
 		rows, _ := db.ListAgentGroupPermissionRows(g.ID)
 		groupPermissions, groupPermissionScopes, groupUnreadablePermissionScopes = groupPermissionsView(rows)
+		groupPermissionRules = groupPermissionRulesOf(rows)
 	})
 	attachment := groupAttachmentViewFor(g)
-	dg := dashboardGroup{ID: g.ID, Name: g.Name, Descr: g.Descr, AttachmentURL: attachment.URL, AttachmentLabel: attachment.Label, AttachmentLabelOverride: attachment.LabelOverride, DefaultCwd: g.DefaultCwd, DefaultSpawnGroup: g.DefaultSpawnGroup, DefaultContext: g.DefaultContext, Environment: append([]sandboxpolicy.EnvironmentEntry(nil), g.Environment...), DefaultProfile: g.DefaultProfile, DefaultPrompts: g.DefaultPrompts, SandboxProfile: g.SandboxProfile, Permissions: groupPermissions, PermissionScopes: groupPermissionScopes, UnreadablePermissionScopes: groupUnreadablePermissionScopes, MaxMembers: g.MaxMembers, NotifyEnabled: g.NotifyEnabled, RemoteControlPolicy: remoteControlPolicyToWire(g.RemoteControl), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: g.ChatStartChannel, OwnerScopes: ownerScopesWire(g.OwnerScopesJSON), Mission: g.Mission, SourceTemplate: g.SourceTemplate, Scribe: isScribeGroup(g), RouteGeneration: g.RouteGeneration, Members: []dashboardMember{}}
+	dg := dashboardGroup{ID: g.ID, Name: g.Name, Descr: g.Descr, AttachmentURL: attachment.URL, AttachmentLabel: attachment.Label, AttachmentLabelOverride: attachment.LabelOverride, DefaultCwd: g.DefaultCwd, DefaultSpawnGroup: g.DefaultSpawnGroup, DefaultContext: g.DefaultContext, Environment: append([]sandboxpolicy.EnvironmentEntry(nil), g.Environment...), DefaultProfile: g.DefaultProfile, DefaultPrompts: g.DefaultPrompts, SandboxProfile: g.SandboxProfile, Permissions: groupPermissions, PermissionScopes: groupPermissionScopes, PermissionRules: groupPermissionRules, UnreadablePermissionScopes: groupUnreadablePermissionScopes, MaxMembers: g.MaxMembers, NotifyEnabled: g.NotifyEnabled, RemoteControlPolicy: remoteControlPolicyToWire(g.RemoteControl), ReinjectAfterCompact: g.EffectiveReinjectAfterCompact(), ChatStartChannel: g.ChatStartChannel, OwnerScopes: ownerScopesWire(g.OwnerScopesJSON), Mission: g.Mission, SourceTemplate: g.SourceTemplate, Scribe: isScribeGroup(g), RouteGeneration: g.RouteGeneration, Members: []dashboardMember{}}
 	if g.ParentGroupID != nil {
 		dg.Parent = gb.groupNameByID[*g.ParentGroupID]
 	}
@@ -509,6 +512,7 @@ func registerSnapshotPermissions(perms *snapshotPermissionsView, p snapshotPrelo
 				perms.Scopes[convID] = map[string]PermissionScope{}
 			}
 			perms.Scopes[convID][slug] = scope
+			perms.setRule(convID, slug, p.allOverrideRules[convID][slug])
 		}
 	}
 }

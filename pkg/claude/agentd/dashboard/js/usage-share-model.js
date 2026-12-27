@@ -81,7 +81,7 @@ export function shareSpawnFields(share, overrides = {}) {
     model_proxy: shareKey(share),
     permission_overrides: {
       ...overrides,
-      'models.proxy': { effect: 'grant', scope: { peer: [share.peer], http_proxy: [share.gateway] } },
+      'models.proxy': { effect: 'grant', scope: { peer: [share.peer], http_proxy: [share.gateway] }, rule: 'adds' },
     },
   };
 }

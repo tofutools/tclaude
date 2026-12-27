@@ -1252,8 +1252,12 @@ type permissionsState struct {
 	Scopes      map[string]map[string]PermissionScope `json:"scopes,omitempty"`
 	GroupGrants map[string][]string                   `json:"group_grants"`
 	GroupScopes map[string]map[string]PermissionScope `json:"group_scopes,omitempty"`
-	AgentIDs    map[string]string                     `json:"agent_ids"`
-	Titles      map[string]string                     `json:"titles"`
+	// Rules and GroupRules are the db.GrantRule of each grant with a scope, ""
+	// for one from before the rule.
+	Rules      map[string]map[string]db.GrantRule `json:"rules,omitempty"`
+	GroupRules map[string]map[string]db.GrantRule `json:"group_rules,omitempty"`
+	AgentIDs   map[string]string                  `json:"agent_ids"`
+	Titles     map[string]string                  `json:"titles"`
 }
 
 // permissionsEffectiveResp is the daemon-resolved answer to
@@ -1294,6 +1298,9 @@ type permissionsEffectiveResp struct {
 	// verdict, so the listing explains a decision without a second model
 	// of the precedence.
 	Provenance map[string]string `json:"provenance,omitempty"`
+	// Sources lists for each slug every source, also those that a deny or a
+	// grant that holds back keeps from counting.
+	Sources map[string][]permissionSource `json:"sources,omitempty"`
 	// OwnedGroups names the ACTIVE groups this target owns, so a client
 	// can say WHERE an owner-conferred slug applies. Empty for a
 	// non-owner. Owner-implied slugs that declare the group dimension receive
@@ -1387,6 +1394,9 @@ func snapshotPermissions() (permissionsState, error) {
 			out.Scopes[convID][slug] = scope
 		}
 	}
+	if out.Rules, err = db.ListAllAgentGrantRules(); err != nil {
+		return out, err
+	}
 	// Group grants are a standing source in their own right — surface them
 	// so the roster shows every place a slug can come from. An unreadable
 	// group is skipped rather than failing the whole view.
@@ -1418,6 +1428,13 @@ func snapshotPermissions() (permissionsState, error) {
 						out.GroupScopes[g.Name] = map[string]PermissionScope{}
 					}
 					out.GroupScopes[g.Name][grant.Slug] = scope
+					if out.GroupRules == nil {
+						out.GroupRules = map[string]map[string]db.GrantRule{}
+					}
+					if out.GroupRules[g.Name] == nil {
+						out.GroupRules[g.Name] = map[string]db.GrantRule{}
+					}
+					out.GroupRules[g.Name][grant.Slug] = grant.Rule
 				}
 			}
 			sort.Strings(slugs)
@@ -1613,7 +1630,9 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 	if res.Row != nil {
 		resp.Title = agent.DisplayTitle(res.Row)
 	}
-	effective, ownerAdded, provenance, source := effectivePermsFor(state, res.ConvID, ownerImpliedSlugsFor(res.ConvID))
+	owner := ownerImpliedSlugsFor(res.ConvID)
+	effective, ownerAdded, provenance, source := effectivePermsFor(state, res.ConvID, owner)
+	resp.Sources = permissionSourcesFor(state, res.ConvID, owner)
 	sort.Strings(effective)
 	sort.Strings(ownerAdded)
 	resp.Effective = effective
@@ -1729,11 +1748,18 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 			case standing.Resolution == permDeny:
 				anyDeny = true
 			case standing.Resolution == permAllow:
-				held = permissionProvenance(standing.Source, standing.ScopeJSON)
+				// A grant that adds has what it adds to below it.
+				narrowed := true
+				var parts []string
+				for _, tier := range standing.tiers() {
+					parts = append(parts, permissionProvenance(tier.Source, tier.ScopeJSON))
+					narrowed = narrowed && permissionVerdictIsNarrowed(tier)
+				}
+				held = strings.Join(parts, " OR ")
 				// A scoped higher-tier grant and owner-derived group scopes are
 				// additive at the action gate. Preserve both in the effective view;
 				// otherwise an owner with explicit B + owned A would be shown only B.
-				if owns && permissionVerdictIsNarrowed(standing) {
+				if owns && narrowed {
 					held += " OR " + ownerProvenance(slug, entry)
 					matched[permSourceOwner] = true
 				}
@@ -1889,6 +1915,9 @@ func candidatePermissionSlugs(state permissionsState, convID string, ownerImplie
 	for slug := range src.group {
 		add(slug)
 	}
+	for slug := range src.groupAdds {
+		add(slug)
+	}
 	for slug := range src.sudo {
 		add(slug)
 	}
@@ -1916,6 +1945,10 @@ type permissionsMutateReq struct {
 	Target string          `json:"target"`
 	Slug   string          `json:"slug"`
 	Scope  json.RawMessage `json:"scope,omitempty"`
+	// Rule is a db.GrantRule for a grant with a scope: "adds" to what the
+	// agent's groups and the defaults give, or "instead" of it. Without one, a
+	// grant with a scope that is there keeps its rule, and a new one holds back.
+	Rule string `json:"rule,omitempty"`
 }
 
 type permissionsMutateResp struct {
@@ -1926,7 +1959,10 @@ type permissionsMutateResp struct {
 	Slug      string          `json:"slug"`
 	Effect    string          `json:"effect,omitempty"` // post-mutation override effect: "grant", "deny", or "default" (cleared)
 	Scope     PermissionScope `json:"scope,omitempty"`
-	Effective []string        `json:"effective"` // post-mutation GRANTED slug list for that target
+	Rule      db.GrantRule    `json:"rule,omitempty"` // the stored rule, for a grant with a scope
+	Effective []string        `json:"effective"`      // post-mutation GRANTED slug list for that target
+	// Notes say what a grant with a scope does beside the agent's other sources.
+	Notes []string `json:"notes,omitempty"`
 	// Warnings call out what the grant reaches that its slug may not say,
 	// such as a peer-scoped grant that ends sessions on a peer.
 	Warnings []string `json:"warnings,omitempty"`
@@ -2064,6 +2100,15 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_scope", err.Error())
 		return
 	}
+	rule, err := parseGrantRule(body.Rule)
+	if err != nil || rule != db.GrantRuleUnset && scopeJSON == "" {
+		msg := "a rule needs a scope: without one the grant covers everything"
+		if err != nil {
+			msg = err.Error()
+		}
+		writeError(w, http.StatusBadRequest, "invalid_rule", msg)
+		return
+	}
 	target, err := resolveTarget(body.Target)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
@@ -2088,14 +2133,30 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 	// adding a slug there confers it UNSCOPED to every agent, which a scoped
 	// granter can never cover.
 	conferee := grantConferee{agentID: target.AgentID}
+	grant := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: scopeJSON}
+	var opens []conferredGrant
+	if !target.Sentinel {
+		stored, err := agentPermissionOverrides(target.Key)
+		if err == nil {
+			grant.Rule = ruleAfter(stored[body.Slug], scopeJSON, rule)
+			opens, err = heldBackGrants(target.Key, body.Slug, &grant)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+	}
 	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
-	if !mayHandOut(w, r, granter, PermPermissionsGrant, refusal, sayGrant(body.Slug, scope, target)) {
+	if refusal == nil && scopeJSON != "" {
+		refusal = checkHeldBack(granter, conferee, opens)
+	}
+	if !mayHandOut(w, r, granter, PermPermissionsGrant, refusal, sayHeldBack(sayGrant(body.Slug, scope, target), opens)) {
 		return
 	}
 	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {
 		return
 	}
-	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: db.PermEffectGrant, Scope: scope}
+	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: db.PermEffectGrant, Scope: scope, Rule: grant.Rule}
 	if len(scope[ScopeDimPeer]) != 0 && agentPeerViewDestructive(body.Slug) {
 		resp.Warnings = append(resp.Warnings, agentPeerViewDestructiveWarning(body.Slug, strings.Join(scope[ScopeDimPeer], ", ")))
 	}
@@ -2111,7 +2172,7 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		state, _ := snapshotPermissions()
 		resp.Effective = append(resp.Effective, state.Defaults...)
 	} else {
-		if err := db.GrantAgentPermissionWithScope(target.Key, body.Slug, scopeJSON, granterLabel(granter)); err != nil {
+		if err := db.SetAgentPermission(target.Key, body.Slug, grant, granterLabel(granter)); err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
@@ -2120,6 +2181,7 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		resp.Title = target.ConvTitle
 		slugs, _ := db.ListAgentPermissionsForConv(target.Key)
 		resp.Effective = slugs
+		resp.Notes = grantRuleNotes(target.Key, body.Slug, grant)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -2225,6 +2287,17 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 	// When the operator has just allowed this very call, it is their doing.
 	if !hasHumanApprovalContinuation(r, PermPermissionsRevoke, caller) && selfScopeShedRefused(w, caller, target, body.Slug) {
 		return
+	}
+	if !target.Sentinel && caller != "" {
+		opens, err := heldBackGrants(target.Key, body.Slug, nil)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		if !mayHandOut(w, r, caller, PermPermissionsRevoke, checkHeldBack(caller, grantConferee{agentID: target.AgentID}, opens),
+			sayHeldBack(fmt.Sprintf("Takes away the own grant of %s from agent %s", body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
+			return
+		}
 	}
 	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: "default"}
 	if target.Sentinel {
