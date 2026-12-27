@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 )
@@ -39,12 +38,11 @@ type ChatStart struct {
 
 const chatStartSelect = `SELECT s.post_id, s.root_id, s.agent_id, s.name, s.state, s.why, s.started_by, s.created_at FROM chat_starts s`
 
-// chatStartOpenSQL is, for the thread t, its newest start that has not led to a running agent, as
-// chatStartOpen reads it.
-const chatStartOpenSQL = `COALESCE((SELECT json_object('Agent', s.agent_id, 'Name', s.name, 'State', s.state, 'Why', s.why)
-	FROM chat_starts s WHERE s.root_id = t.root_id AND s.state <> 'running' ORDER BY s.created_at DESC LIMIT 1), '')`
+// chatStartNewestSQL is, for the thread t, its newest start, as chatStartNewest reads it.
+const chatStartNewestSQL = `COALESCE((SELECT json_object('Agent', s.agent_id, 'Name', s.name, 'State', s.state, 'Why', s.why)
+	FROM chat_starts s JOIN chat_posts sp ON sp.id = s.post_id WHERE s.root_id = t.root_id ORDER BY sp.seq DESC LIMIT 1), '')`
 
-func chatStartOpen(stored string) (s *ChatStart, err error) {
+func chatStartNewest(stored string) (s *ChatStart, err error) {
 	if stored != "" {
 		err = json.Unmarshal([]byte(stored), &s)
 	}
@@ -112,20 +110,12 @@ func chatStartOfTx(tx *sql.Tx, postID string) (*ChatStart, error) {
 	return s, err
 }
 
-// SetChatStartRunning says that the agent of a start is there. Starts in the same thread that
-// failed before are its task too now. It reports whether the start was still open.
+// SetChatStartRunning says that the agent of a start is there. What the thread says of starts
+// that failed before stays. It reports whether the start was still open.
 func SetChatStartRunning(postID string) (bool, error) {
-	return settleChatStart(postID, func(tx *sql.Tx, s *ChatStart, _ time.Time) (changed []string, err error) {
-		if _, err := tx.Exec(`UPDATE chat_starts SET state = 'running' WHERE post_id = ?`, s.PostID); err != nil {
-			return nil, err
-		}
-		failed, err := queryRows(tx, func(r rowScanner) (id string, err error) { return id, r.Scan(&id) },
-			`SELECT post_id FROM chat_starts WHERE root_id = ? AND state = 'failed'`, s.RootID)
-		if err != nil {
-			return nil, err
-		}
-		_, err = tx.Exec(`UPDATE chat_starts SET state = 'running', why = '', agent_id = ?, name = ? WHERE root_id = ? AND state = 'failed'`, s.Agent, s.Name, s.RootID)
-		return failed, err
+	return settleChatStart(postID, func(tx *sql.Tx, s *ChatStart, _ time.Time) error {
+		_, err := tx.Exec(`UPDATE chat_starts SET state = 'running' WHERE post_id = ?`, s.PostID)
+		return err
 	})
 }
 
@@ -136,31 +126,29 @@ func FailChatStart(postID, why string, entry NewChatPost) (*ChatPost, error) {
 		return nil, err
 	}
 	var post *ChatPost
-	_, err := settleChatStart(postID, func(tx *sql.Tx, s *ChatStart, now time.Time) ([]string, error) {
+	_, err := settleChatStart(postID, func(tx *sql.Tx, s *ChatStart, now time.Time) error {
 		if _, err := tx.Exec(`UPDATE chat_starts SET state = 'failed', why = ? WHERE post_id = ?`, why, s.PostID); err != nil {
-			return nil, err
+			return err
 		}
 		added, _, err := addChatPostTx(tx, now, entry)
 		if errors.Is(err, ErrChatReadOnly) {
-			return nil, nil
+			return nil
 		}
 		post = added
-		return nil, err
+		return err
 	})
 	return post, err
 }
 
-// settleChatStart changes a start that is still open. change returns the other posts that show
-// something else now.
-func settleChatStart(postID string, change func(*sql.Tx, *ChatStart, time.Time) ([]string, error)) (open bool, err error) {
+// settleChatStart changes a start that is still open.
+func settleChatStart(postID string, change func(*sql.Tx, *ChatStart, time.Time) error) (open bool, err error) {
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
 		s, err := chatStartOfTx(tx, postID)
 		if err != nil || s == nil || s.State != ChatStarting {
 			return err
 		}
 		open = true
-		posts, err := change(tx, s, now)
-		if err != nil {
+		if err := change(tx, s, now); err != nil {
 			return err
 		}
 		p, err := getChatPost(tx, postID)
@@ -175,9 +163,7 @@ func settleChatStart(postID string, change func(*sql.Tx, *ChatStart, time.Time) 
 		if err != nil {
 			return err
 		}
-		posts = append(posts, postID, s.RootID)
-		slices.Sort(posts)
-		for _, id := range slices.Compact(posts) {
+		for _, id := range []string{postID, s.RootID} {
 			if _, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE id = ?`, version, id); err != nil {
 				return err
 			}

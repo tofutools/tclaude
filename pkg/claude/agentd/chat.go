@@ -204,8 +204,7 @@ type chatPostJSON struct {
 	Found *chatFoundJSON `json:"found,omitempty"`
 }
 
-// chatStartJSON says for whom a post is a task, and in a thread's state which start in it has
-// not led to a running agent.
+// chatStartJSON says for whom a post is a task, and in a thread's state for whom its newest is.
 type chatStartJSON struct {
 	chatParticipant
 	// State is "starting", "running" or "failed", and Why the reason of the last.

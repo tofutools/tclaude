@@ -520,13 +520,13 @@ type ChatThread struct {
 	ListedAt time.Time
 	// Name is what somebody called it, "" for none: then it goes by its first line.
 	Name string
-	// Start is its newest start of an agent that has not led to a running one, nil for none.
+	// Start is the newest start of an agent in it, nil for none.
 	Start *ChatStart
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
 	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at, t.title,
-	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq), ` + chatStartOpenSQL + ` FROM chat_threads t`
+	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq), ` + chatStartNewestSQL + ` FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
@@ -535,7 +535,7 @@ func scanChatThread(s rowScanner) (ChatThread, error) {
 	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed,
 		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &t.Name, &last, &start)
 	if err == nil {
-		t.Start, err = chatStartOpen(start)
+		t.Start, err = chatStartNewest(start)
 	}
 	t.UpdatedAt, t.LastAt, t.ListedAt, t.ProposedAt = updated.Time(), last.Time(), listed.Time(), proposed.Time()
 	return t, err

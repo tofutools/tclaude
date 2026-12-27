@@ -188,8 +188,12 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.Equal(t, root.ID, again.Chat.Thread)
 	h.f.AssertSpawnInitialPrompt(again.ConvID, "tclaude agent chat thread "+root.ID, 10*time.Second)
 	root = h.startPosts("", "channel=ch:alpha")[0]
-	assert.Equal(t, &startedFor{ID: again.AgentID, Name: "next", State: "running"}, root.TaskFor)
-	assert.Nil(t, root.State.Start, "the mark goes")
+	assert.Equal(t, "worker", root.TaskFor.Name, "what was stays")
+	assert.Equal(t, "failed", root.TaskFor.State)
+	next := &startedFor{ID: again.AgentID, Name: "next", State: "running"}
+	assert.Equal(t, next, root.State.Start, "the mark goes")
+	thread = h.startPosts("", "thread="+root.ID)
+	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
 }
 
 // Scenario: the daemon stopped while an agent was starting. The next one says what came of it.
@@ -212,4 +216,14 @@ func TestSpawnChat_ABrokenOffStartIsSettled(t *testing.T) {
 	assert.Equal(t, "failed", posts[0].TaskFor.State)
 	assert.Equal(t, 1, posts[0].State.Replies, "said once")
 	assert.Equal(t, "running", posts[1].TaskFor.State)
+}
+
+// Scenario: a schedule starts an agent. Nobody asked for it just now, so nothing is posted: it
+// would stand in the channel in the operator's name, whoever wrote the schedule.
+func TestSpawnChat_AScheduleStartsNoThread(t *testing.T) {
+	f, job := cronSpawnFixture(t, db.CronConcurrencyAllow, 2)
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.Equal(t, "spawned", runCronNow(t, f, job.ID))
+	h := &chatFlow{t, f}
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
 }

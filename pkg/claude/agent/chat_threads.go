@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"maps"
@@ -34,7 +35,7 @@ type chatThread struct {
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
-	// Start is the newest start of an agent in it that has not led to a running one.
+	// Start is the newest start of an agent in it.
 	Start *chatStarted `json:"start,omitempty"`
 	// Tasks are its board tasks.
 	Tasks []chatThreadTask `json:"tasks,omitempty"`
@@ -375,7 +376,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			waits = chatLine(t.WaitsFor.Name)
 		}
 		if t.First.TaskFor != nil {
-			waits += " (" + t.First.TaskFor.String() + ")"
+			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
 		}
 		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
 	}

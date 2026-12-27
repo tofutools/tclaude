@@ -29,7 +29,7 @@ type chatThreadJSON struct {
 	Version   int64            `json:"version,omitempty"`
 	// Proposed: somebody thinks that it is done, and somebody else is to confirm it.
 	Proposed *chatProposalJSON `json:"proposed,omitempty"`
-	// Start is the newest start of an agent in it that has not led to a running one.
+	// Start is the newest start of an agent in it.
 	Start *chatStartJSON `json:"start,omitempty"`
 	// Tasks are its board tasks, in the order they were linked (chatThreadTaskViews).
 	Tasks []any `json:"tasks,omitempty"`

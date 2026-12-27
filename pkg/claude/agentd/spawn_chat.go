@@ -150,10 +150,6 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	explicit := thread || strings.TrimSpace(body.ChatChannel) != ""
 	origin, _ := r.Context().Value(spawnQueueOriginKey{}).(string)
 	replay := spawnQueueReplayFrom(r) != nil
-	// What tclaude starts by itself has no thread unless it says so.
-	if !explicit && (origin == "" && !replay || req.externalSpawn) {
-		return nil
-	}
 	refuse := func(status int, code, why string) *spawnFailure {
 		return &spawnFailure{status, code, why}
 	}
@@ -162,6 +158,11 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 			return nil
 		}
 		return refuse(http.StatusBadRequest, "chat_local", "a spawn from another machine cannot say where its thread goes yet")
+	}
+	// Only a request that somebody made is posted: what tclaude starts by itself has no author,
+	// and it would stand there in the operator's name.
+	if origin == "" && !replay || req.externalSpawn {
+		return nil
 	}
 	// Without a task there is nothing to post.
 	text := req.requestedTask
