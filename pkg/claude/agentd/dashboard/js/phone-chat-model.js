@@ -19,8 +19,8 @@ const TEXTS_KEPT = 50;
 const FILES = 'tclaude.phone.chat.files';
 
 // keptDrafts are the drafts of chat-tab-drafts.js whose texts and files outlive the
-// page: a phone drops an app that is out of sight. Whom it asks is not kept. The key of a post
-// that was not confirmed is, when it has no files: sent again it is still posted once.
+// page: a phone drops an app that is out of sight. The key of a post that was not confirmed is kept
+// too: sent again it is still posted once. Whom it asks is kept only with that.
 export function keptDrafts(store, drafts = createDrafts(), files = createFileStore(), { wait = 3000 } = {}) {
   files.prune?.().catch(() => {});
   const names = {
@@ -40,17 +40,17 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
     if (!watched.has(at)) {
       watched.add(at);
       const kept = new Map(read(store, TEXTS, [])).get(at);
-      if (kept) drafts.change(at, { text: kept, tried: new Map(read(store, TRIED, [])).get(at) || {} });
+      const keptTried = new Map(read(store, TRIED, [])).get(at) || {};
+      if (kept) drafts.change(at, { text: kept, tried: keptTried });
       let last = kept || '';
       let lastTried = draft.peek().tried;
       effect(() => {
         const { text, tried } = draft.value;
         if (tried !== lastTried) {
           lastTried = tried;
-          const plain = Object.entries(tried).filter(([what]) => !JSON.parse(what)[2].length);
           const all = new Map(read(store, TRIED, []));
           all.delete(at);
-          if (plain.length) all.set(at, Object.fromEntries(plain));
+          if (Object.keys(tried).length) all.set(at, tried);
           write(store, TRIED, [...all].slice(-TEXTS_KEPT));
         }
         if (text === last) return;
@@ -65,6 +65,15 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
         loading.set(at, reading);
         void reading.back.then((all) => {
           loading.delete(at);
+          // It can have been on its way to another machine when the page went.
+          if (all && !draft.peek().busy) {
+            drafts.change(at, { tried: { ...keptTried, ...draft.peek().tried } });
+            const before = drafts.sentBefore(at);
+            if (before) {
+              drafts.change(at, { asking: !!before.ask, ask: before.ask });
+              drafts.refuse(at, "It is not known whether this post has arrived. It's safe to send it again: it is posted only once.");
+            }
+          }
           if (all && reading.late) drafts.refuse(at, '');
         });
       }

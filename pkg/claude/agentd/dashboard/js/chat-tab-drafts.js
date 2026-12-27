@@ -11,12 +11,12 @@ import { randomUUID } from './insecure-origin.js';
 const MB = 1024 * 1024;
 // The upload's own limits (/api/spawn-attachments) and the message dialog's
 // number of files.
-export const FILE_LIMITS = { maxFiles: 8, maxBytes: 25 * MB };
-const ALL_FILES = 100 * MB;
+export const FILE_LIMITS = { maxFiles: 8, maxBytes: 25 * MB, maxAllBytes: 100 * MB };
 
 // tried has the key of every post that was sent from here and not confirmed, by
-// what it says. again: the error says that this very post can be sent again.
-const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, error: '', again: false };
+// what it says. again: the error says that this very post can be sent again. sent is how much of
+// its files has gone to another machine, { bytes, of }.
+const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, sent: null, error: '', again: false };
 
 // postText drops empty lines around a text, not the indent of its first line,
 // which can be code, and an empty item of a list at its end.
@@ -26,14 +26,15 @@ const isEmpty = (draft) => !postText(draft.text) && !draft.files.length;
 
 export function createDrafts({ uuid = randomUUID } = {}) {
   const drafts = new Map();
-  // A number for every file that was ever attached. The ids in a list start
-  // again when it was emptied.
-  const numbers = new WeakMap();
+  // An id for every file that was ever attached, which no other page gives. The ids in a list
+  // start again when it was emptied.
+  const ids = new WeakMap();
+  const page = randomUUID();
   let files = 0;
-  const numberOf = (entry) => {
+  const idOf = (entry) => {
     const file = entry.file || entry;
-    if (!numbers.has(file)) numbers.set(file, ++files);
-    return numbers.get(file);
+    if (!ids.has(file)) ids.set(file, `${page}-${++files}`);
+    return ids.get(file);
   };
   const of = (at) => {
     if (!drafts.has(at)) drafts.set(at, signal(EMPTY));
@@ -51,6 +52,16 @@ export function createDrafts({ uuid = randomUUID } = {}) {
   return {
     of,
     isEmpty,
+    idOf,
+    // knowFile gives a file that comes back after a reload the id that it had.
+    knowFile: (file, id) => { ids.set(file, id); },
+    // sentBefore is whether what the field has was sent and not confirmed: { ask }, whom it asked, or null.
+    sentBefore(at) {
+      const { text, files: its, tried } = of(at).peek();
+      const now = JSON.stringify([postText(text), its.map(idOf)]);
+      const what = Object.keys(tried).map((one) => JSON.parse(one)).findLast(([body, , of]) => JSON.stringify([body, of]) === now);
+      return what ? { ask: what[1] } : null;
+    },
     change: (at, patch) => edit(at, { error: '', ...patch }),
     refuse: (at, error) => set(at, { error, again: false }),
     // With another file it is another post.
@@ -63,26 +74,26 @@ export function createDrafts({ uuid = randomUUID } = {}) {
       of(at).value = EMPTY;
       for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
     },
-    // send sends it with post({ channel, thread, body, ask, files, key }), which
-    // answers the post.
+    // send sends it with post({ channel, thread, body, ask, files, key, went }), which
+    // answers the post, and calls went with how much of the files has gone.
     // The same post sent again after a failure has the same key, so that it is
     // not there twice when only the answer was lost. It answers whether the post
     // is in, or was not sent at all.
-    async send(at, { channel, thread }, post) {
+    async send(at, { channel, thread }, post, { maxAllBytes } = FILE_LIMITS) {
       const draft = of(at).peek();
       if (draft.busy || isEmpty(draft)) return true;
       if (draft.asking && !draft.ask) { set(at, { error: 'Pick who should answer, or turn Ask off.' }); return true; }
       const size = draft.files.reduce((sum, file) => sum + file.size, 0);
-      if (size > ALL_FILES) {
-        set(at, { error: `The files are ${formatAttachmentSize(size)} together; ${formatAttachmentSize(ALL_FILES)} is the most for one post.` });
+      if (size > maxAllBytes) {
+        set(at, { error: `The files are ${formatAttachmentSize(size)} together; ${formatAttachmentSize(maxAllBytes)} is the most for one post.` });
         return true;
       }
       const body = postText(draft.text);
-      const what = JSON.stringify([body, draft.ask, draft.files.map(numberOf)]);
+      const what = JSON.stringify([body, draft.ask, draft.files.map(idOf)]);
       const key = draft.tried[what] || uuid();
       set(at, { busy: true, error: '', tried: { ...draft.tried, [what]: key } });
       try {
-        const send = (its) => post({ channel, thread, body, ask: draft.ask, files: draft.files, key: its });
+        const send = (its) => post({ channel, thread, body, ask: draft.ask, files: draft.files, key: its, went: (sent) => set(at, { sent }) });
         const answer = await send(key);
         // The first try was stored, and deleted since: this is a new post.
         if (answer?.deleted_at) {
@@ -94,7 +105,7 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
         return true;
       } catch (error) {
-        set(at, { busy: false, again: !!error.unsure, error: error.unsure
+        set(at, { busy: false, sent: null, again: !!error.unsure, error: error.unsure
           ? `${error.said || (error.status ? `No proper answer came (${error.message}).` : 'No connection.')} It's safe to send it again: it is posted only once.` : error.message });
         return false;
       }
