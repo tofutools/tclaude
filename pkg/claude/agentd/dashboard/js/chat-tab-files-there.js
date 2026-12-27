@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { formatAttachmentSize } from './attachment-files.js';
 import { Button } from './ui-components.js';
+import { downloadURL } from './download.js';
 
 const html = htm.bind(h);
 
@@ -153,11 +154,4 @@ export function ButtonsThere({ file, onView }) {
   return html`${onView && button('View', onView)}${button('Download', save)}${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
 }
 
-// dashboard-imperative-boundary: browser-io
-// The link lives for the one click that hands the file to the browser.
-function save(file) {
-  const link = Object.assign(document.createElement('a'), { href: file.url, download: file.filename });
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
+const save = (file) => downloadURL(file.url, { filename: file.filename });
