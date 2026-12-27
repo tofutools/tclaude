@@ -285,6 +285,66 @@ func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
 	assert.Equal(t, http.StatusOK, patch("other", with("second", "other")), "its own names, the other way round")
 }
 
+// limitedRoles makes two roles that give one permission with different limits.
+func limitedRoles(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	for name, group := range map[string]string{"for-alpha": "alpha", "for-beta": "beta"} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles", map[string]any{"name": name,
+			"permissions": []any{map[string]any{"slug": agentd.PermGroupsMembersSpawn,
+				"scope": map[string]any{"group": []string{group}}}}}).Code)
+	}
+}
+
+// A profile whose roles give one permission with different limits is refused when it is saved,
+// as a spawn with it is, whatever the agent may give.
+func TestLibraryConferral_ProfileWithRolesThatDiffer(t *testing.T) {
+	f := libraryAgent(t)
+	limitedRoles(t, f)
+	for _, slug := range []string{agentd.PermPermissionsGrant, agentd.PermGroupsMembersSpawn} {
+		require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+	}
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("worker", nil)).Code)
+	edit := func(roles ...string) (int, string) {
+		rec := agentReq(t, f, librarian, http.MethodPatch, "/v1/spawn-profiles/worker", profileBody("worker", map[string]any{"role_refs": roles}))
+		return rec.Code, rec.Body.String()
+	}
+	for _, refs := range [][]string{{"for-alpha", "for-beta"}, {"for-beta", "for-alpha"}} {
+		code, body := edit(refs...)
+		assert.Equal(t, http.StatusBadRequest, code, body)
+		assert.Contains(t, body, "role_scope_conflict")
+	}
+	code, body := edit("for-alpha")
+	assert.Equal(t, http.StatusOK, code, body)
+}
+
+func TestLibraryConferral_ConfigBundleWithRolesThatDiffer(t *testing.T) {
+	f := libraryAgent(t)
+	limitedRoles(t, f)
+	for _, slug := range []string{agentd.PermConfigImport, agentd.PermPermissionsGrant, agentd.PermGroupsMembersSpawn} {
+		require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+	}
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles",
+		profileBody("worker", map[string]any{"role_refs": []string{"for-alpha", "for-beta"}})).Code, "the operator is not held to it")
+	rec := humanReq(t, f, http.MethodGet, "/v1/config-bundle/export?only=roles/for-alpha&only=roles/for-beta&only=profiles/worker", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var b configbundle.Bundle
+	testharness.DecodeJSON(t, rec, &b)
+	_, err := db.DeleteSpawnProfile("worker")
+	require.NoError(t, err)
+	for _, name := range []string{"for-alpha", "for-beta"} {
+		_, err = db.DeleteRole(name)
+		require.NoError(t, err)
+	}
+	apply := map[string]any{"bundle": b, "apply": true}
+	rec = agentReq(t, f, librarian, http.MethodPost, "/v1/config-bundle/import", apply)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "incompatible scopes")
+	role, err := db.GetRole("for-alpha")
+	require.NoError(t, err)
+	assert.Nil(t, role, "nothing in the bundle applies")
+	assert.Equal(t, http.StatusOK, humanReq(t, f, http.MethodPost, "/v1/config-bundle/import", apply).Code)
+}
+
 func TestLibraryConferral_NoPopupForATakenName(t *testing.T) {
 	f := libraryAgent(t)
 	for _, name := range []string{"gives", "taken"} {

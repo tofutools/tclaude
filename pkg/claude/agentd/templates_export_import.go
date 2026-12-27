@@ -611,12 +611,18 @@ func judgeEmbedded(caller, template string, update bool, env templateExportEnvel
 		} else if existing != nil {
 			continue
 		}
-		judged, err := withRoleGrants(p, profileRefs(pj), func(name string) (*db.Role, error) {
+		refs, role := profileRefs(pj), func(name string) (*db.Role, error) {
 			if rl := roles[name]; rl != nil {
 				return rl, nil
 			}
 			return db.GetRole(name)
-		})
+		}
+		if conflict, err := roleConflict(refs, role); err != nil {
+			return io(err)
+		} else if conflict != nil {
+			continue // left out with a warning
+		}
+		judged, err := withRoleGrants(p, refs, role)
 		if err != nil {
 			return io(err)
 		}

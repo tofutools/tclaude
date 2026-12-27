@@ -134,7 +134,8 @@ with all that its file gives:
 - spawn profiles from a file, over the API
 
 A role or spawn profile that gets another name, or a profile that gets another alias, is judged
-by all the permissions and ownership that it gives.
+by all the permissions and ownership that it gives. A profile that an agent saves is refused
+when its roles give one permission with different limits.
 
 The dashboard's deploy dialog and `tclaude agent templates show` list what each agent of a
 template gets, also by its role or profile, before anything is started.

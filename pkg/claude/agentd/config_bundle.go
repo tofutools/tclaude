@@ -514,9 +514,15 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			}
 			before = current
 		}
-		full, err := withRoleGrants(judged, profileRefs(env.Profiles[0]), func(name string) (*db.Role, error) {
-			return bundledRole(selected, name)
-		})
+		refs, role := profileRefs(env.Profiles[0]), func(name string) (*db.Role, error) { return bundledRole(selected, name) }
+		if caller != "" {
+			if conflict, err := roleConflict(refs, role); err != nil {
+				return nil, err
+			} else if conflict != nil {
+				return nil, bundleFailure(conflict)
+			}
+		}
+		full, err := withRoleGrants(judged, refs, role)
 		if err != nil {
 			return nil, err
 		}

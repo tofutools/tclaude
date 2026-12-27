@@ -175,8 +175,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 			}
 			candidate := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
 			if existing, ok := roleGrants[grant.Slug]; ok && existing != candidate {
-				return out, &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
-					fmt.Sprintf("roles grant %s with incompatible scopes; make the scopes identical or keep that grant on one role", grant.Slug)}
+				return out, roleScopeConflict(grant.Slug)
 			}
 			roleGrants[grant.Slug] = candidate
 		}
@@ -462,6 +461,13 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
 		}
 	}
+	conflict, err := profileRoleConflict(after)
+	if err != nil {
+		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+	}
+	if conflict != nil {
+		return conflict
+	}
 	roleGrants, err := profileRoleGrants(after)
 	if err != nil {
 		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
@@ -485,6 +491,42 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 			"profile %q confers permissions on its spawns: %s (%s)", after.Name, fail.Msg, why)}
 	}
 	return nil
+}
+
+func roleScopeConflict(slug string) *spawnFailure {
+	return &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
+		fmt.Sprintf("roles grant %s with incompatible scopes; make the scopes identical or keep that grant on one role", slug)}
+}
+
+// profileRoleConflict refuses a profile whose roles grant one permission with different scopes,
+// as a spawn with it is. It could not be used, and what it gives would depend on a later edit
+// of one of the roles, so there is nothing to judge.
+func profileRoleConflict(prof *db.SpawnProfile) (*spawnFailure, error) {
+	refs := prof.RoleRefs
+	if len(refs) == 0 && prof.RoleRef != "" {
+		refs = []string{prof.RoleRef}
+	}
+	return roleConflict(cleanRoleRefs(refs), db.GetRole)
+}
+
+func roleConflict(refs []string, role func(name string) (*db.Role, error)) (*spawnFailure, error) {
+	scopes := map[string]string{}
+	for _, ref := range refs {
+		found, err := role(ref)
+		if err != nil {
+			return nil, err
+		}
+		if found == nil {
+			continue
+		}
+		for _, grant := range found.Permissions {
+			if scope, ok := scopes[grant.Slug]; ok && scope != grant.Scope {
+				return roleScopeConflict(grant.Slug), nil
+			}
+			scopes[grant.Slug] = grant.Scope
+		}
+	}
+	return nil, nil
 }
 
 // profileEditFailure is profileConferralFailure for an edit of a profile in the library. A new
