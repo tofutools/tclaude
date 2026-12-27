@@ -104,11 +104,12 @@ type inboxStatusChannel struct {
 	Posts   int    `json:"posts"`
 	Read    string `json:"read"`
 	Threads []struct {
-		Thread string `json:"thread"`
-		Title  string `json:"title"`
-		Posts  int    `json:"posts"`
-		Wrote  bool   `json:"you_wrote"`
-		Task   string `json:"your_task"`
+		Thread  string `json:"thread"`
+		Title   string `json:"title"`
+		Outside bool   `json:"outside"`
+		Posts   int    `json:"posts"`
+		Wrote   bool   `json:"you_wrote"`
+		Task    string `json:"your_task"`
 	} `json:"threads"`
 	ThreadCount    int `json:"thread_count"`
 	ThreadsWithYou int `json:"threads_with_you"`
@@ -160,6 +161,9 @@ func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
 				title = append(title[:79], '…')
 			}
 			line += "  “" + string(title) + "”"
+			if t.Outside {
+				line += ChatOutsideMark
+			}
 		}
 		fmt.Fprintln(stdout, line)
 	}

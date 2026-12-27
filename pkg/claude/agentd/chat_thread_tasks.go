@@ -134,7 +134,9 @@ type taskboardThreadView struct {
 	Channel     string `json:"channel"`
 	ChannelName string `json:"channel_name"`
 	Title       string `json:"title,omitempty"`
-	Done        bool   `json:"done,omitempty"`
+	// Outside: the title is of a post that was written on another machine.
+	Outside bool `json:"outside,omitempty"`
+	Done    bool `json:"done,omitempty"`
 	// Gone is "deleted" when its first post is.
 	Gone string `json:"gone,omitempty"`
 }
@@ -193,7 +195,7 @@ func stampTaskThreads(r *http.Request, views []taskboardTaskView) {
 				if title == "" {
 					title, _, _ = strings.Cut(t.Text, "\n")
 				}
-				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: t.Channel.ID, ChannelName: t.Channel.Address, Title: title, Done: t.Done})
+				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: t.Channel.ID, ChannelName: t.Channel.Address, Title: title, Outside: t.Outside && t.Name == "", Done: t.Done})
 			case chatRefHead:
 				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: channels[root], Gone: t.Gone})
 			}

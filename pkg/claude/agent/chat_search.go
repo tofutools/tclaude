@@ -161,6 +161,9 @@ func (h chatHit) print(stdout io.Writer) {
 	} else if who != h.Post.Author && !strings.HasSuffix(who, "("+h.Post.Author+")") {
 		who += " (" + h.Post.Author + ")"
 	}
+	if h.Post.Outside {
+		who += ChatOutsideMark
+	}
 	where := chatLine(h.Channel.Address)
 	if state := h.Channel.state(); state != "open" && state != "direct" {
 		where += " (" + state + ")"
