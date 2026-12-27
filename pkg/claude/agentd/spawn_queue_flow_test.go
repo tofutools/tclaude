@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -332,6 +333,40 @@ func TestSpawnQueue_RestartTellsOfTheAgentThatNeverCame(t *testing.T) {
 	require.Equal(t, []string{"Queued spawn failed"}, subjects)
 	assert.Contains(t, bodies[0], "restart")
 	assert.Contains(t, bodies[0], reserved)
+}
+
+// Scenario: the daemon was away for long. It does not say at its first look that there is no
+// agent, and it names the place that the cut-off spawn still holds.
+func TestSpawnQueue_RestartLooksMoreThanOnce(t *testing.T) {
+	f := newFlow(t)
+	g := f.HaveGroup("team")
+	_, reserved := interruptedSpawn(t, db.SpawnQueueEntry{GroupID: g.ID, Name: "slow", RequesterKind: db.SpawnRequesterHuman})
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-slow", AgentID: reserved, GroupID: g.ID, Launching: true, CapacityReserved: true}))
+	start := time.Now().Add(time.Hour)
+	agentd.ReconcileSpawnQueueAtForTest(start)
+	subjects, _ := spawnQueueNotices(t)
+	assert.Empty(t, subjects)
+	agentd.ReconcileSpawnQueueAtForTest(start.Add(time.Minute))
+	subjects, bodies := spawnQueueNotices(t)
+	require.Equal(t, []string{"Queued spawn failed"}, subjects)
+	assert.Contains(t, bodies[0], "keeps a place")
+}
+
+// Scenario: the agent came up and ended while the daemon was away, as a shell does after its
+// command. It was launched.
+func TestSpawnQueue_RestartCountsAnAgentThatEndedAsLaunched(t *testing.T) {
+	f := newFlow(t)
+	g := f.HaveGroup("team")
+	_, reserved := interruptedSpawn(t, db.SpawnQueueEntry{GroupID: g.ID, Name: "done", RequesterKind: db.SpawnRequesterHuman})
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-done", AgentID: reserved, GroupID: g.ID, Launching: true, CapacityReserved: true}))
+	require.NoError(t, db.SaveSession(&db.SessionRow{ID: "spwn-done", TmuxSession: "tclaude-spwn-done", Cwd: f.TestCwd("done"),
+		Status: session.StatusExited, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	for _, later := range []time.Duration{time.Hour, 2 * time.Hour} {
+		agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(later))
+	}
+	subjects, bodies := spawnQueueNotices(t)
+	require.Equal(t, []string{"Queued spawn launched"}, subjects)
+	assert.Contains(t, bodies[0], "has ended since")
 }
 
 // Scenario: a sandboxed agent proves its directory and asks for a trusted

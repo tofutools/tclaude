@@ -232,7 +232,9 @@ func TestSpawnQueue_ARestartIsToldToTheMachineThatAsked(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-cut", AgentID: reserved, GroupID: e.GroupID, Launching: true, CapacityReserved: true}))
-	agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(time.Hour))
+	for _, later := range []time.Duration{time.Hour, 2 * time.Hour} {
+		agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(later))
+	}
 	mail := queueMailToMachine(t, fh)
 	assert.Equal(t, "Queued spawn failed", mail.Subject)
 	assert.Contains(t, mail.Body, "restart")
