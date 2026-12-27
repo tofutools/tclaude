@@ -8,7 +8,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { asYou, authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf, bothNames } from './chat-tab-model.js';
+import { asYou, authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf, bothNames, peopleInEdit } from './chat-tab-model.js';
 import { ProfileFields, profileTitle, useProfile } from './chat-tab-profile.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
@@ -88,7 +88,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   };
   return html`<div ref=${root} class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
-    <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//><//><//>
+    <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${peopleInEdit(people, post.mentions)} label="The post's text" enterSends=${false} /><//><//><//>
     ${refusal.hint}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     ${guard.asking ? html`<${DiscardAsk} what="this change" guard=${guard} close=${close} />`

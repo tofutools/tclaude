@@ -67,6 +67,16 @@ func TestChatSteward_ShortName(t *testing.T) {
 	assert.Equal(t, []string{h.agentID(other)}, ids)
 	ids, _ = names("", talk.ID, "@Stewie-c9a6bc94, you")
 	assert.Equal(t, steward, ids)
+	solo := h.makeChannel("", map[string]any{"name": "solo", "no_group": true, "members": []string{h.agentID(seated)}})
+	for _, name := range []string{"Stewie", "Stewie Two"} {
+		h.f.HaveConvWithTitle(other, name)
+		ids, out = names("", solo.ID, "@"+name+", you")
+		assert.Empty(t, ids, name)
+		require.Len(t, out.Absent, 1, name)
+		assert.Equal(t, h.agentID(other), out.Absent[0].ID, "also while it is not in the channel")
+	}
+	rec = h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"channel": solo.ID, "body": "which one?", "ask": "Stewie"})
+	assert.Equal(t, http.StatusNotFound, rec.Code)
 
 	// Another one has the seat: what was written means whom it meant.
 	h.f.HaveConvWithTitle(other, "Stewie-0a1b2c3d")

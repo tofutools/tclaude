@@ -128,12 +128,16 @@ const isSteward = (id, { steward_active: seat, steward_roster: roster } = {}) =>
 export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? name.replace(STEWARD_SUFFIX, '') || name : name);
 
 // stewardShort is the agent in the seat as posts show it and can name it, { id, name, full }: by its
-// name without that suffix. null when it has none, or another agent is really called so.
+// name without that suffix. null when it has none, or another agent is really called so, or by a
+// name that begins with it (chatStewardShort in agentd/chat_mentions.go).
 export function stewardShort(snapshot) {
   const id = snapshot?.steward_active;
-  const full = (id && (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title) || '';
+  if (!id) return null;
+  const full = (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title || '';
   const name = stewardName(full, id, snapshot);
-  if (name === full || notWritten(name, operatorName()) || snapshot.agents.some((agent) => agent.agent_id !== id && agent.title?.toLowerCase() === name.toLowerCase())) return null;
+  if (name === full || notWritten(name, operatorName())) return null;
+  const its = beginsWith(escaped(name));
+  if (snapshot.agents.some((agent) => agent.agent_id !== id && its.test(agent.title || ''))) return null;
   return { id, name, full };
 }
 // theSteward is stewardShort of the snapshot; faces.js says it.
@@ -143,6 +147,11 @@ export const nameStewardBy = (steward) => { theSteward = steward; };
 export const calledHere = (id, name) => (id && id === theSteward()?.id ? theSteward().name : name);
 // bothNames are the names that people can be written with: the Steward has two.
 export const bothNames = (people) => people.flatMap((person) => (person.id && person.id === theSteward()?.id ? [person, { ...person, name: theSteward().name }] : [person]));
+
+// peopleInEdit are the people that a post can name when it is changed. If its short name was
+// another Steward's there it goes on meaning that one, and the one of now is written with all of it.
+export const peopleInEdit = (people, mentions) => (mentions?.some(({ id, name }) => id !== theSteward()?.id && name?.toLowerCase() === theSteward()?.name.toLowerCase())
+  ? people.map((person) => (person.id === theSteward().id ? { ...person, whole: true } : person)) : people);
 
 const counted = (keys) => { const times = new Map(); for (const key of keys) times.set(key, (times.get(key) || 0) + 1); return times; };
 
@@ -364,9 +373,12 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function mentionParts(text, mentions = []) {
   const byName = new Map();
   for (const mention of mentions) {
-    const steward = mention.id && mention.id === theSteward()?.id ? theSteward() : null;
-    for (const name of [mention.name, mention.written, mention.id, steward?.name, steward?.full]) if (name) byName.set(name.toLowerCase(), mention);
+    for (const name of [mention.name, mention.written, mention.id]) if (name) byName.set(name.toLowerCase(), mention);
   }
+  // The Steward has two names. One that the post has for somebody else is theirs.
+  const steward = theSteward();
+  const its = steward && mentions.find(({ id }) => id === steward.id);
+  if (its) for (const name of [steward.name, steward.full]) if (!byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), its);
   if (!byName.size || !text.includes('@')) return [text];
   const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escaped).join('|');
   const parts = [];
@@ -502,8 +514,9 @@ const NAME_ROWS = 50;
 const AWAY_ROWS = 3;
 // Names that mean somebody else in a post, or that it cannot be written with. One that begins
 // with a name of the operator would be theirs (chatNames.find in agentd/chat_mentions.go).
+const beginsWith = (names) => new RegExp(`^(?:${names})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'iu');
 const notWritten = (name, operator) => /^channel$/i.test(name) || !/^\p{L}/u.test(name)
-  || new RegExp(`^(?:operator${operator && `|${escaped(operator)}`})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'iu').test(name);
+  || beginsWith(`operator${operator && `|${escaped(operator)}`}`).test(name);
 
 // nameFit is how well a name fits what was typed: 0 it is it, 1 it begins with it, 2 a
 // later word of it does, 3 it is in it, -1 not at all.
@@ -542,7 +555,7 @@ const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.sl
 // The Steward goes by its short name, and is found by its whole one too (full).
 export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true } = {}) {
   const typed = query.toLowerCase();
-  all = all.map((person) => (person.id && person.id === theSteward()?.id ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
+  all = all.map((person) => (person.id && person.id === theSteward()?.id && !person.whole ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
   const people = all.filter(({ away }) => !away);
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);

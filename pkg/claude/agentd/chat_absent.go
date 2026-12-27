@@ -33,7 +33,7 @@ func chatOutside(r *http.Request, by chatCaller, c *db.ChatChannel, text string)
 	if err != nil {
 		return nil, err
 	}
-	steward, err := chatStewardShort()
+	steward, err := chatStewardShort(text)
 	if err != nil {
 		return nil, err
 	}
@@ -115,12 +115,12 @@ func chatNamesIt(p *db.ChatPost, c *db.ChatChannel, id string) (who chatParticip
 	if err != nil {
 		return who, false, err
 	}
-	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, nil, func() bool { return false }, func(string) (*chatNames, error) {
+	in, err := resolveChatMentions(p.Body, c, mentions[p.ID], nil, nil, func() bool { return false }, func(text string) (*chatNames, error) {
 		n := &chatNames{channel: c, reads: map[string]bool{id: true}, only: true}
 		if name := chatParticipantName(id); name != id {
 			n.roster = []chatRosterName{{chatParticipant{ID: id, Name: name}, chatFold(name)}}
 		}
-		steward, err := chatStewardShort()
+		steward, err := chatStewardShort(text)
 		if err != nil {
 			return nil, err
 		}
