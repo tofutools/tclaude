@@ -15,7 +15,7 @@ import { isPageNode, nodeSnapshot } from './node-api.js';
 import { LockReason, NodeChip } from './lock-reason.js';
 import {
   DEFAULT_SUDO_POLICY, SUDO_DURATION_PRESETS, groupMembers, permissionRows,
-  grantRules, permissionScopeSeed, permissionSeed, rowsByArea, scopeChips, scopeDimOptions, scopeDimRows,
+  grantRules, knowsGrantRules, permissionScopeSeed, permissionSeed, rowsByArea, scopeChips, scopeDimOptions, scopeDimRows,
   RESOURCE_KIND_LABELS, SCOPE_CHIPS_SHOWN, SCOPE_COMBOBOX_DIMS, scopeComboItems, scopeCountText,
   SCOPE_NUMBER_DIMS, badScopeNumbers, scopeNumberValid, scopeCatalogueIndex, scopeValueLabel, umbrellaCover,
   scopeSupported, senderOnline, stewardAccessFor, sudoByAgent, sudoDurationSeconds, sudoDurationText, sudoGrantScope,
@@ -1075,9 +1075,8 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       ...Object.fromEntries(Object.entries(revokeKeep).filter(([slug, keep]) => keep && keepChoiceShown(slug)).map(([slug]) => [slug, true])),
     };
     try {
-      // A linked node from before the rules refuses them.
-      const rules = descriptor.mode === 'agent' && !snapshot?.permissions?.rules ? {}
-        : grantRules(descriptor, scoped, baselineEffect, scopeBaseline);
+      // A linked node from before the rules refuses them. The note above the list says so.
+      const rules = knowsGrantRules(snapshot) ? grantRules(descriptor, scoped, baselineEffect, scopeBaseline) : {};
       await (Object.keys(carry).length || Object.keys(rules).length
         ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry, rules)
         : actions.savePermissions(descriptor, full, scoped, ownerScopePayload));
@@ -1088,6 +1087,9 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   };
   const shortConv = String(descriptor.conv || '').slice(0, 8);
   const futureStewards = !!descriptor.stewardLevels;
+  // What the operator is about to give with a scope on a machine that can't add it.
+  const scopesHoldThere = !sudoMode && !!descriptor.node && !!snapshot && !knowsGrantRules(snapshot)
+    && Object.keys(grantRules(descriptor, Object.fromEntries(Object.entries(scopes).filter(([slug]) => currentEffect(slug) === 'grant')), baselineEffect, scopeBaseline)).length > 0;
   const subtitle = futureStewards ? 'Future Stewards · shows what a new Steward would hold; running Stewards keep what they have'
     : sudoMode ? `Agent: ${descriptor.label} · ${shortAgentId(descriptor.agentID)}`
     : groupMode ? `Group: ${descriptor.group} · every current member receives these grants immediately`
@@ -1118,6 +1120,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     <p class="perm-edit-subtitle" id="perm-edit-subtitle"><${Words} plain=${subtitle} wizard=${wizardSubtitle}/></p>
     ${stewardAccess && html`<p class="perm-steward-note" id="perm-steward-note">Each grant is for <b>this Steward only</b>, which stays with this agent and reaches no other, or for <b>all future Stewards</b>, which is stored and given to each new Steward${sudoMode ? ' with the same expiry' : ''}. Reads and Writes are set in Config.</p>`}
     ${rows.some((row) => row.ownedGroups?.length) && html`<div class="perm-edit-owner-note" id="perm-edit-owner-note">👑 Owner-implied permissions are shown with their owned-group source; an explicit Deny remains the final veto.</div>`}
+    ${scopesHoldThere && html`<div class="perm-edit-owner-note" id="perm-edit-older-node" role="status">This machine runs an older tclaude. A grant with a scope there holds the agent to that scope, in place of what its groups and the defaults give. Update the machine to let such a grant add.</div>`}
     <div class="perm-edit-toolbar"><${PermissionFilter} value=${filter} onChange=${setFilter} /></div>
     <${PermissionFacets} value=${facets} onChange=${setFacets} shown=${matching.length} total=${rows.length} />
     <div id="perm-edit-list" class="perm-edit-list">${activeSudo.length > 0 && html`<${SudoActive} grants=${activeSudo}

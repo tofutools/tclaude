@@ -967,3 +967,26 @@ test('a member reads that the setting is the limit, and an unreadable grant is l
   assert.deepEqual(saved, [{}], 'its scope is not sent, so the daemon keeps it');
   await mounted.unmount();
 });
+
+test('the editor says when an older machine holds a grant to its scope, and sends it no rule', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { setNodeSnapshotSource } = await harness.importDashboardModule('js/node-api.js');
+  const machine = scopeSnapshot({ slugs: [SPAWN], dimOptions: { group: { values: ['alpha', 'beta'] }, spawn_profile: { values: [] } } });
+  setNodeSnapshotSource(() => machine);
+  const saved = [];
+  const actions = { ...noopActions, savePermissions: async (...args) => saved.push(args[5] || {}) };
+  const spawn = '[data-slug="groups.members.spawn"]';
+  for (const [rules, note, sent] of [[undefined, true, {}], [{}, false, { 'groups.members.spawn': 'adds' }]]) {
+    if (rules) machine.permissions.rules = rules;
+    const opened = await openEditor(harness, scopeSnapshot(), actions,
+      { mode: 'group', group: 'crew', node: 'inst_old', grants: ['groups.members.spawn'], scopes: {} });
+    assertAbsent(opened.host.querySelector('#perm-edit-older-node'), 'nothing to say before there is a scope');
+    await harness.act(() => opened.host.querySelector(`${spawn} button.perm-scope-twisty`).click());
+    await comboPick(harness, dimBox(opened.host, 'group'), 'beta');
+    if (note) assert.match(opened.host.querySelector('#perm-edit-older-node').textContent, /older tclaude.*in place of what its groups/);
+    else assertAbsent(opened.host.querySelector('#perm-edit-older-node'));
+    await harness.act(async () => { opened.host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
+    assert.deepEqual(saved.at(-1), sent);
+    await opened.mounted.unmount();
+  }
+});

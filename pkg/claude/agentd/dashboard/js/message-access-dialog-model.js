@@ -239,6 +239,10 @@ export function grantRules(descriptor, scoped, effectBefore, scopesBefore) {
   return out;
 }
 
+// knowsGrantRules is whether the machine that the snapshot is from stores the rule.
+// An older one doesn't, and holds each grant with a scope to that scope.
+export const knowsGrantRules = (snapshot) => !!snapshot?.permissions && 'rules' in snapshot.permissions;
+
 // unreadableScopeSlugs is the set of this agent's grants whose stored scope
 // the daemon could not decode. Such a grant authorizes NOTHING at the gate, so
 // the editor must say exactly that: rendering it as unscoped would be the

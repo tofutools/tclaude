@@ -191,6 +191,7 @@ type permissionsMutateResp struct {
 	Title     string          `json:"title,omitempty"`
 	Slug      string          `json:"slug"`
 	Scope     permissionScope `json:"scope,omitempty"`
+	Rule      string          `json:"rule,omitempty"`
 	Effective []string        `json:"effective"`
 	Notes     []string        `json:"notes,omitempty"`
 	Warnings  []string        `json:"warnings,omitempty"`
@@ -752,6 +753,10 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 	} else {
 		fmt.Fprintf(stdout, "%s %q on %s. Effective: %s\n",
 			verb, slug, label, strings.Join(resp.Effective, ", "))
+	}
+	if rule != "" && resp.Rule != rule {
+		fmt.Fprintln(stderr, "warning: the running agentd is older than this CLI and does not know whether a grant adds: "+
+			"this one holds the agent to its scope, in place of what its groups and the defaults give. Restart agentd to change that.")
 	}
 	for _, note := range resp.Notes {
 		fmt.Fprintln(stdout, note)
