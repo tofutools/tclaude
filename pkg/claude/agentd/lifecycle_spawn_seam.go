@@ -110,16 +110,20 @@ func enrollOrSeedSpawn(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Spa
 		// old inert "[tclaude] …" placeholder. A short/empty briefing rides in
 		// full (inline brief, or "wait"), so the agent gets a single greeting
 		// turn that looks like the Claude Code launch prompt and the post-connect
-		// welcome is skipped (finishSpawnEnrollment gates that on the same
-		// spawnBriefingFitsLaunch predicate). A long briefing's seed is a
+		// welcome is skipped (finishSpawnEnrollment goes by launchBriefing). A long briefing's seed is a
 		// stand-by welcome; its inbox-pointer welcome is injected post-connect,
 		// once the inbox row + id exist. No conv-id is known here, so the welcome
 		// carries no inbox-message id (msgID 0). (CC on the legacy-injection
 		// revert reports its id via hook and needs no seed, so it is excluded.)
 		spawnContextBody := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
+		inlineCap := p.inlineCap(spawnHarness, spawnContextBody)
+		p.launchBriefing = &db.PendingBriefing{Body: spawnContextBody, InPrompt: spawnBriefingFitsLaunch(spawnContextBody, inlineCap)}
 		spawnArgs.InitialPrompt = buildSpawnSeedPrompt(p.Name, p.Role, p.Descr, groupName,
 			p.InitialMessage != "", spawnContextBody, p.WorktreePath, p.WorktreeBranch,
-			resolveSpawnerTitle(p.SpawnedByConv, p.SpawnedByAgent), p.inlineCap(spawnHarness, spawnContextBody))
+			resolveSpawnerTitle(p.SpawnedByConv, p.SpawnedByAgent), inlineCap)
+	} else {
+		// The welcome is typed later (spawn_legacy_injection): no prompt has the briefing.
+		p.launchBriefing = &db.PendingBriefing{Body: buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)}
 	}
 	return preConvID, preMsgID, briefingInlined, nil
 }

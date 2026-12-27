@@ -96,10 +96,13 @@ type spawnParams struct {
 	ManagedInstructionResources []db.ManagedInstruction
 	ManagedInstructionsRoot     string
 	ManagedInstructionsBody     string
-	Attachments                 []string
-	Cwd                         string // resolved absolute directory
-	WorktreePath                string // resolved absolute directory, or ""
-	WorktreeBranch              string
+	// launchBriefing is what the launch of a seeded harness decided about the briefing. The
+	// enrollment after it goes by this, also when the sweeper does it.
+	launchBriefing *db.PendingBriefing
+	Attachments    []string
+	Cwd            string // resolved absolute directory
+	WorktreePath   string // resolved absolute directory, or ""
+	WorktreeBranch string
 	// DirWriteProofDirs are the symlink-resolved directories a dir write-proof
 	// (spawn_dir_proof.go) verified for this spawn — the launch cwd and, when
 	// present, the worktree. executeSpawn re-asserts each is still canonical
