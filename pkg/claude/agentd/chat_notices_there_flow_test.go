@@ -147,6 +147,14 @@ func TestChatNoticesThere_WhoIsLetIn(t *testing.T) {
 	assert.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "thread", false).Status, "he wrote there")
 	assert.NotEmpty(t, h.given())
 
+	// Who may read there and not post is told of a post, and not asked.
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	assert.Equal(t, no, h.tell(h.id, "po_000000000002", "asked", false).Code)
+	h.has("po_000000000004", "look", nil)
+	assert.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000004", "named", false).Status)
+	assert.NotEmpty(t, h.given())
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectGrant, "test"))
+
 	// The link goes while the next one waits: he gets no line, and his mailbox has none.
 	h.has("po_000000000003", "again", nil)
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "thread", false).Status)
