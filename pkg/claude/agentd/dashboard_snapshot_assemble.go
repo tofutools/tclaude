@@ -369,7 +369,7 @@ func (gb snapshotGroupsBuild) buildGroup(g *db.AgentGroup) dashboardGroup {
 			OwnTitle:           b.OwnTitle,
 			CreatedAt:          b.Created,
 			Role:               m.Role,
-			Descr:              m.Descr,
+			Descr:              shownMemberDescr(m.Descr),
 			agentLocationView:  b.Loc,
 			repoLinksView:      links,
 			taskRefView:        gb.prs.taskRefFor(b.AgentID),

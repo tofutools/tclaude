@@ -183,7 +183,7 @@ func (v *peerView) groups() ([]dashboardGroup, []dashboardAgent, error) {
 				if sub := subscriptions.forAgent(aid); sub != nil && v != nil && sub.Peer == v.peer.InstanceID {
 					ar.ClaudeSubscription = sub
 				}
-				descrs[aid] = m.Descr
+				descrs[aid] = shownMemberDescr(m.Descr)
 				fp, err := db.ProjectedAgentFederationPresence(aid)
 				if err != nil {
 					return nil, nil, err

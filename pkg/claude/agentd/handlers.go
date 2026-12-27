@@ -297,7 +297,7 @@ func handlePeers(w http.ResponseWriter, r *http.Request) {
 					ConvID:            m.ConvID,
 					Title:             agent.FreshTitle(m.ConvID),
 					Role:              m.Role,
-					Descr:             m.Descr,
+					Descr:             shownMemberDescr(m.Descr),
 					agentLocationView: locationView(m.ConvID),
 					Online:            isConvOnlineIn(m.ConvID, aliveSessions),
 				}

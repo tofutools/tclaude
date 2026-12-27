@@ -556,11 +556,20 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	return out, false, nil
 }
 
+// scribeRole and stewardRole are what the members' lists call such an agent. Nothing goes by them.
+const (
+	scribeRole  = "scribe"
+	stewardRole = "steward"
+)
+
 func scribeScopeRole(scopeKey string) string {
-	if scopeKey == "" {
+	switch scopeKey {
+	case "":
 		return ""
+	case stewardScopeKind + "/":
+		return stewardRole
 	}
-	return "scribe"
+	return scribeRole
 }
 
 func scribeScopeDescr(scopeKey string) string {
@@ -568,6 +577,25 @@ func scribeScopeDescr(scopeKey string) string {
 		return ""
 	}
 	return scribeScopeDescrPrefix + scopeKey
+}
+
+const stewardShownDescr = "Steward of this machine"
+
+// shownMemberDescr is a member's description for the eye. A Steward's stored one is what it is
+// recognised by (stewardConvs), and says scribe.
+func shownMemberDescr(descr string) string {
+	if descr == scribeScopeDescr(stewardScopeKind+"/") {
+		return stewardShownDescr
+	}
+	return descr
+}
+
+// storedMemberDescr is shownMemberDescr the other way, for what comes back from an editor.
+func storedMemberDescr(g *db.AgentGroup, descr string) string {
+	if descr == stewardShownDescr && g.Name == stewardGroupName && isScribeGroup(g) {
+		return scribeScopeDescr(stewardScopeKind + "/")
+	}
+	return descr
 }
 
 // reuseScopedScribe returns the one alive, active, permission-compatible
@@ -611,11 +639,15 @@ func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]d
 				return nil, &spawnFailure{http.StatusInternalServerError, "task_ref", "refresh reusable scribe task reference: " + err.Error()}
 			}
 		}
+		subject := "Scribe scope refreshed"
+		if scribeScopeRole(scopeKey) == stewardRole {
+			subject = "Steward brief refreshed"
+		}
 		_, err = queueAgentMessage(&db.AgentMessage{
 			GroupID:      g.ID,
 			FromConv:     "",
 			ToConv:       member.ConvID,
-			Subject:      "Scribe scope refreshed",
+			Subject:      subject,
 			Body:         brief,
 			ToRecipients: []string{member.ConvID},
 		})

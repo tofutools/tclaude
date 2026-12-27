@@ -96,6 +96,9 @@ func updateGroupMember(r *http.Request, g *db.AgentGroup, selector string) (stri
 	if fail != nil {
 		return "", fail
 	}
+	if body.Descr != nil {
+		*body.Descr = storedMemberDescr(g, *body.Descr)
+	}
 	n, err := db.UpdateAgentGroupMember(g.ID, convID, body.Role, body.Descr)
 	if err != nil {
 		return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
