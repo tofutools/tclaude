@@ -36,3 +36,12 @@ export function middleCut(name, most = 48) {
   const end = Math.floor(most / 3);
   return `${signs.slice(0, most - end - 1).join('')}…${signs.slice(-end).join('')}`;
 }
+
+// fileIcon says what a file is, before its name.
+export const fileIcon = (file) => {
+  const type = String(file.content_type || '');
+  if (file.video || type.startsWith('video/')) return '🎬';
+  if (file.audio || type.startsWith('audio/')) return '🎵';
+  if (file.previewable || type.startsWith('image/')) return '🖼';
+  return '📄';
+};

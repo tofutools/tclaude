@@ -56,8 +56,8 @@ const html = htm.bind(h);
 function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
-  // A pill that is held opens the post's menu, which says who reacted.
-  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded:not(.chat-done-run), [data-ref], .chat-thread-row, .chat-anchor') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
+  // A pill that is held opens the post's menu, which says who reacted. So does a file's name.
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded:not(.chat-done-run), [data-ref], .chat-thread-row, .chat-anchor') || event.target.closest('.chat-reactions, .chat-file-opens')?.closest('.chat-post[data-post]') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post || at.dataset.thread) onMenu(at); else onCard(at); } });
   useEffect(() => {
     const row = held.current;

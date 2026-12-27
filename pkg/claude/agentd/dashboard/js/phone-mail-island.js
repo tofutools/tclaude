@@ -33,6 +33,7 @@ import { PeerMailHost, awayTicket, peerOfMessage } from './peer-mail.js';
 import { DecisionChoices, MailFooterToggles, LoadMore, MessageBody } from './mail-parts.js';
 import { MessageAction } from './message-action.js';
 import { allRecipientLabel, counterparty, senderLabel } from './mail-labels.js';
+import { fileIcon } from './attachment-files.js';
 import { attachmentHref, attachmentSize, messageAttachments } from './human-attachments.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
@@ -110,12 +111,6 @@ export function desktopReader(message, folder) {
   return !!peerOfMessage(message) || !!awayTicket(message) || String(message.group || '').startsWith('federation:');
 }
 
-const fileIcon = (file) => {
-  const type = String(file.content_type || '');
-  if (type.startsWith('image/') || file.previewable) return '🖼';
-  if (file.audio || (!file.video && type.startsWith('audio/'))) return '🎵';
-  return '📄';
-};
 const fileLabel = (file) => [file.filename || 'file', attachmentSize(file.size_bytes)].filter(Boolean).join(' · ');
 
 function AttachmentChips({ message }) {
