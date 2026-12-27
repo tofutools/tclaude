@@ -2,26 +2,25 @@ package agentd
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"sort"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
-
-	"github.com/tofutools/tclaude/pkg/claude/agent"
-	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// The popup for a request that gives rights starts with which rights, and who gets them. That
-// is read from the request the way its handler reads it: into the same type, with the same
-// decoder, and through the same clean-up. A request that a reader could take for something else than the handler does, by a
-// field that the handler doesn't know or one that is there twice, gets no popup.
+// The popup for a grant, a new owner or member, and a change of what a group gives starts with
+// which rights, and who gets them. That is read from the request the way its handler reads it:
+// into the same type, with the same decoder, and through the same clean-up. A request that a
+// reader could take for something else than the handler does, by a field that the handler
+// doesn't know or one that is there twice, gets no popup.
 
 // ownerBody, memberBody and moveBody are the bodies of a new owner, a new member and a move.
 type ownerBody struct {
@@ -42,7 +41,7 @@ type moveBody struct {
 // rightsSummary collects what a popup says first.
 type rightsSummary struct {
 	r     *http.Request
-	named string // the group, role, profile, template or member in the path
+	named string // the group or member in the path; for a grant, what is done
 	from  string // the group that a member is moved out of
 	lines []string
 }
@@ -64,24 +63,24 @@ func routeOf[T any](r *http.Request, named string, say func(*rightsSummary, *T) 
 	}}
 }
 
-// rightsRouteOf is the route of a request that can give rights by its JSON body, nil for any
+// rightsRouteOf is the route of a request that gives rights by its JSON body, nil for any
 // other request.
 func rightsRouteOf(r *http.Request) *rightsRoute {
-	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/")
-	if !ok || r.Method == http.MethodGet || r.Method == http.MethodDelete {
+	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/v1/")
+	if !ok {
 		return nil
 	}
+	// Each part as the mux gives it to the handler: a name can have a slash in it.
 	parts := strings.Split(rest, "/")
-	post, name := r.Method == http.MethodPost, ""
-	if len(parts) > 1 {
-		name = parts[1]
+	for i, part := range parts {
+		if plain, err := url.PathUnescape(part); err == nil {
+			parts[i] = plain
+		}
 	}
-	// /v1/<library> makes one, /v1/<library>/<name> changes it. The routes that have a word
-	// where the name is are for POST alone.
-	entry := len(parts) == 1 || len(parts) == 2 && !post
+	post := r.Method == http.MethodPost
 	switch {
 	case parts[0] == "permissions" && post && len(parts) == 2:
-		switch name {
+		switch parts[1] {
 		case "grant":
 			return routeOf(r, "Permission", (*rightsSummary).grant)
 		case "deny":
@@ -90,32 +89,15 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 			return routeOf(r, "Takes away the permission", (*rightsSummary).grant)
 		}
 	case parts[0] == "groups" && len(parts) == 2 && r.Method == http.MethodPatch:
-		return routeOf(r, name, (*rightsSummary).group)
-	case parts[0] == "groups" && len(parts) == 3 && post:
-		switch parts[2] {
-		case "owners":
-			return routeOf(r, name, (*rightsSummary).owner)
-		case "members":
-			return routeOf(r, name, (*rightsSummary).member)
-		case "spawn":
-			return routeOf(r, name, (*rightsSummary).spawn)
-		}
+		return routeOf(r, parts[1], (*rightsSummary).group)
+	case parts[0] == "groups" && len(parts) == 3 && post && parts[2] == "owners":
+		return routeOf(r, parts[1], (*rightsSummary).owner)
+	case parts[0] == "groups" && len(parts) == 3 && post && parts[2] == "members":
+		return routeOf(r, parts[1], (*rightsSummary).member)
 	case parts[0] == "groups" && len(parts) == 5 && post && parts[2] == "members" && parts[4] == "move":
 		route := routeOf(r, parts[3], (*rightsSummary).move)
-		route.summary.from = name
+		route.summary.from = parts[1]
 		return route
-	case parts[0] == "scribe" && len(parts) == 1:
-		return routeOf(r, "", (*rightsSummary).scribe)
-	case parts[0] == "roles" && entry:
-		return routeOf(r, name, (*rightsSummary).role)
-	case parts[0] == "spawn-profiles" && entry:
-		return routeOf(r, name, (*rightsSummary).profile)
-	case parts[0] == "spawn-profiles" && len(parts) == 2 && name == "import":
-		return routeOf(r, "", (*rightsSummary).profileImport)
-	case parts[0] == "templates" && entry:
-		return routeOf(r, name, (*rightsSummary).template)
-	case parts[0] == "templates" && len(parts) == 2 && name == "import":
-		return routeOf(r, "", (*rightsSummary).templateImport)
 	}
 	return nil
 }
@@ -139,10 +121,6 @@ func (e errUnclearRequest) Error() string {
 	return "the operator cannot be asked about this request as it is: " + e.why
 }
 
-// plainSpawnRequest is agent.SpawnRequest without its own way of being decoded, which takes
-// fields that nobody knows.
-type plainSpawnRequest agent.SpawnRequest
-
 // decodeClearly decodes raw as the handlers do, but refuses what a reader could take for
 // something else: a field that is there twice or that the handler doesn't know, and more
 // after the end.
@@ -154,31 +132,29 @@ func decodeClearly(raw []byte, body any) error {
 	if key != "" {
 		return errUnclearRequest{"it has the field " + quoted(key) + " twice"}
 	}
-	strict := []any{body}
-	if _, ok := body.(*agent.SpawnRequest); ok {
-		strict = append(strict, &plainSpawnRequest{})
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(body); err != nil {
+		return errUnclearRequest{clipRunes(err.Error(), 200)}
 	}
-	for _, into := range strict {
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(into); err != nil {
-			return errUnclearRequest{clipRunes(err.Error(), 200)}
-		}
-		if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-			return errUnclearRequest{"there is more after the end of its JSON"}
-		}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errUnclearRequest{"there is more after the end of its JSON"}
 	}
 	return nil
 }
 
 // add adds one line, and one alone, whatever is in it.
 func (s *rightsSummary) add(format string, args ...any) {
-	s.lines = append(s.lines, strings.Map(func(c rune) rune {
+	s.lines = append(s.lines, onOneLine(fmt.Sprintf(format, args...)))
+}
+
+func onOneLine(s string) string {
+	return strings.Map(func(c rune) rune {
 		if !unicode.IsPrint(c) {
 			return ' '
 		}
 		return c
-	}, fmt.Sprintf(format, args...)))
+	}, s)
 }
 
 // list says a list of names, with their number when it is long.
@@ -191,51 +167,17 @@ func (s *rightsSummary) list(what string, names []string) {
 	}
 }
 
-func (s *rightsSummary) quotedList(what string, names []string) {
-	out := make([]string, len(names))
-	for i, name := range names {
-		out[i] = quoted(name)
-	}
-	s.list(what, out)
-}
+// maxShownScope is the longest scope that a popup shows: a longer one would hide what is
+// below it.
+const maxShownScope = 1000
 
-func sayGrantWithScope(slug, scope string) string {
-	if scope == "" {
-		return slug
+// limit says what a permission is limited to.
+func (s *rightsSummary) limit(slug string, scope PermissionScope) error {
+	says := permissionScopeDisplay(scope)
+	if len(says) > maxShownScope {
+		return errUnclearRequest{"the scope of " + slug + " is too long to be shown"}
 	}
-	return slug + " limited to " + scope
-}
-
-// grants says a list of permissions as it is stored: without what the handlers leave out.
-func (s *rightsSummary) grants(where string, in []db.PermissionGrant) error {
-	grants, fail := normalizeBlueprintGrants(in)
-	if fail != nil {
-		return errUnclearRequest{clipRunes(fail.Msg, 200)}
-	}
-	names := make([]string, 0, len(grants))
-	for _, grant := range grants {
-		names = append(names, sayGrantWithScope(grant.Slug, grant.Scope))
-	}
-	s.list(where+"Permissions", names)
-	return nil
-}
-
-// overrides says an agent's permissions at birth as they are stored, what it gets first.
-func (s *rightsSummary) overrides(where string, in map[string]db.PermissionOverride) error {
-	overrides, refusal := normalizeSpawnPermissionOverrides(in)
-	if refusal != "" {
-		return errUnclearRequest{clipRunes(refusal, 200)}
-	}
-	var gets, denied []string
-	for _, slug := range db.SortedOverrideSlugs(overrides) {
-		if overrides[slug].Effect == db.PermEffectGrant {
-			gets = append(gets, sayGrantWithScope(slug, overrides[slug].Scope))
-		} else {
-			denied = append(denied, slug)
-		}
-	}
-	s.list(where+"Permissions", gets)
-	s.list(where+"Denied", denied)
+	s.add("%s is limited to: %s", slug, says)
 	return nil
 }
 
@@ -247,7 +189,7 @@ func (s *rightsSummary) grant(body *permissionsMutateReq) error {
 		return errUnclearRequest{clipRunes(err.Error(), 200)}
 	}
 	if len(scope) > 0 {
-		s.add("Limited to: %s", permissionScopeDisplay(scope))
+		return s.limit("It", scope)
 	}
 	return nil
 }
@@ -272,171 +214,53 @@ func (s *rightsSummary) move(body *moveBody) error {
 }
 
 func (s *rightsSummary) group(body *groupUpdateBody) error {
+	// All that it changes in a line each, and then the limits.
+	type limited struct {
+		slug  string
+		scope PermissionScope
+	}
+	var limits []limited
 	if body.Permissions != nil {
+		grants, fail := normalizeBlueprintGrants(*body.Permissions)
+		if fail != nil {
+			return errUnclearRequest{clipRunes(fail.Msg, 200)}
+		}
 		s.add("For every member of the group %s, now and later, in place of what they have by it", quoted(s.named))
-		if len(*body.Permissions) == 0 {
-			s.add("Permissions: none")
+		names := make([]string, 0, len(grants))
+		for _, grant := range grants {
+			names = append(names, grant.Slug)
+			scope, err := permissionScopeForEval(grant.Scope)
+			if err != nil {
+				return errUnclearRequest{clipRunes(err.Error(), 200)}
+			}
+			if len(scope) > 0 {
+				limits = append(limits, limited{grant.Slug, scope})
+			}
 		}
-		if err := s.grants("", *body.Permissions); err != nil {
-			return err
+		if len(names) == 0 {
+			names = []string{"none"}
 		}
+		s.list("Permissions", names)
 	}
 	if body.OwnerScopes != nil {
 		scopes, _, err := parseOwnerScopes(*body.OwnerScopes)
 		if err != nil {
 			return errUnclearRequest{clipRunes(err.Error(), 200)}
 		}
-		s.ownerScopes("For every owner of the group "+quoted(s.named)+", now and later: ", scopes)
+		if len(scopes) == 0 {
+			s.add("For every owner of the group %s, now and later: all that owners have, with no limit", quoted(s.named))
+		} else {
+			s.add("For every owner of the group %s, now and later: all that owners have, limited only as said below", quoted(s.named))
+		}
+		for _, slug := range slices.Sorted(maps.Keys(scopes)) {
+			limits = append(limits, limited{"For owners, " + slug, scopes[slug]})
+		}
 	}
 	if body.DefaultProfile != nil && strings.TrimSpace(*body.DefaultProfile) != "" {
 		s.add("Default spawn profile, for every new agent in the group %s: %s", quoted(s.named), quoted(*body.DefaultProfile))
 	}
-	return nil
-}
-
-func (s *rightsSummary) ownerScopes(who string, scopes map[string]PermissionScope) {
-	if len(scopes) == 0 {
-		s.add("%sall that owners have, with no limit", who)
-		return
-	}
-	limits := make([]string, 0, len(scopes))
-	for slug, scope := range scopes {
-		limits = append(limits, slug+" limited to "+permissionScopeDisplay(scope))
-	}
-	sort.Strings(limits)
-	s.list(who+"all that owners have, but", limits)
-}
-
-func (s *rightsSummary) spawn(body *agent.SpawnRequest) error {
-	s.add("A new agent in the group %s", quoted(s.named))
-	return s.launch("", body.IsOwner, body.Profile, append([]string{body.RoleRef}, body.RoleRefs...), body.PermissionOverrides)
-}
-
-// launch says what an agent gets at birth.
-func (s *rightsSummary) launch(where string, owner bool, profile string, roles []string, overrides map[string]db.PermissionOverride) error {
-	if owner {
-		s.add("%sIt becomes an owner of its group", where)
-	}
-	if err := s.overrides(where, overrides); err != nil {
-		return err
-	}
-	if strings.TrimSpace(profile) != "" {
-		s.add("%sWith what the spawn profile gives: %s", where, quoted(profile))
-	}
-	s.quotedList(where+"With what the roles give", cleanRoleRefs(roles))
-	return nil
-}
-
-func (s *rightsSummary) scribe(body *scribeSummonRequest) error {
-	s.add("A new agent, or the one that was made for the same before: %s", quoted(body.Name))
-	s.quotedList("Permissions, with no limit", dedupeNonEmpty(body.Slugs))
-	if body.Exclusive {
-		s.add("And no others")
-	}
-	s.quotedList("Denied", dedupeNonEmpty(body.DenySlugs))
-	return nil
-}
-
-// nameChange says what an entry was called, when the request gives it another name.
-func (s *rightsSummary) nameChange(name string) string {
-	if s.named == "" || strings.TrimSpace(name) == "" || strings.TrimSpace(name) == s.named {
-		return ""
-	}
-	return ", until now " + quoted(s.named)
-}
-
-func (s *rightsSummary) role(body *roleJSON) error {
-	return s.roleNamed(cmp.Or(strings.TrimSpace(body.Name), s.named), s.nameChange(body.Name), body)
-}
-
-func (s *rightsSummary) roleNamed(name, note string, body *roleJSON) error {
-	s.add("Every agent that is spawned with the role %s%s", quoted(name), note)
-	return s.grants("", body.Permissions)
-}
-
-func (s *rightsSummary) profile(body *spawnProfileJSON) error {
-	return s.profileNamed(cmp.Or(strings.TrimSpace(body.Name), s.named), s.nameChange(body.Name), body)
-}
-
-func (s *rightsSummary) profileNamed(name, note string, body *spawnProfileJSON) error {
-	s.add("Every agent that is spawned with the spawn profile %s%s", quoted(name), note)
-	if err := s.launch("", isTrue(body.IsOwner), "", append([]string{body.RoleRef}, body.RoleRefs...), body.PermissionOverrides); err != nil {
-		return err
-	}
-	s.quotedList("Also called", dedupeNonEmpty(body.Aliases))
-	return nil
-}
-
-func (s *rightsSummary) profileImport(body *profileImportRequest) error {
-	for i := range body.Profiles {
-		profile := &body.Profiles[i]
-		name, note := profile.Name, ""
-		for _, d := range body.Decisions {
-			if !strings.EqualFold(strings.TrimSpace(d.Name), strings.TrimSpace(profile.Name)) {
-				continue
-			}
-			if strings.TrimSpace(d.As) != "" {
-				name, note = d.As, ", in the file "+quoted(profile.Name)
-			}
-			if d.Action != "" {
-				note += ", to " + quoted(d.Action)
-			}
-			if d.Include != nil && !*d.Include {
-				note += ", left out"
-			}
-		}
-		if err := s.profileNamed(name, note, profile); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *rightsSummary) template(body *templateJSON) error {
-	return s.templateNamed(cmp.Or(strings.TrimSpace(body.Name), s.named), s.nameChange(body.Name), body)
-}
-
-func (s *rightsSummary) templateNamed(name, note string, body *templateJSON) error {
-	s.add("Every group that is made from the template %s%s", quoted(name), note)
-	if len(body.OwnerScopes) > 0 {
-		s.ownerScopes("For its owners: ", body.OwnerScopes)
-	}
-	for i := range body.Agents {
-		a := &body.Agents[i]
-		where := "Its agent " + quoted(a.Name) + ": "
-		if err := s.launch(where, a.IsOwner, a.SpawnProfile, []string{a.RoleRef}, nil); err != nil {
-			return err
-		}
-		if err := s.grants(where, a.Permissions); err != nil {
-			return err
-		}
-		if p := a.ProfileInline; p != nil {
-			if err := s.launch(where, isTrue(p.IsOwner), "", append([]string{p.RoleRef}, p.RoleRefs...), p.PermissionOverrides); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func (s *rightsSummary) templateImport(body *templateExportEnvelope) error {
-	name, note, q := body.Template.Name, "", s.r.URL.Query()
-	if as := strings.TrimSpace(q.Get("as")); as != "" {
-		name, note = as, ", in the file "+quoted(body.Template.Name)
-	}
-	if q.Get("update") == "true" {
-		note += ", in place of the one that is there"
-	}
-	if err := s.templateNamed(name, note, &body.Template); err != nil {
-		return err
-	}
-	for i := range body.Roles {
-		if err := s.roleNamed(body.Roles[i].Name, "", &body.Roles[i]); err != nil {
-			return err
-		}
-	}
-	for i := range body.Profiles {
-		if err := s.profileNamed(body.Profiles[i].Name, "", &body.Profiles[i]); err != nil {
+	for _, l := range limits {
+		if err := s.limit(l.slug, l.scope); err != nil {
 			return err
 		}
 	}
