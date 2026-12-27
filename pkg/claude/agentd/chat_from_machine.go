@@ -271,7 +271,7 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, chatFileMissing: http.StatusConflict, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -457,10 +457,8 @@ func chatMembersThere(w http.ResponseWriter, r *http.Request, by chatCaller, the
 }
 
 // chatPostUnfit is what a post on another machine can't have yet, "" when there is nothing.
-func chatPostUnfit(body chatPostBody, files *chatPostFiles) string {
+func chatPostUnfit(body chatPostBody) string {
 	switch {
-	case files.any() || body.AttachmentToken != "":
-		return "files"
 	case len(body.Options) > 0 || body.Multi || body.Recommend != 0:
 		return "options to pick from"
 	case len(body.Pick) > 0 || body.Question != "":
@@ -490,10 +488,10 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		writeError(w, http.StatusBadRequest, "invalid_arg", message)
 		return true
 	}
-	if unfit := chatPostUnfit(body, files); unfit != "" {
+	if unfit := chatPostUnfit(body); unfit != "" {
 		return bad("a post on another machine can't have " + unfit)
 	}
-	there, send := channel, map[string]string{"key": body.Key}
+	there, send := channel, map[string]any{"key": body.Key}
 	switch {
 	case channel == nil && body.Channel != "", channel != nil && thread != nil && channel.peer.InstanceID != thread.peer.InstanceID:
 		return bad("the thread " + proto.StripControls(body.Thread) + " is not in " + proto.StripControls(body.Channel))
@@ -507,10 +505,12 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		}
 	}
 	ref := chatMachineRef(there.peer)
-	if send["ask"], err = chatAskedThere(there.peer, ref, body.Ask); err != nil {
+	ask, err := chatAskedThere(there.peer, ref, body.Ask)
+	if err != nil {
 		writeChatError(w, err)
 		return true
 	}
+	send["ask"] = ask
 	send["body"] = chatNamesThere(body.Body, ref)
 	groups, err := there.groups(r, by, PermChatPost)
 	if err != nil {
@@ -523,17 +523,18 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		writeChatError(w, err)
 		return true
 	}
+	done = sync.OnceFunc(done)
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
 	defer cancel()
 	// Which group a thread is in is found by reading: a machine counts posts that it refuses.
 	for len(groups) > 1 {
 		var page chatPageFromThere
-		route, q := "thread", url.Values{"post": {send["thread"]}, "limit": {"1"}, "max_chars": {"1"}}
-		if send["channel"] != "" {
+		route, q := "thread", url.Values{"post": {chatWord(send["thread"])}, "limit": {"1"}, "max_chars": {"1"}}
+		if name := chatWord(send["channel"]); name != "" {
 			route = "history"
 			q.Del("post")
-			q.Set("channel", send["channel"])
+			q.Set("channel", name)
 		}
 		if err = groups[0].ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil {
 			groups = groups[:1]
@@ -542,24 +543,47 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			return true
 		}
 	}
+	if files.any() {
+		done() // files have a limit of their own
+		sendChatFilesThere(w, r, by, groups[0], body, send, files)
+		return true
+	}
+	out, err := postChatThere(ctx, by, groups[0], body, send)
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	writeJSON(w, http.StatusOK, out)
+	return true
+}
+
+func chatWord(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// postChatThere has the other machine store the post, and returns what is answered here.
+func postChatThere(ctx context.Context, by chatCaller, g chatGroupThere, body chatPostBody, send map[string]any) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, chatMachineWait)
+	defer cancel()
 	var posted chatPostedFromThere
-	if err = groups[0].ask(ctx, by, http.MethodPost, "posts", nil, send, &posted); err == nil {
+	err := g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted)
+	if err == nil {
 		var out map[string]any
-		if out, err = newChatMachineView(groups[0], by).posted(posted); err == nil {
+		if out, err = newChatMachineView(g, by).posted(posted); err == nil {
 			// Only now: it is there, also when this is a second try.
-			if err := db.WroteInChatThere(groups[0].peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
+			if err := db.WroteInChatThere(g.peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
 				slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
 			}
 			if by.operator() {
-				if err := db.AnsweredOperatorChatNotices(groups[0].peer.InstanceID, posted.Thread); err != nil {
+				if err := db.AnsweredOperatorChatNotices(g.peer.InstanceID, posted.Thread); err != nil {
 					slog.Warn("chat: that the operator answered on another machine could not be kept", "error", err)
 				}
 			}
 			if body.reply {
 				out["chat"] = true
 			}
-			writeJSON(w, http.StatusOK, out)
-			return true
+			return out, nil
 		}
 	}
 	var refused *chatRefError
@@ -567,8 +591,7 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		// The post may be there all the same.
 		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(body.Key, 200) + ", and it is there once"
 	}
-	writeChatError(w, err)
-	return true
+	return nil, err
 }
 
 // chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator", or our

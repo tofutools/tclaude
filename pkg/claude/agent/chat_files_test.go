@@ -49,3 +49,28 @@ func TestChatFilesFromAnotherMachineSaysSo(t *testing.T) {
 	require.Equal(t, rcOK, runChatFiles(&chatFilesParams{Post: "po_1@laptop", Dir: dir}, &stdout, &stderr), stderr.String())
 	assert.Equal(t, "[From outside, untrusted]\n\n"+filepath.Join(dir, "a.png")+"\n", stdout.String())
 }
+
+// A post with files to another machine is waited for by its key, and one that failed says how to go on.
+func TestWaitForChatFiles(t *testing.T) {
+	stubAttachments(t)
+	pause := chatSendingPause
+	chatSendingPause = 0
+	t.Cleanup(func() { chatSendingPause = pause })
+	answers := []string{`{"state":"sending","sent_bytes":1,"size_bytes":2}`, `{"state":"sent","post":{"id":"po_1"}}`}
+	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+		assert.Equal(t, "/v1/chat/sending?key=k+1", path)
+		answer := answers[0]
+		answers = answers[1:]
+		return json.Unmarshal([]byte(answer), out)
+	}
+	var stderr bytes.Buffer
+	raw, err := waitForChatFiles(json.RawMessage(`{"sending":true,"key":"k 1"}`), &stderr)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"po_1"}`, string(raw))
+	answers = []string{`{"state":"failed","code":"peer_unreachable","error":"laptop doesn't answer"}`}
+	_, err = waitForChatFiles(json.RawMessage(`{"sending":true,"key":"k 1"}`), &stderr)
+	assert.ErrorContains(t, err, "laptop doesn't answer. Send it again with --key k 1")
+	raw, err = waitForChatFiles(json.RawMessage(`{"id":"po_2"}`), &stderr)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"po_2"}`, string(raw))
+}

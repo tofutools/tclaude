@@ -280,11 +280,14 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if len(p.Attach) == 0 {
 		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, DaemonOpts{})
 	} else {
+		payload["later"] = true // only matters for a post to another machine
 		upload, rc := chatPostWithFiles(payload, p.Attach, stderr)
 		if rc != rcOK {
 			return rc, true
 		}
-		err = DaemonPostUpload("/v1/chat/posts", upload, &raw, DaemonOpts{})
+		if err = DaemonPostUpload("/v1/chat/posts", upload, &raw, DaemonOpts{}); err == nil {
+			raw, err = waitForChatFiles(raw, stderr)
+		}
 	}
 	if chatIsOff(err) {
 		return rcOK, false

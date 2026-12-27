@@ -1,0 +1,279 @@
+package agentd_test
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"github.com/tofutools/tclaude/pkg/testharness"
+)
+
+// chatFilesSent are two machines, and what this one sends the laptop.
+type chatFilesSent struct {
+	*chatFilesBetween
+	// sent are the bytes of the pieces, offers and posts how often each was sent.
+	sent, offers, posts int
+	// fail changes what comes back, or loses it with nil.
+	fail func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder
+}
+
+func newChatFilesSent(t *testing.T) *chatFilesSent {
+	h := &chatFilesSent{chatFilesBetween: newChatFilesBetween(t)}
+	agentd.ResetChatPeerLimitsForTest()
+	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+		size := max(0, int(r.ContentLength))
+		h.onLaptop(func() {
+			handler := agentd.PeerViewHandler(h.desktopID)
+			if as != nil {
+				handler = agentd.PeerAgentViewHandlerForTest(h.desktopID, as.ID, as.Name, as.Groups...)
+			}
+			rec = testharness.Serve(handler, r)
+		})
+		if r.Method == http.MethodPost {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/chat/files/piece"):
+				h.sent += size
+			case strings.HasSuffix(r.URL.Path, "/chat/files"):
+				h.offers++
+			case strings.HasSuffix(r.URL.Path, "/chat/posts"):
+				h.posts++
+			}
+		}
+		if h.fail != nil {
+			return h.fail(r, rec)
+		}
+		return rec
+	}))
+	return h
+}
+
+func (h *chatFilesSent) send(conv, key string, files ...chatTestFile) *httptest.ResponseRecorder {
+	h.t.Helper()
+	return h.files.postFiles(conv, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": key}, files...)
+}
+
+// there are the files on posts at the laptop.
+func (h *chatFilesSent) there() (files []db.ChatFile) {
+	h.t.Helper()
+	h.onLaptop(func() {
+		var err error
+		files, err = db.ListAllChatFiles()
+		require.NoError(h.t, err)
+	})
+	return files
+}
+
+// Scenario: Ann posts two files in the laptop's channel. They are there with the post, whole, and
+// she opens hers without fetching it. The same file again is not sent again, and stored once.
+func TestChatFilesSent_WithThePost(t *testing.T) {
+	h := newChatFilesSent(t)
+	film := string(someBytes(1<<20 + 5))
+	id, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}, chatTestFile{"empty.txt", ""}))
+	require.Len(t, files, 2)
+	assert.True(t, strings.HasSuffix(id, "@laptop"), id)
+	assert.Equal(t, len(film), h.sent)
+	there := h.there()
+	require.Len(t, there, 2)
+	assert.Equal(t, []string{"film.bin", "empty.txt"}, []string{there[0].Filename, there[1].Filename})
+	stored, err := os.ReadFile(there[0].StoragePath)
+	require.NoError(t, err)
+	assert.True(t, film == string(stored), "whole")
+
+	rec := h.open(chatAnn, fmt.Sprintf("/v1/chat/posts/%s/files/%d", id, files[0].ID))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.True(t, film == rec.Body.String())
+	assert.Zero(t, h.pieces(), "it is here from sending")
+
+	again, _ := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}, chatTestFile{"empty.txt", ""}))
+	assert.Equal(t, id, again, "the same key is the same post")
+	next, _ := h.files.sentFiles(h.send("", "two", chatTestFile{"the film.bin", film}))
+	assert.NotEqual(t, id, next)
+	assert.Equal(t, len(film), h.sent, "not sent again")
+	there = h.there()
+	require.Len(t, there, 3)
+	a, err := os.Stat(there[0].StoragePath)
+	require.NoError(t, err)
+	b, err := os.Stat(there[2].StoragePath)
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(a, b), "stored once")
+}
+
+// Scenario: the line breaks in the middle. Nothing is posted; the second try sends only the rest.
+func TestChatFilesSent_GoesOnAfterABreak(t *testing.T) {
+	h := newChatFilesSent(t)
+	film := string(someBytes(2 << 20))
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Query().Get("offset") == fmt.Sprint(1<<20) {
+			return nil
+		}
+		return rec
+	}
+	rec := h.send(chatAnn, "one", chatTestFile{"film.bin", film})
+	require.NotEqual(t, http.StatusOK, rec.Code)
+	assert.Empty(t, h.there())
+	assert.Zero(t, h.posts)
+	h.fail, h.sent = nil, 0
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}))
+	require.Len(t, files, 1)
+	assert.LessOrEqual(t, h.sent, 1<<20, "only what is missing")
+	assert.Len(t, h.there(), 1)
+}
+
+// Scenario: the page sends a post with files and asks how far it is, by the key.
+func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
+	h := newChatFilesSent(t)
+	rec := h.files.postFiles(chatAnn, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": "k", "later": true}, chatTestFile{"a.txt", "abc"})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	var is struct {
+		State string
+		Sent  int64 `json:"sent_bytes"`
+		Size  int64 `json:"size_bytes"`
+		Post  struct{ ID string }
+	}
+	require.Eventually(t, func() bool {
+		rec := h.call(chatAnn, http.MethodGet, "/v1/chat/sending?key=k", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &is))
+		return is.State != "sending"
+	}, 30*time.Second, 10*time.Millisecond)
+	assert.Equal(t, "sent", is.State)
+	assert.Equal(t, []int64{3, 3}, []int64{is.Sent, is.Size})
+	assert.True(t, strings.HasSuffix(is.Post.ID, "@laptop"), is.Post.ID)
+	assert.Equal(t, http.StatusNotFound, h.call(chatBob, http.MethodGet, "/v1/chat/sending?key=k", nil).Code, "only whose it is")
+}
+
+// Scenario: what is over a limit there, or not hers to post, is refused before anything is sent.
+func TestChatFilesSent_RefusedBeforeAnythingIsSent(t *testing.T) {
+	h := newChatFilesSent(t)
+	restore := agentd.SetChatFilesTakenForTest(100, 1<<30)
+	rec := h.send(chatAnn, "kept", chatTestFile{"a.bin", string(someBytes(101))})
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	restore()
+	restore = agentd.SetChatFilesTakenForTest(1<<30, 100)
+	rec = h.send(chatAnn, "day", chatTestFile{"a.bin", string(someBytes(101))})
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	restore()
+	assert.NotEqual(t, http.StatusOK, h.send(chatEve, "eve", chatTestFile{"a.bin", "x"}).Code)
+	many := make([]chatTestFile, 21)
+	for i := range many {
+		many[i] = chatTestFile{fmt.Sprintf("%d.txt", i), "x"}
+	}
+	assert.NotEqual(t, http.StatusOK, h.send(chatAnn, "many", many...).Code)
+	assert.Zero(t, h.sent)
+	assert.Zero(t, h.posts)
+	assert.Empty(t, h.there())
+}
+
+// What another machine says of its files: a file here is not found by its hash, a piece of one that
+// is not awaited is not taken, nor one whose bytes are not what it said.
+func TestChatFilesSent_WhatHomeTakes(t *testing.T) {
+	h := newChatFilesSent(t)
+	secret := string(someBytes(100 << 10))
+	hash := sha256Hex([]byte(secret))
+	h.onLaptop(func() {
+		h.files.sentFiles(h.files.postFiles(chatBobThere, map[string]any{"channel": "ch:web/plans", "body": "mine"}, chatTestFile{"mine.bin", secret}))
+		as := agentd.PeerViewHandler(h.desktopID)
+		var group string
+		{
+			g, err := db.GetAgentGroupByName("web")
+			require.NoError(t, err)
+			group, err = db.FederationGroupIdentity(g.ID)
+			require.NoError(t, err)
+		}
+		post := func(route string, body any) *httptest.ResponseRecorder {
+			return testharness.Serve(as, testharness.JSONRequest(t, http.MethodPost, "/v1/groups/"+group+"/chat/"+route, body))
+		}
+		file := map[string]any{"name": "x.bin", "size": len(secret), "sha256": hash}
+		piece := func(data string, offset int) *httptest.ResponseRecorder {
+			q := url.Values{"sha256": {hash}, "size": {fmt.Sprint(len(secret))}, "offset": {fmt.Sprint(offset)}}
+			return testharness.Serve(as, httptest.NewRequest(http.MethodPost, "http://peer/v1/groups/"+group+"/chat/files/piece?"+q.Encode(), strings.NewReader(data)))
+		}
+		assert.Equal(t, http.StatusConflict, piece(secret, 0).Code, "not awaited")
+		rec := post("files", map[string]any{"channel": "plans", "files": []any{file}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.JSONEq(t, `{"have":[0]}`, rec.Body.String(), "it learns nothing of Bob's equal file")
+		rec = post("posts", map[string]any{"channel": "plans", "body": "x", "files": []any{file}})
+		assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		rec = piece(strings.Repeat("x", len(secret)), 0)
+		assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		assert.Equal(t, http.StatusConflict, piece(secret, 0).Code, "it is to be offered again")
+		for _, bad := range []map[string]any{
+			{"name": "x", "size": 1, "sha256": "../../x"}, {"name": "x", "size": -1, "sha256": hash}, {"name": "x", "size": int64(1) << 40, "sha256": hash}, {"name": "", "size": 1, "sha256": hash},
+		} {
+			assert.Equal(t, http.StatusBadRequest, post("files", map[string]any{"channel": "plans", "files": []any{bad}}).Code, "%v", bad)
+		}
+	})
+	assert.Len(t, h.there(), 1, "only Bob's")
+}
+
+// What came for a post that did not come goes after an hour.
+func TestChatFilesSent_WhatIsLeftGoes(t *testing.T) {
+	h := newChatFilesSent(t)
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if strings.HasSuffix(r.URL.Path, "/chat/posts") {
+			return nil
+		}
+		return rec
+	}
+	staged := func() []string {
+		files, err := filepath.Glob(filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", "*", "*"))
+		require.NoError(t, err)
+		return files
+	}
+	h.onLaptop(func() {
+		dir := filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", h.desktopID)
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		for name, age := range map[string]time.Duration{"old": 2 * time.Hour, "new": time.Minute} {
+			path := filepath.Join(dir, name)
+			require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+			at := time.Now().Add(-age)
+			require.NoError(t, os.Chtimes(path, at, at))
+		}
+		agentd.TidyChatFilesOnTheWayForTest()
+		require.Len(t, staged(), 1)
+		assert.Equal(t, "new", filepath.Base(staged()[0]))
+	})
+}
+
+// Scenario: the laptop's tclaude is older and knows nothing of files. That is what Ann reads.
+func TestChatFilesSent_AnOlderMachine(t *testing.T) {
+	h := newChatFilesSent(t)
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if strings.HasSuffix(r.URL.Path, "/chat/files") {
+			out := httptest.NewRecorder()
+			out.WriteHeader(http.StatusNotFound)
+			_, _ = out.WriteString(`{"code":"not_found","error":"object not found"}`)
+			return out
+		}
+		if r.Method == http.MethodGet {
+			out := httptest.NewRecorder()
+			var page map[string]any
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+			delete(page, "files")
+			require.NoError(t, json.NewEncoder(out).Encode(page))
+			return out
+		}
+		return rec
+	}
+	rec := h.send(chatAnn, "one", chatTestFile{"a.txt", "abc"})
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "takes no files yet")
+	assert.Zero(t, h.posts)
+}
+
+func sha256Hex(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }

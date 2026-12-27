@@ -162,6 +162,9 @@ type chatPostBody struct {
 	ReadTo *int64 `json:"read_to"`
 	// AttachmentToken names the files that the dashboard has uploaded.
 	AttachmentToken string `json:"attachment_token"`
+	// Later has a post with files to another machine answered at once: it goes on by itself, and
+	// /v1/chat/sending tells how far it is.
+	Later bool `json:"later"`
 
 	// title is the subject of a reply that was sent as a message.
 	title string

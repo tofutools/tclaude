@@ -79,6 +79,7 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 	out := map[string]any{"channel": channel, "more": in.More, "older": in.Older, "newer": in.Newer, "first_seq": in.FirstSeq, "last_seq": in.LastSeq,
 		"machine": v.ref, "outside": chatOutsideNote(v.ref)}
 	if v.files = in.Files; v.files != nil {
+		v.files = &chatFilesCanJSON{Open: in.Files.Open, MaxBytes: max(0, in.Files.MaxBytes), MaxAllBytes: max(0, in.Files.MaxAllBytes), MaxFiles: max(0, in.Files.MaxFiles)}
 		out["files"] = v.files
 	}
 	if in.NextChangedAfter != 0 {

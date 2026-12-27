@@ -54,7 +54,14 @@ type chatFilePieceJSON struct {
 // chatFilesCanJSON is what a page of a channel here tells a machine that it can do with files.
 type chatFilesCanJSON struct {
 	Open bool `json:"open"`
+	// The most that a post takes, zero when it takes none: the largest file, all together, and how
+	// many.
+	MaxBytes    int64 `json:"max_bytes,omitempty"`
+	MaxAllBytes int64 `json:"max_all_bytes,omitempty"`
+	MaxFiles    int64 `json:"max_files,omitempty"`
 }
+
+var chatFilesCan = chatFilesCanJSON{Open: true, MaxBytes: chatFileThereMost, MaxAllBytes: chatFileThereMost, MaxFiles: maxNotifyHumanAttachmentsPerMessage}
 
 // handlePeerChatFiles lists the files of ?post=, or serves a piece of its ?file=.
 func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
@@ -71,7 +78,7 @@ func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		return
 	}
 	if !q.Has("file") {
-		handleFilesOf(w, p, map[string]any{"can": chatFilesCanJSON{Open: true}})
+		handleFilesOf(w, p, map[string]any{"can": chatFilesCan})
 		return
 	}
 	id, err1 := strconv.ParseInt(q.Get("file"), 10, 64)
@@ -113,7 +120,7 @@ func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	done, refused := chatGivenFiles.take(from.Machine, length)
 	switch refused {
 	case "":
-	case chatGivenEnough:
+	case chatGivenFiles.enough:
 		chatPeerLimited(w, refused, time.Hour)
 		return
 	default:
@@ -155,7 +162,12 @@ func openChatFile(w http.ResponseWriter, p *db.ChatPost, id int64) (*os.File, *d
 
 // chatGivenFiles counts what each machine gets of the files here: at once, and in a day. It is
 // kept in memory.
-var chatGivenFiles = &chatGiven{perDay: chatPeerGivenPerDay, busy: map[string]int{}, hours: map[string][]chatGivenHour{}}
+var chatGivenFiles = &chatGiven{perDay: chatPeerGivenPerDay, atOnce: chatPeerPiecesAtOnce, busy: map[string]int{}, hours: map[string][]chatGivenHour{},
+	enough: fmt.Sprintf("has got %d GiB of files from here in the last 24 hours", chatPeerGivenPerDay>>30)}
+
+// chatTakenFiles counts what each machine sends here. Its pieces are added one at a time.
+var chatTakenFiles = &chatGiven{perDay: chatPeerTakenPerDay, atOnce: chatPeerPiecesAtOnce, busy: map[string]int{}, hours: map[string][]chatGivenHour{},
+	enough: fmt.Sprintf("has sent %d GiB of files here in the last 24 hours, or would with these", chatPeerTakenPerDay>>30)}
 
 type chatGivenHour struct {
 	at    time.Time
@@ -165,34 +177,26 @@ type chatGivenHour struct {
 type chatGiven struct {
 	mu     sync.Mutex
 	perDay int64
+	atOnce int
+	enough string
 	busy   map[string]int
 	hours  map[string][]chatGivenHour
 }
 
-var (
-	chatGivenAtOnce = fmt.Sprintf("is getting %d pieces of files from here at once already", chatPeerPiecesAtOnce)
-	chatGivenEnough = fmt.Sprintf("has got %d GiB of files from here in the last 24 hours", chatPeerGivenPerDay>>30)
-)
+const chatGivenAtOnce = "is getting enough pieces of files at once already"
 
 // take counts one piece, or says why the machine gets it not now.
 func (g *chatGiven) take(machine string, bytes int64) (done func(), refused string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.busy[machine] >= chatPeerPiecesAtOnce {
+	if g.busy[machine] >= g.atOnce {
 		return nil, chatGivenAtOnce
 	}
-	now, sum := time.Now(), int64(0)
-	kept := g.hours[machine][:0]
-	for _, h := range g.hours[machine] {
-		if now.Sub(h.at) < 24*time.Hour {
-			kept = append(kept, h)
-			sum += h.bytes
-		}
+	now := time.Now()
+	if g.dayLocked(machine)+bytes > g.perDay {
+		return nil, g.enough
 	}
-	g.hours[machine] = kept
-	if sum+bytes > g.perDay {
-		return nil, chatGivenEnough
-	}
+	kept := g.hours[machine]
 	if n := len(kept); n > 0 && now.Sub(kept[n-1].at) < time.Hour {
 		kept[n-1].bytes += bytes
 	} else {
@@ -206,6 +210,26 @@ func (g *chatGiven) take(machine string, bytes int64) (done func(), refused stri
 			delete(g.busy, machine)
 		}
 	}, ""
+}
+
+// dayLocked is how much it was in the last 24 hours.
+func (g *chatGiven) dayLocked(machine string) (sum int64) {
+	kept := g.hours[machine][:0]
+	for _, h := range g.hours[machine] {
+		if time.Since(h.at) < 24*time.Hour {
+			kept = append(kept, h)
+			sum += h.bytes
+		}
+	}
+	g.hours[machine] = kept
+	return sum
+}
+
+// room reports whether so much more is within the day's limit.
+func (g *chatGiven) room(machine string, bytes int64) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.dayLocked(machine)+bytes <= g.perDay
 }
 
 // What was found out once of a stored file, which never changes: by its path.
