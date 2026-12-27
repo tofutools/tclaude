@@ -30,7 +30,9 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
 // A start that failed keeps its thread, and what was sent with it stands there. The form stays
 // open on that thread, { id, title, sent: { text, files } }, for another try, which posts only
 // what is new.
-const fileKey = ({ name, size }) => `${name}|${size}`;
+const fileMark = ({ name, size, file }) => ({ name, size, ...(file?.lastModified ? { at: file.lastModified } : {}) });
+// A file from the queue has no time.
+const sameFile = (one, other) => one.name === other.name && one.size === other.size && (!one.at || !other.at || one.at === other.at);
 
 export function threadOfFailure(error, { text = '', files = [], before = null }) {
   const id = error?.body?.chat?.thread;
@@ -38,13 +40,13 @@ export function threadOfFailure(error, { text = '', files = [], before = null })
   const same = before?.id === id ? before : null;
   return {
     id, title: same?.title || text.trim().split('\n', 1)[0].slice(0, 80),
-    sent: { text: text.trim() || same?.sent?.text || '', files: [...(same?.sent?.files || []), ...files.map(fileKey)] },
+    sent: { text: text.trim() || same?.sent?.text || '', files: [...(same?.sent?.files || []), ...files.map(fileMark)] },
   };
 }
 
 const sentIn = (value, thread) => (thread && thread.id === value ? thread.sent : null);
 export const newText = (text, value, thread) => (sentIn(value, thread)?.text && sentIn(value, thread).text === text.trim() ? '' : text);
-export const newFiles = (files, value, thread) => files.filter((file) => !sentIn(value, thread)?.files.includes(fileKey(file)));
+export const newFiles = (files, value, thread) => files.filter((file) => !sentIn(value, thread)?.files.some((sent) => sameFile(sent, fileMark(file))));
 
 // files is how many are attached, null where none can be. again is for a form with nothing new
 // after a start that failed.

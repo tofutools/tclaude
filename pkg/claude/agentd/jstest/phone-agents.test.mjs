@@ -417,7 +417,7 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   assert.match(form.querySelector('textarea').placeholder, /^Optional/);
   await harness.fireEvent(form, 'submit');
   await settle(harness);
-  assert.deepEqual(sent, [{ initial_message: 'Paint', chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
+  assert.deepEqual(sent, [{ initial_message: 'Paint', chat_channel: 'ch_ui' }, { initial_message: '', chat_thread: 'po_1' }]);
 
   // The places may be late or not come: the thread that it was opened on still counts.
   const full = [];
@@ -428,7 +428,7 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   assert.ok(form.querySelector('select').options.length > 1, 'it may have been for another group');
   await harness.fireEvent(form, 'submit');
   await settle(harness);
-  assert.deepEqual(sent.at(-1), { name: 'painter', profile: 'reviewer', chat_thread: 'po_1' }, 'another try has the name and profile of the first');
+  assert.deepEqual(sent.at(-1), { initial_message: '', name: 'painter', profile: 'reviewer', chat_thread: 'po_1' }, 'another try has the name and profile of the first');
 });
 
 test('after a failed start the sheet stands on its thread, and does not post the task again', async (t) => {
@@ -458,7 +458,7 @@ test('after a failed start the sheet stands on its thread, and does not post the
   assert.equal(form.querySelector('textarea').value, 'Paint the shed\nin red', 'nothing that was typed is lost');
   await harness.input(form.querySelector('textarea'), 'Paint it blue');
   await spawn();
-  assert.deepEqual(sent, [{ initial_message: 'Paint the shed\nin red' }, { chat_thread: 'po_7' }, { initial_message: 'Paint it blue', chat_thread: 'po_7' }]);
+  assert.deepEqual(sent, [{ initial_message: 'Paint the shed\nin red' }, { initial_message: '', chat_thread: 'po_7' }, { initial_message: 'Paint it blue', chat_thread: 'po_7' }]);
   await harness.act(() => [...form.querySelectorAll('button')].find((b) => /All options/.test(b.textContent)).click());
   assert.equal(full[0][1].from.thread.id, 'po_7', 'the long form knows it too');
 });

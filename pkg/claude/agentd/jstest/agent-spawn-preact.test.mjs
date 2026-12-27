@@ -2233,9 +2233,9 @@ test('after a failed start the dialog stands on its thread, and posts only what 
   state.open({ groupName: 'alpha', name: 'painter', initialMessage: 'Paint the shed\nin red' });
   await flush(harness);
   await settleWorktrees(harness);
-  const attach = async (name) => {
+  const attach = async (name, lastModified = 1000) => {
     const input = host.querySelector('#agent-spawn-attach-input');
-    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], name)] });
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], name, { lastModified })] });
     await harness.fireEvent(input, 'change');
     await flush(harness);
   };
@@ -2248,8 +2248,12 @@ test('after a failed start the dialog stands on its thread, and posts only what 
   await spawn();
   await attach('blue.txt');
   await spawn();
+  host.querySelector('.att-remove').click();
+  await flush(harness);
+  await attach('red.txt', 2000);
+  await spawn();
   assert.deepEqual(log.filter(([kind]) => kind === 'spawn').map(([, ...rest]) => rest), [
-    ['Paint the shed\nin red', undefined, ['/up/red.txt']], ['', 'po_7', undefined], ['', 'po_7', ['/up/blue.txt']]]);
+    ['Paint the shed\nin red', undefined, ['/up/red.txt']], ['', 'po_7', undefined], ['', 'po_7', ['/up/blue.txt']], ['', 'po_7', ['/up/red.txt']]], 'a corrected file is new, though it has the name and the size');
   mounted.cleanup();
 });
 
