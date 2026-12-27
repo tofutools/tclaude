@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -426,6 +427,9 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 // that writes "operator" could mean either one.
 func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string, error) {
 	who := strings.TrimPrefix(strings.TrimSpace(ref), "@")
+	if who == "" {
+		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "whose posts? Give a name, or me"}
+	}
 	if _, ok := db.ParseChatElsewhere(who); ok || who == "me" || who == "." {
 		return who, nil
 	}
@@ -434,6 +438,10 @@ func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string
 			return who[:at], nil
 		}
 	}
+	// One that has no label here is called by its own name, which may have an "@" in it.
+	if called := "@" + chatMachineCalled(peer.InstanceID); len(who) > len(called) && strings.EqualFold(who[len(who)-len(called):], called) {
+		return who[:len(who)-len(called)], nil
+	}
 	if isOperatorsName(who) {
 		if by.operator() {
 			return "me", nil
@@ -441,6 +449,14 @@ func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string
 		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "whose posts? operator@" + chatMachineRef(peer) + " is the operator there; your own operator's can't be searched for there"}
 	}
 	return who, nil
+}
+
+// chatSearchLimit is how many hits a request asks for.
+func chatSearchLimit(q url.Values) int {
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 {
+		return min(n, chatSearchMax)
+	}
+	return chatSearchDefault
 }
 
 // chatSearchThere finds posts in a channel there. That machine searches, and nothing is kept here.
@@ -488,7 +504,7 @@ func chatSearchThere(w http.ResponseWriter, r *http.Request, by chatCaller, ther
 		var found chatSearchJSON
 		if err = g.ask(ctx, by, http.MethodGet, "search", q, nil, &found); err == nil {
 			var out map[string]any
-			if out, err = newChatMachineView(g, by).found(found); err == nil {
+			if out, err = newChatMachineView(g, by).found(found, there.thing, chatSearchLimit(q)); err == nil {
 				writeJSON(w, http.StatusOK, out)
 				return
 			}

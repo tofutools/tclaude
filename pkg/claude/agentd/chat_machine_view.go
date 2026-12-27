@@ -110,12 +110,13 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 }
 
 // found is what a search there found. Of a hit the post has no text: that is in the piece.
-func (v *chatMachineView) found(in chatSearchJSON) (map[string]any, error) {
+// It was one channel that was searched, asked for by its id or name, for at most limit hits.
+func (v *chatMachineView) found(in chatSearchJSON, asked string, limit int) (map[string]any, error) {
 	hits := []chatHitJSON{}
-	for _, h := range in.Hits[:min(len(in.Hits), chatSearchMax)] {
+	for _, h := range in.Hits[:min(len(in.Hits), limit)] {
 		post, ok := v.post(h.Post)
 		channel, known := v.channel(h.Channel)
-		if !ok || !known {
+		if !ok || !known || h.Post.ChannelID != h.Channel.ID || db.IsChatChannelID(asked) && h.Channel.ID != asked {
 			return nil, v.invalid()
 		}
 		post.Body = ""
@@ -125,9 +126,15 @@ func (v *chatMachineView) found(in chatSearchJSON) (map[string]any, error) {
 		"messages": true, "hits": hits, "more": in.More && len(hits) > 0, "whole": in.Whole, "machine": v.ref, "outside": chatOutsideNote(v.ref)}, nil
 }
 
+// chatPieceMost is how much of a post a hit there can have, in bytes: more than a machine sends.
+const chatPieceMost = 4000
+
 func chatOutsidePieces(in []db.ChatPiece) []db.ChatPiece {
-	out := []db.ChatPiece{}
+	out, left := []db.ChatPiece{}, chatPieceMost
 	for _, p := range in[:min(len(in), 100)] {
+		if left -= len(p.Text); left < 0 {
+			break
+		}
 		out = append(out, db.ChatPiece{Text: chatOutsideText(p.Text), Match: p.Match})
 	}
 	return out

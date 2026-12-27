@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
 type chatFoundThere struct {
@@ -85,6 +87,7 @@ func TestChatSearchThere_InOneChannel(t *testing.T) {
 		_, texts := h.search(c.conv, url.Values{"from": {c.from}, "in": {plans}})
 		assert.Equal(t, c.want, texts, "%q from %s", c.conv, c.from)
 	}
+	assert.Equal(t, http.StatusBadRequest, h.call(chatAnn, http.MethodGet, "/v1/chat/search?"+url.Values{"from": {" @"}, "in": {plans}}.Encode(), nil).Code, "nobody is not everybody")
 	rec := h.call(chatAnn, http.MethodGet, "/v1/chat/search?"+url.Values{"from": {"operator"}, "in": {plans}}.Encode(), nil)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "either operator could be meant: %s", rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "operator@laptop")
@@ -103,6 +106,25 @@ func TestChatSearchThere_InOneChannel(t *testing.T) {
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "[From outside, untrusted: this is on laptop")
 	assert.Contains(t, out, "**blue** is fine")
+
+	// Without a label the laptop goes by its own name, and what is shown can still be asked for.
+	d, err := db.Open()
+	require.NoError(t, err)
+	var label string
+	require.NoError(t, d.QueryRow(`SELECT label FROM federation_peers`).Scan(&label))
+	_, err = d.Exec(`UPDATE federation_peers SET label = ''`)
+	require.NoError(t, err)
+	peers, err := db.ListFederationPeers()
+	require.NoError(t, err)
+	page, _ := h.page(chatAnn, "/v1/chat/history?channel="+h.plans+"@"+peers[0].InstanceID)
+	bobs := page.Posts[1]
+	require.NotContains(t, bobs["author_name"], "@laptop")
+	for _, who := range []string{bobs["author_name"].(string), bobs["author"].(string)} {
+		_, texts = h.search(chatAnn, url.Values{"from": {who}, "in": {h.plans + "@" + peers[0].InstanceID}})
+		assert.Equal(t, []string{"blue is fine"}, texts, who)
+	}
+	_, err = d.Exec(`UPDATE federation_peers SET label = ?`, label)
+	require.NoError(t, err)
 
 	h.onLaptop(func() {
 		_, texts := h.search("", url.Values{"from": {"ann@desktop"}})
@@ -192,6 +214,29 @@ func TestChatSearchThere_ItsLimits(t *testing.T) {
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "was stopped")
 	}
+}
+
+// Why a start failed is for the machine where it did: a search neither shows it nor finds by it.
+func TestChatSearchThere_AFailedStart(t *testing.T) {
+	h := newPeerChatFlow(t)
+	root := h.post(h.plans, "", "the plan")
+	_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: root.ID, Author: db.ChatOperator, AuthorName: "tclaude", Source: db.ChatSourceStart,
+		Body: "zed couldn't be started: no such folder /somewhere"})
+	require.NoError(t, err)
+	base := "/v1/groups/" + h.id + "/chat/"
+	for _, q := range []string{"q=somewhere", "q=started", "from=operator", "since=2020-01-01T00:00:00Z", ""} {
+		rec := h.get(h.agent, base+"search?channel=plans&"+q)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "somewhere", q)
+		assert.NotContains(t, rec.Body.String(), "couldn't be started", q)
+	}
+	for _, q := range []string{"q=somewhere", "by=operator"} {
+		rec := h.get(h.agent, base+"history?channel=plans&"+q)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "somewhere", q)
+	}
+	here := testharness.Serve(h.fh.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/chat/search?messages=1&q=somewhere", nil)))
+	assert.Contains(t, here.Body.String(), "folder", "the operator here finds it")
 }
 
 // What the laptop says when it stops a search reaches who searched here.
