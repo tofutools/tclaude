@@ -74,6 +74,8 @@ span.chat-tree-fold { cursor: default; }
 .chat-tree-fold:hover .disclosure-tri { color: var(--ui-text-strong); }
 .chat-tree-fold + .chat-channel { padding-left: 4px; }
 .chat-list-tools { display: flex; gap: 6px; margin-left: auto; margin-right: 6px; }
+.chat-list-tools:last-child { margin-right: 0; }
+.chat-all-groups { min-height: 21px; }
 /* A full dot and an empty ring: those online and those not. */
 .chat-all-groups-sign { display: inline-flex; gap: 3px; }
 .chat-all-groups-sign::before, .chat-all-groups-sign::after { content: ''; box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; }
