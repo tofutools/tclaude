@@ -1175,6 +1175,9 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   **Escape** closes the list. The next Enter sends.
 - **Copy** on a block of code in a post copies the code: point at the block; on the phone
   the button is always there.
+- The field is one line while your text fits beside its buttons, **＋**, **@**, **?** and
+  **Send**; then they go under the text. What the agents do, and who would not be told of your
+  post, stands below it.
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.

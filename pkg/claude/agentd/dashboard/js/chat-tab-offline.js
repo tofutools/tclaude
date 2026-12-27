@@ -184,5 +184,5 @@ export function OfflineLine({ at, channel, thread, draft, offline, online, versi
     return () => clearTimeout(timer);
   }, [at, channel, thread, text, draft.ask, who, version, shown]);
   const line = offlineText(offline.known.value[at], !!draft.text.trim(), offline.missing.value[at]);
-  return line ? html`<div class="chat-offline" role="status">○ ${line}</div>` : null;
+  return line ? html`<div class="chat-offline" role="status" title=${line}>○ ${line}</div>` : null;
 }

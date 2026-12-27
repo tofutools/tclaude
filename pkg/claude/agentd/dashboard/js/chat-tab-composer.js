@@ -12,6 +12,7 @@ import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { NamesContext } from './chat-tab-names.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
+import { useOneLine } from './chat-tab-one-line.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
 import { peopleOrder } from './people-order.js';
@@ -24,7 +25,8 @@ const html = htm.bind(h);
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
-// on a phone: Enter starts a line there, and there is a button for the camera.
+// on a phone: Enter starts a line there, there is a button for the camera, and what the agents
+// do stands in the box. On a computer that is below it, in a space that is always kept.
 export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
@@ -93,9 +95,11 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     if (!activeElement || activeElement === body || root.current.contains(activeElement)) box.current?.focus();
   };
 
+  const oneLine = useOneLine({ root, text: draft.text, busy, off: phone, under: draft.files.length > 0 || asking || !!error });
   const id = `chat-write-${at}`;
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
-  return html`<div ref=${root} class=${`chat-composer${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
+  const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} />`}</div>`;
+  return html`<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
@@ -105,9 +109,9 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    ${!about && below}
+    ${phone && !about && below}
     <div class="chat-composer-tools">
-      ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
+      ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋<span class="chat-word"> File</span><//>
         <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"
           onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
       ${phone && actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Take a photo" aria-label="Take a photo" onClick=${() => camera.current.click()}>📷<//>
@@ -115,9 +119,9 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
           onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
       <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
-        onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
-      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
+        onClick=${() => change({ asking: !asking, ask: '' })}>?<span class="chat-word"> Ask</span><//>
+      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} aria-label=${busy ? 'Sending…' : null} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy && !oneLine ? 'Sending…' : 'Send'}<//>
     </div>
-    ${about && html`<div class="chat-below">${below}<${Activity} about=${about} onMembers=${onMembers} /></div>`}
-  </div>`;
+    ${phone && about && status}
+  </div>${!phone && status}`;
 }
