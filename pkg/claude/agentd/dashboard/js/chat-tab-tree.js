@@ -30,21 +30,25 @@ const NONE = { posts: 0, named: 0 };
 // groupNodes are the groups as the Groups tab nests and orders them, those only that have
 // a channel or something under them that has: { group, main, topics, children, of, inside, mute }.
 // of is the snapshot's group, null for one that is not in it; those come last. inside is
-// what is new under the row, all together.
+// what is new under the row, all together. online: an agent in it is, or in a group under it,
+// also one without a row.
 export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs = dashPrefs }) {
   const byGroup = new Map(channelTree(channels).map((entry) => [entry.group, entry]));
   const real = inOrder(groups.filter((group) => !group.virtual), prefs);
   const known = new Map(real.map((group) => [group.name, group]));
   const muted = new Map(mutes.groups.map((one) => [one.group, { ...one, from: 'group' }]));
+  const awake = new Set();
   const node = (group, children, mute = null) => {
     const { main = null, topics = [] } = byGroup.get(group) || {};
     if (!main && !topics.length && !children.length) return null;
     const inside = children.reduce((sum, child) => add(add(sum, child.main?.unread), child.inside), topics.reduce((sum, { unread }) => add(sum, unread), NONE));
-    return { group, main, topics: topicsInOrder(topics, group, prefs), children, of: known.get(group) || null, inside, mute };
+    return { group, main, topics: topicsInOrder(topics, group, prefs), children, of: known.get(group) || null, inside, mute, online: awake.has(group) };
   };
   const from = ({ group, children }, above = null) => {
     const mute = longer(above, muted.get(group.name));
-    return node(group.name, children.map((child) => from(child, mute)).filter(Boolean), mute);
+    const under = children.map((child) => from(child, mute));
+    if (children.some((child) => awake.has(child.group.name)) || known.get(group.name).members?.some(({ online }) => online)) awake.add(group.name);
+    return node(group.name, under.filter(Boolean), mute);
   };
   return [
     ...buildGroupTree(real.map(({ name, parent }) => ({ name, parent })), () => true).map((root) => from(root)).filter(Boolean),
@@ -57,6 +61,27 @@ export const freeNode = ({ channels = [], prefs = dashPrefs }) => ({ group: '', 
 // NO_CHANNELS says what they are for, while there is none.
 export const NO_CHANNELS = 'For a topic of more than one group.';
 export const freeRows = (node) => node.topics.map((channel) => ({ key: channel.id, depth: 0, path: [''], channel, inGroup: true }));
+
+// ONLINE is '1' while the list has only the groups with somebody online.
+export const ONLINE = 'tclaude.dash.chat.onlineonly';
+
+// withSomebody leaves of the roots the groups with an agent online, those with something new,
+// that of the channel `current`, and the groups above them. away are the names of the others:
+// of a group that goes with all under it, only its own.
+export function withSomebody(roots, current = '') {
+  const away = [];
+  const keep = (node) => {
+    if (node.free) return node;
+    const from = away.length;
+    const children = node.children.map(keep).filter(Boolean);
+    const news = add(node.inside, node.main?.unread);
+    if (children.length || node.online || news.posts > 0 || news.named > 0
+      || (current && [node.main, ...node.topics].some((channel) => channel?.id === current))) return { ...node, children };
+    away.splice(from, Infinity, node.group);
+    return null;
+  };
+  return { roots: roots.map(keep).filter(Boolean), away };
+}
 
 export const foldable = (node) => node.topics.length > 0 || node.children.length > 0;
 
@@ -107,7 +132,7 @@ function readOwn(prefs) {
 export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Channel = globalThis.BroadcastChannel, redraw = () => { announceFusedSections(); featureState('groups')?.rerender?.(); } } = {}) {
   const changes = signal(0);
   const synced = () => prefs.getItem(SYNC) !== '0';
-  const matters = (key) => [SYNC, OWN_FOLDS, OWN_ORDER, CHANNEL_ORDER].includes(key) || (synced() && ofGroups(key));
+  const matters = (key) => [SYNC, ONLINE, OWN_FOLDS, OWN_ORDER, CHANNEL_ORDER].includes(key) || (synced() && ofGroups(key));
   const changed = () => { changes.value += 1; };
   const shared = (node) => realGroupOpen(node.of || { name: node.group }, prefs)
     && (!node.children.length || subgroupsSectionOpen(node.of, prefs));
@@ -120,7 +145,11 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
   const refresh = async () => { if (await prefs.refreshAll?.(matters)) took(); };
   // What the list is made of (useGroupTree), and all groups there are. Its rows are made
   // anew for each move: a menu can be ahead of the list.
-  let shown = { of: {}, groups: [] };
+  let shown = { of: {}, groups: [], current: '' };
+  // all: those with nobody online are shown for now.
+  const all = signal(false);
+  const onlineOnly = () => prefs.getItem(ONLINE) === '1';
+  const listed = (nodes, current) => (onlineOnly() && !all.value ? withSomebody(nodes, current).roots : nodes);
   const roots = () => [freeNode({ ...shown.of, prefs }), ...groupNodes({ ...shown.of, prefs })];
   const move = (of, anchor, before) => {
     moveBeside(of, anchor, before, { roots: roots(), groups: shown.groups, prefs });
@@ -130,11 +159,14 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
     changes,
     synced,
     isOpen,
-    shows(of, groups) { shown = { of, groups }; },
+    shows(of, groups, current) { shown = { of, groups, current }; },
+    onlineOnly,
+    all,
+    setOnlineOnly(on) { all.value = false; prefs.setItem(ONLINE, on ? '1' : '0'); changed(); },
     // move puts a group or channel ({ group } or { channel }) beside another one, and
     // moves are the entries of its menu that do it.
     move,
-    moves: (of) => moveItems(of, roots(), move),
+    moves: (of) => moveItems(of, listed(roots(), shown.current), move),
     nodeOf(group) {
       const find = (nodes) => { for (const node of nodes) { const found = node.group === group ? node : find(node.children); if (found) return found; } return null; };
       return find(roots());
@@ -196,16 +228,20 @@ export function useFolds(prefs) {
   return folds;
 }
 
-// useGroupTree gives the roots and, for each of them, its rows, and free, those in no group.
-export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current = '' }) {
+// useGroupTree gives the roots and, for each of them that the list has (listed), its rows, and
+// free, those in no group. away are the groups with nobody online, while they are left out or
+// could be. opened is the channel that is open, current the one that has a row in any case.
+export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current = '', opened = current }) {
   void folds.changes.value;
   // As the Groups tab has them: one with an agent on its way is open there.
   const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
   const order = orderNow(prefs);
   const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
   const free = useMemo(() => freeNode({ channels, prefs }), [channels, order]);
-  folds.shows({ channels, groups, mutes }, snapshot?.groups || []);
-  return { roots, free, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
+  folds.shows({ channels, groups, mutes }, snapshot?.groups || [], opened);
+  const some = folds.onlineOnly() ? withSomebody(roots, opened) : { roots, away: [] };
+  const listed = folds.all.value ? roots : some.roots;
+  return { roots, listed, away: some.away, free, some: roots.some(foldable), trees: listed.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 
 const SyncIcon = () => html`<svg class="chat-sync-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5" /></svg>`;
@@ -216,6 +252,20 @@ export function SyncButton({ folds, roots }) {
   return html`<${Button} size="sm" class="chat-fold-sync" pressed=${on} aria-label="Fold and order together with the Groups tab" onClick=${() => folds.setSynced(!on, roots)}
     title=${on ? 'On: a group that you fold or move here is folded or moved in the Groups tab too, and the other way round. Click to give this list a folding and an order of its own.'
       : 'Off: this list has a folding and an order of its own. Click to have those of the Groups tab.'}><${SyncIcon} /><//>`;
+}
+
+// OnlineButton leaves out the groups with nobody online, and AwayLine says at the end how many.
+export const onlineText = (on) => (on ? 'On: only groups with somebody online, or with something new. Click to see all groups.' : 'Click to see only groups with somebody online.');
+export function OnlineButton({ folds }) {
+  void folds.changes.value;
+  const on = folds.onlineOnly();
+  return html`<${Button} size="sm" class="chat-online-only" pressed=${on} aria-label="Only groups with somebody online" title=${onlineText(on)} onClick=${() => folds.setOnlineOnly(!on)}><span class="chat-online-dot" aria-hidden="true"></span><//>`;
+}
+
+export function AwayLine({ folds, away }) {
+  if (!away.length) return null;
+  const all = folds.all.value;
+  return html`<p class="chat-away" title=${away.join(', ')}>${all ? `${away.length} with nobody online` : `${away.length} more, nobody online`} · <button data-ui-exempt type="button" onClick=${() => { folds.all.value = !all; }}>${all ? 'Hide' : 'Show'}</button></p>`;
 }
 
 // treeKey does what the left and right arrow do in a tree: fold and unfold, and go to the

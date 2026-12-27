@@ -15,8 +15,9 @@ import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
 import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
-import { foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
-import { Closable, DirectRows } from './chat-tab-direct.js';
+import { AwayLine, OnlineButton, foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
+import { TabName } from './agent-group-prefix-view.js';
+import { Closable, DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MoreButton, SomeRows } from './chat-tab-more.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
@@ -54,12 +55,13 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
   const status = agentStatus(useContext(AgentsContext).get(directWith(channel.address)));
   const { isNew, hasPosts, named, text } = newsOf(channel, hidden);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${isNew ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
-    ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
+    ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint ? `${channel.name}: ${hint}` : (channel.prefix || channel.full) && fullName(channel), channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
-    <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <span class="chat-channel-name"><${TabName} name=${channel.name} prefix=${channel.prefix} />${hint && html` <small>${hint}</small>`}</span>
     ${isDirect(channel) && !channel.along && html`<${HarnessLogo} id=${directWith(channel.address)} />`}
+    <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />
@@ -151,8 +153,8 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
   const machineFolds = useMachineFolds(prefs);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
-  const { roots, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
-  const { on, look } = useListDrag({ rows: [...freeRows(free), ...trees.flatMap(({ rows }) => rows)], roots: [free, ...roots], folds });
+  const { roots, listed, away, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
+  const { on, look } = useListDrag({ rows: [...freeRows(free), ...trees.flatMap(({ rows }) => rows)], roots: [free, ...listed], folds });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel) => html`<${ChannelRow} key=${channel.id} channel=${channel}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
@@ -178,13 +180,14 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     ${list.phase === 'ready' && !freeRows(free).length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
     <div class="chat-free" ...${on}>${freeRows(free).map((entry) => html`<div ...${look(entry)} key=${entry.key}><${ChannelRow} channel=${entry.channel} tree=${{ draggable: 'true' }}
       current=${entry.key === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} /></div>`)}</div>
-    ${heading('Groups', 'New channel', onNewChannel, some && html`<${SyncButton} folds=${folds} roots=${roots} />`)}
+    ${heading('Groups', 'New channel', onNewChannel, html`<span class="chat-list-tools">${roots.length > 0 && html`<${OnlineButton} folds=${folds} />`}${some && html`<${SyncButton} folds=${folds} roots=${roots} />`}</span>`)}
     ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${onRetry}
       request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
     ${list.phase === 'ready' && !own.length && html`<p class="ui-empty chat-none">No channel here. Every group gets one, and “Reading along” shows those you left.</p>`}
     <div class="chat-tree" role="tree" aria-label="Groups" ...${on}>${trees.map(({ key, rows }) => html`<div class="chat-group" role="none" key=${key}>
       ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} look=${look} folds=${folds} arrows=${some} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}
     </div>`)}</div>
+    <${AwayLine} folds=${folds} away=${away} />
     ${machines.length > 0 && html`<div class="chat-list-heading"><h2 class="ui-eyebrow">On other machines</h2></div>
       <div class="chat-tree chat-machines" role="tree" aria-label="On other machines">${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}</div>`}
     ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${onMorePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}

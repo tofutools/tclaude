@@ -8,12 +8,13 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
-import { DirectRows } from './chat-tab-direct.js';
+import { TabName } from './agent-group-prefix-view.js';
+import { DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
-import { foldable, NO_CHANNELS, useGroupTree } from './chat-tab-tree.js';
+import { AwayLine, foldable, NO_CHANNELS, OnlineButton, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
@@ -28,11 +29,12 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
   const { isNew, hasPosts, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${channel.mute ? ' phone-chat-muted' : ''}`} href=${toPath(locationOf(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
-    <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <span class="phone-chat-name"><${TabName} name=${channel.name} prefix=${channel.prefix} />${hint && html` <small>${hint}</small>`}</span>
+    <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}
@@ -72,8 +74,8 @@ function MachineRows({ machine, folds, onOpen }) {
 const NOBODY = new Set();
 const NO_BOXES = { limit: 0, by: {} };
 
-function Heading({ text, what, onNew = null }) {
-  return html`<div class="phone-chat-heading"><h2 class="ui-eyebrow">${text}</h2>${onNew && html`<${IconButton} icon="＋" label=${what} onClick=${onNew} />`}</div>`;
+function Heading({ text, what, onNew = null, children }) {
+  return html`<div class="phone-chat-heading"><h2 class="ui-eyebrow">${text}</h2>${children}${onNew && html`<${IconButton} icon="＋" label=${what} onClick=${onNew} />`}</div>`;
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
@@ -82,7 +84,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const along = state.along.value;
   const waiting = waitingCount(snapshot?.chat);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
-  const { free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
+  const { roots, away, free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, opened: state.open.value.channel });
   const machines = state.machines?.list.value || [];
   const machineFolds = useMachineFolds(prefs);
   const jump = useJump({ finder, own, snapshot, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
@@ -111,10 +113,11 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
         ${list.phase === 'ready' && !free.topics.length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
         ${free.topics.map((channel) => row(channel))}
-        <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
+        <${Heading} text="Groups" what="New channel" onNew=${onNewChannel}>${roots.length > 0 && html`<${OnlineButton} folds=${folds} />`}<//>
         ${trees.map(({ key, rows }) => html`<div class="phone-chat-group" key=${key}>
           ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} onGroup=${onGroup} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
         </div>`)}
+        <${AwayLine} folds=${folds} away=${away} />
         ${machines.length > 0 && html`<${Heading} text="On other machines" />
           ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
         ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${state.morePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}

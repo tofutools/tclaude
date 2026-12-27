@@ -1069,6 +1069,13 @@ new question is both, and counts once.
 - The direct messages in the list are a shortcut: the 10 with the newest posts, or that you
   opened last, by name, and those with something new or waiting for you. **n more** unfolds
   the others, 50 at first. Config → **Chat** → **Direct messages in the list** changes how many.
+- Agents of the same name have the start of their group before it there, as short as tells
+  them apart: **w/lead** and **t/lead**. The tooltip has the whole group. Those of the same group
+  too have their id. At the top of a direct message stand all the groups of the agent, and a
+  click on one opens its channel.
+- The Steward has a **✦**, and goes without the generated end of its name, unless
+  another one in the list would then be called the same. That is only how the lists and the top
+  show it: its name is still the whole one, which **@** and commands take.
 - **✕** at the end of a direct message closes it, as **Close** in the ⋯ at its top and in the
   agent's card does. It only takes it out of your list: nothing is deleted, and nobody is told.
   It is back with all that was written when something new comes, or when you open it: with **＋**,
@@ -1129,6 +1136,10 @@ new question is both, and counts once.
   if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
   off: then the list has a folding and an order of its own, on the phone too, beginning with
   what is there. Switched on again it has those of the Groups tab.
+- The button with the dot, beside it and on the phone too, leaves only the groups with an agent
+  online, or with a subgroup that has one, and the groups above them. One with something new
+  stays, and the one whose channel is open. The last line says how many are left out, and **Show**
+  shows them for now. The field on top of the list finds them all the same.
 - Drag a group up or down to move it, with all that is in it, among those beside it. Under
   which group it stands is changed in the Groups tab. Channels are dragged too, within their
   group; the Groups tab does not show them, so their order is always the list's own. **Move

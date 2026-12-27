@@ -73,7 +73,11 @@ span.chat-tree-fold { cursor: default; }
 .chat-tree-fold .disclosure-tri { font-size: 8.5px; }
 .chat-tree-fold:hover .disclosure-tri { color: var(--ui-text-strong); }
 .chat-tree-fold + .chat-channel { padding-left: 4px; }
-.chat-tab .chat-fold-sync { margin-left: auto; margin-right: 6px; }
+.chat-list-tools { display: flex; gap: 6px; margin-left: auto; margin-right: 6px; }
+.chat-online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.chat-away { margin: 4px 8px 10px; color: var(--ui-muted); font-size: 12px; }
+.chat-away button { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-away button:hover { text-decoration: underline; }
 .chat-sync-icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
 .chat-channel {
   display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 5px;
@@ -90,6 +94,8 @@ span.chat-tree-fold { cursor: default; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-mark.online { color: #3fb950; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Agents of the same name have the start of their group before it, which gives way before the name does. */
+:is(.chat-channel-name, .phone-chat-name) .agent-group-prefix { flex: 0 100000 auto; min-width: 1ch; overflow: hidden; text-overflow: ellipsis; }
 
 /* The ✕ of a direct message stands where its number is, while the mouse or the focus is there. */
 .chat-direct-row { position: relative; }
@@ -186,6 +192,19 @@ span.chat-tree-fold { cursor: default; }
 .chat-open-threads:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
 /* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
 .chat-facts { flex-shrink: 100000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.companion-avatar.chat-steward-mark { align-self: center; width: 14px; height: 14px; font-size: 9px; }
+/* The groups of the agent stay longer than the facts. data-short: not all of them fit. */
+.chat-direct-groups { display: flex; flex: 0 100 auto; min-width: 0; margin-left: -2px; color: var(--ui-muted); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.chat-direct-group { flex: none; white-space: pre; }
+.chat-direct-groups button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-direct-groups button:hover { color: var(--ui-text); text-decoration: underline; }
+.chat-direct-groups button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
+.chat-direct-more-groups { display: none; flex: none; margin-left: 5px; }
+.chat-direct-groups[data-short] .chat-direct-other { display: none; }
+.chat-direct-groups[data-short] .chat-direct-more-groups { display: inline; }
+.chat-direct-groups[data-short] .chat-direct-group { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-direct-groups[data-short] button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 620px) { .chat-fact-place { display: none; } }
 .chat-tab .chat-back { display: none; }
 .chat-tab .chat-close { margin-left: auto; }
 .chat-tab .chat-done { margin-left: auto; }

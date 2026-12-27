@@ -57,13 +57,13 @@ export function useJump({ finder, own, snapshot, lately, there }) {
   }, [text]);
   const all = finder?.channels.value;
   const gone = finder?.gone.value;
-  const { agents, groups } = snapshot || {};
+  const { agents, groups, steward_active: seat, steward_roster: roster } = snapshot || {};
   const looking = !!text;
   const index = useMemo(() => {
     if (!looking) return [];
     const has = new Set(own.map((channel) => channel.id));
-    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately, there });
-  }, [looking, own, all, agents, groups, gone, lately, there]);
+    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately, there, stewards: { steward_active: seat, steward_roster: roster } });
+  }, [looking, own, all, agents, groups, gone, lately, there, seat, roster]);
   const steady = useSteady(query, ({ channel }) => channel.id);
   const search = (go) => { setQuery(''); go(text, messages); };
   return { query, setQuery, text, messages, setMessages, search, found: useMemo(() => steady(jumpIn(index, query)), [index, query]) };

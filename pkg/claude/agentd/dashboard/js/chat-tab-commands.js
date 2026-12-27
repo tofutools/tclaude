@@ -10,7 +10,7 @@ import { everywhere, searchItem } from './chat-tab-search.js';
 import { allowedIn } from './chat-tab-manage.js';
 import { muteItems } from './chat-tab-mute.js';
 import { NO_GROUP } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directChannels, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
 import { proposing } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
@@ -43,14 +43,18 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
   const own = ownChannels(channels);
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title);
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
-  const direct = new Map(directChannels(own).map((channel) => [directWith(channel.address), channel]));
+  const direct = new Map(own.filter((channel) => directWith(channel.address)).map((channel) => [directWith(channel.address), channel]));
   const people = [
     ...agents.map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, groups: agent.groups || [] })),
     ...[...direct].filter(([id, channel]) => id && channel.name && !by.has(id)).map(([id, channel]) => ({ id, name: channel.name, online: false, groups: [], gone: true })),
   ].sort(peopleOrder({ group }));
+  // Those of one name that stand in the same groups, or in none, have their short id too.
+  const inGroups = ({ name, groups, gone }) => `${name}\n${groupsText(groups)}\n${!!gone}`;
+  const alike = new Map();
+  for (const one of people) alike.set(inGroups(one), (alike.get(inGroups(one)) || 0) + 1);
   const messages = people.map(({ id, name, online, groups, gone }) => command({
     id: `chat-dm:${id}`, ids: [id, direct.get(id)?.id, directAddress(id)].filter(Boolean), icon: wiz('💬', '🕊'), label: wiz(`DM ${name}`, `Whisper to ${name}`),
-    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), online && 'online'].filter(Boolean).join(' · '),
+    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), alike.get(inGroups({ name, groups, gone })) > 1 && id.slice(0, 12), online && 'online'].filter(Boolean).join(' · '),
     names: [name, ...groups.map((one) => `${one} ${name}`)], prefix: 'dm',
     keywords: `dm ${name} message ${name} direct chat whisper ${groups.map((one) => `dm ${one} ${name} dm ${name} in group ${one}`).join(' ')} ${id}`,
     run: () => does.show({ channel: directAddress(id) }),
