@@ -411,6 +411,46 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 	writeChatError(w, err)
 }
 
+// chatMembersThere answers with whom the operator can name in a channel there: the agents that the
+// machine shares with the group, by its catalog, and its operator. It is not asked for that, and
+// whether they are online isn't said.
+func chatMembersThere(w http.ResponseWriter, r *http.Request, by chatCaller, there *chatThere) {
+	groups, err := there.groups(r, by, PermChatPost)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	cat, _, err := fedCatalogFor(there.peer.InstanceID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out, seen := []chatParticipant{}, map[string]bool{}
+	for _, g := range groups {
+		v := newChatMachineView(g, by)
+		add := func(id, name string) {
+			if who := v.who(id, name); !seen[who.ID] {
+				seen[who.ID] = true
+				out = append(out, who)
+			}
+		}
+		if cat != nil {
+			for _, shared := range cat.Groups {
+				if shared.ID != g.id {
+					continue
+				}
+				for _, m := range fedAddressableMembers(shared) {
+					if strings.HasPrefix(m.Agent, db.AgentIDPrefix) {
+						add(m.Agent, m.Name)
+					}
+				}
+			}
+		}
+		add(db.ChatOperator, "")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"members": out, "machine": chatMachineRef(there.peer)})
+}
+
 // chatPostUnfit is what a post on another machine can't have yet, "" when there is nothing.
 func chatPostUnfit(body chatPostBody, files *chatPostFiles) string {
 	switch {
@@ -504,6 +544,11 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			// Only now: it is there, also when this is a second try.
 			if err := db.WroteInChatThere(groups[0].peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
 				slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
+			}
+			if by.operator() {
+				if err := db.AnsweredOperatorChatNotices(groups[0].peer.InstanceID, posted.Thread); err != nil {
+					slog.Warn("chat: that the operator answered on another machine could not be kept", "error", err)
+				}
 			}
 			if body.reply {
 				out["chat"] = true

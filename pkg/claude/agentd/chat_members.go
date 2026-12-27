@@ -242,6 +242,15 @@ type chatMemberJSON struct {
 // handleChatMembers lists who can read a channel, the operator of the machine
 // aside unless it is in a direct one. With ?state=1 also what they do.
 func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if by.operator() {
+		if there, err := chatIsThere(by, r.URL.Query().Get("channel")); err != nil {
+			writeChatError(w, err)
+			return
+		} else if there != nil {
+			chatMembersThere(w, r, by, there)
+			return
+		}
+	}
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)

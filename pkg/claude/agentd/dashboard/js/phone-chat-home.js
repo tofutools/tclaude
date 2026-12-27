@@ -85,7 +85,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const { free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
   const machines = state.machines?.list.value || [];
   const machineFolds = useMachineFolds(prefs);
-  const jump = useJump({ finder, own, snapshot });
+  const jump = useJump({ finder, own, snapshot, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
   const onOpen = (id) => { setQuery(''); go(id); };
@@ -95,7 +95,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
       autocomplete="off" enterkeyhint="go" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)}
       onKeyDown=${(event) => { if (event.key !== 'Enter' || event.isComposing || !text) return; if (found.length && !messages) onOpen(found[0].channel.id); else search(); }} />
     ${text ? html`<${Check} labelClass="phone-chat-messages" name="chat-jump-messages" checked=${messages} onChange=${(event) => setMessages(event.currentTarget.checked)}>Also search in messages<//><div role="navigation" class="phone-chat-list" aria-label="Found">
-        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${entry.channel.machine ? null : onCard} />`)}
         ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}
         <button data-ui-exempt type="button" class="phone-chat-row phone-chat-search" onClick=${search}><span class="chat-channel-mark" aria-hidden="true">🔍</span><span class="phone-chat-name">Search for “${text}”</span></button></div>`
       : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">

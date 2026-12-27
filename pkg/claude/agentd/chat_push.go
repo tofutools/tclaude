@@ -22,7 +22,9 @@ const chatPushDelay = 5 * time.Second
 
 type chatPush struct {
 	post string
-	due  time.Time
+	// there is a notice of a post on another machine, instead of post.
+	there *db.ChatNoticeThere
+	due   time.Time
 }
 
 // chatPushQueue holds the posts that wait. It is not stored: what a restart
@@ -36,28 +38,34 @@ var chatPushes chatPushQueue
 
 // add takes every new post; whom it is meant for is looked at when it is due.
 func (q *chatPushQueue) add(p *db.ChatPost) {
-	if p.Author == db.ChatOperator {
-		return
+	if p.Author != db.ChatOperator {
+		q.wait(chatPush{post: p.ID})
 	}
+}
+
+// addThere takes a notice for the operator about a post on another machine.
+func (q *chatPushQueue) addThere(n db.ChatNoticeThere) { q.wait(chatPush{there: &n}) }
+
+func (q *chatPushQueue) wait(p chatPush) {
 	if cfg, err := config.Load(); err != nil || !cfg.Notifications.PushWanted(config.PushChatPosts) {
 		return
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.posts = append(q.posts, chatPush{post: p.ID, due: pushClock().Add(chatPushDelay)})
+	p.due = pushClock().Add(chatPushDelay)
+	q.posts = append(q.posts, p)
 }
 
 // take returns the posts that are due, oldest first.
-func (q *chatPushQueue) take(now time.Time) []string {
+func (q *chatPushQueue) take(now time.Time) []chatPush {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	var due []string
-	var rest []chatPush
+	var due, rest []chatPush
 	for _, p := range q.posts {
 		if p.due.After(now) {
 			rest = append(rest, p)
 		} else {
-			due = append(due, p.post)
+			due = append(due, p)
 		}
 	}
 	q.posts = rest
@@ -66,10 +74,17 @@ func (q *chatPushQueue) take(now time.Time) []string {
 
 // release queues a push for every due post that the operator has not seen.
 func (q *chatPushQueue) release(now time.Time) {
-	for _, id := range q.take(now) {
-		if err := pushChatPost(id); err != nil {
-			slog.Warn("push: a post of the chat", "post", id, "err", err)
+	var there []db.ChatNoticeThere
+	for _, p := range q.take(now) {
+		if p.there != nil {
+			there = append(there, *p.there)
+		} else if err := pushChatPost(p.post); err != nil {
+			slog.Warn("push: a post of the chat", "post", p.post, "err", err)
 		}
+	}
+	if len(there) > 0 {
+		// Not here: no push waits for another machine.
+		goBackground(func() { pushChatNoticesThere(there) })
 	}
 }
 

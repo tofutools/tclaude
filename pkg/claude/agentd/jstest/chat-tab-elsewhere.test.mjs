@@ -75,7 +75,7 @@ test('it opens by its address, says that it is from outside, and shows only what
   assert.deepEqual([...pane.querySelectorAll('.chat-author')].map((one) => one.textContent), ['bob@laptop', 'ann, says laptop']);
   assert.match(pane.querySelector('.chat-file').textContent, /plan\.png.*stays on that machine/s);
   assert.equal(pane.querySelectorAll('img, a, [data-card], .chat-task').length, 0, 'nothing that leads somewhere');
-  assert.deepEqual([...pane.querySelectorAll('.chat-scroll button:not(.chat-anchor), .chat-composer button')].map((one) => one.textContent.trim()), ['Send']);
+  assert.deepEqual([...pane.querySelectorAll('.chat-scroll button:not(.chat-anchor), .chat-composer button')].map((one) => one.textContent.trim()), ['@', '? Ask', 'Send'], 'words, names and a question: no files');
 });
 
 test('the operator there is not the one here', async (t) => {
