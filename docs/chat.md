@@ -1322,7 +1322,7 @@ everywhere in the Chat tab, also while you write. Esc puts the cursor back where
 
 Under the top of a channel is its search. It shows the posts that have all the words, in the
 first post or in an answer of its thread, by the rules of the [search](#search), and says how
-many. <kbd>Ctrl</kbd> <kbd>F</kbd> (<kbd>⌘</kbd> <kbd>F</kbd> on macOS) goes to it, also while you
+many. The words are marked in the posts. <kbd>Ctrl</kbd> <kbd>F</kbd> (<kbd>⌘</kbd> <kbd>F</kbd> on macOS) goes to it, also while you
 write; pressed again there, it opens the browser's own search. The keys can be changed under Config ›
 Keyboard. <kbd>Esc</kbd> empties the field, and a second one leads back to where you were writing.
 **🔍** at the top puts the row away or shows it, for all channels: the computer and the phone

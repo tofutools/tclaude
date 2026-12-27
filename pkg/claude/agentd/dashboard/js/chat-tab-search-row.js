@@ -7,6 +7,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { FilterButton, filterItem, FilterRow, readFilter, rowStays } from './chat-tab-filter.js';
+import { useFoundWords } from './chat-tab-found-words.js';
 import { isDirect } from './chat-tab-model.js';
 import { matchesShortcut, ariaKeyShortcuts, shortcutParts, withShortcut } from './keybindings.js';
 import { Button, Input } from './ui-components.js';
@@ -65,6 +66,7 @@ export function ChannelSearch({ filter, channel, name = channel.name, counts = n
   const [words, setWords] = useState(now.q);
   const field = useRef(null);
   const sent = useRef(now.q);
+  useFoundWords(field, now.q);
   const typing = useRef(0);
   // Where one was before the field, for Escape.
   const before = useRef(null);
