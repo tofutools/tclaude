@@ -6,7 +6,7 @@ import { h } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
-import { middleCut } from './attachment-files.js';
+import { formatAttachmentSize, middleCut } from './attachment-files.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { bothNames, calledHere } from './chat-tab-model.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
@@ -26,10 +26,10 @@ const html = htm.bind(h);
 
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
-// post is sent: it is shown, wherever the operator was reading. phone is the field
+// post is sent: it is shown, wherever the operator was reading. limits are for its files. phone is the field
 // on a phone: Enter starts a line there, there is a button for the camera, and what the agents
 // do stands in the box. On a computer that is below it, in a space that is always kept.
-export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onSpawn = null }) {
+export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, limits = FILE_LIMITS, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {}, onSpawn = null }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -38,7 +38,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const camera = useRef(null);
   const change = (patch) => drafts.change(at, patch);
   const intake = useAttachmentIntake({
-    attachments: draft.files, limits: FILE_LIMITS, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
+    attachments: draft.files, limits, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
     setAttachments: (update) => drafts.addFiles(at, update),
   });
   // "Something else…" at a question's options asks for words here.
@@ -62,7 +62,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       .map(([type, name]) => [type, (event) => handlers.current[name](event)]);
     for (const [type, listener] of on) pane.addEventListener(type, listener);
     return () => { for (const [type, listener] of on) pane.removeEventListener(type, listener); };
-  }, []);
+  }, [actions.takesFiles]);
 
   const refusal = useRefusal(root);
   const signed = useSigned();
@@ -88,7 +88,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       offline?.sent(place, answer);
       absent?.sent(answer.id, answer);
       return answer;
-    });
+    }, limits);
     // The field went meanwhile, or is out of sight, and its error with it.
     if (!settled && (!root.current || root.current.offsetParent === null)) actions.notify(`Your post (${placeholder}) was not confirmed. It is still in its field.`, true);
     if (!root.current) return;
@@ -113,6 +113,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}
+    ${draft.sent && html`<div class="chat-sent-so-far"><progress max=${draft.sent.of || 1} value=${draft.sent.bytes} aria-label="Files sent" /><small>${formatAttachmentSize(draft.sent.bytes)} of ${formatAttachmentSize(draft.sent.of)} sent</small></div>`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
       <${AgentCombobox} short id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((one) => ({ ...one, title: calledHere(one.agent_id, one.title) })).map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />

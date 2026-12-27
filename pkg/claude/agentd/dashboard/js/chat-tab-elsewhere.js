@@ -14,6 +14,7 @@ import { createFeed } from './chat-tab-feed.js';
 import { FilterButton, FilterContext, filterItem, filterParams, readFilter, rememberedOf, rowStays, withoutWords } from './chat-tab-filter.js';
 import { ChannelSearch, SearchButton } from './chat-tab-search-row.js';
 import { Composer } from './chat-tab-composer.js';
+import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { canWrite, clockTime, latelyIn, threadStatus } from './chat-tab-model.js';
 import { unreached } from './chat-tab-actions.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
@@ -31,6 +32,10 @@ const SILENT_MS = [20_000, 40_000, 60_000];
 // It lets this machine search only so often at once, which is soon over.
 const LIMITED_MS = 2_000;
 
+// How often a post with files is asked how far it is, and how often that may fail.
+const SENDING_MS = 1_000;
+const LOST_MOST = 20;
+
 // machineOf is the machine in an address, "po_…@laptop".
 export const machineOf = (address) => address.slice(address.indexOf('@') + 1);
 
@@ -43,6 +48,13 @@ export function whyNot(error, machine, what = 'thread') {
   if (error.code === 'not_found') return `This ${what} is not open to you. It may be gone, or the link to ${machine} doesn’t open ${what === 'thread' ? 'its channel' : 'it'} any more.`;
   if (!error.status) return 'No connection to tclaude.';
   return SILENT.includes(error.code) ? `${machine} doesn’t answer.` : `${error.message}.`;
+}
+
+// takesOf is what a post there may have of files, null when that machine takes none. They go
+// through this one, so its limits hold as well.
+function takesOf({ max_files: files = 0, max_bytes: bytes = 0, max_all_bytes: all = 0 } = {}) {
+  const { maxFiles, maxBytes, maxAllBytes } = FILE_LIMITS;
+  return files > 0 ? { maxFiles: Math.min(maxFiles, files), maxBytes: Math.min(maxBytes, bytes), maxAllBytes: Math.min(maxAllBytes, all) } : null;
 }
 
 // plainPost is a post without what leads nowhere from here: tasks, and channels in its text.
@@ -59,7 +71,7 @@ export function plainThread(answer, people = new Map()) {
     people.set(post.author, post.author_name);
     for (const { id, name } of [post.state?.waits_for, ...(post.mentions || [])].filter(Boolean)) people.set(id, name);
   }
-  return { ...answer, first: answer.first && plainPost(people)(answer.first), posts: answer.posts.map(plainPost(people)) };
+  return { ...answer, channel: { ...answer.channel, takes: takesOf(answer.files || {}) }, first: answer.first && plainPost(people)(answer.first), posts: answer.posts.map(plainPost(people)) };
 }
 
 // placeThere takes the page's item apart: a thread, a channel, or a thread beside its channel,
@@ -126,7 +138,7 @@ function createReading({ read, now }) {
 // createElsewhere keeps what is open there: a channel, a thread, or both. covered says
 // that a thread lies over its channel, which is not read then.
 // onSent hears of each post that was sent, with the answer to it.
-export function createElsewhere({ api, now = Date.now, covered = () => false, onSent = () => {}, closedIn = { get: () => '', set: () => {} } }) {
+export function createElsewhere({ api, now = Date.now, covered = () => false, onSent = () => {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); }), closedIn = { get: () => '', set: () => {} } }) {
   const item = signal('');
   // filter, filtering and searching are the open channel's, as in chat-tab-state.js. It is not in
   // the address of the page. searches is the channel once its machine says that it can, also while it
@@ -156,6 +168,39 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
     channel.tick();
   };
   const thread = createReading({ read: (address, part) => api.thread(address, part), now });
+  // The upload of a post that is not in yet, by its key: sent again, only what is missing goes.
+  const uploads = new Map();
+  // postFiles sends a post with files. That goes on in the daemon, which is asked how far it is.
+  const postFiles = async ({ files, went = () => {}, ...post }, upload) => {
+    const { key } = post;
+    const start = async () => {
+      const known = uploads.get(key);
+      if (!known) uploads.set(key, await upload(files));
+      return api.post({ ...post, token: uploads.get(key), later: true }).catch((error) => {
+        if (error.code !== 'attachments') throw error;
+        // It is kept for a day only.
+        uploads.delete(key);
+        if (known) return start();
+        throw error;
+      });
+    };
+    let answer = await start();
+    for (let lost = 0; answer.sending;) {
+      await wait(SENDING_MS);
+      const is = await api.sending(key).catch((error) => {
+        lost += 1;
+        if (lost > LOST_MOST) throw Object.assign(error, { unsure: true });
+        return { state: error.status === 404 ? 'forgotten' : '' };
+      });
+      if (is.state === 'sending') { lost = 0; went({ bytes: is.sent_bytes, of: is.size_bytes }); }
+      // The daemon began anew, and knows nothing of it.
+      if (is.state === 'forgotten') answer = await start();
+      if (is.state === 'sent') answer = is.post;
+      if (is.state === 'failed') throw Object.assign(new Error(is.error), { code: is.code, status: 409 });
+    }
+    uploads.delete(key);
+    return answer;
+  };
   // members are those whom a post in a channel can name. This machine knows them itself.
   const members = signal({ of: '', rows: [] });
   return {
@@ -187,15 +232,16 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
         thread.open(place.thread);
       });
     },
-    async send(post) {
+    // upload answers a token for files.
+    async send({ files = [], went, ...post }, upload = null) {
       try {
-        const answer = await api.post(post);
+        const answer = await (files.length ? postFiles({ ...post, files, went }, upload) : api.post(post));
         onSent(answer);
         // A filter could hide what was just written.
         if (post.channel && post.channel === channel.address.peek()) setFilter(rememberedOf(filter.peek()));
         return answer;
       } catch (error) {
-        const unsure = !error.status || error.status >= 500 || UNSURE.includes(error.code);
+        const unsure = error.unsure || !error.status || error.status >= 500 || UNSURE.includes(error.code);
         throw Object.assign(error, { unsure, ...(unsure && error.status ? { said: `${machineOf(post.thread || post.channel)} didn’t answer, so your post may have arrived or not.` } : {}) });
       } finally { void thread.check(); void channel.check(); }
     },
@@ -221,13 +267,14 @@ function useWriting({ elsewhere, writing, machine, channel, posts }) {
     return [...all].map(([id, name]) => ({ id, name }));
   }, [of, rows, address, machine, posts]);
   const names = useMemo(() => ({ ...NO_NAMES, outside: true, lately: () => latelyIn(posts) }), [posts]);
-  const actions = useMemo(() => ({ ...writing.actions, takesFiles: false, async send(post) {
-    const answer = await elsewhere.send(post);
+  const { takes = null } = channel || {};
+  const actions = useMemo(() => ({ ...writing.actions, takesFiles: !!takes, async send(post) {
+    const answer = await elsewhere.send(post, writing.actions.uploadFiles);
     const text = unreached(answer, `on ${machine}`);
     if (text) writing.actions.notify(text, true);
     return answer;
-  } }), [elsewhere, machine]);
-  return { names, field: { people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
+  } }), [elsewhere, machine, !!takes]);
+  return { names, field: { ...(takes ? { limits: takes } : {}), people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
 }
 
 // There holds a pane of what is there: no name in it and no id is one of here.

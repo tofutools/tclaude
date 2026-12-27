@@ -569,6 +569,8 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-tab .chat-mailbox-full { color: var(--ui-text-strong); font-weight: 600; }
 .chat-last { display: block; }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
+.chat-sent-so-far { display: flex; align-items: center; gap: 8px; color: var(--ui-muted); }
+.chat-sent-so-far progress { flex: 1; max-width: 220px; height: 6px; accent-color: var(--accent); }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
 .chat-composer { container-type: inline-size; }

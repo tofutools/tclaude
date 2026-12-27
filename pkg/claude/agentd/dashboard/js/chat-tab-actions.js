@@ -125,17 +125,23 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       return resumeAgentReq(agent.id, agent.name);
     }
   };
+  // uploadFiles answers the token that a post names them by.
+  const uploadFiles = async (files) => {
+    // A pasted file has its name in the list only.
+    const token = await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type }))));
+    if (!token) throw new Error('The files could not be uploaded.');
+    return token;
+  };
   return {
     takesFiles,
+    uploadFiles,
     notify,
     wakes: (post) => api.wakes(post),
     mailboxes: (agent) => api.mailboxes(agent),
     async send({ files = [], ...draft }) {
       // Another channel can be open once the files are there.
       const readTo = state.readTo?.(draft.channel);
-      // A pasted file has its name in the list only.
-      const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
-      if (files.length && !token) throw new Error('The files could not be uploaded.');
+      const token = files.length ? await uploadFiles(files) : '';
       const answer = await api.post({ ...draft, token, readTo: state.readTo?.(draft.channel) ?? readTo }).catch((error) => {
         // Without an answer of the daemon's own nobody knows whether it has it.
         throw Object.assign(error, { unsure: !error.status || error.status >= 500 });
