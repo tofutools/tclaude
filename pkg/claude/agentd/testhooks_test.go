@@ -807,6 +807,14 @@ func ResetChatPeerLimitsForTest() {
 	}
 }
 
+// HoldPerMinuteForTest stops the clock of what a machine may do in a minute: on a slow computer a
+// test needs longer than that to use it up.
+func HoldPerMinuteForTest() func() {
+	prev, now := perMinuteNow, time.Now()
+	perMinuteNow = func() time.Time { return now }
+	return func() { perMinuteNow = prev }
+}
+
 // ChatRoutePatterns are the patterns of all chat routes.
 func ChatRoutePatterns() []string {
 	var out []string

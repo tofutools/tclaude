@@ -188,6 +188,7 @@ func TestChatPeer_WhatIsRead(t *testing.T) {
 // All of a machine together has a limit, and is told so.
 func TestChatPeer_AMachineReadsSoMuch(t *testing.T) {
 	h := newPeerChatFlow(t)
+	t.Cleanup(agentd.HoldPerMinuteForTest())
 	var rec *httptest.ResponseRecorder
 	for i := range 121 {
 		as := h.operator
@@ -282,6 +283,7 @@ func TestChatPeer_WhatIsNotPosted(t *testing.T) {
 // The limits are the machine's: refused posts count, and a day's are counted from what is stored.
 func TestChatPeer_AMachinePostsSoMuch(t *testing.T) {
 	h := newPeerChatFlow(t)
+	t.Cleanup(agentd.HoldPerMinuteForTest())
 	bob := h.fh.peer.id.ID()
 	for range 20 {
 		require.Equal(t, http.StatusNotFound, h.send(h.agent, map[string]any{"channel": "nowhere", "body": "x"}).Code)
@@ -429,6 +431,7 @@ func TestChatPeer_WhatAPostSaysOfThingsHere(t *testing.T) {
 // The limits on whom a machine wakes, how much text it sends, and how large one post is.
 func TestChatPeer_TheOtherLimits(t *testing.T) {
 	h := newPeerChatFlow(t)
+	t.Cleanup(agentd.HoldPerMinuteForTest())
 	h.member("carl")
 	bob := h.fh.peer.id.ID()
 	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/posts"), 6*(64<<10))

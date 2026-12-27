@@ -887,10 +887,13 @@ func (rt *fedRuntime) allowInboundN(peer string, n int) bool {
 	return true
 }
 
+// perMinuteNow is the clock of allowPerMinute, which tests hold still.
+var perMinuteNow = time.Now
+
 // allowPerMinute is a sliding one-minute window over m[peer]; the caller
 // holds rt.mu.
 func allowPerMinute(m map[string][]time.Time, peer string, limit int) bool {
-	now := time.Now()
+	now := perMinuteNow()
 	cut := now.Add(-time.Minute)
 	kept := m[peer][:0]
 	for _, t := range m[peer] {
