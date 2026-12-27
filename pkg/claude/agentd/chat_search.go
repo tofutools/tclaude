@@ -222,7 +222,7 @@ func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
 	switch {
 	case ref == "me" || ref == ".":
 		return []string{by.ID}, nil
-	case chatFold(ref) == db.ChatOperator:
+	case isOperatorsName(ref):
 		return []string{db.ChatOperator}, nil
 	case chatWholeAgentID.MatchString(ref):
 		return []string{ref}, nil
@@ -335,7 +335,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 	}
 	var agents []chatFound[chatAgentHitJSON]
 	var with []string // whose direct messages are found
-	if strings.HasPrefix(db.ChatOperator, words[0]) && len(words) == 1 {
+	if text := strings.Join(words, " "); slices.ContainsFunc(chatOperatorNames(), func(name string) bool { return strings.HasPrefix(name, text) }) {
 		with = append(with, db.ChatOperator)
 	}
 	for _, a := range names {

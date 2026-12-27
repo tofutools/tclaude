@@ -27,17 +27,17 @@ var countableSudoSlugs = []string{
 	PermAgentSpawn, PermGroupsMembersSpawn,
 
 	PermSelfRename, PermSelfCompact, PermSelfInterrupt, PermSelfClone, PermSelfMorph,
-	PermSelfRemoteControl, PermSelfTask, PermSelfPR, PermSelfTags, PermSelfDirRepair, PermSelfProcess, PermSelfPage,
+	PermSelfRemoteControl, PermSelfTask, PermSelfAbout, PermSelfPR, PermSelfTags, PermSelfDirRepair, PermSelfProcess, PermSelfPage,
 
 	PermAgentStop, PermAgentResume, PermAgentRetire, PermAgentDelete, PermAgentRename, PermAgentCompact,
 	PermAgentInterrupt, PermAgentClone, PermAgentMorph, PermAgentPromote, PermAgentReincarnate,
-	PermAgentRemoteControl, PermAgentTask, PermAgentTags, PermAgentPR, PermAgentProcess,
+	PermAgentRemoteControl, PermAgentTask, PermAgentAbout, PermAgentTags, PermAgentPR, PermAgentProcess,
 	PermAgentSandboxImplementation,
 
 	PermGroupsMembersStop, PermGroupsMembersResume, PermGroupsMembersRetire, PermGroupsMembersDelete,
 	PermGroupsMembersRename, PermGroupsMembersCompact, PermGroupsMembersInterrupt, PermGroupsMembersClone,
 	PermGroupsMembersMorph, PermGroupsMembersPromote, PermGroupsMembersReincarnate,
-	PermGroupsMembersRemoteControl, PermGroupsMembersTask, PermGroupsMembersTags, PermGroupsMembersPR,
+	PermGroupsMembersRemoteControl, PermGroupsMembersTask, PermGroupsMembersAbout, PermGroupsMembersTags, PermGroupsMembersPR,
 	PermGroupsMembersProcess, PermGroupsMembersAdd, PermGroupsMembersRemove, PermGroupsMembersUpdate,
 
 	PermGroupsCreate, PermGroupsDelete, PermGroupsRename, PermGroupsClone, PermGroupsArchive, PermGroupsNest,

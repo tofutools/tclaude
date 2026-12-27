@@ -197,6 +197,9 @@ var auditRoutes = []auditRoute{
 	// Explicit PR presentation triggers a credentialed GitHub read from the
 	// dashboard refresh path, so presenting is part of the audit trail too.
 	{method: http.MethodPost, segs: []string{"whoami", "prs"}, verb: "present-pr"},
+	// What is shown of an agent or the operator. The body can be an image.
+	{method: http.MethodPatch, segs: []string{"about", "{conv}"}, verb: "about", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"about", "{conv}", "picture"}, verb: "about", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "prs"}, verb: "present-pr", describe: describeAgentTarget},
 	// Messaging.
 	{method: http.MethodPost, segs: []string{"messages"}, verb: "message", describe: describeMessage},

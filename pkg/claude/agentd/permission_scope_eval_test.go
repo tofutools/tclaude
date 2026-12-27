@@ -403,6 +403,7 @@ var scopedSlugEnforcementPaths = map[string]string{
 	PermGroupsMembersClone:                "requireCrossAgentPermission — checks the frozen clone footprint",
 	PermGroupsMembersContextInfo:          "requireCrossAgentPermission / requireGroupContextAccess — check every affected group",
 	PermGroupsMembersDebugExport:          "requireCrossAgentPermission — checks every current active group",
+	PermGroupsMembersAbout:                "requireCrossAgentPermission — checks every current active group",
 	PermGroupsMembersTask:                 "requireCrossAgentPermission — checks every current active group",
 	PermGroupsMembersProcess:              "requireCrossAgentPermission — agent-scoped run create checks every current active group",
 	PermGroupsMembersPR:                   "requireCrossAgentPermission — checks every current active group",

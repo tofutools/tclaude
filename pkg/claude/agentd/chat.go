@@ -205,7 +205,7 @@ type chatPostJSON struct {
 func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	out := []chatParticipant{}
 	for _, m := range mentions {
-		if m.Name == "" {
+		if m.Name == "" || m.Participant == db.ChatOperator {
 			m.Name = chatParticipantName(m.Participant)
 		}
 		out = append(out, chatParticipant{ID: m.Participant, Name: m.Name})
@@ -214,8 +214,11 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 }
 
 // chatShownAuthor is what the author was called, "" for an agent whose name passes for the
-// operator's: a post from before such a name was left out.
+// operator's: a post from before such a name was left out. The operator is called as now.
 func chatShownAuthor(p *db.ChatPost) string {
+	if p.Author == db.ChatOperator {
+		return operatorCalled()
+	}
 	if p.Author != db.ChatOperator && agent.PassesForOperator(p.AuthorName) {
 		return ""
 	}

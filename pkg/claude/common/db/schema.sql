@@ -3171,3 +3171,27 @@ CREATE TABLE chat_direct_list (
 	opened_at   INTEGER,
 	PRIMARY KEY (channel_id, participant)
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE participant_about (
+	participant  TEXT PRIMARY KEY,
+	agent_id     TEXT REFERENCES agents(agent_id) ON DELETE CASCADE,
+	name         TEXT NOT NULL DEFAULT '',
+	about        TEXT NOT NULL DEFAULT '',
+	emoji        TEXT NOT NULL DEFAULT '',
+	color        TEXT NOT NULL DEFAULT '',
+	picture      TEXT NOT NULL DEFAULT '',
+	status_emoji TEXT NOT NULL DEFAULT '',
+	status_text  TEXT NOT NULL DEFAULT '',
+	status_until INTEGER,
+	updated_at   INTEGER NOT NULL,
+	CHECK (participant = COALESCE(agent_id, 'operator'))
+) STRICT;
+
+CREATE INDEX idx_participant_about_agent ON participant_about(agent_id);
+
+CREATE TABLE participant_pictures (
+	participant TEXT NOT NULL REFERENCES participant_about(participant) ON DELETE CASCADE,
+	size        INTEGER NOT NULL,
+	png         BLOB NOT NULL,
+	PRIMARY KEY (participant, size)
+) STRICT;

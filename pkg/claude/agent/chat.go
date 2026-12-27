@@ -303,6 +303,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		post.tellAbsent(p.Absent, body, stdout, stderr)
 	}
 	post.printOffline(stdout)
+	post.Operator.print(stdout)
 	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)
 	return rcOK, true
@@ -814,7 +815,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	who := chatLine(p.AuthorName)
 	if who == "" {
 		who = p.Author
-	} else if p.Author != who {
+	} else if p.Author != who && !strings.HasSuffix(who, "("+p.Author+")") {
 		who += " (" + p.Author + ")"
 	}
 	line := fmt.Sprintf("\n#%d  %s  %s  %s", p.Seq, chatTime(p.CreatedAt), who, p.ID)

@@ -245,6 +245,10 @@ var permissionRegistry = []PermSlug{
 		Description: "Set/clear own task-reference link — the Task column's Linear/GitHub/ticket URL (tclaude agent task set/clear). Default-granted, mirroring the self-lifecycle slugs.",
 	},
 	{
+		Slug:        PermSelfAbout,
+		Description: "Change what the dashboard and the chat show of this agent itself: its picture, a few words about it and a status (tclaude agent about set/clear). Never its name (self.rename), and never what is said of the operator. Default-granted, mirroring the self-lifecycle slugs.",
+	},
+	{
 		Slug:        PermSelfIntrospect,
 		Description: "Read own full setup (tclaude agent whoami --full): name, role, task link, spawn and sandbox profile, startup directory, groups and the links that reach them, effective permissions with their sources, the startup briefing and the reinject policy. Read only, of the calling agent only. Default-granted, mirroring the self-lifecycle slugs.",
 	},
@@ -333,6 +337,10 @@ var permissionRegistry = []PermSlug{
 		Description: "Set/clear ANOTHER agent's task-reference link globally (tclaude agent task set/clear --target). Group-scoped authority uses groups.members.task.",
 	},
 	{
+		Slug: PermAgentAbout, GroupSibling: PermGroupsMembersAbout,
+		Description: "Change ANOTHER agent's picture, words about it and status globally (tclaude agent about set/clear --target). Never what is said of the operator. Group-scoped authority uses groups.members.about.",
+	},
+	{
 		Slug: PermAgentPR, GroupSibling: PermGroupsMembersPR,
 		Description: "Present or handle ANOTHER agent's pull request globally (tclaude agent present-pr --target). Group-scoped authority uses groups.members.pr.",
 	},
@@ -380,6 +388,10 @@ var permissionRegistry = []PermSlug{
 	{
 		Slug: PermGroupsMembersTask, OwnerImplied: true, ScopeDims: []ScopeDim{ScopeDimGroup},
 		Description: "Set another member's task-reference link when its current active groups are covered.",
+	},
+	{
+		Slug: PermGroupsMembersAbout, OwnerImplied: true, ScopeDims: []ScopeDim{ScopeDimGroup},
+		Description: "Change another member's picture, words about it and status when its current active groups are covered.",
 	},
 	{
 		Slug: PermGroupsMembersPR, OwnerImplied: true, ScopeDims: []ScopeDim{ScopeDimGroup},

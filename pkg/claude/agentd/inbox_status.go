@@ -134,6 +134,9 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 			out["reactions"] = line
 		}
 		told()
+		if status := operatorStatus(); status != nil {
+			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

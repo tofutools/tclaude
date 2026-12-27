@@ -38,8 +38,11 @@ func chatAgentName(conv string) string {
 // chatParticipantName is what a participant is called now, its id when it has
 // no name.
 func chatParticipantName(id string) string {
-	if id == db.ChatSteward {
+	switch id {
+	case db.ChatSteward:
 		return "Steward"
+	case db.ChatOperator:
+		return operatorCalled()
 	}
 	if !strings.HasPrefix(id, "agt_") {
 		return id
@@ -58,6 +61,11 @@ type chatNames struct {
 	channel *db.ChatChannel
 	roster  []chatRosterName
 	reads   map[string]bool
+	// operator are the names of the operator, folded. They are never another's: an agent whose
+	// name begins with one is named by its id.
+	operator []string
+	// whole: a name is all of the text that find gets, not its beginning.
+	whole bool
 	// only: who is not in reads cannot be named.
 	only bool
 }
@@ -76,7 +84,7 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParti
 	if err != nil {
 		return nil, err
 	}
-	n := &chatNames{channel: c, reads: map[string]bool{}}
+	n := &chatNames{channel: c, reads: map[string]bool{}, operator: chatOperatorNames()}
 	for _, p := range linked {
 		n.reads[p.ID] = true
 	}
@@ -300,6 +308,14 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 		}
 		return who, len(m)
 	}
+	for _, name := range n.operator {
+		if strings.HasPrefix(text, name) && agent.ChatNameEnds(text[len(name):]) && (!n.whole || text == name) {
+			if n.canRead(db.ChatOperator) {
+				who = chatParticipant{ID: db.ChatOperator, Name: cmp.Or(db.OperatorName(), db.ChatOperator)}
+			}
+			return who, len(name)
+		}
+	}
 	for _, p := range n.roster {
 		name := p.folded
 		if len(name) < length || !strings.HasPrefix(text, name) || !agent.ChatNameEnds(text[len(name):]) {
@@ -316,6 +332,16 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 		who = chatParticipant{}
 	}
 	return who, length
+}
+
+// chatOperatorNames are the names of the operator, folded, the longest first.
+func chatOperatorNames() []string {
+	names := []string{db.ChatOperator}
+	if own := chatFold(db.OperatorName()); own != "" {
+		names = append(names, own)
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	return names
 }
 
 var chatWordPattern = regexp.MustCompile(`^[\p{L}][\p{L}\p{N}_-]*`)
@@ -392,7 +418,11 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 			continue
 		}
 		if who.ID == "" {
-			if word := "@" + text[:length]; !slices.Contains(out.unresolved, word) && len(out.unresolved) < chatMaxUnresolved {
+			word := "@" + text[:length]
+			if slices.Contains(names.operator, text[:length]) {
+				word = "@" + db.ChatOperator
+			}
+			if !slices.Contains(out.unresolved, word) && len(out.unresolved) < chatMaxUnresolved {
 				out.unresolved = append(out.unresolved, word)
 			}
 		} else if !slices.ContainsFunc(out.named, func(p chatParticipant) bool { return p.ID == who.ID }) {
@@ -416,11 +446,12 @@ func resolveChatParticipant(by chatCaller, ref string, c *db.ChatChannel, root s
 	if err != nil {
 		return chatParticipant{}, err
 	}
+	names.whole = true
 	who, length := names.find(name)
 	if who.ID != "" && length == len(name) {
 		return who, nil
 	}
-	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") {
+	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !isOperatorsName(name) {
 		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",
 			message: "several agents here are called " + ref + ", or it cannot read the channel; use its agent id"}
 	}

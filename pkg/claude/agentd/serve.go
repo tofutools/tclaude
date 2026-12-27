@@ -1553,6 +1553,7 @@ func buildMux() http.Handler {
 	registerV1GroupRoutes(mux)
 	registerTaskboardRoutes(mux)
 	registerChatRoutes(mux)
+	registerAboutRoutes(mux)
 	registerManagedInstructionRoutes(mux)
 	// Per-agent export (JOH-265). The agent half: `tclaude agent export
 	// show` reads the brief, `… submit` uploads the artifact. Self-scoped —

@@ -101,6 +101,8 @@ const peerTriggersManageWhy = "trigger rules are authored only by this node's op
 // peerChatWhy: linked machines are a later step of the chat.
 const peerChatWhy = "the chat stays on its own machine for now"
 
+const peerAboutWhy = "what an agent says of itself stays on its own machine for now"
+
 var slugFederationReach = map[string]FedReach{
 	PermJobsRun:                           {Kind: FedPeerGroup, Cap: proto.CapJobs, Sensitive: true},
 	PermDashboardViewRead:                 {Kind: FedLocal, Why: "points at the local operator's own open dashboard"},
@@ -140,6 +142,9 @@ var slugFederationReach = map[string]FedReach{
 	PermSelfClone:                         {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermSelfRemoteControl:                 {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermSelfTask:                          {Kind: FedLocal, Why: "acts on the calling agent itself"},
+	PermSelfAbout:                         {Kind: FedLocal, Why: peerAboutWhy},
+	PermAgentAbout:                        {Kind: FedLocal, Why: peerAboutWhy},
+	PermGroupsMembersAbout:                {Kind: FedLocal, Why: peerAboutWhy},
 	PermSelfIntrospect:                    {Kind: FedLocal, Why: "reads the calling agent itself"},
 	PermChatRead:                          {Kind: FedLocal, Why: peerChatWhy},
 	PermChatPost:                          {Kind: FedLocal, Why: peerChatWhy},

@@ -48,11 +48,13 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		Channels  []inboxStatusChannel `json:"channels"`
 		More      bool                 `json:"more"`
 		Reactions string               `json:"reactions"`
+		Operator  *operatorNow         `json:"operator"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcIOFailure
 	}
+	defer out.Operator.print(stdout)
 	if out.Reactions != "" {
 		defer fmt.Fprintln(stdout, chatLine(out.Reactions))
 	}

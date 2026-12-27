@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -533,19 +534,35 @@ func NoticeSenderName(title string) string {
 }
 
 // PassesForOperator reports whether a reader could take an agent of this name for
-// the human operator. Only its letters and digits count.
+// the human operator: by that word, by the name that the operator gave themselves, or with
+// the "(operator)" that stands behind it. Only its letters and digits count.
 func PassesForOperator(name string) bool {
-	letters := strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, norm.NFKC.String(name))
+	letters := onlyLetters(name, "")
 	switch strings.TrimPrefix(letters, "the") {
 	case "operator", "humanoperator":
 		return true
 	}
-	return false
+	if operatorBehindPattern.MatchString(onlyLetters(name, "()")) {
+		return true
+	}
+	own := onlyLetters(db.OperatorName(), "")
+	rest, is := strings.CutPrefix(letters, own)
+	return own != "" && is && (rest == "" || operatorBehindPattern.MatchString("("+rest+")"))
+}
+
+var operatorBehindPattern = regexp.MustCompile(`\((the)?(human)?operator\)`)
+
+// onlyLetters is the name's letters and digits, small, and of the rest what keep has.
+func onlyLetters(name, keep string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		if strings.ContainsRune(keep, r) {
+			return r
+		}
+		return -1
+	}, norm.NFKC.String(name))
 }
 
 // SenderTitle is TitleFor for a sender, "" when it would pass for the operator.

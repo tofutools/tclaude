@@ -402,6 +402,7 @@ const (
 	PermSelfClone         = "self.clone"
 	PermSelfRemoteControl = "self.remote-control"
 	PermSelfTask          = "self.task"
+	PermSelfAbout         = "self.about"
 	// PermSelfIntrospect reads the calling agent's own full setup: tclaude
 	// agent whoami --full.
 	PermSelfIntrospect = "self.introspect"
@@ -428,6 +429,7 @@ const (
 	PermAgentContextInfo             = "agent.context-info"
 	PermAgentDebugExport             = "agent.debug-export"
 	PermAgentTask                    = "agent.task"
+	PermAgentAbout                   = "agent.about"
 	PermAgentPR                      = "agent.pr"
 	PermAgentTags                    = "agent.tags"
 	PermAgentSpawn                   = "agent.spawn"
@@ -446,6 +448,7 @@ const (
 	PermGroupsMembersContextInfo     = "groups.members.context-info"
 	PermGroupsMembersDebugExport     = "groups.members.debug-export"
 	PermGroupsMembersTask            = "groups.members.task"
+	PermGroupsMembersAbout           = "groups.members.about"
 	PermGroupsMembersPR              = "groups.members.pr"
 	PermGroupsMembersTags            = "groups.members.tags"
 	PermGroupsMembersSchedule        = "groups.members.schedule"

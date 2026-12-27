@@ -159,6 +159,9 @@ func CollectGroupExport(name string) (*groupexport.Export, error) {
 	if exp.Enrollments, err = collectEnrollments(d, convIDs); err != nil {
 		return nil, err
 	}
+	if exp.About, err = collectAbout(d, convIDs); err != nil {
+		return nil, err
+	}
 	if exp.Workdirs, err = collectWorkdirs(d, convIDs); err != nil {
 		return nil, err
 	}
@@ -850,7 +853,7 @@ func (c *importCtx) run() error {
 		return err
 	}
 	for _, step := range []func() error{
-		c.members, c.owners, c.audit, c.permissions, c.enrollments,
+		c.members, c.owners, c.audit, c.permissions, c.enrollments, c.about,
 		c.workdirs, c.headAliases, c.successions,
 		c.spawnHist, c.cloneHist, c.cronJobsAndRuns, c.messages,
 		c.transferLog, c.backfillAgentCompanions, c.scrubRetiredActorAuthority,

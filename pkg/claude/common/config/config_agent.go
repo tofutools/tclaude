@@ -1030,6 +1030,7 @@ var BundledSkillDefaultPermissions = []string{
 	"self.schedule",
 	"self.remote-control",
 	"self.task",
+	"self.about",
 	"self.introspect",
 	"self.pr",
 	"self.tags",
