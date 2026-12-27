@@ -45,6 +45,7 @@ export function createAccessState({
     const filteredSudo = sortSudo(allSudo.filter((row) => matchesSudo(row, sudoQuery.value)), sudoSort.value);
     return {
       snapshotLoaded: data !== null,
+      snapshot: data,
       subtab: subtab.value,
       permissions,
       defaults: permissions?.defaults || [],

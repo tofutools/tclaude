@@ -6731,6 +6731,84 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
 .perm-tristate .ui-btn.active[data-state=default] { --ui-pressed-bg: #30363d; --ui-text-strong: #c9d1d9; background: #30363d; color: #c9d1d9; }
 .perm-tristate .ui-btn.active[data-state=on] { --ui-pressed-bg: #1f6feb; --ui-text-strong: #fff; background: #1f6feb; color: #fff; }
 .perm-tristate .ui-btn.active[data-state=off] { --ui-pressed-bg: #9e6a03; --ui-text-strong: #fff; background: #9e6a03; color: #fff; }
+/* The editor as it opens on one agent (agent-permission-view.js): what it may do,
+   where each permission comes from, and one button to change it. */
+#perm-edit-modal .perm-edit-modal.perm-may-modal { max-width: 980px; }
+.perm-may-modal h3 { font-size: 16px; }
+.perm-may { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
+.perm-may-sum { margin: 0; font-size: 13px; line-height: 1.5; color: #c9d1d9; }
+.perm-may-sum b { color: #f0f6fc; }
+.perm-may-stale { margin: 0; font-size: 12px; color: #e3b341; }
+.perm-may-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.perm-may-bar .perm-may-tabs { flex: none; }
+.perm-may-count { color: var(--ui-muted-text); }
+.perm-may-bar .perm-edit-filter { flex: 1 1 160px; }
+.perm-may-bar .perm-edit-filter input[type=text] {
+  flex: 1; background: #0d1117; border: 1px solid #2a3340; border-radius: 6px;
+  padding: 6px 28px 6px 10px; font-size: 12px; color: #c9d1d9; font-family: inherit;
+}
+.perm-may-bar .perm-edit-filter input[type=text]:focus { outline: none; border-color: #58a6ff; }
+.perm-may-bar .perm-edit-filter button {
+  position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 22px; height: 22px;
+  padding: 0; border: none; background: none; color: #8b949e; font-size: 15px; line-height: 1; cursor: pointer;
+}
+.perm-may-adding .filter-combobox { max-width: none; margin-top: 0; }
+.perm-may-adding .filter-combobox .filter-combobox-input { padding: 6px 10px; }
+.perm-edit-list.perm-may-list { flex: 1 1 auto; min-height: 160px; max-height: none; border: none; }
+.perm-may-area { padding: 12px 0 2px; }
+.perm-may-area:first-child { padding-top: 0; }
+.perm-may-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 290px) 150px; align-items: center; gap: 4px 12px;
+  padding: 9px 0; border-bottom: 1px solid #21262d;
+}
+.perm-may-row.added { box-shadow: inset 3px 0 0 #238636; padding-left: 8px; }
+.perm-may-slug { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: #e6edf3; overflow-wrap: anywhere; }
+.perm-may-slug.off { color: #8b949e; }
+.perm-may-row:has(.perm-from-deny) .perm-may-slug.off { text-decoration: line-through; }
+.ui-tag.perm-may-scope { border-color: #553a80; color: #d2a8ff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; box-sizing: border-box; }
+.perm-may-desc { display: block; margin: 2px 0 0; padding: 0; background: none; border: none; font: inherit; font-size: 12px; line-height: 1.4; text-align: left; color: #8b949e; }
+button.perm-may-desc { cursor: pointer; }
+button.perm-may-desc:hover { color: #c9d1d9; }
+button.perm-may-desc:focus-visible { outline: 2px solid #58a6ff; outline-offset: 1px; }
+.perm-may-modal #perm-edit-error:empty { display: none; }
+.perm-from-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; font-size: 12px; }
+.ui-tag.perm-from { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; color: #c9d1d9; }
+.ui-tag.perm-from-own { border-color: #1f6feb; color: #79c0ff; }
+.ui-tag.perm-from-new { border-color: #238636; color: #3fb950; }
+.ui-tag.perm-from-deny { border-color: #da3633; color: #ff7b72; }
+.perm-from-held { color: #a9b1c0; }
+.perm-may-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.perm-may-edit { grid-column: 1 / -1; border-left: 2px solid #1f6feb; padding: 2px 0 4px 12px; display: flex; flex-direction: column; gap: 8px; }
+.perm-may-edit > p { margin: 0; }
+.perm-may-edit .perm-scope-drawer { background: none; border: none; padding: 0; }
+.perm-may-edit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.perm-rule { margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #c9d1d9; }
+.perm-rule legend { padding: 0; font-size: 11px; color: #8b949e; }
+.perm-may-clear { padding-top: 10px; }
+.perm-may-changes { align-self: center; margin-right: auto; font-size: 12px; color: var(--ui-muted-text); }
+@media (max-width: 780px) {
+  #perm-edit-modal .perm-edit-modal.perm-may-modal { min-width: 0; width: 100%; padding: 14px 12px; }
+  .perm-may-bar .perm-may-tabs { order: 1; flex: 1 1 100%; }
+  .perm-may-bar .perm-may-tabs > .ui-tab { flex: 1 1 auto; padding-inline: 6px; }
+  .perm-may-bar .perm-edit-filter { order: 2; flex-basis: 100%; }
+  .perm-may-bar .ui-btn { order: 3; }
+  .perm-may-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .perm-may-what, .perm-may-edit { grid-column: 1 / -1; }
+  .perm-may-edit .perm-scope-dim { flex-direction: column; align-items: stretch; gap: 3px; }
+  .perm-may-edit .perm-scope-dim-label { flex: none; }
+}
+/* Access's line about the grants that hold an agent back since the update. */
+.grants-held { margin: 0 0 14px; padding: 8px 12px; border: 1px solid #4d3a17; border-radius: 6px; background: #1c1606; font-size: 13px; color: #e3b341; }
+.grants-held-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.grants-held-line > span { flex: 1 1 220px; }
+.grants-held-list { list-style: none; margin: 8px 0; padding: 0; color: #c9d1d9; }
+.grants-held-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 0; border-top: 1px solid #2f2a1c; }
+.grants-held-who { flex: 0 1 180px; font-weight: 600; overflow-wrap: anywhere; }
+.grants-held-who button { padding: 0; border: none; background: none; font: inherit; color: #58a6ff; cursor: pointer; text-align: left; }
+.grants-held-what { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+body.wizard .perm-may-slug { color: #f3e6c0; }
+body.wizard .perm-may-desc { color: #b39ddb; }
+body.wizard .perm-may-row { border-bottom-color: rgba(122, 93, 176, 0.2); }
 .perm-edit-modal .modal-buttons {
   display: flex; justify-content: flex-end; gap: 8px;
   border-top: 1px solid #2a3340; padding-top: 10px;

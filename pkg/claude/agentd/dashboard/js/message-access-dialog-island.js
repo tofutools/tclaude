@@ -23,6 +23,7 @@ import {
   EMPTY_PERMISSION_FILTER, PERMISSION_FILTER_FACETS, PERMISSION_FILTER_FLAGS, permissionFilterActive, permissionRowMatches,
 } from './message-access-dialog-model.js';
 import { AgentPermissionView, useDraftSources } from './agent-permission-view.js';
+import { ownRows } from './agent-permission-model.js';
 import { openMemberPRs } from './pr-review-model.js';
 import { PRChain } from './pr-chain.js';
 import { idTooltip, shortAgentId } from './helpers.js';
@@ -514,9 +515,9 @@ function ScopeTwisty({ scopable, open, toggle, slug }) {
 // Escape empties a non-empty filter and stops there, so the dialog's Escape
 // only closes it once the filter is already empty. The focus move matters
 // because the clear button unmounts with the text it cleared.
-function PermissionFilter({ value, onChange }) {
+function PermissionFilter({ value, onChange, placeholder = 'Filter slugs…' }) {
   const inputRef = useRef(null);
-  return html`<div class="perm-edit-filter"><input ref=${inputRef} id="perm-edit-filter" type="text" value=${value} placeholder="Filter slugs…" autocomplete="off" spellcheck="false"
+  return html`<div class="perm-edit-filter"><input ref=${inputRef} id="perm-edit-filter" type="text" value=${value} placeholder=${placeholder} autocomplete="off" spellcheck="false"
     onInput=${(event) => onChange(event.currentTarget.value)}
     onKeyDown=${(event) => { if (event.key === 'Escape' && value) { event.preventDefault(); event.stopPropagation(); onChange(''); } }} />
     ${value && html`<button type="button" data-ui-exempt id="perm-edit-filter-clear" title="Clear filter" aria-label="Clear filter"
@@ -854,16 +855,16 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   }, []);
   // Seed and dirty comparison tuple are frozen for this keyed launch. Snapshot
   // updates may change rows/effective sources, never the draft baseline.
-  const [baseline] = useState(() => permissionSeed(snapshot, descriptor));
+  const [baseline, setBaseline] = useState(() => permissionSeed(snapshot, descriptor));
   const [selection, setSelection] = useState(() => ({ ...baseline }));
-  const [scopeBaseline] = useState(() => permissionScopeSeed(snapshot, descriptor));
-  const [unreadable] = useState(() => unreadableScopeSlugs(snapshot, descriptor));
+  const [scopeBaseline, setScopeBaseline] = useState(() => permissionScopeSeed(snapshot, descriptor));
+  const [unreadable, setUnreadable] = useState(() => unreadableScopeSlugs(snapshot, descriptor));
   const [scopes, setScopes] = useState(() => ({ ...scopeBaseline }));
   // The grants whose number is to count in place of a higher one elsewhere.
   const [heldTo, setHeldTo] = useState({});
   // What the operator chose for a grant with a scope: that it adds, or holds back.
   const [ruleChoice, setRuleChoice] = useState({});
-  const [ruleBaseline] = useState(() => snapshot?.permissions?.rules?.[descriptor.conv] || {});
+  const [ruleBaseline, setRuleBaseline] = useState(() => snapshot?.permissions?.rules?.[descriptor.conv] || {});
   const [openScope, setOpenScope] = useState('');
   // Bumped when Save folds an uncommitted free-text draft into the scopes, to
   // remount the drawer's boxes empty (see submit).
@@ -941,6 +942,16 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     overrides: Object.fromEntries(changedRows.map((row) => [row.slug, currentEffect(row.slug)])), scopes: draftScopes,
     rules: { ...grantRules(descriptor, draftScopes, baselineEffect, scopeBaseline), ...chosenRules(draftScopes) },
   }, activeSudo.map((grant) => grant.id).join());
+  // The first answer is newer than the page's snapshot, so the draft starts from it.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!answer || seeded.current) return;
+    seeded.current = true;
+    const own = ownRows(answer);
+    setBaseline(own.effects); setSelection({ ...own.effects });
+    setScopeBaseline(own.scopes); setScopes({ ...own.scopes });
+    setRuleBaseline(own.rules); setUnreadable(new Set(own.unreadable));
+  }, [answer]);
   const mayView = mayAsk && !!answer;
   const mayLoading = mayAsk && !answer && !failed;
   const dirty = rowsDirty || scopesDirty || ownerScopesDirty || carryDirty || !!reason.trim() || rows.some((row) => ruleChanged(row.slug));
@@ -1129,7 +1140,13 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     try {
       // A linked node from before the rules refuses them. The note above the list says so.
       const rules = storesRules ? { ...grantRules(descriptor, scoped, baselineEffect, scopeBaseline, heldNumbers(scoped)), ...chosenRules(scoped) } : {};
-      await (Object.keys(carry).length || Object.keys(rules).length
+      if (mayView) {
+        // Only what was changed here: another save meanwhile stays as it is.
+        const sent = rows.map((row) => row.slug).filter((slug) => rowChanged(slug)
+          || (currentEffect(slug) === 'grant' && scopeJSON(scopeAt(slug)) !== scopeJSON(scopeBaseline[slug] || {})));
+        const of = (map) => Object.fromEntries(sent.filter((slug) => Object.hasOwn(map, slug)).map((slug) => [slug, map[slug]]));
+        if (sent.length) await actions.savePermissions(descriptor, of(full), of(scoped), null, {}, of(rules));
+      } else await (Object.keys(carry).length || Object.keys(rules).length
         ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry, rules)
         : actions.savePermissions(descriptor, full, scoped, ownerScopePayload));
       state.close();
@@ -1153,7 +1170,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     scopeOf=${scopeOf} ruleOf=${ruleOf} setRule=${(slug, rule) => setRuleChoice((current) => ({ ...current, [slug]: rule }))} storesRules=${storesRules}
     openRow=${openScope} setOpenRow=${setOpenScope}
     clear=${(effect) => setSelection((current) => Object.fromEntries(Object.entries(current).map(([slug, was]) => [slug, was === effect ? 'default' : was])))}
-    filterBox=${html`<${PermissionFilter} value=${filter} onChange=${setFilter} />`}
+    filterBox=${html`<${PermissionFilter} value=${filter} onChange=${setFilter} placeholder="Filter…" />`}
     facets=${html`<${PermissionFacets} value=${facets} onChange=${setFacets} shown=${matching.length} total=${rows.length} only=${['kind']} />`}
     activeSudo=${activeSudo.length > 0 && html`<${SudoActive} grants=${activeSudo} duration=${extendBy} maxSeconds=${policy.max_seconds} busy=${busy} act=${sudoActive} />`}
     drawer=${(row) => html`<${ScopeDrawer} key=${`${row.slug}:${draftEpoch}`} row=${row} scope=${scopeOf(row.slug)} snapshot=${snapshot}
@@ -1309,7 +1326,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
         title=${`Set every slug back to Default (${sudoMode ? 'not picked' : 'inherit'}), including any the filter hides`}
         onClick=${() => setSelection(Object.fromEntries(rows.map((row) => [row.slug, stewardAccess?.config.has(row.slug) ? currentEffect(row.slug) : 'default'])))}><span class="pe-btn-regular">${sudoMode ? 'Clear selections' : groupMode || grantOnly ? 'Clear all grants' : 'Reset all to Default'}</span><span class="pe-btn-wizard">unbind all</span></${Button}>`}
       <${Button} id="perm-edit-cancel" disabled=${busy} onClick=${() => { void requestClose(); }}><span class="pe-btn-regular">Cancel</span><span class="pe-btn-wizard">Dispel</span></${Button}>
-      <${Button} variant="primary" id="perm-edit-submit" disabled=${busy || mayLoading || (sudoMode && !sudoReady) || (mayView && !changedRows.length && !Object.values(pendingScopeRef.current.dims).some(Boolean))} onClick=${submit}>${busy ? 'Saving…' : sudoMode ? sudoLabel : 'Save'}</${Button}>
+      <${Button} variant="primary" id="perm-edit-submit" disabled=${busy || mayLoading || (sudoMode && !sudoReady)} onClick=${submit}>${busy ? 'Saving…' : sudoMode ? sudoLabel : 'Save'}</${Button}>
     </div>
   </${Dialog}>`;
 }

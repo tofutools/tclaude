@@ -275,7 +275,7 @@ test('a route that names a subtab wins over the Requests default', async (t) => 
   assert.equal(tab('Sudo').getAttribute('aria-selected'), 'true');
 });
 
-test('Agents lists the overrides read-only and points editing at the desktop', async (t) => {
+test('Agents lists the overrides, each with the way to its permission editor', async (t) => {
   const { root, tab, tap } = await setup(t);
   await tap(tab('Agents'));
   const defaults = root.querySelector('.phone-access-defaults');
@@ -286,9 +286,9 @@ test('Agents lists the overrides read-only and points editing at the desktop', a
   assert.deepEqual([...root.querySelectorAll('.phone-access-default-tags .phone-access-slug')].map((tag) => tag.textContent), ['self.rename', 'self.task']);
   const row = root.querySelector('.phone-access-row[data-key="c-lead"]');
   assert.deepEqual([...row.querySelectorAll('.phone-access-slug')].map((tag) => tag.textContent), ['+ agent.spawn', '− git.push']);
-  assert.equal(row.querySelector('button'), null);
+  assert.equal(row.querySelector('button').getAttribute('aria-label'), `Permissions of ${row.querySelector('.phone-access-name').textContent.split(' ·')[0]}`);
   assert.ok(row.querySelector('.phone-access-slug.deny'), 'a denial is the red chip');
-  assert.match(root.querySelector('.phone-desktop-only').textContent, /desktop only/);
+  assert.equal(root.querySelector('.phone-desktop-only'), null);
 });
 
 test('Slugs shows the first page until searched or asked for all', async (t) => {

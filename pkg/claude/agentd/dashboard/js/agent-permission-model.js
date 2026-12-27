@@ -21,10 +21,12 @@ export function scopeWords(scope) {
 // scopeText names all of a scope, for a tooltip.
 export const scopeText = (scope) => scopeChips(scope).map(({ label }) => label).join('\n');
 
-// shortDescription is the first sentence of a slug's description.
+// shortDescription is what a slug's description begins with: its first sentence,
+// without the command in brackets and what is only explained after a colon or dash.
 export function shortDescription(text) {
-  const match = /^(.*?[^.\s])\.(?=\s|$)/s.exec(String(text || ''));
-  return match ? match[1] : String(text || '');
+  const whole = String(text || '');
+  const first = (/^(.*?[^.\s])\.(?=\s|$)/s.exec(whole)?.[1] || whole).replace(/\s*\([^()]*tclaude [^()]*\)/g, '');
+  return /^(.{12,}?)(?::|;| —)\s/s.exec(first)?.[1] || first;
 }
 
 const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
@@ -45,6 +47,19 @@ export function sourceName(source, answer) {
 }
 
 const own = (source) => source.source === 'override' && !source.slug;
+
+// ownRows is what is stored on the agent itself, as the editor's draft starts from it.
+export function ownRows(answer) {
+  const out = { effects: {}, scopes: {}, rules: {}, unreadable: [] };
+  for (const [slug, sources] of Object.entries(answer?.sources || {})) {
+    const row = sources.find(own);
+    if (!row) continue;
+    out.effects[slug] = row.effect;
+    if (row.unreadable) out.unreadable.push(slug);
+    if (row.scope) { out.scopes[slug] = row.scope; out.rules[slug] = row.rule || ''; }
+  }
+  return out;
+}
 
 // sourcesOf sorts the sources of one slug by what the daemon says of each.
 export function sourcesOf(answer, slug) {

@@ -6,6 +6,7 @@ import { idTooltip, relTime, shortAgentId } from './helpers.js';
 import { Button, Input } from './ui-components.js';
 import { Tabs } from './ui-tabs.js';
 import { TableHead, tableState } from './table-kit.js';
+import { HeldBackNotice } from './access-held-back.js';
 
 const html = htm.bind(h);
 
@@ -21,6 +22,7 @@ function PermissionsView({ current }) {
   });
   if (placeholder) return placeholder;
   return html`<${Fragment}>
+    <${HeldBackNotice} snapshot=${current.snapshot} />
     <h3 style="margin-top:0">Defaults <span class="muted" style="font-size:11px">— granted to every agent (config.json)</span></h3>
     ${current.defaults.length === 0
       ? html`<div class="empty">No defaults set.</div>`

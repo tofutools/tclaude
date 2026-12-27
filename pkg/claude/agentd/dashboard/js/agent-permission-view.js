@@ -48,27 +48,37 @@ const untilText = (until) => {
   return Number.isFinite(at.getTime()) ? ` until ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
 };
 
+const isOwn = (source) => source.source === 'override' && !source.slug;
+
+// ownTag is what the agent itself has of a permission, from the draft: the
+// daemon's answer comes a moment after the click. [kind, words], or null.
+function ownTag(effect, before, changed) {
+  if (!changed) return effect === 'deny' ? ['deny', 'denied here'] : effect === 'grant' ? ['own', 'its own'] : null;
+  if (effect === 'deny') return ['deny', 'denied, not saved'];
+  if (effect === 'grant') return ['new', before === 'grant' ? 'changed, not saved' : 'added, not saved'];
+  return ['new', before === 'deny' ? 'allowed again, not saved' : 'removed, not saved'];
+}
+
 // Sources are the tags at a row: what gives the permission, and what is kept from
 // counting, by what.
-function Sources({ sources, answer, effect, unsaved, scopeInTag, letAdd }) {
+function Sources({ sources, answer, effect, before, changed, scopeInTag, letAdd }) {
   const { gives, held, unreadable, holder, deny } = sources;
   const says = (source) => sourceName(source, answer) + (source.source === 'sudo' ? untilText(source.until) : '');
-  const list = (rows) => [...new Set(rows.map(says))].join(', ');
-  const isOwn = (source) => source.source === 'override' && !source.slug;
+  const list = [...new Set(held.map(says))].join(', ');
+  const words = (source) => (scopeInTag && source && scopeWords(source.scope) ? `: ${scopeWords(source.scope)}` : '');
+  const own = ownTag(effect, before, changed);
+  const mine = effect === 'grant' ? gives.find(isOwn) : null;
+  const broken = unreadable.some(isOwn);
+  const held1 = held.length === 1 ? 'gives' : 'give';
   return html`<div class="perm-from-list">
-    ${deny && html`<${Tag} kind="deny">${isOwn(deny) ? (unsaved ? 'denied, not saved' : 'denied here') : `denied through ${deny.slug}`}<//>`}
-    ${gives.map((source, index) => {
-    const words = scopeInTag ? scopeWords(source.scope) : '';
-    return html`<${Tag} key=${index} kind=${!isOwn(source) ? '' : unsaved ? 'new' : 'own'} title=${scopeText(source.scope) || undefined}>${
-      isOwn(source) && unsaved ? `${unsaved}, not saved` : says(source)}${words ? `: ${words}` : ''}<//>`;
-  })}
+    ${own && !broken && html`<${Tag} kind=${own[0]} title=${scopeText(mine?.scope) || undefined}>${own[1]}${words(mine)}<//>`}
+    ${deny && !isOwn(deny) && html`<${Tag} kind="deny">denied through ${deny.slug}<//>`}
+    ${gives.filter((source) => !isOwn(source)).map((source, index) => html`<${Tag} key=${index} title=${scopeText(source.scope) || undefined}>${says(source)}${words(source)}<//>`)}
     ${unreadable.map((source, index) => html`<${Tag} key=${`u${index}`} kind="deny"
       title="This version of tclaude can't read the scope that is stored, so the grant gives nothing. Saving leaves it as it is.">${says(source)}: unreadable scope<//>`)}
-    ${!gives.length && !unreadable.length && !deny && !held.length && unsaved && html`<${Tag} kind="new">${unsaved}, not saved<//>`}
-    ${held.length > 0 && html`<span class="perm-from-held">${holder || !deny
-      ? html`in place of ${list(held)}` : html`${list(held)} ${held.length === 1 ? 'gives' : 'give'} it`}</span>`}
+    ${held.length > 0 && html`<span class="perm-from-held">${holder || !deny ? `in place of ${list}` : `${list} ${held1} it`}</span>`}
     ${held.length > 0 && holder && isOwn(holder) && effect === 'grant' && html`<${Button} size="sm" class="perm-let-add"
-      title=${`Let this grant add to what ${list(held)} ${held.length === 1 ? 'gives' : 'give'}`} onClick=${letAdd}>Let it add<//>`}
+      title=${`Let this grant add to what ${list} ${held1}`} onClick=${letAdd}>Let it add<//>`}
   </div>`;
 }
 
@@ -89,6 +99,8 @@ export function AgentPermissionView({
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const [added, setAdded] = useState('');
+  // The row whose whole description shows.
+  const [read, setRead] = useState('');
   const listRef = useRef(null);
   const known = new Set(rows.map((row) => row.slug));
   // A slug that a source names and this page's catalogue doesn't: shown, not edited.
@@ -128,18 +140,19 @@ export function AgentPermissionView({
       <div class="perm-may-what"><span class=${`perm-may-slug${sources.may ? '' : ' off'}`}>${slug}</span>
         ${single && html` <span class="ui-tag perm-may-scope" title=${scopeText(scoped[0].scope)}>${scopeWords(scoped[0].scope)}</span>`}
         ${item.risky && html` <span class="perm-risk-badge" title="Reaches the host or credentials, destroys work, or widens what an agent can hand itself">⚠ risky</span>`}
-        <div class="perm-may-desc" title=${text}>${shortDescription(text)}</div></div>
+        ${shortDescription(text) === text ? html`<div class="perm-may-desc">${text}</div>`
+      : html`<button data-ui-exempt type="button" class="perm-may-desc" title="Show all of the description" aria-expanded=${read === slug ? 'true' : 'false'}
+          onClick=${() => setRead(read === slug ? '' : slug)}>${read === slug ? text : shortDescription(text)}</button>`}</div>
       <${Sources} sources=${sources} answer=${answer} effect=${effect} scopeInTag=${!single}
-        unsaved=${!isChanged ? '' : effect === 'default' ? 'removed' : effect === 'deny' || baselineOf(slug) === 'grant' ? 'changed' : 'added'} letAdd=${() => setRule(slug, 'adds')} />
+        before=${baselineOf(slug)} changed=${isChanged} letAdd=${() => setRule(slug, 'adds')} />
       <div class="perm-may-do">${item.unknown ? null
-      : effect === 'deny' ? button(sources.others.length || baselineOf(slug) === 'grant' ? 'Allow again' : 'Remove', () => restore(slug), { 'data-act': 'allow' })
+      : effect === 'deny' ? button(sources.others.length || baselineOf(slug) === 'grant' ? 'Allow again' : 'Remove the deny', () => restore(slug), { 'data-act': 'allow' })
         : effect === 'grant' ? html`${editable && button('Edit…', () => setOpenRow(open ? '' : slug), { 'data-act': 'edit', 'aria-expanded': open ? 'true' : 'false' })}
             ${button('Remove', () => setEffect(slug, 'default'), { 'data-act': 'remove' })}`
           : isChanged ? button('Undo', () => restore(slug), { 'data-act': 'undo' })
             : sources.may ? button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny' })
               : button('Add', () => add(slug), { 'data-act': 'add' })}</div>
       ${open && html`<div class="perm-may-edit">
-        ${text && html`<p class="ui-hint">${text}</p>`}
         ${scopable && drawer(item)}
         ${storesRules && Object.keys(scopeOf(slug)).length > 0 && html`<${RuleChoice} slug=${slug} rule=${ruleOf(slug)} choose=${(rule) => setRule(slug, rule)} />`}
         ${sources.others.length > 0 && html`<div class="perm-may-edit-foot">${button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny', title: 'Take it away, also what its groups and the defaults give' })}
@@ -163,8 +176,7 @@ export function AgentPermissionView({
     </div>
     ${more && facets}
     ${adding && html`<div class="perm-may-adding"><${FilterCombobox} multi=${false} value="" alwaysOpen autoFocus items=${addableItems(rows, effectOf, answer)}
-      ariaLabel="Permission to add" placeholder="Which permission? Type a part of its name or of what it does" onChange=${add} />
-      <${Button} size="sm" onClick=${() => setAdding(false)}>Close<//></div>`}
+      ariaLabel="Permission to add" placeholder="Which permission? Type a part of its name or of what it does" onChange=${add} /></div>`}
     <div id="perm-edit-list" class="perm-edit-list perm-may-list" ref=${listRef}>${activeSudo}
       ${visible.length ? visible.map((item, index) => html`${item.area !== visible[index - 1]?.area
       ? html`<div key=${`area:${item.area}`} class="perm-may-area ui-eyebrow">${item.area}</div>` : null}${row(item)}`)
