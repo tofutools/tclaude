@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -793,6 +794,9 @@ func TestAudit_EveryChangingRouteIsRecordedOrExcepted(t *testing.T) {
 			}
 		}
 		assert.True(t, reached, "auditRoutes has a route that is gone: %s %v", route.method, route.segs)
+	}
+	if runtime.GOOS != "linux" {
+		served["POST routes/channel"] = true // registered on Linux only (route_adapter_linux.go)
 	}
 	for key := range excepted {
 		assert.True(t, served[key], "excepted, but no route: %s", key)
