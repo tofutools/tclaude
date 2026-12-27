@@ -120,7 +120,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 		return
 	}
 	if allowed {
-		settings, err := groupShowSettingsFor(g)
+		settings, err := groupShowSettingsFor(r, g)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -132,7 +132,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func groupShowSettingsFor(g *db.AgentGroup) (*groupShowSettings, error) {
+func groupShowSettingsFor(r *http.Request, g *db.AgentGroup) (*groupShowSettings, error) {
 	rows, err := db.ListAgentGroupPermissionRows(g.ID)
 	if err != nil {
 		return nil, err

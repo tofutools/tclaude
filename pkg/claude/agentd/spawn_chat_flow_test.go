@@ -65,6 +65,17 @@ func (h *chatFlow) startPosts(conv, query string) []startPost {
 	return out.Posts
 }
 
+// threadPosts are the answers in a thread.
+func (h *chatFlow) threadPosts(id string) []startPost {
+	h.t.Helper()
+	rec := h.call("", http.MethodGet, "/v1/chat/threads?post="+id, nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	var out struct{ Posts []startPost }
+	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+	require.NotEmpty(h.t, out.Posts, rec.Body.String())
+	return out.Posts
+}
+
 func (h *chatFlow) mayStart(conv string) {
 	h.t.Helper()
 	require.NoError(h.t, db.GrantAgentPermission(conv, agentd.PermGroupsMembersSpawn, "test"))
@@ -132,7 +143,7 @@ func TestSpawnChat_Where(t *testing.T) {
 	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusNotFound, h.spawn(chatBob, task(map[string]any{"chat_channel": "ch:alpha/hush"})).Code)
-	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/members", map[string]any{"channel": "ch:alpha/hush", "participant": chatAgentID(t, chatBob)}).Code)
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/members", map[string]any{"channel": "ch:alpha/hush", "agent": chatAgentID(t, chatBob)}).Code)
 	assert.Equal(t, http.StatusForbidden, h.spawn(chatBob, task(map[string]any{"chat_channel": "ch:alpha/hush"})).Code)
 	assert.Len(t, h.f.ListGroupMembers("alpha"), started, "what is refused starts nobody")
 	assert.Empty(t, h.startPosts(chatAnn, "channel=ch:alpha/hush"), "and makes no thread")
@@ -211,7 +222,7 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.Equal(t, "failed", root.TaskFor.State)
 	require.NotNil(t, root.State)
 	assert.Equal(t, "failed", root.State.Start.State)
-	thread := h.startPosts("", "thread="+root.ID)
+	thread := h.threadPosts(root.ID)
 	entry := thread[len(thread)-1]
 	assert.Contains(t, entry.Body, "@worker couldn't be started")
 	assert.NotContains(t, entry.Body, "secret")
@@ -228,7 +239,7 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.Equal(t, "failed", root.TaskFor.State)
 	next := &startedFor{ID: again.AgentID, Name: "next", State: "running"}
 	assert.Equal(t, next, root.State.Start, "the mark goes")
-	thread = h.startPosts("", "thread="+root.ID)
+	thread = h.threadPosts(root.ID)
 	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
 }
 

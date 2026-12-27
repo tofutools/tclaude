@@ -199,7 +199,8 @@ post the result with `tclaude agent chat done po_… --propose "the result"`.
 again in the same thread, with `tclaude agent spawn --thread po_…`.
 
 When you start an agent, its task becomes a thread **only where you may post yourself**: you are
-a member or an owner of the group, you are in the channel, or you hold `chat.post` for it. The
+a member or an owner of the group, you are in the channel, or you hold `chat.post` for it; for a private channel you must also be
+able to let somebody in. The
 right to spawn does not bring that along. Otherwise the agent gets the text directly, and the
 spawn's answer says why. Nothing is lost and it is no error: do not spawn again. Only a channel
 or thread that you name yourself (`--thread-in`, `--thread`) is refused, and then nobody was
