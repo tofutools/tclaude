@@ -241,7 +241,7 @@ func handleCronSetEnabled(w http.ResponseWriter, r *http.Request, id int64, enab
 	if _, ok := authCronJob(w, authRequest, job); !ok {
 		return
 	}
-	if err := db.SetAgentCronJobEnabled(id, enabled); err != nil {
+	if err := db.SetAgentCronJobEnabledBy(id, enabled, changeByOf(r)); err != nil {
 		writeCronMutationError(w, "update", err)
 		return
 	}
@@ -252,6 +252,9 @@ func handleCronSetEnabled(w http.ResponseWriter, r *http.Request, id int64, enab
 // dashboard twins. The wire deliberately reports only the authority state of
 // the cron job, never the owner's identity or retirement metadata.
 func writeCronMutationError(w http.ResponseWriter, operation string, err error) {
+	if writePeerTrustError(w, err) {
+		return
+	}
 	if errors.Is(err, db.ErrAgentCronOwnerRetired) {
 		writeError(w, http.StatusConflict, "not_runnable",
 			"cron job owner is retired; the requested action was not applied")
@@ -305,6 +308,10 @@ func handleCronRunNow(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	if job == nil {
 		writeError(w, http.StatusNotFound, "not_found", "job "+strconv.FormatInt(id, 10)+" not found")
+		return
+	}
+	if by := changeByOf(r); job.DisabledReason == db.DisabledReasonTrustEnded && !by.Operator && !by.Full {
+		writeCronMutationError(w, "fire", db.ErrTrustPause)
 		return
 	}
 	status, err := fireCronJobAndRecord(job, time.Now())
@@ -609,6 +616,7 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := &db.AgentCronJob{
+		By:                         changeByOf(r),
 		Name:                       body.Name,
 		IntervalSeconds:            intervalSeconds,
 		CronExpr:                   cronSpec,
@@ -1247,6 +1255,7 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 			patch.OwnerConv, patch.OperatorAuthored = &caller, &operatorAuthored
 			proposedJob = applyCronPatch(job, patch)
 		}
+		patch.By, patch.Changes = changeByOf(r), !cronDoesSame(job, proposedJob)
 		if err := validateProposedCronJob(proposedJob); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 			return
@@ -1336,17 +1345,23 @@ func cronPatchTakesOver(r *http.Request, job, proposed *db.AgentCronJob) string 
 	if proposed.OwnerConv != "" && (sameActor(proposed.OwnerConv, p.ConvID) || proposed.ActionKind != db.CronActionSpawn) {
 		return ""
 	}
-	was, is := *job, *proposed
+	if cronDoesSame(job, proposed) {
+		return ""
+	}
+	return p.ConvID
+}
+
+// cronDoesSame: both versions of a job do the same for the same agents. When and whether it runs
+// is no part of that.
+func cronDoesSame(a, b *db.AgentCronJob) bool {
+	was, is := *a, *b
 	for _, j := range []*db.AgentCronJob{&was, &is} {
 		j.Name, j.Enabled, j.IntervalSeconds, j.CronExpr, j.QueueWhenOffline, j.RunImmediately = "", false, 0, "", false, false
 		if len(j.SpawnRoleRefs) == 0 {
 			j.SpawnRoleRefs = nil
 		}
 	}
-	if reflect.DeepEqual(was, is) {
-		return ""
-	}
-	return p.ConvID
+	return reflect.DeepEqual(was, is)
 }
 
 // decodeCronPatchBody decodes the PATCH JSON into a typed db patch.

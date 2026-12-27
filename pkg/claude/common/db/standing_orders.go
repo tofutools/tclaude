@@ -282,6 +282,10 @@ type StandingOrder struct {
 	// because an order's text becomes high-authority model-visible context and
 	// the recipient should be able to tell who authored it.
 	OperatorAuthored bool
+	// MadeBy names the linked machine that set the order up here (schema v391).
+	MadeBy PeerMark
+	// By is who asks for the insert or the update; it isn't stored.
+	By ChangeBy
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -569,7 +573,7 @@ const standingSelect = `SELECT o.id, o.name, o.revision, o.row_version,
 	o.group_id, o.target_role, o.summary,
 	o.trigger_event, o.trigger_sources, o.match_field, o.match_regex,
 	o.timing, o.cadence, o.cooldown_seconds, o.debounce_seconds,
-	o.enabled, o.disabled_reason, o.operator_authored,
+	o.enabled, o.disabled_reason, o.operator_authored, o.made_by_peer, o.made_by_act,
 	o.created_at, o.updated_at,
 	COALESCE((
 		SELECT GROUP_CONCAT(scope.group_id, ',')
@@ -603,7 +607,7 @@ func scanStandingOrder(s rowScanner) (*StandingOrder, error) {
 		&o.GroupID, &o.TargetRole, &o.Summary,
 		&o.TriggerEvent, &sources, &o.MatchField, &o.MatchRegex,
 		&o.Timing, &o.Cadence, &o.CooldownSeconds, &o.DebounceSeconds,
-		&enabled, &o.DisabledReason, &operator,
+		&enabled, &o.DisabledReason, &operator, &o.MadeBy.Peer, &o.MadeBy.Act,
 		&createdAt, &updatedAt, &groupScopesRaw, &selectorsRaw,
 	); err != nil {
 		return nil, err
@@ -658,16 +662,20 @@ func InsertStandingOrder(o *StandingOrder) (int64, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, o.By); err != nil {
+		return 0, err
+	}
+	mark := o.By.made()
 	res, err := tx.Exec(`INSERT INTO agent_standing_orders
 		(name, revision, row_version, owner_agent, target_kind, target_agent, group_id, target_role,
 		 summary, trigger_event, trigger_sources, timing, cadence, cooldown_seconds, debounce_seconds,
 		 match_field, match_regex,
-		 enabled, disabled_reason, operator_authored, created_at, updated_at)
-		VALUES (?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 enabled, disabled_reason, operator_authored, made_by_peer, made_by_act, created_at, updated_at)
+		VALUES (?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		o.Name, o.OwnerAgent, o.TargetKind, o.TargetAgent, o.GroupID, o.TargetRole,
 		o.Summary, o.TriggerEvent, strings.Join(o.TriggerSources, ","), o.Timing, o.Cadence,
 		o.CooldownSeconds, o.DebounceSeconds, o.MatchField, o.MatchRegex,
-		boolToInt(o.Enabled), o.DisabledReason, boolToInt(o.OperatorAuthored), now, now)
+		boolToInt(o.Enabled), o.DisabledReason, boolToInt(o.OperatorAuthored), mark.Peer, mark.Act, now, now)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return 0, fmt.Errorf("InsertStandingOrder %q: %w", o.Name, ErrStandingOrderNameTaken)
@@ -752,7 +760,7 @@ func ListStandingOrders() ([]*StandingOrder, error) {
 // Automations edit.
 func SetStandingOrderGroupScope(
 	orderID, groupID, expectedRowVersion int64,
-	assigned bool,
+	assigned bool, by ChangeBy,
 ) (*StandingOrder, error) {
 	if orderID <= 0 || groupID <= 0 || expectedRowVersion <= 0 {
 		return nil, fmt.Errorf("%w: order, group, and row version are required",
@@ -767,17 +775,21 @@ func SetStandingOrderGroupScope(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, by); err != nil {
+		return nil, err
+	}
 
 	var (
 		currentRowVersion int64
 		targetKind        string
 		primaryGroupID    int64
+		mark              PeerMark
 	)
 	err = tx.QueryRow(`
-		SELECT row_version, target_kind, group_id
+		SELECT row_version, target_kind, group_id, made_by_peer, made_by_act
 		  FROM agent_standing_orders
 		 WHERE id = ?`, orderID).Scan(
-		&currentRowVersion, &targetKind, &primaryGroupID)
+		&currentRowVersion, &targetKind, &primaryGroupID, &mark.Peer, &mark.Act)
 	if errors.Is(err, sql.ErrNoRows) || currentRowVersion != expectedRowVersion {
 		return nil, ErrStandingOrderVersionConflict
 	}
@@ -853,12 +865,14 @@ func SetStandingOrderGroupScope(
 		changed = n > 0
 	}
 	if changed {
+		mark = mark.after(by, true, false)
 		res, err := tx.Exec(`
 			UPDATE agent_standing_orders
 			   SET row_version = row_version + 1,
+			       made_by_peer = ?, made_by_act = ?,
 			       updated_at = ?
 			 WHERE id = ? AND row_version = ?`,
-			formatStandingTime(time.Now()), orderID, expectedRowVersion)
+			mark.Peer, mark.Act, formatStandingTime(time.Now()), orderID, expectedRowVersion)
 		if err != nil {
 			return nil, err
 		}
@@ -999,17 +1013,28 @@ func UpdateStandingOrder(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, o.By); err != nil {
+		return err
+	}
+	// The row version below holds current to be the row that is replaced.
+	reason := o.DisabledReason
+	if current.DisabledReason == DisabledReasonTrustEnded {
+		if reason, err = switchedReason(current.DisabledReason, &o.Enabled, o.By); err != nil {
+			return err
+		}
+	}
+	mark := current.MadeBy.after(o.By, !standingOrderDoesSame(current, o), o.Enabled && !current.Enabled)
 	res, err := tx.Exec(`UPDATE agent_standing_orders SET
 		name = ?, revision = revision + ?, row_version = row_version + 1,
 		owner_agent = ?, target_kind = ?, target_agent = ?, group_id = ?, target_role = ?,
 		summary = ?, trigger_event = ?, trigger_sources = ?, timing = ?, cadence = ?,
 		cooldown_seconds = ?, debounce_seconds = ?, match_field = ?, match_regex = ?,
-		enabled = ?, disabled_reason = ?, operator_authored = ?, updated_at = ?
+		enabled = ?, disabled_reason = ?, operator_authored = ?, made_by_peer = ?, made_by_act = ?, updated_at = ?
 		WHERE id = ? AND row_version = ?`,
 		o.Name, boolToInt(rearm), o.OwnerAgent, o.TargetKind, o.TargetAgent, o.GroupID, o.TargetRole,
 		o.Summary, o.TriggerEvent, strings.Join(o.TriggerSources, ","), o.Timing, o.Cadence,
 		o.CooldownSeconds, o.DebounceSeconds, o.MatchField, o.MatchRegex,
-		boolToInt(o.Enabled), o.DisabledReason, boolToInt(o.OperatorAuthored), formatStandingTime(time.Now()),
+		boolToInt(o.Enabled), reason, boolToInt(o.OperatorAuthored), mark.Peer, mark.Act, formatStandingTime(time.Now()),
 		id, expectedRowVersion)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -1069,6 +1094,15 @@ func replaceStandingOrderHookSelectors(
 	return nil
 }
 
+// standingOrderDoesSame: a and b tell the same agents the same, on the same events. When and how
+// often is no part of that.
+func standingOrderDoesSame(a, b *StandingOrder) bool {
+	return a.Summary == b.Summary && a.TriggerEvent == b.TriggerEvent &&
+		slices.Equal(a.HookSelectors, b.HookSelectors) && slices.Equal(a.TriggerSources, b.TriggerSources) &&
+		a.MatchField == b.MatchField && a.MatchRegex == b.MatchRegex &&
+		a.TargetKind == b.TargetKind && a.TargetAgent == b.TargetAgent && a.GroupID == b.GroupID && a.TargetRole == b.TargetRole
+}
+
 func standingOrderDeliveryChanged(a, b *StandingOrder) bool {
 	return a.Summary != b.Summary ||
 		a.TriggerEvent != b.TriggerEvent ||
@@ -1085,7 +1119,7 @@ func standingOrderDeliveryChanged(a, b *StandingOrder) bool {
 // manual enable advances both versions to re-arm delivery; disable advances
 // only row version. Every successful state change clears disabled_reason.
 func SetStandingOrderEnabled(
-	id int64, enabled bool, expectedRowVersion int64,
+	id int64, enabled bool, expectedRowVersion int64, by ChangeBy,
 ) error {
 	if expectedRowVersion <= 0 {
 		return fmt.Errorf("%w: expected row version is required", ErrStandingOrderInvalid)
@@ -1094,34 +1128,42 @@ func SetStandingOrderEnabled(
 	if err != nil {
 		return err
 	}
-	res, err := d.Exec(`UPDATE agent_standing_orders
-		SET enabled = ?, disabled_reason = '',
-		    revision = revision + ?, row_version = row_version + 1, updated_at = ?
-		WHERE id = ? AND row_version = ?
-		AND (enabled != ? OR disabled_reason != '')`,
-		boolToInt(enabled), boolToInt(enabled), formatStandingTime(time.Now()), id,
-		expectedRowVersion, boolToInt(enabled))
+	tx, err := d.Begin()
 	if err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, by); err != nil {
 		return err
 	}
-	if n == 0 {
-		current, getErr := GetStandingOrder(id)
-		if getErr != nil {
-			return getErr
-		}
-		if current != nil &&
-			current.RowVersion == expectedRowVersion &&
-			current.Enabled == enabled &&
-			current.DisabledReason == "" {
-			return nil
-		}
+	var on int
+	var was string
+	var mark PeerMark
+	err = tx.QueryRow(`SELECT enabled, disabled_reason, made_by_peer, made_by_act FROM agent_standing_orders WHERE id = ? AND row_version = ?`,
+		id, expectedRowVersion).Scan(&on, &was, &mark.Peer, &mark.Act)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrStandingOrderVersionConflict
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	reason, err := switchedReason(was, &enabled, by)
+	if err != nil {
+		return err
+	}
+	if on == boolToInt(enabled) && was == reason {
+		return nil
+	}
+	mark = mark.after(by, false, enabled && on == 0)
+	if _, err := tx.Exec(`UPDATE agent_standing_orders
+		SET enabled = ?, disabled_reason = ?, made_by_peer = ?, made_by_act = ?,
+		    revision = revision + ?, row_version = row_version + 1, updated_at = ?
+		WHERE id = ? AND row_version = ?`,
+		boolToInt(enabled), reason, mark.Peer, mark.Act, boolToInt(enabled), formatStandingTime(time.Now()), id,
+		expectedRowVersion); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteStandingOrder removes an order and its ledger only if the caller still

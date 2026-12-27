@@ -1964,6 +1964,15 @@ func granterLabel(granterConvID string) string {
 	return granterConvID
 }
 
+// requesterLabel is granterLabel for what the operator of a linked machine (peer, "" for none) may
+// have asked for.
+func requesterLabel(granterConvID, peer string) string {
+	if granterConvID == "" && peer != "" {
+		return "peer:" + peer
+	}
+	return granterLabel(granterConvID)
+}
+
 // auditedCaller composes the granted_by audit string for a permission-
 // gated mutate, annotating sudo-elevated calls so forensic queries
 // can tell normal ops apart from elevated ones.

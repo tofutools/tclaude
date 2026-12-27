@@ -674,9 +674,8 @@ and automatically placed requests are never queued: they are refused with
 A spawn from the dialog of a peer with unrestricted trust waits in the queue
 as a local one does, and stays that peer's: the queue lists its operator as the
 requester, and the audit log names it when the spawn launches. Trust is asked
-again then: a peer that lost its unrestricted trust while the spawn waited
-fails the entry with that reason, and so does federation being off. Unlinking a
-peer ends its waiting spawns at once. A spawn that carries the
+again then, and federation being off fails the entry with that reason.
+Restricting or unlinking a peer ends its waiting spawns at once. A spawn that carries the
 operator's own Claude subscription is refused instead of queued, since the
 token is never stored.
 

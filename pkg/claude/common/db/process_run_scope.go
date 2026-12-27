@@ -266,7 +266,7 @@ func RescopeProcessRun(runID string, next ProcessRunScope, actor string) (Proces
 // commands, while attempts already in flight finish and are recorded. Asking
 // for the state the run is already in changes nothing and records nothing;
 // changed reports which happened.
-func SetProcessRunPaused(runID string, paused bool, actor string) (scope ProcessRunScope, changed bool, err error) {
+func SetProcessRunPaused(runID string, paused bool, actor string, by ChangeBy) (scope ProcessRunScope, changed bool, err error) {
 	if !validProcessRuntimeIdentifier(runID, MaxProcessRunIDBytes, false) {
 		return ProcessRunScope{}, false, fmt.Errorf("%w: invalid run id", ErrProcessRunInvalid)
 	}
@@ -299,6 +299,12 @@ func SetProcessRunPaused(runID string, paused bool, actor string) (scope Process
 	if current.Paused() == paused {
 		return current, false, nil
 	}
+	if err := requirePeerTrustTx(tx, by); err != nil {
+		return ProcessRunScope{}, false, err
+	}
+	if !paused && current.PausedBy == ProcessRunPausedByTrust && !by.MayEndTrustPause() {
+		return ProcessRunScope{}, false, ErrTrustPause
+	}
 	// A run that ended while paused may still be released; only pausing a
 	// finished run is meaningless.
 	switch status {
@@ -315,8 +321,12 @@ func SetProcessRunPaused(runID string, paused bool, actor string) (scope Process
 		kind = "run_paused"
 		next.PausedAt, next.PausedBy = now, actor
 	}
-	if _, err := tx.Exec(`UPDATE process_runs SET paused_at = ?, paused_by = ?, updated_at = ? WHERE id = ?`,
-		nullableDBTime(next.PausedAt), next.PausedBy, dbTime(now), runID); err != nil {
+	// A restricted machine that resumes a run does so under its own grant, and sets nothing up.
+	if by.Operator || by.Full {
+		next.MadeBy = current.MadeBy.after(by, false, !paused)
+	}
+	if _, err := tx.Exec(`UPDATE process_runs SET paused_at = ?, paused_by = ?, made_by_peer = ?, made_by_act = ?, updated_at = ? WHERE id = ?`,
+		nullableDBTime(next.PausedAt), next.PausedBy, next.MadeBy.Peer, next.MadeBy.Act, dbTime(now), runID); err != nil {
 		return ProcessRunScope{}, false, fmt.Errorf("pause process run: %w", err)
 	}
 	if err := appendProcessRunEventTx(tx, runID, ProcessRunEvent{

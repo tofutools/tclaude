@@ -1227,7 +1227,7 @@ func handleProcessRunCreate(w http.ResponseWriter, r *http.Request) {
 // writes the created run's view.
 func startProcessRunAs(w http.ResponseWriter, r *http.Request, request processRunCreateRequest, actor string, scope db.ProcessRunScope) {
 	scope.Owner = actor
-	run, err := createProcessRun(r.Context(), request, actor, scope)
+	run, err := createProcessRun(r.Context(), request, actor, scope, changeByOf(r))
 	if err != nil {
 		writeProcessRuntimeError(w, err)
 		return
@@ -1359,7 +1359,7 @@ func handleProcessRunResume(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := r.PathValue("id")
 	setAuditDetail(r, "run: "+runID)
-	unpaused, err := releaseProcessRunPause(strings.TrimSpace(runID), string(actor))
+	unpaused, err := releaseProcessRunPause(strings.TrimSpace(runID), string(actor), changeByOf(r))
 	if err != nil {
 		writeProcessRuntimeError(w, err)
 		return
@@ -1598,7 +1598,7 @@ func processRunTemplateRef(request processRunCreateRequest, templateID, headRef 
 	return pinned, nil
 }
 
-func createProcessRun(ctx context.Context, request processRunCreateRequest, actor string, scope db.ProcessRunScope) (*executor.Run, error) {
+func createProcessRun(ctx context.Context, request processRunCreateRequest, actor string, scope db.ProcessRunScope, by db.ChangeBy) (*executor.Run, error) {
 	templateID := strings.TrimSpace(request.TemplateID)
 	if templateID == "" {
 		return nil, fmt.Errorf("%w: templateId is required", db.ErrProcessRunInvalid)
@@ -1708,7 +1708,7 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 		ID: record.ID, TemplateRef: record.TemplateRef, TemplateSnapshotJSON: record.TemplateSnapshotJSON,
 		ParamsJSON: record.ParamsJSON, ProgramAuthorizationsJSON: record.ProgramAuthorizationsJSON,
 		Status: record.Status, CheckpointJSON: record.CheckpointJSON,
-		Scope: record.Scope, InitialEvents: initialEvents,
+		Scope: record.Scope, InitialEvents: initialEvents, By: by,
 	})
 	if err != nil {
 		return nil, err
@@ -2117,6 +2117,9 @@ func decodeEmptyProcessRuntimeRequest(w http.ResponseWriter, r *http.Request) er
 func writeProcessRuntimeError(w http.ResponseWriter, err error) {
 	var authorizationErr *processProgramAuthorizationError
 	var eligibilityErr *engine.EligibilityError
+	if writePeerTrustError(w, err) {
+		return
+	}
 	switch {
 	case errors.As(err, &authorizationErr), errors.Is(err, executor.ErrUnauthorized):
 		writeError(w, http.StatusForbidden, "process_program_unauthorized", err.Error())

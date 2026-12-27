@@ -893,7 +893,8 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		}
 	}
 
-	granter := granterLabel(spec.caller)
+	by := changeByOf(spec.request)
+	granter := requesterLabel(spec.caller, by.Peer)
 
 	var g *db.AgentGroup
 	var gid int64
@@ -1041,7 +1042,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// that a rhythm is a role-filtered GROUP cron, so it fires group-wide by role;
 	// the per-member scoping the reinforcement gives is the work pattern below,
 	// which routes only to the newly-spawned members.
-	rhythmsCreated := materializeRhythms(g, tmpl.Rhythms, spec.caller)
+	rhythmsCreated := materializeRhythms(g, tmpl.Rhythms, spec.caller, by)
 
 	// Staged spawn — waves (JOH-244). Partition the roster by wave; spawn wave 0
 	// synchronously (so this HTTP call returns real per-agent outcomes), and —
@@ -1106,7 +1107,14 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		proofDirs:            spec.proofDirs,
 		codexGitCommonDir:    spec.codexGitCommonDir,
 		effectiveSandbox:     &effectiveSandbox,
+		byPeer:               by.Peer,
+		over:                 func() (bool, error) { return false, db.RequirePeerTrust(by) },
 	})
+	if wr.Ended {
+		for _, a := range waves[0].Agents[len(wr.Results):] {
+			wr.failMember(instantiateAgentResult{Name: a.Name, FinalName: g.Name + "-" + a.Name, Error: "not started: " + wr.EndedErr.Error()})
+		}
+	}
 	for _, res := range notStarted {
 		wr.failMember(res)
 	}
@@ -1168,7 +1176,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 			WaveDeadline:      time.Now().Add(waveMaxWaitDuration(tmpl.WaveMaxWait)),
 			SuppressOwner:     reinforce,
 		}
-		if err := db.UpsertWaveChoreography(choreo); err != nil {
+		if err := db.StartWaveChoreography(choreo, by); err != nil {
 			slog.Warn("instantiate: persist choreography failed", "group", spec.groupName, "error", err)
 			cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
 		}

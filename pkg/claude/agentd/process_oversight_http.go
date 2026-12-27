@@ -311,13 +311,20 @@ func handleProcessRunConcernAnswer(w http.ResponseWriter, r *http.Request) {
 		writeProcessConcernError(w, db.ErrProcessConcernClosed)
 		return
 	}
+	if by := changeByOf(r); action == processConcernContinue && !by.MayEndTrustPause() {
+		// The run would stay paused, so the concern stays open.
+		if run, err := db.GetProcessRun(runID); err == nil && run != nil && run.Scope.PausedBy == db.ProcessRunPausedByTrust {
+			writePeerTrustError(w, db.ErrTrustPause)
+			return
+		}
+	}
 	var resolved db.ProcessRunConcern
 	switch action {
 	// Settling is conditional on the concern still waiting where it was read:
 	// one the sweep passed up meanwhile is no longer this holder's to settle.
 	case processConcernContinue:
 		if resolved, err = db.ResolveProcessRunConcernAt(runID, id, c.Level, c.Holder, processConcernContinue, note, actor); err == nil {
-			err = resumeProcessRunFor(runID, actor)
+			err = resumeProcessRunFor(runID, actor, changeByOf(r))
 		}
 	case processConcernPause:
 		if err = pauseProcessRunFor(runID, actor); err == nil {
@@ -428,6 +435,11 @@ func handleProcessRunOverseer(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeProcessConcernError(w, err)
 		return
+	}
+	if changed {
+		if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+			slog.Warn("process overseer: keep who changed the run", "run", runID, "error", err)
+		}
 	}
 	writeProcessJSON(w, http.StatusOK, map[string]any{"changed": changed, "overseer": processRunOverseerViewOf(runID)})
 }

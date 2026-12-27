@@ -146,16 +146,22 @@ func requestFromPeerNode(r *http.Request) bool {
 
 type peerNodeKey struct{}
 
-// withPeerNode says which linked machine the request comes from. It gives no right.
-func withPeerNode(r *http.Request, instanceID string) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), peerNodeKey{}, instanceID))
+type peerNode struct {
+	id   string
+	full bool // it acts here as this node's operator does
+}
+
+// withPeerNode says which linked machine the request comes from, and whether that one is fully
+// trusted. It gives no right.
+func withPeerNode(r *http.Request, instanceID string, full bool) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), peerNodeKey{}, peerNode{instanceID, full}))
 }
 
 // peerNodeOf is the instance id of the linked machine that the request comes from, "" for a
 // request of this machine.
 func peerNodeOf(r *http.Request) string {
-	id, _ := r.Context().Value(peerNodeKey{}).(string)
-	return id
+	node, _ := r.Context().Value(peerNodeKey{}).(peerNode)
+	return node.id
 }
 
 // peerScopeCatalogue lists what a peer= matcher may name: each trusted peer

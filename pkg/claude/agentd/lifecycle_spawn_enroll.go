@@ -517,7 +517,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// rather than auditedCaller, so a (narrow) sudo-elevated spawn-time grant is
 	// NOT via-sudo-annotated in the audit row the way the dedicated endpoints
 	// annotate it — an accepted residual; the authorization is identical.
-	granter := granterLabel(p.SpawnedByConv)
+	granter := requesterLabel(p.SpawnedByConv, p.RequesterPeer)
 	if p.IsOwner && g != nil {
 		if err := db.AddAgentGroupOwner(g.ID, convID, granter); err != nil {
 			slog.Warn("spawn: failed to grant group ownership at birth",

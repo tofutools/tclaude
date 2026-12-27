@@ -117,7 +117,7 @@ func TestInstallHooksAddsAndPrunesOnlyEnabledNativeSelectorHooks(t *testing.T) {
 
 	order, err := db.GetStandingOrder(id)
 	require.NoError(t, err)
-	require.NoError(t, db.SetStandingOrderEnabled(id, false, order.RowVersion))
+	require.NoError(t, db.SetStandingOrderEnabled(id, false, order.RowVersion, db.ChangeBy{Operator: true}))
 	require.NoError(t, InstallHooks())
 	_, exists = readHooks()["ConfigChange"]
 	assert.False(t, exists, "disabled selector must remove its optional callback")

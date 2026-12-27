@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,24 +87,30 @@ type TriggerMessageAction struct {
 }
 
 type TriggerRule struct {
-	ID               int64           `json:"id"`
-	Name             string          `json:"name"`
-	RowVersion       int64           `json:"row_version"`
-	Revision         int64           `json:"revision"`
-	Enabled          bool            `json:"enabled"`
-	OwnerAgent       string          `json:"owner_agent,omitempty"`
-	OperatorAuthored bool            `json:"operator_authored"`
-	ScopeKind        string          `json:"scope"`
-	GroupID          int64           `json:"group_id,omitempty"`
-	Source           string          `json:"source"`
-	AuthorIsAgent    *bool           `json:"author_is_agent,omitempty"`
-	DraftFilter      string          `json:"draft_filter"`
-	DebounceSeconds  int64           `json:"debounce_seconds,omitempty"`
-	CooldownSeconds  int64           `json:"cooldown_seconds,omitempty"`
-	ForSeconds       int64           `json:"for_seconds,omitempty"`
-	Actions          []TriggerAction `json:"actions"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
+	ID               int64  `json:"id"`
+	Name             string `json:"name"`
+	RowVersion       int64  `json:"row_version"`
+	Revision         int64  `json:"revision"`
+	Enabled          bool   `json:"enabled"`
+	OwnerAgent       string `json:"owner_agent,omitempty"`
+	OperatorAuthored bool   `json:"operator_authored"`
+	// DisabledReason is why the rule is off, "" when somebody switched it off.
+	DisabledReason string `json:"disabled_reason,omitempty"`
+	// MadeBy names the linked machine that set the rule up here (schema v391).
+	MadeBy PeerMark `json:"-"`
+	// By is who asks for the insert or the update; it isn't stored.
+	By              ChangeBy        `json:"-"`
+	ScopeKind       string          `json:"scope"`
+	GroupID         int64           `json:"group_id,omitempty"`
+	Source          string          `json:"source"`
+	AuthorIsAgent   *bool           `json:"author_is_agent,omitempty"`
+	DraftFilter     string          `json:"draft_filter"`
+	DebounceSeconds int64           `json:"debounce_seconds,omitempty"`
+	CooldownSeconds int64           `json:"cooldown_seconds,omitempty"`
+	ForSeconds      int64           `json:"for_seconds,omitempty"`
+	Actions         []TriggerAction `json:"actions"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 }
 
 func (r *TriggerRule) Validate() error {
@@ -310,20 +317,45 @@ func InsertTriggerRule(r *TriggerRule) (int64, error) {
 	if r.GroupID > 0 {
 		group = r.GroupID
 	}
-	res, err := d.Exec(`INSERT INTO trigger_rules
+	tx, err := d.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, r.By); err != nil {
+		return 0, err
+	}
+	mark := r.By.made()
+	res, err := tx.Exec(`INSERT INTO trigger_rules
 		(name, enabled, owner_agent, operator_authored, scope_kind, group_id, source,
-		 author_is_agent, draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 author_is_agent, draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, made_by_peer, made_by_act, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.Name, r.Enabled, r.OwnerAgent, r.OperatorAuthored, r.ScopeKind, group, r.Source,
 		boolPtrToNull(r.AuthorIsAgent), r.DraftFilter, r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds,
-		string(actions), dbTime(now), dbTime(now))
+		string(actions), mark.Peer, mark.Act, dbTime(now), dbTime(now))
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return 0, ErrTriggerNameTaken
 		}
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// triggerDoesSame: a and b do the same for the same agents. When they do it is no part of that.
+func triggerDoesSame(a, b *TriggerRule) bool {
+	return a.ScopeKind == b.ScopeKind && a.GroupID == b.GroupID && a.Source == b.Source &&
+		reflect.DeepEqual(a.AuthorIsAgent, b.AuthorIsAgent) && a.DraftFilter == b.DraftFilter && triggerActionsJSON(a) == triggerActionsJSON(b)
+}
+
+// triggerActionsJSON is what is stored of the actions: an empty list is the same as none.
+func triggerActionsJSON(r *TriggerRule) string {
+	raw, _ := json.Marshal(r.Actions)
+	return string(raw)
 }
 
 func UpdateTriggerRule(id, rowVersion int64, r *TriggerRule) error {
@@ -347,20 +379,29 @@ func UpdateTriggerRule(id, rowVersion int64, r *TriggerRule) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var previousSource string
-	if err := tx.QueryRow(`SELECT source FROM trigger_rules WHERE id=? AND row_version=?`, id, rowVersion).
-		Scan(&previousSource); err != nil {
+	previous, err := scanTriggerRule(tx.QueryRow(triggerRuleSelect+` WHERE id=? AND row_version=?`, id, rowVersion))
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTriggerVersionConflict
 		}
 		return err
 	}
+	if err := requirePeerTrustTx(tx, r.By); err != nil {
+		return err
+	}
+	reason := previous.DisabledReason
+	if r.Enabled != previous.Enabled {
+		if reason, err = switchedReason(reason, &r.Enabled, r.By); err != nil {
+			return err
+		}
+	}
+	mark := previous.MadeBy.after(r.By, !triggerDoesSame(previous, r), r.Enabled && !previous.Enabled)
 	res, err := tx.Exec(`UPDATE trigger_rules SET name=?, enabled=?, owner_agent=?, operator_authored=?,
 		scope_kind=?, group_id=?, source=?, author_is_agent=?, draft_filter=?, debounce_seconds=?,
-		cooldown_seconds=?, for_seconds=?, actions_json=?, row_version=row_version+1, revision=revision+1, updated_at=?
+		cooldown_seconds=?, for_seconds=?, actions_json=?, disabled_reason=?, made_by_peer=?, made_by_act=?, row_version=row_version+1, revision=revision+1, updated_at=?
 		WHERE id=? AND row_version=?`, r.Name, r.Enabled, r.OwnerAgent, r.OperatorAuthored,
 		r.ScopeKind, group, r.Source, boolPtrToNull(r.AuthorIsAgent), r.DraftFilter,
-		r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds, string(actions), dbTime(time.Now().UTC()), id, rowVersion)
+		r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds, string(actions), reason, mark.Peer, mark.Act, dbTime(time.Now().UTC()), id, rowVersion)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return ErrTriggerNameTaken
@@ -374,7 +415,7 @@ func UpdateTriggerRule(id, rowVersion int64, r *TriggerRule) error {
 	if n == 0 {
 		return ErrTriggerVersionConflict
 	}
-	if previousSource != r.Source {
+	if previous.Source != r.Source {
 		if _, err := tx.Exec(`DELETE FROM trigger_dwell_states WHERE rule_id=?`, id); err != nil {
 			return err
 		}
@@ -401,12 +442,33 @@ func DeleteTriggerRule(id, rowVersion int64) error {
 	return nil
 }
 
-func SetTriggerRuleEnabled(id, rowVersion int64, enabled bool) error {
+func SetTriggerRuleEnabled(id, rowVersion int64, enabled bool, by ChangeBy) error {
 	d, err := Open()
 	if err != nil {
 		return err
 	}
-	res, err := d.Exec(`UPDATE trigger_rules SET enabled=?, row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?`, enabled, dbTime(time.Now().UTC()), id, rowVersion)
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	previous, err := scanTriggerRule(tx.QueryRow(triggerRuleSelect+` WHERE id=? AND row_version=?`, id, rowVersion))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTriggerVersionConflict
+	}
+	if err != nil {
+		return err
+	}
+	if err := requirePeerTrustTx(tx, by); err != nil {
+		return err
+	}
+	reason, err := switchedReason(previous.DisabledReason, &enabled, by)
+	if err != nil {
+		return err
+	}
+	mark := previous.MadeBy.after(by, false, enabled && !previous.Enabled)
+	res, err := tx.Exec(`UPDATE trigger_rules SET enabled=?, disabled_reason=?, made_by_peer=?, made_by_act=?, row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?`,
+		enabled, reason, mark.Peer, mark.Act, dbTime(time.Now().UTC()), id, rowVersion)
 	if err != nil {
 		return err
 	}
@@ -417,7 +479,7 @@ func SetTriggerRuleEnabled(id, rowVersion int64, enabled bool) error {
 	if n == 0 {
 		return ErrTriggerVersionConflict
 	}
-	return nil
+	return tx.Commit()
 }
 
 func GetTriggerRule(id int64) (*TriggerRule, error) { return getTriggerRule(`WHERE id=?`, id) }
@@ -455,7 +517,7 @@ func HasEnabledTriggerSource(source string) (bool, error) {
 
 const triggerRuleSelect = `SELECT id, name, row_version, revision, enabled, owner_agent,
 	operator_authored, scope_kind, COALESCE(group_id,0), source, author_is_agent,
-	draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, created_at, updated_at FROM trigger_rules`
+	draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, disabled_reason, made_by_peer, made_by_act, created_at, updated_at FROM trigger_rules`
 
 func scanTriggerRule(s rowScanner) (*TriggerRule, error) {
 	var r TriggerRule
@@ -464,7 +526,7 @@ func scanTriggerRule(s rowScanner) (*TriggerRule, error) {
 	var created, updated dbTimestamp
 	err := s.Scan(&r.ID, &r.Name, &r.RowVersion, &r.Revision, &r.Enabled, &r.OwnerAgent, &r.OperatorAuthored,
 		&r.ScopeKind, &r.GroupID, &r.Source, &author, &r.DraftFilter, &r.DebounceSeconds, &r.CooldownSeconds,
-		&r.ForSeconds, &actions, &created, &updated)
+		&r.ForSeconds, &actions, &r.DisabledReason, &r.MadeBy.Peer, &r.MadeBy.Act, &created, &updated)
 	if err != nil {
 		return nil, err
 	}

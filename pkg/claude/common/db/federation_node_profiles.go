@@ -320,6 +320,11 @@ type FederationNodeProfilePlan struct {
 	Applied           bool                            `json:"applied"`
 	SecurityChanges   int                             `json:"security_changes"`
 	FutureWorkersOnly bool                            `json:"future_workers_only"`
+	// Stops is what the machine set up here and that stops with this: what would be paused, or
+	// once applied, what was.
+	Stops []PeerSetup `json:"stops,omitempty"`
+	// StopsOlder: something goes on that is from before it was kept which machine set it up.
+	StopsOlder bool `json:"stops_older,omitempty"`
 }
 type nodeProfileState struct {
 	Level      string
@@ -605,6 +610,9 @@ func planFederationNodeProfileTx(tx *sql.Tx, profileID, peer, token string, newP
 	}
 	if len(plan.Conflicts) > 0 {
 		return plan, errors.New("manual-edit conflicts; resolve them before applying")
+	}
+	if plan.Stops, e = lowerPeerTrustTx(tx, peer, p.Definition.TrustLevel); e != nil {
+		return nil, e
 	}
 	if s.Level == "" {
 		_, e = tx.Exec(`INSERT INTO federation_peers(instance_id,pubkey,label,name,trusted_at,trust_level) VALUES(?,?,?,?,?,?)`, newPeer.InstanceID, newPeer.PubKey, newPeer.Label, newPeer.Name, dbTime(time.Now()), p.Definition.TrustLevel)

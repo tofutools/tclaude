@@ -31,61 +31,87 @@ type FederationPeer struct {
 // different key for the same id is impossible by construction (ids derive
 // from keys), so an upsert only refreshes label and name.
 func TrustFederationPeer(p FederationPeer) error {
+	_, err := TrustFederationPeerPausing(p)
+	return err
+}
+
+// TrustFederationPeerPausing is TrustFederationPeer, and lists what was paused because it lowered
+// the trust.
+func TrustFederationPeerPausing(p FederationPeer) ([]PeerSetup, error) {
 	if p.TrustLevel == "" {
 		p.TrustLevel = FederationTrustRestricted
 	}
 	if p.TrustLevel != FederationTrustRestricted && p.TrustLevel != FederationTrustUnrestricted {
-		return fmt.Errorf("invalid trust level %q", p.TrustLevel)
+		return nil, fmt.Errorf("invalid trust level %q", p.TrustLevel)
 	}
 	d, err := Open()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	res, err := d.Exec(`INSERT INTO federation_peers(instance_id, pubkey, label, name, trusted_at, trust_level)
+	tx, err := d.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	paused, err := lowerPeerTrustTx(tx, p.InstanceID, p.TrustLevel)
+	if err != nil {
+		return nil, err
+	}
+	res, err := tx.Exec(`INSERT INTO federation_peers(instance_id, pubkey, label, name, trusted_at, trust_level)
  SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM federation_identity_rotations WHERE old_instance=? AND state IN ('accepted','revoked','conflict','recovered'))
  ON CONFLICT(instance_id) DO UPDATE SET label=excluded.label, name=excluded.name, trust_level=excluded.trust_level`,
 		p.InstanceID, p.PubKey, p.Label, p.Name, dbTime(time.Now()), p.TrustLevel, p.InstanceID)
 	if err == nil {
 		count, e := res.RowsAffected()
 		if e != nil {
-			return e
+			return nil, e
 		}
 		if count == 0 {
-			return fmt.Errorf("identity %s is retired, revoked or conflicted; explicit recovery required", p.InstanceID)
+			return nil, fmt.Errorf("identity %s is retired, revoked or conflicted; explicit recovery required", p.InstanceID)
 		}
 	}
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return fmt.Errorf("label %q is already used by another peer", p.Label)
+		return nil, fmt.Errorf("label %q is already used by another peer", p.Label)
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return paused, tx.Commit()
 }
 
 // UntrustFederationPeer removes a peer, its grants and cached catalog. Returns false when the peer was not trusted.
 func UntrustFederationPeer(instanceID string) (bool, error) {
+	was, _, err := UntrustFederationPeerPausing(instanceID)
+	return was, err
+}
+
+// UntrustFederationPeerPausing is UntrustFederationPeer, and lists what of the machine's was
+// paused.
+func UntrustFederationPeerPausing(instanceID string) (was bool, paused []PeerSetup, err error) {
 	d, err := Open()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	tx, err := d.Begin()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(`UPDATE federation_identity_rotations SET state='revoked',reason='peer untrusted during rotation' WHERE old_instance=? AND state IN ('pending','conflict')`, instanceID); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	res, err := tx.Exec(`DELETE FROM federation_peers WHERE instance_id=?`, instanceID)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	n, _ := res.RowsAffected()
 	// The cron jobs it scheduled here go with it.
 	if err := deletePeerCronJobsTx(tx, instanceID); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	// Nor does a spawn that it has waiting outlast the link: linked anew, it asks anew.
-	if err := failPeerQueuedSpawnsTx(tx, instanceID); err != nil {
-		return false, err
+	// What it set up as this node's operator is paused, and what waits to start never does.
+	if paused, err = pausePeerSetupsTx(tx, instanceID, true); err != nil {
+		return false, nil, err
 	}
 	for _, q := range []string{
 		`DELETE FROM federation_peer_grants WHERE peer=?`,
@@ -93,22 +119,22 @@ func UntrustFederationPeer(instanceID string) (bool, error) {
 		`UPDATE model_proxy_leases SET revoked=1 WHERE peer=?`,
 	} {
 		if _, err := tx.Exec(q, instanceID); err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 	if _, err := tx.Exec(`UPDATE federation_enrollments SET retired=1 WHERE peer=?`, instanceID); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if _, err := tx.Exec(`UPDATE model_proxy_launches SET revoked=1 WHERE reference LIKE ?`, "%@"+instanceID); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	// Nothing more goes to an untrusted instance.
 	if _, err := tx.Exec(`UPDATE federation_outbox SET state=?, last_error=?, updated_at=?
 		WHERE to_instance=? AND state IN (?, ?)`,
 		FedOutboxRefused, "peer untrusted locally", dbTime(time.Now()), instanceID, FedOutboxQueued, FedOutboxSent); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	return n > 0, tx.Commit()
+	return n > 0, paused, tx.Commit()
 }
 
 // ListFederationPeers returns every trusted peer.
@@ -862,14 +888,8 @@ func MarkFederationEnvelopeSeen(fromInstance, envelopeID string, expiresAt time.
 // SpawnQueuePeerUnlinked is why a spawn of a machine that was unlinked did not launch.
 const SpawnQueuePeerUnlinked = "the requesting machine was unlinked while the spawn waited"
 
-func failPeerQueuedSpawnsTx(tx *sql.Tx, instanceID string) error {
-	if ok, err := txTableExists(tx, "spawn_queue"); err != nil || !ok {
-		return err
-	}
-	_, err := tx.Exec(`UPDATE spawn_queue SET state=?, reason=?, request_body=NULL, updated_at=? WHERE requester_peer=? AND state=?`,
-		SpawnQueueFailed, SpawnQueuePeerUnlinked, dbTime(time.Now()), instanceID, SpawnQueueQueued)
-	return err
-}
+// SpawnQueuePeerRestricted is why a spawn of a machine whose trust was lowered did not launch.
+const SpawnQueuePeerRestricted = "the requesting machine lost its unrestricted trust while the spawn waited"
 
 // deletePeerCronJobsTx removes the cron jobs a linked peer scheduled here.
 // A sparse database with no cron subsystem has none.
