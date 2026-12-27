@@ -31,7 +31,8 @@ const (
 	chatPeerPostBodyLimit = 400 << 10
 )
 
-// peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal).
+// peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
+// is the group's identity (grp_…), and so is what stands for it among the agent's groups.
 var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
@@ -236,7 +237,11 @@ func chatPeerMayStore(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 		chatPeerLimited(w, fmt.Sprintf("has posted %d MiB of text here in the last 24 hours, and more is not taken", chatPeerBytesPerDay>>20), time.Hour)
 		return false
 	}
-	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(from.Machine, min(wakes, fedInboundMailPerMinute)) {
+	if wakes > fedInboundMailPerMinute {
+		writeError(w, http.StatusConflict, "too_many_wakes", fmt.Sprintf("a post from another machine reaches %d agents at most, and this one would reach more; nothing is stored, name fewer", fedInboundMailPerMinute))
+		return false
+	}
+	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(from.Machine, wakes) {
 		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", fedInboundMailPerMinute), time.Minute)
 		return false
 	}

@@ -98,6 +98,9 @@ type chatPosted struct {
 	Absent []chatAbsent `json:"absent,omitempty"`
 	// Operator is there for a question or a direct message to the operator who has a status.
 	Operator *operatorNow `json:"operator,omitempty"`
+	// Machine is the linked machine that the post is on, and Told whom it reaches there.
+	Machine string      `json:"machine,omitempty"`
+	Told    []chatNamed `json:"told,omitempty"`
 }
 
 type chatWoken struct {
@@ -169,6 +172,10 @@ func (p chatPosted) printNames(stdout io.Writer) {
 	if len(names) > 0 {
 		fmt.Fprintf(stdout, "It names %s.\n", strings.Join(names, ", "))
 	}
+	if p.Machine != "" {
+		p.printThere(stdout)
+		return
+	}
 	for _, l := range p.Channels {
 		fmt.Fprintf(stdout, "#%s leads to %s.\n", chatLine(l.Text), chatLine(l.Address))
 	}
@@ -182,6 +189,22 @@ func (p chatPosted) printNames(stdout io.Writer) {
 			continue
 		}
 		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
+	}
+}
+
+// printThere says whom a post on another machine reaches, and which @words name nobody there.
+func (p chatPosted) printThere(stdout io.Writer) {
+	names := []string{}
+	for _, t := range p.Told {
+		names = append(names, chatLine(t.Name))
+	}
+	if len(names) > 0 {
+		fmt.Fprintf(stdout, "It reaches %s.\n", strings.Join(names, ", "))
+	} else {
+		fmt.Fprintln(stdout, "It reaches nobody there at once.")
+	}
+	for _, word := range p.Unresolved {
+		fmt.Fprintf(stdout, "%s names nobody on %s.\n", chatLine(word), chatLine(p.Machine))
 	}
 }
 
@@ -221,6 +244,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 		Whole int    `json:"whole,omitempty"`
 		URL   string `json:"url,omitempty"`
 		chatPlace
+		chatOutside
 	}
 	if err := DaemonGet("/v1/chat/threads?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -228,6 +252,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
+	out.print(stdout)
 	fmt.Fprintf(stdout, "Thread %s in %s\n", out.First.ID, out.Channel.title())
 	printChatPost(stdout, out.First)
 	if out.First.State != nil {
@@ -239,7 +264,9 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Replies {
 		printChatPost(stdout, post)
 	}
-	printChatRefs(stdout, append([]chatPost{out.First}, out.Replies...))
+	if out.Machine == "" {
+		printChatRefs(stdout, append([]chatPost{out.First}, out.Replies...))
+	}
 	if p.Unread && len(out.Replies) == 0 {
 		fmt.Fprintln(stdout, "\nNo answers that you have not read.")
 	}
@@ -247,10 +274,10 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "\nYou have not been in this thread of %d posts. The last 10: tclaude agent chat thread %s -n 10\n", out.Whole, out.First.ID)
 	}
 	if !out.Channel.ReadOnly {
-		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), out.First.ID)
+		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), chatArg(out.First.ID))
 	}
 	chatPosted{URL: out.URL}.printLink(stdout)
-	p.printPlace(stdout, "thread "+out.First.ID, "Answers", out.Replies, out.chatPlace)
+	p.printPlace(stdout, "thread "+chatArg(out.First.ID), "Answers", out.Replies, out.chatPlace)
 	return rcOK
 }
 

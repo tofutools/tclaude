@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -87,7 +88,7 @@ func printChatThreadTasks(stdout io.Writer, t chatThread) {
 		fmt.Fprintln(stdout, "  "+one.String())
 		open = open || !one.closed()
 	}
-	if !open && !t.Done && t.Proposed == nil {
+	if !open && !t.Done && t.Proposed == nil && !strings.Contains(t.Thread, "@") {
 		fmt.Fprintf(stdout, "All of them are done. Is the thread done? tclaude agent chat done %s, with --propose if somebody else began it\n", t.Thread)
 	}
 }

@@ -61,10 +61,11 @@ func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
 	return l.Peer == machine && l.Direction == "in" && l.LocalState == "active" && l.RemoteState == "active" && !l.MessagingOff && !l.ChannelsOff
 }
 
-// chatGroupForMachine finds a group by its name among those whose channels are open to somebody
-// of another machine, nil for none. It starts from the links, so that a group that is not there
+// chatGroupForMachine finds a group by its identity (grp_…) among those whose channels are open to
+// somebody of another machine, nil for none. The identity is what their machine checked a link for:
+// a name can be another group's by now. It starts from the links, so that a group that is not there
 // and one that is only not open take the same way, and nothing is stored for either.
-func chatGroupForMachine(by chatCaller, name string) (*db.AgentGroup, error) {
+func chatGroupForMachine(by chatCaller, identity string) (*db.AgentGroup, error) {
 	from, ok := db.ParseChatElsewhere(by.ID)
 	if !ok || by.here() || !chatMachinesOn() {
 		return nil, nil
@@ -81,7 +82,12 @@ func chatGroupForMachine(by chatCaller, name string) (*db.AgentGroup, error) {
 		if err != nil {
 			return nil, err
 		}
-		if g == nil || g.Name != name || g.IsArchived() {
+		if g == nil || g.IsArchived() {
+			continue
+		}
+		if is, err := db.FederationGroupIdentity(g.ID); err != nil {
+			return nil, err
+		} else if is != identity {
 			continue
 		}
 		if link, err := chatLinkIntoGroup(from, g.ID); err != nil || link == nil {
