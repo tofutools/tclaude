@@ -2,10 +2,12 @@ package agentd
 
 import (
 	"cmp"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -17,7 +19,8 @@ import (
 const chatListAll = -1
 
 type chatListAsked struct {
-	// ?direct= the operator's own, the most recent first: also what is new, waits or is open.
+	// ?direct= the operator's own, the most recent first: also what is new, waits or is open, and
+	// never fewer than chat.direct_shown.
 	own int
 	// ?pairs= those between agents, the newest post first. ?pairs_after= a channel's id asks for
 	// the page after that one, and for nothing else.
@@ -41,6 +44,14 @@ func chatListAskedFor(r *http.Request) (chatListAsked, error) {
 				return out, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: name + " is a number, 0 or more"}
 			}
 			*to = n
+		}
+	}
+	if out.own != chatListAll {
+		cfg, _ := config.Load()
+		if shown := cfg.ChatDirectShown(); shown == 0 {
+			out.own = math.MaxInt
+		} else {
+			out.own = max(out.own, shown)
 		}
 	}
 	return out, nil
@@ -102,8 +113,9 @@ func (a chatListAsked) direct(all []*db.ChatChannel, members map[string][]db.Cha
 	return out, nil
 }
 
-// archivedPage leaves out the archived channels that weren't asked for.
-func (a chatListAsked) archivedPage(rows []chatChannelJSON, totals map[string]any) []chatChannelJSON {
+// archivedPage leaves out the archived channels that weren't asked for. withGroup is when the
+// group of some was archived.
+func (a chatListAsked) archivedPage(rows []chatChannelJSON, withGroup map[string]string, totals map[string]any) []chatChannelJSON {
 	if a.archived == chatListAll {
 		return rows
 	}
@@ -115,8 +127,7 @@ func (a chatListAsked) archivedPage(rows []chatChannelJSON, totals map[string]an
 			out = append(out, c)
 		}
 	}
-	// One of an archived group has no time of its own.
-	at := func(c chatChannelJSON) string { return cmp.Or(c.ArchivedAt, c.CreatedAt) }
+	at := func(c chatChannelJSON) string { return cmp.Or(c.ArchivedAt, withGroup[c.ID], c.CreatedAt) }
 	slices.SortFunc(archived, func(x, y chatChannelJSON) int { return cmp.Or(cmp.Compare(at(y), at(x)), cmp.Compare(x.ID, y.ID)) })
 	totals["archived"] = len(archived)
 	archived = archived[slices.IndexFunc(archived, func(c chatChannelJSON) bool { return c.ID == a.archivedAfter })+1:]

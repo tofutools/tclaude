@@ -1024,8 +1024,10 @@ new question is both, and counts once.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
 - The field on top of the list finds channels and agents by name, id, group, role or
-  description, as you type; **Enter** opens the first. It finds everything there is, also
-  what you are not in, what is archived, and retired agents, and says which it is.
+  description, as you type; **Enter** opens the first. It finds what you are
+  not in too, and retired agents, and says which it is. Of archived channels it has the 50
+  archived last, and of the conversations between agents the 10 newest: older ones are under
+  **Archived channels** and **Reading along**, with **Show more**.
 - A sign at each agent's name says what it does, in the colours of the Groups view: a
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.

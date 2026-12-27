@@ -230,9 +230,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       const before = along.peek() ? list.peek().channels.filter(isPair) : [];
       // Behind the page is an older one, because it is open.
       const page = read.filter(isPair).slice(0, PAIRS_FIRST);
+      const opened = read.filter(isPair).slice(PAIRS_FIRST);
       let kept = keepMore(page, before, pairs);
-      if (kept === page) pairs = PAIRS_FIRST;
-      kept = [...kept, ...without(read.filter(isPair).slice(PAIRS_FIRST), kept)];
+      pairs = Math.max(PAIRS_FIRST, kept.length);
+      kept = [...kept.map((row) => opened.find(({ id }) => id === row.id) || row), ...without(opened, kept)];
       const channels = along.peek() ? [...read.filter((channel) => !isPair(channel)), ...kept] : ownChannels(read);
       list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek(), totals };
       stale = false;
@@ -259,15 +260,17 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
 
   const moreDirect = () => { directs += MORE; return loadList(); };
   // morePairs asks for those after the last one, not counting an older one that is open.
-  const morePairs = async () => {
+  const morePairs = async (again = true) => {
     const last = list.peek().channels.filter(isPair).slice(0, pairs).at(-1);
     if (!last) return;
     const { rows, total } = await api.morePairs(last.id);
     if (!along.peek()) return;
     const { channels, totals } = list.peek();
     const shown = channels.filter(isPair);
+    // The list was read meanwhile, and it isn't the last one any more.
+    if (shown.slice(0, pairs).at(-1)?.id !== last.id) { if (again) await morePairs(false); return; }
     const next = [...shown.slice(0, pairs), ...without(rows, shown.slice(0, pairs))];
-    pairs += MORE;
+    pairs = next.length;
     list.value = { ...list.peek(), channels: [...channels.filter((channel) => !isPair(channel)), ...next, ...without(shown, next)], totals: { ...totals, pairs: total } };
   };
 
@@ -410,7 +413,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     shown,
     along,
     moreDirect,
-    morePairs,
+    morePairs: () => morePairs(),
     // setAlong shows or hides what the operator is not in, at once, and closes it
     // when it is hidden.
     setAlong(on) {

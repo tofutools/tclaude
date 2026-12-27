@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // along gives, by address, how the operator reads each channel of their list
@@ -161,6 +165,10 @@ func TestChatList_DirectMessagesInPages(t *testing.T) {
 	for _, name := range []string{"ann", "bob", "cat"} {
 		h.mustPost("", "dm:"+name, "hello")
 	}
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{DirectShown: new(int)}}))
+	assert.Len(t, h.listed("", "direct=1").of("", "direct"), 3, "0 is all")
+	one := 1
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{DirectShown: &one}}))
 	mine := h.listed("", "direct=1")
 	assert.Equal(t, []string{"cat"}, mine.of("", "direct"))
 	assert.Equal(t, map[string]int{"direct": 3}, mine.Totals)
@@ -178,6 +186,12 @@ func TestChatList_ArchivedInPages(t *testing.T) {
 		h.create(chatAnn, "alpha", name)
 		require.Equal(t, http.StatusOK, h.edit(chatAnn, "ch:alpha/"+name, map[string]any{"archived": true}))
 	}
+	d, err := db.Open()
+	require.NoError(t, err)
+	for i, name := range []string{"one", "two", "three"} {
+		_, err := d.Exec(`UPDATE chat_channels SET archived_at = archived_at + ? WHERE name = ?`, int64(i)*int64(time.Minute), name)
+		require.NoError(t, err)
+	}
 	h.mustPost("", "dm:ann", "hello")
 	all := h.listed("", "along=1&archived=only")
 	require.Len(t, all.Channels, 3)
@@ -190,7 +204,7 @@ func TestChatList_ArchivedInPages(t *testing.T) {
 			seen, after = append(seen, c.Name), c.ID
 		}
 	}
-	assert.ElementsMatch(t, []string{"one", "two", "three"}, seen)
+	assert.Equal(t, []string{"three", "two", "one"}, seen)
 	some := h.listed("", "along=1&archived=1&archived_max=1")
 	assert.Contains(t, some.of("", "direct"), "ann", "the others are there as before")
 	assert.Equal(t, 3, some.Totals["archived"])

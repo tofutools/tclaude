@@ -81,12 +81,27 @@ for (const phone of [false, true]) {
 
     // A new post brings one to the top; the rest stays, and is not asked for again.
     pairs.unshift(...pairs.splice(500, 1));
+    pairs[0].last_seq += 1;
     lists.length = 0;
     await harness.act(() => state.refresh());
     await settle();
     assert.equal(drawn('a500'), 1);
     assert.equal(drawn('a'), 110);
     assert.deepEqual(lists.map((one) => one.pairs), [10]);
+
+    // While nobody looked, one that is listed and more than a page of others got posts: nothing
+    // is missing after that, without a word.
+    const news = [...pairs.splice(300, 12), ...pairs.splice(0, 1)];
+    for (const one of news) one.last_seq += 1;
+    pairs.unshift(...news.reverse());
+    await harness.act(() => state.refresh());
+    await settle();
+    const inOrder = () => { const shown = state.list.value.channels.filter(({ along }) => along === 'direct').map(({ id }) => id); assert.deepEqual(shown, pairs.slice(0, shown.length).map(({ id }) => id)); return shown.length; };
+    assert.equal(inOrder(), 10);
+    await harness.act(async () => { await Promise.all([state.refresh(), state.morePairs()]); });
+    await harness.act(() => state.morePairs());
+    await settle();
+    assert.equal(inOrder(), 110);
 
     // An old one that is open stays in the list, and the next page follows on the last one.
     await harness.act(() => state.show({ channel: 'ch_1500' }));

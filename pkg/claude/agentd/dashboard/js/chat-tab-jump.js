@@ -1,6 +1,7 @@
 // chat-tab-jump.js -- the field on top of the list that finds a channel or an agent.
-// It finds everything there is, also what the operator is not in and what is
-// archived, whatever "Reading along" says: that one is for the list only.
+// It finds every channel, also what the operator is not in, whatever "Reading along"
+// says: that one is for the list only. Of what only grows it has the newest
+// (chat-tab-pages.js): archived channels, and direct messages between agents.
 
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
