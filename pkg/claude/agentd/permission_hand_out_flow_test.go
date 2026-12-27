@@ -128,7 +128,7 @@ func TestHandOut_OwnerScopesAndGroupGrants(t *testing.T) {
 		rec := h.call(caller, http.MethodPatch, "/v1/groups/rich", body)
 		return rec.Code, rec.Body.String()
 	}
-	narrow := map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"profile": []string{"p1"}}}}
+	narrow := map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"spawn_profile": []string{"p1"}}}}
 	code, body := patch(handLead, narrow)
 	assert.Equal(t, http.StatusOK, code, "narrower is no gift: %s", body)
 	code, _ = patch(handLead, map[string]any{"owner_scopes": map[string]any{}})
