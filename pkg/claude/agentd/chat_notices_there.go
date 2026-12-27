@@ -519,7 +519,7 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
 	most, first := messageInlineMaxChars(), " before you answer"
 	if !chatNoticeAnswerable(n.ChatNoticeThere) {
-		answer, first = chatNoPost+"]", ""
+		answer, first = chatCannotAnswerThere+"]", ""
 	}
 	if runs == harness.RunsNot {
 		answer, most = "; you cannot answer there]", wholePostMaxChars

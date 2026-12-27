@@ -282,8 +282,8 @@ type chatWakeMessage struct {
 	silent bool
 }
 
-// chatNoPost stands in place of how to answer, for an agent that cannot post there.
-const chatNoPost = "; you cannot answer: you have no right to post there"
+// chatCannotAnswerThere stands in place of how to answer, for an agent that cannot post there.
+const chatCannotAnswerThere = "; you cannot answer: you have no right to post there"
 
 // chatWakeOf returns what the message tells of, nil when it is another message.
 func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
@@ -492,7 +492,7 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	}
 	then, first := "", " before you answer"
 	if m.silent {
-		then, first = chatNoPost, ""
+		then, first = chatCannotAnswerThere, ""
 	} else if m.why == db.ChatWakeProposed {
 		then = "; then confirm " + chatConfirmWith(m.thread)
 	}
@@ -510,7 +510,7 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	}
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
 	if m.silent {
-		answer = chatNoPost + "]"
+		answer = chatCannotAnswerThere + "]"
 	} else if m.why == db.ChatWakeProposed {
 		answer = "; confirm " + chatConfirmWith(m.thread) + "]"
 	}
