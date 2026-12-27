@@ -39,7 +39,7 @@ import { openCardSheet } from './phone-chat-card.js';
 import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
-import { postMenu } from './chat-tab-post-menu.js';
+import { menuParts, postEntries, postMenu } from './chat-tab-post-menu.js';
 import { editPost, openChannelSheet, openEmojiSheet, openLinkPRSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
@@ -172,12 +172,12 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 // muteAction is the bell in the bar over what is open on another machine.
 const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
 
-// reactMenu opens the menu of a post on another machine, which has only the reactions.
+// reactMenu opens the menu of a post on another machine: its text to copy, and the reactions.
 const reactMenu = (reading, writing) => (row) => {
   const { posts, first, channel, can } = reading.feed.peek().view.peek();
   const post = [first, ...posts].find((one) => one && one.id === row.dataset.post);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
-  if (post && !post.deleted_at && (reactions || post.reactions?.length)) openPostMenu({ post, parts: [], reactions });
+  if (post && !post.deleted_at) openPostMenu({ post, parts: menuParts(postEntries({ post: { ...post, left_out: 0 }, actions: writing.actions })), reactions });
 };
 
 // What is open on another machine: a channel, and a thread over it or by itself.

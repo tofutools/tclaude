@@ -54,10 +54,27 @@ func handleChatReactionRemove(w http.ResponseWriter, r *http.Request, by chatCal
 	}
 }
 
+// chatPostRefThere is ref, or the post on another machine when ref is the number of the message that
+// told the caller of it.
+func chatPostRefThere(by chatCaller, ref string) string {
+	n, err := strconv.ParseInt(strings.TrimPrefix(ref, "#"), 10, 64)
+	if err != nil || !by.agent() {
+		return ref
+	}
+	m, err := db.GetAgentMessage(n)
+	if err != nil || m == nil || !callerIsRecipient(by.Conv, m) {
+		return ref
+	}
+	if told := chatThereNoticeOf(m); told != nil {
+		return told.Post + "@" + told.ref
+	}
+	return ref
+}
+
 // chatReactThere sends a reaction to a post on another machine there. It reports whether the post is
 // there, and has then answered.
 func chatReactThere(w http.ResponseWriter, r *http.Request, by chatCaller, ref, name string, on bool) bool {
-	there, err := chatIsThere(by, strings.TrimSpace(ref))
+	there, err := chatIsThere(by, chatPostRefThere(by, strings.TrimSpace(ref)))
 	if there == nil && err == nil {
 		return false
 	}
@@ -124,7 +141,8 @@ func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref,
 	if !requireChatPost(w, r, by, c) || c.Kind == db.ChatDirect && !requireChatDirect(w, r, by, c) {
 		return
 	}
-	if !by.here() && !chatPeerReacts.allow(by) {
+	// What is there they can always take back.
+	if on && !by.here() && !chatPeerReacts.allow(by) {
 		chatPeerLimited(w, fmt.Sprintf("has reacted here %d times today", chatPeerReactsPerDay), time.Hour)
 		return
 	}

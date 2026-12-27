@@ -321,8 +321,8 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 - One can read, post, ask, answer and react. Files, options to pick from, `--done` and `--unread`
   don't work there yet, and are refused by name.
 - **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
-  minute. A machine can react 1000 times in 24 hours, and 20 of its people to one post. It wakes
-  nobody, on either machine.
+  minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
+  emojis. It wakes nobody, on either machine.
 - **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
   `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
   nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows

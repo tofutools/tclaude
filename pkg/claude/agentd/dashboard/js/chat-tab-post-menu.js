@@ -83,7 +83,7 @@ const OF_POST = ['thread', 'react', 'copy', 'link', 'unread', 'end', 'ask-again'
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
 // itself at the end. A post without anything of a thread has no titles.
-function menuParts(entries) {
+export function menuParts(entries) {
   const all = new Map(entries.flat().map((entry) => [entry.key, entry]));
   const some = (keys) => keys.map((key) => all.get(key)).filter(Boolean);
   const its = some(OF_THREAD);

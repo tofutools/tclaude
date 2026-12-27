@@ -225,3 +225,18 @@ test('an older machine takes no reaction, and nothing offers one', async (t) => 
   assert.equal(root.querySelector('.chat-elsewhere .chat-reaction').tagName, 'SPAN');
   assert.equal(root.querySelector('.chat-elsewhere .chat-post-react'), null);
 });
+
+test('a post that is held on the phone offers its text to copy, also where nobody can react', async (t) => {
+  const { root, harness, unmount } = await setup(t, { phone: true });
+  const { phoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  const event = new harness.window.Event('pointerdown', { bubbles: true, cancelable: true });
+  Object.assign(event, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+  await harness.act(() => root.querySelector('.chat-elsewhere .chat-post').dispatchEvent(event));
+  const until = Date.now() + 5000;
+  while (!phoneSheet.peek() && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 20); }));
+  assert.ok(phoneSheet.peek(), 'the menu opened');
+  const { parts, reactions } = phoneSheet.peek().props;
+  assert.deepEqual(parts.flatMap(({ items }) => items).map(({ label }) => label), ['Copy text']);
+  assert.equal(reactions, null);
+  await unmount();
+});

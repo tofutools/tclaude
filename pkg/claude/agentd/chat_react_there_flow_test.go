@@ -54,7 +54,7 @@ func TestChatReactThere_BothSidesSeeIt(t *testing.T) {
 	h.refused(h.tryReact(chatEve, id, "👀"), http.StatusNotFound, "not_found")
 	h.refused(h.tryReact(chatAnn, "po_000000000000@laptop", "👀"), http.StatusNotFound, "not_found")
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermChatPost, "deny", "test"))
-	assert.NotEqual(t, http.StatusOK, h.tryReact(chatAnn, id, "👀").Code, "who may not post here doesn't react there")
+	h.refused(h.tryReact(chatAnn, id, "👀"), http.StatusForbidden, "auth")
 }
 
 // What a machine can react to and how much.
@@ -91,6 +91,16 @@ func TestChatReactThere_ItsLimits(t *testing.T) {
 	_, err = db.SetChatReaction(first.ID, db.ChatOperator, db.ChatOperator, "👀", true)
 	assert.NoError(t, err, "it is that machine's limit")
 
+	busy := h.post(h.plans, "", "a post with many")
+	for i, symbol := range []string{"👍", "🎉", "🚀", "🔥", "💡", "🐛", "🍕", "🎯", "🧪", "🌈"} {
+		_, err := db.SetChatReaction(busy.ID, db.ChatElsewhere{Machine: machine, Agent: fmt.Sprintf("agt_n%02d", i)}.String(), "n", symbol, true)
+		require.NoError(t, err)
+	}
+	limited(try(h.agent, map[string]any{"post": busy.ID, "emoji": "👀"}), "reaction_limit")
+	assert.Equal(t, http.StatusOK, try(h.agent, map[string]any{"post": busy.ID, "emoji": "👍"}).Code, "one that is there")
+	_, err = db.SetChatReaction(busy.ID, db.ChatOperator, db.ChatOperator, "👀", true)
+	assert.NoError(t, err)
+
 	agentd.ResetChatPeerLimitsForTest()
 	t.Cleanup(agentd.HoldPerMinuteForTest())
 	var rec *httptest.ResponseRecorder
@@ -105,6 +115,7 @@ func TestChatReactThere_ItsLimits(t *testing.T) {
 	agentd.SpendChatPeerReactionsForTest(machine, 1000)
 	rec = try(among, map[string]any{"post": first.ID, "emoji": "✅"})
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.Equal(t, http.StatusOK, try(among, map[string]any{"post": first.ID, "emoji": "✅", "remove": true}).Code, "what is there they can take back")
 	var said map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &said))
 	assert.Contains(t, said["error"], "1000 times")

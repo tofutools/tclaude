@@ -23,6 +23,13 @@ var ErrChatReactionLimit = fmt.Errorf("the post already has %d different emojis,
 // only what that machine says.
 const ChatReactionPeopleMax = 20
 
+// ChatReactionEmojisThere is how many different emojis the people of one machine can put on a post,
+// so that they don't take all of ChatReactionsMax.
+const ChatReactionEmojisThere = 10
+
+// ErrChatReactionEmojis: the participant's machine has put that many others on it.
+var ErrChatReactionEmojis = fmt.Errorf("that machine has put %d different emojis on the post, which is the most; use one that is there", ChatReactionEmojisThere)
+
 // ErrChatReactionPeople: ChatReactionPeopleMax others of the participant's machine did.
 var ErrChatReactionPeople = fmt.Errorf("%d others of that machine have reacted to the post already, which is the most", ChatReactionPeopleMax)
 
@@ -63,13 +70,16 @@ func SetChatReaction(postID, by, name, symbol string, on bool) (*ChatPost, error
 				return ErrChatReactionLimit
 			}
 			if from, ok := ParseChatElsewhere(by); ok {
-				var people int
-				if err := tx.QueryRow(`SELECT COUNT(DISTINCT participant) FROM chat_reactions WHERE post_id = ?1 AND participant <> ?2
-					AND (participant = ?3 OR substr(participant, 1, length(?3) + 1) = ?3 || '/')`, postID, by, ChatElsewhere{Machine: from.Machine}.String()).Scan(&people); err != nil {
+				var people, emojis int
+				if err := tx.QueryRow(`SELECT COUNT(DISTINCT CASE WHEN participant <> ?2 THEN participant END), COUNT(DISTINCT emoji) FROM chat_reactions WHERE post_id = ?1
+					AND (participant = ?3 OR substr(participant, 1, length(?3) + 1) = ?3 || '/')`, postID, by, ChatElsewhere{Machine: from.Machine}.String()).Scan(&people, &emojis); err != nil {
 					return err
 				}
 				if people >= ChatReactionPeopleMax {
 					return ErrChatReactionPeople
+				}
+				if !there && emojis >= ChatReactionEmojisThere {
+					return ErrChatReactionEmojis
 				}
 			}
 			tell := p.Author
