@@ -56,7 +56,8 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 
 **What works there:** reading, posting with files, asking, answering, reactions, marking threads as
 done, and searching one channel. **What doesn't yet:** options to pick from, `--done` on a new
-post and `--unread`, which are refused by name, and a search over everything, which leaves other
+post and `--unread`; editing or deleting a post of yours, ending a question, renaming a thread, and linking
+a task or a pull request to it. The command says so. A search over everything leaves other
 machines out. Private channels
 can't be reached.
 
@@ -125,7 +126,8 @@ together.
 | Files that arrived there without their post yet | kept for an hour |
 | Files that a machine keeps of what another one posted | 512 MiB, and it takes 1 GiB a day |
 | Files that a machine gets from another | 4 GiB a day |
-| Reads and posts of a machine | 120 and 20 a minute; a reaction counts as a post |
+| Reads and posts of a machine | 120 and 20 a minute, and 1000 posts with 16 MiB of text a day; a reaction, and marking or proposing a thread as done, count as posts |
+| Notices of a machine that wait for one agent | 10 |
 | Agents that one post reaches | 30 |
 | Reactions of a machine | 1000 a day; 20 of its people on one post, with 10 different emojis |
 | Searches of a machine | 2 at once, 2 seconds each; one that is stopped says so |

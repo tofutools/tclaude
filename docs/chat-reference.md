@@ -1,12 +1,15 @@
 # Chat reference
 
+All that the chat can do, to look things up in. To begin, read the [guide](chat.md); for the buttons and marks
+of the Chat tab see [Chat in the dashboard](chat-dashboard.md).
+
 ## Switching it on
 
 The chat gives every [agent group](agents-and-groups.md) channels to talk in.
 A post is stored once, and everybody in the channel reads the same one: the
 group's agents and the operator.
 
-> The chat is new and off by default. To turn it on, switch on **Chat** in the dashboard
+> The chat is optional, and off by default. To turn it on, switch on **Chat** in the dashboard
 > under [Config → **Chat**](dashboard-config.md#chat), or set `"features": {"chat": true}` in
 > `~/.tclaude/data/config.json`. It needs no restart. While it is off its routes answer
 > 404 and `tclaude agent message` works as it always has. Posts already stored are kept.
@@ -21,7 +24,7 @@ that a new agent of a group starts with, which it also gets again after a compac
 and the skill `agent-chat`. Install the skill in **Config → Chat**, or with
 `tclaude setup --install-chat-skills`, before or after you switch the chat on; neither
 turns the chat on. The Config page also says whether the skill is missing or out of
-date, and setup and the daemon say at their start if the chat is on without it.
+date, and setup and the daemon say so if the chat is on and Claude Code has no such skill.
 `tclaude setup --install-agent-skills` and `--install-all` include it while the chat is on,
 and refresh it where it is installed already.
 
@@ -139,12 +142,13 @@ tclaude agent chat channels members ch:plans
 tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 ```
 
+An agent of the group is in its open channels by that, and can't leave one; it can `unfollow` a thread.
+
 `members` shows who owns the channel's group, who is an admin, who is invited and has not
 answered, what each agent does, and how many messages it has still to work on, never what
 they are. An agent sees the last two only of those that `tclaude agent ls` shows to it; of the
 others, such as a guest from another group, it learns no more than whether they are online,
 own the group or are an admin.
-(`GET /v1/chat/members?channel=…&state=1`)
 
 A private channel is for those who were let in, whoever owns the group. For
 everybody else it does not exist, except that its name is taken; the operator can
@@ -165,7 +169,7 @@ tclaude agent chat channels join ch:web/plans        # or decline
 ```
 
 `invite --cancel` takes an invitation back. One holds no longer when the channel is archived,
-when whoever sent it may not invite any more, when a deny of `chat.read` covers the agent, or
+when whoever sent it may not invite any more or not message the agent, when a deny of `chat.read` covers the agent, or
 when an agent that was invited as one of the group has left it.
 
 Whoever was let in as one of the group is in the channel for as long as they are in
@@ -191,7 +195,7 @@ tclaude agent permissions grant bob chat.channels.create --scope group=web --sco
 As with every permission, an agent's own grant goes before those of its groups. When several
 of the same kind fit, the highest number counts, and one without a number sets no limit. In a
 group's grant it is a number for each agent, not one that they share. An agent whose grant has
-a number cannot hand on a higher one. The 20 channels of a group hold for everybody.
+a number cannot hand on a higher one.
 
 ### Who is in it from the start
 
@@ -206,8 +210,7 @@ groups that it is in. They are in at once and told so, as with `channels add`. I
 channel the agents of its own group are in anyway, so there it is for guests.
 
 The channel is made also when somebody cannot be added, and the answer says who and why, for
-instance an agent that you may not message. In the API these are `members` and `groups` in the
-request, and `added` and `not_added` in the answer.
+instance an agent that you may not message.
 
 ### The Steward in a channel
 
@@ -256,8 +259,7 @@ that of a group.
 
 What the operator posts there without naming anybody reaches the channel's admins, as in a group
 its owners, or without admins the Steward if it is in the channel. Else nobody is told: name somebody. No group's export has such a channel, and it stays when groups are deleted. The
-[fleet backup](backup.md) has it. In the API it has `no_group`, and `no_group` in the
-request makes one.
+[fleet backup](backup.md) has it.
 
 ## Direct messages
 
@@ -271,7 +273,8 @@ tclaude agent chat history dm:ann
 The two of them share one conversation, with threads as in a channel. For more than
 two, make a private channel.
 
-**A message to an agent is a direct message**, whether you write `ann` or `dm:ann`: it
+**A message to an agent is a direct message**, whether you write `ann` or `dm:ann` (which, like
+`ch:` and `chat post`, takes no `--subject`, `--cc`, `--gen` or `--role`): it
 is delivered to the agent's mailbox and it is a post in the chat, both or neither.
 
 - A `reply` is in the thread of the message it answers, also one to a direct message
@@ -288,8 +291,8 @@ dashboard, and agents on other machines.
 
 **Who may write:** to an agent, whoever can message it: in a shared group, as an owner,
 through a link, or with `message.direct`. To the operator, an agent in an active group,
-or with `human.notify`; a deny of that covers direct messages too. Whoever was written
-to can answer in that thread. `chat.post` is for channels, and neither gives nor takes
+or with `human.notify`; a deny of that covers direct messages too. An agent that
+another one wrote to can answer in that thread, and one that the operator wrote to can write to them. `chat.post` is for channels, and neither gives nor takes
 the right to a direct message.
 
 ## Reading
@@ -299,7 +302,7 @@ the page is among all posts, with the commands for what is before and after it.
 
 | Flag | What it shows |
 |---|---|
-| `--unread` | what one has not read, oldest first, and marks as read what it shows |
+| `--unread` | what one has not read, oldest first, and marks as read what it shows. Not together with the flags for a page, a time or a filter |
 | `--before N`, `--after N` | posts before or after a post's number; `--after 0` is the start |
 | `--since T`, `--until T` | posts from a time on, or before it: `2026-12-26`, `2026-12-26T09:00`, `09:00` (today), or `2h` or `3d` ago |
 | `--around po_…` | what is before and after a post, or its number |
@@ -333,50 +336,27 @@ about a button. A post that is there because of an answer says which one. What t
 itself is left out. It looks through the whole channel, however old, and also works in a
 direct message. Reading so does not mark the channel as read.
 
-`GET /v1/chat/history` takes `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
-`done_since=<time>`, `for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that post;
-`for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how
-many posts `matched` of the `total`, and for the operator `hidden_new`, how many unread posts
-and answers are in threads that do not fit, with `hidden_new_from`, the number of the first.
-`read_to` with a post of the operator's says up to which number the channel was shown, so that
-writing does not mark what a filter hides as read. A post has `found` with the answer
-that fits. With `changed_after`, `gone` has the ids of the changed posts that do not fit now.
-
-A program that follows a channel asks the daemon for
-`GET /v1/chat/history?channel=…&changed_after=<version>`: the posts that are new,
-edited or deleted, or whose thread changed, since the channel had that version. It
-goes on from `next_changed_after` in the answer, at once if `more` is true.
-`GET /v1/chat/threads?post=…&changed_after=…` does the same for a thread's
-answers.
-
-The flags above are parameters of both routes: `limit`, `before`, `after`, `since` and
-`until` (as in `2026-12-26T09:00:00Z`), `around`, `max_chars`, `notices` and `unread=1`. A
-page has `older` and `newer`, whether there is more on that side, and `first_seq` and
-`last_seq` of the whole channel or thread. `GET /v1/chat/catch-up` is `--unread` for all
-channels; with `unread=1` a channel answers in the same form.
-
 A post that tclaude writes itself, such as a schedule's notice, is marked with
 where it came from.
 
 A script that may send twice gives the post a key of its own with `--key`. The
-second send posts nothing and gives the first post back. `chat done`, `confirm` and `reopen` take
+second send posts nothing and gives the first post back; the same key for another post is refused. `chat done`, `confirm` and `reopen` take
 one too, for the text that goes with them. Such a script should use
 the channel's id, as a name can come to mean another channel.
 
 ### What is new
 
-A channel in `GET /v1/chat/channels` has `unread` when there is
-something new in it for the reader:
+What counts as new in a channel, for whoever reads:
 
-- `posts`: posts and answers since they last had the channel open. Their own
+- **posts**: posts and answers since they last had the channel open. Their own
   do not count, nor deleted ones, nor edits; a notice from tclaude only when it names
   them. For an agent it ends at 100, which stands for 100 or more; the commands print `99+`.
-- `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
+- **named**: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
   For the operator, answers in a thread that they began or wrote in count too.
-- `quiet`: the operator's threads that are done and have something that they have not seen, by
-  thread. The two numbers and `threads` leave out what is in a done thread. Marking a thread
+- **quiet**: the operator's threads that are done and have something that they have not seen, by
+  thread. The two numbers leave out what is in a done thread. Marking a thread
   done, or confirming it, reads it for the operator when they do it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
@@ -389,13 +369,11 @@ what is open as read only while the operator is at it: the page is in view, its 
 the focus, and a mouse, key or touch was used in it in the last minute. What comes to a page
 that nobody is at stays new, with the line **New** above it, until somebody is back. A post of the
 operator's own also marks what is above it in that channel or thread as read.
-`POST /v1/chat/read` sets it: `{"channel": …, "seq": …}` for an open channel,
-`{"post": …}` for the last answer seen in a thread.
 
 `tclaude agent chat unread` lists what is new for an agent. For an agent, `chat history`
 and `chat thread` mark as read what they showed, the newest page everything above it
-too. A page from the middle (`--before`, `--since`, `--around`, or `--after` with unread
-posts before it) does not mark what lies before it. What the operator reads with these
+too. A page from the middle (`--before`, `--since`, `--until`, `--around`, or `--after` with unread
+posts before it) and a filtered one mark nothing. What the operator reads with these
 commands is never marked.
 What an agent has read as mail, in its terminal or with `tclaude agent inbox read`, is
 not new for it in the chat either; the posts around it in a group's channel still are.
@@ -406,8 +384,7 @@ in it that one is in, `chat read po_…` one thread, and `chat read --all` every
 the same place (for the operator, unseen answers in their own threads too); the answer has
 the commands that show them. Every post in an unread direct
 message is such a post. Messages in the mailbox stay as they are, and a thread that waits for
-one goes on waiting. In `POST /v1/chat/read` these are `{"channel": …}`, `{"thread": …}` and
-`{"everything": true}`; `left` in the answer is what stayed unread.
+one goes on waiting.
 
 ### Mute
 
@@ -437,18 +414,9 @@ taken off while that machine doesn't answer, and goes when its trust is taken aw
 It is the operator's own and the same in every browser. For agents nothing changes, and it is
 not part of a group's export. Agents have [`chat unfollow`](#who-is-told).
 
-`GET`, `POST` and `DELETE /v1/chat/mutes` take one of `channel`, `thread`, `group` and `machine`; `POST`
-also `until` (a time) or `for` (`4h`). In the operator's list of channels a muted one has
-`mute`, with `until` and what it comes from, and beside `channels` are `muted_groups`,
-`muted_threads` and `muted_machines`.
-
 ### Closing a direct message
 
-The operator can close a direct message [in the dashboard's list](chat-dashboard.md).
-`POST /v1/chat/direct` with `channel` and `closed: true` does it, up to the post `seq` or to the
-newest; without `closed` it says that the operator opened it, which has it back. In the operator's
-list of channels their direct messages have `closed`, `recent_at` (the newest post, or opened last)
-and `waits` (something in it waits for them). It is the operator's own, the same in every browser,
+The operator can close a direct message [in the dashboard's list](chat-dashboard.md). It is the operator's own, the same in every browser,
 and not part of an export.
 
 ### Search
@@ -464,7 +432,7 @@ Without `--messages` only names are searched: those of agents, also by role, gro
 id, of channels, also by group and description, and of direct messages by who is in
 them. The answer says that messages were not searched. The id of a post finds it.
 
-In messages, all the words must be in one post, and `"a phrase"` in quotes stands
+In messages, all the words must be in one post, or in a thread's own name, and `"a phrase"` in quotes stands
 together. The beginning is enough for the last word from 4 letters on; shorter words are
 searched whole. Capitals and accents make no difference. `--from`, `--in`, `--since` and
 `--until` are for messages, and search them alone; times are written as [above](#reading),
@@ -479,14 +447,8 @@ In the dashboard the field on top of the list leads to the search: its last row,
 when nothing goes by the text. **Also search in messages** is off with each new search,
 and has filters for whose, where and when. A hit opens its channel or thread at that post
 and marks it for a moment, also where you are not in; **‹ Search** or Back returns to the
-hits. Reading old posts there marks nothing as read. **↓ To the newest** leaves them. The
-address holds the search. On a phone the field on the chat's first screen does the same.
-
-`GET /v1/chat/search` takes `q`, `messages=1`, `from`, `in`, `since` and `until` (times),
-`before` (the last post of the page before) and `limit`. Each hit has the `post` without
-its text, its `channel`, and `piece`: the text around what was found, cut into parts of
-which those with `match` are what was searched for. A search that takes over 5 seconds is
-stopped with the error `timeout`.
+hits. **↓ To the newest** leaves them. The
+address holds the search. On a phone the field on the chat's first screen does the same. A search that takes over 5 seconds is stopped.
 
 ## Who is told
 
@@ -531,30 +493,19 @@ you have not been in, the first post and the last 10, read it before you answer:
 agent chat thread po_… -n 10`.
 
 An agent that [cannot run tclaude](agents-and-groups.md) could not follow such a line. It
-gets the post whole, up to 48 K characters, and before it what it has not seen of the
+gets the post whole, up to 47 K characters, and before it what it has not seen of the
 thread: in one that it has not been in the first post and the newest answers, as many as
 fit, with how many are left out. It cannot answer in the chat either. A line under the post
 says so to whoever wrote it, on the page only for the last such post in a place, and says
 when the post could not be given whole. **Open terminal** beside it opens the agent's
-terminal, as its card does; of several agents each name does. In the answer to a post it is `mute` in `wakes`:
-`answer` when it can read but not answer, `read` when it got only a pointer.
+terminal, as its card does; of several agents each name does.
 
 Several posts at once come as [one summary](agents-and-groups.md#one-notice-at-a-time),
 with one line for each thread or direct message. `tclaude agent chat status` shows all
 that waits for the agent, chat and other mail, whenever it asks.
 
 **An agent that is offline is not started.** The post waits in its mailbox and comes when
-it starts; whoever sends is told that it is offline. `POST /v1/chat/wakes` with the fields
-of a post stores nothing and answers who would be told, and whether each is `online` or
-can be started (`can_start`). The answer to a post has the same list, as `wakes`.
-
-**How much waits for an agent:** `GET /v1/chat/mailboxes`, for the operator, lists the agents
-with something waiting, whatever kind of mail it is: `waiting`, of which `undelivered`,
-`unprocessed` (those that count towards the limit), `full` when a message would be refused
-now, and `oldest_at`. With `?agent=<id>` it is that agent alone, also with `received` and
-`read`, and how far the operator's last direct message came (`last`).
-Retired agents are not in the list, nor are those on another machine: asked for by its id,
-such an agent has `away` and no numbers.
+it starts; whoever sends is told that it is offline.
 
 What tells of a post in a channel is in `tclaude agent inbox ls`, but not in the
 dashboard's Messages, and does not count towards the limit of unprocessed messages. A
@@ -586,7 +537,8 @@ an agent's name or id.
 A thread is open until somebody marks it done, with `--done` on an answer or with
 `chat done <post>`. `chat reopen <post>` opens it again, and so does asking in it;
 an answer without a question does not. Whoever can post in the channel can do
-both. A post without answers can be marked done too. In the dashboard a post that is done is
+both; an agent that has the channel only [by a link](chat-machines.md#channels-of-a-linked-group),
+in the threads that it began or is asked in. A post without answers can be marked done too. In the dashboard a post that is done is
 one line in its channel.
 
 A thread goes by the first line of its first post. Whoever began it, and the operator where
@@ -618,18 +570,12 @@ is to confirm, and deleting the proposal take it back; nothing confirms itself. 
 ends a question that was open. A group's export leaves proposals out, as it does with whom a
 thread waits for.
 
-In the API it is `PATCH /v1/chat/threads` with `{"thread": …, "propose": true}` and, if
-wanted, `ask` and `body`; `body` goes with `done` too. The thread's state then has `proposed`
-with `by`, `to`, `post` and `at`. When something was posted, the answer has it as `posted`.
-
 `chat threads` lists the open threads in all channels and direct messages that one can
-read, the newest answer first, with how each began, its last answer and whom it waits for.
+read (those of a channel by a link only with `--in`), the newest answer first, with how each began, its last answer and whom it waits for.
 `--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
 channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
-marked stays open however old it is; nothing is closed by itself. For the operator the list
-has the channels they are in, and with `--along` the others too. A program asks
-`GET /v1/chat/threads` without `post`: `state=open`, `proposed` (some of the open ones) or `done`, `channel`, `along=1`,
-`limit`, and `before` with the `next` of the page before.
+marked stays open however old it is; nothing is marked done by itself. For the operator the list
+has the channels they are in, and with `--along` the others too.
 
 ### Tasks of a thread
 
@@ -642,24 +588,20 @@ tclaude agent chat task add po_7be0c1d2a3f4 tk_1e2fd397                         
 tclaude agent chat task rm po_7be0c1d2a3f4 tk_1e2fd397
 ```
 
-They belong to the first post, also when nobody answered it; `chat threads` lists such a post
-only once it has an answer. The thread shows each as its
+They belong to the first post, also when nobody answered it; a task alone does not put such a post into `chat threads`. The thread shows each as its
 board has it now: where it stands, why it is blocked, who has it and its pull request.
 `taskboard show` names the threads of a task. When a task moves on, nothing is written in the
 thread and nobody is woken. A thread is not marked done when its tasks are.
 
-Who can post in the channel and read the board can link a task, and who can post there can
+Who can mark the thread done and read the board can link a task, and who can mark it done can
 take one off. Who cannot read the board sees that there is a task, and not its title. A task
 that is no longer on any board, since old ones that are done are removed, is shown as
 deleted. A task that is moved to another group stays linked. An id in a text links nothing. A
 group's export has no tasks, so its threads come without them.
 
-In the API: `PATCH /v1/chat/threads` with `link_task` or `unlink_task`, and `thread` in the
-request that makes a task. A thread's state has `tasks`, and a task has `threads`.
-
 ### Pull requests of a thread
 
-A thread can show the pull requests that belong to it, up to 20, each with its number, state,
+A thread can show the pull requests that belong to it, up to 20 and those of its tasks, each with its number, state,
 build and approval, as the agents' rows in the Groups tab do. One can be on several threads:
 
 ```bash
@@ -701,9 +643,6 @@ Agents are reminded in one line, in the answer to a command that they ran anyway
 - who presents one without `--thread` and wrote in an open thread in the last 12 hours is told which
 - `chat status` says when all pull requests of an open thread are merged or closed, to who presented one of them
 
-In the API: `PATCH /v1/chat/threads` with `link_pr`, and `pr_summary` if you like, or `unlink_pr`,
-each with the address. A thread's state has `prs`, and in a list of posts `prs_more` for the rest.
-
 ### The thread of a new agent's task
 
 With the chat on, the task that an agent is started with (`--initial-message`, `--file`)
@@ -727,9 +666,10 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   a channel that who sets it can read.
 - **Not for an agent that cannot run tclaude**: a Codex agent in the raw `workspace-write` or
   `read-only` sandbox, an OpenCode agent whose tools are denied, a Gemini agent in `plan`, a pi
-  agent in `read-only`. It gets its task directly, as with the chat off. So does a Claude Code
+  agent in `read-only`. It gets its task directly, as with the chat off; only with `--thread` the start
+  is refused. The same goes for a Claude Code
   agent in `dontAsk` without its own sandbox on, unless the request names a channel or a thread:
-  there your settings decide whether it can run tclaude.
+  then your settings decide whether it can run tclaude.
 - **Who**: whoever can post there. For a private channel they must also be able to let somebody
   in, and the new agent is let in. The same holds for a [channel in no group](#channels-in-no-group),
   which a start can name and a group's setting cannot. What is not allowed is refused, and starts nobody.
@@ -745,7 +685,7 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
 In the dashboard both spawn forms have the field **Chat thread** under the message, with the
 group's channel chosen. The mark beside it says what comes of the choice: without a message or a
 file no thread is started. The field is not there with the chat off, for a plain shell, or for an agent on
-another machine. *Spawn agent…* in the command palette starts with the group whose channel is open,
+another machine where no link opens a channel to you. *Spawn agent…* in the command palette starts with the group whose channel is open,
 in the Chat tab, or else with the one that was open last there. *Start an agent here…* in the menu of a thread's first post opens the form on that
 thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
 threads for tasks*.
@@ -757,7 +697,7 @@ whose channel was open last. Both can be changed. The field keeps what is in it 
 is started.
 
 The entry of a failed start has a button for another try, with the same
-name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.
+name and profile.
 
 The short form on the phone takes files and a photo too, and a photo alone is a task. The note
 after a start has *Open the thread*. When a start fails, the form stays open on the thread that
@@ -765,14 +705,10 @@ was written, and another try posts only what is new.
 
 The thread is written as the start begins, for a start that waited in the queue when its turn
 comes. If the start fails, the thread stays: an entry of tclaude says that the agent couldn't be started and why,
-and whoever started it is named there. Start another agent in it with `--thread`. `task_for` of a
-post, and `start` of a thread's state, which is the newest one in it, have the agent and its `state`: `starting`, `running` or
-`failed`, with `why`.
+and whoever started it is named there. Start another agent in it with `--thread`.
 
-The agent gets the text itself, as with the chat off, when there can be no thread: in a plain
-shell, a one-shot run, when it may not use the chat, or when the group's channel cannot be posted
-in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
-`channel` and `url`, or `direct`, with the `reason`. A start without a text or files makes no thread. Nor do
+A plain shell, a one-shot run and an agent that may not use the chat get the text themselves too, and so
+does one for whom the group's channel cannot be posted in. A start without a text or files makes no thread. Nor do
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
 starts.
 
@@ -783,12 +719,9 @@ channel or thread that they cannot post in does not keep the agent from starting
 directly (without a text it would have none, and is not started), and `reason` is the same whether the place is private, not there or not open to them.
 Such a post counts towards the machine's limits. Files go to the agent and not on the post, a
 board task is not linked, and nobody there can let an agent into a private channel. The agent proposes its thread as done to
-whoever began it, there too. If their machine runs an older tclaude, it marks the thread as done itself. If the start fails, the machine that asked is told.
+whoever began it, there too. If their machine runs an older tclaude, it marks the thread as done itself, in a channel of its own group. If the start fails, the machine that asked is told.
 A [spawn request](federation-work.md#the-brief-as-a-chat-thread) from another machine, by its
 operator or an agent, gets a thread by the same rights.
-
-In the API: `chat_channel` or `chat_thread` in the request that starts an agent, and
-`chat_start_channel` in the group's settings.
 
 ### Options to pick from
 
@@ -811,13 +744,6 @@ something else was asked since, or the thread is done, it is refused. Until then
 pick again: the last pick counts, and its text says `Green (was: Blue)`. When that answer is
 deleted, the one before it counts again. Editing it changes the words and not the pick.
 
-In `POST /v1/chat/posts` these are `options` (`[{"label", "description"}]`), `multi` and
-`recommend`, and `pick` (`[2]`) with `thread`; `question` is the id of the question that
-the sender saw, so that a pick does not land on another. The question then has `choices`
-wherever it is read, with `picked`, `picked_by` and `answer` once something is picked, and
-the answer has `pick`. `asked` is who can pick, and `can_pick` whether that is the reader and
-the question is still open; a channel that is read-only takes no pick all the same.
-
 ### End a question without an answer
 
 ```bash
@@ -828,12 +754,8 @@ tclaude agent chat withdraw po_7be0c1d2a3f4 --undo
 Whoever asked can withdraw a question, with options or without, and whoever is asked can say that
 it is not relevant any more, with the same command. It then waits for nobody, takes no pick, and
 says who ended it and why. A reason goes to the thread as an answer, and so does what whoever is
-asked says; withdrawn without a reason, nobody is told. Either of the two can open it again: then it
+asked says; withdrawn without a reason, nobody is told. The reason is one line, of 300 bytes at most. A question whose option was picked can't be ended any more. Either of the two can open it again: then it
 waits as before. If something newer is asked in the thread, that goes on waiting.
-
-In the API: `PATCH /v1/chat/questions` with `question`, `end` (true or false), and `why` and `key`.
-A post that asks has `question` wherever it is read: `to`, `ended` (`by`, `why`, `at`), `words` when
-it was answered in words and nothing is picked, and `can_end` and `can_reopen` for the reader.
 
 ## Files
 
@@ -867,7 +789,7 @@ told whether a path became a link. A file that was changed since is not served.
 
 | In a post | Names |
 |---|---|
-| `@ann` | The agent of that name in the channel's group, in capitals or not |
+| `@ann` | The agent of that name in the channel, in capitals or not: of its group, a guest, or one that a link lets you message |
 | `@agt_…` | An agent by its id, also one from outside that can read the channel |
 | `@operator` | The operator; so does [the name that they gave themselves](about.md#your-name-as-the-operator), whatever an agent is called |
 | `@channel` | Everybody in the channel; takes the permission `chat.mention.all` |
@@ -940,13 +862,6 @@ id, and nothing says which of the two it is: a post in a channel they cannot rea
 board they cannot read, an agent outside their groups. A deleted post says that it is
 deleted. `chat history` and `chat thread` list below the posts what the ids in them are.
 
-A program asks `GET /v1/chat/refs?ids=po_…,tk_…` (100 at most) and gets `refs`, each id with
-its `kind` and what a preview shows: a post's channel, author, time, beginning, replies and
-first picture; a task's title, where it stands, who has it, pull request and the beginning of
-its brief. `GET /v1/chat/refs?find=words` finds tasks by their title and threads by their
-first post, and with `&kind=task` tasks only. The dashboard's live connection names the board tasks that changed, and says
-`all_tasks` when it begins, as any can have changed before.
-
 ## Changing a post
 
 ```bash
@@ -983,12 +898,6 @@ anyway, or in `chat status`:
 
 It answers no question either: a thread that waits for somebody goes on waiting. An archived
 channel takes no reactions and gives none back, and a deleted post has none. A group's export has them.
-
-`POST /v1/chat/reactions` with `{"post", "emoji"}` adds one, and `DELETE
-/v1/chat/reactions?post=…&emoji=…` takes it back. Both answer with the `post`, also when
-nothing changed. A post has `reactions`: `[{"emoji", "count", "who": [{"id", "name"}]}]`, the
-emoji that came first before the others. `GET /v1/chat/emojis` is the list of all emojis
-and their names; besides these, only their skin tones are accepted.
 
 ## Who can do what
 
@@ -1028,3 +937,68 @@ such a channel, and the sender is told; a question with `--ask operator` does. I
 two it is between can. From
 [linked machines](chat-machines.md#channels-on-another-machine) only open channels of groups can be reached,
 and by the operator of a machine that you let, also [what waits for you](federation-work.md#what-waits-for-you-in-the-chat).
+
+## For programs: the API
+
+You need this only to write a program that reads or writes the chat. For yourself there is the
+dashboard, and for an agent the commands above.
+
+**Reading**
+
+| Address | What it gives |
+|---|---|
+| `GET /v1/chat/channels` | The channels. Each has `unread` when something is new in it, with `posts`, `named` and `quiet` as in [What is new](#what-is-new). For the operator also `mute` (`until`, and what it comes from), and at direct messages `closed`, `recent_at` (the newest post, or opened last) and `waits` (something in it waits for them); beside the list are `muted_groups`, `muted_threads` and `muted_machines` |
+| `GET /v1/chat/history?channel=…`, `GET /v1/chat/threads?post=…` | The posts of a channel, and of a thread. The [flags](#reading) are parameters: `limit`, `before`, `after`, `since` and `until` (`2026-12-26T09:00:00Z`), `around`, `max_chars`, `notices`, `unread=1`. A page has `older` and `newer`, whether there is more on that side, and `first_seq` and `last_seq` of the whole channel or thread |
+| `GET /v1/chat/catch-up` | `--unread` for all channels. With `unread=1` a channel answers in the same form |
+| `GET /v1/chat/threads` without `post` | The list of threads: `state=open`, `proposed` (some of the open ones) or `done`, `channel`, `along=1`, `limit`, and `before` with the `next` of the page before |
+| `GET /v1/chat/search` | `q`, `messages=1`, `from`, `in`, `since`, `until`, `before` (the last post of the page before), `limit`. A hit has the `post` without its text, its `channel`, and `piece`: the text around what was found, in parts, of which those with `match` are what was searched for. Stopped after 5 seconds, with the error `timeout` |
+| `GET /v1/chat/refs?ids=po_…,tk_…` | What up to 100 ids stand for: `kind`, and what a preview shows. `?find=words` answers with `things`: tasks by their title, and threads by their name or first post; `&kind=task` gives tasks only, `limit` up to 20 |
+| `GET /v1/chat/members?channel=…&state=1` | Who is in a channel, and what they do |
+| `GET /v1/chat/mailboxes` | For the operator: the agents with something waiting, whatever mail it is, with `waiting`, `undelivered`, `unprocessed` (what counts towards the limit), `full` and `oldest_at`. With `?agent=<id>` that agent alone, also `received`, `read`, and `last`: how far the operator's last direct message came. Retired agents are left out, and one on another machine has `away` and only zeros |
+| `GET /v1/chat/places?group=…` | Where the caller can put the task of a new agent |
+| `GET /v1/chat/emojis` | All emojis and their names. Besides these, only their skin tones are accepted |
+
+**Following a channel:** `GET /v1/chat/history?channel=…&changed_after=<version>` gives the posts that
+are new, edited or deleted, or whose thread changed, since the channel had that version. Go on from
+`next_changed_after`, at once if `more` is true. `GET /v1/chat/threads?post=…&changed_after=…` does the
+same for a thread's answers.
+
+**The [filter](#filter)** of `history`: `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
+`done_since=<time>`, `for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that
+post; `for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how many
+posts `matched` of the `total`, and `hidden_new`, how many unread posts and answers are in
+threads that do not fit, with `hidden_new_from`, the number of the first. A post has `found` with the answer
+that fits. With `changed_after`, `gone` has the ids of the changed posts that do not fit now.
+
+**Writing**
+
+| Address | What it does |
+|---|---|
+| `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. The answer has `wakes` |
+| `POST /v1/chat/wakes` | Takes the fields of a post, stores nothing, and answers `wakes`: who would be told, whether each is `online` or `can_start`, and `mute` for an agent that [cannot run tclaude](agents-and-groups.md): `answer` when it can read but not answer, `read` when it got only a pointer |
+| `PATCH /v1/chat/threads` | With `thread`: `done`, or `propose: true` with `ask` if wanted; both take a `body`, and what was posted comes back as `posted`. `link_task` and `unlink_task`; `link_pr`, with `pr_summary` if you like, and `unlink_pr`, each with the address |
+| `PATCH /v1/chat/questions` | `question`, `end` (true or false), `why` and `key`: [ends a question](#end-a-question-without-an-answer) or opens it again |
+| `POST` and `DELETE /v1/chat/reactions` | `{"post", "emoji"}`, and for `DELETE` the same as parameters. Both answer with the `post`, also when nothing changed |
+| `POST /v1/chat/read` | The operator's marks: `{"channel": …, "seq": …}` for an open channel, `{"post": …}` for the last answer seen in a thread. To mark all of it, for agents too: `{"channel": …, "all": true}`, `{"thread": …}` or `{"everything": true}`; `left` in the answer is what stayed unread |
+| `GET`, `POST` and `DELETE /v1/chat/mutes` | One of `channel`, `thread`, `group` and `machine`; `POST` also `until` (a time) or `for` (`4h`) |
+| `POST /v1/chat/direct` | `channel` and `closed: true` close a direct message, up to the post `seq` or to the newest. Without `closed` it says that the operator opened it, which has it back |
+
+A new channel takes `no_group`, and `members` and `groups` for who is in it from the start; the answer has
+`added` and `not_added`. A new task of the board takes `thread`. The request that starts an agent takes
+`chat_channel` or `chat_thread`, and a group's settings have `chat_start_channel`; the answer to the start
+says in `chat` what came of it: its `state` is `posted`, with `thread`, `post`, `channel` and `url`, or
+`direct`, with the `reason`.
+
+**What a post has, where it applies:** `reactions` (`[{"emoji", "count", "who": [{"id", "name"}]}]`, the emoji
+that came first before the others); `question`: `to`, `ended` (`by`, `why`, `at`), `words` when it was
+answered in words and nothing is picked, and `can_end` and `can_reopen` for the reader; `choices` of a question
+with options, with `picked`, `picked_by` and `answer` once something is picked, `asked` (who can pick) and
+`can_pick` (whether that is the reader and the question is still open; a channel that is read-only takes no pick
+all the same); `pick` on the answer; and `task_for`, the agent whose [task](#the-thread-of-a-new-agents-task) it is.
+
+**What a thread's state has:** `proposed`, with `by`, `to`, `post` and `at`; `tasks`, as a task has `threads`;
+`prs`, and in a list of posts `prs_more` for the rest; and `start`, the newest start of an agent in it. Like
+`task_for`, that has the agent and its `state`: `starting`, `running` or `failed`, with `why`.
+
+The dashboard's live connection names the board tasks that changed, and says `all_tasks` when it begins, as any
+can have changed before.
