@@ -5,7 +5,7 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
-import { formatAttachmentSize } from './attachment-files.js';
+import { formatAttachmentSize, middleCut } from './attachment-files.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
 import { FileLink, ownFileLinks } from './message-text.js';
@@ -23,10 +23,10 @@ export function PostFiles({ post }) {
   const pictures = files.filter((file) => isPicture(file) && !broken.includes(file.id));
   const others = files.filter((file) => !pictures.includes(file));
   return html`<div class="chat-files">
-    ${pictures.length > 0 && html`<div class="chat-pictures">${pictures.map((file) => html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
+    ${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
       aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" onError=${() => setBroken((ids) => [...ids, file.id])} /></button>`)}</div>`}
     ${others.map((file) => html`<div class="chat-file ui-card ui-inset" key=${file.id}>
-      <span class="chat-file-name" title=${file.filename}>📄 ${file.filename}</span>
+      <span class="chat-file-name" title=${file.filename}>📄 ${middleCut(file.filename)}</span>
       <small>${formatAttachmentSize(file.size_bytes)}</small>
       ${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
       <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>

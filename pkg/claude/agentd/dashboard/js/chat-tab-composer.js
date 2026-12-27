@@ -6,6 +6,7 @@ import { h } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
+import { middleCut } from './attachment-files.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { NamesContext } from './chat-tab-names.js';
@@ -98,7 +99,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
-    ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
+    ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
       <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />

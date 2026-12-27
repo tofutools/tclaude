@@ -157,13 +157,14 @@ export function useAttachmentIntake({ setAttachments, attachments = [], busy = (
 
 // AttachmentList lists a dialog's attachments: a thumbnail (an image) or 📄,
 // the name, the size and ✕.
-export function AttachmentList({ attachments, remove, busy, id = undefined, class: extra = '' }) {
+// nameOf is how a name is written there.
+export function AttachmentList({ attachments, remove, busy, id = undefined, class: extra = '', nameOf = (name) => name }) {
   return html`<ul class=${`spawn-attachments-list${extra ? ` ${extra}` : ''}`} id=${id}>
     ${attachments.map((attachment) => html`<li key=${attachment.id}>
       ${attachment.url
         ? html`<img class="att-thumb" src=${attachment.url} alt="" />`
         : html`<span class="att-icon">📄</span>`}
-      <span class="att-name" title=${attachment.name}>${attachment.name}</span>
+      <span class="att-name" title=${attachment.name}>${nameOf(attachment.name)}</span>
       <span class="att-size">${formatAttachmentSize(attachment.size)}</span>
       <button data-ui-exempt type="button" class="att-remove" title="Remove" disabled=${busy}
         aria-label=${`Remove ${attachment.name}`} onClick=${() => remove(attachment.id)}>✕</button>

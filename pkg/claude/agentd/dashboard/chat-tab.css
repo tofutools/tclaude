@@ -435,8 +435,16 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-picture { max-width: 100%; padding: 0; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); overflow: hidden; cursor: zoom-in; }
 .chat-picture:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .chat-picture img { display: block; max-width: 100%; max-height: 200px; min-width: 40px; min-height: 40px; object-fit: contain; }
-.chat-file { display: flex; align-items: center; gap: 8px; max-width: 460px; padding: 5px 9px; }
-.chat-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Several stand beside each other as tiles of one size, two or three in a row where there is little room. */
+.chat-pictures:not([data-count="1"]) { --in-a-row: 3; max-width: 560px; }
+.chat-pictures[data-count="2"] { --in-a-row: 2; }
+.chat-pictures:not([data-count="1"]) .chat-picture { width: min(180px, calc((100% - (var(--in-a-row) - 1) * 8px) / var(--in-a-row))); aspect-ratio: 1; }
+.chat-pictures:not([data-count="1"]) img { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+/* A name that does not fit beside the rest has a line of its own, or two. */
+.chat-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-width: 460px; padding: 5px 9px; }
+.chat-file-name { flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; }
+.chat-file small { margin-right: auto; }
+.chat-composer .spawn-attachments-list .att-name { white-space: normal; overflow-wrap: anywhere; }
 .chat-file small { color: var(--ui-muted); }
 
 /* Writing */
