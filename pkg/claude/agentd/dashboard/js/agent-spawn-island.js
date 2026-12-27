@@ -315,6 +315,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     defaultTerminal: current.defaultTerminal,
     normalizeNames: current.normalizeNames,
     remoteSpawn: !!(current.remote || current.target),
+    chat: current.chat,
   }), [current]);
   const rememberedEffort = (model) => actions.rememberedEffort(model);
   // A reopened queued spawn restores its stored draft over a fresh one, so a
@@ -343,13 +344,14 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       autoFocus: actions.autoFocusDefault(),
       rememberedEffort,
     });
-    return current.options.role ? { ...value, role: current.options.role } : value;
+    const start = { chatThread: current.options.chatThread, chatIn: current.options.from?.thread || null };
+    return { ...value, ...start, ...(current.options.role ? { role: current.options.role } : {}) };
   }, [current]);
   // carried is what the opener already typed (the phone's short spawn
   // sheet: its prompt and name). It is the operator's input, so it survives
   // the profile applied below and makes the form dirty.
   const carried = useMemo(() => Object.fromEntries(Object.entries({
-    initialMessage: current.options.initialMessage, name: current.options.name, chatThread: current.options.chatThread,
+    initialMessage: current.options.initialMessage, name: current.options.name,
   }).filter(([, value]) => typeof value === 'string' && value !== '')), [current]);
   const [draft, setDraft] = useState(() => ({ ...initial, ...carried }));
   const [baseline, setBaseline] = useState(initial);
@@ -1368,11 +1370,11 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Initial msg</span>
       <textarea id="agent-spawn-init-msg" rows="4" value=${draft.initialMessage} disabled=${busy}
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
-        placeholder="optional — the new agent's task brief; delivered to its inbox, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
+        placeholder="optional — the new agent's task, newlines preserved (≤16384 bytes)" spellcheck="false"></textarea>
     </label>
     ${chatPlaces && draft.harness !== 'shell' && html`<label class="cron-create-row" id="agent-spawn-chat-thread-row">
       <span class="cron-create-label">Chat thread</span>
-      <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${current.options.from?.thread || null}
+      <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null}
         hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
       <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces)}</small></span>
     </label>`}

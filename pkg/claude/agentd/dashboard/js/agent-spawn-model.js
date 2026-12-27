@@ -1,4 +1,4 @@
-import { chatStartBody } from './chat-start-model.js';
+import { chatStartBody, isThreadID, startNow } from './chat-start-model.js';
 import { readReviewer, reviewerValue } from './approval-controls.js';
 import { CODEX_BUILTIN_FILTERED_NETWORK_DETAIL } from './sandbox-network-disclosure.js';
 import { shareOptions, shareSpawnFields } from './usage-share-model.js';
@@ -748,6 +748,8 @@ export function createSpawnDraft({
     contextFeatures: {},
     // Where the task becomes a thread in the chat: '' for the group's channel.
     chatThread: '',
+    // The thread { id, title } that it was opened in, which is then a choice of its own.
+    chatIn: null,
     // Per-agent relaunch rows this spawn sets (field → mode, or "inherit"):
     // the operator's own, so a profile change or Clear keeps them.
     relaunchPolicy: {},
@@ -777,6 +779,7 @@ export function selectSpawnGroup(draft, groupName, context) {
   return {
     ...draft,
     group: text(groupName),
+    chatThread: startNow(text(draft.chatThread), text(groupName) === draft.group),
     cwd,
     cwdOrigin: replaceCwd && nextCwd ? 'group' : replaceCwd ? '' : draft.cwdOrigin,
     wtRepo: draft.wtRepoEdited ? draft.wtRepo : cwd,
@@ -1242,7 +1245,9 @@ export function validateSpawnDraft(draft, context) {
     return 'name may use only letters, digits, underscore and dash (max 64 chars)';
   }
   const usableName = context.normalizeNames ? normalizeSpawnName(rawName) : rawName;
-  if (!usableName && !text(draft.descr).trim() && !deriveSpawnNameFromMessage(draft.initialMessage)) {
+  // In a thread that is there, what is said in it is the task.
+  const inThread = context.chat && draft.harness !== 'shell' && isThreadID(draft.chatThread);
+  if (!usableName && !text(draft.descr).trim() && !deriveSpawnNameFromMessage(draft.initialMessage) && !inThread) {
     return 'give the agent a name or an initial description';
   }
   if (draft.worktree === WT_NEW && !text(draft.worktreeBranch).trim()) {
@@ -1319,8 +1324,8 @@ export function buildSpawnRequest(draft, context, worktreeSelection, attachmentP
   // Tell the daemon not to pop a native window; its ordinary browser-focus
   // response then lets the dashboard attach the new pane in the Terminals tab.
   if (draft.autoFocus && context.defaultTerminal === 'web') body.auto_focus_web = true;
-  // The chat of another machine is not this one's.
-  if (!context.remoteSpawn) Object.assign(body, chatStartBody(draft.chatThread));
+  // Not with the chat off or for another machine, and a shell cannot read it.
+  if (context.chat && draft.harness !== 'shell') Object.assign(body, chatStartBody(draft.chatThread));
   if (draft.profile) body.profile = draft.profile;
   if (attachmentPaths.length) body.attachments = [...attachmentPaths];
   if (draft.effort) body.effort = draft.effort;

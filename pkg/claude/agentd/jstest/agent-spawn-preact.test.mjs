@@ -765,7 +765,7 @@ test('worktree creation reports backend-owned config-lock retry progress', async
   assert.ok(progress.some((message) => /retrying upstream setup \(2\/10\)/.test(message)));
 });
 
-async function mountSpawn(t, overrides = {}) {
+async function mountSpawn(t, overrides = {}, snapshot = {}) {
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -773,7 +773,7 @@ async function mountSpawn(t, overrides = {}) {
   ]);
   const state = createAgentSpawnState({
     getSnapshot: () => ({
-      groups, harnesses, roles, sandbox_impl: sandboxImpl, user_default_model: 'sonnet',
+      groups, harnesses, roles, sandbox_impl: sandboxImpl, user_default_model: 'sonnet', ...snapshot,
     }),
   });
   const calls = [];
@@ -2213,6 +2213,29 @@ test('a reopened queued spawn restores its draft, saves on Ctrl+Enter, and launc
   assert.deepEqual(log.map(([kind]) => kind).filter((kind) => kind !== 'upload'), ['worktree', 'spawn', 'delete']);
   assert.equal(log.find(([kind]) => kind === 'delete')[1], 42);
   assert.equal(state.dialog.value, null);
+  mounted.cleanup();
+});
+
+test('a queued start in a thread keeps the thread, also when it is opened again', async (t) => {
+  const log = [];
+  const places = { group: 'alpha', default: 'ch_a', places: [{ id: 'ch_a', name: 'alpha', group: 'alpha', kind: 'main' }] };
+  const mounted = await mountSpawn(t, { ...queueActions(log), loadChatPlaces: async () => places, spawn: async (request) => { log.push(['spawn', request.body.chat_thread]); return {}; } }, { chat: {} });
+  const { harness, host, state } = mounted;
+  state.open({ groupName: 'alpha', from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' } } });
+  await flush(harness);
+  await settleWorktrees(harness);
+  await harness.act(() => hotkey(harness, host, { shift: true }));
+  await flush(harness);
+  const [, , draft] = log.find(([kind]) => kind === 'save');
+  state.open({ queued: { id: 9, created_at: new Date().toISOString(), draft } });
+  await flush(harness);
+  await settleWorktrees(harness);
+  const select = host.querySelector('#agent-spawn-chat-thread');
+  assert.equal(select.value, 'po_1');
+  assert.equal(select.options[0].textContent, 'In the thread: Paint');
+  host.querySelector('#agent-spawn-submit').click();
+  await flush(harness);
+  assert.deepEqual(log.filter(([kind]) => kind === 'spawn'), [['spawn', 'po_1']]);
   mounted.cleanup();
 });
 

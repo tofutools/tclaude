@@ -43,3 +43,18 @@ test('without a message there is nothing to choose, but in a thread', async (t) 
     ['The main channel, # web', 'No thread, give agents their task directly', 'A channel that is not there any more', '# ui', '🔒 ops', '# design/ideas']);
   await view.unmount();
 });
+
+test('the request has the choice only where there is a chat to post in', async (t) => {
+  const { importDashboardModule } = await createPreactHarness(t);
+  const { buildSpawnRequest, createSpawnDraft, selectSpawnGroup, validateSpawnDraft } = await importDashboardModule('js/agent-spawn-model.js');
+  const context = { groups: [{ name: 'web' }, { name: 'design' }], harnesses: [{ name: 'claude' }], roles: [], chat: true };
+  const draft = { ...createSpawnDraft({ ...context, groupName: 'web', rememberedEffort: () => '' }), chatThread: 'po_1' };
+  const chat = (one, at = context) => { const { chat_thread, chat_channel } = buildSpawnRequest(one, at).body; return chat_thread || chat_channel || ''; };
+  assert.equal(chat(draft), 'po_1');
+  assert.equal(chat(draft, { ...context, chat: false }), '');
+  assert.equal(chat({ ...draft, harness: 'shell' }), '');
+  assert.equal(validateSpawnDraft(draft, context), '', 'the thread is the task');
+  assert.match(validateSpawnDraft({ ...draft, chatThread: '' }, context), /name or an initial/);
+  const moved = (chatThread, to) => selectSpawnGroup({ ...draft, chatThread }, to, context).chatThread;
+  assert.deepEqual([moved('ch_ui', 'design'), moved('ch_ui', 'web'), moved('none', 'design'), moved('po_1', 'design')], ['', 'ch_ui', 'none', 'po_1']);
+});

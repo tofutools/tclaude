@@ -414,9 +414,20 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   await settle(harness);
   form = await open({ note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' } });
   assert.equal(form.querySelector('[type=submit]').disabled, false, 'the thread is the task');
+  assert.match(form.querySelector('textarea').placeholder, /^Optional/);
   await harness.fireEvent(form, 'submit');
   await settle(harness);
   assert.deepEqual(sent, [{ initial_message: 'Paint', chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
+
+  // The places may be late or not come: the thread that it was opened on still counts.
+  const full = [];
+  const failing = async (url, init) => { if (url.startsWith('/v1/chat/places')) throw new Error('gone'); return fetchImpl(url, init); };
+  await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', fetchImpl: failing, from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' }, name: 'painter', profile: 'reviewer' }, openFull: (...args) => full.push(args) }));
+  await settle(harness);
+  form = c.querySelector('.phone-sheet form');
+  await harness.fireEvent(form, 'submit');
+  await settle(harness);
+  assert.deepEqual(sent.at(-1), { name: 'painter', profile: 'reviewer', chat_thread: 'po_1' }, 'another try has the name and profile of the first');
 });
 
 test('a refused spawn keeps the sheet open', async (t) => {

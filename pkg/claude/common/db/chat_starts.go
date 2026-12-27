@@ -88,6 +88,19 @@ func listChatStarts(ids []string) ([]*ChatStart, error) {
 	return queryRows(d, scanChatStart, chatStartSelect+` WHERE s.post_id IN (SELECT value FROM json_each(?))`, string(list))
 }
 
+// NewestChatStart is the newest start in a thread, nil for none.
+func NewestChatStart(rootID string) (*ChatStart, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	s, err := scanChatStart(d.QueryRow(chatStartSelect+` JOIN chat_posts p ON p.id = s.post_id WHERE s.root_id = ? ORDER BY p.seq DESC LIMIT 1`, rootID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return s, err
+}
+
 // ListChatStarting lists the starts of which nobody knows yet how they went.
 func ListChatStarting() ([]*ChatStart, error) {
 	d, err := Open()

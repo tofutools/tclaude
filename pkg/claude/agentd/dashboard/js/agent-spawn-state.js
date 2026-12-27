@@ -1,3 +1,4 @@
+import { carriedStart } from './chat-start-model.js';
 import { signal } from '@preact/signals';
 import { remoteSpawnContext } from './agent-spawn-remote.js';
 import { nodeSnapshot } from './node-api.js';
@@ -52,7 +53,7 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         // from the chat { thread: { id, title } } or { place: a channel's id }.
         from: options?.from || null,
         // Where the task becomes a thread (chat-start-field.js), chosen by the opener.
-        chatThread: String(options?.chatThread || options?.from?.thread?.id || options?.from?.place || ''),
+        chatThread: String(carriedStart(options?.from, options?.chatThread)),
         // A queued spawn reopened for edit (or launch, with autoSpawn): its id,
         // stored draft and queue time. Null for an ordinary fresh dialog.
         queued: options?.queued?.id ? Object.freeze({

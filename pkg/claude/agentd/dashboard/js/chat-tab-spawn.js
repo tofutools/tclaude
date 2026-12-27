@@ -11,9 +11,9 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 // spawnFrom is what the dialog is told of the channel: a note to show, and what to do
 // with the new agent. It opens no terminal over the chat.
 // thread is the one that the agent is started in, { id, title }; else its task starts one in
-// the channel.
-export function spawnFrom({ channel, thread = null, snapshot, add, notify, wait = pause }) {
-  const at = thread ? { thread } : { place: channel.id };
+// the channel. first is { name, profile } of a try before.
+export function spawnFrom({ channel, thread = null, first = null, snapshot, add, notify, wait = pause }) {
+  const at = thread ? { thread, ...first } : { place: channel.id };
   // The daemon lets an agent in that is started in a thread there.
   if (!channel.private || thread) return { note: '', onSpawned: null, ...at };
   const failed = (why) => notify(`The new agent was not added to ${channel.name}${why ? `: ${why}` : ''}. Use “Add agents…” there.`, true);

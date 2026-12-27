@@ -201,6 +201,8 @@ type chatPostJSON struct {
 	TaskFor *chatStartJSON `json:"task_for,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
+	// Retry is on the entry of a failed start, for the operator, while it is the thread's newest.
+	Retry *chatRetryJSON `json:"retry,omitempty"`
 	// Found is the answer that fits a channel's filter, when the post itself does not.
 	Found *chatFoundJSON `json:"found,omitempty"`
 }
@@ -211,6 +213,12 @@ type chatStartJSON struct {
 	// State is "starting", "running" or "failed", and Why the reason of the last.
 	State string `json:"state"`
 	Why   string `json:"why,omitempty"`
+}
+
+// chatRetryJSON is what a start that failed was asked with, for another try.
+type chatRetryJSON struct {
+	Name    string `json:"name"`
+	Profile string `json:"profile"`
 }
 
 func chatStartView(s *db.ChatStart) *chatStartJSON {
@@ -283,6 +291,15 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
+		}
+		if by.operator() && p.Source == db.ChatSourceStart {
+			s, err := db.NewestChatStart(p.RootID)
+			if err != nil {
+				return nil, err
+			}
+			if s != nil && s.Agent == p.Author && s.State == db.ChatStartFailed {
+				view.Retry = &chatRetryJSON{Name: s.Name, Profile: s.Profile}
+			}
 		}
 		if by.operator() {
 			view.FileLinks = fileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")

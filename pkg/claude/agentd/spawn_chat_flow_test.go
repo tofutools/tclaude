@@ -23,6 +23,7 @@ type startPost struct {
 	Mentions                 []struct{ ID string }
 	AuthorName               string      `json:"author_name"`
 	TaskFor                  *startedFor `json:"task_for"`
+	Retry                    *struct{ Name, Profile string }
 	State                    *struct {
 		Replies int
 		Start   *startedFor
@@ -234,6 +235,8 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.NotContains(t, entry.Body, "TOKEN")
 	require.Len(t, entry.Mentions, 1)
 	assert.Equal(t, chatAgentID(t, chatAnn), entry.Mentions[0].ID)
+	require.NotNil(t, entry.Retry, "the operator can try again")
+	assert.Equal(t, "worker", entry.Retry.Name)
 
 	rec.fail = nil
 	again := h.mustSpawn(chatAnn, map[string]any{"name": "next", "chat_thread": root.ID})
@@ -245,6 +248,9 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	next := &startedFor{ID: again.AgentID, Name: "next", State: "running"}
 	assert.Equal(t, next, root.State.Start, "the mark goes")
 	thread = h.threadPosts(root.ID)
+	for _, p := range thread {
+		assert.Nil(t, p.Retry, "another one was started")
+	}
 	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
 }
 

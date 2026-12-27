@@ -2,7 +2,7 @@
 // group's channel, 'none', a channel's id, or a thread's.
 
 export const NO_THREAD = 'none';
-const isThreadID = (value) => String(value).startsWith('po_');
+export const isThreadID = (value) => String(value).startsWith('po_');
 
 export const placeName = (place) => `${place.private ? '🔒' : '#'} ${place.kind === 'main' ? place.group : place.linked ? `${place.group}/${place.name}` : place.name}`;
 
@@ -34,3 +34,11 @@ export const chatStartHint = (value, hasText, answer) => {
 };
 
 export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });
+
+// carriedStart is where the opener of a form has the task go: from is { thread: { id, title } }
+// or { place }. chosen is what was picked in a form before, '' for the group's channel.
+export const carriedStart = (from, chosen) => chosen ?? (from?.thread?.id || from?.place || '');
+
+// startNow is the choice as it counts for a group: a channel is only one of the group it was
+// chosen in, a thread is one for every group.
+export const startNow = (value, sameGroup) => (sameGroup || value === NO_THREAD || isThreadID(value) ? value : '');
