@@ -275,7 +275,7 @@ test('transient reroute invalidates return lanes when moved nodes change the rig
   assert.ok(rerouted.points[1].x > movedX.x + movedX.width / 2, 'return lane stays outside moved node');
 });
 
-test('transient reroute stays responsive on a representative larger graph', () => {
+test('a frame of a drag on a larger graph routes only the edges of the moved step anew', () => {
   const count = 120;
   const layout = layoutProcessGraph({
     nodes: Array.from({ length: count }, (_, index) => ({ id: `n${index}`, type: 'task' })),
@@ -284,13 +284,15 @@ test('transient reroute stays responsive on a representative larger graph', () =
       ...Array.from({ length: count - 2 }, (_, index) => ({ from: 'n0', to: `n${index + 2}` })),
     ],
   });
-  const start = performance.now();
   let frame = layout;
   for (let index = 0; index < 30; index += 1) {
     // Moving the far leaf exercises a long obstacle-routed incident edge while
     // the many unrelated long edges must retain their already-computed routes.
     const node = layout.nodes.find((candidate) => candidate.id === `n${count - 1}`);
     frame = rerouteProcessLayout(layout, new Map([[node.id, { x: node.x + index, y: node.y + index }]]));
+    // An edge that keeps its route keeps its very points. Routing is what a frame costs.
+    const routed = frame.edges.filter((edge, at) => edge.points !== layout.edges[at].points).map((edge) => `${edge.from}-${edge.to}`);
+    assert.deepEqual(routed.sort(), ['n0-n119', 'n118-n119'], `frame ${index}`);
   }
   assert.equal(frame.edges.length, (count - 1) + (count - 2));
   assert.equal(
@@ -303,7 +305,6 @@ test('transient reroute stays responsive on a representative larger graph', () =
     layout.edges.find((edge) => edge.from === 'n0' && edge.to === 'n119').path,
     'the moved leaf long edge is rerouted',
   );
-  assert.ok(performance.now() - start < 2000, '30 transient frames should stay comfortably interactive');
 });
 
 test('natural top-down geometry snaps every node shape to its fixed port anchors', () => {
