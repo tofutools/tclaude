@@ -246,7 +246,7 @@ When a notice says that you confirm, look whether it is done, then
 
 When the answer to your command says that the operator has a status, as `back at 14:00`, go on with
 what does not need them until then. A picture, a line about you and a status of your own are there
-if you want them, once and not again and again: `tclaude agent about --help`.
+if you want them, once and not again and again: `tclaude agent about`.
 
 ## Read more
 
