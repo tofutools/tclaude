@@ -14,22 +14,28 @@ const messageFilesOfAgents = `SELECT a.storage_path AS path, a.size_bytes AS siz
 	UNION SELECT f.storage_path, f.size_bytes, p.author FROM chat_post_files f JOIN chat_posts p ON p.id = f.post_id
 		WHERE p.author <> '` + ChatOperator + `' AND f.storage_path <> ''`
 
-// MessageFilesUsed is how much is stored for all agents, and for one of them.
-type MessageFilesUsed struct{ Bytes, Files, AgentBytes, AgentFiles int64 }
-
-// MessageFileUsage counts the files that agents sent, in messages and in the chat. The
-// operator's do not count, nor those from other machines, which have a limit of their own.
-func MessageFileUsage(agentID string) (u MessageFilesUsed, err error) {
-	d, err := Open()
-	if err != nil {
-		return u, err
-	}
-	err = d.QueryRow(`SELECT COALESCE(SUM(size), 0), COUNT(*), COALESCE(SUM(size) FILTER (WHERE agent = ?1), 0), COUNT(*) FILTER (WHERE agent = ?1)
-		FROM (`+messageFilesOfAgents+`)`, agentID).Scan(&u.Bytes, &u.Files, &u.AgentBytes, &u.AgentFiles)
-	return u, err
+// SentFile is a stored file that counts for whoever sent it.
+type SentFile struct {
+	Path string
+	Size int64
+	// Mine: the sender that was asked for sent it.
+	Mine bool
 }
 
-// MessageFilesOfSize returns where files of that size lie, a few of them.
+func scanSentFile(s rowScanner) (f SentFile, err error) { return f, s.Scan(&f.Path, &f.Size, &f.Mine) }
+
+// MessageFilesOfAgents returns the files that agents sent, in messages and in the chat. The
+// operator's do not count, nor those from other machines, which have a limit of their own.
+func MessageFilesOfAgents(agentID string) ([]SentFile, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanSentFile, `SELECT path, size, agent = ? FROM (`+messageFilesOfAgents+`)`, agentID)
+}
+
+// MessageFilesOfSize returns where files of that size lie, those on notifications too. Many
+// can be names of one file.
 func MessageFilesOfSize(size int64) ([]string, error) {
 	d, err := Open()
 	if err != nil {
@@ -37,7 +43,8 @@ func MessageFilesOfSize(size int64) ([]string, error) {
 	}
 	return queryRows(d, func(s rowScanner) (path string, err error) { return path, s.Scan(&path) },
 		`SELECT storage_path FROM agent_message_attachments WHERE size_bytes = ?1
-		UNION SELECT storage_path FROM chat_post_files WHERE size_bytes = ?1 AND storage_path <> '' LIMIT 8`, size)
+		UNION SELECT storage_path FROM chat_post_files WHERE size_bytes = ?1 AND storage_path <> ''
+		UNION SELECT storage_path FROM human_message_attachments WHERE size_bytes = ?1`, size)
 }
 
 // MessageFile is a stored file with where it was sent: a message, a post, or both.

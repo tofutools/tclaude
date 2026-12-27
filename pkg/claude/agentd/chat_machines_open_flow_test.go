@@ -234,8 +234,8 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 		require.Len(t, asked.Edges, 2)
 	}
 	ask()
-	assert.Contains(t, asked.Note, "the agents of “web”, and you, can also read all of the open chat channels of “counterslop” on bob and post there, and from a later version on react there and mark as done the threads that they began or are asked in, if that machine opens them")
-	assert.Contains(t, asked.Note, "the agents of “counterslop” on bob, and the operator there, can also read all of the open chat channels of “web” and post there, and from a later version on react there and mark as done the threads that they began or are asked in.")
+	assert.Contains(t, asked.Note, "the agents of “web”, and you, can also read all of the open chat channels of “counterslop” on bob and post there, and from a later version on open and send files there, react, and mark as done the threads that they began or are asked in, if that machine opens them")
+	assert.Contains(t, asked.Note, "the agents of “counterslop” on bob, and the operator there, can also read all of the open chat channels of “web” and post there, and from a later version on open and send files there, react, and mark as done the threads that they began or are asked in.")
 	for _, edge := range asked.Edges {
 		require.NotEmpty(t, edge.Opens, edge.Direction)
 		assert.Contains(t, asked.Note, edge.Opens+" For messages only: tclaude agent groups link set web "+edge.ID+" --channels off")
@@ -272,7 +272,7 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 		return view.Items[0].Note
 	}
 	id, link := propose()
-	assert.Contains(t, note(id), "the owners of “counterslop” on bob, and the operator there, can also read all of the open chat channels of “web” and post there, and from a later version on react there and mark as done the threads that they began or are asked in.")
+	assert.Contains(t, note(id), "the owners of “counterslop” on bob, and the operator there, can also read all of the open chat channels of “web” and post there, and from a later version on open and send files there, react, and mark as done the threads that they began or are asked in.")
 	assert.Contains(t, note(id), "tclaude agent groups link set web "+link+" --channels off")
 	accept := func(id, link string) *db.FederationGroupLink {
 		t.Helper()

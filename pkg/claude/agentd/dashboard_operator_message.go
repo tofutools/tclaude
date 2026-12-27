@@ -260,6 +260,7 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 		if err := copyOperatorAttachment(src, dst); err != nil {
 			return cleanup(err)
 		}
+		shareStoredFile(dst, info.Size())
 		ct := mime.TypeByExtension(filepath.Ext(name))
 		if ct == "" {
 			ct = "application/octet-stream"

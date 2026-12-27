@@ -318,10 +318,15 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   as such: only the laptop says so, and an agent should not take it as their word.
 - Posts, channels and agents have `@laptop` behind their ids, so that each can be copied into the
   next command. In a post `@bob@laptop` names Bob there.
-- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread`, the
-  filters and reactions don't work there yet, and are refused by name.
-  A link covers reactions too, and marking as done the threads that one began or is asked in.
-  Both come with a later version, and nobody is told of the link again then.
+- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread` and
+  reactions don't work there yet, and are refused by name.
+  A link covers opening and sending files too, reactions, and marking as done the threads that one
+  began or is asked in. These come with a later version, and nobody is told of the link again then.
+- **One channel there can be searched and filtered**: `chat history ch:web/plans@laptop --grep blue`,
+  `chat search blue --in ch:web/plans@laptop`. That machine searches, by the right to read, and
+  nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows
+  it. A search over everything leaves other machines out. A machine searches there twice at once and
+  for 2 seconds at most; one that is stopped says so.
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
   is something travels; the text is read there when it is shown.
