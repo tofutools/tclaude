@@ -531,7 +531,7 @@ test('a peer view hands fleet administration back to this node', async (t) => {
 
 const STOPS = [
   { kind: 'schedule', id: '4', name: 'nightly', act: 'made' }, { kind: 'schedule', id: '5', name: 'weekly', act: 'changed', off: true },
-  { kind: 'standing_order', id: '2', name: 'triage', act: 'enabled' }, { kind: 'run', id: 'run_1', name: 'release', act: 'made' }, { kind: 'spawn', id: '9', name: 'fixer', act: 'made' },
+  { kind: 'standing_order', id: '2', name: 'triage', act: 'enabled' }, { kind: 'run', id: 'run_1', name: `release@sha256:${'5f'.repeat(32)}`, act: 'made' }, { kind: 'spawn', id: '9', name: 'fixer', act: 'made' },
 ];
 const words = (el) => el.textContent.replace(/\s+/g, ' ');
 
@@ -544,8 +544,10 @@ test('Untrust and Restrict say what stops, and list it afterwards', async (t) =>
   const before = words(s.q('#fleet-untrust-modal .fa-stops'));
   assert.match(before, /stops what forge set up here: 2 schedules, 1 standing order, 1 run, 1 agent waiting to start\./);
   assert.match(before, /nightly.*weekly ?changed by forge \(off already\).*triage ?switched on by forge.*paused, not deleted.*Agents that it started stay\. ?$/);
+  assert.match(before, /run release \(run_1\)/);
+  assert.doesNotMatch(before, /sha256/);
   await s.click(s.q('#fleet-untrust-submit'));
-  assert.match(words(s.q('#fleet-untrust-modal')), /no longer trusted.*Paused: what forge set up here.*release.*Switch on in Automations.*Not started any more:.*fixer/);
+  assert.match(words(s.q('#fleet-untrust-modal')), /no longer trusted.*Off now: what forge set up here.*release.*Switch on in Automations.*Not started any more:.*fixer/);
   await s.click(s.q('#fleet-untrust-close'));
   assert.equal(s.toasts.at(-1), 'Untrusted forge');
 
@@ -553,7 +555,7 @@ test('Untrust and Restrict say what stops, and list it afterwards', async (t) =>
   await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
   assert.match(words(s.q('#fleet-restrict-modal .fa-stops')), /from before it was kept who set it up/);
   await s.click(s.q('#fleet-restrict-submit'));
-  assert.match(words(s.q('#fleet-restrict-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
+  assert.match(words(s.q('#fleet-restrict-modal')), /lab is now restricted.*Off now: what lab set up here.*nightly/);
   await s.click(s.q('#fleet-restrict-close'));
   assert.equal(s.toasts.at(-1), 'lab is now restricted');
 
@@ -1003,7 +1005,7 @@ test('applying a restricted profile to an unrestricted peer says what stops', as
   for (let i = 0; i < 200 && !s.q('#fleet-apply-modal .fa-stops'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
   assert.match(words(s.q('#fleet-apply-modal .fa-stops')), /stops what lab set up here: 1 schedule\..*nightly/);
   await s.click(s.q('#fleet-apply-submit'));
-  assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
+  assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Off now: what lab set up here.*nightly/);
   await s.click(s.q('#fleet-apply-close'));
   assert.equal(s.toasts.at(-1), 'Applied test-rig to lab');
   s.actions.applyProfile = async () => { throw Object.assign(new Error('conflict'), { body: { plan: { changes: [], conflicts: ['x'] } } }); };

@@ -17637,6 +17637,8 @@ body.wizard #launch-target :is(.lt-carry-k, .lt-consequence) { color: #e7d9f5; }
 .fa-links { margin: 10px 0; padding: 2px 10px; border: 1px solid #30363d; border-radius: 6px; font-size: 13px; font-weight: normal; }
 .fa-links ul { margin: 0; padding: 0; list-style: none; }
 .fa-links li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 0; border-top: 1px solid #21262d; overflow-wrap: anywhere; }
+/* A long list scrolls by itself: what it means and the buttons stay in sight. */
+.fa-links .fa-stop-rows { max-height: clamp(96px, 100vh - 480px, 280px); overflow-y: auto; }
 .fa-links-open { color: #e3b341; }
 .fa-links-do { display: flex; flex-basis: 100%; justify-content: flex-end; gap: 6px; }
 .fa-grants-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 10px; }

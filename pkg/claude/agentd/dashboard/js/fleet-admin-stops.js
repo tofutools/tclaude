@@ -27,8 +27,12 @@ export function countOf(items) {
 // What the machine did to it, where it didn't make it.
 const actText = ({ act }, label) => ({ changed: `changed by ${label}`, enabled: `switched on by ${label}` })[act] || '';
 
+// A run's name is its template's reference, of which the hash says nothing here: its id tells
+// it from the template's other runs, as on the command line.
+const nameText = ({ kind, id, name }) => (kind === 'run' ? name?.split('@sha256')[0] : name) || id;
+
 function StopRows({ items, label }) {
-  return html`<ul>${items.map((item) => html`<li key=${`${item.kind} ${item.id}`} data-stop=${item.kind}><span>${word(item.kind)} <b>${item.name || item.id}</b></span>
+  return html`<ul class="fa-stop-rows" tabindex="0">${items.map((item) => html`<li key=${`${item.kind} ${item.id}`} data-stop=${item.kind}><span>${word(item.kind)} <b>${nameText(item)}</b>${item.kind === 'run' && nameText(item) !== item.id && ` (${item.id})`}</span>
     <span class="muted">${[actText(item, label), item.off && '(off already)'].filter(Boolean).join(' ')}</span></li>`)}</ul>`;
 }
 
@@ -51,7 +55,7 @@ export function HasStopped({ stopped, label }) {
   const paused = stopped.filter((item) => !ENDS.has(item.kind));
   const over = stopped.filter((item) => ENDS.has(item.kind));
   return html`<div class="fa-links fa-stopped" role="status">
-    ${paused.length > 0 && html`<p class="fa-para">Paused: what ${label} set up here.</p><${StopRows} items=${paused} label=${label} />
+    ${paused.length > 0 && html`<p class="fa-para">Off now: what ${label} set up here.</p><${StopRows} items=${paused} label=${label} />
       <p class="fa-para muted">Switch on in Automations what should go on. It is yours from then on.</p>`}
     ${over.length > 0 && html`<p class="fa-para">Not started any more:</p><${StopRows} items=${over} label=${label} />`}
   </div>`;
