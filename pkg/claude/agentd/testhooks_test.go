@@ -49,6 +49,17 @@ func cleanupAgentdTestDB(t testing.TB) {
 	t.Cleanup(WaitForBackgroundForTest)
 }
 
+// awaitForTest waits for an event. The limit only ends a test in which it never comes; nothing is
+// measured by it.
+func awaitForTest(t testing.TB, event <-chan struct{}, why string) {
+	t.Helper()
+	select {
+	case <-event:
+	case <-time.After(30 * time.Second):
+		t.Fatal(why)
+	}
+}
+
 // BuildHandlerForTest exposes the production /v1 mux to flow tests in
 // `package agentd_test`. The mux is identical to what serve() installs
 // — minus the socket plumbing. The _test.go suffix keeps it out of

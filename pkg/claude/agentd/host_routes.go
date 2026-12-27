@@ -35,6 +35,7 @@ type hostRouteLease struct {
 	adapter      *routeadapter.Adapter
 	cancel       context.CancelFunc
 	audited      bool
+	closed       chan struct{} // closed once nothing of the lease is left
 }
 
 var hostRouteLeases = struct {
@@ -127,7 +128,7 @@ func openHostRouteMode(route *db.AgentRoute, port int, mode string) (*hostRouteL
 	ctx, cancel := context.WithCancel(context.Background())
 	id := hostRouteLeasePrefix + strings.ReplaceAll(uuid.NewString(), "-", "")
 	lease := &hostRouteLease{ID: id, RouteID: route.ID, ConsumerKind: "host", Mode: mode, OpenedAt: time.Now(),
-		groupID: route.GroupID, publisher: publisher, adapter: adapter, cancel: cancel,
+		groupID: route.GroupID, publisher: publisher, adapter: adapter, cancel: cancel, closed: make(chan struct{}),
 		consumer: routebroker.ConsumerAuth{LeaseID: id, RouteID: route.ID, AgentID: "operator-host", ConvID: id, LaunchGeneration: id, GroupGeneration: route.GroupGeneration}}
 	hostRouteLeases.Lock()
 	if hostRouteLeases.closing {
@@ -217,12 +218,21 @@ func closeHostRoute(id, reason string) {
 	if lease == nil {
 		return
 	}
+	defer close(lease.closed)
 	lease.cancel()
 	lease.adapter.Close()
 	if lease.audited {
 		if err := db.RecordHostRouteAudit("host-close", lease.groupID, lease.RouteID, id, reason+": "+lease.Endpoint); err != nil {
 			slog.Warn("host route close audit failed", "lease", id, "error", err)
 		}
+	}
+}
+
+// closeHostRoutesOf closes a withdrawn route's leases at once, so that neither the withdrawal's answer
+// nor a list after it still names them as open. The poll of each lease finds the other revocations.
+func closeHostRoutesOf(routeID, reason string) {
+	for _, lease := range hostRoutesForRoute(routeID) {
+		closeHostRoute(lease.ID, reason)
 	}
 }
 

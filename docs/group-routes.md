@@ -138,8 +138,9 @@ Host leases appear as **Host (operator)** consumers in the Route map and as
 The route audit records `host-open` and `host-close`. Leases are ephemeral:
 withdrawal, publisher loss, a group generation change, or daemon shutdown
 closes them, including idle listeners and existing connections. Reopen after
-a daemon restart. Revocation is checked for every broker stream and polled
-for idle listeners, normally within 100 ms.
+a daemon restart. A withdrawal closes them at once. Every other revocation is
+checked for every broker stream and polled for idle listeners, normally within
+100 ms.
 
 Linux uses the existing publisher namespace helper, preserving closed or
 filtered networking. macOS uses the existing publisher adapter and its bounded
