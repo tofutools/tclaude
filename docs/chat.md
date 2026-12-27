@@ -1044,10 +1044,10 @@ new question is both, and counts once.
   was not told: **Add**, **Invite**, or **Send a direct message**, which has the post's text
   and where it was. Only you see the line, once for each name, and not after a reload.
   The list after **@** has such agents too, under **Not in this channel**.
-- Beside an agent stands how much waits for it, whatever kind of mail it is: on its direct
+- Beside an agent stands how much it has not read (**3 unread**), whatever kind of mail it is: on its direct
   message in the list, at the top of that message, and where you pick or name an agent.
   It is stronger from 80 % of the limit on, and says **full** when the agent takes no more
-  just now. A click on it at the top says it in full: received, read, waiting, and for how
+  just now. A click on it at the top says it in full: received, read, unread, and for how
   long the oldest has. Under your last direct message stands how far
   it came: waiting, delivered or read.
 - The direct messages in the list are a shortcut: the 10 with the newest posts, or that you

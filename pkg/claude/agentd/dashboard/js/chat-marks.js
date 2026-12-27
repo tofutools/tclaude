@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { createChatAPI } from './chat-tab-api.js';
-import { chatLocation, postTitle, unreadOf, waitedFor } from './chat-tab-model.js';
+import { asYou, chatLocation, postTitle, unreadOf, waitedFor } from './chat-tab-model.js';
 import { NARROW } from './chat-tab-state.js';
 import { fleetOwnName } from './fleet-merged-model.js';
 import { useDismissablePopover } from './hover-popover.js';
@@ -74,7 +74,7 @@ export function AgentChatMark({ member, snapshot }) {
 
 function NewsRow({ row, onOpen }) {
   const { post } = row;
-  const text = postTitle(post.body) || post.files?.map((file) => file.filename).join(', ') || 'A post';
+  const text = asYou(postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A post';
   return html`<li><${ChatLink} class="chat-news-row" onOpen=${onOpen} to=${newsLocation({ ...row, post: post.id })}>
     <span class="chat-news-facts">${row.private ? '🔒' : '#'} ${row.channel_name} · ${waitedFor(post.created_at)}${row.new > 1 ? ` · ${row.new} new` : ''}
       ${row.waits ? html` <span class=${chipClass({ you: true })}>◆ waiting for you</span>` : row.named ? html` <span class=${chipClass({ you: true })}>@you</span>` : null}</span>

@@ -6,7 +6,7 @@ import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { createChatAPI } from './chat-tab-api.js';
-import { CHAT_WAITING, chatLocation, isDirect, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { asYou, CHAT_WAITING, chatLocation, isDirect, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { toPath } from './nav-history-core.js';
 import { Card } from './phone-ui.js';
 import { Button } from './ui-components.js';
@@ -33,7 +33,7 @@ export function ChatQuestions({ chat, navigate, source = api }) {
     const place = isDirect(row.channel) ? 'Direct message' : `${row.channel.private ? '🔒' : '#'} ${row.channel.name}`;
     return html`<${Card} accent="q" class="phone-now-card" key=${row.thread}><button data-ui-exempt type="button" class="phone-chat-question" onClick=${() => navigate(toPath(chatLocation(row.channel.id, row.thread)))}>
       <span class="phone-chat-place">${place} · ${waitedFor(row.updated_at)}</span>
-      <span class="phone-chat-asks"><strong>${post.author_name}</strong> ${post.title || postTitle(post.body) || post.files?.map((file) => file.filename).join(', ') || 'A question'}</span></button><//>`;
+      <span class="phone-chat-asks"><strong>${post.author_name}</strong> ${asYou(post.title || postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A question'}</span></button><//>`;
   })}
   ${rest > 0 && html`<${Button} class="phone-btn phone-wide" onClick=${() => navigate(toPath(chatLocation(CHAT_WAITING)))}>${rest}${shown.length ? ' more' : ''} question${rest === 1 ? '' : 's'} in the chat ›<//>`}`;
 }

@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { QuietNews } from './chat-tab-list.js';
-import { authorName, clockTime, postLine } from './chat-tab-model.js';
+import { authorName, clockTime, shownLine } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoldedTasks } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
@@ -121,7 +121,7 @@ export function DoneRun({ posts, open, news }) {
   const quiet = posts.reduce((all, post) => all + (news?.[post.id]?.quiet || 0), 0);
   return html`<div class="chat-post-folded chat-done-run" data-post=${posts[0].id} data-posts=${posts.map((post) => post.id).join(' ')}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded=${open} title=${open ? 'Make them one line' : 'Show them, a line each'} onClick=${() => openRun(posts, !open)}>
-      <span class="chat-folded-mark">✓ ${posts.length} DONE</span><span class="chat-folded-text">${open ? '▾' : '▸'} ${open ? 'Fold' : posts.map(postLine).join(' · ')}</span></button>
+      <span class="chat-folded-mark">✓ ${posts.length} DONE</span><span class="chat-folded-text">${open ? '▾' : '▸'} ${open ? 'Fold' : posts.map(shownLine).join(' · ')}</span></button>
     ${!open && html`<${QuietNews} count=${quiet} />`}
   </div>`;
 }
@@ -132,7 +132,7 @@ export function FoldedPost({ post, news, threadOpen, onThread }) {
   return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
       <span class="chat-folded-mark">✓ DONE</span><span class="chat-folded-author">${authorName(post)}</span>
-      <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
+      <span class="chat-folded-text"><${ChannelNames} text=${shownLine(post)} channels=${post.channels} row /></span></button>
     <${FoldedTasks} state=${post.state} />
     <${QuietNews} count=${news?.quiet} />
     ${replies > 0 && html`<button data-ui-exempt type="button" class="chat-folded-replies" aria-expanded=${threadOpen} title="Open the thread" onClick=${() => onThread(post.id)}>${replies} ${replies === 1 ? 'reply' : 'replies'}</button>`}

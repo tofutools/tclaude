@@ -146,7 +146,7 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Runs on', runsOn(agent)?.text],
     ['PR', pr && link(pr.url, `#${pr.number} ${pr.title || ''}`)],
     ['Task', agent.task_ref_url && link(agent.task_ref_url, agent.task_ref_label || agent.task_ref_url)],
-    ['Mail', mailboxText(boxes.by[id], boxes.limit) || 'nothing waiting'],
+    ['Mail', mailboxText(boxes.by[id], boxes.limit) || 'nothing unread'],
   ] : [];
   const rest = agent ? [
     ['Context', contextFigure(state)],

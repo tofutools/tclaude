@@ -1230,7 +1230,7 @@ test('a question with options: a click picks, and nothing waits any more', async
   await row.getByRole('button', { name: 'Undo' }).click();
   await expect(row.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await row.getByRole('button', { name: /^With 2\.4/ }).click();
-  await expect(row.locator('.chat-choice-by')).toHaveText('With 2.4: sent in a moment');
+  await expect(row.locator('.chat-choice-by')).toHaveText('Sent in a moment');
   await expect(row).toHaveCount(0, { timeout: 20000 });
   await open(page, 'checkout-bug');
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'When does it go out?' });
@@ -1245,7 +1245,7 @@ test('a question with options: a click picks, and nothing waits any more', async
   const whole = page.locator('.chat-thread-pane .chat-post').filter({ has: page.locator('.chat-choices') });
   await expect(whole.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
   await whole.getByRole('button', { name: /^Now/ }).click();
-  await expect(whole.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
+  await expect(whole.locator('.chat-choice-by')).toHaveText('Sent in a moment');
   await page.reload();
   await expect(chip).toContainText('2 replies');
   await expect(post.locator('.chat-settled-how')).toHaveText('✓ Now · you');

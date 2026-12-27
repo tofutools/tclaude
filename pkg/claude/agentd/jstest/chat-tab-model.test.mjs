@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, postLine, shownLine, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -74,6 +74,13 @@ test('only the names that the daemon says are marked', () => {
   assert.equal(mentionParts('x @ann y', mentions).map((p) => p.text ?? p).join(''), 'x @ann y', 'no text is lost');
   assert.deepEqual(mentionParts('@ann', []), ['@ann']);
   assert.deepEqual(marked('@Kari and @operator', [{ id: 'operator', name: 'Kari (operator)', written: 'Kari' }]), ['@Kari:operator', '@operator:operator']);
+});
+
+test('on the operator\'s screen a line says @you, and what goes to agents @operator', () => {
+  const asked = post(1, { body: '@operator may @ann? See `x@operator`', mentions: [{ id: 'operator', name: 'operator' }, { id: 'agt_1', name: 'ann' }] });
+  assert.equal(shownLine(asked), '@you may @ann? See x@operator');
+  assert.equal(postLine(asked), '@operator may @ann? See x@operator');
+  assert.equal(shownLine(post(2, { body: 'the word @operator' })), 'the word @operator', 'not a mention');
 });
 
 test('an author looks the same everywhere, and the operator is You', () => {

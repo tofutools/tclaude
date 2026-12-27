@@ -5,7 +5,7 @@
 import { h } from 'preact';
 import { useRef } from 'preact/hooks';
 import htm from 'htm';
-import { OPERATOR, postLine } from './chat-tab-model.js';
+import { OPERATOR, shownLine } from './chat-tab-model.js';
 import { useKeepFocus } from './chat-tab-propose.js';
 import { Button } from './ui-components.js';
 
@@ -35,7 +35,7 @@ export function settledText(post, entry = null, nameById = () => '') {
 
 // Settled is the question in the channel.
 export function Settled({ post, text }) {
-  return html`<p class="chat-text chat-settled">${postLine({ ...post, state: null })}</p><p class="chat-settled-how" title=${text}>${text}</p>`;
+  return html`<p class="chat-text chat-settled">${shownLine({ ...post, state: null })}</p><p class="chat-settled-how" title=${text}>${text}</p>`;
 }
 
 // Act is a button that goes with its click: the focus stays in the pane.

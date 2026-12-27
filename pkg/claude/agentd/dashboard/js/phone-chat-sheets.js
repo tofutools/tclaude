@@ -8,7 +8,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
+import { asYou, authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
 import { ProfileFields, profileTitle, useProfile } from './chat-tab-profile.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
@@ -52,7 +52,7 @@ function React({ post, reactions, close }) {
 
 function PostMenu({ post, entries, reactions, close }) {
   return html`<div class="phone-chat-menu">
-    <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${postTitle(post.body) || post.files?.map((file) => file.filename).join(', ')}</p>
+    <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${asYou(postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ')}</p>
     <${React} post=${post} reactions=${reactions} close=${close} />
     <ul class="phone-menu">${entries.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
       onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>
