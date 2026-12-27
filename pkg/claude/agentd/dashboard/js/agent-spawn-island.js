@@ -1,5 +1,5 @@
 import { ChatStartSelect, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { chatStartHint } from './chat-start-model.js';
+import { chatStartHint, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -1086,16 +1086,18 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       markTiming('worktree_ready_ms');
       if (!state.isCurrent(current.generation)) return;
       if (policyDrifted()) throw new Error(STALE_POLICY_ERROR);
-      const uploadKey = attachments.map((attachment) => (attachment.file
+      // What a try before has posted is in the thread.
+      const files = context.chat && next.harness !== 'shell' ? newFiles(attachments, next.chatThread, next.chatIn) : attachments;
+      const uploadKey = files.map((attachment) => (attachment.file
         ? `${attachment.id}:${attachKey(attachment.file)}` : `queued:${attachment.name}`)).join('|');
       let attachmentPaths = uploaded.current.key === uploadKey ? uploaded.current.paths : null;
       if (!attachmentPaths) {
-        const stored = attachments.filter((attachment) => !attachment.file);
+        const stored = files.filter((attachment) => !attachment.file);
         const stagedPaths = stored.length
           ? await actions.stageQueuedAttachments(queued.id, stored.map((attachment) => attachment.name))
           : [];
         if (!state.isCurrent(current.generation)) return;
-        const uploadedPaths = await actions.uploadAttachments(attachments.filter((attachment) => attachment.file));
+        const uploadedPaths = await actions.uploadAttachments(files.filter((attachment) => attachment.file));
         attachmentPaths = [...stagedPaths, ...uploadedPaths];
         uploaded.current = { key: uploadKey, paths: attachmentPaths };
       }
@@ -1140,6 +1142,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       markTiming('elapsed_ms');
       void actions.reportTiming?.({ ...submitTiming, closed: false });
       if (state.isCurrent(current.generation)) {
+        const thread = threadOfFailure(cause, { text: next.initialMessage, files: attachments, before: next.chatIn });
+        if (thread) setDraft((now) => ({ ...now, chatThread: thread.id, chatIn: thread }));
         setError(errorMessage(cause));
         setProgress('');
         busyRef.current = false;
@@ -1376,7 +1380,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Chat thread</span>
       <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null}
         hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
-      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces, attachments.length)}</small></span>
+      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces, attachments.length, nothingNew(draft.initialMessage, attachments, draft.chatThread, draft.chatIn))}</small></span>
     </label>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">

@@ -229,7 +229,12 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	posts := h.startPosts("", "channel=ch:alpha")
 	require.Len(t, posts, 1)
 	root := posts[0]
-	assert.Contains(t, out.Raw, root.ID)
+	var refusal agent.SpawnRefusal
+	require.NoError(t, json.Unmarshal([]byte(out.Raw), &refusal))
+	require.NotNil(t, refusal.Chat)
+	assert.Equal(t, root.ID, refusal.Chat.Thread)
+	assert.NotEmpty(t, refusal.Code)
+	assert.NotContains(t, refusal.Error, root.ID, "what a person reads has no words for the API")
 	assert.Equal(t, "failed", root.TaskFor.State)
 	require.NotNil(t, root.State)
 	assert.Equal(t, "failed", root.State.Start.State)

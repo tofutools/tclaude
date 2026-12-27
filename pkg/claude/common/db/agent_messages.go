@@ -916,6 +916,17 @@ func ListAgentMessagesForConv(toConv string, limit int) ([]*AgentMessage, error)
 	return listAgentMessagesByCol("to_conv", toConv, limit)
 }
 
+// HasStartupContext reports whether the conversation has got its startup briefing.
+func HasStartupContext(toConv string) (bool, error) {
+	db, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var has bool
+	err = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_messages WHERE to_conv = ? AND subject = ?)`, toConv, StartupContextSubject).Scan(&has)
+	return has, err
+}
+
 // ListAgentMessagesFromConv returns the most recent messages a given
 // conv-id sent (the "outbox" view). Symmetric with ListAgentMessagesForConv.
 func ListAgentMessagesFromConv(fromConv string, limit int) ([]*AgentMessage, error) {

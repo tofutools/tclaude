@@ -38,3 +38,12 @@ export async function requestJSON(url, {
   if (!res.ok) throw new ErrorClass(res.status, data);
   return data;
 }
+
+// refusalOf is a failed answer as such an error, for who has the answer itself. Text that is not
+// JSON is the message.
+export async function refusalOf(response) {
+  const raw = (await response.text().catch(() => '')).trim();
+  let body = null;
+  try { body = JSON.parse(raw); } catch (_) { body = raw ? { error: raw } : null; }
+  return new RequestError(response.status, body);
+}

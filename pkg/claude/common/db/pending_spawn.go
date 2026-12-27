@@ -127,8 +127,8 @@ func InsertPendingSpawn(p *PendingSpawn) error {
 	// Dual-write the stable routing/provenance refs (JOH-321 F2): reply_to_agent /
 	// spawned_by_agent are DERIVED from reply_to_conv / spawned_by_conv via
 	// agent_conversations (agentForConvExpr), the same boundary the v81 backfill
-	// used. Any ReplyToAgent/SpawnedByAgent preset on the struct is ignored — the
-	// conv columns are the source of truth, so the denormalised refs can't drift.
+	// used. A preset on the struct counts only where the conversation is known no more: a row
+	// that is put back keeps its spawner after that has been deleted.
 	effectiveSandbox, err := marshalEffectiveSandboxSnapshot(p.EffectiveSandbox)
 	if err != nil {
 		return err
@@ -145,9 +145,9 @@ func InsertPendingSpawn(p *PendingSpawn) error {
 			 worktree_path, worktree_branch, is_owner, permission_overrides, process_command_id,
 			 task_url, task_label, codex_app_server, codex_app_server_source, codex_state_root, codex_state_root_source, fast_mode_at_launch, ssh_workaround,
 			 effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentForConvExpr+`, `+agentForConvExpr+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Label, p.AgentID, boolToInt(p.Launching), p.GroupID, p.Role, p.Descr, p.Name, p.InitialMessage, p.GroupContext, p.ProfileContext,
-		p.ReplyToConv, p.SpawnedByConv, p.ReplyToConv, p.SpawnedByConv,
+		p.ReplyToConv, p.SpawnedByConv, p.ReplyToConv, p.ReplyToAgent, p.SpawnedByConv, p.SpawnedByAgent,
 		p.WorktreePath, p.WorktreeBranch, boolToInt(p.IsOwner), marshalPermissionOverrides(p.PermissionOverrides), p.ProcessCommandID,
 		p.TaskURL, p.TaskLabel, boolPtrToNull(p.CodexAppServer), p.CodexAppServerSource, p.CodexStateRoot, p.CodexStateRootSource,
 		boolPtrToNull(p.FastModeAtLaunch), boolPtrToNull(p.SSHWorkaround), effectiveSandbox,

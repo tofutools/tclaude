@@ -3,6 +3,7 @@ package agent
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -81,6 +82,14 @@ type SpawnChat struct {
 	Post    string `json:"post,omitempty"`
 	Channel string `json:"channel,omitempty"`
 	URL     string `json:"url,omitempty"`
+}
+
+// SpawnRefusal is the body of a spawn that failed after its thread was written: the usual error,
+// and Chat for another try in that thread.
+type SpawnRefusal struct {
+	Error string     `json:"error"`
+	Code  string     `json:"code"`
+	Chat  *SpawnChat `json:"chat,omitempty"`
 }
 
 const (
@@ -2282,6 +2291,9 @@ func (r *spawnRun) send() bool {
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, path, spawnReq, &r.resp, DaemonOpts{AskHuman: r.ask}); err != nil {
 		fmt.Fprintf(r.stderr, "Error: %v\n", err)
+		if thread := threadOfFailedSpawn(err); thread != "" {
+			fmt.Fprintf(r.stderr, "Note: the task stays in the thread %s. To try again, start an agent in it with --thread %s and no message.\n", thread, thread)
+		}
 		// The spawn failed after we created a worktree for it. Remove the
 		// now-orphaned worktree so a retry starts clean — except on a 504
 		// conv-id-poll timeout: there the spawn subprocess DID launch and
@@ -2310,6 +2322,16 @@ func (r *spawnRun) send() bool {
 		return false
 	}
 	return true
+}
+
+// threadOfFailedSpawn is the thread that a failed spawn left its task in, "" for none.
+func threadOfFailedSpawn(err error) string {
+	var de *DaemonError
+	var refusal SpawnRefusal
+	if !errors.As(err, &de) || json.Unmarshal(de.Raw, &refusal) != nil || refusal.Chat == nil {
+		return ""
+	}
+	return refusal.Chat.Thread
 }
 
 // report prints the queued or launched agent, and where it landed.

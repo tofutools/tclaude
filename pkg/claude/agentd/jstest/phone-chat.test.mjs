@@ -212,15 +212,15 @@ test('a post waits for the kept files, and does not go when one is missing', asy
   const harness = await createPreactHarness(t);
   const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
   const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
-  const lies = (name) => ({ name, file: new File(['x'], name) });
+  const lies = (name, id = name) => ({ id, name, file: new File(['x'], name) });
   // names are those that were kept, kept what the browser still has.
-  const open = (names, kept) => {
-    const texts = new Map([['tclaude.phone.chat.files', JSON.stringify([['ch_1', names]])], ['tclaude.phone.chat.drafts', JSON.stringify([['ch_1', 'see files']])]]);
+  const open = (names, kept, options) => {
+    const texts = new Map([['tclaude.phone.chat.files', JSON.stringify([['ch_1', names.map((name, at) => ({ id: at && names[at - 1] === name ? `${name} 2` : name, name }))]])], ['tclaude.phone.chat.drafts', JSON.stringify([['ch_1', 'see files']])]]);
     const store = { getItem: (key) => texts.get(key) ?? null, setItem: (key, value) => texts.set(key, value) };
     let arrive;
     const loaded = new Promise((resolve) => { arrive = () => resolve(kept); });
     const saved = [];
-    const drafts = keptDrafts(store, createDrafts(), { load: () => loaded, save: async (at, files) => { saved.push(files.map(({ name }) => name)); } });
+    const drafts = keptDrafts(store, createDrafts(), { load: () => loaded, save: async (at, files) => { saved.push(files.map(({ name }) => name)); } }, options);
     drafts.of('ch_1');
     const posts = [];
     const send = () => drafts.send('ch_1', { channel: 'ch_1' }, async (post) => { posts.push(post.files.map(({ name }) => name)); return {}; });
@@ -246,6 +246,72 @@ test('a post waits for the kept files, and does not go when one is missing', asy
   assert.deepEqual(part.drafts.of('ch_1').value.files.map(({ name }) => name), ['image.jpg']);
   assert.equal(await part.send(), true, 'the next time it goes as it stands there');
   assert.deepEqual(part.posts, [['image.jpg']]);
+
+  // One of the same name that is not the one that was attached stays away.
+  const other = open(['image.jpg'], [lies('image.jpg', 'an older one')]);
+  other.arrive();
+  assert.equal(await other.send(), false);
+  assert.deepEqual(other.drafts.of('ch_1').value.files, []);
+
+  const typed = open(['a.pdf'], [lies('a.pdf')]);
+  const early = typed.send();
+  assert.match(typed.drafts.of('ch_1').value.error, /^Reading/);
+  typed.drafts.change('ch_1', { text: 'see files and' });
+  typed.arrive();
+  assert.equal(await early, false);
+  assert.match(typed.drafts.of('ch_1').value.error, /text was changed/);
+  assert.equal(await typed.send(), true);
+  assert.deepEqual(typed.posts, [['a.pdf']]);
+
+  // A slow browser loses nothing, unless one goes on without the files.
+  const slow = open(['a.pdf'], [lies('a.pdf')], { wait: 0 });
+  assert.equal(await slow.send(), false);
+  assert.match(slow.drafts.of('ch_1').value.error, /^Not sent: still reading a\.pdf\. The next Send goes without it; it stays in the field\.$/);
+  assert.deepEqual(slow.saved, []);
+  slow.arrive();
+  for (let i = 0; i < 9; i += 1) await Promise.resolve();
+  assert.deepEqual(slow.drafts.of('ch_1').value.files.map(({ name }) => name), ['a.pdf']);
+  assert.equal(slow.drafts.of('ch_1').value.error, '');
+  const without = open(['a.pdf'], [lies('a.pdf')], { wait: 0 });
+  await without.send();
+  // They come while the post is on its way, and stay for the next.
+  const going = without.send();
+  without.arrive();
+  assert.equal(await going, true);
+  for (let i = 0; i < 9; i += 1) await Promise.resolve();
+  assert.deepEqual([without.posts, without.drafts.of('ch_1').value.files.map(({ name }) => name), without.saved.at(-1)], [[[]], ['a.pdf'], ['a.pdf']]);
+});
+
+test('the kept files are gone after a week, and a database that the browser closed is opened again', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createFileStore } = await harness.importDashboardModule('js/phone-chat-files.js');
+  const rows = new Map();
+  let opens = 0;
+  let closed = false;
+  const answer = (result) => { const request = { result }; queueMicrotask(() => request.onsuccess?.()); return request; };
+  const files = {
+    getAllKeys: () => answer([...rows.keys()]), getAll: () => answer([...rows.values()]), get: (key) => answer(rows.get(key)),
+    put: (value, key) => answer(rows.set(key, value)), delete: (key) => answer(rows.delete(key)),
+  };
+  const idb = { open: () => {
+    opens += 1;
+    closed = false;
+    return answer({ transaction: () => { if (closed) throw new Error('closing'); return { objectStore: () => files }; } });
+  } };
+  let time = 0;
+  const store = createFileStore({ idb, now: () => time });
+  await store.save('ch_1', [{ id: 'a', name: 'a.pdf', file: {} }]);
+  closed = true;
+  assert.equal((await store.load('ch_1'))[0].name, 'a.pdf');
+  assert.equal(opens, 2);
+  closed = true;
+  await store.save('ch_1', []);
+  assert.equal(rows.size, 0, 'what was sent does not stay');
+  await store.save('ch_2', [{ id: 'b', name: 'b.pdf', file: {} }]);
+  time = 8 * 24 * 3600 * 1000;
+  await createFileStore({ idb, now: () => time }).prune();
+  assert.equal(rows.size, 0);
+  await assert.rejects(createFileStore({ idb: null }).prune());
 });
 
 test('Now has the questions of the chat, and a tap opens the thread', async (t) => {
