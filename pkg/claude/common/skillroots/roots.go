@@ -24,8 +24,8 @@ func All() ([]string, error) {
 	return dedupe(append([]string{claude}, codex...)), nil
 }
 
-// ForHarness returns the installed user roots a harness discovers. Gemini and
-// Copilot support ~/.agents/skills; OpenCode also reads ~/.claude/skills unless
+// ForHarness returns the installed user roots a harness discovers. Gemini,
+// Copilot and Vibe support ~/.agents/skills; OpenCode also reads ~/.claude/skills unless
 // external skills are disabled. Shell has no skill loader. Unknown harnesses
 // fail explicitly so adding a harness requires deciding its skill support.
 func ForHarness(name string) ([]string, error) {
@@ -38,7 +38,7 @@ func ForHarness(name string) ([]string, error) {
 		return []string{root}, nil
 	case "codex":
 		return Codex()
-	case "gemini", "copilot", "opencode", "pi":
+	case "gemini", "copilot", "opencode", "pi", "vibe":
 		// pi also reads its own ~/.pi/agent/skills; tclaude installs only to
 		// the shared root, which every one of these discovers.
 		home, err := homeDirectory()

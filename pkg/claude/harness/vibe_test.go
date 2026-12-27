@@ -64,7 +64,7 @@ func TestVibeSpawnerFreshLaunch(t *testing.T) {
 		ExtraArgs:     []string{"--add-dir", "it's"},
 		InitialPrompt: "- hello 'world'",
 	})
-	assert.Equal(t, "export A=1; vibe"+
+	assert.Equal(t, "export A=1; VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 vibe"+
 		" --session-id 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11"+
 		" --model mistral-large-4"+
 		" --thinking high"+
@@ -74,7 +74,7 @@ func TestVibeSpawnerFreshLaunch(t *testing.T) {
 }
 
 func TestVibeSpawnerMinimalAndResume(t *testing.T) {
-	assert.Equal(t, "vibe", vibeSpawner{}.BuildCommand(SpawnSpec{}))
+	assert.Equal(t, "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 vibe", vibeSpawner{}.BuildCommand(SpawnSpec{}))
 
 	cmd := vibeSpawner{}.BuildCommand(SpawnSpec{
 		ResumeID:      "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11",
@@ -83,7 +83,7 @@ func TestVibeSpawnerMinimalAndResume(t *testing.T) {
 		Effort:        "off",
 		InitialPrompt: "welcome back",
 	})
-	assert.Equal(t, "vibe --resume 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11 -- 'welcome back'", cmd)
+	assert.Equal(t, "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 vibe --resume 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11 -- 'welcome back'", cmd)
 	assert.NotContains(t, cmd, "--session-id")
 	assert.NotContains(t, cmd, "--model", "Vibe applies --model to new sessions only")
 	assert.NotContains(t, cmd, "--thinking", "Vibe applies --thinking to new sessions only")
@@ -91,9 +91,9 @@ func TestVibeSpawnerMinimalAndResume(t *testing.T) {
 
 func TestVibeSpawnerExecutablePathIsQuoted(t *testing.T) {
 	cmd := vibeSpawner{}.BuildCommand(SpawnSpec{ExecutablePath: "/opt/my tools/vibe"})
-	assert.Equal(t, "'/opt/my tools/vibe'", cmd)
+	assert.Equal(t, "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 '/opt/my tools/vibe'", cmd)
 	cmd = vibeSpawner{}.BuildCommand(SpawnSpec{ExecutablePath: "/opt/vibe", ExecutableInterpreter: "/usr/bin/python3"})
-	assert.Equal(t, "/usr/bin/python3 /opt/vibe", cmd)
+	assert.Equal(t, "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 /usr/bin/python3 /opt/vibe", cmd)
 }
 
 func TestVibeModelCatalog(t *testing.T) {
@@ -175,4 +175,27 @@ func TestVibeExtraArgsAudit(t *testing.T) {
 	err := ValidateLaunchExtraArgs(h, []string{"--yolo"})
 	assert.ErrorContains(t, err, "the approval policy")
 	assert.ErrorContains(t, err, "default_approval_policy")
+}
+
+func TestVibeHomeAndBackup(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("VIBE_HOME", "")
+	assert.Equal(t, home+"/.vibe", vibeHome())
+	t.Setenv("VIBE_HOME", "~/custom-vibe/")
+	assert.Equal(t, home+"/custom-vibe", vibeHome())
+	t.Setenv("VIBE_HOME", "relative/vibe")
+	assert.Equal(t, "", vibeHome(), "a relative VIBE_HOME cannot be resolved safely")
+	t.Setenv("VIBE_HOME", "/srv/vibe")
+	assert.Equal(t, "/srv/vibe", vibeHome())
+
+	h := MustGet(VibeName)
+	require.NotNil(t, h.Backup)
+	assert.ElementsMatch(t, []string{".env", "oidc_tokens.json"}, h.Backup.LoginFiles)
+	stores := h.Backup.Stores()
+	require.Len(t, stores, 1)
+	assert.Equal(t, "/srv/vibe", stores[0].Dir)
+	assert.Equal(t, ".vibe", stores[0].Default)
+	assert.Contains(t, stores[0].Include, "logs/session/unified")
+	assert.NotContains(t, stores[0].Include, "logs", "logs beyond the session store are not backed up")
 }

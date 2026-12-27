@@ -91,6 +91,11 @@ type Harness struct {
 	// launcher that execs a native `vibe-rs`. SpawnBinaries includes them so
 	// the process-tree walks recognise the harness ancestor.
 	RuntimeProcessNames []string
+	// ResumeKeepsModel marks a harness whose resume ignores a model or effort
+	// flag: the session keeps what it was saved with (Vibe applies --model
+	// and --thinking to new sessions only). A same-harness morph that changes
+	// either is refused, since the relaunch would disagree with the record.
+	ResumeKeepsModel bool
 
 	// Spawn builds the in-tmux launch command + resume form.
 	Spawn Spawner

@@ -26,6 +26,15 @@ import (
 // `tmux new-session -c <cwd>` and Vibe uses the process cwd.
 type vibeSpawner struct{}
 
+// vibePrivateAppServerEnv keeps each pane's tools under its own process tree.
+// Vibe's shared app server (experimental, off by default, but switchable by a
+// server-side rollout) serves every pane from one process, and a tool it runs
+// could then walk up to another pane's `vibe-rs` and be identified as that
+// agent. For one launch this variable outranks the user's config.toml and the
+// rollout, though not an organization's config. It goes after the forwarded
+// exports and pre-launch script so neither can override it.
+const vibePrivateAppServerEnv = "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 "
+
 func (vibeSpawner) Binary() string { return "vibe" }
 
 // BuildCommand assembles env exports + the binary, then either an exact
@@ -43,7 +52,7 @@ func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 			binary = clcommon.ShellQuoteArg(spec.ExecutableInterpreter) + " " + binary
 		}
 	}
-	cmd := spec.EnvExports + spec.PreLaunchScript + binary
+	cmd := spec.EnvExports + spec.PreLaunchScript + vibePrivateAppServerEnv + binary
 	if spec.ResumeID != "" {
 		cmd += " --resume " + clcommon.ShellQuoteArg(spec.ResumeID)
 	} else {

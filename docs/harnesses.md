@@ -111,7 +111,7 @@ warning. Model and effort are remembered by the harness itself.
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only; no status hooks yet | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
-| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook source yet | ❌ no hook source |
+| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ message path only; no hook events yet | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
@@ -126,9 +126,9 @@ warning. Model and effort are remembered by the harness itself.
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ |
 | [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
-| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ not yet verified | ❌ |
+| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | ❌ (plugin hooks are a follow-up) | ❌ |
-| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | — no trust dialog observed | — |
+| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
 | Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ approval posture picks the tool set | ❌ | ❌ |
 | Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
@@ -1094,11 +1094,23 @@ in a tmux pane. Support is at the minimum bar from
   (the account's Mistral catalog plus any provider configured in
   `~/.vibe/config.toml`); `--effort` renders `--thinking`
   (`off`, `low`, `medium`, `high`, `xhigh`, `max`). Vibe applies both to new
-  sessions only; a resumed session keeps what it was saved with.
+  sessions only; a resumed session keeps what it was saved with, so a
+  same-harness morph that changes the model or effort is refused. Spawn a
+  fresh agent instead.
 - **In-pane commands.** Rename types `/rename <title>`, compaction `/compact`
   and a soft stop `/exit`.
 - **Process name.** `vibe` is a launcher that execs a bundled native
-  `vibe-rs`; tclaude recognises both as the harness process.
+  `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
+  `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
+  process tree and are identified as that agent.
+
+!!! warning "Folder trust"
+    Vibe asks "Trust this folder?" the first time it starts in a folder (or a
+    git repository) containing `AGENTS.md`, `.vibe/` or `.agents/`. A detached
+    agent waits on that dialog until someone answers it in the pane.
+    `--trust-dir` is not wired for Vibe yet. Trust the folder once in Vibe (the
+    answer is kept in `~/.vibe/trusted_folders.toml`), or pass `--trust` through
+    for a single launch.
 
 Not yet supported: conversation listing and search, `tclaude ask`, live
 status hooks (Vibe plugins can ship a `hooks.toml`; a tclaude plugin is the
@@ -1111,6 +1123,9 @@ launch are refused: identity and directory (`--resume`, `-c`, `--session-id`,
 and `--thinking`, approval (`--approval-policy`, `--auto-approve`/`--yolo`,
 `--smart-approve`, `--agent`), and options that exit before the TUI starts.
 Set Vibe's default approval policy or agent in `~/.vibe/config.toml` instead.
+`VIBE_CWD` is Vibe's environment form of `--workdir`; do not set it in a spawn
+profile's environment, since the pane would then run somewhere other than the
+recorded directory.
 
 ## Related pages
 

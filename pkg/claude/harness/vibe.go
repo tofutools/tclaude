@@ -1,5 +1,11 @@
 package harness
 
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
 // VibeName is the stable identifier persisted for Mistral Vibe sessions and
 // accepted by `--harness vibe`.
 const VibeName = "vibe"
@@ -25,11 +31,13 @@ func init() {
 	Register(&Harness{
 		Name:                      VibeName,
 		DisplayName:               "Mistral Vibe",
+		Backup:                    vibeBackup,
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},
 		Spawn:                     vibeSpawner{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
+		ResumeKeepsModel:          true,
 
 		// `--session-id <uuid>` starts a NEW session under a caller-chosen id
 		// and refuses one that already exists ("Session already exists"), and
@@ -86,4 +94,43 @@ func (vibeLifecycle) SoftExitPrefixKeys() []string { return []string{"C-c"} }
 // a surplus press on a pane that already exited is tolerated by the injector.
 func (vibeLifecycle) SignalExitKeys() []string {
 	return []string{"Escape", "C-c", "C-c", "C-c"}
+}
+
+// vibeHome resolves VIBE_HOME the way Vibe does (expanded and resolved), with
+// the default ~/.vibe. Empty means it cannot be determined.
+func vibeHome() string {
+	if dir := strings.TrimSpace(os.Getenv("VIBE_HOME")); dir != "" {
+		if strings.HasPrefix(dir, "~/") {
+			if home := backupHome(); home != "" {
+				dir = filepath.Join(home, dir[2:])
+			}
+		}
+		if !filepath.IsAbs(dir) {
+			return ""
+		}
+		return filepath.Clean(dir)
+	}
+	if home := backupHome(); home != "" {
+		return filepath.Join(home, ".vibe")
+	}
+	return ""
+}
+
+// vibeBackup keeps Vibe's settings, custom agents, prompts and skills, and its
+// session store. The API key lives in .env and the Mistral sign-in in
+// oidc_tokens.json. Caches, logs, locks and plugin packages are left out.
+// Session meta.json records the working directory, but each session's store
+// is checksummed, so its paths are not rewritten on restore; `vibe --resume`
+// finds a session by id from any directory.
+var vibeBackup = &BackupContract{
+	LoginFiles: []string{".env", "oidc_tokens.json"},
+	Paths: map[string]BackupPaths{".vibe": {
+		Settings: []string{"config.toml", "trusted_folders.toml", "local_projects.toml"},
+	}},
+	Stores: func() []BackupStore {
+		return backupStoreAt(vibeHome(), BackupStore{Default: ".vibe", Include: []string{
+			"config.toml", "AGENTS.md", "agents", "prompts", "skills", "trusted_folders.toml",
+			"local_projects.toml", "vibehistory", "logs/session/unified",
+		}})
+	},
 }

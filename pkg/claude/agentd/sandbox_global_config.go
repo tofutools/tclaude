@@ -85,6 +85,7 @@ var sandboxGlobalConfigSupport = map[string]string{
 	harness.OpenCodeName: "OpenCode global permissions are soft tool controls rather than an OS filesystem baseline; use a tclaude-layer profile for OS path rules",
 	harness.ShellName:    "Shell has no harness-global sandbox policy; use a tclaude-layer profile",
 	harness.PiName:       "pi has no sandbox and no global sandbox policy; use a tclaude-layer profile",
+	harness.VibeName:     "Vibe has no sandbox and no global sandbox policy",
 }
 
 func sandboxGlobalHarnessNotes() map[string]string {

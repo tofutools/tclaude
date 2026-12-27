@@ -183,6 +183,8 @@ func harnessLabel(harness string) string {
 		return "OpenCode"
 	case "pi":
 		return "pi"
+	case "vibe":
+		return "Vibe"
 	case "shell": // session.ShellHarnessName for a plain interactive shell
 		return "Shell"
 	case "claude", "":
