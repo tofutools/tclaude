@@ -163,10 +163,12 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 
 func TestGroupImport_NoAgentIsTheFilesOperator(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	archive := rewriteZipEntry(t, operatorMailSquad(t, h), "manifest.json", func(raw []byte) []byte {
+	operatorMailSquad(t, h)
+	archive := rewriteZipEntry(t, exportGroupAs(t, h.f, "squad", "zip"), "manifest.json", func(raw []byte) []byte {
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(raw, &m))
-		m["cron_jobs"] = []any{map[string]any{"id": 1, "name": "nightly", "owner_conv": db.ChatImportedOperator, "interval_seconds": 60, "created_at": "2026-01-01T00:00:00Z"}}
+		members, _ := m["members"].([]any)
+		m["members"] = append(members, map[string]any{"conv_id": db.ChatImportedOperator, "role": "lead", "joined_at": "2026-01-01T00:00:00Z"})
 		out, err := json.Marshal(m)
 		require.NoError(t, err)
 		return out
