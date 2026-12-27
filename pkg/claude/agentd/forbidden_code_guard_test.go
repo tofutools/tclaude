@@ -49,6 +49,8 @@ var forbiddenGenericCodeSites = map[string]int{
 	"launch_identity.go":          3,
 	"lifecycle_spawn_request.go":  1,
 	"spawn_relaunch_overrides.go": 1,
+	// The outcome kinds of a worker that may not be spawned (managedSpawnAuthority).
+	"triggers.go": 2,
 }
 
 func TestForbiddenResponsesDoNotUseAGenericCode(t *testing.T) {

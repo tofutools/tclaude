@@ -121,7 +121,7 @@ func mayAmendSpawns(w http.ResponseWriter, r *http.Request, caller, runID string
 	}
 	says, refusal, fail := amendedWorkers(caller, runID, definition, summary)
 	if fail != nil {
-		writeError(w, fail.Status, fail.Kind, fail.Msg)
+		writeSpawnFailure(w, fail)
 		return false, false
 	}
 	if refusal == nil {
