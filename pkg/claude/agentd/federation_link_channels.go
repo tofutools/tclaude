@@ -13,7 +13,7 @@ import (
 
 // linkChannelsLater ends what a link between machines opens with what it covers and doesn't do yet.
 // Nobody is told of the link again when that comes.
-const linkChannelsLater = "and from a later version on react there and mark as done the threads that they began or are asked in"
+const linkChannelsLater = "and from a later version on open and send files there, react, and mark as done the threads that they began or are asked in"
 
 // linkChannelsNote says what l opens in the chat once it is active, for the page, and as note with
 // the command to have it carry messages only. Both are "" when it opens nothing.
