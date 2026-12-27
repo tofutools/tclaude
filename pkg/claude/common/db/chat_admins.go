@@ -44,6 +44,9 @@ func ChatAdmins(channelID string) (map[string][]string, error) {
 // SetChatAdmin makes a participant an admin of the channel, or no longer one, and reports
 // whether that changed anything. Only who is in the channel can become one.
 func SetChatAdmin(channelID, participant, by string, admin bool) (changed bool, err error) {
+	if err := chatHere(participant, by); err != nil {
+		return false, err
+	}
 	err = changeChatMembers(channelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
 		if c.Kind != ChatTopic {
 			return false, chatInvalid("a group's main channel has no admins")
@@ -98,6 +101,9 @@ func ListChatInvitations(channelID, participant string) ([]ChatInvitation, error
 
 // AddChatInvitation stores an invitation, in the place of an earlier one.
 func AddChatInvitation(in ChatInvitation) error {
+	if err := chatHere(in.Participant, in.InvitedBy); err != nil {
+		return err
+	}
 	var changed bool
 	return changeChatMembers(in.ChannelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
 		return chatRowsChanged(tx, `INSERT OR REPLACE INTO chat_invitations (channel_id, participant, invited_by, invited_at, guest, posts) VALUES (?, ?, ?, ?, ?, ?)`,

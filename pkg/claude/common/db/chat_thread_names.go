@@ -44,6 +44,9 @@ func RenameChatThread(postID, by, name string) error {
 		if err != nil {
 			return err
 		}
+		if err := chatMayChange(by, c); err != nil {
+			return err
+		}
 		var before string
 		if err := tx.QueryRow(`SELECT title FROM chat_threads WHERE root_id = ?`, p.Thread()).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err

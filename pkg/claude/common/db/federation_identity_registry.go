@@ -36,6 +36,12 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"federation_peer_questions", "peer", IdentityRebind},
 	{"agent_cron_jobs", "owner_peer", IdentityRebind},
 	{"spawn_queue", "requester_peer", IdentityRebind},
+	// In a participant's name (ChatElsewhere): rebindChatElsewhereTx.
+	{"chat_posts", "author", IdentityRebind},
+	{"chat_posts", "ended", IdentityRebind},
+	{"chat_threads", "updated_by", IdentityRebind},
+	{"chat_threads", "proposed_by", IdentityRebind},
+	{"chat_reactions", "participant", IdentityRebind},
 	{"sandbox_profile_peer_owners", "peer", IdentityRebind},
 	{"federation_peer_access_requests", "peer", IdentityRebind},
 	{"federation_auto_workers", "peer", IdentityRebind},

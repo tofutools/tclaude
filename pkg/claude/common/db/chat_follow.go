@@ -17,6 +17,9 @@ import (
 // SetChatFollow has the participant follow the thread that starts at root, or not any
 // more. Who stops has read what is there.
 func SetChatFollow(participant, channelID, root string, follow bool) error {
+	if err := chatHere(participant); err != nil {
+		return err
+	}
 	err := withChatReadTx(func(tx *sql.Tx, now time.Time) error {
 		c, err := getChatChannel(tx, `c.id = ?`, channelID)
 		if err != nil {
@@ -106,6 +109,9 @@ type ChatKept struct {
 // that they have not seen stay unread, and in the same channel or thread what follows: a mark
 // has all that is before it. Threads that the operator muted stay as they are then.
 func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (kept []ChatKept, err error) {
+	if err := chatHere(participant); err != nil {
+		return nil, err
+	}
 	ids := []string{}
 	for _, c := range channels {
 		ids = append(ids, c.ID)

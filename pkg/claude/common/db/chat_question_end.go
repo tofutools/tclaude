@@ -128,6 +128,9 @@ func EndChatQuestion(id, by, why string, end bool) (*ChatPost, error) {
 		if err != nil {
 			return err
 		}
+		if err := chatMayChange(by, c); err != nil {
+			return err
+		}
 		if err := chatQuestionToChange(p, by); err != nil {
 			return err
 		}

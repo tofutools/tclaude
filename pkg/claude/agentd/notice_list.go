@@ -121,6 +121,9 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	}
 	item.Group, item.Channel = c.GroupName, chatAddress(c)
 	item.FromID, item.From, item.fromNotice = post.Author, post.AuthorName, chatAuthorLabel(post)
+	if _, ok := db.ParseChatElsewhere(post.Author); ok {
+		item.From = chatShownAuthor(post)
+	}
 	item.Operator = post.Author == db.ChatOperator
 	root := post.Thread()
 	if c.Kind == db.ChatDirect && post.RootID == "" {

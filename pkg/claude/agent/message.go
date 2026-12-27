@@ -545,9 +545,10 @@ func NoticeSenderName(title string) string {
 // PassesForOperator reports whether a reader could take an agent of this name for
 // the human operator: by that word, by the name that the operator gave themselves, or with
 // an "(operator)" behind or before another name, in brackets of any kind. Of the rest only its
-// letters and digits count.
+// letters and digits count. So does a name that reads like somebody's on another machine
+// (ElsewhereName), as "ann@laptop" when a machine of that name is linked.
 func PassesForOperator(name string) bool {
-	if operatorWordPattern.MatchString(onlyLetters(name, true)) || operatorInBrackets.MatchString(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(name)), " ")) {
+	if passesForElsewhere(name) || operatorWordPattern.MatchString(onlyLetters(name, true)) || operatorInBrackets.MatchString(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(name)), " ")) {
 		return true
 	}
 	letters := onlyLetters(name, false)

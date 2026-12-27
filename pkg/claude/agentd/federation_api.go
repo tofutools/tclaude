@@ -1270,10 +1270,19 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 }
 
 // remoteSenderLabel names the sender of an inbound remote message for
-// nudges and inbox views, or "" for local mail.
+// nudges and inbox views, or "" for local mail. The author of a chat post on another machine has
+// no addr: the answer goes into the post's thread.
 func remoteSenderLabel(messageID int64) (label, addr string) {
 	in, err := db.FederationInboundForMessage(messageID)
-	if err != nil || in == nil {
+	if err != nil {
+		return "", ""
+	}
+	if in == nil {
+		if p, err := db.ChatPostOfMessage(messageID); err == nil && p != nil {
+			if _, ok := db.ParseChatElsewhere(p.Author); ok {
+				return chatShownAuthor(p), ""
+			}
+		}
 		return "", ""
 	}
 	peer := in.FromInstance

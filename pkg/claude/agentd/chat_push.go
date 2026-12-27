@@ -98,7 +98,7 @@ func pushChatPost(id string) error {
 	if err != nil {
 		return err
 	}
-	who := strings.TrimSpace(p.AuthorName)
+	who := strings.TrimSpace(chatShownAuthor(p))
 	if who == "" {
 		who = chatParticipantName(p.Author)
 	}

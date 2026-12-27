@@ -316,6 +316,9 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 	if in.CreatedBy == "" {
 		return nil, chatInvalid("a channel needs a creator")
 	}
+	if err := chatHere(in.CreatedBy); err != nil {
+		return nil, err
+	}
 	if in.Ungrouped {
 		if in.GroupID != 0 {
 			return nil, chatInvalid("a channel is in a group or in none")
@@ -622,6 +625,9 @@ func setChatThreadDone(postID, by string, done, confirm bool, seen int64) (ChatT
 		if err != nil {
 			return err
 		}
+		if err := chatMayChange(by, c); err != nil {
+			return err
+		}
 		root := p.Thread()
 		read := func() error {
 			out, err = scanChatThread(tx.QueryRow(chatThreadSelect+` WHERE t.root_id = ?`, root))
@@ -764,6 +770,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
 		if err != nil {
+			return err
+		}
+		if err := chatMayChange(by, c); err != nil {
 			return err
 		}
 		if out = p; !p.DeletedAt.IsZero() {
@@ -1098,6 +1107,19 @@ func (in *NewChatPost) check() error {
 	if err := checkChatEndWhy(in.EndWhy); err != nil {
 		return err
 	}
+	if err := chatHere(append([]string{in.WaitsFor, in.ProposeTo}, in.Mentions...)...); err != nil {
+		return err
+	}
+	for _, w := range in.Wakes {
+		if err := chatHere(w.AgentID); err != nil {
+			return err
+		}
+	}
+	if in.Start != nil {
+		if err := chatHere(in.Author, in.Start.Agent); err != nil {
+			return err
+		}
+	}
 	if in.Choices != nil {
 		if err := in.Choices.tidy(); err != nil {
 			return err
@@ -1173,6 +1195,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
+	}
+	if err := chatMayChange(in.Author, c); err != nil {
+		return post, created, err
 	}
 	var done, proposed bool
 	if in.Propose || in.Confirm || in.Reopen {

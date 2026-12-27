@@ -55,6 +55,9 @@ func ChatDirectRows(participant string, channels []string) (map[string]ChatDirec
 // CloseChatDirect takes a direct channel out of the participant's list, up to the post seq
 // that they know of, or for 0 up to its newest.
 func CloseChatDirect(channelID, participant string, seq int64) error {
+	if err := chatHere(participant); err != nil {
+		return err
+	}
 	return changeChatDirectList(`INSERT INTO chat_direct_list (channel_id, participant, closed_seq)
 		SELECT id, ?2, CASE WHEN ?3 > 0 THEN MIN(?3, last_seq) ELSE last_seq END FROM chat_channels WHERE id = ?1
 		ON CONFLICT (channel_id, participant) DO UPDATE SET closed_seq = excluded.closed_seq`, channelID, participant, seq)
@@ -63,6 +66,9 @@ func CloseChatDirect(channelID, participant string, seq int64) error {
 // OpenChatDirect notes that the participant opened a direct channel, and has it in the list
 // again when it was closed.
 func OpenChatDirect(channelID, participant string) error {
+	if err := chatHere(participant); err != nil {
+		return err
+	}
 	return changeChatDirectList(`INSERT INTO chat_direct_list (channel_id, participant, opened_at) VALUES (?1, ?2, ?3)
 		ON CONFLICT (channel_id, participant) DO UPDATE SET closed_seq = NULL, opened_at = excluded.opened_at`, channelID, participant, dbTime(time.Now()))
 }

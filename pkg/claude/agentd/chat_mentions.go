@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"cmp"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -45,6 +46,13 @@ func chatParticipantName(id string) string {
 		return "Steward"
 	case db.ChatOperator:
 		return operatorCalled()
+	}
+	if e, ok := db.ParseChatElsewhere(id); ok {
+		name, err := db.ChatNameElsewhere(id)
+		if err != nil {
+			slog.Warn("chat: the name of an agent on another machine could not be read", "participant", id, "error", err)
+		}
+		return agent.ElsewhereName(e, name)
 	}
 	if !strings.HasPrefix(id, "agt_") {
 		return id

@@ -230,6 +230,9 @@ func ChangeAbout(participant string, picture *aboutpic.Pictures, change func(*Ab
 }
 
 func changeAboutTx(tx *sql.Tx, participant string, picture *aboutpic.Pictures, change func(*About)) (*About, error) {
+	if err := chatHere(participant); err != nil {
+		return nil, err
+	}
 	a, err := getAbout(tx, participant)
 	if err != nil {
 		return nil, err
