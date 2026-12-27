@@ -51,8 +51,8 @@ import (
 // names, plus the `=value` and glued-short-value spellings, rather than relying
 // on parser behavior that has not been measured.
 //
-// Gemini CLI has its own audited set, for the same reasons; see
-// gemini_extra_args.go. Other harnesses are unaffected — they have their own
+// Gemini CLI and Mistral Vibe have their own audited sets, for the same
+// reasons; see gemini_extra_args.go and vibe_extra_args.go. Other harnesses are unaffected — they have their own
 // launch plumbing and their own gates. Ordinary args (`--log-level=debug`, `--banner`, `--no-color`, anything
 // tclaude neither renders nor records) keep working.
 func ValidateLaunchExtraArgs(h *Harness, args []string) error {
@@ -61,6 +61,9 @@ func ValidateLaunchExtraArgs(h *Harness, args []string) error {
 	}
 	if h != nil && h.Name == PiName && len(args) > 0 {
 		return validatePiExtraArgs(args)
+	}
+	if h != nil && h.Name == VibeName && len(args) > 0 {
+		return validateVibeExtraArgs(args)
 	}
 	if h == nil || h.Name != CopilotName || len(args) == 0 {
 		return nil

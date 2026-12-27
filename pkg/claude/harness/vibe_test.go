@@ -1,0 +1,178 @@
+package harness
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestVibeDescriptor pins the first Vibe wave's capability surface. The
+// negative half matters as much as the positive one: a contract that quietly
+// appeared here would make callers act on a capability nobody backed.
+func TestVibeDescriptor(t *testing.T) {
+	h, ok := Get(VibeName)
+	require.True(t, ok, "vibe harness is not registered")
+	assert.Equal(t, "Mistral Vibe", h.DisplayName)
+	require.NotNil(t, h.Spawn)
+	require.NotNil(t, h.Models)
+	require.NotNil(t, h.Life)
+
+	_, err := ResolveSpawnable(VibeName)
+	require.NoError(t, err)
+	assert.Equal(t, "vibe", h.Spawn.Binary())
+	assert.True(t, slices.Contains(SpawnBinaries(), "vibe"))
+	assert.True(t, slices.Contains(SpawnBinaries(), "vibe-rs"), "the exec'd native TUI must be recognised as the harness process")
+
+	assert.True(t, h.SupportsLaunchEnrollment(), "--session-id makes the conv-id knowable before launch")
+	assert.False(t, h.NeedsSpawnSeed())
+	assert.True(t, h.TmuxScrollback, "Vibe scrolls through the terminal")
+
+	assert.True(t, h.SupportsRename())
+	assert.True(t, h.SupportsCompact())
+	assert.True(t, h.SupportsSoftExit())
+	assert.False(t, h.SupportsRemoteControl())
+	assert.NotEmpty(t, h.SignalExitKeys())
+
+	assert.False(t, h.SupportsAsk())
+	assert.False(t, h.SupportsHooks())
+	assert.Nil(t, h.Convs)
+	assert.Nil(t, h.Sandbox)
+	assert.Nil(t, h.Approval)
+}
+
+func TestVibeLifecycleTokensAreConstants(t *testing.T) {
+	life := vibeLifecycle{}
+	assert.Equal(t, "/rename", life.RenameCommand())
+	assert.Equal(t, "/compact", life.CompactCommand())
+	assert.Equal(t, "/exit", life.SoftExitCommand())
+	assert.Equal(t, "", life.RemoteControlCommand())
+	assert.Equal(t, "", life.FastModeCommand())
+	assert.Equal(t, []string{"C-c"}, life.SoftExitPrefixKeys())
+	assert.Equal(t, []string{"Escape", "C-c", "C-c", "C-c"}, life.SignalExitKeys())
+}
+
+func TestVibeSpawnerFreshLaunch(t *testing.T) {
+	cmd := vibeSpawner{}.BuildCommand(SpawnSpec{
+		EnvExports:    "export A=1; ",
+		SessionID:     "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11",
+		Name:          "ignored name",
+		Model:         "mistral-large-4",
+		Effort:        "high",
+		ExtraArgs:     []string{"--add-dir", "it's"},
+		InitialPrompt: "- hello 'world'",
+	})
+	assert.Equal(t, "export A=1; vibe"+
+		" --session-id 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11"+
+		" --model mistral-large-4"+
+		" --thinking high"+
+		" --add-dir 'it'\\''s'"+
+		" -- '- hello '\\''world'\\'''", cmd)
+	assert.NotContains(t, cmd, "ignored name", "Vibe has no launch-name flag; the name must not leak into argv")
+}
+
+func TestVibeSpawnerMinimalAndResume(t *testing.T) {
+	assert.Equal(t, "vibe", vibeSpawner{}.BuildCommand(SpawnSpec{}))
+
+	cmd := vibeSpawner{}.BuildCommand(SpawnSpec{
+		ResumeID:      "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11",
+		SessionID:     "must-not-appear",
+		Model:         "mistral-5-nano",
+		Effort:        "off",
+		InitialPrompt: "welcome back",
+	})
+	assert.Equal(t, "vibe --resume 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11 -- 'welcome back'", cmd)
+	assert.NotContains(t, cmd, "--session-id")
+	assert.NotContains(t, cmd, "--model", "Vibe applies --model to new sessions only")
+	assert.NotContains(t, cmd, "--thinking", "Vibe applies --thinking to new sessions only")
+}
+
+func TestVibeSpawnerExecutablePathIsQuoted(t *testing.T) {
+	cmd := vibeSpawner{}.BuildCommand(SpawnSpec{ExecutablePath: "/opt/my tools/vibe"})
+	assert.Equal(t, "'/opt/my tools/vibe'", cmd)
+	cmd = vibeSpawner{}.BuildCommand(SpawnSpec{ExecutablePath: "/opt/vibe", ExecutableInterpreter: "/usr/bin/python3"})
+	assert.Equal(t, "/usr/bin/python3 /opt/vibe", cmd)
+}
+
+func TestVibeModelCatalog(t *testing.T) {
+	m := vibeModels{}
+	for _, ok := range []string{"mistral-large-4", "mistral-medium-3.5", "glm-5-3", "my-local-Model", "gpt-5.4"} {
+		got, err := m.ValidateModel("  " + ok + " ")
+		require.NoError(t, err, ok)
+		assert.Equal(t, ok, got, "case and bytes are preserved")
+	}
+	got, err := m.ValidateModel("")
+	require.NoError(t, err)
+	assert.Equal(t, "", got)
+
+	for _, bad := range []string{"opus", "Sonnet", "fable[1m]", "two words", "-x", strings.Repeat("x", 129)} {
+		_, err := m.ValidateModel(bad)
+		assert.Error(t, err, bad)
+	}
+	assert.Contains(t, m.Models(), "mistral-large-4")
+
+	for _, level := range []string{"off", "low", "medium", "high", "xhigh", "max"} {
+		got, err := m.ValidateEffort(" " + strings.ToUpper(level) + " ")
+		require.NoError(t, err, level)
+		assert.Equal(t, level, got)
+	}
+	got, err = m.ValidateEffort("")
+	require.NoError(t, err)
+	assert.Equal(t, "", got)
+	_, err = m.ValidateEffort("extreme")
+	assert.ErrorContains(t, err, "--thinking")
+	assert.Equal(t, vibeThinkingLevels, m.EffortLevels())
+}
+
+func TestVibeExtraArgsAudit(t *testing.T) {
+	h, ok := Get(VibeName)
+	require.True(t, ok)
+
+	for _, allowed := range [][]string{
+		{"--trust"},
+		{"--add-dir", "../shared"},
+		{"--add-dir=../shared"},
+		{"--enabled-tools", "grep", "--disabled-tools", "bash"},
+		{"--output-dir", "/tmp/out"},
+	} {
+		assert.NoError(t, ValidateLaunchExtraArgs(h, allowed), "%v", allowed)
+	}
+
+	for _, refused := range [][]string{
+		{"some positional text"},
+		{"mcp"},
+		{"--"},
+		{"--resume"},
+		{"--resume", "abc"},
+		{"--resume=abc"},
+		{"-c"},
+		{"--continue"},
+		{"--session-id", "x"},
+		{"--workdir", "/tmp"},
+		{"--worktree"},
+		{"-p", "hi"},
+		{"-phi"},
+		{"--prompt=hi"},
+		{"--prompt-file", "p.txt"},
+		{"--max-turns", "3"},
+		{"--model", "mistral-large-4"},
+		{"--thinking=high"},
+		{"--approval-policy", "auto-approve"},
+		{"--auto-approve"},
+		{"--yolo"},
+		{"--smart-approve"},
+		{"--agent", "reviewer"},
+		{"-v"},
+		{"--setup"},
+		{"--check-upgrade"},
+		{"--add-dir", "a", "stray"},
+	} {
+		err := ValidateLaunchExtraArgs(h, refused)
+		assert.Error(t, err, "%v", refused)
+	}
+	err := ValidateLaunchExtraArgs(h, []string{"--yolo"})
+	assert.ErrorContains(t, err, "the approval policy")
+	assert.ErrorContains(t, err, "default_approval_policy")
+}

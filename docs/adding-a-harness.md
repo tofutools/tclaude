@@ -5,9 +5,9 @@ coding CLI (Aider, an in-house tool, …). The harness seam was
 built so this is a recipe, not a rewrite: you implement a handful of small,
 focused contracts and register a descriptor. Everything tclaude owns — tmux
 sessions, the conversation index, agent coordination, the
-[dashboard](dashboard.md) — then works for your harness unchanged. Six
+[dashboard](dashboard.md) — then works for your harness unchanged. Seven
 coding harnesses are registered today: Claude Code, Codex CLI, OpenCode, Copilot
-CLI, Gemini CLI and pi. Between them they cover every contract below at least
+CLI, Gemini CLI, pi and Mistral Vibe. Between them they cover every contract below at least
 once, so for each one there is a concrete implementation to copy.
 
 !!! note

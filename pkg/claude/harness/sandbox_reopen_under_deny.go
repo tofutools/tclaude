@@ -119,6 +119,10 @@ func ValidateSandboxReopenUnderDeny(harnessName, harnessBuiltinMode string, gran
 		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
 			"%s's harness-builtin sandbox cannot render narrower path grants beneath a deny (%s); use --sandbox-impl tclaude-layer to enforce this profile",
 			harnessName, detail)}
+	case VibeName:
+		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
+			"Mistral Vibe has no sandbox of its own and does not yet run under --sandbox-impl tclaude-layer, so narrower path grants beneath a deny (%s) cannot be enforced for it",
+			detail)}
 	default:
 		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
 			"harness %q cannot reopen a path beneath a deny (%s)", harnessName, detail)}

@@ -10,8 +10,8 @@ implementation diary, roadmap, or project-management scratchpad.
 session management, conversation search, usage/status reporting, worktree
 helpers, and multi-agent coordination.
 
-The project is harness-agnostic. Six coding harnesses are registered via
-`--harness claude|codex|opencode|copilot|gemini|pi` (Claude Code is the default),
+The project is harness-agnostic. Seven coding harnesses are registered via
+`--harness claude|codex|opencode|copilot|gemini|pi|vibe` (Claude Code is the default),
 plus a plain `shell`; the
 selected harness is persisted per conversation. The harness seam lives in
 `pkg/claude/harness`.

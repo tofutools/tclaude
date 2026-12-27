@@ -29,6 +29,8 @@ func TestReaperFallbackExitReason(t *testing.T) {
 		"copilot installs no hooks at all, so a graceful /exit must not read as an abnormal death")
 	assert.Equal(t, "", reaperFallbackExitReason(harness.GeminiName),
 		"gemini's SessionEnd hook is best effort, so a graceful /quit must not read as an abnormal death")
+	assert.Equal(t, "", reaperFallbackExitReason(harness.VibeName),
+		"vibe has no tclaude hook yet, so a graceful /exit must not read as an abnormal death")
 	assert.Equal(t, "", reaperFallbackExitReason(session.ShellHarnessName), "clean shell exit is normal, not unexpected")
 }
 

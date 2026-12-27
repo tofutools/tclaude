@@ -86,6 +86,11 @@ type Harness struct {
 	AvailabilityCredentialEnv []string
 	// UsableWithoutCredentials identifies credential-free harnesses.
 	UsableWithoutCredentials bool
+	// RuntimeProcessNames lists further names the running harness has in the
+	// process table when that differs from Spawn.Binary(): Vibe's `vibe` is a
+	// launcher that execs a native `vibe-rs`. SpawnBinaries includes them so
+	// the process-tree walks recognise the harness ancestor.
+	RuntimeProcessNames []string
 
 	// Spawn builds the in-tmux launch command + resume form.
 	Spawn Spawner
@@ -856,6 +861,7 @@ func SpawnBinaries() []string {
 		// ordinary terminals eligible for hook attribution.
 		if h.Spawn != nil && h.Name != ShellName {
 			out = append(out, h.Spawn.Binary())
+			out = append(out, h.RuntimeProcessNames...)
 		}
 	}
 	return out

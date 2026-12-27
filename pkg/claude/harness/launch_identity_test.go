@@ -20,6 +20,7 @@ func TestLaunchIdentityDeclaredForEveryHarness(t *testing.T) {
 		GeminiName:   {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
 		ShellName:    {preset: PresetSessionIDUUID},
 		PiName:       {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
+		VibeName:     {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
 	}
 	for _, name := range Names() {
 		w, ok := want[name]
