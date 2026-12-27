@@ -17,6 +17,7 @@ const BY_ITSELF = 10 * MB;
 const BY_ITSELF_PHONE = 2 * MB; // it may be on mobile data
 const SHOWS_PROGRESS = 2 * MB;
 const PROGRESS_MS = 1000;
+const AT_ONCE = 3; // a browser has some six connections to a host, and the rest of the page needs them
 
 export const isThere = (post) => String(post?.id || '').includes('@');
 const byItself = () => (globalThis.document?.documentElement?.dataset?.layout === 'phone' ? BY_ITSELF_PHONE : BY_ITSELF);
@@ -50,6 +51,27 @@ function useSeen(box) {
   return seen;
 }
 
+let loading = 0;
+const waiting = [];
+
+// useTurn is whether a picture that wants to load may. The one that was seen or clicked last is next.
+function useTurn(wants) {
+  const [may, setMay] = useState(false);
+  useEffect(() => {
+    if (!wants) return undefined;
+    let has = false;
+    const go = () => { has = true; loading += 1; setMay(true); };
+    if (loading < AT_ONCE) go(); else waiting.push(go);
+    return () => {
+      setMay(false);
+      if (!has) { waiting.splice(waiting.indexOf(go), 1); return; }
+      loading -= 1;
+      waiting.pop()?.();
+    };
+  }, [wants]);
+  return may;
+}
+
 // useProgress is how much of a large file is here, while it comes.
 function useProgress(file, on) {
   const [have, setHave] = useState(0);
@@ -70,6 +92,11 @@ function useProgress(file, on) {
   return have;
 }
 
+// cameWhole is whether the whole file is on this machine.
+async function cameWhole(url) {
+  try { return (await (await fetch(`${url}?state=1`, { credentials: 'same-origin' })).json()).state === 'here'; } catch { return false; }
+}
+
 // Until it is here, the picture's place is as large as the picture is going to be (chat-tab.css).
 export const placeOf = ({ width, height }) => {
   if (!(width > 0 && height > 0)) return null;
@@ -86,34 +113,44 @@ export function PictureThere({ file, alone, onView, onBroken }) {
   const [here, setHere] = useState(false);
   const [why, setWhy] = useState('');
   const small = file.size_bytes <= byItself();
-  const loads = asked || (seen && small);
-  const have = useProgress(file, loads && !here && !why);
+  const again = useRef(false);
+  const wants = (asked || (seen && small)) && !here && !why;
+  const loads = useTurn(wants) && wants;
+  const have = useProgress(file, loads);
   const size = formatAttachmentSize(file.size_bytes);
-  const failed = async () => { const reason = await whyNot(file.url); if (reason) setWhy(reason); else onBroken(); };
+  const failed = async () => {
+    const reason = await whyNot(file.url) || (await cameWhole(file.url) ? '' : 'It did not come whole.');
+    if (reason) { setWhy(reason); return; }
+    // It is here. The line to the browser can have broken, so it is no picture only the second time.
+    if (again.current) { onBroken(); return; }
+    again.current = true;
+    setTurn((now) => now + 1);
+  };
   const click = () => {
     if (here) onView(file);
-    else if (why) { setWhy(''); setAsked(true); setTurn((now) => now + 1); } else setAsked(true);
+    else { setWhy(''); setAsked(true); }
   };
   const says = why ? `${why} Try again?` : !asked && !small ? `Load, ${size}` : have ? `${formatAttachmentSize(have)} of ${size}` : 'Loading…';
-  return html`<button data-ui-exempt type="button" ref=${box} class=${`chat-picture chat-picture-there${here ? '' : ' chat-picture-waits'}`} title=${file.filename}
-    style=${here || !alone ? null : placeOf(file)} aria-label=${here ? `View ${file.filename}` : `${file.filename}: ${says}`} onClick=${click}>
-    ${loads && !why && html`<img key=${turn} src=${file.url} alt="" hidden=${!here} onLoad=${() => setHere(true)} onError=${failed} />`}
+  return html`<button data-ui-exempt type="button" ref=${box} class=${`chat-picture chat-picture-there${here ? '' : ' chat-picture-waits'}${why ? ' chat-picture-why' : ''}`} title=${file.filename}
+    style=${here || why || !alone ? null : placeOf(file)} aria-label=${here ? `View ${file.filename}` : `${file.filename}: ${says}`} onClick=${click}>
+    ${(loads || here) && html`<img key=${turn} src=${file.url} alt="" hidden=${!here} onLoad=${() => setHere(true)} onError=${failed} />`}
     ${!here && html`<span class="chat-picture-says" aria-hidden="true">${says}</span>`}
   </button>`;
 }
 
 export function ButtonsThere({ file, onView }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState('');
   const [why, setWhy] = useState('');
-  const first = (then) => async () => {
-    setAsking(true);
+  const first = (what, then) => async () => {
+    setAsking(what);
+    setWhy('');
     const reason = await whyNot(file.url);
-    setAsking(false);
+    setAsking('');
     setWhy(reason);
     if (!reason) then(file);
   };
-  return html`${onView && html`<${Button} size="sm" disabled=${asking} onClick=${first(onView)}>View<//>`}
-    <${Button} size="sm" disabled=${asking} onClick=${first(save)}>Download<//>${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
+  const button = (what, then) => html`<${Button} size="sm" busy=${asking === what} disabled=${!!asking} onClick=${first(what, then)}>${asking === what ? 'Asking…' : what}<//>`;
+  return html`${onView && button('View', onView)}${button('Download', save)}${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
 }
 
 function save(file) {

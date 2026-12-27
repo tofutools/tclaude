@@ -14,7 +14,7 @@ async function draw(t, file, { answer = () => new Response('x'), layout = '', id
   t.after(() => { globalThis.fetch = before; });
   harness.document.documentElement.dataset.layout = layout;
   Object.defineProperty(harness.document, 'visibilityState', { configurable: true, get: () => visible });
-  const { container } = await harness.mount(harness.preact.h(PostFiles, { post: { id, files: [file] } }));
+  const { container } = await harness.mount(harness.preact.h(PostFiles, { post: { id, files: [file].flat() } }));
   const settle = () => harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
   const click = async (selector) => { await harness.act(() => harness.fireEvent(container.querySelector(selector), 'click')); await settle(); };
   await settle();
@@ -77,11 +77,31 @@ test('View asks first too: a machine that is away is no damaged file', async (t)
 });
 
 test('a picture that came and cannot be shown goes by its name', async (t) => {
-  const { harness, container, settle } = await draw(t, picture);
-  await harness.act(() => harness.fireEvent(container.querySelector('img'), 'error'));
-  await settle();
+  let state = 'fetching';
+  const { harness, container, settle, says, click } = await draw(t, picture, { answer: (url) => new Response(String(url).includes('state') ? JSON.stringify({ state }) : 'x') });
+  const breaks = async () => { await harness.act(() => harness.fireEvent(container.querySelector('img'), 'error')); await settle(); };
+  await breaks();
+  assert.equal(says(), 'It did not come whole. Try again?');
+  state = 'here';
+  await click('.chat-picture');
+  await breaks();
+  assert.ok(container.querySelector('.chat-picture img'), 'the line can have broken: once more by itself');
+  await breaks();
   assert.equal(container.querySelector('.chat-picture'), null);
   assert.match(container.querySelector('.chat-file').textContent, /shop\.png.*Download/s);
+});
+
+test('three pictures load at once, the others after them', async (t) => {
+  const files = [1, 2, 3, 4, 5].map((id) => ({ ...picture, id, filename: `${id}.png`, url: `/files/${id}` }));
+  const { harness, container, settle } = await draw(t, files);
+  const loads = () => [...container.querySelectorAll('img')].map((img) => img.getAttribute('src').slice(7)).join(' ');
+  assert.equal(loads(), '1 2 3');
+  await harness.act(() => harness.fireEvent(container.querySelector('img'), 'load'));
+  await settle();
+  assert.equal(loads(), '1 2 3 5');
+  await harness.act(() => harness.fireEvent(container.querySelectorAll('img')[1], 'error'));
+  await settle();
+  assert.equal(loads(), '1 3 4 5', 'one that does not come makes room too');
 });
 
 test('a file of this machine is a plain link and picture', async (t) => {
