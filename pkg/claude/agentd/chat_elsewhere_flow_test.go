@@ -222,7 +222,7 @@ func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
 		root := post("", "paint it blue")
 		post(root.ID, "or green")
 		here, _ := h.wakes("", "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "blue it is"})
-		for _, args := range [][]string{{"history", "ch:alpha"}, {"thread", root.ID}, {"threads", "--in", "ch:alpha"}, {"search", "paint", "--messages"}, {"history", "ch:alpha", "--unread"}} {
+		for _, args := range [][]string{{"history", "ch:alpha", "--unread"}, {"history", "ch:alpha"}, {"thread", root.ID}, {"threads", "--in", "ch:alpha"}, {"search", "paint", "--messages"}} {
 			out, errs, rc := h.cli(chatBob, args...)
 			require.Equal(t, 0, rc, "%v: %s", args, errs)
 			require.Contains(t, out, " it blue", "%v", args) // search marks what it found
