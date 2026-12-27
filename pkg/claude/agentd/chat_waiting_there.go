@@ -168,14 +168,25 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 		})
 	}
 	wg.Wait()
+	if len(byPeer) > 0 {
+		// Also when nobody asks for the list again.
+		noticeAfter(chatThereFresh, func() { forgetChatOperatorTextsBut(func(int64) bool { return true }) })
+	}
 }
 
-// forgetChatOperatorTexts drops those whose notice is gone, and what is old.
+// forgetChatOperatorTexts drops those whose notice is not among those that the operator can read
+// now, and what is old.
 func forgetChatOperatorTexts(notices []db.ChatNoticeThere) {
+	forgetChatOperatorTextsBut(func(id int64) bool {
+		return slices.ContainsFunc(notices, func(n db.ChatNoticeThere) bool { return n.ID == id })
+	})
+}
+
+func forgetChatOperatorTextsBut(keep func(id int64) bool) {
 	chatOperatorTexts.Lock()
 	defer chatOperatorTexts.Unlock()
 	for id, text := range chatOperatorTexts.texts {
-		if noticeNow().Sub(text.at) >= chatThereFresh || !slices.ContainsFunc(notices, func(n db.ChatNoticeThere) bool { return n.ID == id }) {
+		if noticeNow().Sub(text.at) >= chatThereFresh || !keep(id) {
 			delete(chatOperatorTexts.texts, id)
 		}
 	}
@@ -242,6 +253,8 @@ func (c *chatNewsJSON) addThere() {
 		slog.Debug("snapshot: counting what waits on other machines failed", "error", err)
 		return
 	}
+	// The snapshot is asked for all the time, so that a text goes as soon as a link is closed.
+	forgetChatOperatorTexts(notices)
 	refs := map[string]string{}
 	for _, n := range notices {
 		if refs[n.Peer] == "" {

@@ -89,6 +89,10 @@ func TestChatWaitingThere_ListedAndGone(t *testing.T) {
 	asked := len(h.asked)
 	assert.Equal(t, "and when?", h.waiting("").There[0]["body"], "kept for a moment")
 	assert.Len(t, h.asked, asked)
+	h.exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = 'out'`)
+	assert.Empty(t, h.waiting("").There)
+	h.exec(`UPDATE federation_group_links SET local_state = 'active' WHERE direction = 'out'`)
+	assert.NotContains(t, h.waiting("").There[0], "body", "the text went with the link")
 
 	rec := h.operatorAsks(http.MethodPost, "/v1/chat/read", map[string]any{"posts": all})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
