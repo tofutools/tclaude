@@ -28,4 +28,5 @@ func TestDatabaseStructureCheck(t *testing.T) {
 	got = databaseStructureCheck()
 	assert.Equal(t, doctor.SeverityWarning, got.Severity)
 	assert.Contains(t, got.Detail, "Missing: table chat_reactions. Extra: table notes.")
+	assert.Contains(t, got.Detail, "don't delete the database")
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// The version says that all is done, and something of it is not there, or more than that.
 func TestStructureDiff(t *testing.T) {
 	d := freshMigratedDB(t)
 	diff, err := structureDiff(d)
@@ -20,6 +21,8 @@ func TestStructureDiff(t *testing.T) {
 		`ALTER TABLE agent_groups ADD COLUMN mine TEXT`,
 		`ALTER TABLE agent_groups RENAME COLUMN descr TO description`,
 		`DROP TABLE chat_reactions`,
+		`DROP INDEX idx_participant_about_agent`,
+		`DROP TRIGGER agent_messages_fts_ai`,
 		`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)`,
 		`CREATE INDEX notes_body ON notes(body)`,
 		`CREATE INDEX groups_mine ON agent_groups(mine)`,
@@ -30,7 +33,7 @@ func TestStructureDiff(t *testing.T) {
 	diff, err = structureDiff(d)
 	require.NoError(t, err)
 	assert.Equal(t, StructureDiff{
-		Missing: []string{"column agent_groups.descr", "table chat_reactions"},
+		Missing: []string{"column agent_groups.descr", "index idx_participant_about_agent", "table chat_reactions", "trigger agent_messages_fts_ai"},
 		Extra:   []string{"column agent_groups.description", "column agent_groups.mine", "index groups_mine", "table notes"},
 	}, diff)
 

@@ -65,7 +65,8 @@ func databaseStructureCheck() doctor.Check {
 				parts = append(parts, text+".")
 			}
 		}
-		c.Detail = strings.Join(parts, " ") + " Compared by name with a new database of this version. Doctor repairs nothing here."
+		c.Detail = strings.Join(parts, " ") + " Compared by name with a new database of this version. Nothing is repaired by itself. Please report it with this text " +
+			"at https://github.com/tofutools/tclaude/issues, and don't delete the database."
 	}
 	return c
 }
