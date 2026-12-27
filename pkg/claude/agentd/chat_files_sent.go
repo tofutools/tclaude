@@ -33,7 +33,7 @@ const (
 	chatSendingMost = 6 * time.Hour
 	// chatOfferedAgain is well before the other machine lets go of what waits (chatStagedFor).
 	chatOfferedAgain = 20 * time.Minute
-	// chatSmallestSentPiece comes through in its time at 3 KB a second.
+	// chatSmallestSentPiece comes through in its time at 5 KB a second.
 	chatSmallestSentPiece = 32 << 10
 	chatSendingRounds     = 5
 )
@@ -359,12 +359,20 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 		return broken
 	}
 	before, size, there := int64(0), int64(chatTakenPiece), slices.Clone(is.Have)
-	// The machine keeps for an hour what waits for its post. Offered again, it stays.
+	// The machine keeps for an hour what waits for its post. Offered again, a whole file stays, and
+	// one that has not begun is awaited anew.
 	again := func() error {
 		if chatLineNow().Sub(offered) < chatOfferedAgain {
 			return nil
 		}
-		return offer()
+		err := offer()
+		var ref *chatRefError
+		if errors.As(err, &ref) && ref.code == chatMachineLimited {
+			// It takes no offers just now. The pieces and the post have limits of their own.
+			offered = offered.Add(time.Minute - chatOfferedAgain)
+			return nil
+		}
+		return err
 	}
 	for i, f := range files {
 		have := there[i]
@@ -446,7 +454,8 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 		if err != nil {
 			return err
 		}
-		if is.Have < have+int64(len(data)) {
+		// Another post may be sending the same file, in smaller pieces.
+		if is.Have < have+min(int64(len(data)), chatSmallestSentPiece) {
 			stuck++
 		}
 		if is.Have < 0 || is.Have > f.Size || stuck > 3 {

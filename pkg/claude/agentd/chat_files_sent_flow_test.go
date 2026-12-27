@@ -243,6 +243,48 @@ func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
 	assert.Len(t, h.there(), 2)
 }
 
+// Scenario: the laptop refuses the files when they are offered again on the way, as it has taken
+// many offers just now. What is on its way goes on.
+func TestChatFilesSent_OfferedAgainAndRefused(t *testing.T) {
+	h := newChatFilesSent(t)
+	film := string(someBytes(4 << 20))
+	speed := int64(3_000)
+	h.slowLine(&speed)
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if h.offers < 2 || !strings.HasSuffix(r.URL.Path, "/chat/files") {
+			return rec
+		}
+		out := httptest.NewRecorder()
+		out.WriteHeader(http.StatusTooManyRequests)
+		_, _ = fmt.Fprint(out, `{"code":"machine_limited","error":"your machine asks too often"}`)
+		return out
+	}
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}))
+	require.Len(t, files, 1)
+	assert.Greater(t, h.offers, 2)
+	assert.Less(t, h.offers, 20, "once a minute, not with each piece")
+	assert.Equal(t, len(film), h.sent)
+}
+
+// Scenario: another post sends the same file, in smaller pieces, and is always a bit ahead. The
+// laptop has more after each piece, only less than was sent. That is no machine that holds it up.
+func TestChatFilesSent_AnotherPostSendsTheSameFile(t *testing.T) {
+	h := newChatFilesSent(t)
+	const size = 2 << 20
+	have := 0
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if !strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
+			return rec
+		}
+		have += 128 << 10
+		out := httptest.NewRecorder()
+		_, _ = fmt.Fprintf(out, `{"have":%d}`, have)
+		return out
+	}
+	_ = h.send(chatAnn, "one", chatTestFile{"film.bin", string(someBytes(size))})
+	assert.GreaterOrEqual(t, have, size, "it went on to the end")
+}
+
 // Scenario: the page sends a post with files and asks how far it is, by the key.
 func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
 	h := newChatFilesSent(t)
