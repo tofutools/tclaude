@@ -67,6 +67,14 @@ export function launchView(launch) {
   return { ok: true, text: 'Flags and environment recorded; compared after the restart' };
 }
 
+// jobVersions is what an apply went from and to. It can end where it began: a package
+// manager may not have the version yet.
+function jobVersions(job) {
+  const from = job.action === 'apply' ? job.from_version || job.current_version || '' : job.from_version || '';
+  const stays = job.installed_version && job.installed_version !== job.version;
+  return `${from && from !== job.version ? `${from} → ` : ''}${job.version || ''}${stays ? `, installed: ${job.installed_version}` : ''}`;
+}
+
 export class NodeUpdateError extends RequestError {}
 
 // UPDATE_REFUSALS lead the daemon's own message for an apply its update
@@ -184,7 +192,7 @@ export function UpdateJobView({ job, unanswered = false, standing = [], idp = 'f
   const launch = launchView(job.launch);
   const warnings = updateJobActive(job) ? [] : (job.warnings || []).filter((w) => !standing.includes(w));
   return html`<div id=${`${idp}node-update-job`} class=${job.state === 'failed' || job.state === 'rolled_back' || job.rolled_back ? 'fa-danger' : ''}>
-      ${job.action} ${job.from_version ? `${job.from_version} → ` : ''}${job.version || ''}: <b>${unanswered ? `${job.state === 'rolling_back' || job.phase === 'rolling_back' ? 'rolling back' : 'restarting'}… (not answering yet)` : job.state.replaceAll('_', ' ')}</b>${job.phase && job.phase !== job.state && !(job.state === 'completed' && job.phase === 'complete') ? ` (${job.phase.replaceAll('_', ' ')})` : ''}${job.rolled_back && job.state !== 'rolled_back' ? ' — rolled back' : ''}${error && job.error ? ` — ${job.error}` : ''}
+      ${job.action} ${jobVersions(job)}: <b>${unanswered ? `${job.state === 'rolling_back' || job.phase === 'rolling_back' ? 'rolling back' : 'restarting'}… (not answering yet)` : job.state.replaceAll('_', ' ')}</b>${job.phase && job.phase !== job.state && !(job.state === 'completed' && job.phase === 'complete') ? ` (${job.phase.replaceAll('_', ' ')})` : ''}${job.rolled_back && job.state !== 'rolled_back' ? ' — rolled back' : ''}${error && job.error ? ` — ${job.error}` : ''}${!updateJobActive(job) && job.finished_at ? html`<span class="muted"> · ${new Date(job.finished_at).toLocaleString()}</span>` : ''}
       ${job.deadline && updateJobActive(job) && html`<span class="muted"> · healthy by ${new Date(job.deadline).toLocaleTimeString()} or it rolls back</span>`}
     </div>
     ${launch && html`<div id=${`${idp}node-update-launch`} class=${launch.ok ? 'muted' : 'fa-warn'}>${launch.text}${launch.details && html`<ul>${launch.details.map((d) => html`<li key=${d}>${d}</li>`)}</ul>`}</div>`}
@@ -227,7 +235,7 @@ export function applyConfirm({ node, status, method = '', methodLabel = '', vers
   if (method === 'custom') {
     return {
       title: `Run the custom update command on ${node.label}?`,
-      body: `${node.label} runs its custom update command with /bin/sh -c, even when it is already on the latest release. Afterwards tclaude checks each binary still runs as tclaude and speaks the same federation protocol. If the command installed a new binary, the current ones are kept for rollback and its daemon restarts; if it changed nothing, that counts as already up to date. ${restart}${warnings}`,
+      body: `${node.label} runs its custom update command with /bin/sh -c, even when it is already on the latest release. Afterwards tclaude checks each binary still runs as tclaude and speaks the same federation protocol. If the command installed a new binary, the current ones are kept for rollback and its daemon restarts; if it changed nothing, that counts as up to date, or as failed when an older release stays. ${restart}${warnings}`,
       okLabel: 'Run it',
     };
   }
@@ -384,7 +392,7 @@ export function UpdateNowPanel({ node, method, methodLabel = '', notifyOnly: not
       <${Button} size="sm" id=${`${idp}update-now-test`} disabled=${held || test.busy || unsaved} title=${unsaved ? 'Save changes first: the test uses the saved method' : 'Dry-run the saved method: what it would run and the local checks; installs nothing'} onClick=${test.run}>${test.busy ? 'Testing…' : 'Test method'}<//>
       <${Button} size="sm" variant="primary" id=${`${idp}update-now-apply`} disabled=${held || unsaved || notifyOnly} title=${updateTitle} onClick=${update}>Update now…<//>
       <span class="update-now-version muted" id=${`${idp}update-now-version`}>${error ? accessText(error, node) : !status ? 'Reading the version…'
-        : html`${v.current || 'unknown version'}${v.latest ? ` · latest ${v.latest}` : ' · latest not checked'}${v.update ? html` <span class="fa-warn">update available</span>` : status.update_available === false ? ' · up to date' : ''}`}</span>
+        : html`${v.current || 'unknown version'}${v.latest ? ` · latest ${v.latest}` : ' · latest not checked'}${v.update ? html` <span class="fa-warn">update available</span>` : status.update_available === false ? ' · up to date' : ''}${status.checked_at ? ` · checked ${new Date(status.checked_at).toLocaleString()}` : ''}`}</span>
     </div>
     <div class=${unsaved ? 'cfg-su-warn' : 'cfg-su-note'} id=${`${idp}update-now-note`}>${unsaved
       ? 'You changed the method settings above. These buttons use the saved settings: save changes first.'

@@ -4,7 +4,8 @@ Keep linked nodes healthy: update them, manage harnesses and logins, run scripts
 
 ## Updating local and linked nodes
 
-`tclaude update` checks the latest stable release. Use `--apply` to install it,
+`tclaude update` checks the latest stable release, and at a terminal asks
+whether to install a newer one (`--check` never asks). Use `--apply` to install it,
 `--version vX.Y.Z` to pin a release, or `--rollback` to restore the preceding
 binaries. `--node <label-or-instance-id>` performs the same operation on a
 trusted node; that node downloads its own update. Installed `tclaude`,
@@ -197,7 +198,11 @@ The recommendation is only a suggestion; your choice wins.
   runs as tclaude and speaks the same federation protocol. Any version is
   accepted: one other than the latest release, a lower one included (a
   branch build), is a warning. A command that leaves the binaries unchanged
-  means already up to date. Update now (`tclaude update --apply`, the
+  means already up to date for a branch or changed build. When the
+  `tclaude` that stays is a release older than the latest, the update fails and says so: `go install
+  …@latest`, for one, can miss a release for some minutes, as Go's module
+  proxy hears of it late. `go install …@$TCLAUDE_UPDATE_VERSION` does not.
+  Update now (`tclaude update --apply`, the
   dashboard) always runs the command; scheduled and start-up runs run it
   only when this node is not already on the latest release.
 - `manual`: check and notify only; applying is refused.
