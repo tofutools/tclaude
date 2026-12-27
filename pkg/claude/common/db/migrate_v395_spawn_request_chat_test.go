@@ -11,16 +11,16 @@ import (
 )
 
 // A request that waits when the database is migrated keeps all that it has, and asks for no thread.
-func TestMigrateV393toV394_SpawnRequestChat(t *testing.T) {
+func TestMigrateV394toV395_SpawnRequestChat(t *testing.T) {
 	setupTestDB(t)
 	d, err := Open()
 	require.NoError(t, err)
 	before, err := InsertFederationSpawnRequest(&FederationSpawnRequest{FromInstance: "inst_a", EnvelopeID: "one", Brief: "old", ExpiresAt: time.Now().Add(time.Hour)}, 0)
 	require.NoError(t, err)
 	_, err = d.Exec(`ALTER TABLE federation_spawn_requests DROP COLUMN chat;
-ALTER TABLE federation_spawn_requests DROP COLUMN chat_result; UPDATE schema_version SET version = 393`)
+ALTER TABLE federation_spawn_requests DROP COLUMN chat_result; UPDATE schema_version SET version = 394`)
 	require.NoError(t, err)
-	require.NoError(t, migrateV393toV394(d))
+	require.NoError(t, migrateV394toV395(d))
 	old, err := GetFederationSpawnRequest(before)
 	require.NoError(t, err)
 	assert.Equal(t, "old", old.Brief)
