@@ -81,6 +81,7 @@ func (h *peerChatFlow) paths(p *db.ChatPost) map[string]string {
 		"GET /v1/groups/{name}/chat/channels": "/v1/groups/" + h.id + "/chat/channels",
 		"GET /v1/groups/{name}/chat/history":  "/v1/groups/" + h.id + "/chat/history?channel=plans",
 		"GET /v1/groups/{name}/chat/thread":   "/v1/groups/" + h.id + "/chat/thread?post=" + p.ID,
+		"GET /v1/groups/{name}/chat/search":   "/v1/groups/" + h.id + "/chat/search?channel=plans&q=hello",
 	}
 }
 
@@ -166,12 +167,13 @@ func TestChatPeer_WhatIsRead(t *testing.T) {
 		assert.NotContains(t, rec.Body.String(), "127.0.0.1", "a page here is of no use there")
 
 		for _, path := range []string{"history?channel=hush", "history?channel=" + hush.ID, "history?channel=" + other.ID, "history?channel=dm:operator",
-			"thread?post=" + secret.ID, "thread?post=" + away.ID} {
+			"thread?post=" + secret.ID, "thread?post=" + away.ID,
+			"history?q=secret&channel=" + hush.ID, "search?q=secret&channel=hush", "search?q=secret&channel=" + hush.ID, "search?q=secret&channel=" + other.ID} {
 			rec = h.get(as, "/v1/groups/"+h.id+"/chat/"+path)
 			assert.Equal(t, http.StatusNotFound, rec.Code, "%s %s: %s", who, path, rec.Body.String())
 			assert.NotContains(t, rec.Body.String(), "secret words")
 		}
-		for _, path := range []string{"history?channel=plans&unread=1", "history?channel=plans&q=plan", "channels?along=1", "thread"} {
+		for _, path := range []string{"history?channel=plans&unread=1", "history?channel=plans&new_after=1", "channels?along=1", "thread", "search?channel=plans", "search?q=plan", "search?channel=plans&q=plan&in=ch:web/main"} {
 			assert.NotEqual(t, http.StatusOK, h.get(as, "/v1/groups/"+h.id+"/chat/"+path).Code, "%s %s", who, path)
 		}
 		for _, pattern := range agentd.ChatRoutePatterns() {

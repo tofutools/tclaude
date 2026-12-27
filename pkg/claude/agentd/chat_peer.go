@@ -32,8 +32,10 @@ const (
 	chatPeerPostBodyLimit = 400 << 10
 	// A search, or a page with a filter, costs more than a page: so many at once, and so long each.
 	chatPeerSearchesAtOnce = 2
-	chatPeerSearchTime     = 2 * time.Second
 )
+
+// chatPeerSearchTime is a variable for the tests.
+var chatPeerSearchTime = 2 * time.Second
 
 // peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
 // is the group's identity (grp_…), and so is what stands for it among the agent's groups.
