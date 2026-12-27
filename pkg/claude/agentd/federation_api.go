@@ -856,7 +856,7 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Preview {
-		links, err := linksStanding(entry.InstanceID)
+		links, err := linksStanding(entry.InstanceID, plan)
 		if err != nil {
 			writeFedErr(w, err)
 			return

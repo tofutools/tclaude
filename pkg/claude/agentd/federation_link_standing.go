@@ -45,14 +45,14 @@ func carriageOf(l *db.FederationGroupLink, r linkReach) linkCarriage {
 		why = linkNotActive
 	case l.RemoteState == "revoked":
 		why = linkNotActive
-	case l.RemoteState != "active":
-		why = linkUnconfirmed
 	case !r.trusted:
 		why = linkUntrusted
 	case !r.group:
 		why = linkNoGroup
 	case l.Direction == "in" && !r.shared:
 		why = linkUnshared
+	case l.RemoteState != "active":
+		why = linkUnconfirmed
 	case l.MessagingOff:
 		why = linkOff
 	}
@@ -88,21 +88,16 @@ type linkStanding struct {
 }
 
 // linksStanding lists the links with a machine, trusted or not, that are not taken back.
-// profile is one that is about to be applied to it, whose grants count too, or nil.
-func linksStanding(peer string, profile *db.FederationNodeProfile) ([]linkStanding, error) {
+// plan is that of a profile that comes with the trust, or nil.
+func linksStanding(peer string, plan *db.FederationNodeProfilePlan) ([]linkStanding, error) {
 	links, err := db.ListFederationGroupLinks(0)
 	if err != nil {
 		return nil, err
 	}
-	grants, err := db.ListEffectiveFederationPeerGrants(peer)
+	grants, err := grantsAfter(peer, plan)
 	if err != nil {
 		return nil, err
 	}
-	coming, err := profileGrants(profile)
-	if err != nil {
-		return nil, err
-	}
-	grants = append(grants, coming...)
 	chat := chatMachinesOn()
 	out := []linkStanding{}
 	for i := range links {
@@ -114,9 +109,12 @@ func linksStanding(peer string, profile *db.FederationNodeProfile) ([]linkStandi
 		if err != nil {
 			return nil, err
 		}
-		reach := linkReach{trusted: true, group: g != nil && !g.IsArchived(), shared: true, chat: chat}
+		if g == nil || g.IsArchived() {
+			continue
+		}
+		reach := linkReach{trusted: true, group: true, shared: true, chat: chat}
 		unrestricted := carriageOf(l, reach)
-		if unrestricted.Why == linkNotActive || unrestricted.Why == linkNoGroup {
+		if unrestricted.Why == linkNotActive {
 			continue
 		}
 		reach.shared = fedExplicitGroupGrant(grants, g.ID, "") != nil
@@ -126,28 +124,36 @@ func linksStanding(peer string, profile *db.FederationNodeProfile) ([]linkStandi
 	return out, nil
 }
 
-// profileGrants is what a profile gives a machine: its own grants and those of its pools.
-func profileGrants(profile *db.FederationNodeProfile) ([]db.FederationPeerGrant, error) {
-	if profile == nil {
-		return nil, nil
+// grantsAfter is what a machine is granted once the plan of a profile is applied to it; without a
+// plan, what it is granted now. A plan also takes away what an earlier profile gave.
+func grantsAfter(peer string, plan *db.FederationNodeProfilePlan) ([]db.FederationPeerGrant, error) {
+	now, err := db.ListEffectiveFederationPeerGrants(peer)
+	if err != nil || plan == nil {
+		return now, err
 	}
-	out := append([]db.FederationPeerGrant{}, profile.Definition.PeerGrants...)
-	if len(profile.Definition.Pools) == 0 {
-		return out, nil
-	}
-	pools, err := db.ListFederationNodeGroups()
-	if err != nil {
-		return nil, err
-	}
-	for _, pool := range pools {
-		if !slices.Contains(profile.Definition.Pools, pool.ID) {
-			continue
+	changed := map[string]bool{}
+	out := []db.FederationPeerGrant{}
+	for _, c := range plan.Changes {
+		changed[c.Item] = true
+		if g, ok := c.After.(db.FederationPeerGrant); ok {
+			out = append(out, g)
 		}
-		grants, err := db.ListFederationNodeGroupGrants(pool.ID)
-		if err != nil {
-			return nil, err
+		if in, _ := c.After.(bool); in {
+			for _, pool := range plan.Pools {
+				if c.Item == "pool/"+pool.ID {
+					out = append(out, pool.Grants...)
+				}
+			}
 		}
-		out = append(out, grants...)
+	}
+	for _, g := range now {
+		from := "grant/" + g.Slug + "\n" + g.Scope
+		if g.PoolID != "" {
+			from = "pool/" + g.PoolID
+		}
+		if !changed[from] {
+			out = append(out, g)
+		}
 	}
 	return out, nil
 }
@@ -184,7 +190,7 @@ func machineLinksNotice() (subject, body string, err error) {
 		if err != nil {
 			return "", "", err
 		}
-		if peer == nil || g == nil {
+		if peer == nil || g == nil || g.IsArchived() {
 			continue
 		}
 		carries, err := linkCarries(l)
@@ -202,11 +208,22 @@ func machineLinksNotice() (subject, body string, err error) {
 		}
 		switch {
 		case carries.Channels && l.Direction == "in":
-			in = append(in, fmt.Sprintf("- “%s”: %s of “%s” on %s, and the operator there", g.Name, who, there, machine))
+			whom := fmt.Sprintf("%s of “%s” on %s, and the operator there", who, there, machine)
+			// Its agents can be shut out as a whole (chatLinkIntoGroup).
+			if policy, err := db.GetFederationPeerAgentViews(l.Peer); err != nil {
+				return "", "", err
+			} else if policy != db.FederationPeerAgentViewsAllow {
+				whom = fmt.Sprintf("the operator of %s, by the link from “%s”", machine, there)
+			}
+			in = append(in, fmt.Sprintf("- “%s”: %s", g.Name, whom))
 		case carries.Channels:
 			out = append(out, fmt.Sprintf("- “%s” on %s: %s of “%s”, and you", there, machine, who, g.Name))
 		case carries.Why == linkUnshared && !l.MessagingOff && !l.ChannelsOff:
-			rest = append(rest, fmt.Sprintf("- %s: “%s” isn't shared with %s", way, g.Name, machine))
+			why := fmt.Sprintf("“%s” isn't shared with %s", g.Name, machine)
+			if l.RemoteState != "active" {
+				why += ", which hasn't confirmed the link yet either"
+			}
+			rest = append(rest, fmt.Sprintf("- %s: %s", way, why))
 		case carries.Why == linkUnconfirmed && !l.MessagingOff && !l.ChannelsOff:
 			rest = append(rest, fmt.Sprintf("- %s: %s hasn't confirmed the link yet", way, machine))
 		case carries.Messages && l.Direction == "in" && l.MembersHidden:

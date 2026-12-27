@@ -461,7 +461,7 @@ type peerParam struct {
 func untrustCmd() *cobra.Command {
 	return boa.CmdT[peerParam]{
 		Use:         "untrust",
-		Short:       "Stop trusting a peer; its grants and cached catalog are removed. Its links between groups carry nothing until it is trusted again",
+		Short:       "Stop trusting a peer; its grants and cached catalog are removed. Its links between groups stay, but carry nothing",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *peerParam, _ *cobra.Command, _ []string) {
 			if rc := post(cliStderr, "/v1/federation/peers/untrust", map[string]any{"instance": p.Peer}, nil); rc != 0 {

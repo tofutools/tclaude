@@ -125,7 +125,19 @@ func TestFederation_WhatALinkCarriesIsWhatIsSaid(t *testing.T) {
 	}
 	_, err = d.Exec(`UPDATE federation_group_links SET remote_state='active'`)
 	require.NoError(t, err)
+	// Neither confirmed nor shared: sharing alone doesn't do.
+	_, err = d.Exec(`UPDATE federation_group_links SET remote_state='unknown'`)
+	require.NoError(t, err)
+	_, err = db.DeleteFederationPeerGrant(bob, agentd.PermGroupsVisibilityRead, db.FederationGroupScope(g.ID))
+	require.NoError(t, err)
+	assert.Equal(t, carriage{Why: "unshared"}, carries(in.ID))
+	for _, l := range preview().Links {
+		assert.Equal(t, carriage{Why: "unconfirmed"}, l.Unrestricted)
+	}
 	require.NoError(t, db.ArchiveAgentGroup("web"))
+	assert.Empty(t, preview().Links, "an archived group's link isn't named, confirmed or not")
+	_, err = d.Exec(`UPDATE federation_group_links SET remote_state='active'`)
+	require.NoError(t, err)
 	assert.Equal(t, carriage{Why: "no_group"}, carries(in.ID))
 	assert.Equal(t, carriage{Why: "no_group"}, carries(out.ID))
 	assert.Empty(t, preview().Links)
@@ -140,15 +152,40 @@ func TestFederation_TrustPreviewCountsWhatTheProfileShares(t *testing.T) {
 	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
 	require.NoError(t, db.SaveFederationNodeProfile(&db.FederationNodeProfile{Name: "shares-web", Definition: db.FederationNodeProfileSpec{TrustLevel: "restricted", Labels: []string{},
 		PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}}}}))
-	for profile, why := range map[string]string{"": "unshared", "shares-web": ""} {
-		var p trustPreview
+	require.NoError(t, db.SaveFederationNodeProfile(&db.FederationNodeProfile{Name: "shares-nothing", Definition: db.FederationNodeProfileSpec{TrustLevel: "restricted", Labels: []string{}}}))
+	// foretold is why the way in will carry nothing, by the preview; "" if it will.
+	foretold := func(profile string) (why, token string) {
+		t.Helper()
+		var p struct {
+			trustPreview
+			Plan *struct {
+				Token string `json:"preview_token"`
+			} `json:"plan"`
+		}
 		testharness.DecodeJSON(t, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "preview": true, "profile": profile}), &p)
+		require.Len(t, p.Links, 2)
+		if p.Plan != nil {
+			token = p.Plan.Token
+		}
 		for _, l := range p.Links {
 			if l.ID == in.ID {
-				assert.Equal(t, why, l.Restricted.Why, "profile %q", profile)
+				why = l.Restricted.Why
 			}
 		}
-		assert.Len(t, p.Links, 2)
+		return why, token
+	}
+	why, _ := foretold("")
+	assert.Equal(t, "unshared", why)
+	for _, step := range []struct{ profile, why string }{{"shares-web", ""}, {"shares-nothing", "unshared"}} {
+		why, token := foretold(step.profile)
+		assert.Equal(t, step.why, why, step.profile)
+		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "profile": step.profile, "preview_token": token})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		l, err := db.GetFederationGroupLink(in.ID)
+		require.NoError(t, err)
+		_, _, now, mail, _ := agentd.LinkCarriesForTest(t, l)
+		assert.Equal(t, step.why, now, step.profile)
+		assert.Equal(t, step.why == "", mail, step.profile)
 	}
 }
 
@@ -175,6 +212,10 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 		return "\nNothing has to be done. To change one, click \"chat channels\" or \"messages only\" at the link (Groups, then the links), or: `tclaude agent groups link set web " + id + " --channels off` (or `on`). Messages go on as before."
 	}
 	assert.Equal(t, start+"\nChannels here, open to others:\n- “web”: the agents of “counterslop” on bob, and the operator there\n"+there+end(in.ID), notice())
+
+	require.NoError(t, db.SetFederationPeerAgentViews(fh.peer.id.ID(), db.FederationPeerAgentViewsDeny))
+	assert.Contains(t, notice(), "- “web”: the operator of bob, by the link from “counterslop”\n")
+	require.NoError(t, db.SetFederationPeerAgentViews(fh.peer.id.ID(), db.FederationPeerAgentViewsAllow))
 
 	off, hidden, shown := true, true, false
 	stays := "\nThese links carry messages only, as before:\n- “counterslop” on bob into “web”: "
