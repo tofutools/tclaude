@@ -844,9 +844,8 @@ const chatDescriptor = createIslandDescriptor({
     const mergedModule = import('./chat-tab-waiting-merged.js');
     const fleetModule = import('./chat-tab-waiting-nodes.js');
     const openSpawn = async (options) => (await import('./agent-spawn-controller.js')).openAgentSpawnModal(options);
-    const [{ createWaitingMerged }, { tickedMachines }] = await Promise.all([mergedModule, fleetModule]);
-    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
+    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }, { createWaitingMerged }, { tickedMachines }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule, mergedModule, fleetModule,
     ]);
     const LAST = 'tclaude.dash.chat.channel';
     const live = createChatLive({ onChange: (news) => state.changed(news) });
@@ -877,9 +876,10 @@ const phoneChatDescriptor = createIslandDescriptor({
     const prefsModule = import('./prefs.js');
     const filterModule = import('./chat-tab-filter.js');
     const openSpawn = ({ groupName, defaultGroup, from, initialMessage, attachments }) => openPhoneSpawn({ group: groupName || defaultGroup, from: { ...from, anyGroup: !groupName, message: initialMessage, files: attachments } });
-    const [{ createWaitingMerged }, { allMachines }] = await Promise.all([import('./chat-tab-waiting-merged.js'), import('./chat-tab-waiting-nodes.js')]);
-    const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
+    const mergedModule = import('./chat-tab-waiting-merged.js');
+    const fleetModule = import('./chat-tab-waiting-nodes.js');
+    const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }, { createWaitingMerged }, { allMachines }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule, mergedModule, fleetModule,
     ]);
     const live = createChatLive({ onChange: (news) => state.changed(news) });
     const api = createChatAPI();
