@@ -15,7 +15,8 @@ import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { asInList } from './chat-tab-direct.js';
-import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-panes.js';
+import { useJump } from './chat-tab-news.js';
+import { ChannelPane, ThreadNews, ThreadPane, channelFacts, usePlaces } from './chat-tab-panes.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
@@ -71,15 +72,17 @@ function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, ch
 // AgentLine is at the top of a direct message: Start for an agent that is offline,
 // and how much waits for it; in any channel, the new answers in its threads. With
 // neither there is no line.
-function AgentLine({ channel, writing, onThread }) {
+function AgentLine({ channel, feed, jump, writing, onThread }) {
+  const places = usePlaces(channel, feed);
   return html`<div class="phone-chat-agent">
     ${isDirect(channel) && canWrite(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
     ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
-    <${ThreadNews} channel=${channel} onThread=${onThread} actions=${writing.actions} />
+    <${ThreadNews} channel=${channel} onThread=${onThread} actions=${writing.actions} places=${places} jump=${jump} />
   </div>`;
 }
 
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onOwnCard, onMenu, filter }) {
+  const jump = useJump();
   const titled = channel && asInList(channel, state.list.value.channels, snapshot.value);
   const on = filterParts(filter.item).length;
   const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
@@ -98,8 +101,8 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
       onClick: () => onAbout() }] : channel?.version > 0 && !channel.along ? [{ key: 'about', icon: '⋯', label: `More about ${channel.name}`, onClick: () => onOwnCard(channel) }] : [])],
   }, active && !covered);
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} onTap=${onThread} hidden=${covered}>
-    ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
-    <${ChannelPane} filter=${filter} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
+    ${channel && html`<${AgentLine} channel=${channel} feed=${feed} jump=${jump} writing=${writing} onThread=${onThread} />`}
+    <${ChannelPane} jump=${jump} filter=${filter} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
 }
@@ -166,6 +169,9 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
     onShow=${(item) => state.show({ page: CHAT_THREADS, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} /><//>`;
 }
 
+// muteAction is the bell in the bar over what is open on another machine.
+const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
+
 // What is open on another machine: a channel, and a thread over it or by itself.
 function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
   const { address, feed } = state.elsewhere.channel;
@@ -175,6 +181,7 @@ function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
   usePhonePage({
     title: channel ? `# ${channel.name}` : 'Channel', sub: [channel?.kind !== 'main' && channel?.group, machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+    actions: channel ? muteAction(known?.mute, 'channel', { channel: { ...channel, mute: known?.mute } }, writing.actions) : [],
   }, active && !covered);
   const onTap = (event) => {
     const row = !event.defaultPrevented && !event.target.closest(CONTROLS) && !globalThis.getSelection?.()?.toString() && event.target.closest('.chat-post[data-post]');
@@ -191,6 +198,7 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
     title: (first && shownLine(first)) || 'Thread', sub: [elsewherePlace(channel), machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
     onBack: () => (parent ? toParent(chatLocation(CHAT_ELSEWHERE, parent), () => state.show({ page: CHAT_ELSEWHERE, item: parent }, { correction: true }))
       : toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true }))),
+    actions: first ? muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions) : [],
   }, active);
   return html`<div class="phone-chat-posts"><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /></div>`;
 }
@@ -284,7 +292,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
   return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : state.page.value === CHAT_ELSEWHERE ? 'elsewhere' : 'list'}>
-    <${ChatHome} folds=${folds} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
+    <${ChatHome} onMuteMachine=${actions.mute ? (machine) => openMuteSheet({ machine }, actions) : null} folds=${folds} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} onOwnCard=${(own) => showCard(cardOfChannel(own))} onMenu=${menuAt} />`

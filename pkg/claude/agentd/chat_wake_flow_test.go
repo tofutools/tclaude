@@ -84,6 +84,28 @@ func TestChatWake_WhoIsTold(t *testing.T) {
 	assert.NotContains(t, why, "ann")
 }
 
+// Scenario: a question reaches an agent that can read the channel and not post in it. In place of
+// the command to answer with it says so, in the pane and in the inbox.
+func TestChatWake_WhoCannotPostIsToldSo(t *testing.T) {
+	h := newChatFlowWithCat(t)
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	root, _ := h.wakes(chatAnn, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "how far?", "ask": "bob"})
+	mail := inboxOf(t, chatBob)
+	require.Len(t, mail, 1)
+	text := agentd.MessageNudgeTextForTest(mail[0].ID)
+	assert.Contains(t, text, "thread: "+root.ID+"; asks you; you cannot answer: you have no right to post there] how far?")
+	inbox := h.call(chatBob, http.MethodGet, "/v1/messages/"+strconv.FormatInt(mail[0].ID, 10), nil).Body.String()
+	assert.Contains(t, inbox, "how far?")
+	assert.Contains(t, inbox, `"replyable":false`)
+	assert.NotContains(t, inbox, "reply_cmd")
+
+	_, err := db.RevokeAgentPermission(chatBob, agentd.PermChatPost)
+	require.NoError(t, err)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "answer with: tclaude agent reply")
+	inbox = h.call(chatBob, http.MethodGet, "/v1/messages/"+strconv.FormatInt(mail[0].ID, 10), nil).Body.String()
+	assert.Contains(t, inbox, `"replyable":true`)
+}
+
 // Scenario: what one author wrote in a thread and the agent did not get yet comes as
 // one message, which is the author's alone. It answers with reply, by the message's number.
 func TestChatWake_OneMessageForAThread(t *testing.T) {

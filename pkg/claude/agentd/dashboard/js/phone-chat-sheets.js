@@ -158,7 +158,7 @@ function MuteSheet({ of, actions, close }) {
     <${MuteFields} of=${of} mutes=${actions.mutes()} actions=${actions} onDone=${close} /></div>`;
 }
 
-// openMuteSheet takes { channel }, { thread } or { group }.
+// openMuteSheet takes { channel }, { thread }, { group } or { machine }.
 export const openMuteSheet = (of, actions) => openPhoneSheet({ label: muteTitle(of), Body: MuteSheet, props: { of, actions } });
 
 function RefSheet({ thing, open, actions, close }) {

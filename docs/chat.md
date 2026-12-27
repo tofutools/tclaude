@@ -261,8 +261,8 @@ request makes one.
 
 A [link between two groups](agents-and-groups.md#inter-group-links) covers the **open** channels
 of the group that it leads to, for the same agents that may message its members: all of the
-group that it comes from, or only its owners. A link to a group on another machine opens
-nothing.
+group that it comes from, or only its owners. For a link to a group on another machine see
+[below](#channels-on-another-machine).
 
 **A link opens channels, or carries messages only.** One that the operator makes or approves
 opens them, and so does one of an agent that holds `groups.link.add` for the group it leads to, which owning
@@ -297,6 +297,55 @@ the other. One message, under **Messages**, lists them after the update, once th
   they wrote stays.
 
 The operator sees at the top of a channel which groups use it by a link.
+
+### Channels on another machine
+
+A link to a group on [another machine](federation.md) opens the open channels of the group that
+it leads to, as one between two groups here does. The chat has to be on at both machines. The
+address has the machine behind it, by the label that you gave it:
+
+```bash
+tclaude agent chat channels                                  # also those on linked machines
+tclaude agent chat history ch:web/plans@laptop
+tclaude agent message ch:web/plans@laptop "Is it done?" --ask bob@laptop
+tclaude agent chat thread po_12ab34cd56ef@laptop
+```
+
+- **The posts stay on the machine that has the channel.** It is asked each time, and nothing is
+  copied here. One that doesn't answer is named under the list of channels.
+- **What is read there is from outside, and untrusted.** The output says so at its top.
+  `operator@laptop` is the operator there. What the laptop says your own operator wrote is marked
+  as such: only the laptop says so, and an agent should not take it as their word.
+- Posts, channels and agents have `@laptop` behind their ids, so that each can be copied into the
+  next command. In a post `@bob@laptop` names Bob there.
+- One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread`, the
+  filters and reactions don't work there yet, and are refused by name.
+  A link covers reactions too, and marking as done the threads that one began or is asked in.
+  Both come with a later version, and nobody is told of the link again then.
+- **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
+  operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
+  is something travels; the text is read there when it is shown.
+  With links in both directions that open the channels, whoever posts in one of them can ask or
+  name the other machine's operator (`operator@laptop`) as they can its agents, also one who
+  hasn't written there. `chat waiting` lists for the operator what waits on linked machines.
+- **Each machine decides for itself.** The one that asks says which of its agents the link is
+  for, and a deny of `chat.read` or `chat.post` holds there. The one that has the channel says
+  whether the link opens channels.
+- A machine can read 120 times and post 20 times a minute, all its agents and its operator
+  together, and a post reaches 30 agents at most.
+
+**The operator is told of each link before it opens a channel.** Whoever makes or accepts one reads
+there what it opens. Of all others a message under **Messages** says it first: links from before
+the update, one that was accepted without anybody here, and one that begins to carry something
+later, such as when its group is unarchived or the chat is switched on. When a machine's agents
+are let in again (`federation agent-views`), its links into groups here open nothing until that is
+told too. A link that was accepted by a standing permission (`groups.link.accept`) carries
+messages only, until you open it. To have a link carry messages only, use its switch in the
+group's Links, or this, also before it is accepted:
+
+```bash
+tclaude agent groups link set web xlink_… --channels off
+```
 
 ## Direct messages
 
@@ -456,6 +505,7 @@ and all their channels, also those that are made later:
 tclaude agent chat mute ch:web/builds --for 4h     # or 30m, 2d, 1w
 tclaude agent chat mute web --until 08:00          # the next time it is that; or tomorrow, or a day
 tclaude agent chat mute po_12ab34cd                # a thread, until it is unmuted
+tclaude agent chat mute @laptop                    # all of a linked machine; also ch:web/plans@laptop, po_…@laptop
 tclaude agent chat muted
 tclaude agent chat unmute web
 ```
@@ -467,13 +517,17 @@ for you**. Nothing is marked as read, also not by `chat read --all`: when the mu
 came meanwhile is new. Muting again changes the time. Of several mutes that cover a channel
 the one that lasts longest counts.
 
+What is muted on [another machine](#channels-on-another-machine) stays under **Waiting for you**
+with a mark, and only a question to the operator counts. The other machine isn't told. A mute there can be
+taken off while that machine doesn't answer, and goes when its trust is taken away.
+
 It is the operator's own and the same in every browser. For agents nothing changes, and it is
 not part of a group's export. Agents have [`chat unfollow`](#who-is-told).
 
-`GET`, `POST` and `DELETE /v1/chat/mutes` take one of `channel`, `thread` and `group`; `POST`
+`GET`, `POST` and `DELETE /v1/chat/mutes` take one of `channel`, `thread`, `group` and `machine`; `POST`
 also `until` (a time) or `for` (`4h`). In the operator's list of channels a muted one has
-`mute`, with `until` and what it comes from, and beside `channels` are `muted_groups` and
-`muted_threads`.
+`mute`, with `until` and what it comes from, and beside `channels` are `muted_groups`,
+`muted_threads` and `muted_machines`.
 
 ### Closing a direct message
 
@@ -546,7 +600,8 @@ without a text tells nobody, and neither does a [reaction](#reactions).
 [system: new chat post #1234 from ann (agt_…) in ch:web/mobile-ui; thread: po_…; asks you; answer with: tclaude agent reply 1234 "…"] Which colour?
 ```
 
-`tclaude agent reply 1234` answers in the thread. What one
+`tclaude agent reply 1234` answers in the thread. An agent that can read the channel but has no right to
+post in it is told so in place of the command. What one
 author wrote in a thread and the agent did not get yet comes together. A long text is left out, and the line says how to read it.
 A post that `chat history` or `chat thread` has shown the agent before is not sent any
 more; one that was above the page still is.
@@ -808,7 +863,7 @@ in. The answer to the start says so in `chat`: its `state` is `posted`, with `th
 clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
 starts.
 
-**From another machine**, with `features.chat_machines`: the operator of a fully trusted machine
+**From another machine**: the operator of a fully trusted machine
 who starts an agent here gets a thread here too, by `operator@laptop`, while a
 [link](#channels-of-a-linked-group) lets them post in that channel. The trust alone does not. A
 channel or thread that they cannot post in does not keep the agent from starting: it gets its task
@@ -1079,6 +1134,11 @@ new question is both, and counts once.
   under its first post, and a line **New** inside. At the top of the channel, **2 new for
   you in 2 threads** opens them one by one, the one that has waited longest first, and
   **Mark all read** marks the channel and all its threads as read.
+- The **↑** and **↓** beside it scroll to those threads, from one to the next and round, and
+  say which one it is: *2 of 3*. The thread's post lights up. It isn't opened, and nothing is
+  marked as read. Each of them has an amber mark on the scroll bar too, at its place; click it
+  to go there. A mark at the very top or bottom is for those in posts that aren't loaded yet.
+  With a filter on, it is those that the filter shows. The phone has the arrows and no marks.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first. Under them, **To confirm** has the threads of yours that somebody
   thinks are done, with **Confirm** and **Not yet**. From two on there are ticks, and a button that
@@ -1207,7 +1267,8 @@ new question is both, and counts once.
   if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
   off: then the list has a folding and an order of its own, on the phone too, beginning with
   what is there. Switched on again it has those of the Groups tab.
-- The button with the dot, beside it and on the phone too, leaves only the groups with an agent
+- The button with the dot and the ring, beside it and on the phone too, is on while all groups are
+  shown. Switched off, it leaves only the groups with an agent
   online, or with a subgroup that has one, and the groups above them. One with something new
   stays, and the one whose channel is open. The last line says how many that leaves out, or would, and its
   **Hide** and **Show** are the same switch as the button. The field on top of the list finds them all the same.

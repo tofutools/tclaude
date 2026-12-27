@@ -112,9 +112,6 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 	if !chatEnabled() {
 		return without(chatIsOff)
 	}
-	if !chatMachinesOn() {
-		return without("the chat is not used across machines here")
-	}
 	g, err := db.GetAgentGroupByID(req.GroupID)
 	if err == nil && g != nil {
 		r := chatStartRequest(asked.by)
@@ -179,11 +176,11 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 	direct := func(why string) (*proto.SpawnChatPlace, *fedSpawnChatSent, error) {
 		return nil, &fedSpawnChatSent{Reason: why}, nil
 	}
-	if !chatEnabled() || !chatMachinesOn() {
+	if !chatEnabled() {
 		if channel == "" && thread == "" {
 			return nil, nil, nil
 		}
-		return direct("the chat is not used across machines here")
+		return direct(chatIsOff + " here")
 	}
 	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
 		// No route lets another machine ask through this one (peerViewOwnNodeRoute). This holds should one do.
@@ -195,7 +192,7 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 	}
 	ref := chatMachineRef(peer)
 	if cat == nil || !cat.SpawnThreads {
-		return direct(ref + " takes no threads with a request: its tclaude is too old, or its chat is not used across machines")
+		return direct(ref + " takes no threads with a request: its tclaude is too old, or its chat is off")
 	}
 	by := theOperator()
 	if conv != "" {

@@ -45,6 +45,8 @@ type ChatUnreadThread struct {
 	Named   int
 	// LastSeq is the newest of them.
 	LastSeq int64
+	// Seq is the thread's first post: its place in the channel.
+	Seq int64
 }
 
 // chatSeqBefore is the number of the channel's last post before a time, by
@@ -161,15 +163,15 @@ const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
 // channel's mark, and the done threads with something that was not seen. For an agent it stops
 // counting at ChatUnreadMax.
 var chatUnreadQuery = chatUnreadRows + `
-	SELECT id, '', seq, 0, 0, 0, 0 FROM marks WHERE seq > 0
+	SELECT id, '', seq, 0, 0, 0, 0, 0 FROM marks WHERE seq > 0
 	UNION ALL
-	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh WHERE ?1 = '` + ChatOperator + `' GROUP BY channel
+	SELECT channel, '', 0, COUNT(*), 0, 0, 0, 0 FROM fresh WHERE ?1 = '` + ChatOperator + `' GROUP BY channel
 	UNION ALL
-	SELECT m.id, '', 0, (SELECT COUNT(*) FROM (SELECT 1 FROM fresh f WHERE f.channel = m.id LIMIT ` + chatUnreadMax + `)), 0, 0, 0 FROM marks m WHERE ?1 <> '` + ChatOperator + `'
+	SELECT m.id, '', 0, (SELECT COUNT(*) FROM (SELECT 1 FROM fresh f WHERE f.channel = m.id LIMIT ` + chatUnreadMax + `)), 0, 0, 0, 0 FROM marks m WHERE ?1 <> '` + ChatOperator + `'
 	UNION ALL
-	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq), 0 FROM named GROUP BY channel, root_id
+	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq), 0, COALESCE((SELECT f.seq FROM chat_posts f WHERE f.id = named.root_id), 0) FROM named GROUP BY channel, root_id
 	UNION ALL
-	SELECT channel, root_id, MAX(thread_seq), 0, COUNT(DISTINCT seq), MAX(seq), 1 FROM quiet GROUP BY channel, root_id`
+	SELECT channel, root_id, MAX(thread_seq), 0, COUNT(DISTINCT seq), MAX(seq), 1, COALESCE((SELECT f.seq FROM chat_posts f WHERE f.id = quiet.root_id), 0) FROM quiet GROUP BY channel, root_id`
 
 // ChatUnreadOf returns what is new for the participant, by channel: in those of
 // channels, or for nil in every one, that is not read-only. A direct message or a
@@ -225,7 +227,7 @@ func chatUnreadOf(participant string, channels []string, groupID int64) (map[str
 		var t ChatUnreadThread
 		var posts int
 		var quiet bool
-		if err := rows.Scan(&channel, &root, &t.ReadSeq, &posts, &t.Named, &t.LastSeq, &quiet); err != nil {
+		if err := rows.Scan(&channel, &root, &t.ReadSeq, &posts, &t.Named, &t.LastSeq, &quiet, &t.Seq); err != nil {
 			return nil, err
 		}
 		u := of(channel)
