@@ -60,11 +60,12 @@ export function stuckOf(agent) {
   return { word: 'permission', short: `permission${tool}`, says: `asks for a permission${tool}`, tool: tool.slice(2) };
 }
 
-// stuckAgents are all of them: [{ id, name, groups, … }].
+// stuckAgents are all of them: [{ id, name, groups, since, … }], who has been stuck the longest first.
+// since is when the wait began, 0 when that isn't known; those come last.
 export const stuckAgents = (snapshot) => [...agentsById(snapshot).values()].flatMap((agent) => {
   const its = stuckOf(agent);
-  return its ? [{ id: agent.agent_id, name: calledHere(agent.agent_id, agent.title) || agent.agent_id, groups: agent.groups || [], ...its }] : [];
-}).sort((a, b) => a.name.localeCompare(b.name));
+  return its ? [{ id: agent.agent_id, name: calledHere(agent.agent_id, agent.title) || agent.agent_id, groups: agent.groups || [], since: Date.parse(agent.state?.awaiting_since) || 0, ...its }] : [];
+}).sort((a, b) => (a.since || Infinity) - (b.since || Infinity) || a.name.localeCompare(b.name));
 
 // StuckOpen is the button beside words that say who is stuck: to the terminal of the one, or to all.
 export function StuckOpen({ who }) {

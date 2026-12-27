@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -20,6 +21,9 @@ type agentState struct {
 	Status        string `json:"status,omitempty"`
 	StatusDetail  string `json:"status_detail,omitempty"`
 	StatusWarning string `json:"status_warning,omitempty"`
+	// AwaitingSince is when the agent began to wait in its terminal, while it
+	// does. Empty when that isn't known.
+	AwaitingSince string `json:"awaiting_since,omitempty"`
 	SubagentCount int    `json:"subagent_count,omitempty"`
 	// TemporaryHarnessBuiltinMode is the reversible operator override currently
 	// applied to this stable agent. It remains visible while the session is
@@ -497,6 +501,9 @@ func stateForConvInSessionsBatched(
 			return counts
 		})
 		out.Status, out.StatusDetail = live.Status, live.StatusDetail
+		if paneinput.IsAwaitingHumanInput(live.Status) && !pick.AwaitingSince.IsZero() {
+			out.AwaitingSince = pick.AwaitingSince.UTC().Format(time.RFC3339)
+		}
 		out.SubagentCount = live.SubagentCount
 		out.BgShellCount, out.MonitorCount = live.BgShellCount, live.MonitorCount
 		out.Forks, out.ForkWorkingCount = dashboardForks(live.Forks), live.ForkWorking

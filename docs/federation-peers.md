@@ -169,7 +169,7 @@ tclaude federation revoke bob message.direct --scope group=builders
 | `groups.members.manage` | change member agents' ordinary settings from the peer's dashboard: name, tags, task link and notifications, and role and description in the group; an agent's own settings need it in every group the agent is in |
 | `routes.consume` | lists ready group routes and permits opening them |
 | `sessions.read` | live agent sessions, harness, state and waiting reason |
-| `agents.status.read` | dashboard-aligned agent activity, model, task and numeric context summaries |
+| `agents.status.read` | dashboard-aligned agent activity, since when an agent waits in its terminal, model, task and numeric context summaries |
 | `sessions.watch` | read-only terminal view of a group member agent |
 | `sessions.attach` | terminal view and full keyboard input, including harness approvals |
 | `sessions.takeover` | take over a member agent's terminal: disconnect its other viewers, including this node's local terminals; used with `sessions.watch` or `sessions.attach`; default off |

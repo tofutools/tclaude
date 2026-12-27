@@ -44,6 +44,9 @@ func fedGroupAgentStatuses(gid int64, s *statusSnapshot) []proto.AgentStatus {
 			continue
 		}
 		row := proto.AgentStatus{Agent: aid, Name: s.names[m.ConvID], Role: m.Role, Online: isConvOnlineInSessions(s.sessions[m.ConvID], s.alive), Status: st.Status, WaitingReason: fedWaitingReason(st.Status), Harness: st.Harness, Model: st.Model, Effort: st.EffortLevel, Subagents: st.SubagentCount, BackgroundShells: st.BgShellCount, Monitors: st.MonitorCount, LastActivity: s.activity[m.ConvID], ExitReason: coarseStatusExitReason(st.ExitReason), RecoveryStatus: st.RecoveryStatus}
+		if since, err := time.Parse(time.RFC3339, st.AwaitingSince); err == nil {
+			row.WaitingSince = &since
+		}
 		task := taskRefViewFor(s.tasks[m.ConvID])
 		row.TaskURL = task.TaskURL
 		row.TaskLabel = task.TaskLabel

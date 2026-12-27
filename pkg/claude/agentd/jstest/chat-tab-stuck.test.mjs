@@ -76,3 +76,51 @@ test('a post that is folded as done has no picture: the mark is at the one befor
   assert.deepEqual(marks(), ['po_1'], 'also when they are a run');
   await mounted.unmount();
 });
+
+test('who has been stuck the longest is first, and who has no known start is last', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { stuckAgents } = await harness.importDashboardModule('js/chat-tab-agents.js');
+  const since = (one, at) => ({ ...one, state: { ...one.state, ...(at ? { awaiting_since: at } : {}) } });
+  const agents = [since(agent('u', 'amy', 'awaiting_input')), since(agent('n', 'ben', 'awaiting_input'), '2026-06-16T10:05:00Z'), since(agent('o', 'zoe', 'awaiting_input'), '2026-06-16T09:00:00Z'), agent('w', 'wim', 'working')];
+  assert.deepEqual(stuckAgents({ agents }).map(({ id, since: at }) => [id, at]), [['o', Date.parse('2026-06-16T09:00:00Z')], ['n', Date.parse('2026-06-16T10:05:00Z')], ['u', 0]]);
+});
+
+test('for how long counts on by itself, and only itself is drawn anew', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-06-16T10:00:30Z') });
+  const harness = await createPreactHarness(t);
+  const [{ StuckBar, StuckFor, forHowLong }, { StuckContext }] = [await harness.importDashboardModule('js/chat-tab-stuck.js'), await harness.importDashboardModule('js/chat-tab-agents.js')];
+  const min = 60_000;
+  assert.deepEqual([-5 * min, 59_999, min, 59 * min, 60 * min, 135 * min, 24 * 60 * min, 49 * 60 * min].map(forHowLong), ['just now', 'just now', 'for 1 min', 'for 59 min', 'for 1 h', 'for 2 h 15 min', 'for a day', 'for 2 days']);
+
+  let drawn = 0;
+  const its = { id: 'a', name: 'ann', says: 'asks for a permission: Bash', since: Date.parse('2026-06-16T09:55:00Z') };
+  const Shown = () => { drawn += 1; return harness.html`<${StuckContext.Provider} value=${{ all: [its], by: new Map([['a', its]]) }}><${StuckBar} about=${['a']} /><//>`; };
+  const mounted = await harness.mount(harness.html`<${Shown} />`);
+  const says = () => mounted.container.querySelector('.chat-stuck-for').textContent;
+  assert.equal(says(), 'for 5 min');
+  await harness.act(() => t.mock.timers.tick(29_000));
+  assert.equal(says(), 'for 5 min');
+  await harness.act(() => t.mock.timers.tick(1_000));
+  assert.equal(says(), 'for 6 min');
+  await harness.act(() => t.mock.timers.tick(min));
+  assert.equal(says(), 'for 7 min');
+  assert.equal(drawn, 1);
+  assert.equal(mounted.container.querySelector('[role="status"]').textContent, 'ann asks for a permission: Bash', 'the time is not read aloud each minute');
+  await mounted.unmount();
+
+  const unknown = await harness.mount(harness.html`<${StuckFor} since=${0} before=" · " />`);
+  assert.equal(unknown.container.textContent, '');
+  await unknown.unmount();
+});
+
+test('the page says for how long at each agent', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-16T10:00:00Z') });
+  const harness = await createPreactHarness(t);
+  const [{ StuckPane }, { StuckContext, stuckAgents }] = [await harness.importDashboardModule('js/chat-tab-stuck-page.js'), await harness.importDashboardModule('js/chat-tab-agents.js')];
+  const waits = agent('b', 'ben', 'awaiting_permission', 'Bash');
+  waits.state.awaiting_since = '2026-06-16T09:54:00Z';
+  const all = stuckAgents({ agents: [agent('a', 'amy', 'awaiting_input'), waits] });
+  const mounted = await harness.mount(harness.html`<${StuckContext.Provider} value=${{ all, by: new Map(), open() {}, message() {} }}><${StuckPane} onBack=${() => {}} /><//>`);
+  assert.deepEqual([...mounted.container.querySelectorAll('.chat-stuck-about')].map((row) => row.textContent), ['benpermission: Bashfor 6 min · # web', 'amyasks you a question# web']);
+  await mounted.unmount();
+});

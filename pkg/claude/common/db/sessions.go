@@ -58,6 +58,11 @@ type SessionRow struct {
 	RCSessionURL string
 	UpdatedAt    time.Time
 	LastHook     time.Time
+	// AwaitingSince is when the session began to wait for the human in its
+	// terminal (awaiting_permission, awaiting_input). Zero while it doesn't
+	// wait, and when the start isn't known. A trigger keeps it
+	// (migrateV398toV399); SaveSession doesn't write it.
+	AwaitingSince time.Time
 	// Harness is the coding tool this session belongs to ("claude",
 	// "codex", …). Empty is coalesced to DefaultHarness ("claude") on
 	// write (schema v56).
@@ -932,7 +937,7 @@ func scanSession(row *sql.Row) (*SessionRow, error) {
 }
 
 // sessionColumns is the sessions column list scanSessionRow reads, in order.
-const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url, forks_json`
+const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url, forks_json, awaiting_since`
 
 // scanSessionRow scans one session row off a *sql.Row or *sql.Rows. It is the
 // shared per-row body of scanSession / scanSessions, and lets best-effort
@@ -941,10 +946,10 @@ const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_deta
 func scanSessionRow(s rowScanner) (*SessionRow, error) {
 	var row SessionRow
 	var autoReg, remoteCtl, autoMemory, peerMessaging, approvalAutoReview, osSandboxUnverified int
-	var createdAt, updatedAt, lastHook dbTimestamp
+	var createdAt, updatedAt, lastHook, awaitingSince dbTimestamp
 	var effectiveSandbox, contextFeatures string
 	if err := s.Scan(&row.ID, &row.TmuxSession, &row.PID, &row.Cwd, &row.ConvID,
-		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL, &row.ForksJSON); err != nil {
+		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL, &row.ForksJSON, &awaitingSince); err != nil {
 		return nil, err
 	}
 	row.AutoRegistered = autoReg != 0
@@ -962,6 +967,7 @@ func scanSessionRow(s rowScanner) (*SessionRow, error) {
 	row.CreatedAt = createdAt.Time()
 	row.UpdatedAt = updatedAt.Time()
 	row.LastHook = lastHook.Time()
+	row.AwaitingSince = awaitingSince.Time()
 	return &row, nil
 }
 
