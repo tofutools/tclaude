@@ -509,6 +509,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-file-name { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
 .chat-file-rest { display: flex; flex: 1 0 auto; align-items: center; justify-content: flex-end; gap: 8px; }
 .chat-composer .spawn-attachments-list .att-name { white-space: normal; overflow-wrap: anywhere; }
+.chat-composer .spawn-attachments-list .att-remove:disabled { color: var(--ui-muted); opacity: .4; cursor: default; }
 .chat-file small { color: var(--ui-muted); }
 
 /* Writing */
@@ -571,6 +572,11 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-tab .chat-mailbox-full { color: var(--ui-text-strong); font-weight: 600; }
 .chat-last { display: block; }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
+.chat-sent-so-far { display: flex; align-items: center; gap: 8px; color: var(--ui-muted); }
+.chat-sent-so-far progress { appearance: none; flex: 1; max-width: 220px; height: 6px; border: 0; border-radius: 3px; background: var(--ui-line); overflow: hidden; }
+.chat-sent-so-far progress::-webkit-progress-bar { background: var(--ui-line); }
+.chat-sent-so-far progress::-webkit-progress-value { background: #1f6feb; }
+.chat-sent-so-far progress::-moz-progress-bar { background: #1f6feb; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
 .chat-composer { container-type: inline-size; }
