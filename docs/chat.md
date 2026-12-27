@@ -365,7 +365,8 @@ can't be reached.
   once the link or the post is gone, nor while the laptop doesn't answer.
 - **Sent there:** from the page and with `--attach`. They go first and then the post, which is there
   with all its files or not at all. When the line breaks, send it again with the same `--key` (the
-  command names it): what has arrived isn't sent twice.
+  command names it): what has arrived isn't sent twice. On a slow line they go in
+  smaller pieces, down to about 3 KB a second. A post is given up after six hours.
 
 **Search and filter:** `chat history ch:web/plans@laptop --grep blue` and
 `chat search blue --in ch:web/plans@laptop`. The laptop searches, by the right to read, and nothing

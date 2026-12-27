@@ -30,6 +30,8 @@ type chatFilesSent struct {
 	sent, offers, posts int
 	// fail changes what comes back, or loses it with nil.
 	fail func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder
+	// lose says of a request that it doesn't arrive.
+	lose func(r *http.Request) bool
 }
 
 func newChatFilesSent(t *testing.T) *chatFilesSent {
@@ -39,6 +41,9 @@ func newChatFilesSent(t *testing.T) *chatFilesSent {
 	t.Cleanup(agentd.SetChatSendingRunForTest(func(run func()) { run() }))
 	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		size := max(0, int(r.ContentLength))
+		if h.lose != nil && h.lose(r) {
+			return nil
+		}
 		h.onLaptop(func() {
 			handler := agentd.PeerViewHandler(h.desktopID)
 			if as != nil {
@@ -134,6 +139,108 @@ func TestChatFilesSent_GoesOnAfterABreak(t *testing.T) {
 	require.Len(t, files, 1)
 	assert.LessOrEqual(t, h.sent, 1<<20, "only what is missing")
 	assert.Len(t, h.there(), 1)
+}
+
+// slowLine lets so many bytes a second through, by a clock of its own. What takes longer than a
+// request may is lost. It returns the sizes of the pieces that were tried.
+func (h *chatFilesSent) slowLine(perSecond *int64) *[]int64 {
+	h.t.Helper()
+	now, tried := time.Now(), &[]int64{}
+	h.t.Cleanup(agentd.SetChatLineClockForTest(func() time.Time { return now }))
+	h.lose = func(r *http.Request) bool {
+		took := time.Duration(r.ContentLength*4/3) * time.Second / time.Duration(*perSecond)
+		if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
+			*tried = append(*tried, r.ContentLength)
+		}
+		now = now.Add(min(took, 15*time.Second))
+		return took > 15*time.Second
+	}
+	return tried
+}
+
+// Scenario: the line takes 20 KB a second, too few for a piece of 512 KiB. The pieces get smaller
+// until they come through. Then the line is fast, and they grow again.
+func TestChatFilesSent_ASlowLine(t *testing.T) {
+	h := newChatFilesSent(t)
+	film := string(someBytes(3 << 20))
+	speed := int64(20_000)
+	tried := h.slowLine(&speed)
+	h.fail = func(_ *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if h.sent >= 1<<20 {
+			speed = 100_000_000
+		}
+		return rec
+	}
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}))
+	require.Len(t, files, 1)
+	assert.Equal(t, []int64{512 << 10, 128 << 10, 128 << 10}, (*tried)[:3], "one was too large for the line")
+	assert.Contains(t, (*tried)[3:], int64(512<<10), "it is fast again")
+	assert.Equal(t, len(film), h.sent, "nothing twice")
+	there := h.there()
+	require.Len(t, there, 1)
+	stored, err := os.ReadFile(there[0].StoragePath)
+	require.NoError(t, err)
+	assert.True(t, film == string(stored), "whole")
+}
+
+// Scenario: a piece arrives, but its answer takes too long. The next try is smaller. The laptop
+// has the first one already, and nothing of it twice.
+func TestChatFilesSent_AnAnswerIsLost(t *testing.T) {
+	h := newChatFilesSent(t)
+	film := string(someBytes(2 << 20))
+	now, lost := time.Now(), 0
+	t.Cleanup(agentd.SetChatLineClockForTest(func() time.Time { return now }))
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if lost == 0 && r.URL.Query().Get("offset") == fmt.Sprint(512<<10) {
+			lost++
+			now = now.Add(15 * time.Second)
+			return nil
+		}
+		return rec
+	}
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"film.bin", film}))
+	require.Len(t, files, 1)
+	assert.Equal(t, 1, lost)
+	assert.Equal(t, len(film)+128<<10, h.sent, "only the smaller try came for nothing")
+	there := h.there()
+	require.Len(t, there, 1)
+	stored, err := os.ReadFile(there[0].StoragePath)
+	require.NoError(t, err)
+	assert.True(t, film == string(stored), "whole")
+}
+
+// Scenario: two files take more than an hour, longer than the laptop keeps what waits for its
+// post. They are offered again on the way, and both are there in the end, each sent once.
+func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
+	h := newChatFilesSent(t)
+	first, second := string(someBytes(100<<10)), string(someBytes(8<<20))
+	speed := int64(3_000)
+	h.slowLine(&speed)
+	slow, all := h.lose, time.Duration(0)
+	h.lose = func(r *http.Request) bool {
+		before := agentd.ChatLineNowForTest()
+		lost := slow(r)
+		took := agentd.ChatLineNowForTest().Sub(before)
+		all += took
+		h.onLaptop(func() {
+			// What waits there gets as much older, and the laptop clears up.
+			waiting, err := filepath.Glob(filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", "*", "*"))
+			require.NoError(t, err)
+			for _, path := range waiting {
+				info, err := os.Stat(path)
+				require.NoError(t, err)
+				at := info.ModTime().Add(-took)
+				require.NoError(t, os.Chtimes(path, at, at))
+			}
+			agentd.TidyChatFilesOnTheWayForTest()
+		})
+		return lost
+	}
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"a.bin", first}, chatTestFile{"b.bin", second}))
+	require.Len(t, files, 2)
+	assert.Greater(t, all, time.Hour)
+	assert.Equal(t, len(first)+len(second), h.sent, "each once")
+	assert.Len(t, h.there(), 2)
 }
 
 // Scenario: the page sends a post with files and asks how far it is, by the key.
