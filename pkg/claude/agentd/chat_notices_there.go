@@ -598,7 +598,7 @@ func forgetChatThereText(messageID int64) {
 }
 
 // answerChatThere is a reply to such a message: it goes into the thread on the other machine.
-func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, files *chatPostFiles) bool {
+func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files *chatPostFiles) bool {
 	n := chatThereNoticeOf(m)
 	if n == nil || !chatMachinesOn() {
 		return false
@@ -608,5 +608,5 @@ func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.
 		writeChatError(w, err)
 		return true
 	}
-	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: body, reply: true}, files)
+	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: body, Later: later, reply: true}, files)
 }

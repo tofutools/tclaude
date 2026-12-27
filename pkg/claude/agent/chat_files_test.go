@@ -69,7 +69,7 @@ func TestWaitForChatFiles(t *testing.T) {
 	assert.JSONEq(t, `{"id":"po_1"}`, string(raw))
 	answers = []string{`{"state":"failed","code":"peer_unreachable","error":"laptop doesn't answer"}`}
 	_, err = waitForChatFiles(json.RawMessage(`{"sending":true,"key":"k 1"}`), &stderr)
-	assert.ErrorContains(t, err, "laptop doesn't answer. Send it again with --key k 1")
+	assert.ErrorContains(t, err, "laptop doesn't answer. Send it again: what has arrived of the files is kept there for an hour (with --key k 1")
 	raw, err = waitForChatFiles(json.RawMessage(`{"id":"po_2"}`), &stderr)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"id":"po_2"}`, string(raw))

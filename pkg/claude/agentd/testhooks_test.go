@@ -848,6 +848,13 @@ func SetChatFilesTakenForTest(kept, perDay int64) func() {
 	return func() { chatPeerKeptMost, chatTakenFiles.perDay = wasKept, wasDay }
 }
 
+// SetChatSendingRunForTest has run start what sends a post with files to another machine.
+func SetChatSendingRunForTest(run func(func())) func() {
+	was := chatSendingRun
+	chatSendingRun = run
+	return func() { chatSendingRun = was }
+}
+
 func TidyChatFilesOnTheWayForTest() { tidyChatFilesOnTheWay() }
 
 // SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.

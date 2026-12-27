@@ -162,7 +162,7 @@ func waitForChatFiles(raw json.RawMessage, stderr io.Writer) (json.RawMessage, e
 		case "sent":
 			return is.Post, nil
 		case "failed":
-			return nil, &DaemonError{Status: http.StatusConflict, Code: is.Code, Msg: is.Error + ". Send it again with --key " + way.Key + ": what has arrived of the files is kept there for an hour"}
+			return nil, &DaemonError{Status: http.StatusConflict, Code: is.Code, Msg: is.Error + ". Send it again: what has arrived of the files is kept there for an hour (with --key " + way.Key + " in the chat, it is there once)"}
 		}
 		if time.Since(told) > 10*time.Second {
 			told = time.Now()

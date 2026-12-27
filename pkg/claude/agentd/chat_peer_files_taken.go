@@ -39,6 +39,9 @@ const (
 	chatStagedFor     = time.Hour
 	// chatFileMissing is the code when a post names a file that did not come, or went meanwhile.
 	chatFileMissing = "file_missing"
+	// chatStagedMost is how many files of a machine wait for their post.
+	chatStagedMost = 500
+	chatEmptyHash  = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
 var chatPeerSentPieces = &chatPeerLimiter{limit: chatPeerSentPiecesPerMinute, at: map[string][]time.Time{}}
@@ -52,7 +55,8 @@ type chatFileOffer struct {
 
 func (o chatFileOffer) valid() bool {
 	hash, err := hex.DecodeString(o.SHA256)
-	return err == nil && len(hash) == 32 && o.SHA256 == strings.ToLower(o.SHA256) && o.Size >= 0 && o.Size <= chatFileThereMost
+	return err == nil && len(hash) == 32 && o.SHA256 == strings.ToLower(o.SHA256) && o.Size >= 0 && o.Size <= chatFileThereMost &&
+		(o.Size == 0) == (o.SHA256 == chatEmptyHash)
 }
 
 // chatFilesOnTheWayDir has what is being sent: from machines in "in", to them in "out".
@@ -156,10 +160,18 @@ func handlePeerChatFileOffer(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusBadRequest, "invalid_arg", cmp.Or(err, errors.New("which files?")).Error())
 		return
 	}
+	if c.ReadOnly() {
+		writeError(w, http.StatusConflict, "read_only", "nobody can post in this channel any more")
+		return
+	}
 	from, _ := db.ParseChatElsewhere(by.ID)
 	have, missing := []int64{}, int64(0)
 	chatStagedMu.Lock()
 	defer chatStagedMu.Unlock()
+	if staged, _ := os.ReadDir(filepath.Join(chatFilesOnTheWayDir("in"), from.Machine)); len(staged)+len(body.Files) > chatStagedMost {
+		chatPeerLimited(w, fmt.Sprintf("has %d files here that wait for their post", len(staged)), time.Hour)
+		return
+	}
 	for _, f := range body.Files {
 		n, err := f.here(from.Machine)
 		if err != nil {
@@ -297,7 +309,7 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 	chatFilesMu.Lock()
 	f.locked = true
 	used, paths := map[string]bool{}, []string{}
-	for _, o := range f.sent {
+	for i, o := range f.sent {
 		staged := o.staged(from.Machine)
 		if fileSize(staged) != o.Size {
 			writeError(w, http.StatusConflict, chatFileMissing, "a file of the post is not here, or not any more")
@@ -305,7 +317,7 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 		}
 		name := uniqueAttachmentName(sanitizeExportFilename(o.Name), used)
 		used[name] = true
-		path := filepath.Join(f.dir, name)
+		path := filepath.Join(f.dir, "file-"+strconv.Itoa(i+1))
 		if err := linkOrCopy(staged, path); err != nil {
 			slog.Error("chat: a file from another machine can't be stored", "error", err)
 			writeError(w, http.StatusInternalServerError, "io", "the files can't be stored")

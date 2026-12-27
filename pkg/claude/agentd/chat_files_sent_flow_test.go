@@ -35,6 +35,8 @@ type chatFilesSent struct {
 func newChatFilesSent(t *testing.T) *chatFilesSent {
 	h := &chatFilesSent{chatFilesBetween: newChatFilesBetween(t)}
 	agentd.ResetChatPeerLimitsForTest()
+	// In the request: the two machines take turns with HOME.
+	t.Cleanup(agentd.SetChatSendingRunForTest(func(run func()) { run() }))
 	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		size := max(0, int(r.ContentLength))
 		h.onLaptop(func() {
@@ -156,9 +158,12 @@ func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
 		}
 		return rec
 	}
+	var run func()
+	t.Cleanup(agentd.SetChatSendingRunForTest(func(f func()) { run = f }))
 	rec := h.files.postFiles(chatAnn, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": "k", "later": true}, chatTestFile{"a.txt", "abc"})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	agentd.WaitForBackgroundForTest()
+	require.NotNil(t, run)
+	run() // the answer is out
 	assert.Equal(t, []sending{{State: "sending", Sent: 3, Size: 3}}, during)
 	is := ask()
 	assert.Equal(t, "sent", is.State)
@@ -234,12 +239,6 @@ func TestChatFilesSent_WhatHomeTakes(t *testing.T) {
 // What came for a post that did not come goes after an hour.
 func TestChatFilesSent_WhatIsLeftGoes(t *testing.T) {
 	h := newChatFilesSent(t)
-	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
-		if strings.HasSuffix(r.URL.Path, "/chat/posts") {
-			return nil
-		}
-		return rec
-	}
 	staged := func() []string {
 		files, err := filepath.Glob(filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", "*", "*"))
 		require.NoError(t, err)
@@ -283,6 +282,48 @@ func TestChatFilesSent_AnOlderMachine(t *testing.T) {
 	rec := h.send(chatAnn, "one", chatTestFile{"a.txt", "abc"})
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "takes no files yet")
+	assert.Zero(t, h.posts)
+}
+
+// Scenario: while Ann's first file goes there, her second one goes away there: Bob had posted the
+// same one, or it waited too long. It is offered again, and the post arrives.
+func TestChatFilesSent_AFileThatWentIsOfferedAgain(t *testing.T) {
+	h := newChatFilesSent(t)
+	gone := false
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if strings.HasSuffix(r.URL.Path, "/chat/files/piece") && !gone {
+			gone = true
+			h.onLaptop(func() {
+				left, err := filepath.Glob(filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", "*", "*.partial"))
+				require.NoError(t, err)
+				require.Len(t, left, 1)
+				require.NoError(t, os.Remove(left[0]))
+			})
+		}
+		return rec
+	}
+	_, files := h.files.sentFiles(h.send(chatAnn, "one", chatTestFile{"a.bin", "abc"}, chatTestFile{"b.bin", "defg"}))
+	assert.Len(t, files, 2)
+	assert.Equal(t, 2, h.offers)
+	assert.Equal(t, len("abc")+2*len("defg"), h.sent, "the first is not sent again")
+	assert.Len(t, h.there(), 2)
+}
+
+// Scenario: the laptop claims a byte of progress for each piece. The sending gives up.
+func TestChatFilesSent_AMachineThatHoldsItUp(t *testing.T) {
+	h := newChatFilesSent(t)
+	pieces := 0
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if !strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
+			return rec
+		}
+		pieces++
+		out := httptest.NewRecorder()
+		_, _ = fmt.Fprintf(out, `{"have":%d}`, pieces)
+		return out
+	}
+	assert.NotEqual(t, http.StatusOK, h.send(chatAnn, "one", chatTestFile{"a.bin", string(someBytes(100 << 10))}).Code)
+	assert.LessOrEqual(t, pieces, 4)
 	assert.Zero(t, h.posts)
 }
 

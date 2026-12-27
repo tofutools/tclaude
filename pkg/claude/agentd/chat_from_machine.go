@@ -645,7 +645,15 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	}
 	if files.any() {
 		done() // files have a limit of their own
-		sendChatFilesThere(w, r, by, groups[0], body, send, files)
+		g := groups[0]
+		still := func(ctx context.Context) error {
+			now, err := there.groups(r.WithContext(ctx), by, PermChatPost)
+			if err == nil && !slices.ContainsFunc(now, func(one chatGroupThere) bool { return one.id == g.id }) {
+				err = there.none()
+			}
+			return err
+		}
+		sendChatFilesThere(w, r, by, g, still, body, send, files)
 		return true
 	}
 	out, err := postChatThere(ctx, by, groups[0], body, send)

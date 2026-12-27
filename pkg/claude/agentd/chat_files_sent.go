@@ -28,6 +28,9 @@ const (
 	chatSendingsOfOne  = 4
 	// chatSendingKept is how long the outcome can be asked for.
 	chatSendingKept = time.Hour
+	// chatSendingMost is how long one goes on.
+	chatSendingMost   = 6 * time.Hour
+	chatSendingRounds = 5
 )
 
 // chatSending is a post that is on its way. chatSendings.Mutex guards what changes.
@@ -57,9 +60,12 @@ type chatFileToSend struct {
 	path string
 }
 
+// chatSendingRun runs a sending beside its request. Tests run it in their own time.
+var chatSendingRun = goBackground
+
 // startChatSending notes a post that is to be sent, or finds the one with its key that is under
 // way. One that arrived is sent again: the other machine knows the key, and has the files.
-func startChatSending(by chatCaller, key string, total int64) (s *chatSending, begun bool, err error) {
+func startChatSending(by chatCaller, key string) (s *chatSending, begun bool, err error) {
 	chatSendings.Lock()
 	defer chatSendings.Unlock()
 	all, own := 0, 0
@@ -81,9 +87,19 @@ func startChatSending(by chatCaller, key string, total int64) (s *chatSending, b
 	if all >= chatSendingsAtOnce || own >= chatSendingsOfOne {
 		return nil, false, &chatRefError{status: http.StatusTooManyRequests, code: "too_many_sending", message: "several posts with files are on their way to other machines already; wait for one to arrive and try again"}
 	}
-	s = &chatSending{by: by.ID, key: key, total: total, end: make(chan struct{})}
+	s = &chatSending{by: by.ID, key: key, end: make(chan struct{})}
 	chatSendings.of[id] = s
 	return s, true, nil
+}
+
+// arrivedChatSending is what was answered to a post that arrived within the last hour, or nil.
+func arrivedChatSending(by chatCaller, key string) map[string]any {
+	chatSendings.Lock()
+	defer chatSendings.Unlock()
+	if s := chatSendings.of[chatSendingKey{by.ID, key}]; s != nil && s.done && s.err == nil {
+		return s.out
+	}
+	return nil
 }
 
 func (s *chatSending) went(bytes int64) {
@@ -188,58 +204,83 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 }
 
 // sendChatFilesThere sends a post with its files to g, and answers when it is there, or at once
-// with body.Later.
-func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, g chatGroupThere, body chatPostBody, send map[string]any, files *chatPostFiles) {
-	key := cmp.Or(body.Key, convops.GenerateUUID())
-	send["key"] = key
-	local, clear, ok := files.toSend(w)
-	if !ok {
-		return
+// with body.Later. still reports whether the sender may post there: that can end on the way.
+func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, g chatGroupThere, still func(context.Context) error, body chatPostBody, send map[string]any, files *chatPostFiles) {
+	body.Key = cmp.Or(body.Key, convops.GenerateUUID())
+	send["key"] = body.Key
+	answer := func(out map[string]any) {
+		writeJSON(w, http.StatusOK, out)
 	}
-	offers, total := []chatFileOffer{}, int64(0)
-	for _, f := range local {
-		total += f.Size
-		one := f.chatFileOffer
-		one.SHA256 = "" // not known yet
-		offers = append(offers, one)
+	if files.token != "" && validAttachmentToken(files.token) {
+		// The upload went with the post, whose answer may not have come through.
+		if _, err := os.Lstat(filepath.Join(spawnAttachmentsBaseDir(), files.token)); err != nil {
+			if out := arrivedChatSending(by, body.Key); out != nil {
+				answer(out)
+				return
+			}
+		}
 	}
-	if len(offers) > maxNotifyHumanAttachmentsPerMessage || total > chatFileThereMost {
-		clear(false)
-		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "a post on another machine takes at most 20 files, and 256 MiB together")
-		return
-	}
-	s, begun, err := startChatSending(by, key, total)
+	// Before the files are taken, which can be large.
+	s, begun, err := startChatSending(by, body.Key)
 	if err != nil {
-		clear(false)
 		writeChatError(w, err)
 		return
 	}
 	if begun {
-		goBackground(func() {
-			out, err := s.run(context.WithoutCancel(r.Context()), by, g, body, send, local)
+		local, clear, ok := files.toSend(w)
+		if ok {
+			total := int64(0)
+			for _, f := range local {
+				total += f.Size
+			}
+			if ok = len(local) <= maxNotifyHumanAttachmentsPerMessage && total <= chatFileThereMost; !ok {
+				clear(false)
+				writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "a post on another machine takes at most 20 files, and 256 MiB together")
+			}
+			chatSendings.Lock()
+			s.total = total
+			chatSendings.Unlock()
+		}
+		if !ok {
+			s.finish(nil, errors.New("the files could not be taken"))
+			return
+		}
+		if files.stop != nil {
+			files.stop() // the time limit is for taking them
+		}
+		ctx := context.WithoutCancel(r.Context())
+		chatSendingRun(func() {
+			ctx, cancel := context.WithTimeout(ctx, chatSendingMost)
+			defer cancel()
+			out, err := s.run(ctx, by, g, still, body, send, local)
 			clear(err == nil)
 			s.finish(out, err)
 		})
-	} else {
-		clear(false)
+	}
+	later := func() {
+		chatSendings.Lock()
+		total := s.total
+		chatSendings.Unlock()
+		writeJSON(w, http.StatusAccepted, map[string]any{"sending": true, "key": body.Key, "size_bytes": total})
 	}
 	if body.Later {
-		writeJSON(w, http.StatusAccepted, map[string]any{"sending": true, "key": key, "size_bytes": total})
+		later()
 		return
 	}
 	select {
 	case <-s.end:
 	case <-r.Context().Done():
+		later()
 		return
 	}
 	if s.err != nil {
 		writeChatError(w, s.err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.out)
+	answer(s.out)
 }
 
-func (s *chatSending) run(ctx context.Context, by chatCaller, g chatGroupThere, body chatPostBody, send map[string]any, files []chatFileToSend) (map[string]any, error) {
+func (s *chatSending) run(ctx context.Context, by chatCaller, g chatGroupThere, still func(context.Context) error, body chatPostBody, send map[string]any, files []chatFileToSend) (map[string]any, error) {
 	offers := []chatFileOffer{}
 	for i := range files {
 		f, err := os.Open(files[i].path)
@@ -254,25 +295,28 @@ func (s *chatSending) run(ctx context.Context, by chatCaller, g chatGroupThere, 
 		offers = append(offers, files[i].chatFileOffer)
 	}
 	send["files"] = offers
-	var out map[string]any
-	var err error
-	// Twice: a file can go there in the meantime.
-	for range 2 {
-		if err = s.sendFiles(ctx, by, g, send, files); err != nil {
-			break
+	// A file can go there in the meantime: with another post that had it too, or because the
+	// files before it took long. Then it is offered again.
+	for round := 1; ; round++ {
+		err := s.sendFiles(ctx, by, g, send, files)
+		var out map[string]any
+		if err == nil {
+			if err = still(ctx); err == nil {
+				out, err = postChatThere(ctx, by, g, body, send)
+			}
 		}
-		if out, err = postChatThere(ctx, by, g, body, send); err == nil {
+		if err == nil {
 			for _, f := range files {
 				f.keep(g.peer.InstanceID)
 			}
+			tidyChatFilesThere()
 			return out, nil
 		}
 		var ref *chatRefError
-		if !errors.As(err, &ref) || ref.code != chatFileMissing {
-			break
+		if round == chatSendingRounds || !errors.As(err, &ref) || ref.code != chatFileMissing {
+			return nil, err
 		}
 	}
-	return nil, err
 }
 
 func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupThere, send map[string]any, files []chatFileToSend) error {
@@ -285,7 +329,7 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 			what[name] = v
 		}
 	}
-	err := chatTries(func() error {
+	err := chatTries(ctx, func() error {
 		ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
 		defer cancel()
 		return g.askNow(ctx, by, http.MethodPost, "files", nil, what, &is)
@@ -356,7 +400,7 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 		var is struct {
 			Have int64 `json:"have"`
 		}
-		err := chatTries(func() error {
+		err := chatTries(ctx, func() error {
 			ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
 			defer cancel()
 			return g.askNow(ctx, by, http.MethodPost, "files/piece", q, data, &is)
@@ -364,7 +408,7 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 		if err != nil {
 			return err
 		}
-		if is.Have <= have {
+		if is.Have < have+int64(len(data)) {
 			stuck++
 		}
 		if is.Have < 0 || is.Have > f.Size || stuck > 3 {
@@ -376,8 +420,11 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 }
 
 // chatTries does something again when the machine was only busy or away for a moment.
-func chatTries(do func() error) error {
+func chatTries(ctx context.Context, do func() error) error {
 	for try := 1; ; try++ {
+		if err := ctx.Err(); err != nil {
+			return errors.New("the files took too long to send")
+		}
 		err := do()
 		var ref *chatRefError
 		if err == nil || try == chatPieceTries || !errors.As(err, &ref) || ref.code != "peer_busy" && ref.code != chatPiecesBusy && ref.code != "peer_unreachable" {
