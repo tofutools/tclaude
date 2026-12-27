@@ -15,6 +15,7 @@ function daemon() {
   const main = { id: 'ch_main', address: 'ch:web/main', kind: 'main', group: 'web', name: 'web', version: 1, last_seq: 0 };
   const lists = []; // of each answer: the query, and how many pairs, own ones and archived channels it had
   const page = (rows, max, after) => { const from = rows.findIndex(({ id }) => id === after) + 1; return rows.slice(from, max === null ? undefined : from + Number(max)); };
+  const reads = { open: 0 };
   const channels = (q) => {
     const along = q.get('along') === '1';
     const kept = (rows) => rows.filter(({ id, address }) => id === q.get('open') || address === q.get('open'));
@@ -32,9 +33,16 @@ function daemon() {
     const { pathname, searchParams: q } = new URL(url, 'http://here');
     const answer = pathname === '/v1/chat/channels' && q.get('machines') ? { channels: [] } : pathname === '/v1/chat/channels' ? channels(q)
       : pathname === '/v1/chat/history' ? { channel: [main, ...own, ...pairs].find(({ id, address }) => id === q.get('channel') || address === q.get('channel')), posts: [] } : { waiting: [], rows: [], mailboxes: [], members: [] };
-    return new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const response = new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    // Reading the answer takes as long as it takes, on a busy machine.
+    reads.open += 1;
+    for (const how of ['json', 'text']) {
+      const read = response[how].bind(response);
+      response[how] = () => read().finally(() => { reads.open -= 1; });
+    }
+    return response;
   };
-  return { pairs, lists, fetchImpl };
+  return { pairs, lists, reads, fetchImpl };
 }
 
 async function setup(t, phone) {
@@ -46,7 +54,14 @@ async function setup(t, phone) {
   const state = createChatState({ api, home: phone, live: { isOpen: () => true, start() {}, stop() {} }, timers: { setTimeout: () => 1, clearTimeout() {} } });
   const actions = createChatActions({ api, state, notify: () => {}, takesFiles: false });
   const snapshot = harness.signals.signal({ chat: { waiting: 0, direct_shown: 10 }, groups: [{ name: 'web', members: [] }], agents: [] });
-  const settle = () => harness.act(async () => { for (let i = 0; i < 25; i += 1) await new Promise((done) => { setImmediate(done); }); });
+  const settle = () => harness.act(async () => { 
+    // Until nothing has been under way for some turns: one answer can ask for the next.
+    const until = Date.now() + 30_000;
+    for (let quiet = 0; quiet < 25; quiet = far.reads.open ? 0 : quiet + 1) {
+      assert.ok(Date.now() < until, `${far.reads.open} answers are still not read`);
+      await new Promise((done) => { setImmediate(done); });
+    }
+  });
   const { container: root } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
   await harness.act(() => state.setShown(true));
   await settle();
