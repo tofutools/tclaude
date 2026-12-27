@@ -19,7 +19,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   await loadMarkdownParser();
   const calls = [];
   const rows = [bugs, news, web, direct].map((row) => ({ ...row }));
-  const posts = [post(1, question ? { state: { thread: 'po_1', replies: 0, version: 1, waits_for: { id: 'operator', name: 'operator' } } } : {}), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
+  const posts = [post(1, question ? { body: '@operator which one?', mentions: [{ id: 'operator', name: 'operator' }], state: { thread: 'po_1', replies: 0, version: 1, waits_for: { id: 'operator', name: 'operator' } } } : {}), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
   const api = {
     channels: async () => { if (lost) throw new Error('no answer'); return rows; },
     history: async (id) => { if (lost) throw new Error('no answer'); return { channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }; },
@@ -369,6 +369,7 @@ test('a question nobody answered says Answer, and opens with its field ready', a
   assert.match(chip.textContent, /Answer\s*◆ waiting for you/);
   await h.tap(chip);
   assert.equal(h.harness.document.activeElement, h.root.querySelector('.chat-thread-pane textarea'));
+  assert.equal(h.phonePage.value.title, '@you which one?');
   await h.mounted.unmount();
 });
 
