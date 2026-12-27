@@ -92,7 +92,8 @@ func profilesDefaultShowCmd() *cobra.Command {
 }
 
 type profilesDefaultSetParams struct {
-	Name string `pos:"true" help:"Profile name (from 'tclaude agent profiles ls')."`
+	Name     string `pos:"true" help:"Profile name (from 'tclaude agent profiles ls')."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it gives more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func profilesDefaultSetCmd() *cobra.Command {
@@ -102,6 +103,7 @@ func profilesDefaultSetCmd() *cobra.Command {
 		Long:        "Set the profile whose fields fill spawn parameters left blank by explicit flags, an explicit --profile and the target group's default profile. Gated on profiles.manage.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *profilesDefaultSetParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeSpawnProfileNames)
 			return nil
 		},
@@ -145,6 +147,11 @@ func runProfilesDefaultShow(stdout, stderr io.Writer) int {
 }
 
 func runProfilesDefaultSet(p *profilesDefaultSetParams, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		fmt.Fprintln(stderr, "Error: a profile name is required")
@@ -154,7 +161,7 @@ func runProfilesDefaultSet(p *profilesDefaultSetParams, stdout, stderr io.Writer
 		return rc
 	}
 	var resp profilesDefaultResponse
-	if err := DaemonRequest(http.MethodPut, "/v1/spawn-profile-default", map[string]string{"name": name}, &resp, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPut, "/v1/spawn-profile-default", map[string]string{"name": name}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

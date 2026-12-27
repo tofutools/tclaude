@@ -341,27 +341,16 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 	return strings.Join(append(lines, denied...), "\n")
 }
 
-// sayDeploy is sayBirth for each agent of a template's roster, false when one's rights cannot be
-// told. One whose profile is gone is not spawned (checkTemplateDeployAttenuation).
-func sayDeploy(roster []db.GroupTemplateAgent, group string, reinforce bool) (string, bool) {
+// sayDeploy is sayBirth for each agent of a template's roster, from deployAccess.
+func sayDeploy(roster []db.GroupTemplateAgent, access map[string]db.WaveAccess, group string, reinforce bool) string {
 	out := []string{"New agents in the group " + group}
 	for _, a := range roster {
-		roles, fail := resolveTemplateAgentRoles(a)
-		if fail != nil {
-			return "", false
+		if gets, ok := access[a.Name]; ok {
+			// Agents added to a group that is there do not become its owners.
+			out = append(out, sayBirth(strconv.Quote(clipRunes(a.Name, 80)), gets.Owner && !reinforce, gets.Overrides))
 		}
-		owner, given, fail := resolveTemplateAgentAccess(a, roles)
-		if fail != nil {
-			continue
-		}
-		overrides := make(map[string]db.PermissionOverride, len(given))
-		for _, ov := range given {
-			overrides[ov.Slug] = ov.Override
-		}
-		// Agents added to a group that is there do not become its owners.
-		out = append(out, sayBirth(strconv.Quote(clipRunes(a.Name, 80)), owner && !reinforce, overrides))
 	}
-	return strings.Join(out, "\n"), true
+	return strings.Join(out, "\n")
 }
 
 // mayGiveByProfile answers the refusal of a profile's rights (profileConferralFailure), nil for

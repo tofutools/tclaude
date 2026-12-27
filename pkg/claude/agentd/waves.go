@@ -93,6 +93,7 @@ type waveDeploy struct {
 	perAgentWorktrees    *db.WavePerAgentWorktrees
 	caller               string
 	granter              string
+	access               map[string]db.WaveAccess // deployAccess; nil: as the profiles are now
 	// templateName drives the auto-stamped task-force tag (JOH-380): every agent
 	// this wave spawns gets the `tf:<templateName>` tag, so a group holding members
 	// from several template deployments (instantiate + reinforce) can tell them
@@ -127,6 +128,7 @@ func waveDeployFromChoreography(c *db.WaveChoreography) waveDeploy {
 		perAgentWorktrees:    c.PerAgentWorktrees,
 		caller:               c.Caller,
 		granter:              c.Granter,
+		access:               c.Access,
 		templateName:         c.TemplateName,
 		suppressOwner:        c.SuppressOwner,
 		proofToken:           c.ProofToken,
@@ -229,6 +231,17 @@ func spawnWaveAgent(g *db.AgentGroup, a db.GroupTemplateAgent, existing map[stri
 		res.ErrorKind, res.Error = afail.Kind, afail.Msg
 		res.Resolved = templateResolverFailureEcho(launch)
 		return res, false
+	}
+	if d.access != nil {
+		gets, ok := d.access[a.Name]
+		if !ok {
+			res.ErrorKind, res.Error = "changed", "its profile could not be used when this was deployed, so its rights were not checked; deploy it again"
+			return res, false
+		}
+		owner, overrides = gets.Owner, nil
+		for _, slug := range db.SortedOverrideSlugs(gets.Overrides) {
+			overrides = append(overrides, permOverride{Slug: slug, Override: gets.Overrides[slug]})
+		}
 	}
 	proof, place, err := prepareWaveCwdProof(d, place)
 	if err != nil {

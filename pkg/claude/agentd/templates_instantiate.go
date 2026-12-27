@@ -815,15 +815,22 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// the stored template never mentioned. Checking the template alone would
 	// leave the widest tier of the composition unexamined. See
 	// permission_attenuation.go.
-	if err := checkTemplateDeployAttenuation(roster, spec.caller); err != nil {
+	access, err := deployAccess(roster, spec.caller)
+	if err != nil {
+		cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
+		writeSpawnFailure(w, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()})
+		return
+	}
+	if err := checkTemplateDeployAttenuation(roster, access, spec.caller); err != nil {
 		refusal := &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
-		says, ok := sayDeploy(roster, spec.groupName, reinforce)
-		if !ok || spec.request == nil {
+		approved := false
+		if spec.request == nil {
 			writeSpawnFailure(w, refusal)
 		} else {
-			ok = askToHandOut(w, spec.request, spec.caller, PermPermissionsGrant, refusal, says)
+			approved = askToHandOut(w, spec.request, spec.caller, PermPermissionsGrant, refusal,
+				sayDeploy(roster, access, spec.groupName, reinforce))
 		}
-		if !ok || spec.request == nil {
+		if !approved {
 			cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
 			return
 		}
@@ -864,7 +871,6 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 
 	granter := granterLabel(spec.caller)
 
-	var err error
 	var g *db.AgentGroup
 	var gid int64
 	if reinforce {
@@ -1069,6 +1075,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		perAgentWorktrees:    spec.perAgentWorktrees,
 		caller:               spec.caller,
 		granter:              granter,
+		access:               access,
 		templateName:         tmpl.Name,
 		suppressOwner:        reinforce,
 		proofToken:           spec.proofToken,
@@ -1120,6 +1127,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 			CodexGitCommonDir: spec.codexGitCommonDir,
 			Caller:            spec.caller,
 			Granter:           granter,
+			Access:            access,
 			Assignment:        assignment,
 			Process:           procPhases,
 			WorkPattern:       tmpl.WorkPattern,

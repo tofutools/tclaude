@@ -512,37 +512,53 @@ func normalizeBlueprintGrants(in []db.PermissionGrant) ([]db.PermissionGrant, *s
 // by the same deploy request and must clear the same bar, and the background
 // wave runner is far too late to refuse.
 //
-// An agent whose access does not resolve (vanished or disabled profile) is
-// skipped: it will never spawn, so it confers nothing, and reporting that here
-// would pre-empt the per-agent error the deploy already gives it.
-func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, callerConvID string) error {
-	if callerConvID == "" || len(agents) == 0 {
+// access is what deployAccess found. An agent that is missing in it is refused by its wave.
+func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[string]db.WaveAccess, callerConvID string) error {
+	if callerConvID == "" {
 		return nil
 	}
 	for _, a := range agents {
-		roles, roleFail := resolveTemplateAgentRoles(a)
-		if roleFail != nil {
-			// Fail rather than judge a smaller grant set than the wave runner may
-			// confer. Profile resolution failures are reported by deploy as well.
-			return fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
-				a.Name, roleFail.Msg)
-		}
-		_, overrides, fail := resolveTemplateAgentAccess(a, roles)
-		if fail != nil {
-			continue
-		}
-		grants := make([]conferredGrant, 0, len(overrides))
-		for _, ov := range overrides {
-			if ov.Override.Effect != db.PermEffectGrant {
-				continue
+		var grants []conferredGrant
+		overrides := access[a.Name].Overrides
+		for _, slug := range db.SortedOverrideSlugs(overrides) {
+			if overrides[slug].Effect == db.PermEffectGrant {
+				grants = append(grants, conferredGrant{Slug: slug, Scope: overrides[slug].Scope})
 			}
-			grants = append(grants, conferredGrant{Slug: ov.Slug, Scope: ov.Override.Scope})
 		}
 		if err := checkGrantAttenuation(callerConvID, grantConferee{descendantByConstruction: true}, grants); err != nil {
 			return fmt.Errorf("template agent %q: %w", a.Name, err)
 		}
 	}
 	return nil
+}
+
+// deployAccess works out once what each agent of a roster gets, for an agent that deploys it:
+// what is judged, what the operator is shown and what every wave gives is the same then,
+// whatever happens to the profiles and roles meanwhile. An agent whose access does not resolve
+// (a profile that is gone or disabled) is left out. Nil for the operator's own deploys, whose
+// waves read the profiles as they are.
+func deployAccess(agents []db.GroupTemplateAgent, callerConvID string) (map[string]db.WaveAccess, error) {
+	if callerConvID == "" {
+		return nil, nil
+	}
+	out := make(map[string]db.WaveAccess, len(agents))
+	for _, a := range agents {
+		roles, roleFail := resolveTemplateAgentRoles(a)
+		if roleFail != nil {
+			return nil, fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
+				a.Name, roleFail.Msg)
+		}
+		owner, given, fail := resolveTemplateAgentAccess(a, roles)
+		if fail != nil {
+			continue
+		}
+		overrides := make(map[string]db.PermissionOverride, len(given))
+		for _, ov := range given {
+			overrides[ov.Slug] = ov.Override
+		}
+		out[a.Name] = db.WaveAccess{Owner: owner, Overrides: overrides}
+	}
+	return out, nil
 }
 
 // agentPermissionOverrides reads a live agent's complete per-slug override set

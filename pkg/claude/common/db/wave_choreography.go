@@ -9,6 +9,12 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
+// WaveAccess is what one agent of a deploy gets at its birth.
+type WaveAccess struct {
+	Owner     bool                          `json:"owner,omitempty"`
+	Overrides map[string]PermissionOverride `json:"overrides,omitempty"`
+}
+
 // WaveChoreography is the persisted, self-healing runtime state of one group's
 // in-flight staged deploy (JOH-244). A template whose agents span more than one
 // `wave` spawns its first wave synchronously at deploy, then defers the rest:
@@ -26,6 +32,11 @@ import (
 // GroupID/GroupName/UpdatedAt columns, which are stored + read separately), so
 // the shape can evolve without a schema change.
 type WaveChoreography struct {
+	// Access is what each agent of the roster gets, by its name in the template, as it was
+	// worked out when an agent deployed it; one that is missing gets no wave. Nil for a deploy of the operator's, and for one
+	// from before this was kept.
+	Access map[string]WaveAccess `json:"access"`
+
 	GroupID   int64  `json:"-"`
 	GroupName string `json:"-"`
 

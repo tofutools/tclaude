@@ -316,3 +316,44 @@ func TestHandOut_ClearingAnOwnerScopeOfAnotherName(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, patch(handLead, map[string]any{"owner_scopes": map[string]any{}}))
 	assert.Equal(t, http.StatusForbidden, patch(handLead, scoped("rich")))
 }
+
+// Every wave of an agent's deploy gives what was judged at the deploy: neither a profile that
+// was off then, nor what a profile got since.
+func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
+	h := newHandOut(t, agentd.PermTemplatesUse, agentd.PermProfilesManage)
+	for name, slug := range map[string]string{"off": agentd.PermHumanNotify, "wider": ""} {
+		body := map[string]any{"name": name, "harness": "claude"}
+		if slug != "" {
+			body["permission_overrides"] = map[string]any{slug: "grant"}
+		}
+		require.Equal(t, http.StatusCreated, createProfile(t, h.f, body).Code)
+	}
+	off, err := db.ResolveSpawnProfile("off")
+	require.NoError(t, err)
+	off.Disabled, off.DisabledReason = true, "for now"
+	require.NoError(t, db.UpdateSpawnProfile(off))
+	require.Equal(t, http.StatusCreated, humanReq(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "staged",
+		"agents": []any{
+			map[string]any{"name": "lead", "role": "lead"},
+			map[string]any{"name": "late", "role": "late", "wave": 1, "spawn_profile": "off"},
+			map[string]any{"name": "dev", "role": "dev", "wave": 1, "spawn_profile": "wider"},
+		}}).Code)
+
+	rec := h.call(handLead, http.MethodPost, "/v1/templates/staged/deploy", map[string]any{"group_name": "made", "mission": "m"})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	agentd.WaitForBackgroundForTest()
+
+	off.Disabled = false
+	require.NoError(t, db.UpdateSpawnProfile(off))
+	wider, err := db.ResolveSpawnProfile("wider")
+	require.NoError(t, err)
+	wider.PermissionOverrides = map[string]db.PermissionOverride{agentd.PermHumanNotify: {Effect: db.PermEffectGrant}}
+	require.NoError(t, db.UpdateSpawnProfile(wider))
+
+	settleWaveMember(t, h.f, memberByRole(t, "made", "lead"))
+	agentd.WaitForBackgroundForTest()
+	assert.Empty(t, memberByRole(t, "made", "late"), "its rights were not judged at the deploy")
+	dev := memberByRole(t, "made", "dev")
+	require.NotEmpty(t, dev)
+	assert.NotContains(t, handOutSlugsOf(t, dev), agentd.PermHumanNotify)
+}

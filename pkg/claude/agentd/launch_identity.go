@@ -450,7 +450,6 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 			}
 		}
-		err = nil
 		if group != "" && g == nil {
 			// A group that is being made will be the caller's own.
 			err = checkCoOwnership(caller)
