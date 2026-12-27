@@ -58,8 +58,8 @@ test('the place can be chosen from the start, and the mark beside it says what c
     return out;
   };
   assert.deepEqual(await mark({ hasText: false }), ['!', true, 'Without a message or a file no thread is started.', 'x']);
-  assert.deepEqual(await mark({ hasText: true }), ['?', false, 'The message starts a thread there, as a task for the new agent.', 'x']);
-  assert.deepEqual((await mark({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } })).slice(0, 2), ['?', false]);
+  assert.deepEqual(await mark({ hasText: true }), ['i', false, 'The message starts a thread there, as a task for the new agent.', 'x']);
+  assert.deepEqual((await mark({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' } })).slice(0, 2), ['i', false]);
   assert.deepEqual((await mark({ hasText: false, value: 'po_1', thread: { id: 'po_1', title: 'Paint' }, again: true }))[2], 'The task is in this thread already. Another try does not post it again.');
 
   const view = await mount(html`<${ChatPlaceSetting} id="y" answer=${answer} value="ch_gone" onChange=${() => {}} />`);

@@ -41,7 +41,7 @@ export function helpCaveat(help) {
    that this control has something to say, and one click says it.
 
    `hover` shows the text under the mouse and on keyboard focus too, for one short
-   line that covers little. */
+   line that covers little. Its mark is an "i". */
 export function HelpDisclosure({
   id, descriptionID = `${id}-hint`, label, help, content = null, open, setOpen, warn = false, hover = false,
 }) {
@@ -79,7 +79,7 @@ export function HelpDisclosure({
       aria-label=${name}
       data-capture-text="none" aria-controls=${descriptionID} aria-expanded=${open ? 'true' : 'false'} title=${hover ? null : name}
       onClick=${() => setOpen(open ? '' : id)}
-      onBlur=${closeAfterTrigger} onKeyDown=${closeOnEscape}>${warn ? '!' : '?'}</button>
+      onBlur=${closeAfterTrigger} onKeyDown=${closeOnEscape}>${warn ? '!' : hover ? 'i' : '?'}</button>
     <span ref=${descriptionRef} id=${descriptionID} class="spawn-field-description" role="tooltip" tabindex=${open ? '0' : '-1'}
       aria-live="polite" onBlur=${closeAfterDescription} onKeyDown=${closeOnEscape}>${content || help}</span>
   <//>`;

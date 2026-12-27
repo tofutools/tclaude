@@ -412,7 +412,7 @@ test('with the chat on, the sheet says where the task becomes a thread', async (
   const mark = () => form.querySelector('.spawn-field-help-trigger').textContent;
   assert.equal(mark(), '!', 'without a prompt there is no thread');
   await harness.input(form.querySelector('textarea'), 'Paint');
-  assert.equal(mark(), '?');
+  assert.equal(mark(), 'i');
   await harness.input(form.querySelector('textarea'), '');
   assert.deepEqual([select.value, mark()], ['ch_ui', '!'], 'the choice stays');
   await harness.input(form.querySelector('textarea'), 'Paint');
