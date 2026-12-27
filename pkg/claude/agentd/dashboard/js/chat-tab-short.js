@@ -41,8 +41,8 @@ export function createShort(prefs) {
   const kept = signal(read());
   const led = signal(new Set()); // something led to these: they are open until they are folded again
   const long = signal(false); // chat.fold_long
-  let last = 0;
-  const now = () => { last = Math.max(Date.now(), last + 1); return last; };
+  // After all that was done, also on a device whose clock is ahead.
+  const now = () => Math.max(Date.now(), ...[kept.peek().posts, kept.peek().places].flatMap((all) => Object.values(all).map((one) => whenOf(one) + 1)));
   const put = (key, of, id, value, max) => {
     const all = { ...kept.peek()[of], [id]: value };
     const old = Object.keys(all).sort((a, b) => whenOf(all[b]) - whenOf(all[a])).slice(max);

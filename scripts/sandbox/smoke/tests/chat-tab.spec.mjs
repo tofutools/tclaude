@@ -288,6 +288,41 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await expect(page.getByText('This post was deleted.')).toBeVisible();
 });
 
+test('a long post folds to three lines, stays in its place and folded, and so do all', async ({ page }) => {
+  await open(page, 'releases');
+  await field(page).fill(`A long story ${'that goes on and on over the whole width '.repeat(40)}and has an end`);
+  await field(page).press('Control+Enter');
+  const mine = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'A long story' });
+  const arrow = mine.getByRole('button', { name: 'The whole post' });
+  const lines = () => mine.locator('.chat-text').evaluate((text) => Math.round(text.offsetHeight / parseFloat(getComputedStyle(text).lineHeight)));
+  await mine.hover();
+  await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+  await arrow.scrollIntoViewIfNeeded();
+  const head = async () => (await arrow.boundingBox()).y;
+  const was = await head();
+  await arrow.click();
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(lines).toBe(3);
+  await expect.poll(async () => Math.abs(await head() - was)).toBeLessThan(3);
+  const stored = () => page.evaluate(async () => Object.keys(JSON.parse((await (await fetch('/api/dashboard/prefs')).json())['tclaude.dash.chat.shortposts'] || '{}')).length);
+  await expect.poll(stored).toBe(1);
+  await page.reload();
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+  const menu = async (what) => {
+    await page.locator('.chat-channel-pane .chat-more').click();
+    await page.getByRole('menuitem', { name: what, exact: true }).click();
+  };
+  await menu('Unfold all posts');
+  await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+  await menu('Fold all posts');
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+  await menu('Unfold all posts');
+  await mine.hover();
+  await mine.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(mine).toHaveCount(0);
+});
+
 test('Enter takes a name that is typed whole, and the next one sends', async ({ page }) => {
   await open(page, 'releases');
   await field(page).pressSequentially('Only once, @payments-fix');

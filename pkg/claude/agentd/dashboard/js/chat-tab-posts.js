@@ -449,6 +449,7 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
     const box = boxRef.current;
     if (!box) return;
     tall.current = box.clientHeight;
+    if (spared.current && !folding.current) spare(Math.max(0, spared.current - Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)));
     // At the end until it is scrolled up: a picture that arrives before the event of
     // the last scroll makes room below, which nobody scrolled away from.
     const atEnd = !feed.view.peek().newer && !atPost.current
@@ -464,6 +465,14 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
     noteLine();
     noteAnchor();
   };
+  // spare is room under the last post. Folding one near the end leaves less below it than the view
+  // needs, and it would move down from under the pointer. It goes as the list is scrolled up (note).
+  const spared = useRef(0);
+  const spare = (px) => {
+    if (px === spared.current) return;
+    spared.current = px;
+    contentOf(boxRef.current).style.paddingBottom = px ? `${px + 14}px` : '';
+  };
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
@@ -476,12 +485,15 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
     const line = atLine.current && lineOf();
     if (line) { scrollToLine(line); return; }
     const { atEnd, id, top } = place.current;
-    if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
+    if (atEnd) { spare(0); box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
     const row = id && rowsOf(box, id)[0];
     if (!row) return;
-    const its = row.getBoundingClientRect();
+    if (folding.current) spare(0);
     // One that was folded can be too short now to reach into the view from there.
-    box.scrollTop += its.top - box.getBoundingClientRect().top - (top + its.height > 0 ? top : OVER);
+    const off = () => { const its = row.getBoundingClientRect(); return its.top - box.getBoundingClientRect().top - (top + its.height > 0 ? top : OVER); };
+    box.scrollTop += off();
+    const lacks = folding.current ? off() : 0;
+    if (lacks > 1) { spare(lacks); box.scrollTop += off(); }
   };
   const folding = useRef(false);
   const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };

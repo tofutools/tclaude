@@ -95,7 +95,7 @@ export function hereCommands({ opened, first, snapshot, mutes, writing, actions,
   const its = (id, icon, label, run, keywords = '') => command({ id: `chat-here:${id}`, icon, label, hint: direct ? `with ${opened.name}` : `#${opened.name}`, keywords: `this open ${what} ${keywords}`, run });
   const mute = muteItems({ channel: opened, actions, what: `this ${what}`, onMute: () => does.manage('mute', opened) });
   const fold = (items, hint) => items.map(({ key, on, label: words, run }) => command({ id: `chat-${key}:${hint}`, icon: on ? '▸' : '▾', label: words, hint, keywords: 'fold unfold collapse expand short long posts messages', run }));
-  return [...thread, ...fold(allItems(folding.short, opened.id, folding.feed), direct ? `with ${opened.name}` : `#${opened.name}`), ...(first ? fold(allItems(folding.short, first.id, folding.threadFeed, ' in this thread'), shownLine(first)) : []), ...[
+  return [...thread, ...fold(allItems(folding.short, opened.id, folding.feed), direct ? `with ${opened.name}` : `#${opened.name}`), ...(first ? fold(allItems(folding.short, first.id, folding.threadFeed, ' in this thread'), shortTitle(shownLine(first))) : []), ...[
     allowedIn(opened, snapshot).invite && its('add', wiz('＋', '✨'), wiz('Add somebody to this channel…', 'Bring a hero to this parley…'), () => does.manage('invite', opened, 'add'), 'agent member people'),
     allowedIn(opened, snapshot).invite && its('invite', wiz('＋', '✨'), wiz('Invite somebody to this channel…', 'Bid a hero to this parley…'), () => does.manage('invite', opened, 'invite'), 'agent member people'),
     opened.version > 0 && its('search', '🔍', `Search in this ${what}`, () => does.show({ page: CHAT_SEARCH, item: searchItem({ messages: true, in: opened.id }), again: true }), 'find messages'),
@@ -105,6 +105,9 @@ export function hereCommands({ opened, first, snapshot, mutes, writing, actions,
     !direct && its('who', '👥', 'Show who is in this channel', does.members, 'members people list'),
   ].filter(Boolean)];
 }
+
+// The title of a thread beside a command: its words need the room.
+const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title);
 
 function threadCommands({ opened, first, mutes, writing, actions, does, wiz }) {
   const may = canWrite({ ...opened, along: needsYou(first.state) && opened.along !== 'direct' ? '' : opened.along });
