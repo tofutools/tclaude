@@ -159,7 +159,8 @@ export const elsewherePlace = (channel) => (channel ? `# ${channel.name}${channe
 // are who is in the channel's group, and who wrote or was named in what is shown.
 function useWriting({ elsewhere, writing, machine, channel, posts }) {
   const address = channel?.address;
-  useEffect(() => { if (address) void elsewhere.meet(address); }, [address]);
+  // One that failed is tried again as the channel is read.
+  useEffect(() => { if (address) void elsewhere.meet(address); }, [address, posts]);
   const { of, rows } = elsewhere.members.value;
   const people = useMemo(() => {
     const all = new Map(of === address ? rows.map((one) => [one.id, one.name]) : []);

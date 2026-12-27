@@ -54,6 +54,9 @@ export function offText({ why, problem, channels, readAt }, now = Date.now()) {
   return `${why} · as of ${day}${clockTime(at.toISOString())}`;
 }
 
+// What another machine sends as a number can be anything.
+const isNumber = (seq) => Number.isSafeInteger(seq) && seq >= 0;
+
 // createMachines keeps that list. tick is for as long as somebody sees the chat.
 export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
   const answered = signal([]);
@@ -68,16 +71,31 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
       return posts > 0 ? { ...channel, unread: { posts, named: 0 } } : channel;
     }) }));
   });
+  // Another browser can have seen more meanwhile, and that is not to be undone.
+  let refreshing = null;
+  const refresh = () => (refreshing ||= Promise.resolve(prefs.refreshItem?.(MACHINE_SEEN)).then((more) => { if (more) changes.value += 1; }, () => {}).finally(() => { refreshing = null; }));
+  // raise notes what next(upTo) makes of the number that is there, when that is more.
+  const raise = async (id, next) => {
+    const isMore = () => { const upTo = seen()[id]; return next(upTo) > (upTo ?? -1); };
+    if (!id || !isMore()) return;
+    await refresh();
+    if (isMore()) note({ [id]: next(seen()[id]) });
+  };
   let due = 0;
   let running = false;
   const read = async () => {
     running = true;
     try {
-      // Another browser can have seen more meanwhile.
-      const [answer] = await Promise.all([api.channelsThere(), answered.peek().length ? prefs.refreshItem?.(MACHINE_SEEN) : null]);
+      const [answer] = await Promise.all([api.channelsThere(), refresh()]);
       const next = takeMachines(answered.peek(), answer, now());
       const known = seen();
-      note(Object.fromEntries(next.flatMap(({ channels }) => channels).filter(({ id }) => known[id] === undefined).map(({ id, last_seq: last }) => [id, last || 0])));
+      // One that said all it has doesn't have the others any more.
+      const whole = new Set(next.filter(({ why, problem }) => !why && !problem).map(({ name }) => name));
+      const there = new Set(next.flatMap(({ channels }) => channels).map(({ id }) => id));
+      note(Object.fromEntries([
+        ...Object.keys(known).filter((id) => !there.has(id) && whole.has(id.slice(id.indexOf('@') + 1))).map((id) => [id, null]),
+        ...next.flatMap(({ channels }) => channels).filter(({ id }) => known[id] === undefined).map(({ id, last_seq: last }) => [id, isNumber(last) ? last : 0]),
+      ]));
       batch(() => { answered.value = next; changes.value += 1; });
       due = now() + LIST_MS;
     } catch { due = now() + AGAIN_MS; } finally { running = false; }
@@ -87,14 +105,8 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
     find: (id) => list.value.flatMap(({ channels }) => channels).find((channel) => channel.id === id) || null,
     // see notes that a channel was seen up to a post, and seePosts that some posts were, which
     // says it of the channel only when nothing before them is new.
-    see(id, seq) { const upTo = seen()[id]; if (id && seq > (upTo ?? -1)) note({ [id]: seq }); },
-    seePosts(id, seqs) {
-      const upTo = seen()[id];
-      if (upTo === undefined) return;
-      let last = upTo;
-      while (seqs.includes(last + 1)) last += 1;
-      if (last > upTo) note({ [id]: last });
-    },
+    see: (id, seq) => raise(id, () => (isNumber(seq) ? seq : -1)),
+    seePosts: (id, seqs) => raise(id, (upTo) => (upTo === undefined ? -1 : seqs.filter(isNumber).sort((a, b) => a - b).reduce((last, seq) => (seq === last + 1 ? seq : last), upTo))),
     tick() { if (api.channelsThere && !running && now() >= due) void read(); },
   };
 }

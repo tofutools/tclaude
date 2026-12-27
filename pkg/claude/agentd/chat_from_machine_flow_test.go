@@ -265,6 +265,28 @@ func TestChatFromMachine_WhomTheOperatorCanName(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusNotFound, members("", "ch:other/plans@laptop").Code)
 	assert.Equal(t, http.StatusBadRequest, members(chatAnn, "ch:web/plans@laptop").Code, "for the operator alone")
+
+	// Without a label here a machine goes by its id, and both ids work in a post.
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_peers SET label = '' WHERE instance_id = ?`, h.laptopID)
+	require.NoError(t, err)
+	var answer struct {
+		Machine string `json:"machine"`
+		Members []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"members"`
+	}
+	rec := members("", h.plans+"@"+h.laptopID)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))
+	require.Len(t, answer.Members, 2)
+	for _, one := range answer.Members {
+		rec := h.post("", h.plans+"@"+answer.Machine, "look, @"+one.ID)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"told":[{"id":"`+one.ID+`"`, "%s %s", one.ID, one.Name)
+	}
 }
 
 // The link is what gives it. A deny here holds, and what does not work there says so.

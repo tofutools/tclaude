@@ -36,7 +36,12 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   let ticks = [];
   const said = [];
   const notes = [];
-  const prefs = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; }, mergeItem: (key, patch) => { stored[key] = JSON.stringify({ ...JSON.parse(stored[key] || '{}'), ...patch }); } };
+  // The page has a copy of what is stored, and null takes a field away.
+  const copy = { ...stored };
+  const merged = (raw, patch) => JSON.stringify(Object.fromEntries(Object.entries({ ...JSON.parse(raw || '{}'), ...patch }).filter(([, value]) => value !== null)));
+  const prefs = { getItem: (key) => copy[key] ?? null, setItem: (key, value) => { stored[key] = value; copy[key] = value; },
+    mergeItem: (key, patch) => { stored[key] = merged(stored[key], patch); copy[key] = merged(copy[key], patch); },
+    refreshItem: async (key) => { const more = copy[key] !== stored[key]; copy[key] = stored[key]; return more; } };
   const state = createChatState({ api, home: phone, prefs, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: (run) => ticks.push(run), clearTimeout: () => { ticks = []; } }, announce: (location) => said.push(location) });
   const actions = createChatActions({ api, state, notify: (text) => notes.push(text), takesFiles: true });
@@ -298,6 +303,24 @@ test('a channel there is bold for what was not seen, and a folded machine too', 
     stored['tclaude.dash.chat.machines.seen'] = JSON.stringify({ ...JSON.parse(stored['tclaude.dash.chat.machines.seen']), [plans.id]: 6 });
     await pass(60);
     assert.deepEqual(bold(), []);
+
+    // It saw more, and this page doesn't know: what is seen here takes nothing back.
+    const KEY = 'tclaude.dash.chat.machines.seen';
+    const know = (seq) => { stored[KEY] = JSON.stringify({ ...JSON.parse(stored[KEY]), [plans.id]: seq }); };
+    know(10);
+    await harness.act(() => state.machines.seePosts(plans.id, [7]));
+    assert.equal(JSON.parse(stored[KEY])[plans.id], 10);
+    // A number that is none is not taken, and nothing waits for ever.
+    know(2 ** 53);
+    await pass(60);
+    await harness.act(() => state.machines.seePosts(plans.id, [2 ** 53]));
+    await harness.act(() => state.machines.see(plans.id, 2 ** 60));
+    assert.equal(JSON.parse(stored[KEY])[plans.id], 2 ** 53);
+
+    // What a machine doesn't have any more is forgotten, unless it didn't say all.
+    there.answer = { channels: [web], silent: [off('rig')] };
+    await pass(60);
+    assert.deepEqual(Object.keys(JSON.parse(stored[KEY])).sort(), [web.id, nightly.id].sort());
     assert.ok(root);
     await unmount();
   }
@@ -310,6 +333,11 @@ test('the field over the list finds the channels there', async (t) => {
     await settle();
     const [found] = root.querySelectorAll(phone ? '.phone-chat-list .phone-chat-row' : '.chat-found .chat-channel');
     assert.match(words(found), /plans.*on laptop · web/);
+    if (phone) {
+      // Held, it has no card: that would be of a channel here.
+      await harness.act(() => found.dispatchEvent(Object.assign(new harness.window.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0, pointerId: 1, clientX: 5, clientY: 5 })));
+      assert.doesNotMatch(found.className, /phone-holding/);
+    }
     await press(found);
     assert.equal(said.at(-1).item, plans.id);
     await unmount();

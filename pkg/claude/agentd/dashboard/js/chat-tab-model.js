@@ -476,11 +476,15 @@ const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) =
 // first, and among equals in the order (people-order.js).
 export const fitting = (people, typed, order) => ranked(people.map((of) => ({ of, fit: personFit(of, typed.toLowerCase()) })), order);
 
+// writtenThere: the name of somebody on another machine works in a post there when it is one word
+// and ends as the id does. A machine that has no label here has another name in the two.
+const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.slice(id.indexOf('@'))) && !/\s/.test(name));
+
 // mentionChoices are the people that fit what was typed, in the order of peopleOrder:
 // lately are who wrote here or was named, and group is that of the channel. steady keeps
 // an open list as it is (useSteady). operator is the operator's name for themselves.
-// An agent goes by its id when another one has its name too, or the name cannot be used: on
-// another machine (ann@laptop) also when it has a space. everybody offers @channel.
+// An agent goes by its id when another one has its name too, or the name cannot be used
+// (writtenThere). everybody offers @channel.
 // Those who are not in the channel (away) come after all others, and few until one types.
 export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true } = {}) {
   const typed = query.toLowerCase();
@@ -498,7 +502,7 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
   return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
-      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || /\s.*@/.test(person.name) || notWritten(person.name, operator));
+      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || !writtenThere(person) || notWritten(person.name, operator));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }
