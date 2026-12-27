@@ -282,7 +282,7 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller) *
 	if ref == db.ChatStartNone || text == "" && thread == "" {
 		return nil
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body)
+	at, err := chatStartPlaceOf(r, by, req.g, body, false)
 	if err == nil && at.Channel == nil {
 		return nil
 	}
