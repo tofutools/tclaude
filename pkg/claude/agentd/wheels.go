@@ -675,6 +675,10 @@ func handleWheelEntryAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a new entry has no id")
 		return
 	}
+	// Once more, as there is no revision here and a body can come long after its headers.
+	if !wheelFromDashboard(r) && refuseLockedForAgent(w, r, resourceKindWheel, wh.ID, "wheel "+wh.Name) {
+		return
+	}
 	updated, entryID, err := db.AddWheelEntry(wh.ID, db.WheelEntryInput{Text: req.Text, Subject: req.Subject, Weight: req.Weight}, wheelAuthor(me))
 	if err != nil {
 		writeWheelStoreError(w, err)

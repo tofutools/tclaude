@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -77,6 +78,47 @@ func wheelMessageBody(prefix, entryText string) string {
 	return strings.TrimRight(prefix, "\n") + "\n\n" + entryText
 }
 
+// plainWheelName is a wheel's name without what could end the line or the quotes that it stands
+// in, or be filled in by a trigger's template: agents give names too.
+func plainWheelName(name string) string {
+	return oneLine(strings.Map(func(r rune) rune {
+		if r == '"' || r == '{' || r == '}' {
+			return -1
+		}
+		return r
+	}, name))
+}
+
+func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// wheelLocked says whether the operator has locked the wheel. When that cannot be read it is
+// not, so that a message rather has the line of asWheelWords than lacks it.
+func wheelLocked(id string) bool {
+	locked, err := db.GroupResourceLocks(resourceKindWheel)
+	return err == nil && locked[id]
+}
+
+// asWheelWords is what of a drawn entry goes into a message of the operator's: with a line that
+// says which wheel it is from. Agents can write on a wheel, so its words are not the operator's
+// own. A wheel that the operator has locked holds only what they stand by, and has no such line.
+// The entry comes last in the message, so all after the line is the wheel's.
+func asWheelWords(wh *db.Wheel, entry db.WheelEntry) db.WheelEntry {
+	name := `"` + clipRunes(plainWheelName(wh.Name), 80) + `"`
+	entry.Text = "From the wheel " + name + ", which agents can edit:\n\n" + entry.Text
+	if entry.Subject != "" {
+		entry.Subject = "wheel " + name + ": " + oneLine(entry.Subject)
+	}
+	return entry
+}
+
 // cronDrawSourceID ties a cron draw to the run it was made in, so the run
 // logs can show what each firing drew.
 func cronDrawSourceID(jobID, runID int64) string {
@@ -123,12 +165,16 @@ func fireCronWheelJob(j *db.AgentCronJob, runID int64) (string, string) {
 	draws := map[string]int64{}
 	var refusal string
 	content := func(conv string) (string, string, error) {
+		marked := owner == "" && !wheelLocked(wh.ID)
 		entry, drawID, err := DrawWheel(context.Background(), wh.ID, peerAgentID(conv), src)
 		if err != nil {
 			refusal = wheelDrawErrorText(err)
 			return "", "", errors.New(refusal)
 		}
 		draws[conv] = drawID
+		if marked {
+			entry = asWheelWords(wh, entry)
+		}
 		return cronSubject(j, entry.Subject), wheelMessageBody(j.Body, entry.Text), nil
 	}
 	link := func(conv string, messageID int64) {
@@ -342,10 +388,14 @@ func drawTriggerWheel(rule *db.TriggerRule, ownerConv string, firingID int64, in
 		slog.Info("triggers: wheel unavailable", "rule", rule.ID, "wheel", wheelID, "reason", reason)
 		return db.WheelEntry{}, 0, reason
 	}
+	marked := (rule.OperatorAuthored || ownerConv == "") && !wheelLocked(wh.ID)
 	entry, drawID, err := DrawWheel(context.Background(), wh.ID, peerAgentID(targetConv),
 		WheelDrawSource{Kind: "trigger", ID: db.TriggerDrawSourceID(firingID, index)})
 	if err != nil {
 		return db.WheelEntry{}, 0, wheelDrawErrorText(err)
+	}
+	if marked {
+		entry = asWheelWords(wh, entry)
 	}
 	return entry, drawID, ""
 }
