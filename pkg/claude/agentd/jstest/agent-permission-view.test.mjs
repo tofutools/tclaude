@@ -156,3 +156,39 @@ test('the draft starts from what the daemon has now, not from an older snapshot'
   assert.ok(page.row('self.rename').querySelector('[data-act="deny"]'), 'the deny in the snapshot is gone since');
   assert.equal(page.host.querySelector('#perm-may-changes').textContent, 'No changes');
 });
+
+test('the list that opens when the daemon is away stays, with what is changed in it', async (t) => {
+  const harness = await createPreactHarness(t);
+  let asked = 0;
+  const page = await open(harness, { snapshot: snapshotOf(), ask: async () => {
+    asked += 1;
+    if (asked === 1) throw new Error('no connection');
+    return answerOf({ 'chat.post': [GROUP] });
+  } });
+  const deny = () => page.host.querySelector('.perm-row[data-slug="chat.post"] [data-effect="deny"]');
+  await page.until('the list is there', deny);
+  await harness.act(() => deny().click());
+  await harness.act(() => new Promise((done) => { setTimeout(done, 250); }));
+  assertAbsent(page.host.querySelector('.perm-may'));
+  assert.ok(deny().classList.contains('active'), 'the change is still there');
+  assert.equal(asked, 1);
+  await page.save();
+  assert.equal(page.saved[0].selection['chat.post'], 'deny');
+});
+
+test('allowing all again takes only the rows that the filter leaves', async (t) => {
+  const harness = await createPreactHarness(t);
+  const deny = [{ source: 'override', effect: 'deny' }];
+  const page = await open(harness, { snapshot: snapshotOf(), answer: answerOf({ 'chat.post': deny, 'self.rename': deny, 'groups.members.stop': deny }) });
+  await page.until('the view is there', () => page.host.querySelector('.perm-may'));
+  await page.tab('denied');
+  const shown = page.slugs();
+  await harness.input(page.host.querySelector('#perm-edit-filter'), 'p');
+  const some = page.slugs();
+  assert.ok(some.length === 2 && shown.length === 3, 'the filter leaves two of three');
+  const clear = page.host.querySelector('#perm-may-clear');
+  assert.equal(clear.textContent, 'Allow these 2 again');
+  await harness.act(() => clear.click());
+  await page.save();
+  assert.deepEqual(Object.keys(page.saved[0].selection).sort(), [...some].sort());
+});

@@ -27,6 +27,8 @@ permission has tags that say where it comes from: *its own*, a group, *member of
   opens with its settings.
 - **Deny** takes a permission away, also what the groups and the defaults give. It stays
   in the list, crossed out, with who gives it, and **Allow again** lifts the deny.
+  Under **All**, one that the agent doesn't have can be denied too, for what a group may
+  give it later.
 - **Remove** takes away a grant of the agent's own.
 - **Edit…** has the settings of its own grant: the scope, a number, whether it adds to what
   the groups and the defaults give or counts in place of that, and **Deny**.

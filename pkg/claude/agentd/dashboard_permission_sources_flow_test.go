@@ -73,6 +73,19 @@ func TestPermissionEditorSources_AnswersADraft(t *testing.T) {
 	}
 }
 
+// A retired agent has no permissions to show, whatever the draft says.
+func TestPermissionEditorSources_RetiredAgent(t *testing.T) {
+	newHandOut(t)
+	_, err := db.RetireAgent(handWorker, "test", "done")
+	require.NoError(t, err)
+	dash := dashMessageMux(t)
+	for _, effect := range []string{"default", "deny", "grant"} {
+		rec := testharness.Serve(dash, testharness.JSONRequest(t, http.MethodPost, "/api/permissions/sources",
+			map[string]any{"conv": handWorker, "overrides": map[string]any{ruleSlug: effect}}))
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", effect, rec.Body.String())
+	}
+}
+
 // Access lists the grants that hold something back since the update: not one that was
 // chosen to, nor one with nothing behind it.
 func TestPermissionsHeldBack_ListsTheUpdatesOwn(t *testing.T) {

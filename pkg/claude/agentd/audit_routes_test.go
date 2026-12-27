@@ -38,6 +38,7 @@ var auditExceptions = map[string][]string{
 		"POST groups/import/inspect",
 		"POST groups/{name}/spawn-preview",
 		"POST groups/{name}/taskboard/ref-lookup",
+		"POST permissions/sources",
 		"POST pick-directory",
 		"POST process/resolve-preview",
 		"POST process/validate",

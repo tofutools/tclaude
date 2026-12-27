@@ -20,7 +20,7 @@ test('Access leads to the grants that hold back, lets one add, and is put away f
     if (url === '/api/permissions/held-back') { reads += 1; return reply({ rows: ROWS }); }
     sent.push([options.method, url, JSON.parse(options.body)]); return reply({});
   };
-  const snapshot = { permissions: { rules: {} }, groups: [{ name: 'webshop', permissions: ['agent.dir', 'groups.members.spawn'] }] };
+  const snapshot = { permissions: { rules: {} }, groups: [{ name: 'webshop', permissions: ['agent.dir', 'groups.members.spawn'], permission_scopes: { 'groups.members.spawn': { group: ['webshop'] } } }] };
   const view = () => harness.html`<${HeldBackNotice} snapshot=${snapshot} prefs=${prefs} fetchImpl=${fetchImpl} notify=${() => {}} openAgent=${() => {}} />`;
   const mounted = await harness.mount(view());
   const until = async (met) => { for (let i = 0; i < 100 && !met(); i += 1) await harness.act(() => new Promise((done) => { setTimeout(done, 5); })); assert.ok(met()); };
@@ -37,6 +37,10 @@ test('Access leads to the grants that hold back, lets one add, and is put away f
     ['POST', '/api/permissions', { conv: 'conv-ui', overrides: { 'message.direct': 'grant' }, rules: { 'message.direct': 'adds' } }],
     ['PATCH', '/api/groups/webshop', { permissions: ['agent.dir', { slug: 'groups.members.spawn', scope: { group: ['webshop'] }, rule: 'adds' }] }],
   ]);
+  const { letAdd } = await harness.importDashboardModule('js/access-held-back.js');
+  const narrowed = { groups: [{ ...snapshot.groups[0], permission_scopes: { 'groups.members.spawn': { group: ['data'] } } }] };
+  await assert.rejects(letAdd(ROWS[1], narrowed, fetchImpl), /changed meanwhile/);
+  assert.equal(sent.length, 2, 'an older scope is not written over a newer one');
   await mounted.unmount();
 
   const again = await harness.mount(view());

@@ -37,7 +37,10 @@ export async function letAdd(row, snapshot, fetchImpl = fetch) {
   }
   const group = (snapshot?.groups || []).find((item) => item.name === row.group);
   const slugs = (group?.permissions || []).map((grant) => (typeof grant === 'string' ? grant : grant.slug));
-  if (!slugs.includes(row.slug)) throw new Error(`the page has no ${row.slug} of the group ${row.group}; reload it`);
+  // The scope is sent with the rule, so it must be the one that the group has now.
+  if (!slugs.includes(row.slug) || scopeText(group.permission_scopes?.[row.slug]) !== scopeText(row.scope)) {
+    throw new Error(`the group's ${row.slug} was changed meanwhile; look at it again`);
+  }
   return send(`/api/groups/${encodeURIComponent(row.group)}`, 'PATCH', {
     permissions: slugs.map((slug) => (slug === row.slug ? { slug, scope: row.scope, rule: 'adds' } : slug)),
   });
@@ -50,7 +53,9 @@ export function HeldBackNotice({ snapshot, prefs = dashPrefs, fetchImpl = (...ar
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState('');
   // Asked again when a grant changed, here or elsewhere.
-  const changes = JSON.stringify([snapshot?.permissions?.rules, (snapshot?.groups || []).map((group) => group.permission_rules)]);
+  const { rules, scopes, overrides, defaults } = snapshot?.permissions || {};
+  const changes = JSON.stringify([rules, scopes, overrides, defaults,
+    (snapshot?.groups || []).map((group) => [group.name, group.permissions, group.permission_scopes, group.permission_rules])]);
   useEffect(() => {
     if (putAway) return undefined;
     let live = true;

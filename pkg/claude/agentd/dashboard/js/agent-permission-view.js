@@ -20,13 +20,16 @@ const ASK_AFTER_MS = 150;
 
 // useDraftSources asks the daemon where each permission comes from, with the
 // draft as if it were saved. answer is the last one it gave, failed why there is
-// none for what the draft is now. An older daemon has no answer at all.
+// none for what the draft is now. Without a first answer (an older daemon, or one
+// that is away for a moment) it isn't asked again: the list that the dialog shows
+// then stays, with the draft in it.
 export function useDraftSources(ask, draft, also = '') {
   const [answer, setAnswer] = useState(null);
   const [failed, setFailed] = useState('');
+  const [gone, setGone] = useState(false);
   const key = JSON.stringify(draft);
   useEffect(() => {
-    if (!ask) return undefined;
+    if (!ask || gone) return undefined;
     let live = true;
     const timer = setTimeout(async () => {
       try {
@@ -34,7 +37,11 @@ export function useDraftSources(ask, draft, also = '') {
         if (!live) return;
         if (!next?.sources) throw new Error('no sources in the answer');
         setAnswer(next); setFailed('');
-      } catch (cause) { if (live) setFailed(cause?.message || String(cause)); }
+      } catch (cause) {
+        if (!live) return;
+        setFailed(cause?.message || String(cause));
+        if (!answer) setGone(true);
+      }
     }, answer ? ASK_AFTER_MS : 0);
     return () => { live = false; clearTimeout(timer); };
   }, [key, also, !!ask]);
@@ -92,7 +99,7 @@ function RuleChoice({ slug, rule, choose }) {
 }
 
 export function AgentPermissionView({
-  rows, matches, filtering, answer, failed, busy, changes, effectOf, baselineOf, changed, setEffect, restore,
+  rows, matches, filtering, facetsOn, answer, failed, busy, changes, effectOf, baselineOf, changed, setEffect, restore,
   scopeOf, ruleOf, setRule, storesRules, openRow, setOpenRow, filterBox, facets, activeSudo, drawer, clear,
 }) {
   const [view, setView] = useState('may');
@@ -130,7 +137,7 @@ export function AgentPermissionView({
     const { slug } = item;
     const { effect, changed: isChanged, sources } = states.get(slug);
     const scopable = effect === 'grant' && !!item.scope_dims?.length;
-    const editable = !item.unknown && effect === 'grant' && (scopable || Object.keys(scopeOf(slug)).length > 0 || sources.others.length > 0);
+    const editable = !item.unknown && effect === 'grant';
     const open = editable && openRow === slug;
     const text = item.description || item.descr || '';
     const scoped = sources.gives.filter((source) => scopeText(source.scope));
@@ -151,12 +158,13 @@ export function AgentPermissionView({
             ${button('Remove', () => setEffect(slug, 'default'), { 'data-act': 'remove' })}`
           : isChanged ? button('Undo', () => restore(slug), { 'data-act': 'undo' })
             : sources.may ? button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny' })
-              : button('Add', () => add(slug), { 'data-act': 'add' })}</div>
+              : html`${button('Add', () => add(slug), { 'data-act': 'add' })}
+                ${button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny', title: 'It has this from nowhere now. Denied, it also gets it from no group later' })}`}</div>
       ${open && html`<div class="perm-may-edit">
         ${scopable && drawer(item)}
         ${storesRules && Object.keys(scopeOf(slug)).length > 0 && html`<${RuleChoice} slug=${slug} rule=${ruleOf(slug)} choose=${(rule) => setRule(slug, rule)} />`}
-        ${sources.others.length > 0 && html`<div class="perm-may-edit-foot">${button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny', title: 'Take it away, also what its groups and the defaults give' })}
-          <span class="ui-hint">takes it away, also what comes from elsewhere</span></div>`}
+        <div class="perm-may-edit-foot">${button('Deny', () => setEffect(slug, 'deny'), { 'data-act': 'deny', title: 'Take it away, also what its groups and the defaults give' })}
+          <span class="ui-hint">takes it away, also what comes from elsewhere, now or later</span></div>
       </div>`}
     </div>`;
   };
@@ -171,10 +179,10 @@ export function AgentPermissionView({
       <${Tabs} variant="seg" class="perm-may-tabs" label="Which permissions" value=${view} onSelect=${setView}
         items=${[tab('may', 'What it may do', may), tab('own', 'Its own', count('grant')), tab('denied', 'Denied', denied), tab('all', 'All', all.length)]} />
       ${filterBox}
-      <${Button} size="sm" variant="ghost" id="perm-may-more" pressed=${more} aria-expanded=${more ? 'true' : 'false'} title="Only those that read, write, are risky, or come with owning a group" onClick=${() => setMore(!more)}>More filters<//>
+      <${Button} size="sm" variant="ghost" id="perm-may-more" pressed=${more || facetsOn} aria-expanded=${more || facetsOn ? 'true' : 'false'} title="Only those that read, write, are risky, or come with owning a group" onClick=${() => setMore(!more)}>More filters<//>
       <${Button} variant="primary" id="perm-may-add" disabled=${busy} aria-expanded=${adding ? 'true' : 'false'} onClick=${() => setAdding(!adding)}>＋ Add a permission<//>
     </div>
-    ${more && facets}
+    ${(more || facetsOn) && facets}
     ${adding && html`<div class="perm-may-adding"><${FilterCombobox} multi=${false} value="" alwaysOpen autoFocus items=${addableItems(rows, effectOf, answer)}
       ariaLabel="Permission to add" placeholder="Which permission? Type a part of its name or of what it does" onChange=${add} /></div>`}
     <div id="perm-edit-list" class="perm-edit-list perm-may-list" ref=${listRef}>${activeSudo}
@@ -182,6 +190,6 @@ export function AgentPermissionView({
       ? html`<div key=${`area:${item.area}`} class="perm-may-area ui-eyebrow">${item.area}</div>` : null}${row(item)}`)
     : html`<div class="empty">${empty}</div>`}
       ${(view === 'own' || view === 'denied') && visible.length > 1 && html`<div class="perm-may-clear"><${Button} size="sm" disabled=${busy}
-        id="perm-may-clear" onClick=${() => clear(view === 'own' ? 'grant' : 'deny')}>${view === 'own' ? 'Remove all its own' : 'Allow all again'}<//></div>`}</div>
+        id="perm-may-clear" onClick=${() => clear(visible.map((item) => item.slug))}>${view === 'own' ? 'Remove' : 'Allow'} ${filtering ? `these ${visible.length}` : 'all'}${view === 'own' ? '' : ' again'}<//></div>`}</div>
   </div>`;
 }

@@ -46,6 +46,10 @@ func handleDashboardPermissionSources(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
+	if !src.resolvable {
+		writeError(w, http.StatusConflict, "not_active", "this agent is retired, so it may do nothing")
+		return
+	}
 	for slug, effect := range body.Overrides {
 		stored := src.override[slug]
 		switch effect {

@@ -1165,11 +1165,11 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const agentView = () => html`<${AgentPermissionView} rows=${rows} answer=${answer} failed=${failed} busy=${busy} changes=${changedRows.length}
     matches=${(row) => (!needle || [row.slug, row.description, row.descr].some((value) => String(value || '').toLowerCase().includes(needle)))
       && (!permissionFilterActive(facets) || permissionRowMatches(row, facets))}
-    filtering=${!!needle || permissionFilterActive(facets)}
+    filtering=${!!needle || permissionFilterActive(facets)} facetsOn=${permissionFilterActive(facets)}
     effectOf=${currentEffect} baselineOf=${baselineEffect} changed=${rowChanged} setEffect=${setEffect} restore=${restoreRow}
     scopeOf=${scopeOf} ruleOf=${ruleOf} setRule=${(slug, rule) => setRuleChoice((current) => ({ ...current, [slug]: rule }))} storesRules=${storesRules}
     openRow=${openScope} setOpenRow=${setOpenScope}
-    clear=${(effect) => setSelection((current) => Object.fromEntries(Object.entries(current).map(([slug, was]) => [slug, was === effect ? 'default' : was])))}
+    clear=${(slugs) => setSelection((current) => ({ ...current, ...Object.fromEntries(slugs.map((slug) => [slug, 'default'])) }))}
     filterBox=${html`<${PermissionFilter} value=${filter} onChange=${setFilter} placeholder="Filter…" />`}
     facets=${html`<${PermissionFacets} value=${facets} onChange=${setFacets} shown=${matching.length} total=${rows.length} only=${['kind']} />`}
     activeSudo=${activeSudo.length > 0 && html`<${SudoActive} grants=${activeSudo} duration=${extendBy} maxSeconds=${policy.max_seconds} busy=${busy} act=${sudoActive} />`}
