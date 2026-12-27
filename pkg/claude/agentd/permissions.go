@@ -600,7 +600,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug:        PermGroupsClone,
-		Description: "Clone a group and its selected group-level configuration (tclaude agent groups clone)",
+		Description: "Clone a group and its selected group-level configuration (tclaude agent groups clone). An owner who clones their group owns the copy, with the same owners.",
 	},
 	{
 		Slug: PermAgentDelete, GroupSibling: PermGroupsMembersDelete,

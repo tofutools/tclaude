@@ -153,7 +153,17 @@ func (c clonedGroup) check(r *http.Request, caller string) error {
 		return err
 	}
 	if len(c.owners) > 0 {
-		if err := checkNewGroupOwners(r, caller, c.name, c.src.OwnerScopesJSON); err != nil {
+		owns, err := db.IsAgentGroupOwner(c.src.ID, caller)
+		if err != nil {
+			return err
+		}
+		if owns {
+			// The owners of a group own its copy, and caller is one of them.
+			err = checkCoOwnership(caller)
+		} else {
+			err = checkNewGroupOwners(r, caller, c.name, c.src.OwnerScopesJSON)
+		}
+		if err != nil {
 			return err
 		}
 	}

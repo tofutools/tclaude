@@ -104,7 +104,8 @@ by sudo counts, and what it is denied does not. The same holds for:
   whoever creates a group owns it, or `groups.owners.manage` and what an owner has. Writing a
   template gives nobody anything, and is not checked
 - a clone of another agent, with that agent's own permissions, and a clone of a group, with
-  what the group and its members have
+  what the group and its members have. An owner who clones their group (`groups.clone`) owns
+  the copy, with the same owners
 - membership in a group that has permissions, when an agent adds, moves or clones **itself**
   into it
 - a schedule: an agent that changes what one of the operator's schedules does takes it over,

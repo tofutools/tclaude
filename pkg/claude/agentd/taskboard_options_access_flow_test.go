@@ -239,7 +239,7 @@ func TestTaskboardOptionsDenyWinsOverOwn(t *testing.T) {
 	code, body := h.optionsCode(h.worker, "crew", http.MethodGet, nil)
 	require.Equal(t, http.StatusForbidden, code, "a denied options.read denies the member's own.read: %s", body)
 	require.NoError(t, db.GrantAgentPermissionWithScope(h.worker, agentd.PermGroupsClone, "", "test"))
-	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/clone", map[string]any{"new_name": "denied-copy", "no_clone_members": true, "no_copy_conv": true})
+	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/clone", map[string]any{"new_name": "denied-copy", "no_clone_members": true, "no_copy_conv": true, "copy_owners": false})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	requireBareBoard(t, "denied-copy")
 

@@ -153,14 +153,44 @@ func TestHandOut_CloneOfAGroup(t *testing.T) {
 	rec = h.call(handLead, http.MethodPost, "/v1/groups/rich/clone", settings)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// Its owners.
+	// An owner copies the group with its owners, but not what an owner has and it is denied.
 	require.NoError(t, db.AddAgentGroupOwner(rich.ID, handLead, "test"))
-	owned := map[string]any{"new_name": "copy2", "no_clone_members": true}
-	rec = h.call(handLead, http.MethodPost, "/v1/groups/rich/clone", owned)
+	clone := func(conv, name string, ask bool) *httptest.ResponseRecorder {
+		body := map[string]any{"new_name": name, "no_clone_members": true}
+		if ask {
+			return h.askHuman(conv, http.MethodPost, "/v1/groups/rich/clone", body)
+		}
+		return h.call(conv, http.MethodPost, "/v1/groups/rich/clone", body)
+	}
+	rec = clone(handLead, "by-owner", false)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	copied, err := db.GetAgentGroupByName("by-owner")
+	require.NoError(t, err)
+	owns, err := db.IsAgentGroupOwner(copied.ID, handLead)
+	require.NoError(t, err)
+	assert.True(t, owns)
+	require.NoError(t, db.SetAgentPermissionOverride(handLead, agentd.PermGroupsMembersRemove, db.PermEffectDeny, "test"))
+	rec = clone(handLead, "by-denied-owner", false)
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), agentd.PermGroupsMembersRemove)
+
+	// Who is not an owner needs what appointing owners takes, or asks.
+	h.f.HaveMember("rich", handWorker)
+	for _, slug := range []string{agentd.PermGroupsClone, agentd.PermHumanNotify} {
+		require.NoError(t, db.GrantAgentPermission(handWorker, slug, "test"))
+	}
+	rec = clone(handWorker, "by-member", false)
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), agentd.PermGroupsOwnersManage)
-	h.leadHas(agentd.PermGroupsCreate)
-	rec = h.call(handLead, http.MethodPost, "/v1/groups/rich/clone", owned)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	rec = clone(handWorker, "by-member", true)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, "Owner of it: agent ")
+	require.NoError(t, db.GrantAgentPermission(handWorker, agentd.PermGroupsCreate, "test"))
+	rec = clone(handWorker, "by-creator", false)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 

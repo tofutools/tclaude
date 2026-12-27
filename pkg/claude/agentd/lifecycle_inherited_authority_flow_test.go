@@ -103,6 +103,8 @@ func TestLifecycleInheritedAuthority_AgentOwnedDirectoriesNeedNoCallerProof(t *t
 				f.HaveMember(group.Name, caller)
 				require.NoError(t, db.AddAgentGroupOwner(group.ID, caller, "test"))
 				if tc.clone {
+					// The clone gets the target's own permission: the manager has it too.
+					require.NoError(t, db.GrantAgentPermission(caller, agentd.PermSelfClone, "test"))
 					path = "/v1/agent/" + target.ConvID + "/clone"
 				} else {
 					path = "/v1/agent/" + target.ConvID + "/reincarnate"
