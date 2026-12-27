@@ -11,6 +11,8 @@ import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
 import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
 import { createReactions } from './chat-tab-reactions.js';
 import { createOffline } from './chat-tab-offline.js';
+import { agentsById } from './chat-tab-agents.js';
+import { terminalOf } from './chat-tab-members.js';
 import { groupMembers } from './message-access-dialog-model.js';
 
 // useChatWriting gives the open channel with its name, who is online, how much waits
@@ -18,7 +20,7 @@ import { groupMembers } from './message-access-dialog-model.js';
 // to that, and can bring its drafts.
 export function useChatWriting({ state, snapshot, actions, drafts: own = null, nameOf = () => '' }) {
   const drafts = useMemo(() => own || createDrafts(), []);
-  const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
+  const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start, terminalOf: ({ id, name }) => (actions.terminal ? terminalOf({ agent: agentsById(snapshot.value).get(id), id, name, group: state.channel.value?.group, actions }) : null) }) : null), []);
   const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const wait = () => { const seconds = snapshot.peek()?.chat?.undo_seconds; return seconds === undefined ? UNDO_MS : seconds * 1000; };

@@ -27,25 +27,30 @@ export function offlineText(wakes, written, absent = []) {
   return wakes.length === 1 ? `${wakes[0].name} is offline and gets this when it starts.` : 'Nobody who would be notified is online.';
 }
 
-// muteText is the line under a post for agents that cannot run tclaude, "" for none.
-export function muteText(wakes = []) {
-  const names = (kind) => wakes.filter(({ mute }) => mute === kind).map(({ name }) => name);
-  const list = (all) => (all.length > SHOWN ? `${all.slice(0, SHOWN).join(', ')} and ${all.length - SHOWN} more` : all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
-  const read = names('answer');
-  const not = names('read');
+// muteParts is the line under a post for agents that cannot run tclaude: for each kind the
+// agents, how many of them it does not name, and what it says of them.
+export function muteParts(wakes = []) {
+  const twice = (name) => wakes.filter((agent) => agent.mute && agent.name === name).length > 1;
+  const part = (kind, one, many) => {
+    const all = wakes.filter(({ mute }) => mute === kind).map(({ id, name }) => ({ id, name: twice(name) ? `${name} (${id.slice(0, 12)})` : name }));
+    // Never "and 1 more": the name is as short.
+    const agents = all.length > SHOWN + 1 ? all.slice(0, SHOWN) : all;
+    return all.length ? [{ agents, more: all.length - agents.length, says: all.length > 1 ? many : one }] : [];
+  };
   return [
-    read.length && `${list(read)} can read this but can't answer here. Look in ${read.length > 1 ? 'their terminals' : 'its terminal'}.`,
-    not.length && `${list(not)} can't get this whole and can't answer here. Write in ${not.length > 1 ? 'their terminals' : 'its terminal'}.`,
-  ].filter(Boolean).join(' ');
+    ...part('answer', "can read this but can't answer here. Look in its terminal.", "can read this but can't answer here. Look in their terminals."),
+    ...part('read', "can't get this whole and can't answer here. Write in its terminal.", "can't get this whole and can't answer here. Write in their terminals."),
+  ];
 }
 
 // createOffline keeps the answers by field (chat-tab-drafts.js's `at`), and the
-// offers by post. start(agent) starts one and throws when that fails.
-export function createOffline({ wakes, start, now = Date.now }) {
+// offers by post. start(agent) starts one and throws when that fails. terminalOf(agent) is what
+// opens its terminal, null where that cannot be.
+export function createOffline({ wakes, start, terminalOf = () => null, now = Date.now }) {
   const known = signal({}); // by field, whom a post would reach
   const missing = signal({}); // by field, whom it names that is not there
   const offers = signal([]); // { post, place, agents }
-  const mutes = signal({}); // by place, the last post there with such a line: { post, text }
+  const mutes = signal({}); // by place, the last post there with such a line: { post, parts }
   const starting = signal({}); // agent id → { since } or { error }
   const asked = new Set(); // place and agent that were offered, until the agent is online
   const asks = new Map(); // by field, how often it was asked about
@@ -61,6 +66,7 @@ export function createOffline({ wakes, start, now = Date.now }) {
     offers,
     starting,
     mutes,
+    terminalOf,
     async ask(at, what) {
       const mine = (asks.get(at) || 0) + 1;
       asks.set(at, mine);
@@ -73,8 +79,8 @@ export function createOffline({ wakes, start, now = Date.now }) {
     wasAsked: (at) => asks.has(at),
     // sent takes the answer to a post: who does not get it now, and can be started.
     sent(place, answer) {
-      const text = muteText(answer?.wakes);
-      if (text) mutes.value = { ...mutes.peek(), [place]: { post: answer.id, text } };
+      const parts = muteParts(answer?.wakes);
+      if (parts.length) mutes.value = { ...mutes.peek(), [place]: { post: answer.id, parts } };
       const away = (answer?.wakes || []).filter((agent) => !agent.online && agent.can_start && !asked.has(key(place, agent.id)));
       if (!away.length) return;
       const twice = (name) => away.filter((agent) => agent.name === name).length > 1;
@@ -140,10 +146,20 @@ export function StartOffer({ post, offline }) {
   </div>`;
 }
 
-// MuteLine stands under a post that woke agents that cannot answer in the chat.
+// MuteLine stands under a post that woke agents that cannot answer in the chat. The one that it
+// names has a button for its terminal; of several each name is one.
 export function MuteLine({ post, offline }) {
   const mute = Object.values(offline.mutes.value).find((one) => one.post === post.id);
-  return mute ? html`<div class="chat-offline chat-mute" role="status">${mute.text}</div>` : null;
+  if (!mute) return null;
+  const several = mute.parts.length > 1 || mute.parts[0].agents.length > 1;
+  const name = (agent) => {
+    const open = several && offline.terminalOf(agent);
+    return open ? html`<button data-ui-exempt type="button" class="chat-cannot-name" title=${`Open the terminal of ${agent.name}`} onClick=${open}>${agent.name}</button>` : agent.name;
+  };
+  const between = (i, { agents, more }) => (i === 0 ? '' : i === agents.length - 1 && !more ? ' and ' : ', ');
+  const only = !several && offline.terminalOf(mute.parts[0].agents[0]);
+  return html`<div class="chat-offline chat-cannot"><span role="status">${mute.parts.map((part, at) => html`${at > 0 && ' '}${part.agents.map((agent, i) => html`${between(i, part)}${name(agent)}`)}${part.more > 0 && ` and ${part.more} more`} ${part.says}`)}</span>
+    ${only && html`<${Button} size="sm" aria-label=${`Open terminal: ${mute.parts[0].agents[0].name}`} onClick=${only}>Open terminal<//>`}</div>`;
 }
 
 // StartDirect is at the top of a direct message with an agent that is offline.
