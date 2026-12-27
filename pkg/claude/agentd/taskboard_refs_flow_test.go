@@ -271,7 +271,6 @@ func TestTaskboardTaskWithoutRefsSaysRefs(t *testing.T) {
 	assert.False(t, hasRef, "no first ref")
 }
 
-
 // first_ref moves a ref to the front, named as rm_refs names one, after the
 // edit's other ref changes: the first ref is what --ref and the List show.
 func TestTaskboardFirstRefReorders(t *testing.T) {
