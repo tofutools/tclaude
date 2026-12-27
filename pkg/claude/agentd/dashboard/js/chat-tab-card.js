@@ -12,6 +12,7 @@ import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { closeItems } from './chat-tab-direct.js';
 import { mutedBy, muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
 import { restsOn } from './chat-tab-hover.js';
@@ -265,7 +266,7 @@ function CardBody({ of, at, from, pinned = true, hold, onPin, snapshot, boxes, a
   }, [moved]);
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(members.find(({ id }) => id === of.agent.id) || of.agent)) }) : [];
-  if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
+  if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }), ...closeItems({ channel: of.direct, actions, what: 'your messages' }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
   const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : of.group ? groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves, onMute }) : channelCardItems({ channel: of.channel, moves, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });

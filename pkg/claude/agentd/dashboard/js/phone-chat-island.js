@@ -76,7 +76,7 @@ function AgentLine({ channel, writing, onThread }) {
   </div>`;
 }
 
-function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onMenu, filter }) {
+function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onOwnCard, onMenu, filter }) {
   const on = filterParts(filter.item).length;
   const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
   usePhonePage({
@@ -91,7 +91,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
     hideNav: true,
     routed: true,
     actions: [...(channel?.version > 0 ? [{ key: 'filter', icon: on ? `▼ ${on}${hidden ? ` · ${hidden} new` : ''}` : '▽', label: on ? `Filter: ${filterParts(filter.item, filter.nameOf).join(', ')}${hidden ? `. ${newText(hidden)}` : ''}` : 'Filter the posts', onClick: filter.onToggle }] : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
-      onClick: () => onAbout() }] : [])],
+      onClick: () => onAbout() }] : channel?.version > 0 && !channel.along ? [{ key: 'about', icon: '⋯', label: `More about ${channel.name}`, onClick: () => onOwnCard(channel) }] : [])],
   }, active && !covered);
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} onTap=${onThread} hidden=${covered}>
     ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
@@ -241,7 +241,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
     <${ChatHome} folds=${folds} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
-        active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`
+        active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} onOwnCard=${(own) => showCard(cardOfChannel(own))} onMenu=${menuAt} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`

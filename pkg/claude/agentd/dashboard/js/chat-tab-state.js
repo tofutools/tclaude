@@ -75,6 +75,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   let stopReading = null;
   let timer = null;
   let reading = null;
+  let past = []; // the channels that were open before, the last one at the end
   let readAgain = false;
 
   const feeds = () => [channelFeed.peek(), threadFeed.peek()].filter(Boolean);
@@ -142,8 +143,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (untracked(covered)) { wasCovered = true; return; }
     const after = Math.max(row.read_seq, told.get(row.id) || 0);
     // Notices that name nobody raise the numbers, and are not new. In what is muted
-    // nothing is counted, and the line is there all the same.
-    const nothing = !row.mute && !row.unread?.posts && view.channel.last_seq <= row.last_seq;
+    // nothing is counted, nor in a direct message that was closed until now, and the line is there all the same.
+    const nothing = !row.mute && !row.closed && !row.unread?.posts && view.channel.last_seq <= row.last_seq;
     const now = { after, upTo: nothing ? after : Math.max(row.last_seq, view.channel.last_seq) };
     if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now)) || cameSince(row.id, fresh.peek(), now, view.posts)) fresh.value = now;
     wasCovered = false;
@@ -212,6 +213,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       recount();
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
+      noteOpened();
       noteLeft();
       void tellRead();
     } catch (error) {
@@ -247,10 +249,19 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
   };
   // settle opens a channel when none is, which corrects the address.
+  // noteOpened tells the daemon of a direct message that was opened: it is in the list again
+  // when it was closed. Once each time, as another window can close it meanwhile.
+  let noted = '';
+  const noteOpened = () => {
+    const row = list.peek().channels.find((entry) => entry.id === open.peek().channel);
+    if (!row || row.id === noted || row.along || !directWith(row.address)) return;
+    noted = row.id;
+    void api.openDirect?.(row.id).then(() => { if (row.closed) void loadList(); }).catch(() => {});
+  };
   const settle = () => {
     rename();
     if (open.peek().channel || page.peek()) return;
-    const first = firstChannel(ownChannels(list.peek().channels), remember.get());
+    const first = firstChannel(ownChannels(list.peek().channels).filter(({ closed }) => !closed), remember.get());
     if (first) show({ channel: first }, { correction: true });
   };
 
@@ -309,6 +320,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       }
     });
     if (channel) remember.set(channel);
+    if (before.channel !== channel) {
+      if (before.channel) past = [...past.filter((id) => id !== before.channel), before.channel];
+      noted = '';
+      noteOpened();
+    }
     for (const feed of feeds()) if (feed.needsSync()) void feed.sync(versionNow());
     if (!silent) announce(chatLocation(channel || next, thread || item, filter.peek()), correction);
     else if (channel && filter.peek() !== (asked || '')) announce(chatLocation(channel, thread, filter.peek()), true);
@@ -418,6 +434,16 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // leave goes back to the list, where that is a page of its own (a narrow
     // window).
     leave: () => show({ page: CHAT_LIST }),
+    // closing says that a direct message is closed now. When it is the open one, the channel
+    // that was open before shows, or else the list: not one that was closed too, whose row
+    // may not say so yet.
+    closing(id) {
+      past = past.filter((one) => one !== id);
+      if (open.peek().channel !== id) return;
+      const last = !home && past.findLast((id) => list.peek().channels.some((entry) => entry.id === id && !entry.closed));
+      show(last ? { channel: last } : { page: CHAT_LIST });
+      past = past.filter((one) => one !== id);
+    },
     // toResults goes back to the page that what is open came from.
     toResults: (how) => show({ page: via.peek().page, item: via.peek().item }, how),
     // restore shows an address: Back and Forward, or a link. The bare tab
