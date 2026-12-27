@@ -109,6 +109,13 @@ function droppedNote(list) {
   return list?.length ? ` — requested ${list.join(', ')} not applied (no longer the peer's to choose, or chosen for another harness)` : '';
 }
 
+// chatNote says where in the chat a request's brief is going to stand, for whoever decides.
+function chatNote({ chat }) {
+  if (!chat) return '';
+  if (!chat.channel) return `The worker gets the brief directly, without a chat thread: ${chat.reason}.`;
+  return `The brief ${chat.thread ? `goes into the chat thread ${chat.thread}` : 'starts a chat thread'} in ${chat.channel}, under the name of ${chat.by}. Everybody in that channel can read it.`;
+}
+
 // ApproveDialog launches a peer's requested worker here, optionally
 // overriding what the peer asked for. The override fields mirror
 // `tclaude federation requests approve`.
@@ -127,7 +134,7 @@ function ApproveDialog({ req, actions, confirm, toast, onClose, onDone }) {
     const overrides = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v && v !== (req[k] || '')));
     confirm({
       title: `Start ${o.name.trim() || 'a worker'} for ${req.from}?`,
-      body: `A new agent starts in your group ${req.group} on this node, as you, under that group's spawn rules, and works on ${req.from}'s brief. It runs with ${paidBy(req)}, can use what members of ${req.group} can plus any worker permissions in the node profile assigned to ${req.from}, and stays until you retire it. ${req.from} is told it was approved and can reach it like any member of ${req.group}.`,
+      body: `A new agent starts in your group ${req.group} on this node, as you, under that group's spawn rules, and works on ${req.from}'s brief. It runs with ${paidBy(req)}, can use what members of ${req.group} can plus any worker permissions in the node profile assigned to ${req.from}, and stays until you retire it. ${req.from} is told it was approved and can reach it like any member of ${req.group}.${req.chat?.channel ? ` ${chatNote(req)}` : ''}`,
       okLabel: 'Approve and start',
       busyLabel: 'Starting…',
       action: () => actions.approveSpawn(req.id, overrides),
@@ -137,6 +144,7 @@ function ApproveDialog({ req, actions, confirm, toast, onClose, onDone }) {
   return html`<${Dialog} id="fleet-spawn-approve" onClose=${onClose} title=${html`Approve spawn request #${req.id}`}>
     <div class="fa-spawn-brief">${req.brief}</div>
     <div class="muted">From ${req.from} into group ${req.group}${req.role ? `, role ${req.role}` : ''}. Leave a field empty to keep what was requested or the group's default.</div>
+    ${req.chat && html`<div id="fleet-spawn-chat">${chatNote(req)}</div>`}
     ${requested.length > 0 && html`<div id="fleet-spawn-requested">Requested launch settings:
       <ul>${requested.map((x) => html`<li key=${x.key} data-setting=${x.key} class=${x.dropped || x.replaced ? 'muted' : ''}>${x.label} <code data-capture-mask=${x.secret}>${x.value}</code>${x.dropped ? ` — dropped on approval: ${x.reason}` : x.replaced ? ' — replaced by your value' : ''}</li>`)}</ul>
       ${requested.some((x) => x.key === 'cwd' && !x.dropped && !x.replaced) && html`<div class="muted">The requested directory is a path on this machine; the worker can write there.</div>`}</div>`}

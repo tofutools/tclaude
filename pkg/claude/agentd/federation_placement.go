@@ -243,7 +243,7 @@ func handleFederationPlacement(w http.ResponseWriter, r *http.Request, req fedSp
 		}
 		row.Group = checked.Group
 		label := row.Group + "@" + peerDisplay(p)
-		queued, err := queueRequesterSpawn(r, caller, p, row.Group, req, fedPlacementVersion)
+		queued, chat, err := queueRequesterSpawn(r, caller, p, row.Group, req, fedPlacementVersion)
 		if err != nil {
 			writeFedErr(w, err)
 			return
@@ -261,7 +261,7 @@ func handleFederationPlacement(w http.ResponseWriter, r *http.Request, req fedSp
 			via = row.Group
 		}
 		setAuditTargetLabel(r, label)
-		writeJSON(w, 200, fedPlacementResponse{fedSendResp: fedSendResp{EnvelopeID: settled.EnvelopeID, To: label, State: settled.State, ViaGroup: via, Connected: fedConnected()}, Placement: projectPlacementExplanation(r, caller, explanation)})
+		writeJSON(w, 200, fedPlacementResponse{fedSendResp: fedSendResp{EnvelopeID: settled.EnvelopeID, To: label, State: settled.State, ViaGroup: via, Connected: fedConnected(), Chat: chat}, Placement: projectPlacementExplanation(r, caller, explanation)})
 		return // Accepted, refused for another reason, or uncertain: never launch elsewhere.
 	}
 	writeJSON(w, http.StatusConflict, map[string]any{"code": "no_candidate", "error": "no eligible node remains; see placement candidates", "placement": projectPlacementExplanation(r, caller, explanation)})
