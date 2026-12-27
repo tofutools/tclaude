@@ -429,8 +429,11 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	if !retry && by.atMachine != "" {
 		wakes := len(sent.wakes)
-		if mail != nil {
-			wakes++
+		for _, n := range sent.notices {
+			// Those who are in the thread only have a limit that a large thread goes on with.
+			if n.Why != db.ChatWakeThread {
+				wakes++
+			}
 		}
 		if !chatPeerMayWake(w, by.atMachine, wakes) {
 			return sent, false

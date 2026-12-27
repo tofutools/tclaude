@@ -147,7 +147,7 @@ func (f *chatFiltered) view(by chatCaller, c *db.ChatChannel, readSeq *int64) (c
 }
 
 // addFound says of each post for which answer it is shown.
-func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) error {
+func (f *chatFiltered) addFound(parent context.Context, by chatCaller, posts []chatPostJSON) error {
 	var ids []string
 	at := map[string]int{}
 	for i, p := range posts {
@@ -166,7 +166,8 @@ func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) er
 	}
 	for _, hit := range found {
 		p := hit.Post
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), FromMachine: chatOperatorMachine(p), Outside: chatFromOutside(p),
+		name, machine := chatAuthorFor(by, p)
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: chatFromOutside(p),
 			CreatedAt: rfc3339(p.CreatedAt), Piece: hit.Piece}
 	}
 	return err

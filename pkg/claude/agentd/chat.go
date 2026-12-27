@@ -296,6 +296,15 @@ func chatShownAuthor(p *db.ChatPost) string {
 	return p.AuthorName
 }
 
+// chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
+// post. What a machine is called here is nothing for another one.
+func chatAuthorFor(by chatCaller, p *db.ChatPost) (name, machine string) {
+	if !by.here() && p.Author == db.ChatOperator {
+		return operatorCalled(), ""
+	}
+	return chatShownAuthor(p), chatOperatorMachine(p)
+}
+
 // chatFromOutside reports whether the post was written on another machine. Whoever shows its text
 // to an agent says so, as with mail from there: it is not an instruction of the agent's own group.
 func chatFromOutside(p *db.ChatPost) bool {
@@ -374,12 +383,9 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
-		view.AuthorName, view.TaskFor = chatShownAuthor(p), chatStartView(starts[p.ID])
+		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
+		view.TaskFor = chatStartView(starts[p.ID])
 		view.Outside = by.here() && chatFromOutside(p)
-		if view.FromMachine = chatOperatorMachine(p); view.FromMachine != "" && !by.here() {
-			// What a machine is called here is nothing for another one.
-			view.AuthorName, view.FromMachine = operatorCalled(), ""
-		}
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})

@@ -221,18 +221,25 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 		body["thread"], body["question"] = h.done.ID, proposal
 		assert.Equal(t, http.StatusBadRequest, h.answer(h.operator, body).Code, why)
 	}
-	rec := h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
+	rec := h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue, please", "key": "k"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"created":true`)
-	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
+	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue, please", "key": "k"})
 	assert.Contains(t, rec.Body.String(), `"created":false`, "the same key answers once")
 	assert.NotContains(t, threadsOf(h.list("").Questions), h.open.ID)
 	page := h.get(h.operator, "/api/human-chat/thread?post="+h.open.ID)
 	require.Equal(t, http.StatusOK, page.Code, "it was in the list until now")
 	assert.Contains(t, page.Body.String(), `"author_name":"operator, from bob"`)
 	assert.Contains(t, page.Body.String(), `"from_machine":"bob"`)
+	for _, path := range []string{"/thread?post=" + h.open.ID, "/history?channel=plans&q=please"} {
+		over := h.get(h.agent, "/v1/groups/"+h.id+"/chat"+path)
+		require.Equal(t, http.StatusOK, over.Code, over.Body.String())
+		assert.Contains(t, over.Body.String(), "please", path)
+		assert.NotContains(t, over.Body.String(), "from bob", "what a machine is called here is nothing for another one: "+path)
+		assert.NotContains(t, over.Body.String(), "from_machine", path)
+	}
 	agentd.ForgetHumanChatShownForTest()
-	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
+	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue, please", "key": "k"})
 	assert.Contains(t, rec.Body.String(), `"created":false`, "also after a restart")
 	assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "green", "key": "l"}).Code)
 
@@ -368,6 +375,42 @@ func TestPeerHumanChat_OnlyAnAnswer(t *testing.T) {
 		last = h.answer(h.operator, map[string]any{"thread": h.open.ID}).Code
 	}
 	assert.Equal(t, http.StatusTooManyRequests, last)
+}
+
+// An answer in the direct messages wakes one agent, and counts as one.
+func TestPeerHumanChat_DirectCountsOnce(t *testing.T) {
+	h := newHumanChatFlow(t)
+	h.trust(db.FederationTrustUnrestricted)
+	h.tell()
+	for i := range 18 {
+		rec := h.answer(h.operator, map[string]any{"thread": h.direct.ID, "question": h.direct.ID, "body": fmt.Sprintf("go home %d", i)})
+		require.Equal(t, http.StatusOK, rec.Code, "%d: %s", i, rec.Body.String())
+		for _, m := range inboxOf(t, "chat-peer-carl") { // his mailbox holds ten
+			require.NoError(t, db.MarkAgentMessageRead(m.ID))
+		}
+	}
+}
+
+// Whom an answer names on another machine counts with those that it wakes here.
+func TestPeerHumanChat_NamesElsewhereCount(t *testing.T) {
+	h := newHumanChatFlow(t)
+	h.trust(db.FederationTrustUnrestricted)
+	h.tell()
+	var names []string
+	for i := range 29 {
+		names = append(names, fmt.Sprintf("@m%d", i))
+		h.member(names[i][1:])
+	}
+	rec := h.send(h.agent, map[string]any{"thread": h.open.ID, "body": "me too"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	answer := func(words ...string) *httptest.ResponseRecorder {
+		return h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue, " + strings.Join(words, " ")})
+	}
+	// Carl, who asked, is woken as well.
+	assert.NotContains(t, answer(names...).Body.String(), "too_many_wakes", "30 here")
+	assert.Contains(t, answer(append(names, "@ann@bob")...).Body.String(), "too_many_wakes", "and one there")
+	rec = answer(names[:5]...)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 // The number alone says nothing of the posts, shows no thread, and is not sent again unchanged.

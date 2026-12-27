@@ -59,7 +59,7 @@ var chatPostHeader = regexp.MustCompile(`^\[system: (?:new chat post|[0-9]+ new 
 
 // operatorElsewhere follows the operator's name when they wrote from another machine of theirs.
 // Somebody of another machine has an "@" in their name, and an agent its id in brackets.
-var operatorElsewhere = regexp.MustCompile(`^, from [^@()]+$`)
+var operatorElsewhere = regexp.MustCompile(`^, from [^@()]+?( in ch[:_]|$)`)
 
 // ClassifyUserText sorts user-side text a harness recorded as the user's:
 // a tclaude agent message or a post in the chat is a peer's, or the operator's when the operator
@@ -77,8 +77,11 @@ func ClassifyUserText(text string) (Origin, string) {
 			// name is followed by its id in parentheses, whatever it is called.
 			sender, _, _ := strings.Cut(from, ";")
 			if rest, ok := strings.CutPrefix(sender, "the human operator"); ok && !strings.Contains(sender, " (agt_") {
+				if at := operatorElsewhere.FindStringSubmatchIndex(rest); at != nil {
+					rest = rest[at[2]:] // from the address on, which can have any sign
+				}
 				chat := chatPostHeader.MatchString(header) && (strings.HasPrefix(rest, " in ch:") || strings.HasPrefix(rest, " in ch_"))
-				if chat || rest == "" || operatorElsewhere.MatchString(rest) || strings.HasPrefix(rest, ". Read it with") {
+				if chat || rest == "" || strings.HasPrefix(rest, ". Read it with") {
 					return OriginHuman, ""
 				}
 			}
