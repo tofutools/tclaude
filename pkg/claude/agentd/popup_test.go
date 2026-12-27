@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -86,7 +87,7 @@ func TestEscapeForCmdExe(t *testing.T) {
 }
 
 func TestRequestHumanApproval_DefaultDoesNotOpenBrowserOrNotify(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setupTestDB(t)
 	ResetApprovalsForTest()
 	// Browser delivery, so a banner would land in the dashboard's queue
 	// rather than on this machine's desktop.
@@ -106,6 +107,7 @@ func TestRequestHumanApproval_DefaultDoesNotOpenBrowserOrNotify(t *testing.T) {
 	// access_request_system_notification itself (and a push on the push
 	// categories, with no device subscribed here).
 	req := testApprovalRequest()
+	req.convTitle = "quiet " + req.id[:8]
 	done := make(chan bool, 1)
 	go func() { done <- realRequestHumanApproval(req, "http://127.0.0.1:1234") }()
 	req.decision <- outcomeDeny
@@ -118,13 +120,20 @@ func TestRequestHumanApproval_DefaultDoesNotOpenBrowserOrNotify(t *testing.T) {
 	if got := opened.Load(); got != 0 {
 		t.Fatalf("default config opened browser %d time(s), want 0", got)
 	}
-	banners, _, err := db.ListBrowserNotificationsSince(0)
-	if err != nil {
-		t.Fatal(err)
+	// Only the banners of this request: with the config above, whatever an earlier test's
+	// goroutine still sends lands in the queue too.
+	mine := func() int {
+		banners, _, err := db.ListBrowserNotificationsSince(0)
+		require.NoError(t, err)
+		return len(slices.DeleteFunc(banners, func(b db.BrowserNotification) bool { return !strings.Contains(b.Body, req.convTitle) }))
 	}
-	if len(banners) != 0 {
-		t.Fatalf("default config sent access-request notification %d time(s), want 0: %+v", len(banners), banners)
-	}
+	require.Zero(t, mine(), "the default config sends no banner for an access request")
+	requireConfigSave(t, &config.Config{
+		Notifications: &config.NotificationConfig{Enabled: true, Delivery: config.NotifyDeliveryBrowser},
+		Agent:         &config.AgentConfig{AccessRequestSystemNotification: true},
+	})
+	accessRequestNotify("", req.convTitle, "", req.perm, req.path)
+	require.Equal(t, 1, mine(), "the banner would have been found")
 }
 
 func TestRequestHumanApproval_OptInOpensBrowserAndNotifies(t *testing.T) {
