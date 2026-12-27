@@ -263,6 +263,9 @@ span.chat-tree-fold { cursor: default; }
 .chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
 .chat-marks > button::after { content: ""; position: absolute; top: 5px; right: 1px; width: 12px; height: 4px; border-radius: 2px; background: var(--chat-you); }
 .chat-marks > button:hover::after { top: 4px; height: 6px; }
+/* Both hold a button in its place over the posts, and take no room. */
+.chat-over-at { position: sticky; top: 0; z-index: 1; height: 0; }
+.chat-newer-at { position: sticky; bottom: 0; z-index: 1; height: 0; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 /* Over the posts, so that nothing moves when it comes and goes. */
 /* A thread's first post in short, while it is scrolled away (chat-tab-posts.js). */
@@ -278,7 +281,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-anchor-head { display: block; overflow: hidden; color: var(--ui-text-strong); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .chat-anchor-head :is(time, small) { margin-left: 6px; color: var(--ui-muted); font-size: 12px; }
 .chat-anchor-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; white-space: pre-line; }
-.chat-over { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
+.chat-over { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
 .chat-over > * { pointer-events: auto; }
 .chat-day-picker { position: relative; display: inline-flex; }
 /* The calendar opens where the field is; the button is what one sees of it. */

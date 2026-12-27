@@ -666,11 +666,13 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     keep();
   }, [opening, isThere, !!open, folded]);
 
+  // What lies over the posts is in the box too, but for the marks: a finger that begins on a
+  // button scrolls what is under it only from in there.
   return html`<${PlaceContext.Provider} value=${inPlace}><${NewestContext.Provider} value=${newest}><div class="chat-scroll-wrap">
-    ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
-      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       ${anchor && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
+      ${(toLineShows || !!day) && html`<div key="over" class="chat-over-at" aria-live="off"><div class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
+        ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div></div>`}
       <div key="content" class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
@@ -684,8 +686,8 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
           return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} reactions=${item.post.sending ? null : reactions} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === found} />`;
         })}
       </div>
+      ${(windowed || newer) && html`<div key="newer" class="chat-newer-at" aria-live="off"><${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//></div>`}
     </div>
     ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
-    ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
   </div><//><//>`;
 }

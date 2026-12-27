@@ -553,6 +553,35 @@ test('on a phone: a channel, its end, a post that is held, a thread, its first p
   await context.close();
 });
 
+test('on a phone: a finger that begins on a button over the posts scrolls them, and a tap is still a tap', async ({ browser }) => {
+  test.skip(browser.browserType().name() !== 'chromium', 'only Chrome takes a finger that moves');
+  const context = await phoneOf(browser, devices['iPhone 13']);
+  const phone = await context.newPage();
+  await phone.goto('/chat/list?layout=phone');
+  await send(phone, 'design', Array.from({ length: 25 }, (_, n) => `Heron ${n} looks for fish.\n\nIt waits.`));
+  await phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('design', { exact: true }) }).tap();
+  await expect(phone.getByText('Heron 24 looks for fish.')).toBeInViewport();
+  const box = scroll(phone);
+  const top = () => box.evaluate((of) => of.scrollTop);
+  await box.evaluate((of) => { of.scrollTop -= 900; });
+  await send(phone, 'design', ['A heron flies off.']);
+  const cdp = await context.newCDPSession(phone);
+  for (const over of ['.chat-newer', '.chat-over button']) {
+    const button = phone.locator(`.chat-channel-pane ${over}`).first();
+    await expect(button).toBeVisible();
+    const { x, y, width, height } = await button.boundingBox();
+    const was = await top();
+    const finger = (type, down = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2, y: y + height / 2 + down }] });
+    await finger('touchStart');
+    for (let down = 20; down <= 200; down += 20) await finger('touchMove', down);
+    await finger('touchEnd');
+    await expect.poll(async () => was - await top(), over).toBeGreaterThan(100);
+  }
+  await phone.locator('.chat-channel-pane .chat-newer').tap();
+  await expect(phone.getByText('A heron flies off.')).toBeInViewport();
+  await context.close();
+});
+
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
   const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
