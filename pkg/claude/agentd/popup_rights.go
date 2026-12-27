@@ -279,7 +279,7 @@ type shownRights struct {
 	target string // who, by resolvedTarget.identity; "" when the name stood for nobody
 	row    *shownRow
 	limits map[string]string // what a group's grants were limited to
-	birth  string            // what new agents get, as sayBirth has it
+	birth  string            // what new agents, or a new member, get, as sayBirth and sayJoin have it
 }
 
 // shownRow is what the agent had of its own when the operator was asked about a revoke.
@@ -331,6 +331,29 @@ func (s *rightsSummary) owner(body *ownerBody) error {
 func (s *rightsSummary) member(body *memberBody) error {
 	s.add("Member of the group: %s, with what its members have", quoted(s.named))
 	s.add("Agent: %s", s.target(body.Conv, false))
+	return s.joins(s.named)
+}
+
+// joins says what the members of a group have by it, now.
+func (s *rightsSummary) joins(group string) error {
+	g, err := db.GetAgentGroupByName(group)
+	if err == nil && g == nil {
+		return nil // the handler says so
+	}
+	var grants []conferredGrant
+	if err == nil {
+		grants, err = groupGrants(g)
+	}
+	if err != nil {
+		return errUnclearRequest{"what the group gives cannot be read"}
+	}
+	if len(grants) > 0 {
+		s.add("Its members have now:")
+		for _, line := range strings.Split(sayGrants(grants), "\n") {
+			s.add("%s", line)
+		}
+	}
+	s.shown.birth = sayJoin(g, grants)
 	return nil
 }
 
@@ -344,7 +367,7 @@ func (s *rightsSummary) move(body *moveBody) error {
 	if body.KeepEnvironment {
 		s.add("It keeps the environment that it has from there")
 	}
-	return nil
+	return s.joins(body.To)
 }
 
 func (s *rightsSummary) group(body *groupUpdateBody) error {

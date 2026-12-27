@@ -214,6 +214,17 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 			srcSettings.ParentGroupID = &parentID
 		}
 	}
+	cloned, owning := srcMembers, srcOwners
+	if body.NoCloneMembers {
+		cloned = nil
+	}
+	if !copyOwners {
+		owning = nil
+	}
+	judged, ok := mayCloneGroup(w, r, caller, newName, src, cloned, owning)
+	if !ok {
+		return
+	}
 	if err := cloneGroupRepository(repositoryPlan); err != nil {
 		writeError(w, http.StatusBadGateway, "clone_failed", err.Error())
 		return
@@ -402,7 +413,11 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 		// runCloneOrchestration.
 		// Scopes ride along: a cloned member must not come out holding a
 		// wider grant than the member it was cloned from.
-		if perms, err := db.ListAgentPermissionOverrideRowsForConv(m.ConvID); err == nil {
+		perms, err := judged[m.ConvID], error(nil)
+		if judged == nil {
+			perms, err = db.ListAgentPermissionOverrideRowsForConv(m.ConvID)
+		}
+		if err == nil {
 			for _, perm := range perms {
 				if err := db.SetAgentPermissionOverrideWithScope(
 					newConv, perm.Slug, perm.Effect, perm.ScopeJSON, granter); err != nil {

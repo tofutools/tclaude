@@ -94,6 +94,9 @@ type templateAgentJSON struct {
 	// (it re-derives from the stored fields), and omitted when false so
 	// exports stay lean.
 	EffectiveIsOwner bool `json:"effective_is_owner,omitempty"`
+	// EffectivePermissionOverrides is the same for the agent's permissions, from its role,
+	// profile and own list.
+	EffectivePermissionOverrides map[string]db.PermissionOverride `json:"effective_permission_overrides,omitempty"`
 }
 
 // rhythmJSON is the wire shape for one template rhythm (JOH-244): a recurring
@@ -200,8 +203,8 @@ func templateToJSON(t *db.GroupTemplate) templateJSON {
 	if !t.UpdatedAt.IsZero() {
 		out.UpdatedAt = t.UpdatedAt.Format(time.RFC3339)
 	}
-	// Batch the registry reads behind the derived effective_is_owner bits: one
-	// lazy ListSpawnProfiles per template (and none for ref-free rosters)
+	// Batch the registry reads behind the derived effective_* fields: one
+	// lazy ListSpawnProfiles and ListRoles per template (and none for ref-free rosters)
 	// instead of a GetSpawnProfile per roster agent — templateToJSON runs for
 	// every template on every recurring dashboard poll.
 	var profByName map[string]*db.SpawnProfile
@@ -216,11 +219,24 @@ func templateToJSON(t *db.GroupTemplate) templateJSON {
 		}
 		return profByName[name]
 	}
+	var roleByName map[string]*db.Role
+	lookupRole := func(name string) *db.Role {
+		if roleByName == nil {
+			roleByName = map[string]*db.Role{}
+			if all, err := db.ListRoles(); err == nil {
+				for _, role := range all {
+					roleByName[role.Name] = role
+				}
+			}
+		}
+		return roleByName[name]
+	}
 	for _, a := range t.Agents {
 		perms := a.Permissions
 		if perms == nil {
 			perms = []db.PermissionGrant{}
 		}
+		owner, overrides := shownTemplateAgentAccess(a, lookupProfile, lookupRole)
 		aj := templateAgentJSON{
 			Name:             a.Name,
 			Role:             a.Role,
@@ -236,7 +252,9 @@ func templateToJSON(t *db.GroupTemplate) templateJSON {
 			Sandbox:          a.Sandbox,
 			Approval:         a.Approval,
 			Wave:             a.Wave,
-			EffectiveIsOwner: effectiveTemplateAgentOwner(a, lookupProfile),
+			EffectiveIsOwner: owner,
+
+			EffectivePermissionOverrides: overrides,
 		}
 		if a.ProfileInline != nil {
 			pj := profileInlineToJSON(a.ProfileInline)

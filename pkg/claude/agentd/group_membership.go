@@ -50,8 +50,9 @@ func decodeGroupConvBody(r *http.Request, dst any, conv *string) *spawnFailure {
 }
 
 // addGroupMember decodes {conv, role?, descr?}, resolves conv and adds it to
-// g. It returns the member's conv-id.
-func addGroupMember(r *http.Request, g *db.AgentGroup) (string, *spawnFailure) {
+// g. It returns the member's conv-id. may, when there is one, says whether that agent may be
+// added, and writes the answer when not.
+func addGroupMember(r *http.Request, g *db.AgentGroup, may func(convID string) bool) (string, *spawnFailure) {
 	var body memberBody
 	if fail := decodeGroupConvBody(r, &body, &body.Conv); fail != nil {
 		return "", fail
@@ -62,6 +63,9 @@ func addGroupMember(r *http.Request, g *db.AgentGroup) (string, *spawnFailure) {
 	}
 	if fail := otherTargetFailure(r, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}); fail != nil {
 		return "", fail
+	}
+	if may != nil && !may(convID) {
+		return "", errSpawnResponseWritten
 	}
 	if err := db.AddAgentGroupMember(&db.AgentGroupMember{
 		GroupID: g.ID,

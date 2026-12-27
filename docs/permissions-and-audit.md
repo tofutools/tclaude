@@ -100,14 +100,30 @@ by sudo counts, and what it is denied does not. The same holds for:
 - making somebody an owner of a group: the agent needs what an owner of that group has
 - widening a group's owner scopes
 - the list that every agent has by default
+- the agents of a template, when an agent deploys it. An owner in it takes `groups.create`, as
+  whoever creates a group owns it, or `groups.owners.manage` and what an owner has. Writing a
+  template gives nobody anything, and is not checked
+- a clone of another agent, with that agent's own permissions, and a clone of a group, with
+  what the group and its members have. An owner who clones their group (`groups.clone`) owns
+  the copy, with the same owners
+- membership in a group that has permissions, when an agent adds, moves or clones **itself**
+  into it
 - a schedule: an agent that changes what one of the operator's schedules does takes it over,
   so that it runs with the agent's rights. When and whether it runs can be changed without that.
+
+Whoever may add members to a group (`groups.members.add`) or spawn into it
+(`groups.members.spawn`) decides who gets what the group gives its members. Give those two with
+that in mind when the group has permissions.
 
 The refusal names the permission that is missing. The agent asks for it with
 `tclaude agent sudo request <slug>`, or repeats the command with `--ask-human`: the popup lists
 what is given and to whom, and what the operator approves is the operator's grant. That works
 for a grant, an owner, a group's settings, a spawn, a scribe, a spawn profile, a role, and the
-deploy of a template, whose popup lists the rights of each new agent.
+deploy of a template, a clone, or joining a group. The popup of a deploy lists the rights of each
+new agent.
+
+The dashboard's deploy dialog and `tclaude agent templates show` list what each agent of a
+template gets, also by its role or profile, before anything is started.
 
 Any popup for a spawn, a scribe, a role or a spawn profile starts with those rights, also when
 the agent asks because it may not spawn or edit profiles at all: one approval covers both. When

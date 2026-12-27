@@ -60,9 +60,15 @@ when you ask the human rather than re-trying the same call.
 
 If a mutation is refused you'll get a 403 naming the missing slug — ask the
 human to grant it (`tclaude agent permissions grant <conv> templates.manage`,
-itself human-only), then retry. Don't loop on a refusal. (The template verbs
-have no `--ask-human` one-shot-approval flag; that escalation lives on the
-lifecycle/spawn/message verbs, not here.)
+itself human-only), then retry. Don't loop on a refusal.
+
+An agent hands out only what it has itself. Writing a template gives nobody anything, so you
+may put any permission or owner into one. A **deploy** gives it: an agent that deploys needs
+what the roster gets (for an owner: `groups.create`, or `groups.owners.manage` and what owners
+have). `instantiate`, `reinforce` and `task-force deploy` take `--ask-human 120s` for that:
+the popup lists what each new agent gets. The same goes for `roles create|edit` and
+`profiles create|edit`, which reach every agent that uses them. The writing template verbs
+have no such flag.
 
 ## The safe edit loop
 
@@ -127,6 +133,7 @@ Each roster agent (`templateAgentJSON`):
 | `harness` `model` `effort` `sandbox` `approval` | string | Legacy inline launch overrides that win over every profile tier. Validated against the resolved harness catalog. Leave blank to inherit — prefer `profile_inline` for new configs. |
 | `wave` | int (0–64) | Staged-spawn wave. All-zero (default) = one synchronous spawn pass; higher waves spawn later, in ascending order. |
 | `effective_is_owner` | bool, **read-only** | DERIVED by the daemon in `show --json` output: the owner bit a deploy would grant right now, composed across the tiers (referenced profile's owner default → `profile_inline.is_owner` tri-state → the legacy `is_owner` flag). Ignored on create/edit/import — don't set it; to change ownership edit the tier that grants it. Absent = false. |
+| `effective_permission_overrides` | object, **read-only** | DERIVED likewise: every permission a deploy would give or deny this agent, with its limits, from its role, profile and own list. Read it to the human when they ask what a template gives. |
 
 > ⚠️ **A `spawn_profile` / `profile_inline` carries its own `harness`.** A roster
 > agent that pins no inline `harness` adopts the referenced profile's — so a

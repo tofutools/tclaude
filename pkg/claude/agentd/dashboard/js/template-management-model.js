@@ -176,6 +176,30 @@ export function effectiveTemplateOwner(agent, profiles) {
   return owner || !!agent.is_owner;
 }
 
+// What a deploy gives one agent: the daemon says it for the agent as the template has it
+// (effective_permission_overrides); adopted is the profile that it takes by default, if any.
+export function templateAgentRights(agent, adopted = null, roles = []) {
+  const all = {};
+  for (const ref of adopted ? (adopted.role_refs?.length ? adopted.role_refs : [adopted.role_ref]) : []) {
+    for (const grant of roles.find((role) => role.name === ref)?.permissions || [])
+      all[grant.slug || grant] = grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant';
+  }
+  // A linked node from before the daemon said it: what the template itself has.
+  const own = agent.effective_permission_overrides || {
+    ...agent.profile_inline?.permission_overrides,
+    ...Object.fromEntries((agent.permissions || []).map((grant) => [grant.slug || grant, grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant'])),
+  };
+  Object.assign(all, adopted?.permission_overrides, own);
+  const gets = [], mayNot = [];
+  for (const slug of Object.keys(all).sort()) {
+    const { effect, scope } = typeof all[slug] === 'string' ? { effect: all[slug] } : all[slug];
+    if (effect !== 'grant') { mayNot.push(slug); continue; }
+    const limits = Object.entries(scope || {}).map(([dim, values]) => `${dim.replaceAll('_', ' ')} ${[].concat(values).map((value) => `"${value}"`).join(' or ')}`);
+    gets.push(limits.length ? `${slug} (limited to ${limits.join(', and ')})` : slug);
+  }
+  return { gets, mayNot };
+}
+
 export function moveItem(items, index, direction) {
   const next = [...items];
   const target = index + direction;

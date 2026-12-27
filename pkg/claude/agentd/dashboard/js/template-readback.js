@@ -3,6 +3,7 @@ import {
   cachedProfiles, profileSummary, findProfileByHandle,
 } from './profiles.js';
 import { wizWord } from './slop.js';
+import { templateAgentRights } from './template-management-model.js';
 
 function templateWaveCount(template) {
   return new Set((template?.agents || []).map((agent) => agent.wave || 0)).size;
@@ -56,9 +57,9 @@ export function templateRosterRowsHTML(template, prefix, defaultProfile) {
     const inline = agent.profile_inline || null;
     const owner = templateAgentIsOwner(agent) || (adoptsDefault && defaultValue.is_owner)
       ? '<span class="tp-owner" title="group owner">★ owner</span>' : '';
-    let permissions = (agent.permissions || []).length;
-    if (inline?.permission_overrides) permissions += Object.keys(inline.permission_overrides).length;
-    if (adoptsDefault && defaultValue.permission_overrides) permissions += Object.keys(defaultValue.permission_overrides).length;
+    const { gets, mayNot } = templateAgentRights(agent, adoptsDefault ? defaultValue : null);
+    const rights = (gets.length ? ` <span class="tp-rights">🔑 ${esc(gets.join(', '))}</span>` : '')
+      + (mayNot.length ? ` <span class="tp-rights tp-denied">may not: ${esc(mayNot.join(', '))}</span>` : '');
     const launch = inline
       ? `⚙ <span title="${esc(profileSummary(inline) || 'custom launch config')}">${wizWord('custom', 'bespoke')}</span>${agent.spawn_profile ? ` <span class="tp-default-tag" title="fields the custom config leaves blank fall through to this profile">(over ${esc(agent.spawn_profile)})</span>` : ''}`
       : agent.spawn_profile
@@ -66,7 +67,7 @@ export function templateRosterRowsHTML(template, prefix, defaultProfile) {
         : adoptsDefault
           ? `⚙ ${esc(defaultName)} <span class="tp-default-tag" title="from the deploy default profile — applies its launch config and birth-time permissions/ownership">(default)</span>`
           : [agent.harness, agent.model, agent.effort].filter(Boolean).map(esc).join('/');
-    const meta = [agent.role ? esc(agent.role) : '', launch, permissions ? `+${permissions}🔑` : '', owner].filter(Boolean).join(' · ');
-    return `<div class="tp-row"><span class="tp-name">${esc(shown)}-${esc(agent.name)}</span>${meta ? ` <span class="tp-meta">${meta}</span>` : ''}</div>`;
+    const meta = [agent.role ? esc(agent.role) : '', launch, owner].filter(Boolean).join(' · ');
+    return `<div class="tp-row"><span class="tp-name">${esc(shown)}-${esc(agent.name)}</span>${meta ? ` <span class="tp-meta">${meta}</span>` : ''}${rights}</div>`;
   }).join('');
 }

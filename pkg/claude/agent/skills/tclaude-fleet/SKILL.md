@@ -104,7 +104,9 @@ When the operator brings an idea:
    path when you need it (one of your intake questions). Prefer the operator's spawn profiles (`tclaude agent
    profiles ls`) over hand-picked models. If a spawn is refused because you
    cannot write the directory (`write_proof_required`), hand it to the
-   operator: give them the exact command or point at the spawn button.
+   operator: give them the exact command or point at the spawn button. If it
+   is refused because the new agents get more than you have, run it again with
+   `--ask-human 120s`: the popup shows the operator what each of them gets.
 8. **Close the loop:** tell the operator what is now running, where to see it
    (open it with `guide show --open`), and how they will hear back.
 

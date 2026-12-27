@@ -188,14 +188,16 @@ func TestPeerCloneIntoGrantedGroup(t *testing.T) {
 	rec := clone()
 	require.Equal(t, 403, rec.Code, rec.Body.String())
 	grant("target")
+	target, err := db.GetAgentGroupByName("target")
+	require.NoError(t, err)
+	// The peer's grant decides, not what the cloned agent has.
+	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(target.ID, []db.PermissionGrant{{Slug: agentd.PermGroupsCreate}}, "test"))
 	rec = clone()
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var reply struct {
 		Conv string `json:"new_conv"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &reply))
-	target, err := db.GetAgentGroupByName("target")
-	require.NoError(t, err)
 	m, err := db.FindMemberInGroup(target.ID, reply.Conv)
 	require.NoError(t, err)
 	require.NotNil(t, m, "the clone joins the group it was dropped on")

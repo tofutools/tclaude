@@ -409,6 +409,7 @@ test('deploy and group dialogs preserve native controls, collision preview, and 
     host.querySelector('#template-deploy-preview').textContent,
     /owner/,
   );
+  assert.match(host.querySelector('#template-deploy-preview .tp-rights').textContent, /read/, 'the rights by the default profile are named');
   await comboPick(harness, host.querySelector('#template-deploy-source'), 'team');
   await comboPick(harness, host.querySelector('#template-deploy-template'), 'review-force');
   await harness.act(() => Promise.resolve());
@@ -571,4 +572,15 @@ test("another node's group saves as a template on that node and opens no editor 
   actions.openTemplateFromGroup('here');
   assert.deepEqual(state.dialog.value.groups, ['here']);
   assert.equal(state.dialog.value.node, undefined);
+});
+
+test('what a deploy gives an agent: its own over the default profile over that profile\'s roles', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { templateAgentRights } = await harness.importDashboardModule('js/template-management-model.js');
+  const roles = [{ name: 'r', permissions: ['a.one', { slug: 'a.two', scope: { group: ['x', 'y'] } }] }];
+  assert.deepEqual(templateAgentRights({}, null, roles), { gets: [], mayNot: [] });
+  assert.deepEqual(templateAgentRights({ permissions: ['a.one'], profile_inline: { permission_overrides: { 'a.two': 'deny' } } }), { gets: ['a.one'], mayNot: ['a.two'] });
+  assert.deepEqual(templateAgentRights({ effective_permission_overrides: { 'a.one': 'deny' } }, { role_refs: ['r'], permission_overrides: { 'a.three': 'grant' } }, roles), {
+    gets: ['a.three', 'a.two (limited to group "x" or "y")'], mayNot: ['a.one'],
+  });
 });

@@ -396,7 +396,7 @@ func TestAgentBoardSetupCarry(t *testing.T) {
 	}
 	clone := func(conv, name string) {
 		t.Helper()
-		rec := h.call(conv, http.MethodPost, "/v1/groups/crew/clone", map[string]any{"new_name": name, "no_clone_members": true, "no_copy_conv": true})
+		rec := h.call(conv, http.MethodPost, "/v1/groups/crew/clone", map[string]any{"new_name": name, "no_clone_members": true, "no_copy_conv": true, "copy_owners": false})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	}
 	clone(h.worker, "by-member")
