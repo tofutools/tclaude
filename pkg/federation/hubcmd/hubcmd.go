@@ -68,6 +68,7 @@ func defaultDBPath() (string, bool) {
 	if d := os.Getenv("TCLAUDE_HUB_DIR"); d != "" {
 		return filepath.Join(d, "hub.sqlite"), false
 	}
+	_ = common.TclaudeDir() // refuses the account's home in a test
 	home, _ := os.UserHomeDir()
 	legacy := filepath.Join(home, ".tclaude-hub")
 	if info, err := os.Stat(legacy); err == nil && info.IsDir() {

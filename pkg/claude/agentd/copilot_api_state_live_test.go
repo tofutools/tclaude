@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/copilotapi"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // The end-to-end check: a real copilot, a real turn, and the numbers that reach
@@ -56,7 +57,8 @@ func TestLiveCopilotAPIStateWritesWhatTheServerReports(t *testing.T) {
 	// resolves its GitHub credentials from the real home: without this the CLI
 	// comes up, serves RPC, accepts the prompt, and never runs a turn — which
 	// looks exactly like a broken consumer.
-	realHome := os.Getenv("HOME")
+	realHome, err := testhome.Before()
+	require.NoError(t, err)
 
 	setupTestDB(t)
 	resetCopilotAPIStateForTest()
@@ -333,7 +335,8 @@ func TestLiveCopilotAPINeverPublishesTheAutoSentinel(t *testing.T) {
 	if err != nil {
 		t.Skipf("copilot not on PATH: %v", err)
 	}
-	realHome := os.Getenv("HOME")
+	realHome, err := testhome.Before()
+	require.NoError(t, err)
 
 	const attempts = 10
 	var metrics copilotapi.UsageMetrics

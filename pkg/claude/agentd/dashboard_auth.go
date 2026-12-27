@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // dashboardSessionToken is generated once per agentd process and gates every
@@ -50,7 +51,7 @@ const (
 // runServe replaces the deterministic availability fallback with a persisted
 // random installation namespace before the listener starts. The old
 // unnamespaced cookie remains accepted below only as a one-way upgrade path.
-var dashboardCookieName = dashboardCookieNameForDataDir(config.DataDir())
+var dashboardCookieName = dashboardCookieNameForDataDir(testhome.AtLoad(config.DataDir))
 
 func dashboardCookieNameForDataDir(dataDir string) string {
 	digest := sha256.Sum256([]byte(dataDir))

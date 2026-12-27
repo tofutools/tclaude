@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/opencodeapi"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 const (
@@ -51,7 +52,7 @@ func TestOpenCodeTclaudeLayerDarwinExecutorSmoke(t *testing.T) {
 	tclaudeBinary, err = filepath.Abs(tclaudeBinary)
 	require.NoError(t, err)
 
-	realHome, err := os.UserHomeDir()
+	realHome, err := testhome.Before()
 	require.NoError(t, err)
 	smokeBase := filepath.Join(realHome, ".cache")
 	require.NoError(t, os.MkdirAll(smokeBase, 0o700))

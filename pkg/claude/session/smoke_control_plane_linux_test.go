@@ -20,6 +20,10 @@ import (
 func prepareSmokeControlPlane(t *testing.T) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(tclcommon.TclaudeDataDir(), 0o700))
+	// The sandbox mounts ~/.claude for what it hides in there, whichever harness runs.
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o700))
 	socketPath := agentipc.CanonicalSocketPath()
 	if _, err := os.Lstat(socketPath); err == nil {
 		return

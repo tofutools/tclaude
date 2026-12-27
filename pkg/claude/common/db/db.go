@@ -223,6 +223,9 @@ func Open() (*sql.DB, error) {
 	if dbReady {
 		return globalDB, initErr
 	}
+	if testing.Testing() {
+		_ = common.TclaudeDir() // refuses the account's own, before anything is kept or opened
+	}
 	// Not memoized: the next test's HOME must still open normally.
 	if testTeardownHome != "" && strings.HasPrefix(filepath.Clean(DBPath()), testTeardownHome+string(filepath.Separator)) {
 		return nil, fmt.Errorf("database under %s was closed for test teardown", testTeardownHome)

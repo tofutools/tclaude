@@ -23,6 +23,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 const (
@@ -140,7 +141,7 @@ func runTclaudeLayerFilteredNetworkSmoke(t *testing.T, smokeKind string) {
 	hostAllowedPort := startFilteredSmokeLoopbackEcho(t)
 	hostDeniedPort := startFilteredSmokeLoopbackEcho(t)
 
-	home, err := os.UserHomeDir()
+	home, err := testhome.Before()
 	require.NoError(t, err)
 	smokeBase := filepath.Join(home, ".cache")
 	require.NoError(t, os.MkdirAll(smokeBase, 0o700))

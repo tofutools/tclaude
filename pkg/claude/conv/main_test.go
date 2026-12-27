@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // TestMain keeps a resumed no-sandbox Codex launch from asking a real Codex
@@ -16,7 +17,7 @@ func TestMain(m *testing.M) {
 		func(string, []sandboxpolicy.EnvironmentEntry) (json.RawMessage, error) {
 			return json.RawMessage(`{"requirements":null}`), nil
 		})
-	code := m.Run()
+	code := testhome.Run(m.Run)
 	restore()
 	os.Exit(code)
 }

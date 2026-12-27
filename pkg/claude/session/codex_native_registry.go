@@ -68,13 +68,12 @@ func defaultCodexNativeRegistryOptions() (CodexNativeRegistryOptions, error) {
 	if codexNativeRegistryOptionsForTest != nil {
 		return *codexNativeRegistryOptionsForTest, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
+	if _, err := os.UserHomeDir(); err != nil {
 		return CodexNativeRegistryOptions{}, err
 	}
 	return CodexNativeRegistryOptions{
 		SystemDir:  "/etc/codex",
-		ManagedDir: filepath.Join(home, ".tclaude", "data", "codex-sb-cfg"),
+		ManagedDir: filepath.Join(tclcommon.TclaudeDataDir(), "codex-sb-cfg"),
 		RootUID:    0,
 		UserUID:    currentUID(),
 	}, nil

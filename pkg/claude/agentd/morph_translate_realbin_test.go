@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testhome"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -94,7 +95,7 @@ func TestMorphResumeRealCLI(t *testing.T) {
 	if os.Getenv("TCLAUDE_MORPH_RESUME_SMOKE") != "1" {
 		t.Skip("set TCLAUDE_MORPH_RESUME_SMOKE=1 to resume translated histories with the real CLIs (spends model calls)")
 	}
-	realHome, err := os.UserHomeDir()
+	realHome, err := testhome.Before()
 	require.NoError(t, err)
 	realOpenCodeData := os.Getenv("XDG_DATA_HOME")
 	if realOpenCodeData == "" {

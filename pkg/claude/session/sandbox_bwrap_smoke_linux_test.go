@@ -28,6 +28,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testhome"
 	"golang.org/x/sys/unix"
 )
 
@@ -110,7 +111,7 @@ func TestTclaudeLayerHostSmoke(t *testing.T) {
 		sandboxpolicy.NetworkIsolatedWithAgentd, sandboxpolicy.RootConstructed)
 	require.NoError(t, err)
 
-	home, err := os.UserHomeDir()
+	home, err := testhome.Before()
 	require.NoError(t, err)
 	smokeBase := filepath.Join(home, ".cache")
 	require.NoError(t, os.MkdirAll(smokeBase, 0o700))
