@@ -403,7 +403,7 @@ something new in it for the reader:
 
 - `posts`: posts and answers since they last had the channel open. Their own
   do not count, nor deleted ones, nor edits; a notice from tclaude only when it names
-  them.
+  them. For an agent it ends at 100, which stands for 100 or more; the commands print `99+`.
 - `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.

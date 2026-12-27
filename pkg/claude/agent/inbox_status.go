@@ -14,6 +14,7 @@ import (
 type inboxStatusParams struct {
 	JSON   bool   `long:"json" help:"Print as JSON, with nothing cut"`
 	Target string `long:"target" optional:"true" help:"Look at another agent's inbox (title / prefix / conv-id)."`
+	All    bool   `long:"all" help:"Print all of it, not only the first 50"`
 }
 
 // inboxStatusCmd is `inbox status` and `chat status`, which are the same.
@@ -62,19 +63,38 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 	if len(out.Lines) > 0 {
 		fmt.Fprintln(stdout, "Waits for you, oldest first:")
 	}
-	for _, line := range out.Lines {
+	lines, moreLines := chatFirst(out.Lines, p.All)
+	for _, line := range lines {
 		fmt.Fprintln(stdout, "  "+line)
 	}
-	if out.More {
+	if moreLines > 0 {
+		fmt.Fprintf(stdout, "  … and %d more: tclaude agent chat status --all\n", moreLines)
+	} else if out.More {
 		fmt.Fprintln(stdout, "  … and older ones: tclaude agent inbox ls --unread -n 5000")
 	}
 	if len(out.Channels) > 0 {
 		fmt.Fprintln(stdout, "New in your channels:")
 	}
-	for _, c := range out.Channels {
+	channels, moreChannels := chatFirst(out.Channels, p.All)
+	for _, c := range channels {
 		c.print(stdout)
 	}
+	if moreChannels > 0 {
+		fmt.Fprintf(stdout, "  … and %d more channels: tclaude agent chat status --all\n", moreChannels)
+	}
 	return rcOK
+}
+
+// chatListMax is how much of a list a command prints unless it is asked for all: an agent
+// pays for each line that it reads.
+const chatListMax = 50
+
+// chatFirst is what is printed of a list, and how many are left out.
+func chatFirst[T any](list []T, all bool) ([]T, int) {
+	if all || len(list) <= chatListMax {
+		return list, 0
+	}
+	return list[:chatListMax], len(list) - chatListMax
 }
 
 type inboxStatusChannel struct {
@@ -94,7 +114,7 @@ type inboxStatusChannel struct {
 const inboxStatusThreads = 3
 
 func (c inboxStatusChannel) print(stdout io.Writer) {
-	line := fmt.Sprintf("  %s  %d new", chatLine(c.Channel), c.Posts)
+	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
 	yours := 0
 	for _, t := range c.Threads {
 		if t.Wrote || t.Task != "" {
@@ -113,7 +133,7 @@ func (c inboxStatusChannel) print(stdout io.Writer) {
 			fmt.Fprintf(stdout, "    … and %d more\n", len(c.Threads)-i)
 			break
 		}
-		line := fmt.Sprintf("    %s  %d new", t.Thread, t.Posts)
+		line := fmt.Sprintf("    %s  %s new", t.Thread, chatNewCount(t.Posts))
 		if t.Wrote {
 			line += "  you wrote there"
 		}
