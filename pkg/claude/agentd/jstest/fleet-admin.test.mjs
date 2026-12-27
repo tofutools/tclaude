@@ -87,6 +87,7 @@ async function setup(t, { preview = { instance_id: 'inst_carol', fingerprint: FP
     trust: async (o) => { log.push(['trust', o]); return { ok: true }; },
     messagesOnly: async (link) => { log.push(['messagesOnly', link.id]); return { ok: true }; },
     untrust: async (id) => { log.push(['untrust', id]); return { ok: true }; },
+    previewUntrust: async (id) => { log.push(['previewUntrust', id]); return { stops: { items: [], older: false } }; },
     setHubEnabled: async (on) => { log.push(['hub', on]); return { ok: true }; },
     grants: async (target) => { log.push(['grants', target]); return target === 'inst_forge' ? [
       { peer: 'inst_forge', slug: 'groups.presence.read', scope: '' },
@@ -396,8 +397,10 @@ test('Unrestrict and Untrust confirm with the consequence before acting', async 
   await s.click(s.q('#fleet-level-submit'));
   assert.deepEqual(s.log.find((l) => l[0] === 'trust'), ['trust', { instance: 'inst_forge', level: 'unrestricted', confirmFingerprint: FP_FORGE }]);
   await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
-  assert.match(s.confirms.at(-1).body, /grant you gave it \(2\)/);
-  assert.match(s.confirms.at(-1).body, /as soon as you share the group with it/);
+  assert.match(s.q('#fleet-untrust-modal').textContent, /grant you gave it \(2\).*as soon as you share the group with it.*Nothing here is known to be set up by forge/s);
+  assert.ok(!s.log.some((l) => l[0] === 'untrust'), 'not before it is confirmed');
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
   assert.deepEqual(s.log.find((l) => l[0] === 'untrust'), ['untrust', 'inst_forge']);
   await s.click([...s.mounted.container.querySelectorAll('.fa-identity button')].find((b) => b.textContent === 'Disconnect'));
   assert.match(s.confirms.at(-1).body, /no peer can reach this node/);
@@ -490,7 +493,7 @@ test('Restrict works without links, and when they cannot be read', async (t) => 
   const s = await setup(t);
   await s.show();
   await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
-  assert.equal(s.q('#fleet-restrict-modal .fa-links'), null);
+  assert.equal(s.q('#fleet-restrict-modal [data-link]'), null);
   await s.click(s.q('#fleet-restrict-submit'));
   assert.equal(s.toasts.at(-1), 'lab is now restricted');
   s.actions.previewTrust = async () => { throw new Error('no answer'); };
@@ -524,6 +527,45 @@ test('a peer view hands fleet administration back to this node', async (t) => {
   const mounted = await harness.mount(harness.html`<${island.FleetAdmin} state=${state} actions=${actions} remote="inst_forge" switchHome=${() => homes.push(1)} timers=${fakeTimers()} />`);
   assert.equal(homes.length, 1); assert.equal(reads.length, 0, 'never reads this node\'s federation state into a peer page');
   await mounted.unmount(); state.dispose();
+});
+
+const STOPS = [
+  { kind: 'schedule', id: '4', name: 'nightly', act: 'made' }, { kind: 'schedule', id: '5', name: 'weekly', act: 'changed', off: true },
+  { kind: 'standing_order', id: '2', name: 'triage', act: 'enabled' }, { kind: 'run', id: 'run_1', name: 'release', act: 'made' }, { kind: 'spawn', id: '9', name: 'fixer', act: 'made' },
+];
+const words = (el) => el.textContent.replace(/\s+/g, ' ');
+
+test('Untrust and Restrict say what stops, and list it afterwards', async (t) => {
+  const s = await setup(t, { preview: { links: [], stops: { items: STOPS, older: true } } });
+  await s.show();
+  s.actions.previewUntrust = async () => ({ stops: { items: STOPS, older: false } });
+  s.actions.untrust = async () => ({ stopped: STOPS });
+  await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
+  const before = words(s.q('#fleet-untrust-modal .fa-stops'));
+  assert.match(before, /stops what forge set up here: 2 schedules, 1 standing order, 1 run, 1 agent waiting to start\./);
+  assert.match(before, /nightly.*weekly ?changed by forge \(off already\).*triage ?switched on by forge.*paused, not deleted.*Agents that it started stay\. ?$/);
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.match(words(s.q('#fleet-untrust-modal')), /no longer trusted.*Paused: what forge set up here.*release.*Switch on in Automations.*Not started any more:.*fixer/);
+  await s.click(s.q('#fleet-untrust-close'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
+
+  s.actions.trust = async () => ({ ok: true, stopped: [STOPS[0]] });
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  assert.match(words(s.q('#fleet-restrict-modal .fa-stops')), /from before it was kept who set it up/);
+  await s.click(s.q('#fleet-restrict-submit'));
+  assert.match(words(s.q('#fleet-restrict-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
+  await s.click(s.q('#fleet-restrict-close'));
+  assert.equal(s.toasts.at(-1), 'lab is now restricted');
+});
+
+test('Untrust works when what stops cannot be read', async (t) => {
+  const s = await setup(t);
+  await s.show();
+  s.actions.previewUntrust = async () => { throw new Error('no answer'); };
+  await s.click(s.q('[data-peer="inst_forge"] [data-fa="untrust"]'));
+  assert.match(words(s.q('.fa-stops-unread')), /could not be read \(no answer\)\. It is paused all the same/);
+  await s.click(s.q('#fleet-untrust-submit'));
+  assert.equal(s.toasts.at(-1), 'Untrusted forge');
 });
 
 test('a level change refuses a peer untrusted elsewhere since the last poll', async (t) => {

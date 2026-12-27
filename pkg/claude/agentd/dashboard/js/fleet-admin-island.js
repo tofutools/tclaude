@@ -38,6 +38,7 @@ import { LABEL_RE, UNRESTRICTED_CONSEQUENCE, adminView, shortFingerprint, shortI
 import { writeClipboard } from './insecure-origin.js';
 import { errText } from './cell-format.js';
 import { CopyCode, FaTable } from './fa-table.js';
+import { HasStopped, UntrustDialog, WillStop } from './fleet-admin-stops.js';
 import { LinksAgainDialog, linkWay, withLinksAgain } from './fleet-links-again.js';
 
 const html = htm.bind(h);
@@ -310,11 +311,15 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [unread, setUnread] = useState('');
+  const [stops, setStops] = useState(null);
+  const [stopped, setStopped] = useState([]);
+  const [over, setOver] = useState(false); // all is done, and what stopped is listed
   useEffect(() => {
     let gone = false;
     actions.previewTrust({ instance: row.id })
       .then((p) => {
         if (gone) return;
+        setStops(p?.stops || { items: [] });
         const into = (p?.links || []).filter((l) => l.direction === 'in');
         setEnding(into.filter((l) => l.unrestricted.messages && !l.restricted.messages));
         setLinks(into.filter((l) => l.restricted.channels));
@@ -326,8 +331,9 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
   const submit = async () => {
     if (busy || !links) return;
     setBusy(true); setError('');
+    let list = stopped;
     try {
-      if (!restricted) { await setLevel(actions, { instance: row.id, level: 'restricted' }); setRestricted(true); }
+      if (!restricted) { list = (await setLevel(actions, { instance: row.id, level: 'restricted' }))?.stopped || []; setStopped(list); setRestricted(true); }
     } catch (e) { setError(errText(e)); setBusy(false); return; }
     const failed = [];
     for (const link of links.filter((l) => only.has(l.id))) {
@@ -339,10 +345,16 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
     }
     setBusy(false);
     if (failed.length) setError(`${row.label} is restricted, but ${failed.length === 1 ? 'a link still opens' : `${failed.length} links still open`} chat channels: ${failed[0]}`);
+    else if (list.length) setOver(true);
     else {
       onDone(`${row.label} is now restricted${only.size ? `, ${only.size} link${only.size === 1 ? '' : 's'} set to messages only` : ''}`);
     }
   };
+  const restrictedNow = () => onDone(`${row.label} is now restricted${only.size ? `, ${only.size} link${only.size === 1 ? '' : 's'} set to messages only` : ''}`);
+  if (over) return html`<${Dialog} id="fleet-restrict-modal" onClose=${restrictedNow} title=${`${row.label} is now restricted`}>
+    <${HasStopped} stopped=${stopped} label=${row.label} />
+    <div class="modal-buttons"><span class="spacer"></span><${Button} variant="primary" id="fleet-restrict-close" onClick=${restrictedNow}>Close<//></div>
+  <//>`;
   return html`<${Dialog} id="fleet-restrict-modal" onClose=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose} blocked=${busy} title=${html`Restrict ${row.label}?`}>
     <p class="fa-para">${row.label} loses the implicit access unrestricted trust gave it: from now on it can do only what its explicit peer grants (${row.grants.total}) and its links between groups allow.</p>
     ${links === null && html`<p class="fa-para muted">Reading its links…</p>`}
@@ -356,6 +368,7 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
       <p class="fa-para">These carry nothing from now on, messages neither, until you share the group with it:</p>
       <ul>${ending.map((l) => html`<li key=${l.id} data-link=${l.id}><span>${linkWay(l, row.label)}</span></li>`)}</ul>
     </div>`}
+    ${restricted ? stopped.length > 0 && html`<${HasStopped} stopped=${stopped} label=${row.label} />` : html`<${WillStop} stops=${stops} label=${row.label} unread=${unread} />`}
     <div class="cron-create-error ui-error-box" role="alert">${error}</div>
     <div class="modal-buttons">
       <${Button} disabled=${busy} onClick=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose}>${restricted ? 'Close' : 'Cancel'}</${Button}>
@@ -543,16 +556,7 @@ export function FleetAdmin({
   if (!view) return html`<div class="empty">${failure ? `Could not read federation status: ${failure}` : 'Loading…'}</div>`;
 
   const done = (msg) => { setDialog(null); toast(msg, false); reload(); };
-  const untrust = (r) => confirm({
-    title: `Untrust ${r.label}?`,
-    body: `${r.label} (${r.id}) stops being a trusted peer. Every peer grant you gave it (${r.grants.total}) and its cached catalog are deleted, `
-      + 'its node pools\' grants stop applying to it, and it can no longer read, message, attach to or spawn on this node. '
-      + 'Its links between groups carry nothing from now on, but they stay: trust it again, and those into its groups are live again, and those into groups here as soon as you share the group with it. '
-      + 'Trusting it again takes a fresh fingerprint check, and new grants.',
-    okLabel: 'Untrust',
-    busyLabel: 'Untrusting…',
-    action: () => actions.untrust(r.id),
-  }).then((ok) => { if (ok) done(`Untrusted ${r.label}`); }).catch((e) => toast(`Untrust failed: ${errText(e)}`, true));
+  const untrust = (r) => setDialog({ kind: 'untrust', row: r });
 
   const progress = setupProgress(view);
   if (!landing.current) landing.current = progress.complete ? 'peers' : 'setup';
@@ -607,6 +611,7 @@ export function FleetAdmin({
     ${dialog?.kind === 'settings' && html`<${NodeSettingsDialog} self=${view.self} peers=${view.trusted} actions=${actions} confirm=${confirm} toast=${toast} onClose=${() => setDialog(null)} onDone=${done} />`}
     ${dialog?.kind === 'update' && html`<${NodeUpdateDialog} node=${{ id: view.self.id, label: view.self.name, local: true }} actions=${updateActions} confirm=${confirm} toast=${toast} timers=${timers} onClose=${() => setDialog(null)} />`}
     ${dialog?.kind === 'unrestrict' && html`<${UnrestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
+    ${dialog?.kind === 'untrust' && html`<${UntrustDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
     ${dialog?.kind === 'restrict' && html`<${RestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
     ${linksAgain.length > 0 && html`<${LinksAgainDialog} links=${linksAgain} actions=${actions} onClose=${() => setLinksAgain([])} />`}
   </div>`;
