@@ -92,7 +92,7 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 	h := newPeerChatFlow(t)
 	bob := h.fh.peer.id.ID()
 	paths := h.paths(h.post(h.plans, "", "hello"))
-	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-1, "every route is tried here")
+	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-3, "every route is tried here, with a post, an offer of a file and a piece of it")
 	d, err := db.Open()
 	require.NoError(t, err)
 	all := func(want int, why string) {
@@ -106,6 +106,11 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 		for who, as := range map[string]http.Handler{"operator": h.operator, "agent": h.agent} {
 			rec := h.send(as, map[string]any{"channel": "plans", "body": "from afar"})
 			assert.Equal(t, want, rec.Code, "%s: %s posts: %s", why, who, rec.Body.String())
+			hash, files := sha256Hex([]byte("x")), "/v1/groups/"+h.id+"/chat/files"
+			rec = testharness.Serve(as, testharness.JSONRequest(t, http.MethodPost, files, map[string]any{"channel": "plans", "files": []any{map[string]any{"name": "x", "size": 1, "sha256": hash}}}))
+			assert.Equal(t, want, rec.Code, "%s: %s offers a file: %s", why, who, rec.Body.String())
+			rec = testharness.Serve(as, httptest.NewRequest(http.MethodPost, "http://peer"+files+"/piece?size=1&offset=0&sha256="+hash, strings.NewReader("x")))
+			assert.Equal(t, want, rec.Code, "%s: %s sends a piece: %s", why, who, rec.Body.String())
 		}
 	}
 	all(http.StatusOK, "linked")

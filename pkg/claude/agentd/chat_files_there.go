@@ -66,12 +66,25 @@ func (t *chatThere) askGroups(r *http.Request, by chatCaller, ask func(ctx conte
 	return err
 }
 
-// askFiles asks for the files of a post, or a piece of one. It is never answered from what was
-// read a moment ago: the right is asked for each time.
+// askFiles asks for the files of a post, or a piece of one.
 func (g chatGroupThere) askFiles(ctx context.Context, by chatCaller, q url.Values, out any) error {
-	c, err := g.call(by, http.MethodGet, "files", q, nil)
+	return g.askNow(ctx, by, http.MethodGet, "files", q, nil, out)
+}
+
+// askNow is ask, but never answered from what was read a moment ago: the right is asked for each
+// time. A body of bytes is sent as it is.
+func (g chatGroupThere) askNow(ctx context.Context, by chatCaller, method, route string, q url.Values, body, out any) error {
+	raw, isRaw := body.([]byte)
+	if isRaw {
+		body = nil
+	}
+	c, err := g.call(by, method, route, q, body)
 	if err != nil {
 		return err
+	}
+	if isRaw {
+		c.req.Header.Set("Content-Type", "application/octet-stream")
+		c.req.Body = raw
 	}
 	if c.as != nil {
 		ctx = withPeerViewPrincipal(ctx, c.as)

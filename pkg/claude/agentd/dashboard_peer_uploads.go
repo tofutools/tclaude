@@ -85,6 +85,8 @@ func peerViewBodyLimit(path string) int {
 	switch {
 	case path == peerUploadChunkPath:
 		return peerUploadChunk
+	case peerChatPiecePath(path):
+		return chatTakenPiece
 	case peerChatPostPath(path):
 		return chatPeerPostBodyLimit
 	case peerDrawingBoardExportPath(path):
