@@ -211,7 +211,7 @@ func handleAgentResourceLock(w http.ResponseWriter, r *http.Request) {
 	case resourceKindWheel:
 		// A locked wheel's entries go out as the operator's own words
 		// (asWheelWords), so only they say so.
-		if !requireHuman(w, r, "lock or unlock a wheel") {
+		if !requireHuman(w, r, "lock or unlock a wheel (a locked wheel's entries go out as the operator's own words)") {
 			return
 		}
 	default:

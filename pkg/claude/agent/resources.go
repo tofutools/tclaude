@@ -143,7 +143,7 @@ func printGroupResources(stdout io.Writer, resp groupResourcesResp) {
 }
 
 type resourcesLockParams struct {
-	Kind     string `pos:"true" help:"process, drawing_board, wheel or page"`
+	Kind     string `pos:"true" help:"process, drawing_board, page, or wheel (a wheel only for the operator)"`
 	ID       string `pos:"true" help:"The template id, drawing board id or page id (as resources ls lists it), or the wheel id (as wheels ls lists it)"`
 	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 }
@@ -154,8 +154,10 @@ func resourcesLockCmd(lock bool) *cobra.Command {
 		use, short = "unlock", "Unlock a resource (needs groups.resources.lock)"
 	}
 	return boa.CmdT[resourcesLockParams]{
-		Use:         use,
-		Short:       short,
+		Use:   use,
+		Short: short,
+		Long: short + ".\n\nOnly the operator locks and unlocks a wheel, whatever an agent was granted: the entries of a locked " +
+			"wheel go out as the operator's own words when their schedules and triggers draw from it.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *resourcesLockParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Kind).SetAlternatives([]string{"process", "drawing_board", "wheel", "page"})

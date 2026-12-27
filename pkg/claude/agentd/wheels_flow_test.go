@@ -207,7 +207,9 @@ func TestWheels_GroupWheelLockCASAndInUse(t *testing.T) {
 	// out as their own words. groups.resources.lock does not change that.
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(member, agentd.PermGroupsResourcesLock, db.PermEffectGrant, `{"group":["design"]}`, "test"))
 	lock := func(locked bool) map[string]any { return map[string]any{"kind": "wheel", "id": w.ID, "locked": locked} }
-	require.Equal(t, http.StatusForbidden, h.agent(member, http.MethodPost, "/v1/resource-locks", lock(true)).Code)
+	rec = h.agent(member, http.MethodPost, "/v1/resource-locks", lock(true))
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "the operator's own words")
 	assert.False(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
 	byCommand := func(locked bool) int {
 		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/resource-locks", lock(locked)))).Code
