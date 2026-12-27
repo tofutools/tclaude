@@ -70,10 +70,10 @@ func (h *chatFlow) threadPosts(id string) []startPost {
 	h.t.Helper()
 	rec := h.call("", http.MethodGet, "/v1/chat/threads?post="+id, nil)
 	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
-	var out struct{ Posts []startPost }
+	var out struct{ Replies []startPost }
 	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
-	require.NotEmpty(h.t, out.Posts, rec.Body.String())
-	return out.Posts
+	require.NotEmpty(h.t, out.Replies, rec.Body.String())
+	return out.Replies
 }
 
 func (h *chatFlow) mayStart(conv string) {
@@ -195,6 +195,9 @@ func TestSpawnChat_Where(t *testing.T) {
 // post there: its agent has the text, until the operator lets it post in the group's channels.
 func TestSpawnChat_TheRightToSpawnIsNoRightToPost(t *testing.T) {
 	h := newChatFlow(t)
+	prev := agentd.SpawnGroupRestriction
+	agentd.SpawnGroupRestriction = false
+	t.Cleanup(func() { agentd.SpawnGroupRestriction = prev })
 	require.NoError(t, db.GrantAgentPermission(chatEve, agentd.PermGroupsMembersSpawn, "test"))
 	out := h.mustSpawn(chatEve, map[string]any{"name": "one", "initial_message": "do it"})
 	require.NotNil(t, out.Chat, out.Raw)
