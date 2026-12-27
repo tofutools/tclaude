@@ -412,7 +412,6 @@ func TestChatFilesThere_ASlowLine(t *testing.T) {
 func TestChatFilesThere_WhoJoinsDoesNotDependOnWhoBegan(t *testing.T) {
 	h := newChatFilesBetween(t)
 	data := someBytes(5 << 20)
-	_, path := h.posted("film.bin", data)
 	key := agentd.ChatFetchForTest{Hash: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data)), Machine: h.laptopID}
 	joined, refused := make(chan struct{}), &chatRefusedPiece{}
 	part := func(at, length int64) []byte { return data[at : at+length] }
