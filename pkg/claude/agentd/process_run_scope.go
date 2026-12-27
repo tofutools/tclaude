@@ -263,6 +263,10 @@ func handleProcessRunRescope(w http.ResponseWriter, r *http.Request) {
 		writeProcessRuntimeError(w, err)
 		return
 	}
+	if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+		writeProcessRuntimeError(w, err)
+		return
+	}
 	view, err := loadProcessRunView(runID)
 	if err != nil {
 		writeProcessRuntimeError(w, err)

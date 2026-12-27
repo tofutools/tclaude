@@ -126,6 +126,10 @@ type WaveChoreography struct {
 	WaveDeadline time.Time `json:"wave_deadline"`
 
 	UpdatedAt time.Time `json:"-"`
+
+	// MadeByPeer is the linked machine that deployed the template, "" for none. It has a column of
+	// its own, not a place in the state.
+	MadeByPeer string `json:"-"`
 }
 
 // WaveGroup is one wave of the plan: a wave number and the template agents that
@@ -157,24 +161,62 @@ func (c *WaveChoreography) PendingWaves() int {
 // row. The whole struct is marshalled into the `state` blob; group_id /
 // group_name / updated_at are the queryable columns.
 func UpsertWaveChoreography(c *WaveChoreography) error {
+	return StartWaveChoreography(c, ChangeBy{Peer: c.MadeByPeer})
+}
+
+// StartWaveChoreography is UpsertWaveChoreography for a deployment that by has just asked for.
+func StartWaveChoreography(c *WaveChoreography, by ChangeBy) error {
 	d, err := Open()
 	if err != nil {
 		return err
 	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := requirePeerTrustTx(tx, by); err != nil {
+		return err
+	}
+	c.MadeByPeer = by.Peer
 	blob, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
 	now := dbTime(time.Now().UTC())
-	_, err = d.Exec(`
-		INSERT INTO group_wave_choreography (group_id, group_name, state, updated_at)
-		VALUES (?, ?, ?, ?)
+	if _, err := tx.Exec(`
+		INSERT INTO group_wave_choreography (group_id, group_name, state, made_by_peer, updated_at)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(group_id) DO UPDATE SET
 			group_name = excluded.group_name,
 			state      = excluded.state,
+			made_by_peer = excluded.made_by_peer,
 			updated_at = excluded.updated_at`,
-		c.GroupID, c.GroupName, string(blob), now)
-	return err
+		c.GroupID, c.GroupName, string(blob), c.MadeByPeer, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// AdvanceWaveChoreography stores the progress of a deployment that is still on, and reports
+// whether it is: its group may have been deleted meanwhile, or the trust in the machine that
+// deployed it have ended.
+func AdvanceWaveChoreography(c *WaveChoreography) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	blob, err := json.Marshal(c)
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`UPDATE group_wave_choreography SET group_name=?, state=?, updated_at=? WHERE group_id=?`,
+		c.GroupName, string(blob), dbTime(time.Now().UTC()), c.GroupID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // GetWaveChoreography returns a group's choreography row, or (nil, nil) when
@@ -185,7 +227,7 @@ func GetWaveChoreography(groupID int64) (*WaveChoreography, error) {
 		return nil, err
 	}
 	c, err := scanWaveChoreography(d.QueryRow(
-		`SELECT group_id, group_name, state, updated_at FROM group_wave_choreography WHERE group_id = ?`, groupID))
+		`SELECT group_id, group_name, state, made_by_peer, updated_at FROM group_wave_choreography WHERE group_id = ?`, groupID))
 	if err == nil && c != nil {
 		resolveWaveTemplateName(d, c)
 	}
@@ -200,7 +242,7 @@ func ListWaveChoreographies() ([]*WaveChoreography, error) {
 		return nil, err
 	}
 	rows, err := d.Query(
-		`SELECT group_id, group_name, state, updated_at FROM group_wave_choreography ORDER BY group_id`)
+		`SELECT group_id, group_name, state, made_by_peer, updated_at FROM group_wave_choreography ORDER BY group_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -240,9 +282,9 @@ func DeleteWaveChoreography(groupID int64) error {
 
 func scanWaveChoreography(s rowScanner) (*WaveChoreography, error) {
 	var groupID int64
-	var groupName, state string
+	var groupName, state, madeByPeer string
 	var updatedAt dbTimestamp
-	if err := s.Scan(&groupID, &groupName, &state, &updatedAt); err != nil {
+	if err := s.Scan(&groupID, &groupName, &state, &madeByPeer, &updatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -254,6 +296,7 @@ func scanWaveChoreography(s rowScanner) (*WaveChoreography, error) {
 	}
 	c.GroupID = groupID
 	c.GroupName = groupName
+	c.MadeByPeer = madeByPeer
 	c.UpdatedAt = updatedAt.Time()
 	// Non-nil slices/maps so callers can range/index safely.
 	if c.GatingConvs == nil {

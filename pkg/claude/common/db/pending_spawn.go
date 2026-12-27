@@ -51,6 +51,8 @@ type PendingSpawn struct {
 	ProfileContext   string
 	ReplyToConv      string
 	SpawnedByConv    string
+	// MadeByPeer is the linked machine whose operator asked for the spawn, "" for none.
+	MadeByPeer string
 	// ReplyToAgent / SpawnedByAgent are the stable agent_id companions of
 	// ReplyToConv / SpawnedByConv (JOH-321 F2), DERIVED from them at insert via
 	// agent_conversations. The pending-spawn sweeper reconstructs this row minutes
@@ -144,14 +146,14 @@ func InsertPendingSpawn(p *PendingSpawn) error {
 			 reply_to_conv, spawned_by_conv, reply_to_agent, spawned_by_agent,
 			 worktree_path, worktree_branch, is_owner, permission_overrides, process_command_id,
 			 task_url, task_label, codex_app_server, codex_app_server_source, codex_state_root, codex_state_root_source, fast_mode_at_launch, ssh_workaround,
-			 effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt, made_by_peer)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), COALESCE(NULLIF(`+agentForConvExpr+`, ''), ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Label, p.AgentID, boolToInt(p.Launching), p.GroupID, p.Role, p.Descr, p.Name, p.InitialMessage, p.GroupContext, p.ProfileContext,
 		p.ReplyToConv, p.SpawnedByConv, p.ReplyToConv, p.ReplyToAgent, p.SpawnedByConv, p.SpawnedByAgent,
 		p.WorktreePath, p.WorktreeBranch, boolToInt(p.IsOwner), marshalPermissionOverrides(p.PermissionOverrides), p.ProcessCommandID,
 		p.TaskURL, p.TaskLabel, boolPtrToNull(p.CodexAppServer), p.CodexAppServerSource, p.CodexStateRoot, p.CodexStateRootSource,
 		boolPtrToNull(p.FastModeAtLaunch), boolPtrToNull(p.SSHWorkaround), effectiveSandbox,
-		dbTime(time.Now()), boolToInt(p.CapacityReserved), briefing.Body, briefing.InPrompt)
+		dbTime(time.Now()), boolToInt(p.CapacityReserved), briefing.Body, briefing.InPrompt, p.MadeByPeer)
 	return err
 }
 
@@ -204,7 +206,7 @@ func GetPendingSpawn(label string) (*PendingSpawn, error) {
 			reply_to_conv, spawned_by_conv, reply_to_agent, spawned_by_agent,
 			worktree_path, worktree_branch, is_owner, permission_overrides, process_command_id,
 			task_url, task_label, codex_app_server, codex_app_server_source, codex_state_root, codex_state_root_source, fast_mode_at_launch, ssh_workaround,
-			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt
+			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt, made_by_peer
 		FROM pending_spawns WHERE label = ?`, label)
 	p, err := scanPendingSpawn(row)
 	if err == sql.ErrNoRows {
@@ -225,7 +227,7 @@ func ListPendingSpawns() ([]*PendingSpawn, error) {
 			reply_to_conv, spawned_by_conv, reply_to_agent, spawned_by_agent,
 			worktree_path, worktree_branch, is_owner, permission_overrides, process_command_id,
 			task_url, task_label, codex_app_server, codex_app_server_source, codex_state_root, codex_state_root_source, fast_mode_at_launch, ssh_workaround,
-			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt
+			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt, made_by_peer
 		FROM pending_spawns ORDER BY created_at ASC`)
 	if err != nil {
 		return nil, err
@@ -256,7 +258,7 @@ func GetPendingSpawnByAgentID(agentID string) (*PendingSpawn, error) {
 			reply_to_conv, spawned_by_conv, reply_to_agent, spawned_by_agent,
 			worktree_path, worktree_branch, is_owner, permission_overrides, process_command_id,
 			task_url, task_label, codex_app_server, codex_app_server_source, codex_state_root, codex_state_root_source, fast_mode_at_launch, ssh_workaround,
-			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt
+			effective_sandbox_config, created_at, capacity_reserved, briefing, briefing_in_prompt, made_by_peer
 		FROM pending_spawns WHERE agent_id = ? LIMIT 1`, strings.TrimSpace(agentID))
 	p, err := scanPendingSpawn(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -433,7 +435,7 @@ func scanPendingSpawn(s rowScanner) (*PendingSpawn, error) {
 		&p.ReplyToAgent, &p.SpawnedByAgent,
 		&p.WorktreePath, &p.WorktreeBranch, &isOwner, &permOverrides, &p.ProcessCommandID,
 		&p.TaskURL, &p.TaskLabel, &codexAppServer, &p.CodexAppServerSource, &p.CodexStateRoot, &p.CodexStateRootSource, &fastModeAtLaunch, &sshWorkaround,
-		&effectiveSandbox, &createdAt, &capacityReserved, &briefing, &briefingInPrompt); err != nil {
+		&effectiveSandbox, &createdAt, &capacityReserved, &briefing, &briefingInPrompt, &p.MadeByPeer); err != nil {
 		return nil, err
 	}
 	p.Launching = launching != 0

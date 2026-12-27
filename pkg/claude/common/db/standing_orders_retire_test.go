@@ -197,7 +197,7 @@ func TestStandingOrder_DeletePrimaryGroupPromotesReusableScope(t *testing.T) {
 	current, err := GetStandingOrder(id)
 	require.NoError(t, err)
 	current, err = SetStandingOrderGroupScope(
-		id, secondaryID, current.RowVersion, true)
+		id, secondaryID, current.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 	_, err = RecordStandingDelivery(&StandingDelivery{
 		OrderID: id, OrderRevision: current.Revision, TargetConv: "someone",
@@ -242,7 +242,7 @@ func TestStandingOrder_DeleteAdditionalGroupInvalidatesEditors(t *testing.T) {
 	current, err := GetStandingOrder(id)
 	require.NoError(t, err)
 	current, err = SetStandingOrderGroupScope(
-		id, additionalID, current.RowVersion, true)
+		id, additionalID, current.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 
 	require.NoError(t, DeleteAgentGroup("standing-delete-additional"))
@@ -272,7 +272,7 @@ func TestStandingOrder_RetiringPrimaryGroupLeavesReusableOrderEnabled(t *testing
 	current, err := GetStandingOrder(id)
 	require.NoError(t, err)
 	current, err = SetStandingOrderGroupScope(
-		id, secondaryID, current.RowVersion, true)
+		id, secondaryID, current.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 
 	disabled, err := DisableGroupTargetStandingOrdersForRetire(primaryID)

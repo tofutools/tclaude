@@ -29,6 +29,8 @@ agent_cron_jobs.body_wheel_id
 agent_cron_jobs.cron_expr
 agent_cron_jobs.disabled_reason
 agent_cron_jobs.last_run_status
+agent_cron_jobs.made_by_act
+agent_cron_jobs.made_by_peer
 agent_cron_jobs.name
 agent_cron_jobs.owner_agent
 agent_cron_jobs.owner_peer
@@ -179,6 +181,8 @@ agent_standing_order_turn_origins.target_agent
 agent_standing_order_turn_origins.target_conv
 agent_standing_orders.cadence
 agent_standing_orders.disabled_reason
+agent_standing_orders.made_by_act
+agent_standing_orders.made_by_peer
 agent_standing_orders.match_field
 agent_standing_orders.match_regex
 agent_standing_orders.name
@@ -726,6 +730,7 @@ group_templates.rhythms
 group_templates.taskboard
 group_templates.work_pattern
 group_wave_choreography.group_name
+group_wave_choreography.made_by_peer
 group_wave_choreography.state
 held_context_reinjections.conv_id
 held_context_reinjections.session_id
@@ -805,6 +810,7 @@ pending_spawns.codex_state_root_source
 pending_spawns.descr
 pending_spawns.group_context
 pending_spawns.label
+pending_spawns.made_by_peer
 pending_spawns.name
 pending_spawns.permission_overrides
 pending_spawns.process_command_id
@@ -862,6 +868,8 @@ process_run_overseers.overseer
 process_run_overseers.run_id
 process_run_overseers.set_by
 process_runs.id
+process_runs.made_by_act
+process_runs.made_by_peer
 process_runs.owner
 process_runs.paused_by
 process_runs.scope_agent_id
@@ -1038,7 +1046,10 @@ trigger_pr_events.source
 trigger_pr_events.status
 trigger_pr_observations.branch_context
 trigger_pr_observations.ci_state
+trigger_rules.disabled_reason
 trigger_rules.draft_filter
+trigger_rules.made_by_act
+trigger_rules.made_by_peer
 trigger_rules.name
 trigger_rules.owner_agent
 trigger_rules.scope_kind

@@ -605,6 +605,8 @@ func collectConvStubs(d *sql.DB, convIDs []string) []groupexport.Conv {
 // when there is no collision, a freshly minted id when there is).
 type GroupImportPlan struct {
 	Export     *groupexport.Export
+	// By is who asks for the import: its schedules get the mark of a linked machine.
+	By         ChangeBy
 	TargetName string            // resolved group name (--as value, or the source name)
 	TargetCwd  string            // absolute --into path; every imported path column is set to this
 	ConvRemap  map[string]string // imported conv/succession id → final conv-id
@@ -686,6 +688,9 @@ func ImportGroup(plan GroupImportPlan) (*GroupImportResult, error) {
 		}
 	}()
 
+	if err := requirePeerTrustTx(tx, plan.By); err != nil {
+		return nil, err
+	}
 	c := &importCtx{tx: tx, plan: plan, exp: plan.Export, pictures: pictures}
 	if err := c.run(); err != nil {
 		return nil, err
@@ -1378,13 +1383,13 @@ func (c *importCtx) cronJobsAndRuns() error {
 				(name, target_kind, owner_agent, target_agent, group_id, interval_seconds,
 				 subject,body,body_wheel_id,action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,
 				 spawn_instruction_template,spawn_concurrency_policy,spawn_max_live_workers,
-				 spawn_worker_deadline_seconds,enabled,run_immediately,queue_when_offline,operator_authored,created_at,last_run_at,last_run_status)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				 spawn_worker_deadline_seconds,enabled,run_immediately,queue_when_offline,operator_authored,made_by_peer,made_by_act,created_at,last_run_at,last_run_status)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			j.Name, kind, ownerAgent, targetAgent, c.newGroupID,
 			j.IntervalSeconds, j.Subject, j.Body, j.BodyWheelID, actionKind, j.SpawnProfile, string(spawnRolesJSON),
 			j.SpawnNameTemplate, j.SpawnInstructionTemplate, policy,
 			maxLive, j.SpawnWorkerDeadlineSeconds,
-			j.Enabled, j.RunImmediately, j.QueueWhenOffline, j.OperatorAuthored, requiredImportDBTime(j.CreatedAt),
+			j.Enabled, j.RunImmediately, j.QueueWhenOffline, j.OperatorAuthored, c.plan.By.made().Peer, c.plan.By.made().Act, requiredImportDBTime(j.CreatedAt),
 			nullableDBTimeText(j.LastRunAt), j.LastRunStatus)
 		if err != nil {
 			return fmt.Errorf("import: cron job %q: %w", j.Name, err)

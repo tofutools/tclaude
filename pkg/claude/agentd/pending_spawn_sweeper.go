@@ -260,6 +260,7 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 		ProfileContext:        ps.ProfileContext,
 		ReplyToConv:           ps.ReplyToConv,
 		SpawnedByConv:         ps.SpawnedByConv,
+		RequesterPeer:         ps.MadeByPeer,
 		// The durable agent_id companions (JOH-321 F2): minutes have passed since
 		// the spawn was recorded, so the spawner may have rotated. These let
 		// finishSpawnEnrollment re-resolve its LIVE generation for the briefing

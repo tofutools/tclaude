@@ -234,6 +234,10 @@ func rebindFederationIdentityTx(tx *sql.Tx, old, next string, newKey, pinnedKey 
 	if _, err := tx.Exec(`UPDATE agent_cron_jobs SET owner_peer=? WHERE owner_peer=?`, next, old); err != nil {
 		return err
 	}
+	// So does what it set up here as this node's operator.
+	if err := rebindPeerMarksTx(tx, old, next); err != nil {
+		return err
+	}
 	// So do its spawns in the queue.
 	if _, err := tx.Exec(`UPDATE spawn_queue SET requester_peer=? WHERE requester_peer=?`, next, old); err != nil {
 		return err
@@ -406,34 +410,44 @@ func closeIdentityCapabilitiesTx(tx *sql.Tx, old string, now time.Time) error {
 // RevokeFederationIdentity blocks automatic succession and removes remaining
 // authority. A retired predecessor never rolls an accepted successor back.
 func RevokeFederationIdentity(instance string, now time.Time) error {
+	_, err := RevokeFederationIdentityPausing(instance, now)
+	return err
+}
+
+// RevokeFederationIdentityPausing is RevokeFederationIdentity, and lists what of the machine's was
+// paused.
+func RevokeFederationIdentityPausing(instance string, now time.Time) (paused []PeerSetup, err error) {
 	if !proto.ValidInstanceID(instance) {
-		return errors.New("invalid instance ID")
+		return nil, errors.New("invalid instance ID")
 	}
 	d, err := Open()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := d.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	r := proto.Rotation{Version: 1, OldID: instance}
 	raw, _ := json.Marshal(r)
 	if _, err = tx.Exec(`INSERT INTO federation_identity_rotations(old_instance,new_instance,statement,state,received_at,accept_after,reason) VALUES(?,'',?,'revoked',?,?,'operator revoked predecessor') ON CONFLICT(old_instance) DO UPDATE SET state=CASE WHEN state IN ('accepted','recovered') THEN state ELSE 'revoked' END,reason='operator revoked predecessor'`, instance, string(raw), dbTime(now), dbTime(now)); err != nil {
-		return err
+		return nil, err
 	}
 	if err = closeIdentityCapabilitiesTx(tx, instance, now); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err = tx.Exec(`DELETE FROM federation_peers WHERE instance_id=?`, instance); err != nil {
-		return err
+		return nil, err
 	}
 	// The cron jobs it scheduled here go with it, as on unlinking.
 	if err = deletePeerCronJobsTx(tx, instance); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	if paused, err = pausePeerSetupsTx(tx, instance, true); err != nil {
+		return nil, err
+	}
+	return paused, tx.Commit()
 }
 
 // RetireLocalFederationIdentity invalidates capabilities created under the

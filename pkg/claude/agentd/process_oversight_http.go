@@ -317,7 +317,7 @@ func handleProcessRunConcernAnswer(w http.ResponseWriter, r *http.Request) {
 	// one the sweep passed up meanwhile is no longer this holder's to settle.
 	case processConcernContinue:
 		if resolved, err = db.ResolveProcessRunConcernAt(runID, id, c.Level, c.Holder, processConcernContinue, note, actor); err == nil {
-			err = resumeProcessRunFor(runID, actor)
+			err = resumeProcessRunFor(runID, actor, changeByOf(r))
 		}
 	case processConcernPause:
 		if err = pauseProcessRunFor(runID, actor); err == nil {

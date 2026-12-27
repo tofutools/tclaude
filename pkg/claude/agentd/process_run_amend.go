@@ -283,6 +283,9 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 			writeProcessAmendError(w, err)
 			return
 		}
+		if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+			slog.Warn("process amend: keep who changed the run", "run", runID, "error", err)
+		}
 	} else if err := postProcessAmendmentCard(runID, id); err != nil {
 		slog.Warn("process amend: card failed", "run", runID, "amendment", id, "error", err)
 	}
@@ -442,6 +445,9 @@ func answerProcessAmendmentCard(orig *db.HumanMessage, a db.ProcessRunAmendment,
 					"the run moved on since this amendment was proposed; it was not applied and has to be proposed again")
 			}
 			return nil, replyFail(http.StatusConflict, "process_amendment", err.Error())
+		}
+		if err := db.MarkProcessRunChanged(a.RunID, db.ChangeBy{Operator: true}); err != nil {
+			slog.Warn("process amend: keep who changed the run", "run", a.RunID, "error", err)
 		}
 		outcome = "applied"
 	}

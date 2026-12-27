@@ -384,7 +384,7 @@ type trustParams struct {
 	Profile          string `long:"profile" optional:"true" help:"Apply this local node profile at trust"`
 	NoDefaultProfile bool   `long:"no-default-profile" help:"Skip the default peer profile"`
 	Level            string `long:"level" optional:"true" help:"Local trust level: restricted or unrestricted (own machines only)"`
-	Yes              bool   `long:"yes" help:"Confirm unrestricted access, or links that are live again, without prompting"`
+	Yes              bool   `long:"yes" help:"Confirm unrestricted access, links that are live again, or what stops with a lower level, without prompting"`
 	Instance         string `pos:"true" help:"Instance id (or 8+ char prefix) from 'tclaude federation peers'"`
 	Label            string `long:"label" optional:"true" help:"Short local name for the peer, used in addresses (member@label)"`
 }
@@ -406,6 +406,7 @@ func trustCmd() *cobra.Command {
 				Level       string                        `json:"level"`
 				Was         string                        `json:"was"`
 				Links       []standingLink                `json:"links"`
+				Stops       peerStops                     `json:"stops"`
 				Plan        *db.FederationNodeProfilePlan `json:"plan"`
 			}
 			if rc := post(cliStderr, "/v1/federation/peers/trust", in, &preview); rc != 0 {
@@ -438,10 +439,16 @@ func trustCmd() *cobra.Command {
 					os.Exit(fail(cliStderr, e))
 				}
 			}
+			if preview.Was == "unrestricted" && preview.Level == "restricted" {
+				if e := confirmPeerStops(preview.Stops, p.Yes, "Type yes to restrict it: "); e != nil {
+					os.Exit(fail(cliStderr, e))
+				}
+			}
 			in["preview"] = false
 			var out struct {
-				InstanceID  string `json:"instance_id"`
-				Fingerprint string `json:"fingerprint"`
+				InstanceID  string         `json:"instance_id"`
+				Fingerprint string         `json:"fingerprint"`
+				Stopped     []db.PeerSetup `json:"stopped"`
 			}
 			if rc := post(cliStderr, "/v1/federation/peers/trust", in, &out); rc != 0 {
 				os.Exit(rc)
@@ -449,6 +456,7 @@ func trustCmd() *cobra.Command {
 			fmt.Fprintf(cliStdout, "trusted %s (fingerprint %s)\n", out.InstanceID, out.Fingerprint)
 			if preview.Was == "unrestricted" && preview.Level == "restricted" {
 				printLinksKept(cliStdout, preview.Links)
+				printPeerStopped(cliStdout, out.Stopped)
 			}
 		},
 	}.ToCobra()
@@ -458,16 +466,34 @@ type peerParam struct {
 	Peer string `pos:"true" help:"Peer label, name, or instance id"`
 }
 
+type untrustParams struct {
+	Peer string `pos:"true" help:"Peer label, name, or instance id"`
+	Yes  bool   `long:"yes" help:"Don't ask, whatever stops with it"`
+}
+
 func untrustCmd() *cobra.Command {
-	return boa.CmdT[peerParam]{
+	return boa.CmdT[untrustParams]{
 		Use:         "untrust",
-		Short:       "Stop trusting a peer; its grants and cached catalog are removed. Its links between groups stay, but carry nothing",
+		Short:       "Stop trusting a peer; its grants and cached catalog are removed, and what it set up here is paused. Its links between groups stay, but carry nothing",
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *peerParam, _ *cobra.Command, _ []string) {
-			if rc := post(cliStderr, "/v1/federation/peers/untrust", map[string]any{"instance": p.Peer}, nil); rc != 0 {
+		RunFunc: func(p *untrustParams, _ *cobra.Command, _ []string) {
+			var preview struct {
+				Stops peerStops `json:"stops"`
+			}
+			if rc := post(cliStderr, "/v1/federation/peers/untrust", map[string]any{"instance": p.Peer, "preview": true}, &preview); rc != 0 {
+				os.Exit(rc)
+			}
+			if e := confirmPeerStops(preview.Stops, p.Yes, "Type yes to untrust it: "); e != nil {
+				os.Exit(fail(cliStderr, e))
+			}
+			var out struct {
+				Stopped []db.PeerSetup `json:"stopped"`
+			}
+			if rc := post(cliStderr, "/v1/federation/peers/untrust", map[string]any{"instance": p.Peer}, &out); rc != 0 {
 				os.Exit(rc)
 			}
 			fmt.Fprintln(cliStdout, "untrusted", p.Peer)
+			printPeerStopped(cliStdout, out.Stopped)
 		},
 	}.ToCobra()
 }

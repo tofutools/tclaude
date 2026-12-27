@@ -217,12 +217,23 @@ func handleFederationIdentityRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Apply {
-		writeJSON(w, 200, map[string]any{"instance": instance, "effect": "block predecessor rotation/replay, revoke its remaining trust and model capabilities; an already accepted successor remains current", "apply": "federation identity revoke-old " + instance + " --apply"})
+		stops, err := whatStops(instance, true)
+		if err != nil {
+			writeFedErr(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"instance": instance, "stops": stops, "effect": "block predecessor rotation/replay, revoke its remaining trust and model capabilities; an already accepted successor remains current", "apply": "federation identity revoke-old " + instance + " --apply"})
 		return
 	}
 	finish := lockAwayAuthorityMutation(instance)
 	teleportLeaseMu.Lock()
-	err := db.RevokeFederationIdentity(instance, time.Now())
+	machine := db.FederationPeer{InstanceID: instance}
+	if p, e := db.GetFederationPeer(instance); e == nil && p != nil {
+		machine = *p
+	}
+	stopped, err := endPeerSetups(machine, true, func() ([]db.PeerSetup, error) {
+		return db.RevokeFederationIdentityPausing(instance, time.Now())
+	})
 	teleportLeaseMu.Unlock()
 	finish()
 	if err != nil {
@@ -230,7 +241,7 @@ func handleFederationIdentityRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recordFederationAudit("federation.identity.revoked", instance, "", "", "operator revoked old identity", 200)
-	writeJSON(w, 200, map[string]any{"revoked": instance})
+	writeJSON(w, 200, map[string]any{"revoked": instance, "stopped": stopped})
 	_ = reloadFederation()
 }
 

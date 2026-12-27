@@ -1586,6 +1586,7 @@ func pendingSpawnFromParams(g *db.AgentGroup, p spawnParams, label string) *db.P
 		ProfileContext:      p.ProfileContext,
 		ReplyToConv:         p.ReplyToConv,
 		SpawnedByConv:       p.SpawnedByConv,
+		MadeByPeer:          p.RequesterPeer,
 		WorktreePath:        p.WorktreePath,
 		WorktreeBranch:      p.WorktreeBranch,
 		IsOwner:             p.IsOwner,

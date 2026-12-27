@@ -32,7 +32,7 @@ func setStandingOrderEnabledForTest(t *testing.T, id int64, enabled bool) {
 	require.NoError(t, err)
 	require.NotNil(t, current)
 	require.NoError(t, SetStandingOrderEnabled(
-		id, enabled, current.RowVersion))
+		id, enabled, current.RowVersion, ChangeBy{Operator: true}))
 }
 
 func TestStandingOrder_InsertAndRead(t *testing.T) {
@@ -144,13 +144,13 @@ func TestStandingOrder_GlobalTargetAndAdditionalGroupScopes(t *testing.T) {
 	additional, err := CreateAgentGroup("additional", "")
 	require.NoError(t, err)
 	sameGlobal, err := SetStandingOrderGroupScope(
-		globalID, additional, storedGlobal.RowVersion, true)
+		globalID, additional, storedGlobal.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 	assert.Empty(t, sameGlobal.AdditionalGroupIDs,
 		"a global target does not persist a redundant group activation")
 	assert.Equal(t, storedGlobal.RowVersion, sameGlobal.RowVersion)
 	_, err = SetStandingOrderGroupScope(
-		globalID, additional, storedGlobal.RowVersion, false)
+		globalID, additional, storedGlobal.RowVersion, false, ChangeBy{Operator: true})
 	assert.ErrorIs(t, err, ErrStandingOrderInvalid,
 		"global scope is changed from Automations, not detached per group")
 
@@ -162,7 +162,7 @@ func TestStandingOrder_GlobalTargetAndAdditionalGroupScopes(t *testing.T) {
 	require.NoError(t, err)
 
 	assigned, err := SetStandingOrderGroupScope(
-		orderID, additional, current.RowVersion, true)
+		orderID, additional, current.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 	assert.Equal(t, []int64{additional}, assigned.AdditionalGroupIDs)
 	assert.Equal(t, int64(1), assigned.Revision,
@@ -170,22 +170,22 @@ func TestStandingOrder_GlobalTargetAndAdditionalGroupScopes(t *testing.T) {
 	assert.Equal(t, int64(2), assigned.RowVersion)
 
 	_, err = SetStandingOrderGroupScope(
-		orderID, additional, current.RowVersion, false)
+		orderID, additional, current.RowVersion, false, ChangeBy{Operator: true})
 	assert.ErrorIs(t, err, ErrStandingOrderVersionConflict)
 
 	same, err := SetStandingOrderGroupScope(
-		orderID, additional, assigned.RowVersion, true)
+		orderID, additional, assigned.RowVersion, true, ChangeBy{Operator: true})
 	require.NoError(t, err)
 	assert.Equal(t, assigned.RowVersion, same.RowVersion,
 		"idempotent assignment does not re-arm delivery")
 
 	_, err = SetStandingOrderGroupScope(
-		orderID, primary, same.RowVersion, false)
+		orderID, primary, same.RowVersion, false, ChangeBy{Operator: true})
 	assert.ErrorIs(t, err, ErrStandingOrderInvalid,
 		"the Groups tab cannot detach the primary authoring scope")
 
 	removed, err := SetStandingOrderGroupScope(
-		orderID, additional, same.RowVersion, false)
+		orderID, additional, same.RowVersion, false, ChangeBy{Operator: true})
 	require.NoError(t, err)
 	assert.Empty(t, removed.AdditionalGroupIDs)
 	assert.Equal(t, int64(1), removed.Revision)
@@ -447,7 +447,7 @@ func TestStandingOrder_EnableDisableNoOpIsIdempotent(t *testing.T) {
 	require.NotNil(t, before)
 
 	require.NoError(t, SetStandingOrderEnabled(
-		id, true, before.RowVersion))
+		id, true, before.RowVersion, ChangeBy{Operator: true}))
 	after, err := GetStandingOrder(id)
 	require.NoError(t, err)
 	require.NotNil(t, after)

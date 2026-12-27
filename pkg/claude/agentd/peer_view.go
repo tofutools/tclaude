@@ -52,9 +52,9 @@ func peerViewHandlerFor(instanceID string, principal *proto.PeerViewAgent) http.
 				writeError(w, 403, "peer_view", "trusted peer required")
 				return
 			}
-			r = withPeerNode(r, instanceID)
 			out := &peerViewResponse{header: make(http.Header)}
 			view := &peerView{peer: p, agent: principal}
+			r = withPeerNode(r, instanceID, view.unrestricted())
 			if principal != nil {
 				if status, code, msg := agentPeerViewRefusal(instanceID, pattern, r, principal); status != 0 {
 					writeError(w, status, code, msg)

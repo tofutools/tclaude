@@ -102,7 +102,7 @@ func handleProcessRunPause(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
 	setAuditDetail(r, "run: "+runID)
 	processRunPauseGate.Lock()
-	_, changed, err := db.SetProcessRunPaused(runID, true, string(actor))
+	_, changed, err := db.SetProcessRunPaused(runID, true, string(actor), changeByOf(r))
 	processRunPauseGate.Unlock()
 	if err != nil {
 		writeProcessRuntimeError(w, err)
@@ -122,8 +122,8 @@ func handleProcessRunPause(w http.ResponseWriter, r *http.Request) {
 
 // releaseProcessRunPause clears an operator pause ahead of a resume and
 // re-delivers whatever waited on it. It reports whether a pause was cleared.
-func releaseProcessRunPause(runID, actor string) (bool, error) {
-	_, changed, err := db.SetProcessRunPaused(runID, false, actor)
+func releaseProcessRunPause(runID, actor string, by db.ChangeBy) (bool, error) {
+	_, changed, err := db.SetProcessRunPaused(runID, false, actor, by)
 	if err != nil {
 		return false, err
 	}

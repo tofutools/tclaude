@@ -86,7 +86,7 @@ func startPeerViewJob(peer string, r *http.Request, serve func(*peerViewResponse
 	peerViewJobs.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), peerViewJobTimeout)
-	req := withPeerNode(r.Clone(ctx), peer)
+	req := withPeerNode(r.Clone(ctx), peer, changeByOf(r).Full)
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	// Trust is rechecked while the job runs, as on every request: a peer no
 	// longer trusted, one started unrestricted that no longer is, or

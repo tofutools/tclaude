@@ -138,6 +138,10 @@ type waveDeploy struct {
 	proofDirs         []string
 	codexGitCommonDir string
 	effectiveSandbox  *sandboxpolicy.Snapshot
+	// byPeer is the linked machine that deploys the template, "" for none.
+	byPeer string
+	// over tells before each agent that the deployment has ended meanwhile; nil: it hasn't.
+	over func() bool
 }
 
 // waveDeployFromChoreography rebuilds a deployment's wave inputs from its
@@ -160,6 +164,11 @@ func waveDeployFromChoreography(c *db.WaveChoreography) waveDeploy {
 		proofDirs:            c.ProofDirs,
 		codexGitCommonDir:    c.CodexGitCommonDir,
 		effectiveSandbox:     effectiveSandboxForWave(c),
+		byPeer:               c.MadeByPeer,
+		over: func() bool {
+			now, err := db.GetWaveChoreography(c.GroupID)
+			return err != nil || now == nil
+		},
 	}
 }
 
@@ -188,6 +197,9 @@ func spawnWaveAgents(g *db.AgentGroup, agents []db.GroupTemplateAgent, existing 
 		SpawnedOrder: []string{},
 	}
 	for _, a := range agents {
+		if d.over != nil && d.over() {
+			break
+		}
 		res, spawned := spawnWaveAgent(g, a, existing, d)
 		if !spawned {
 			wr.failMember(res)
@@ -989,8 +1001,10 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 	if changed {
 		// A new activation was observed this tick — persist it so the flag
 		// survives a restart, even if the gate hasn't fully released yet.
-		if err := db.UpsertWaveChoreography(c); err != nil {
+		if on, err := db.AdvanceWaveChoreography(c); err != nil {
 			slog.Warn("wave runner: persist activation failed", "group", c.GroupName, "error", err)
+		} else if !on {
+			return
 		}
 	}
 	if !released {
@@ -1003,7 +1017,13 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 	wave := c.Waves[c.NextWave]
 	slog.Info("wave runner: spawning wave", "group", c.GroupName, "wave", wave.Wave,
 		"agents", len(wave.Agents), "index", c.NextWave, "of", len(c.Waves))
-	wr := spawnWaveAgents(g, wave.Agents, groupMemberNames(g), waveDeployFromChoreography(c))
+	deploy := waveDeployFromChoreography(c)
+	wr := spawnWaveAgents(g, wave.Agents, groupMemberNames(g), deploy)
+	if deploy.over() {
+		slog.Info("wave runner: deployment ended meanwhile", "group", c.GroupName)
+		cleanupDirWriteProofMarkers(c.ProofToken, c.ProofDirs)
+		return
+	}
 
 	// Accumulate the spawns for the final work-pattern routing.
 	maps.Copy(c.SpawnedConvs, wr.SpawnedConvs)
@@ -1036,19 +1056,14 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 	c.GatingConvs = wr.SpawnedOrder
 	c.Activated = []string{}
 	c.WaveDeadline = time.Now().Add(waveMaxWaitDuration(c.MaxWaitSeconds))
-	// A group delete can land during the spawn above (delete cancels the
-	// choreography in its own tx). Re-check before persisting so a raced delete
-	// isn't undone by re-inserting (upserting) the row we just deleted — a
-	// resurrected row for a dead group. If the group is gone, drop the
-	// choreography instead of resurrecting it (self-healing).
-	if still, err := db.GetAgentGroupByID(c.GroupID); err == nil && still == nil {
-		slog.Info("wave runner: group deleted mid-spawn; dropping choreography", "group", c.GroupName)
-		_ = db.DeleteWaveChoreography(c.GroupID)
-		cleanupDirWriteProofMarkers(c.ProofToken, c.ProofDirs)
-		return
-	}
-	if err := db.UpsertWaveChoreography(c); err != nil {
+	// A group delete can land during the spawn above, and so can the end of the trust in the
+	// machine that deployed: both delete the row in their own tx. Only a row that is still there
+	// advances, so neither is undone.
+	if on, err := db.AdvanceWaveChoreography(c); err != nil {
 		slog.Warn("wave runner: persist advance failed", "group", c.GroupName, "error", err)
+	} else if !on {
+		slog.Info("wave runner: deployment ended mid-spawn", "group", c.GroupName)
+		cleanupDirWriteProofMarkers(c.ProofToken, c.ProofDirs)
 	}
 }
 
@@ -1151,10 +1166,11 @@ func gateReleased(c *db.WaveChoreography) (bool, bool) {
 // materialize is logged and skipped, never aborts the deploy. Returns the count
 // created. Rhythms are validated at template save, so materialize is a plain
 // insert.
-func materializeRhythms(g *db.AgentGroup, rhythms []db.Rhythm, ownerConv string) int {
+func materializeRhythms(g *db.AgentGroup, rhythms []db.Rhythm, ownerConv string, by db.ChangeBy) int {
 	created := 0
 	for _, rh := range rhythms {
 		job := &db.AgentCronJob{
+			By:              by,
 			Name:            g.Name + "-" + rh.Name,
 			TargetKind:      db.CronTargetGroup,
 			GroupID:         g.ID,

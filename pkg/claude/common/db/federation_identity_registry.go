@@ -36,6 +36,12 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"federation_peer_questions", "peer", IdentityRebind},
 	{"agent_cron_jobs", "owner_peer", IdentityRebind},
 	{"spawn_queue", "requester_peer", IdentityRebind},
+	{"agent_cron_jobs", "made_by_peer", IdentityRebind},
+	{"trigger_rules", "made_by_peer", IdentityRebind},
+	{"agent_standing_orders", "made_by_peer", IdentityRebind},
+	{"process_runs", "made_by_peer", IdentityRebind},
+	{"group_wave_choreography", "made_by_peer", IdentityRebind},
+	{"pending_spawns", "made_by_peer", IdentityRebind},
 	// In a participant's name (ChatElsewhere): rebindChatElsewhereTx.
 	{"chat_posts", "author", IdentityRebind},
 	{"chat_posts", "ended", IdentityRebind},

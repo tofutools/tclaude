@@ -64,6 +64,7 @@ func handleDashboardTriggers(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		rule.By = dashboardChangeBy(r)
 		triggerAuthorityMu.Lock()
 		id, err := db.InsertTriggerRule(rule)
 		triggerAuthorityMu.Unlock()
@@ -122,7 +123,7 @@ func handleDashboardTrigger(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		triggerAuthorityMu.Lock()
-		err := db.SetTriggerRuleEnabled(id, rv, parts[1] == "enable")
+		err := db.SetTriggerRuleEnabled(id, rv, parts[1] == "enable", dashboardChangeBy(r))
 		triggerAuthorityMu.Unlock()
 		if err != nil {
 			writeTriggerError(w, err)
@@ -147,6 +148,7 @@ func handleDashboardTrigger(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		replacement.By = dashboardChangeBy(r)
 		triggerAuthorityMu.Lock()
 		err := db.UpdateTriggerRule(id, rv, replacement)
 		triggerAuthorityMu.Unlock()
@@ -297,6 +299,9 @@ func writeDashboardTrigger(w http.ResponseWriter, id int64) {
 	writeJSON(w, 200, triggerView(rule))
 }
 func writeTriggerError(w http.ResponseWriter, err error) {
+	if writePeerTrustError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, db.ErrTriggerInvalid):
 		writeError(w, 400, "invalid_trigger", err.Error())

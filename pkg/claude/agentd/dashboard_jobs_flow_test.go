@@ -123,7 +123,7 @@ func TestDashboardJobs_UnifiedListing(t *testing.T) {
 	order, err := db.GetStandingOrder(orderID)
 	require.NoError(t, err)
 	_, err = db.SetStandingOrderGroupScope(
-		orderID, additionalGroupID, order.RowVersion, true)
+		orderID, additionalGroupID, order.RowVersion, true, db.ChangeBy{Operator: true})
 	require.NoError(t, err)
 	_, err = db.RecordStandingDelivery(&db.StandingDelivery{
 		OrderID:       orderID,

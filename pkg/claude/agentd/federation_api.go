@@ -865,7 +865,14 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 		if existing != nil {
 			was = existing.TrustLevel
 		}
-		writeJSON(w, 200, map[string]any{"instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "was": was, "links": links, "profile": profile, "plan": plan, "applied": false})
+		stops := peerStops{Items: []db.PeerSetup{}}
+		if was == db.FederationTrustUnrestricted && req.Level != was {
+			if stops, err = whatStops(entry.InstanceID, false); err != nil {
+				writeFedErr(w, err)
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]any{"instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "was": was, "links": links, "stops": stops, "profile": profile, "plan": plan, "applied": false})
 		return
 	}
 	if profile == nil && req.PreviewToken != "" {
@@ -880,11 +887,20 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "confirmation_required", "confirm fingerprint "+proto.Fingerprint(entry.PubKey)+": unrestricted grants all peer permissions on all live groups, automatic spawn, and local unscoped grants towards this peer; interactive terminal attach includes harness approval answers")
 		return
 	}
-	if profile != nil {
-		plan, err = db.PlanFederationNodeProfile(profile.ID, entry.InstanceID, req.PreviewToken, newPeer)
-	} else {
-		err = db.TrustFederationPeer(db.FederationPeer{TrustLevel: req.Level, InstanceID: entry.InstanceID, PubKey: entry.PubKey, Label: req.Label, Name: proto.SafeName(entry.Name, true)})
+	machine := newPeer
+	if existing != nil {
+		machine = existing
 	}
+	stopped, err := endPeerSetups(*machine, false, func() ([]db.PeerSetup, error) {
+		if profile == nil {
+			return db.TrustFederationPeerPausing(db.FederationPeer{TrustLevel: req.Level, InstanceID: entry.InstanceID, PubKey: entry.PubKey, Label: req.Label, Name: proto.SafeName(entry.Name, true)})
+		}
+		var err error
+		if plan, err = db.PlanFederationNodeProfile(profile.ID, entry.InstanceID, req.PreviewToken, newPeer); err != nil {
+			return nil, err
+		}
+		return plan.Stops, nil
+	})
 	if err != nil {
 		writeError(w, 409, "conflict", err.Error())
 		return
@@ -899,7 +915,7 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 			rt.sendControl(entry.InstanceID, proto.KindCatalogReq, "", struct{}{})
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "profile": profile, "plan": plan})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "profile": profile, "plan": plan, "stopped": stopped})
 }
 
 func validFedLabel(s string) bool {
@@ -932,16 +948,27 @@ func handleFederationUntrust(w http.ResponseWriter, r *http.Request) {
 		writeFedErr(w, err)
 		return
 	}
+	if req.Preview {
+		stops, err := whatStops(p.InstanceID, true)
+		if err != nil {
+			writeFedErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"instance_id": p.InstanceID, "label": p.Label, "stops": stops, "applied": false})
+		return
+	}
 	finish := lockAwayAuthorityMutation(p.InstanceID)
 	defer finish()
-	waited := queuedSpawnsOfPeer(p.InstanceID)
-	if _, err := db.UntrustFederationPeer(p.InstanceID); err != nil {
+	stopped, err := endPeerSetups(*p, true, func() ([]db.PeerSetup, error) {
+		_, stopped, err := db.UntrustFederationPeerPausing(p.InstanceID)
+		return stopped, err
+	})
+	if err != nil {
 		writeFedErr(w, err)
 		return
 	}
-	tellSpawnsEndedByUnlink(waited)
 	setAuditTargetLabel(r, p.InstanceID)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": p.InstanceID})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": p.InstanceID, "stopped": stopped})
 }
 
 type fedOutboxJSON struct {

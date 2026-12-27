@@ -58,6 +58,7 @@ func handleDashboardStandingOrderCreate(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	order.By = dashboardChangeBy(r)
 	id, err := db.InsertStandingOrder(order)
 	if err != nil {
 		writeDashboardStandingOrderError(w, "create", err)
@@ -106,7 +107,7 @@ func handleDashboardStandingOrderAPI(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		if err := db.SetStandingOrderEnabled(id, enabled, rowVersion); err != nil {
+		if err := db.SetStandingOrderEnabled(id, enabled, rowVersion, dashboardChangeBy(r)); err != nil {
 			writeDashboardStandingOrderError(w, "toggle", err)
 			return
 		}
@@ -123,6 +124,7 @@ func handleDashboardStandingOrderAPI(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		replacement.By = dashboardChangeBy(r)
 		if err := db.UpdateStandingOrder(id, rowVersion, replacement); err != nil {
 			writeDashboardStandingOrderError(w, "update", err)
 			return
@@ -434,6 +436,9 @@ func standingOrderHookHarnessesForGroupBestEffort(groupID int64) map[string]bool
 }
 
 func writeDashboardStandingOrderError(w http.ResponseWriter, operation string, err error) {
+	if writePeerTrustError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, db.ErrStandingOrderInvalid):
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())

@@ -92,6 +92,26 @@ answers it from this node's human inbox). Each side chooses its own level;
 the hub cannot set it. Downgrading or untrusting affects subsequent authorization
 reads immediately, including reads by in-flight operations.
 
+**What the peer set up here stops with the trust.** tclaude keeps which linked
+machine made, changed or switched on a schedule, a trigger, a standing order or a
+process run here. Restrict or untrust that peer, apply a profile that restricts
+it, or revoke its key, and all of those are paused in the same step. Its spawns
+that wait in the queue, and the agents of a template it deployed that haven't
+started, don't start any more. Nothing is deleted, and agents that already run go
+on. `trust` and `untrust` list what stops before they ask (`--yes` skips the
+question; without a terminal they don't ask), and the list is in Messages
+afterwards.
+
+- Switch on what should go on. Only you can, or another peer you trust
+  unrestricted, which then answers for it. What you switch on, or change, is yours
+  from then on.
+- Trusting the peer again switches nothing on.
+- A new time, or switching something off, does not make it the peer's.
+- What was set up before tclaude kept this names no machine. The list says so as
+  long as something of that kind goes on: look through your automations yourself.
+- What an agent sets up is the agent's, also if the peer started that agent. What
+  is typed in a terminal here is not told apart either.
+
 [Links between groups](#group-links-and-peer-proposals) keep their settings through both. Restricting a
 peer leaves its links as they were set, but a link into a group here carries
 something only while the group is shared with the peer: by a grant, or by
