@@ -535,30 +535,31 @@ func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[s
 // deployAccess works out once what each agent of a roster gets, for an agent that deploys it:
 // what is judged, what the operator is shown and what every wave gives is the same then,
 // whatever happens to the profiles and roles meanwhile. An agent whose access does not resolve
-// (a profile that is gone or disabled) is left out. Nil for the operator's own deploys, whose
-// waves read the profiles as they are.
-func deployAccess(agents []db.GroupTemplateAgent, callerConvID string) (map[string]db.WaveAccess, error) {
+// (a profile that is gone or disabled) is not in access, and refused says why. Both are nil for
+// the operator's own deploys, whose waves read the profiles as they are.
+func deployAccess(agents []db.GroupTemplateAgent, callerConvID string) (access map[string]db.WaveAccess, refused map[string]*spawnFailure, err error) {
 	if callerConvID == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
-	out := make(map[string]db.WaveAccess, len(agents))
+	access, refused = make(map[string]db.WaveAccess, len(agents)), map[string]*spawnFailure{}
 	for _, a := range agents {
 		roles, roleFail := resolveTemplateAgentRoles(a)
 		if roleFail != nil {
-			return nil, fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
+			return nil, nil, fmt.Errorf("template agent %q: could not resolve role to check what this deploy would confer: %s",
 				a.Name, roleFail.Msg)
 		}
 		owner, given, fail := resolveTemplateAgentAccess(a, roles)
 		if fail != nil {
+			refused[a.Name] = fail
 			continue
 		}
 		overrides := make(map[string]db.PermissionOverride, len(given))
 		for _, ov := range given {
 			overrides[ov.Slug] = ov.Override
 		}
-		out[a.Name] = db.WaveAccess{Owner: owner, Overrides: overrides}
+		access[a.Name] = db.WaveAccess{Owner: owner, Overrides: overrides}
 	}
-	return out, nil
+	return access, refused, nil
 }
 
 // agentPermissionOverrides reads a live agent's complete per-slug override set

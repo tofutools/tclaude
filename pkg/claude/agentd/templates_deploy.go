@@ -351,6 +351,27 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// reinforcedGroupStill reads g again and checks once more that tmpl can be deployed into it.
+func reinforcedGroupStill(w http.ResponseWriter, g *db.AgentGroup, tmpl *db.GroupTemplate) (*db.AgentGroup, bool) {
+	now, err := db.GetAgentGroupByID(g.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return nil, false
+	}
+	if now == nil || now.Name != g.Name {
+		writeError(w, http.StatusConflict, "changed", "the group was renamed or deleted before this was approved; nothing was started")
+		return nil, false
+	}
+	if !requireGroupActive(w, now) {
+		return nil, false
+	}
+	if httpErr := validateReinforcement(now, tmpl); httpErr != nil {
+		writeError(w, httpErr.status, httpErr.code, httpErr.msg)
+		return nil, false
+	}
+	return now, true
+}
+
 // reinforceHTTPError is a validation rejection that handleTemplateReinforce
 // turns into an HTTP error. Kept as a small typed value so validateReinforcement
 // can express the several distinct refusals (missing/full/collision/in-flight)

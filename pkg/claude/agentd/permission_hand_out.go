@@ -290,10 +290,14 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 func sayDeploy(roster []db.GroupTemplateAgent, access map[string]db.WaveAccess, group string, reinforce bool) string {
 	out := []string{"New agents in the group " + group}
 	for _, a := range roster {
-		if gets, ok := access[a.Name]; ok {
-			// Agents added to a group that is there do not become its owners.
-			out = append(out, sayBirth(strconv.Quote(clipRunes(a.Name, 80)), gets.Owner && !reinforce, gets.Overrides))
+		name := strconv.Quote(clipRunes(a.Name, 80))
+		gets, ok := access[a.Name]
+		if !ok {
+			out = append(out, name+" is not started: its profile cannot be used")
+			continue
 		}
+		// Agents added to a group that is there do not become its owners.
+		out = append(out, sayBirth(name, gets.Owner && !reinforce, gets.Overrides))
 	}
 	return strings.Join(out, "\n")
 }

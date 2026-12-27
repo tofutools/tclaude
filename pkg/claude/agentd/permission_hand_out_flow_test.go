@@ -347,13 +347,15 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 		}}).Code)
 
 	deploy := map[string]any{"group_name": "made", "mission": "m", "cwd": t.TempDir()}
-	rec := h.call(deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
-	proof := proofAsked.FindStringSubmatch(rec.Body.String())
-	require.NotNil(t, proof, rec.Body.String())
-	require.NoError(t, os.WriteFile(filepath.Join(proof[1], ".tclaude-write-proof-"+proof[2]), nil, 0o600))
-	deploy["write_proof_token"] = proof[2]
-	rec = h.call(deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
+	rec := agentReqProof(t, h.f, deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var res struct {
+		Failed        int `json:"failed"`
+		PendingAgents int `json:"pending_agents"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+	assert.Equal(t, 1, res.Failed, "the deploy says that the one with the profile that is off will not come: %s", rec.Body)
+	assert.Equal(t, 1, res.PendingAgents)
 	agentd.WaitForBackgroundForTest()
 
 	off.Disabled = false
@@ -371,4 +373,59 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 	dev := memberByRole(t, "made", "dev")
 	require.NotEmpty(t, dev)
 	assert.NotContains(t, handOutSlugsOf(t, dev), agentd.PermHumanNotify)
+}
+
+// A name alone in a group's grants keeps the limit that is there, and is judged with it: an
+// agent that leaves it as it is needs nothing for it.
+func TestHandOut_GroupGrantThatStaysAsItIs(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions, agentd.PermHumanNotify)
+	g, err := db.GetAgentGroupByName("rich")
+	require.NoError(t, err)
+	limited := `{"group":["alpha"]}`
+	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(g.ID, []db.PermissionGrant{
+		{Slug: agentd.PermGroupsMembersSpawn, Scope: limited, ScopeSpecified: true}}, "test"))
+	rec := h.call(handLead, http.MethodPatch, "/v1/groups/rich",
+		map[string]any{"permissions": []string{agentd.PermGroupsMembersSpawn, agentd.PermHumanNotify}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rows, err := db.ListAgentGroupPermissionRows(g.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		if row.Slug == agentd.PermGroupsMembersSpawn {
+			assert.JSONEq(t, limited, row.ScopeJSON)
+		}
+	}
+}
+
+// A group can change while the operator looks at what a deploy into it gives.
+func TestHandOut_GroupArchivedWhileAsking(t *testing.T) {
+	h := newHandOut(t)
+	spawned := h.f.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
+	require.Equal(t, http.StatusOK, spawned.Code)
+	for _, slug := range []string{agentd.PermTemplatesUse, agentd.PermAgentSpawn, agentd.PermGroupsMembersSpawn} {
+		require.NoError(t, db.GrantAgentPermission(spawned.ConvID, slug, "test"))
+	}
+	require.Equal(t, http.StatusCreated, humanReq(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "more",
+		"agents": []any{map[string]any{"name": "dev", "role": "dev", "permissions": []string{agentd.PermHumanNotify}}}}).Code)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	asked := 0
+	t.Cleanup(agentd.StubApprovalWithSideEffectForTest(true, func() {
+		asked++
+		require.NoError(t, db.ArchiveAgentGroup("rich"))
+	}))
+	body := map[string]any{"group_name": "rich", "task": "t", "cwd": t.TempDir()}
+	send := func() *httptest.ResponseRecorder {
+		req := testharness.JSONRequest(t, http.MethodPost, "/v1/templates/more/reinforce", body)
+		req.Header.Set("X-Tclaude-Ask-Human", "5s")
+		return testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, spawned.ConvID))
+	}
+	rec := send()
+	if proof := proofAsked.FindStringSubmatch(rec.Body.String()); proof != nil {
+		require.NoError(t, os.WriteFile(filepath.Join(proof[1], ".tclaude-write-proof-"+proof[2]), nil, 0o600))
+		body["write_proof_token"] = proof[2]
+		rec = send()
+	}
+	assert.Equal(t, 1, asked, rec.Body.String())
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Zero(t, memberCount(t, "rich"))
 }

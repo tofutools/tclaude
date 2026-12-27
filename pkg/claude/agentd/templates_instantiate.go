@@ -815,7 +815,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// the stored template never mentioned. Checking the template alone would
 	// leave the widest tier of the composition unexamined. See
 	// permission_attenuation.go.
-	access, err := deployAccess(roster, spec.caller)
+	access, refused, err := deployAccess(roster, spec.caller)
 	if err != nil {
 		cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
 		writeSpawnFailure(w, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()})
@@ -829,6 +829,10 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		} else {
 			approved = askToHandOut(w, spec.request, spec.caller, PermPermissionsGrant, refusal,
 				sayDeploy(roster, access, spec.groupName, reinforce))
+		}
+		if approved && reinforce {
+			// The popup can have been open for minutes.
+			spec.intoExisting, approved = reinforcedGroupStill(w, spec.intoExisting, tmpl)
 		}
 		if !approved {
 			cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
@@ -1027,7 +1031,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// Fold the deploy form's per-member profile selections into the roster before
 	// partitioning — so wave 0 AND the persisted choreography for later waves both
 	// carry them. Only members that carried no profile of their own are touched.
-	waves := partitionWaves(roster)
+	waves, notStarted := withoutRefused(partitionWaves(roster), spec.groupName, refused)
 	assignment := normalizeAssignment(spec.assignment)
 	// A zero-agent template creates the group (and materializes rhythms) but
 	// spawns nobody — mirror the pre-JOH-244 empty-roster behaviour instead of
@@ -1083,6 +1087,9 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		codexGitCommonDir:    spec.codexGitCommonDir,
 		effectiveSandbox:     &effectiveSandbox,
 	})
+	for _, res := range notStarted {
+		wr.failMember(res)
+	}
 
 	resp := map[string]any{
 		"group":    spec.groupName,

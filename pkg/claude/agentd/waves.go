@@ -77,6 +77,31 @@ func partitionWaves(agents []db.GroupTemplateAgent) []db.WaveGroup {
 	return out
 }
 
+// withoutRefused takes the agents that the deploy refused out of the waves after the first,
+// whose runner tells nobody, and gives their results for the deploy's own answer. The first wave
+// reports its own.
+func withoutRefused(waves []db.WaveGroup, group string, refused map[string]*spawnFailure) ([]db.WaveGroup, []instantiateAgentResult) {
+	if len(waves) < 2 || len(refused) == 0 {
+		return waves, nil
+	}
+	kept := waves[:1:1]
+	var out []instantiateAgentResult
+	for _, wave := range waves[1:] {
+		var agents []db.GroupTemplateAgent
+		for _, a := range wave.Agents {
+			if fail := refused[a.Name]; fail != nil {
+				out = append(out, instantiateAgentResult{Name: a.Name, FinalName: group + "-" + a.Name, ErrorKind: fail.Kind, Error: fail.Msg})
+				continue
+			}
+			agents = append(agents, a)
+		}
+		if len(agents) > 0 {
+			kept = append(kept, db.WaveGroup{Wave: wave.Wave, Agents: agents})
+		}
+	}
+	return kept, out
+}
+
 // waveDeploy is what every wave of one template deployment spawns with: the
 // process and contexts each agent is briefed with, its working directory and
 // worktrees, who deploys it and who grants its permissions, the template
@@ -235,7 +260,7 @@ func spawnWaveAgent(g *db.AgentGroup, a db.GroupTemplateAgent, existing map[stri
 	if d.access != nil {
 		gets, ok := d.access[a.Name]
 		if !ok {
-			res.ErrorKind, res.Error = "changed", "its profile could not be used when this was deployed, so its rights were not checked; deploy it again"
+			res.ErrorKind, res.Error = "changed", "its profile could not be used when this was deployed, so its rights were not checked; spawn it by itself"
 			return res, false
 		}
 		owner, overrides = gets.Owner, nil

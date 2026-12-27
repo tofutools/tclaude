@@ -982,18 +982,26 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		// whose own hold on a slug is scoped could add that slug to a group it
 		// belongs to and, on the very next request, resolve unscoped: the group
 		// tier unions its rows, and one unscoped row absorbs the tier.
-		conferred := make([]conferredGrant, 0, len(u.normalizedPermissions))
-		for _, grant := range u.normalizedPermissions {
-			conferred = append(conferred, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
-		}
 		rows, err := db.ListAgentGroupPermissionRows(u.g.ID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
 		}
 		has := make([]conferredGrant, 0, len(rows))
+		stored := make(map[string]string, len(rows))
 		for _, row := range rows {
 			has = append(has, conferredGrant{Slug: row.Slug, Scope: row.ScopeJSON})
+			stored[row.Slug] = row.ScopeJSON
+		}
+		keepShownLimits(u.r, u.normalizedPermissions)
+		conferred := make([]conferredGrant, 0, len(u.normalizedPermissions))
+		for i, grant := range u.normalizedPermissions {
+			if u.caller != "" && grant.Scope == "" && !grant.ScopeSpecified {
+				// A name alone keeps the limit that is there: what is judged is what is written.
+				grant.Scope = stored[grant.Slug]
+				u.normalizedPermissions[i].Scope = grant.Scope
+			}
+			conferred = append(conferred, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
 		}
 		added := addedGrants(has, conferred)
 		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, checkGrantAttenuation(u.caller, grantConferee{}, added),
@@ -1194,7 +1202,6 @@ func (u *groupUpdate) applyMembershipPolicy(w http.ResponseWriter) bool {
 		} else if grantedBy == "" {
 			grantedBy = "<human>"
 		}
-		keepShownLimits(u.r, u.normalizedPermissions)
 		if err := db.ReplaceAgentGroupPermissionGrants(u.g.ID, u.normalizedPermissions, grantedBy); err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
