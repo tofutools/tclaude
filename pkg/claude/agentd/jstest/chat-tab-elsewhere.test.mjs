@@ -16,7 +16,7 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true 
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, version: 3, reads: 0, sent: [], error: silent,
+  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], error: silent,
     first: { ...post(1, { body: 'Which day?' }), id: T, thread: undefined, state: { thread: T, replies: replies.length, version: 1, waits_for: { id: us, name: 'you, says laptop' } }, ...first }, replies: [...replies] };
   const api = {
     channels: async () => [],
@@ -26,7 +26,9 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true 
       assert.equal(address, T);
       there.reads += 1;
       if (there.away) throw there.error();
-      return { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version };
+      const answer = { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version };
+      await there.hold;
+      return answer;
     },
     post: async (draft) => {
       there.sent.push(draft);
@@ -167,4 +169,31 @@ test('one that is not open to the operator says so, in no words for a terminal',
   await settle();
   assert.match(root.querySelector('.chat-silent').textContent, /^This thread is not open to you\. It may be gone, or the link to laptop doesn’t open its channel any more\./);
   assert.equal(root.querySelector('.chat-elsewhere .chat-composer'), null);
+});
+
+test('who picked keeps the name when a later reading brings only what changed', async (t) => {
+  const picker = 'agt_0c0c0c0c@laptop';
+  const { root, pass, there } = await setup(t, { first: { choices: { options: [{ label: 'Tuesday' }, { label: 'Friday' }], picked: [1], picked_by: picker, picked_at: at(2) } },
+    replies: [post(2, { author: picker, author_name: 'carl@laptop', body: 'Tuesday' })] });
+  const choices = () => root.querySelector('.chat-elsewhere .chat-choices').textContent;
+  assert.match(choices(), /carl@laptop/);
+  await pass(10);
+  assert.equal(there.reads, 2);
+  assert.match(choices(), /carl@laptop/);
+  assert.doesNotMatch(choices(), /agt_/);
+});
+
+test('a post sent while the thread is being read shows at once', async (t) => {
+  const { there, pass, click, write, texts, settle } = await setup(t);
+  await write('Wednesday');
+  let answer;
+  there.hold = new Promise((resolve) => { answer = resolve; });
+  await pass(10);
+  await click('Send');
+  assert.equal(there.reads, 2, 'the reading from before the post is still under way');
+  there.hold = null;
+  answer();
+  await settle();
+  assert.equal(there.reads, 3);
+  assert.deepEqual(texts(), ['Which day?', 'Wednesday']);
 });
