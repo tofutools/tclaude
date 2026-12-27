@@ -22,7 +22,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { useChannelMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
-import { ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, placeThere } from './chat-tab-elsewhere.js';
+import { ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, mayReact, placeThere } from './chat-tab-elsewhere.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
@@ -172,6 +172,14 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 // muteAction is the bell in the bar over what is open on another machine.
 const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
 
+// reactMenu opens the menu of a post on another machine, which has only the reactions.
+const reactMenu = (reading, writing) => (row) => {
+  const { posts, first, channel, can } = reading.feed.peek().view.peek();
+  const post = [first, ...posts].find((one) => one && one.id === row.dataset.post);
+  const reactions = mayReact(can, channel) ? writing.reactions : null;
+  if (post && !post.deleted_at && (reactions || post.reactions?.length)) openPostMenu({ post, parts: [], reactions });
+};
+
 // What is open on another machine: a channel, and a thread over it or by itself.
 function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
   const { address, feed } = state.elsewhere.channel;
@@ -183,11 +191,8 @@ function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
     actions: channel ? muteAction(known?.mute, 'channel', { channel: { ...channel, mute: known?.mute } }, writing.actions) : [],
   }, active && !covered);
-  const onTap = (event) => {
-    const row = !event.defaultPrevented && !event.target.closest(CONTROLS) && !globalThis.getSelection?.()?.toString() && event.target.closest('.chat-post[data-post]');
-    if (row) show(row.dataset.post);
-  };
-  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} writing=${writing} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
+  const onTap = (post) => { if (!globalThis.getSelection?.()?.toString()) show(post); };
+  return html`<${Posts} hidden=${covered} onTap=${onTap} onMenu=${reactMenu(state.elsewhere.channel, writing)} onCard=${() => {}}><${ElsewhereChannel} writing=${writing} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /><//>`;
 }
 
 function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
@@ -200,7 +205,7 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
       : toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true }))),
     actions: first ? muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions) : [],
   }, active);
-  return html`<div class="phone-chat-posts"><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /></div>`;
+  return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
 }
 
 function ElsewhereScreen({ state, writing, active }) {

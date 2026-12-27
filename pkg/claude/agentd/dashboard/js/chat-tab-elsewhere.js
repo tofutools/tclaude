@@ -12,7 +12,7 @@ import htm from 'htm';
 import { batch, signal } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { Composer } from './chat-tab-composer.js';
-import { canWrite, clockTime, latelyIn, threadStatus } from './chat-tab-model.js';
+import { OPERATOR, canWrite, clockTime, latelyIn, threadStatus } from './chat-tab-model.js';
 import { unreached } from './chat-tab-actions.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
@@ -45,10 +45,14 @@ export function whyNot(error, machine, what = 'thread') {
 // Who picked is told by an id: people are the names in the thread, kept from reading to reading,
 // as a later one brings only what changed.
 const plainPost = (people) => (post) => ({
-  ...post, channels: undefined,
+  ...ownReactions(post), channels: undefined,
   ...(post.state ? { state: { ...post.state, tasks: undefined } } : {}),
   ...(post.choices?.picked_by ? { choices: { ...post.choices, picked_by: people.get(post.choices.picked_by) || post.choices.picked_by } } : {}),
 });
+// The other machine calls this one's operator by the machine alone.
+const OURS = /^peer:[^/]+$/;
+// ownReactions marks those of the operator's as theirs, which a click takes back.
+const ownReactions = (post) => (post.reactions ? { ...post, reactions: post.reactions.map((one) => ({ ...one, who: one.who.map((who) => (OURS.test(who.id) ? { ...who, id: OPERATOR } : who)) })) } : post);
 export function plainThread(answer, people = new Map()) {
   const all = [answer.first, ...answer.posts].filter(Boolean);
   for (const post of all) {
@@ -141,6 +145,13 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
       const place = placeThere(next);
       batch(() => { item.value = next; channel.open(place.channel); thread.open(place.thread); });
     },
+    // react puts the operator's reaction on a post there, or takes it back.
+    async react(id, emoji, on) {
+      try {
+        const post = plainThread({ posts: [await api.react(id, emoji, on)] }).posts[0];
+        for (const { feed } of [channel, thread]) feed.peek()?.take(post);
+      } finally { void thread.check(); void channel.check(); }
+    },
     async send(post) {
       try {
         const answer = await api.post(post);
@@ -154,11 +165,14 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
   };
 }
 
+// mayReact: an older tclaude there doesn't say that it takes reactions.
+export const mayReact = (can, channel) => !!can?.includes('react') && canWrite(channel);
+
 export const elsewherePlace = (channel) => (channel ? `# ${channel.name}${channel.group && channel.kind !== 'main' ? ` in ${channel.group}` : ''}` : '');
 
 // useWriting is what a field there needs: whom it can name and ask, and the names around it. They
 // are who is in the channel's group, and who wrote or was named in what is shown.
-function useWriting({ elsewhere, writing, machine, channel, posts }) {
+function useWriting({ elsewhere, writing, machine, channel, can, posts }) {
   const address = channel?.address;
   // One that failed is tried again as the channel is read.
   useEffect(() => { if (address) void elsewhere.meet(address); }, [address, posts]);
@@ -179,7 +193,8 @@ function useWriting({ elsewhere, writing, machine, channel, posts }) {
     if (text) writing.actions.notify(text, true);
     return answer;
   } }), [elsewhere, machine]);
-  return { names, field: { people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
+  const reactions = mayReact(can, channel) ? writing.reactions : null;
+  return { names, reactions, field: { people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
 }
 
 // There holds a pane of what is there: no name in it and no id is one of here.
@@ -201,13 +216,13 @@ function Reading({ reading, machine, what }) {
 export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, onBack, onClose = null, outside = true, here }) {
   const address = elsewhere.thread.address.value;
   const machine = machineOf(address);
-  const { phase, first, posts, channel } = elsewhere.thread.feed.value.view.value;
+  const { phase, first, posts, channel, can } = elsewhere.thread.feed.value.view.value;
   const end = useRef(null);
   const pane = useRef(null);
   const ready = phase === 'ready';
   const count = first?.state?.replies ?? posts.length;
   const shown = useMemo(() => [first, ...posts].filter(Boolean), [first, posts]);
-  const { names, field } = useWriting({ elsewhere, writing, machine, channel, posts: shown });
+  const { names, field, reactions } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, [address]);
   useEffect(() => {
     const { activeElement, body } = globalThis.document;
@@ -227,8 +242,8 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
     </div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
-    ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} />
+    ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
+      before=${first && html`<div class="chat-first"><${PostRow} post=${first} reactions=${reactions} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} thread=${address} placeholder=${`Reply on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}
@@ -239,12 +254,12 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
 export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onThread, onBack, here }) {
   const address = elsewhere.channel.address.value;
   const machine = machineOf(address);
-  const { phase, channel: read, posts } = elsewhere.channel.feed.value.view.value;
+  const { phase, channel: read, posts, can } = elsewhere.channel.feed.value.view.value;
   const channel = read || known;
   const open = placeThere(elsewhere.item.value).thread;
   const pane = useRef(null);
   const end = useRef(null);
-  const { names, field } = useWriting({ elsewhere, writing, machine, channel, posts });
+  const { names, field, reactions } = useWriting({ elsewhere, writing, machine, channel, can, posts });
   // With a thread beside it, that has the focus.
   useEffect(() => { if (!open) pane.current?.focus({ preventScroll: true }); }, [address]);
   return html`<${There} names=${names}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
@@ -257,7 +272,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onT
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
-    ${phase === 'ready' && html`<${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread}
+    ${phase === 'ready' && html`<${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread} reactions=${reactions}
         empty=${html`<p class="ui-empty chat-none">Nothing has been posted here yet.</p>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}

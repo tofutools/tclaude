@@ -51,7 +51,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   return [[
     onThread && (there || post.state) && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
       bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
-    writing && there && react && { key: 'react', icon: '☺', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
+    there && react && { key: 'react', icon: '☺', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
@@ -111,7 +111,7 @@ export function postMenu({ row, state, opened, threadView, channelPosts, writing
   const entries = (post, channel, may, more) => {
     if (!post || !channel) return { parts: [] };
     const { along } = channel;
-    return { post, parts: menuParts(postEntries({ post, channel, writing: may ? writing : null, actions, react: writing.reactions?.open, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more })) };
+    return { post, parts: menuParts(postEntries({ post, channel, writing: may ? writing : null, actions, react: may ? writing.reactions?.open : null, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more })) };
   };
   if (row.matches('.chat-thread-row')) {
     const listed = state.threads.view.peek().rows.find((one) => one.thread === row.dataset.thread);
