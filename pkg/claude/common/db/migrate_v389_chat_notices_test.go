@@ -1,0 +1,21 @@
+package db
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// A database from before can be taken there, and back by dropping what is new.
+func TestMigrateV388toV389_ChatNotices(t *testing.T) {
+	setupTestDB(t)
+	d, err := Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`DROP TABLE chat_notices; UPDATE schema_version SET version = 388`)
+	require.NoError(t, err, "and so it can be migrated away from")
+	require.NoError(t, migrateV388toV389(d))
+	due, err := OpenChatNotices(10)
+	require.NoError(t, err)
+	assert.Empty(t, due)
+}

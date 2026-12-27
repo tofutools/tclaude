@@ -94,9 +94,15 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 		}
 		fmt.Fprintln(stdout, line)
 	}
-	if len(out.Wakes) == 0 {
+	for _, t := range out.ToldThere {
+		if t.Untold == "" {
+			fmt.Fprintln(stdout, "  "+chatLine(t.Name)+"  "+why[t.Why]+", on another machine")
+		}
+	}
+	if len(out.Wakes)+len(out.ToldThere) == 0 {
 		fmt.Fprintln(stdout, "  no agent; whoever reads the channel finds it there")
 	}
+	out.printToldThere(stdout)
 	out.printNames(stdout)
 	out.printAbsent(stdout, p.Absent)
 	return rcOK, true

@@ -3211,3 +3211,18 @@ CREATE TABLE participant_pictures (
 	png         BLOB NOT NULL,
 	PRIMARY KEY (participant, size)
 ) STRICT;
+
+CREATE TABLE chat_notices (
+	id          INTEGER PRIMARY KEY,
+	post_id     TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	participant TEXT NOT NULL,
+	why         TEXT NOT NULL CHECK(why IN ('asked', 'named', 'thread')),
+	state       TEXT NOT NULL CHECK(state IN ('new', 'asking', 'over')),
+	envelope_id TEXT NOT NULL DEFAULT '',
+	created_at  INTEGER NOT NULL,
+	UNIQUE(post_id, participant)
+) STRICT;
+
+CREATE INDEX idx_chat_notices_open ON chat_notices(id) WHERE state <> 'over';
+
+CREATE INDEX idx_chat_notices_envelope ON chat_notices(envelope_id) WHERE envelope_id <> '';

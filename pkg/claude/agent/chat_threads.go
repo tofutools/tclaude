@@ -96,11 +96,28 @@ type chatPosted struct {
 	Wakes []chatWoken `json:"wakes,omitempty"`
 	// Absent are agents that the post names and that are not in the channel.
 	Absent []chatAbsent `json:"absent,omitempty"`
+	// ToldThere are those on linked machines whom a post here is for.
+	ToldThere []chatToldThere `json:"told_there,omitempty"`
 	// Operator is there for a question or a direct message to the operator who has a status.
 	Operator *operatorNow `json:"operator,omitempty"`
 	// Machine is the linked machine that the post is on, and Told whom it reaches there.
 	Machine string      `json:"machine,omitempty"`
 	Told    []chatNamed `json:"told,omitempty"`
+}
+
+type chatToldThere struct {
+	chatNamed
+	Why    string `json:"why"`
+	Untold string `json:"untold,omitempty"`
+}
+
+// printToldThere says who on a linked machine is not told of the post.
+func (p chatPosted) printToldThere(stdout io.Writer) {
+	for _, t := range p.ToldThere {
+		if t.Untold != "" {
+			fmt.Fprintf(stdout, "%s is not told of this: %s.\n", chatLine(t.Name), chatLine(t.Untold))
+		}
+	}
 }
 
 type chatWoken struct {

@@ -689,16 +689,13 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now, and links which channels it names.
 func EditChatPost(id, body string, mentions []string, names map[string]string, links ...ChatLink) (*ChatPost, error) {
-	if err := chatHere(mentions...); err != nil {
-		return nil, err
-	}
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
 		if err != nil {
 			return err
 		}
-		if err := chatMayChange(p.Author, c); err != nil {
+		if err := chatMayName(c, append([]string{p.Author}, mentions...)...); err != nil {
 			return err
 		}
 		if !p.DeletedAt.IsZero() {
@@ -1038,8 +1035,9 @@ type NewChatPost struct {
 	Confirm bool
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
-	// Wakes are the agents that the post wakes.
-	Wakes []ChatWake
+	// Wakes are the agents that the post wakes, and Notices those on linked machines whom it is for.
+	Wakes   []ChatWake
+	Notices []ChatNotice
 	// Title and Mail are for a message between agents.
 	Title string
 	Mail  ChatMail
@@ -1113,7 +1111,7 @@ func (in *NewChatPost) check() error {
 	if err := checkChatEndWhy(in.EndWhy); err != nil {
 		return err
 	}
-	if err := chatHere(append([]string{in.WaitsFor, in.ProposeTo}, in.Mentions...)...); err != nil {
+	if err := chatHere(in.ProposeTo); err != nil {
 		return err
 	}
 	for _, w := range in.Wakes {
@@ -1202,8 +1200,13 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
 	}
-	if err := chatMayChange(in.Author, c); err != nil {
+	if err := chatMayName(c, append([]string{in.Author, in.WaitsFor}, in.Mentions...)...); err != nil {
 		return post, created, err
+	}
+	for _, n := range in.Notices {
+		if err := chatMayName(c, n.Participant); err != nil {
+			return post, created, err
+		}
 	}
 	var done, proposed bool
 	if in.Propose || in.Confirm || in.Reopen {
@@ -1300,6 +1303,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		return post, created, err
 	}
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
+		return post, created, err
+	}
+	if err := addChatNoticesTx(tx, post, in.Notices, now); err != nil {
 		return post, created, err
 	}
 	if in.Ends != "" {

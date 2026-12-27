@@ -1231,6 +1231,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 	}
 	rt.flushProposalEvents(now)
 	rt.flushHomeMail(now)
+	rt.flushChatNotices(now)
 	rows, err := db.DueFederationOutbox(now, 50)
 	if err != nil {
 		slog.Warn("federation: outbox read failed", "error", err)
@@ -1246,6 +1247,10 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 		}
 		if row.Kind == proto.KindAwayNotice && !rt.awayNoticeCurrent(row.ToInstance, row.InReplyTo) {
 			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxExpired, "away coverage ended")
+			continue
+		}
+		if row.Kind == proto.KindChatNotice && !chatNoticeRowCurrent(row) {
+			_, _ = db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, "the post is not for them any more")
 			continue
 		}
 		if row.Kind == proto.KindHomeMail && !rt.homeMailAttemptCurrent(row, now) {

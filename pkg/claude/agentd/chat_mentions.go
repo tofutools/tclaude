@@ -52,6 +52,10 @@ func chatParticipantName(id string) string {
 		if err != nil {
 			slog.Warn("chat: the name of an agent on another machine could not be read", "participant", id, "error", err)
 		}
+		if name == "" {
+			// Named here, and never wrote.
+			name = chatNameInCatalog(e)
+		}
 		return agent.ElsewhereName(e, name)
 	}
 	if !strings.HasPrefix(id, "agt_") {
@@ -80,6 +84,8 @@ type chatNames struct {
 	whole bool
 	// only: who is not in reads cannot be named.
 	only bool
+	// elsewhere are chatNamesElsewhere's, nil when nobody there can be named at all.
+	elsewhere []chatRosterName
 }
 
 type chatRosterName struct {
@@ -206,6 +212,9 @@ func chatReadsOnlyByLink(id string, c *db.ChatChannel) bool {
 	if id == db.ChatOperator || c.Private || c.GroupID == 0 {
 		return false
 	}
+	if _, ok := db.ParseChatElsewhere(id); ok {
+		return true
+	}
 	by, err := agentHereByID(id)
 	if err != nil || !by.agent() {
 		return false
@@ -315,6 +324,9 @@ var chatAgentIDPattern = regexp.MustCompile(`^agt_[a-z0-9]+`)
 // find finds the participant at the start of text, which is folded and follows
 // an "@". The longest name wins; with several of the same name it is nobody.
 func (n *chatNames) find(text string) (who chatParticipant, length int) {
+	if who, length := n.findElsewhere(text); length > 0 {
+		return who, length
+	}
 	if m := chatAgentIDPattern.FindString(text); m != "" && agent.ChatNameEnds(text[len(m):]) {
 		if n.canRead(m) {
 			return chatParticipant{ID: m, Name: chatParticipantName(m)}, len(m)
@@ -352,6 +364,30 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	return who, length
 }
 
+var chatElsewherePattern = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_.-]*@[\p{L}\p{N}_-]+`)
+
+// findElsewhere is find for a name with a machine behind it. No name here has one.
+func (n *chatNames) findElsewhere(text string) (who chatParticipant, length int) {
+	if n.elsewhere == nil {
+		return who, 0
+	}
+	for _, p := range n.elsewhere {
+		name := p.folded
+		if len(name) < length || !strings.HasPrefix(text, name) || !agent.ChatNameEnds(text[len(name):]) || n.whole && text != name {
+			continue
+		}
+		if len(name) > length {
+			who, length = p.chatParticipant, len(name)
+		} else if who.ID != p.ID {
+			who = chatParticipant{}
+		}
+	}
+	if length == 0 {
+		length = len(chatElsewherePattern.FindString(text))
+	}
+	return who, length
+}
+
 // chatOperatorNames are the names of the operator, folded, the longest first.
 func chatOperatorNames() []string {
 	names := []string{db.ChatOperator}
@@ -374,13 +410,20 @@ type chatNamed struct {
 // resolveChatMentions finds whom a post names. unresolved are the words after
 // an "@" that name nobody here, or more than one. absent are those that outside finds
 // instead, which may be nil. before and linked are newChatNames's.
-func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant, everyone func() bool, outside func(text string) (*chatNames, error)) (out chatNamed, err error) {
+func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant, there []chatRosterName, everyone func() bool, outside func(text string) (*chatNames, error)) (out chatNamed, err error) {
 	if !strings.Contains(body, "@") {
 		return out, nil
 	}
 	names, err := newChatNames(c, before, linked)
 	if err != nil {
 		return out, err
+	}
+	if names.elsewhere = there; there != nil {
+		for _, p := range names.before {
+			if _, ok := db.ParseChatElsewhere(p.ID); ok {
+				names.elsewhere = append(names.elsewhere, p)
+			}
+		}
 	}
 	// The operator has no mark for a channel that they are not in, so a name there
 	// does not reach them. A question does.
@@ -454,7 +497,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 
 // resolveChatParticipant finds the one participant that ref means: a name, an
 // agent id or operator, with or without the "@". root is the thread it is about, "" for none.
-func resolveChatParticipant(by chatCaller, ref string, c *db.ChatChannel, root string) (chatParticipant, error) {
+func resolveChatParticipant(r *http.Request, by chatCaller, ref string, c *db.ChatChannel, root string) (chatParticipant, error) {
 	name := chatFold(strings.TrimPrefix(strings.TrimSpace(ref), "@"))
 	linked, err := chatLinkedNames(by, c, root, "@"+name)
 	if err != nil {
@@ -465,9 +508,16 @@ func resolveChatParticipant(by chatCaller, ref string, c *db.ChatChannel, root s
 		return chatParticipant{}, err
 	}
 	names.whole = true
+	if names.elsewhere, err = chatNamesElsewhere(r, by, c, root, "@"+name); err != nil {
+		return chatParticipant{}, err
+	}
 	who, length := names.find(name)
 	if who.ID != "" && length == len(name) {
 		return who, nil
+	}
+	if names.elsewhere != nil && strings.Contains(name, "@") {
+		return chatParticipant{}, &chatRefError{status: http.StatusNotFound, code: "not_found",
+			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or be reached by a link from this group to theirs"}
 	}
 	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !isOperatorsName(name) {
 		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",
