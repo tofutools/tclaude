@@ -643,10 +643,13 @@ environment variable of the daemon:
 
 The files on agents' messages and on posts in the chat have the same limits, counted
 together, and apart from those of notify-human. A file in a direct message, which is a
-message and a post, counts once; to several recipients it counts for each. Your own files
+message and a post, counts once. Sent to several recipients, or again, its bytes count once for
+the sender, and in the number of files it counts for each message. Your own files
 do not count, nor those from other machines. What is stored already stays, also when it is
 more than the limit: then only new files are refused. The same bytes (from 64 KiB) lie on
-the disk once as a rule, however often they are sent, and the space is free when the last goes.
+the disk once as a rule, however often they are sent and by whomever: by agents, by you from the
+dashboard, with notify-human, or from another machine. `files ls` says so at each, and the space is
+free when the last goes. That a file is there already gives nobody the right to read it.
 Files that an agent sends with a question about tasks count too.
 
 You see these files, the largest first, and remove one for good. Its message or post stays:
