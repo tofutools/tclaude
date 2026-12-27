@@ -95,7 +95,7 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
     ${phase === 'ready' && html`<div class="chat-waiting">
       ${together && phone && self && html`<${MachineFilter} self=${self} own=${mine.length + confirm.length} merged=${merged} only=${only} onOnly=${setPicked} />`}
       ${together && html`<${MachineLines} merged=${merged} phone=${phone} />`}
-      ${yours.length ? list(yours) : !toConfirm.length && !elsewhere && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      ${yours.length ? list(yours) : !toConfirm.length && !elsewhere && !(together && merged.shownNodes.value.some(({ closed, at }) => !closed && !at)) && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
       ${together && html`<${MoreThere} merged=${merged} part="questions" only=${only} />`}
       ${!confirm.length && several.bar}
       ${toConfirm.length > 0 && html`<h3 class=${`ui-eyebrow${yours.length ? ' chat-waiting-heading' : ' chat-waiting-first'}`}>To confirm</h3>

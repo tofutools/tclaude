@@ -161,8 +161,35 @@ test('more of one machine, and a thread is there once', async (t) => {
   assert.deepEqual(merged.shownNodes.value[0].rows.questions.map(({ thread }) => thread), ['po_1@inst_laptop', 'po_2@inst_laptop']);
 });
 
+test('more is asked for with a list already on its way, and an unchanged first page hides none behind it', async (t) => {
+  let release;
+  const { merged, calls, pass, settle } = await setup(t, { inst_laptop: async ({ path, tag }) => {
+    if (path) return { questions: [ask('po_2', 'b', 8)], questions_total: 2 };
+    if (!release) await new Promise((resolve) => { release = resolve; });
+    return tag ? 304 : listOf([ask('po_1', 'a', 9)], [], { questions_total: 2, questions_next: 'po_1.4', tag: '"1"' });
+  } }, { nodes: [LAPTOP] });
+  merged.look(true);
+  await settle();
+  await merged.more('inst_laptop', 'questions');
+  release();
+  await pass(2);
+  assert.equal(merged.shownNodes.value[0].rows.questions.length, 2);
+  await pass(5);
+  assert.equal(calls.filter(({ path }) => path.startsWith('?part')).length, 2);
+});
+
+test('a thread that does not come is not asked for with each reading of the fleet', async (t) => {
+  const { merged, calls, pass, settle } = await setup(t, { inst_laptop: ({ path }) => (path.startsWith('/thread') ? { status: 502, code: 'peer_unreachable', error: 'x' } : listOf([])) }, { nodes: [] });
+  merged.open('po_1@inst_laptop');
+  await settle();
+  const threads = () => calls.filter(({ path }) => path.startsWith('/thread')).length;
+  assert.equal(threads(), 0);
+  for (let i = 0; i < 10; i += 1) { merged.setNodes([{ ...LAPTOP }]); await pass(1); }
+  assert.equal(threads(), 1, 'once, as its machine came');
+});
+
 test('a notice here of a post that its machine lists is there once, and counts once', async (t) => {
-  const { merged, pass } = await setup(t, { inst_laptop: listOf([ask('po_1', 'a', 9)]) }, { nodes: [LAPTOP] });
+  const { merged, pass } = await setup(t, { inst_laptop: ({ path }) => (path === '?count=1' ? { questions_total: 2, confirm_total: 0 } : listOf([ask('po_1', 'a', 9)])) }, { nodes: [LAPTOP] });
   const rows = [{ post: 'po_1@laptop', instance: 'inst_laptop' }, { post: 'po_7@laptop', instance: 'inst_laptop' }, { post: 'po_1@other', instance: 'inst_other' }];
   merged.setMine(rows);
   assert.equal(merged.once(rows).length, 3);
@@ -170,6 +197,11 @@ test('a notice here of a post that its machine lists is there once, and counts o
   await pass(1);
   assert.deepEqual(merged.once(rows).map(({ post }) => post), ['po_7@laptop', 'po_1@other']);
   assert.equal(merged.count.value, 0, 'the notice is in this machine’s own number');
+  merged.look(false);
+  await pass(1);
+  assert.equal(merged.count.value, 0, 'the rows are still those of now');
+  await pass(25);
+  assert.equal(merged.count.value, 2, 'by now they are not');
 });
 
 // draw shows the pane on top of that.
@@ -259,6 +291,36 @@ test('a thread there opens beside the list, and an answer in words goes to its m
   assert.ok(key);
   assert.deepEqual(body, { thread: 'po_1', question: 'po_1', body: 'The old one' });
   assert.equal(drafts.of('po_1@inst_laptop').value.text, '');
+});
+
+test('words never answer a question that was not shown, and a machine that refuses shows nothing', async (t) => {
+  let asks = ask('po_1', 'Drop A?', 25);
+  let thread = () => ({ first: ask('po_1', 'Drop A?', 25).first, replies: [], channel, answerable: true });
+  const { harness, merged, calls, pass, settle } = await setup(t, { inst_laptop: ({ path }) => (path === '/answer' ? { status: 409, code: 'changed_meanwhile', error: 'x' } : path.startsWith('/thread') ? thread() : listOf([asks])) }, { nodes: [LAPTOP] });
+  const [{ WaitingThread }, { createDrafts }] = await Promise.all([harness.importDashboardModule('js/chat-tab-waiting-far.js'), harness.importDashboardModule('js/chat-tab-drafts.js')]);
+  merged.look(true);
+  merged.open('po_1@inst_laptop');
+  await pass(1);
+  const drafts = createDrafts();
+  const { container } = await harness.mount(harness.preact.h(WaitingThread, { merged, writing: { drafts, actions: { notify() {} } }, here: () => true, onBack() {}, onClose() {} }));
+  await settle();
+  thread = () => new Promise(() => {});
+  asks = { ...asks, version: 8, question: { id: 'po_2', author: 'agt_bob', author_name: 'bob', body: 'Drop B?', version: 8, created_at: ago(1), question: {} } };
+  await pass(6);
+  await harness.act(() => drafts.change('po_1@inst_laptop', { text: 'yes' }));
+  await harness.act(() => harness.fireEvent(container.querySelector('.chat-send'), 'click'));
+  await settle();
+  assert.equal(calls.find(({ path }) => path === '/answer').body.question, 'po_1');
+  assert.match(container.querySelector('.chat-composer .ui-error').textContent, /Something else is asked there by now/);
+  assert.equal(drafts.of('po_1@inst_laptop').value.text, 'yes');
+
+  const refusing = await setup(t, { inst_laptop: ({ path }) => (path.startsWith('/thread') ? { status: 403, code: 'permission', error: 'requires human.chat.read' } : listOf([])) }, { nodes: [LAPTOP] });
+  refusing.merged.open('po_1@inst_laptop');
+  await refusing.pass(1);
+  const view = await refusing.harness.importDashboardModule('js/chat-tab-waiting-far.js');
+  const { container: pane } = await refusing.harness.mount(refusing.harness.preact.h(view.WaitingThread, { merged: refusing.merged, writing: { drafts, actions: { notify() {} } }, here: () => true, onBack() {} }));
+  assert.match(pane.textContent, /laptop doesn’t show you what waits there\. Its operator can grant human\.chat\.read\./);
+  assert.equal(pane.querySelector('.chat-composer'), null);
 });
 
 test('the computer looks at the ticked machines, the phone at all', async (t) => {

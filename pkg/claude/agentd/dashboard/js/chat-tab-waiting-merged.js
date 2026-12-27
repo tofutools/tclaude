@@ -65,7 +65,8 @@ export function whyClosed({ status = 0, code = '', message = '' }, name) {
   return { kind: 'away', text: [...UNSURE, 'peer_busy'].includes(code) || status >= 500 ? 'doesn’t answer.' : `says: ${message || name}` };
 }
 
-const NONE = { rows: { questions: [], confirm: [] }, totals: { questions: 0, confirm: 0 }, next: {}, pages: { questions: 1, confirm: 1 }, tags: {}, at: 0, misses: 0, closed: null, answers: true };
+// listed are the totals as the rows were read: with others the rows are not those of now.
+const NONE = { rows: { questions: [], confirm: [] }, totals: { questions: 0, confirm: 0 }, listed: null, next: {}, pages: { questions: 1, confirm: 1 }, tags: {}, at: 0, misses: 0, closed: null, answers: true };
 
 export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(...args), now = Date.now, timers = globalThis, uuid = randomUUID, doc = globalThis.document } = {}) {
   const nodes = signal([]);
@@ -96,7 +97,8 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
   const readList = async (node, plan) => {
     const { turn } = plan;
     const { pages, tags } = entryOf(node.id);
-    const got = await request(node, '', { tag: tags.list });
+    // An unchanged first page says nothing of those behind it.
+    const got = await request(node, '', { tag: PARTS.some((part) => pages[part] > 1) ? '' : tags.list });
     if (!got) return { at: now() };
     const rows = {};
     const next = {};
@@ -113,7 +115,7 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
     // What was answered meanwhile is not in it yet.
     if (turn !== plan.turn) return null;
     const features = got.answer.peer_view?.included;
-    return { at: now(), rows, next, totals: totalsOf(got.answer), tags: { list: got.tag }, answers: !features || features.includes('human.chat.answer') };
+    return { at: now(), rows, next, listed: totalsOf(got.answer), totals: totalsOf(got.answer), tags: { list: got.tag }, answers: !features || features.includes('human.chat.answer') };
   };
   const readCount = async (node, plan) => {
     const { turn } = plan;
@@ -189,12 +191,13 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
         rows[part] = entry.rows[part].filter((row) => row.thread !== thread);
         totals[part] = entry.totals[part] - (entry.rows[part].length - rows[part].length);
       }
-      put(node.id, { rows, totals, tags: {} });
+      put(node.id, { rows, totals, listed: totals, tags: {} });
       return { ...sent, id: idAt(sent.id, node), thread };
     } catch (error) {
       if (!error.status || error.status >= 500 || UNSURE.includes(error.code)) {
         throw Object.assign(new Error(`${error.status ? `${node.name} didn’t answer, so it may have arrived or not` : 'No connection'}. It’s safe to send it again: it is posted only once.`), { status: error.status, code: error.code, unsure: true, said: error.status ? `${node.name} didn’t answer, so your answer may have arrived or not.` : 'No connection.' });
       }
+      put(node.id, { tags: {} });
       if (error.code === 'changed_meanwhile') throw Object.assign(new Error('Something else is asked there by now. Look at it first.'), { status: error.status, code: error.code });
       throw error;
     } finally {
@@ -203,15 +206,16 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
     }
   }
 
-  // once leaves out of the notices here what a machine lists itself.
-  const once = (rows) => rows.filter(({ instance, post }) => {
+  // once leaves out of the notices here what a machine lists itself. now: only by rows that are
+  // those of now, for the number, as nobody reads the rows while the list is not looked at.
+  const once = (rows, now = false) => rows.filter(({ instance, post }) => {
     const entry = instance && entries.value[instance];
     const id = `${partsOf(post).id}@${instance}`;
-    return !entry || !PARTS.some((part) => entry.rows[part].some((row) => [row.first, row.question, row.proposal].some((one) => one?.id === id)));
+    return !entry || (now && !PARTS.every((part) => entry.listed?.[part] === entry.totals[part])) || !PARTS.some((part) => entry.rows[part].some((row) => [row.first, row.question, row.proposal].some((one) => one?.id === id)));
   });
   const shownNodes = computed(() => nodes.value.map((node) => ({ node, ...(entries.value[node.id] || NONE) })));
   // One that shows nothing is not counted, nor one that was away too long.
-  const count = computed(() => shownNodes.value.reduce((sum, { closed, misses, totals }) => (closed && (closed.kind !== 'away' || misses >= MISSES) ? sum : sum + totals.questions + totals.confirm), 0) - (mine.value.length - once(mine.value).length));
+  const count = computed(() => shownNodes.value.reduce((sum, { closed, misses, totals }) => (closed && (closed.kind !== 'away' || misses >= MISSES) ? sum : sum + totals.questions + totals.confirm), 0) - (mine.value.length - once(mine.value, true).length));
 
   return {
     nodes, self, looking, item, shownNodes, count, reading, once, again, answer, rowOf,
@@ -227,10 +231,11 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
         else if (was && was.online === false && online !== false) plans.get(id).due = now();
       });
       entries.value = Object.fromEntries(Object.entries(entries.peek()).filter(([id]) => ids.has(id)));
+      const before = nodes.peek().find(({ id }) => id === partsOf(item.peek()).node);
       nodes.value = next;
       if (!next.length) { timers.clearInterval(timer); timer = 0; } else timer ||= timers.setInterval(tick, 1000);
       // A link to a thread can be there before the machines are.
-      if (reading.feed.peek()?.view.peek().error && nodeOf(item.peek())) void reading.check();
+      if (reading.feed.peek()?.view.peek().error && (!before || before.online === false) && nodeOf(item.peek())?.online !== false) void reading.check();
     },
     look(now) {
       if (looking.peek() === now) return;
@@ -239,6 +244,7 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
     },
     async more(id, part) {
       const { pages } = entryOf(id);
+      if (plans.has(id)) plans.get(id).turn += 1; // what is on its way has too few
       put(id, { pages: { ...pages, [part]: pages[part] + 1 }, tags: {} });
       again(id);
     },
