@@ -385,7 +385,7 @@ func handleTaskboardAttach(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		names = append(names, a.Name)
 	}
 	setAuditDetail(r, fmt.Sprintf("attached %s to %s", strings.Join(names, ", "), t.ID))
-	writeTaskboardTask(w, http.StatusCreated, g, out)
+	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }
 
 // GET /v1/taskboard/tasks/{id}/attachments
@@ -471,7 +471,7 @@ func handleTaskboardDetach(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	setAuditDetail(r, fmt.Sprintf("detached %s from %s", a.Name, t.ID))
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // taskAttachmentPayloads turns a request's files into mail attachments

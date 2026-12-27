@@ -169,5 +169,5 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	n.others("reopened by "+by, "", boardopts.RecipientAssignee)
 	announceTaskboardLimit(r, g, out, note, n.told)
-	writeTaskboardTaskLimit(w, http.StatusOK, g, out, note)
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note)
 }

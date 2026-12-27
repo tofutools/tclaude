@@ -634,6 +634,31 @@ test('the cross-node toast distinguishes connecting from a sent request', async 
     /^link request sent to bob: alpha → bob:builders · pending \(reverse asked separately\)$/);
 });
 
+test('who asks for a link, or proposes some, reads in a dialog that they open chat channels', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createLinksActions } = await harness.importDashboardModule('js/links-actions.js');
+  const said = [];
+  const told = [];
+  let answer = { edges: [{ direction: 'out', state: 'connecting', opens_channels: 'You can post there.' }, { direction: 'in', state: 'pending', opens_channels: 'They can post here.' }] };
+  const actions = createLinksActions({ state: { closeEditor() {} }, notify: (text) => said.push(text), confirm: async (options) => { told.push(options); return true; },
+    fetchImpl: async () => new Response(JSON.stringify(answer), { status: 202 }) });
+  const ask = () => actions.createLink({ from: 'alpha', peer: { id: 'inst_bob', groupID: 'g_b', label: 'bob', groupName: 'builders' }, mode: 'members->members', bidir: true });
+  const propose = () => actions.createProposal({ peer: 'inst_bob', peerLabel: 'bob', items: [] });
+  await ask();
+  assert.equal(said.at(-1), 'linking alpha → bob:builders: connecting, waiting for bob to acknowledge (reverse asked separately)');
+  assert.equal(told.length, 1);
+  assert.equal(told[0].informational, true);
+  assert.equal(told[0].body, 'You can post there. They can post here. You can set it to messages only in the group’s Links once it is active.');
+  answer = { items: [{ kind: 'share_visibility' }, { kind: 'group_link', opens_channels: 'They can post here.' }] };
+  await propose();
+  assert.match(said.at(-1), /^Proposal sent to bob/);
+  assert.match(told[1].body, /^They can post here\. You can set it/);
+  answer = { edges: [{ direction: 'out', state: 'connecting' }], items: [{ kind: 'group_link' }] };
+  await ask();
+  await propose();
+  assert.equal(told.length, 2, 'messages only: nothing to say');
+});
+
 test('the link dialog hands a peer over to the proposal composer, which sends shares and edge pairs', async (t) => {
   const view = await mountLinks(t, { actions: { loadLinkTargets: async () => crossTargets } });
   const { harness, host, state, calls } = view;

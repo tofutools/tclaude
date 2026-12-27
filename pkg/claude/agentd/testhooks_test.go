@@ -623,6 +623,14 @@ func SetUnknownIntentCleanupDelayForTest(d time.Duration) func() {
 	return func() { unknownIntentCleanupDelay = prev }
 }
 
+// SetAwaitUnknownIntentCleanupForTest replaces the wait of that window, so that a test ends it
+// itself once it has read what must still be there.
+func SetAwaitUnknownIntentCleanupForTest(wait func()) func() {
+	prev := awaitUnknownIntentCleanup
+	awaitUnknownIntentCleanup = wait
+	return func() { awaitUnknownIntentCleanup = prev }
+}
+
 // SetRemoteControlLinkGraceForTest sets how long after a launch or a switch
 // the "open" intent waits for a link before it cycles Remote Access, so a
 // test can make a fresh launch count as old. Returns a restore closure.
@@ -3187,6 +3195,16 @@ func SeedPRCachesForTest(rawURL, state, title string, passed, total int, decisio
 	}
 	savePRChecks(rawURL, prChecksInfo{PRState: state, Checks: checks, FetchedAt: now, Summary: summarizePRChecks(checks, now)})
 	savePRReviewObservation(rawURL, prReviewObservation{Decision: decision}, now)
+}
+
+// SeedPRReviewerForTest stores that login approved the PR, on top of SeedPRCachesForTest.
+func SeedPRReviewerForTest(rawURL, login string) {
+	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []prReviewer{{Login: login, State: "approved"}}}, time.Now())
+}
+
+// SaveTaskRefTrackerForTest keeps what a lookup of a GitHub ref found, at resolvedURL.
+func SaveTaskRefTrackerForTest(refURL, resolvedURL, title string) {
+	saveTaskRefTracker("github", refURL, resolvedURL, "", title, "open")
 }
 
 // SetAWBCLIStatusForTest swaps the `awb status --json` run that tells the

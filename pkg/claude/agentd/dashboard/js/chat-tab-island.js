@@ -199,7 +199,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       along=${state.along.value} onAlong=${state.setAlong} onMorePairs=${state.morePairs} onMoreDirect=${state.moreDirect} onJoin=${actions.join} onClose=${actions.closeDirect} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
     ${feed ? html`<${ChannelPane} mainOf=${(group) => state.list.value.channels.find((one) => one.kind === 'main' && one.group === group && !one.along)} onOpen=${(id) => state.show({ channel: id })} titled=${asInList(opened, state.list.value.channels, snapshot.value)} filter=${filter} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread} openPost=${threadView?.first} opening=${opening}
       takeFocus=${takeFocus} onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post, closing: post === thread })} onBack=${state.leave} onRetry=${state.retry} onManage=${manage} writing=${{ ...writing, people, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
-      : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} confirms=${writing.confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
+      : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${writing.picks} confirms=${writing.confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} confirms=${writing.confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : there.channel && state.elsewhere.channel.feed.value ? html`<${ElsewhereChannel} writing=${writing} elsewhere=${state.elsewhere} known=${state.machines.find(there.channel)} here=${state.here} onBack=${state.leave} onThread=${(post) => showThere(post === there.thread ? '' : post)} />`
@@ -251,6 +251,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   width?.addEventListener('change', measure);
   // A count that changed by something the chat has no news of, such as a group
   // that was archived.
+  const stopCountingThere = effect(() => { const chat = dashboard.snapshot.value?.chat; untracked(() => state.setThere(chat?.there)); });
   let counted;
   const stopCounting = effect(() => {
     const count = dashboard.snapshot.value?.chat && waitingCount(dashboard.snapshot.value.chat);
@@ -284,6 +285,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     stopLeaving();
     stopNotingGroup();
     stopCounting();
+    stopCountingThere();
     width?.removeEventListener('change', measure);
     state.setShown(false);
     doc.removeEventListener('visibilitychange', show);

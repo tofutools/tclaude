@@ -13,6 +13,16 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
+const peerBoardPRTitle, peerBoardReviewer = "the title of it", "rita-reviews"
+
+// seedPeerBoardPR gives the address of a pull request whose title and reviewer were read.
+func seedPeerBoardPR() string {
+	const pr = "https://github.com/acme/shop/pull/7"
+	agentd.SeedPRCachesForTest(pr, "open", peerBoardPRTitle, 3, 3, "approved")
+	agentd.SeedPRReviewerForTest(pr, peerBoardReviewer)
+	return pr
+}
+
 // A linked node (bob) reaches a group's task board on this node through its
 // peer view, under the taskboard.read / taskboard.write grants this node
 // gave it, scoped per group; nothing without them.
@@ -39,7 +49,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		return out
 	}
-	crewTask := local("/v1/groups/crew/taskboard/tasks", map[string]any{"title": "crew plan", "stage": "next"})
+	crewTask := local("/v1/groups/crew/taskboard/tasks", map[string]any{"title": "crew plan", "stage": "next", "ref": seedPeerBoardPR()})
 	otherTask := local("/v1/groups/other/taskboard/tasks", map[string]any{"title": "other secret"})
 
 	// No grant: nothing is reachable, and a task id answers as missing.
@@ -57,10 +67,15 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	assert.Contains(t, body, "crew plan")
 	code, body = call("GET", "/v1/taskboard/tasks/"+crewTask.ID, nil)
 	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, `"decision":"approved"`)
+	assert.NotContains(t, body, peerBoardPRTitle, "a pull request's title is for the operator")
+	assert.NotContains(t, body, peerBoardReviewer)
 	code, _ = call("GET", "/v1/taskboard/tasks/"+crewTask.ID+"/events", nil)
 	require.Equal(t, http.StatusOK, code)
 	code, body = call("GET", "/v1/taskboard/context", nil)
 	require.Equal(t, http.StatusOK, code, body)
+	assert.NotContains(t, body, peerBoardPRTitle)
+	assert.NotContains(t, body, peerBoardReviewer)
 	assert.Contains(t, body, "crew plan")
 	assert.NotContains(t, body, "other secret", "the context lists only the boards the peer reads")
 	code, body = call("GET", "/v1/taskboard/tasks/"+otherTask.ID, nil)
@@ -175,7 +190,7 @@ func TestPeerTaskboardUnrestricted(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "crew plan"})
+	rec := fedHuman(t, h.f, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "crew plan", "ref": seedPeerBoardPR()})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var task tbTask
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
@@ -185,6 +200,11 @@ func TestPeerTaskboardUnrestricted(t *testing.T) {
 	h.trustUnrestricted(t)
 	code, body := h.call("GET", "/v1/taskboard/tasks/"+task.ID, nil)
 	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, peerBoardPRTitle, "it acts as this node's operator")
+	assert.Contains(t, body, peerBoardReviewer)
+	// The operator's own summary counts the boards for nobody in particular.
+	local := fedHuman(t, h.f, http.MethodGet, "/v1/federation/node-summary", nil)
+	assert.Equal(t, http.StatusOK, local.Code, local.Body.String())
 	code, body = h.call("POST", "/v1/taskboard/tasks/"+task.ID+"/status", map[string]any{"status": "done"})
 	require.Equal(t, http.StatusOK, code, body)
 	code, body = h.call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "from bob"})

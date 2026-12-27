@@ -10,6 +10,7 @@ test('Jobs actions preserve confirmation, mutation, modal, download, and error b
   const downloads = [];
   const edits = [];
   let confirms = true;
+  let questions = 0;
   let creates = 0;
   let duplicates = 0;
   let orderCreates = 0;
@@ -31,7 +32,7 @@ test('Jobs actions preserve confirmation, mutation, modal, download, and error b
       if (path.endsWith('/run-now')) return { status: 'ok' };
     },
     refresh: async () => {},
-    confirm: async () => confirms,
+    confirm: async () => { questions += 1; return confirms; },
     notify: (...args) => notices.push(args),
     download: (id) => downloads.push(id),
   });
@@ -80,6 +81,10 @@ test('Jobs actions preserve confirmation, mutation, modal, download, and error b
     name: 'retired', enabled: false, disabled_reason: 'group-retired',
   }), false);
   assert.equal(mutations.length, 6, 'automatic retirement requires explicit re-enable confirmation');
+
+  const asked = questions;
+  await actions.toggleStandingOrder({ id: 14, row_version: 1, name: 'theirs', enabled: false, disabled_reason: 'trust-ended' });
+  assert.equal(questions, asked, 'one paused with the trust in a machine is switched on like any other');
 
   const failing = createJobsActions({
     state,

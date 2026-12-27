@@ -8,6 +8,8 @@ export const PAGE = 50;
 
 const url = (path, params) => `/v1/chat/${path}?${new URLSearchParams(params)}`;
 
+const rowsThere = (answer) => ({ rows: answer.there || [], more: answer.there_more || 0, next: answer.there_next || '' });
+
 export function createChatAPI({ fetchImpl } = {}) {
   const get = (path, params = {}, rest = {}) => requestJSON(url(path, params), { ...rest, fetchImpl });
   const send = (method, path, body) => requestJSON(`/v1/chat/${path}`, { method, body, fetchImpl });
@@ -25,8 +27,14 @@ export function createChatAPI({ fetchImpl } = {}) {
     // The operator's own are asked for by themselves: a page holds only so many.
     waiting: async () => {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
-      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more };
+      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more, there: rowsThere(mine) };
     },
+    // waitingThere is what waits on linked machines, read there now, in pages: after is the
+    // `next` of the page before. dropThere takes a post out of it, on this machine alone, and
+    // seenThere says that posts there were shown.
+    waitingThere: async (after = '') => rowsThere(await get('waiting', { machines: 'only', ...(after ? { there_after: after } : {}) })),
+    dropThere: (post) => send('POST', 'waiting/drop', { post }),
+    seenThere: (posts) => send('POST', 'read', { posts }),
     // threads are the open or the done ones, in pages: before is the `next` of the page before.
     threads: async ({ state, channel, along, before }) => {
       const answer = await get('threads', { state, limit: PAGE, ...(channel ? { channel } : {}), ...(along ? { along: 1 } : {}), ...(before ? { before } : {}) });

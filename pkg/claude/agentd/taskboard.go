@@ -367,6 +367,7 @@ type taskboardRef struct {
 	LinkNote string `json:"link_note,omitempty"`
 	// PR is a GitHub pull request's or GitLab merge request's status, as
 	// the agent rows show it, from the same caches (taskboard_refs.go).
+	// Its title and who reviewed it are for the operator alone.
 	PR *taskboardRefPR `json:"pr,omitempty"`
 	// Tracker is a tracker issue's title and status at its last lookup.
 	Tracker *taskboardRefTracker `json:"tracker,omitempty"`
@@ -535,7 +536,7 @@ func rfc3339(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func taskboardViews(group string, tasks []*db.GroupTask) ([]taskboardTaskView, error) {
+func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]taskboardTaskView, error) {
 	var depIDs []string
 	for _, t := range tasks {
 		depIDs = append(depIDs, t.DependsOn...)
@@ -682,12 +683,12 @@ func taskboardViews(group string, tasks []*db.GroupTask) ([]taskboardTaskView, e
 		out = append(out, v)
 	}
 	linker.finish()
-	stampTaskRefStatus(out)
+	stampTaskRefStatus(out, taskboardShowsPRTitles(r))
 	return out, nil
 }
 
-func writeTaskboardTask(w http.ResponseWriter, status int, g *db.AgentGroup, t *db.GroupTask) {
-	views, err := taskboardViews(g.Name, []*db.GroupTask{t})
+func writeTaskboardTask(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask) {
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -697,8 +698,8 @@ func writeTaskboardTask(w http.ResponseWriter, status int, g *db.AgentGroup, t *
 
 // writeTaskboardTaskLimit is writeTaskboardTask with the limit the write
 // met.
-func writeTaskboardTaskLimit(w http.ResponseWriter, status int, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, started ...*taskProcessStart) {
-	views, err := taskboardViews(g.Name, []*db.GroupTask{t})
+func writeTaskboardTaskLimit(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, started ...*taskProcessStart) {
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -714,7 +715,7 @@ func writeTaskboardTaskLimit(w http.ResponseWriter, status int, g *db.AgentGroup
 // link, for show and add: a caller on this node gets it, a linked node's
 // does not (its operator opens the task from its own dashboard).
 func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, started ...*taskProcessStart) {
-	views, err := taskboardViews(g.Name, []*db.GroupTask{t})
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -1000,7 +1001,7 @@ func handleTaskboardList(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	views, err := taskboardViews(g.Name, tasks)
+	views, err := taskboardViews(r, g.Name, tasks)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -1464,11 +1465,11 @@ func handleTaskboardShow(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeTaskboardTaskLinked(w, r, http.StatusOK, g, t, nil)
 		return
 	}
-	views, err := taskboardViews(g.Name, []*db.GroupTask{t})
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err == nil {
 		var children []*db.GroupTask
 		if children, err = db.ListGroupTaskChildren(t.ID); err == nil {
-			views[0].Children, err = taskboardViews(g.Name, children)
+			views[0].Children, err = taskboardViews(r, g.Name, children)
 		}
 	}
 	if err != nil {
@@ -1676,7 +1677,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		named := *body.Process != "" && *body.Process != db.GroupTaskProcessNone
 		started = startTaskProcessOnStart(r, g, out, named)
 	}
-	views, err := taskboardViews(g.Name, []*db.GroupTask{out})
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{out})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -1718,7 +1719,7 @@ func handleTaskboardMove(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		return
 	}
 	setAuditDetail(r, "moved "+t.ID)
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // POST /v1/taskboard/tasks/{id}/stage {"stage":"next"|"idea"|"backlog"} —
@@ -1807,7 +1808,7 @@ func handleTaskboardStage(w http.ResponseWriter, r *http.Request, t *db.GroupTas
 	}
 	out, note := finishTaskboardLimit(r, g, hit, out)
 	setAuditDetail(r, t.ID+" to "+stage)
-	writeTaskboardTaskLimit(w, http.StatusOK, g, out, note)
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note)
 }
 
 // POST /v1/taskboard/tasks/{id}/status {"status":"blocked","reason":…} |
@@ -1898,7 +1899,7 @@ func handleTaskboardStatus(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if closing && t.Live() {
 		mailTaskboardWaiters(r, g, out, body.Status, reason, waiters, t.AssigneeID == db.OperatorAssignee)
 	}
-	writeTaskboardTaskLimit(w, http.StatusOK, g, out, note)
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note)
 }
 
 // taskboardSweepInterval is how often done and dropped tasks are archived and

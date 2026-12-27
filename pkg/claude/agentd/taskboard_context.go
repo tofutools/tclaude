@@ -235,7 +235,7 @@ func buildTaskboardGroupContext(r *http.Request, g *db.AgentGroup, now time.Time
 			entry.Options = opts
 		}
 	}
-	liveViews, err := taskboardContextTasks(g.Name, live)
+	liveViews, err := taskboardContextTasks(r, g.Name, live)
 	if err != nil {
 		return entry, err
 	}
@@ -303,7 +303,7 @@ func buildTaskboardGroupContext(r *http.Request, g *db.AgentGroup, now time.Time
 		entry.Truncated = true
 	}
 	entry.Tasks = liveViews
-	if entry.Closed, err = taskboardContextTasks(g.Name, closed); err != nil {
+	if entry.Closed, err = taskboardContextTasks(r, g.Name, closed); err != nil {
 		return entry, err
 	}
 	return entry, nil
@@ -311,8 +311,8 @@ func buildTaskboardGroupContext(r *http.Request, g *db.AgentGroup, now time.Time
 
 // taskboardContextTasks is taskboardViews without the bodies (a row shows
 // none).
-func taskboardContextTasks(group string, tasks []*db.GroupTask) ([]taskboardContextTask, error) {
-	views, err := taskboardViews(group, tasks)
+func taskboardContextTasks(r *http.Request, group string, tasks []*db.GroupTask) ([]taskboardContextTask, error) {
+	views, err := taskboardViews(r, group, tasks)
 	if err != nil {
 		return nil, err
 	}

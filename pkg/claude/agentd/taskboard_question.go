@@ -148,7 +148,7 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 	}
 	setAuditDetail(r, detail)
 	pushOperatorQuestion(r, g.Name, asked.Title)
-	views, err := taskboardViews(g.Name, []*db.GroupTask{out})
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{out})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -200,7 +200,7 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if !out.Live() {
 		mailTaskboardWaiters(r, g, out, db.GroupTaskDone, q.AnswerText(), waiters, true)
 	}
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // taskboardPendingQuestion is the question an answer names: n, or with n 0
