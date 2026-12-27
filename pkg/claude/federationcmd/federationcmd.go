@@ -464,10 +464,6 @@ func trustCmd() *cobra.Command {
 	}.ToCobra()
 }
 
-type peerParam struct {
-	Peer string `pos:"true" help:"Peer label, name, or instance id"`
-}
-
 type untrustParams struct {
 	Peer string `pos:"true" help:"Peer label, name, or instance id"`
 	Yes  bool   `long:"yes" help:"Don't ask, whatever stops with it"`

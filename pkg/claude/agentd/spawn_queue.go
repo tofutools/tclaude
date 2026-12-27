@@ -561,7 +561,6 @@ func queuedSpawnsOfPeer(instanceID string) []*db.SpawnQueueEntry {
 	return slices.DeleteFunc(entries, func(e *db.SpawnQueueEntry) bool { return e.RequesterPeer != instanceID })
 }
 
-// tellSpawnsEndedWithTrust tells of those of the spawns that ended with their machine's link.
 // tellSpawnsEndedWithTrust tells of those that ended with the trust in the machine.
 func tellSpawnsEndedWithTrust(waited []*db.SpawnQueueEntry) {
 	for _, e := range waited {
