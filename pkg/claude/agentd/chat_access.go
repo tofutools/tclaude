@@ -275,8 +275,13 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 // requireChatPost gates a post in a channel that the caller can read.
 func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
 	if !by.here() {
-		refuseChatCaller(w, r, by, PermChatPost)
-		return false
+		ok, err := chatHolds(r, by, PermChatPost, c)
+		if err != nil {
+			writeChatError(w, err)
+		} else if !ok {
+			refuseChatCaller(w, r, by, PermChatPost)
+		}
+		return err == nil && ok
 	}
 	if c.Kind == db.ChatDirect {
 		// Between those two, by the rule for messages (requireChatDirect).

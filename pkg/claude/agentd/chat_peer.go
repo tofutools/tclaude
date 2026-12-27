@@ -19,14 +19,24 @@ import (
 // left out. Everything here is answered by the chat's own code, for a caller who is not of this
 // machine; what is not one of these routes stays closed.
 
-// chatPeerReadsPerMinute is what a machine can read, all its agents and its operator together.
-const chatPeerReadsPerMinute = 120
+// What a machine can do, all its agents and its operator together. Whom its posts wake counts as
+// its mail does (fedInboundMailPerMinute).
+const (
+	chatPeerReadsPerMinute = 120
+	// chatPeerPostsPerMinute counts those that are refused too.
+	chatPeerPostsPerMinute = 20
+	chatPeerPostsPerDay    = 1000
+	chatPeerBytesPerDay    = 16 << 20
+	// chatPeerPostBodyLimit holds a post of 64 KiB with JSON's escapes.
+	chatPeerPostBodyLimit = 400 << 10
+)
 
 // peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal).
 var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
 	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
+	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
 }
 
 func addPeerChatRules(rules map[string]peerViewRule) {
@@ -54,8 +64,10 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	}
 	machine := v.peer.InstanceID
 	if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
-		writeError(w, http.StatusTooManyRequests, "rate_limited", fmt.Sprintf(
-			"your machine has read the chat here %d times in the last minute, all its agents and its operator together; try again in a minute", chatPeerReadsPerMinute))
+		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
+		return
+	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
+		chatPeerLimited(w, fmt.Sprintf("has tried to post here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
 		return
 	}
 	g, err := db.GetAgentGroupByName(r.PathValue("name"))
@@ -74,6 +86,9 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if v.agent != nil {
+		by.Name = v.agent.Name
 	}
 	main, err := db.ChatMainChannel(g.ID)
 	if err != nil {
@@ -174,6 +189,87 @@ func handlePeerChatThread(w http.ResponseWriter, r *http.Request, by chatCaller,
 	handleChatThread(w, r, by)
 }
 
+// handlePeerChatPost adds a post or an answer. It takes what works over a link, and refuses the
+// rest of a post's fields.
+func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	var body struct {
+		// Channel is its id or its name in the group. It may be left out with Thread.
+		Channel string `json:"channel"`
+		Thread  string `json:"thread"`
+		Body    string `json:"body"`
+		Key     string `json:"key"`
+		Ask     string `json:"ask"`
+	}
+	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
+		return
+	}
+	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask}
+	if body.Thread != "" {
+		_, c, err := resolveChatPost(r, by, body.Thread)
+		if err == nil && c.GroupID != g.ID {
+			err = chatNoPost(proto.SafeName(body.Thread, false))
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	if body.Channel != "" || body.Thread == "" {
+		c, err := chatPeerChannel(r, by, g, body.Channel)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		post.Channel = c.ID
+	}
+	if sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{}); ok {
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
+	}
+}
+
+// chatPeerMayStore is asked right before a post is stored: whether the link is still there, and
+// whether the machine has room for it and for whom it wakes.
+func chatPeerMayStore(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, wakes, size int) bool {
+	if !requireChatPost(w, r, by, c) {
+		return false
+	}
+	from, _ := db.ParseChatElsewhere(by.ID)
+	posts, bytes, err := db.ChatPostedFrom(from.Machine, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		writeChatError(w, err)
+		return false
+	}
+	if posts >= chatPeerPostsPerDay {
+		chatPeerLimited(w, fmt.Sprintf("has posted here %d times in the last 24 hours", posts), time.Hour)
+		return false
+	}
+	if bytes+int64(size) > chatPeerBytesPerDay {
+		chatPeerLimited(w, fmt.Sprintf("has posted %d MiB of text here in the last 24 hours, and more is not taken", chatPeerBytesPerDay>>20), time.Hour)
+		return false
+	}
+	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(from.Machine, min(wakes, fedInboundMailPerMinute)) {
+		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", fedInboundMailPerMinute), time.Minute)
+		return false
+	}
+	return true
+}
+
+// chatPeerLimited refuses what is over a limit, which is the machine's: who is refused may have
+// done nothing.
+func chatPeerLimited(w http.ResponseWriter, what string, wait time.Duration) {
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "machine_limited", "retry_after_seconds": int(wait / time.Second),
+		"error": "your machine " + what + ", all its agents and its operator together; nothing is stored, try again in " + map[bool]string{true: "a minute", false: "an hour"}[wait <= time.Minute]})
+}
+
+// peerChatPostPath reports whether path is the route that posts.
+func peerChatPostPath(path string) bool {
+	group, ok := strings.CutPrefix(path, "/v1/groups/")
+	if ok {
+		group, ok = strings.CutSuffix(group, "/chat/posts")
+	}
+	return ok && group != "" && !strings.Contains(group, "/")
+}
+
 // chatPeerLimiter counts what each machine asks for in a minute.
 type chatPeerLimiter struct {
 	mu    sync.Mutex
@@ -181,7 +277,10 @@ type chatPeerLimiter struct {
 	at    map[string][]time.Time
 }
 
-var chatPeerReads = &chatPeerLimiter{limit: chatPeerReadsPerMinute, at: map[string][]time.Time{}}
+var (
+	chatPeerReads = &chatPeerLimiter{limit: chatPeerReadsPerMinute, at: map[string][]time.Time{}}
+	chatPeerPosts = &chatPeerLimiter{limit: chatPeerPostsPerMinute, at: map[string][]time.Time{}}
+)
 
 func (l *chatPeerLimiter) allow(machine string) bool {
 	l.mu.Lock()

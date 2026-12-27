@@ -713,9 +713,11 @@ func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...str
 
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
-	chatPeerReads.mu.Lock()
-	defer chatPeerReads.mu.Unlock()
-	clear(chatPeerReads.at)
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
+		l.mu.Lock()
+		clear(l.at)
+		l.mu.Unlock()
+	}
 }
 
 // ChatRoutePatterns are the patterns of all chat routes.

@@ -85,6 +85,8 @@ func peerViewBodyLimit(path string) int {
 	switch {
 	case path == peerUploadChunkPath:
 		return peerUploadChunk
+	case peerChatPostPath(path):
+		return chatPeerPostBodyLimit
 	case peerDrawingBoardExportPath(path):
 		// An export names its elements: a big pick is more ids than
 		// fedPeerViewBodyLimit holds, and the route takes as many as the
