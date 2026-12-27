@@ -15,6 +15,7 @@ import (
 	"html"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -90,6 +91,10 @@ type Shot struct {
 	Width   int    `json:"width"`
 	Height  int    `json:"height"`
 	Steps   []Step `json:"steps"`
+	// Clip is a CSS selector: the image has that element alone, not the page.
+	Clip string `json:"clip"`
+	// Phone shows the page as a phone does.
+	Phone bool `json:"phone"`
 }
 
 type manifest struct {
@@ -392,7 +397,14 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 		defer page.Close()
 		p := page.Timeout(60 * time.Second)
 		w, h := cmp.Or(s.Width, m.Width), cmp.Or(s.Height, m.Height)
-		p.MustSetViewport(w, h, 1, false)
+		if s.Phone {
+			p.MustSetViewport(w, h, 1, true)
+			if err := (proto.EmulationSetTouchEmulationEnabled{Enabled: true}).Call(p); err != nil {
+				panic(err)
+			}
+		} else {
+			p.MustSetViewport(w, h, 1, false)
+		}
 		// The dashboard's CSP forbids the local() fonts initScript pins.
 		if err := (proto.PageSetBypassCSP{Enabled: true}).Call(p); err != nil {
 			panic(err)
@@ -412,7 +424,11 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 		p.MustNavigate(url + s.Page)
 		p.MustWaitLoad()
 		waitFor(p, "body:not(.dashboard-booting)", "")
-		waitFor(p, "nav [data-tab]", "")
+		if s.Phone {
+			waitFor(p, ".phone-nav", "")
+		} else {
+			waitFor(p, "nav [data-tab]", "")
+		}
 		if s.Tab != "" {
 			waitFor(p, fmt.Sprintf(`nav [data-tab=%q].active`, s.Tab), "")
 		}
@@ -432,7 +448,13 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 		if err := scrub(p); err != nil {
 			panic(err)
 		}
-		img, err := p.Screenshot(false, &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatPng})
+		how := &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatPng}
+		if s.Clip != "" {
+			waitFor(p, s.Clip, "")
+			at := p.MustElement(s.Clip).MustShape().Box()
+			how.Clip = &proto.PageViewport{X: math.Floor(at.X), Y: math.Floor(at.Y), Width: math.Ceil(at.Width), Height: math.Ceil(at.Height), Scale: 1}
+		}
+		img, err := p.Screenshot(false, how)
 		if err != nil {
 			panic(err)
 		}

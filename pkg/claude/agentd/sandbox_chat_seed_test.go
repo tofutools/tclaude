@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"cmp"
 	"encoding/base64"
 	"net/http"
 	"os"
@@ -124,11 +125,11 @@ func seedSandboxChat(s *sandboxSeeder) {
 	}
 	form := post("checkout-ui", main, "One address form or two steps? Both are built, and I have to pick one before the release.", map[string]any{"ask": "operator"})
 	post("lead", "", "One form is faster for returning customers. Two steps make fewer mistakes on a phone. I would take one form.", in(form))
-	post("checkout-ui", "", "@operator your pick, please: **one form** or **two steps**?", map[string]any{"thread": form, "ask": "operator"})
+	post("checkout-ui", "", "Which one do you want: **one form** or **two steps**?", map[string]any{"thread": form, "ask": "operator"})
 	post("payments-fix", bug, "The fix is reviewed. When does it go out?", map[string]any{"ask": "operator", "recommend": 2, "options": []map[string]any{
 		{"label": "Now", "description": "On its own, today."}, {"label": "With 2.4", "description": "On Thursday, tested together."}}})
 	// A file that lies on this machine, with the proof that the command would send.
-	trace := filepath.Join(os.Getenv("TCLAUDE_SANDBOX_SERVE"), "checkout-trace.log")
+	trace := filepath.Join(cmp.Or(os.Getenv("TCLAUDE_SANDBOX_SERVE"), s.t.TempDir()), "checkout-trace.log")
 	if err := os.WriteFile(trace, []byte(strings.Repeat("10:42:07 bank: pending, retry in 30 s\n", 40_000)), 0o600); err != nil {
 		s.t.Fatalf("chat: %v", err)
 	}
