@@ -12275,6 +12275,7 @@ body.wizard #cron-create-modal .cron-spawn-action-body .trigger-action-fields la
 .cron-action-kind.spawn { color: #d2a8ff; border-color: #593a78; background: #241536; }
 .cron-spawn-summary { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cron-feature-note { margin-top: 3px; color: #e3b341; font-size: 10px; }
+.made-by-paused { color: #e3b341; }
 .cron-run-inspector-row > td, .trigger-inspector-row > td { padding: 0 !important; background: #0f151c; }
 .cron-run-inspector { padding: 12px 18px 16px 34px; border-bottom: 1px solid #30363d; }
 .cron-run-inspector-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }

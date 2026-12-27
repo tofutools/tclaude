@@ -41,6 +41,26 @@ type PeerMark struct {
 	Act  string `json:"act,omitempty"`
 }
 
+// MadeByView is a mark as the operator reads it.
+type MadeByView struct {
+	Peer string `json:"peer"`
+	// Name is what the operator calls the machine, "" when it is no longer trusted.
+	Name string `json:"name,omitempty"`
+	Act  string `json:"act"`
+}
+
+// View is nil for what no linked machine set up.
+func (m PeerMark) View() *MadeByView {
+	if m.Peer == "" {
+		return nil
+	}
+	v := &MadeByView{Peer: m.Peer, Act: m.Act}
+	if p, err := GetFederationPeer(m.Peer); err == nil && p != nil {
+		v.Name = p.Label
+	}
+	return v
+}
+
 // ChangeBy is who asks for a change: a linked machine (Full: as one that is fully trusted), this
 // node's operator, or neither, which is an agent or the daemon.
 type ChangeBy struct {
