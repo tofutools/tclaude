@@ -256,13 +256,24 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	return out
 }
 
+// chatOperatorFrom begins the name of the operator at a post that they wrote on another machine.
+const chatOperatorFrom = db.ChatOperator + ", from "
+
+// chatOperatorAt says from which machine the operator wrote the post, as ", from hub", or "".
+func chatOperatorAt(p *db.ChatPost) string {
+	if at, ok := strings.CutPrefix(p.AuthorName, chatOperatorFrom); ok && p.Author == db.ChatOperator {
+		return ", from " + at
+	}
+	return ""
+}
+
 // chatShownAuthor is what the author was called, "" for an agent whose name passes for the
 // operator's: a post from before such a name was left out. The operator is called as now, and
 // whoever is on another machine with that machine's name.
 func chatShownAuthor(p *db.ChatPost) string {
 	switch p.Author {
 	case db.ChatOperator:
-		return operatorCalled()
+		return operatorCalled() + chatOperatorAt(p)
 	case db.ChatImportedOperator:
 		return p.Author
 	}

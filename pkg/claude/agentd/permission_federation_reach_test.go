@@ -114,6 +114,7 @@ var pinnedFederationPeerSlugs = map[string]string{
 	// This node's human inbox, within the granted groups
 	// (peer_human_inbox.go).
 	PermHumanInboxRead: "human_inbox_read", PermHumanInboxAnswer: "human_inbox_answer",
+	PermHumanChatRead: "human_chat_read", PermHumanChatAnswer: "human_chat_answer",
 }
 
 var pinnedFedInstancePeerSlugs = map[string]bool{

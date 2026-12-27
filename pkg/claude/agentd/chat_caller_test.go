@@ -50,6 +50,7 @@ func TestChatCaller_NoRouteBesides(t *testing.T) {
 		// Of the dashboard alone, which has its own login.
 		"/api/chat/skill":                       "installs the skill for the operator's agents",
 		"/api/chat-posts/{post}/file-links/{n}": "a link to a file, by the rules for files",
+		"/v1/federation/peers/human-chat":       "the operator's switch for a machine, through requireHuman",
 	}
 	route := regexp.MustCompile(`Handle(?:Func)?\("(?:[A-Z]+ )?(/(?:v1|api)/[^"]*\bchat\b[^"]*)"`)
 	for f, src := range daemonSources(t) {

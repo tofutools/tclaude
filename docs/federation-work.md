@@ -215,6 +215,35 @@ hidden). CLI: `tclaude federation human-inbox PEER`,
 `tclaude federation human-inbox reply PEER ID --body TEXT` and
 `tclaude federation human-inbox decide PEER ID approve|deny`.
 
+## What waits for you in the chat
+
+The operator of another machine, usually you at another desk, can read what
+waits for you in this node's chat, also in private channels, and your direct
+messages: the questions to you, and the threads that you are to confirm as done.
+`human.chat.read` lets them read those threads, and `human.chat.answer` answer
+in them as you: with words, by picking an option, by confirming, or with "not
+yet". Neither includes the other, and answering takes both. Given for a group a
+right covers that group's channels, private ones too; your direct messages, and
+channels in no group, take it without a scope. An agent on the other machine
+can never use them.
+
+A peer that you trust unrestricted has both. That begins when this node has told
+you, in one message under Messages. `tclaude federation human-chat PEER off`
+shuts it for a machine, whatever its trust and grants, `on` opens it again, and
+without either the command says what the machine can do now.
+
+Nothing else of the chat is open by this: no list of channels, no search, and no
+thread that waits for somebody else (`404`). A thread can be read and answered in
+for ten minutes after it was last in the list. Links in it to other channels stay
+names, and files, tasks and pull requests are not opened with it. An answer says
+where it came from: the thread and the agents who are told of it name "operator,
+from hub". Both nodes audit each answer.
+
+Routes: `GET /api/human-chat` (50 of each part, then
+`?part=questions|confirm&after=THREAD`), `GET /api/human-chat/thread?post=ID` and
+`POST /api/human-chat/answer {thread, body | pick+question | confirm+seen |
+not_yet, key}`.
+
 ## Operator access requests
 
 A trusted peer with an existing active grant can request additional dispatcher

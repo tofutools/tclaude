@@ -1036,6 +1036,8 @@ type NewChatPost struct {
 	ReadTo *int64
 	// Confirm closes the thread with Done only while it is proposed.
 	Confirm bool
+	// Seen goes with Confirm, as in ConfirmChatThread. 0 is for whatever is there.
+	Seen int64
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
 	// Wakes are the agents that the post wakes, and Notices those on linked machines whom it is for.
@@ -1219,6 +1221,15 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if in.Confirm && !proposed {
 		return post, created, ErrChatNotProposed
+	}
+	if in.Confirm && in.Seen > 0 {
+		t, err := scanChatThread(tx.QueryRow(chatThreadSelect+` WHERE t.root_id = ?`, root))
+		if err == nil {
+			err = chatProposalSeenTx(tx, t, in.Seen)
+		}
+		if err != nil {
+			return post, created, err
+		}
 	}
 	if in.Pick != nil {
 		// Again: somebody may have asked or picked since it was made.

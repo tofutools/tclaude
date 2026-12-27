@@ -389,9 +389,9 @@ func directAfterUnread(m *db.AgentMessage) (text string, ok bool) {
 func chatAuthorLabel(p *db.ChatPost) string {
 	if p.Author == db.ChatOperator {
 		if name := db.OperatorName(); name != "" {
-			return name + " (the human operator)"
+			return name + " (the human operator)" + chatOperatorAt(p)
 		}
-		return "the human operator"
+		return "the human operator" + chatOperatorAt(p)
 	}
 	if chatFromOutside(p) {
 		return chatShownAuthor(p) + agent.ChatOutsideMark

@@ -1433,6 +1433,8 @@ func registerFederationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/federation/peers/untrust", handleFederationUntrust)
 	mux.HandleFunc("GET /v1/federation/peers/agent-views", handleFederationPeerAgentViews)
 	mux.HandleFunc("POST /v1/federation/peers/agent-views", handleFederationPeerAgentViews)
+	mux.HandleFunc("GET /v1/federation/peers/human-chat", handleFederationPeerHumanChat)
+	mux.HandleFunc("POST /v1/federation/peers/human-chat", handleFederationPeerHumanChat)
 	mux.HandleFunc("POST /v1/federation/peers/trust-request", handleFederationTrustRequest)
 	mux.HandleFunc("POST /v1/federation/peers/trust-request/dismiss", handleFederationTrustRequest)
 	mux.HandleFunc("/v1/federation/identity/rotate", handleFederationIdentityRotate)

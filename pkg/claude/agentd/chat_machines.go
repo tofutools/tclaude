@@ -85,10 +85,13 @@ func runLinkChannelsNotice(stop <-chan struct{}) {
 	}
 }
 
-// tellOfLinkChannelsNow is tellOfLinkChannels, tried again within the minute if it fails.
+// tellOfLinkChannelsNow is tellOfLinkChannels and tellOfPeerHumanChat, tried again within the minute if it fails.
 func tellOfLinkChannelsNow() {
 	if err := tellOfLinkChannels(); err != nil {
 		slog.Warn("chat: links between machines stay closed, as the operator could not be told of them", "error", err)
+	}
+	if err := tellOfPeerHumanChat(); err != nil {
+		slog.Warn("chat: what waits for the operator stays closed to other machines, as they could not be told of it", "error", err)
 	}
 }
 

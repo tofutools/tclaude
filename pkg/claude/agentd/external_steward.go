@@ -57,7 +57,7 @@ const (
 var externalStewardNever = []string{
 	// Answering the human's questions, directly or through a harness prompt
 	// in a pane.
-	PermApprovalsAnswer, PermHumanInboxRead, PermHumanInboxAnswer,
+	PermApprovalsAnswer, PermHumanInboxRead, PermHumanInboxAnswer, PermHumanChatRead, PermHumanChatAnswer,
 	PermSessionsAttach, PermSessionsTakeover, PermSessionsShell,
 	// Handing out permissions, or the ownership and spawn settings that carry
 	// them.

@@ -3413,6 +3413,9 @@ func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
 // TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
 func TellOfLinkChannelsForTest() error { return tellOfLinkChannels() }
 
+// TellOfPeerHumanChatForTest is what it does then too.
+func TellOfPeerHumanChatForTest() error { return tellOfPeerHumanChat() }
+
 // CountChatUnreadForTest counts how often what is new for the operator is worked out.
 func CountChatUnreadForTest() (count func() int64, restore func()) {
 	var n atomic.Int64

@@ -287,7 +287,7 @@ func TestExternalSteward_NeverListIsPinned(t *testing.T) {
 		"groups.settings.default-dir", "groups.settings.environment", "groups.settings.default-spawn-target",
 		"groups.settings.default-profile", "sandbox-profiles.manage", "relaunch-policy.manage", "agent.sandbox-impl",
 		"agent.move", "agent.share", "templates.instantiate", "groups.import",
-		"approvals.answer", "human.inbox.read", "human.inbox.answer",
+		"approvals.answer", "human.inbox.read", "human.inbox.answer", "human.chat.read", "human.chat.answer",
 		"sessions.attach", "sessions.takeover", "sessions.shell",
 		"permissions.grant", "permissions.revoke", "config.import", "roles.manage",
 		"groups.owners.manage", "groups.settings.member-permissions", "groups.settings.owner-scopes",

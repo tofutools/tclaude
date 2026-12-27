@@ -122,6 +122,8 @@ var slugFederationReach = map[string]FedReach{
 	PermHostRead:                          {Kind: FedPeerInstance, Sensitive: true},
 	PermHumanInboxRead:                    {Kind: FedPeerGroup, Cap: "human_inbox_read", Sensitive: true},
 	PermHumanInboxAnswer:                  {Kind: FedPeerGroup, Cap: "human_inbox_answer", Sensitive: true},
+	PermHumanChatRead:                     {Kind: FedPeerGroup, Cap: "human_chat_read", Sensitive: true},
+	PermHumanChatAnswer:                   {Kind: FedPeerGroup, Cap: "human_chat_answer", Sensitive: true},
 	PermApprovalsAnswer:                   {Kind: FedPeerInstance, Sensitive: true},
 	PermModelsProxyLeased:                 {Kind: FedPeerProxy},
 	PermSelfTeleportPermissions:           {Kind: FedSender, Via: []string{PermAgentsReceivePermissions}},
