@@ -86,6 +86,8 @@ func TestChatCaller_EveryRoute(t *testing.T) {
 		for _, pattern := range routes {
 			code, body := chatRouteCall(t, pattern, c.as)
 			assert.False(t, refusedAsCaller(code, body), "%s, %s: %d %s", name, pattern, code, body)
+			assert.Less(t, code, 500, "%s, %s: %s", name, pattern, body)
+			assert.NotContains(t, body, "404 page not found", "%s, %s", name, pattern)
 		}
 	}
 }

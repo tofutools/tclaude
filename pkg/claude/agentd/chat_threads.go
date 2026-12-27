@@ -438,7 +438,7 @@ func chatPostToAnswer(r *http.Request, by chatCaller, id string) (*db.ChatPost, 
 		return nil, nil, err
 	}
 	reads := false
-	if c.Kind == db.ChatDirect {
+	if c.Kind == db.ChatDirect && by.here() {
 		reads, err = db.IsChatMember(c.ID, by.ID)
 	}
 	if err == nil && !reads {

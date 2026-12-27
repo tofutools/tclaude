@@ -125,6 +125,9 @@ func chatIsIn(by chatCaller, c *db.ChatChannel) (bool, error) {
 
 // chatIsInItself is chatIsIn, but not as the Steward.
 func chatIsInItself(by chatCaller, c *db.ChatChannel) (bool, error) {
+	if !by.here() {
+		return false, nil
+	}
 	m, err := db.GetChatMember(c.ID, by.ID)
 	if err != nil || m == nil {
 		return false, err

@@ -45,12 +45,13 @@ func TestChatCaller_IsMadeInOnePlace(t *testing.T) {
 // does not go through it.
 func TestChatCaller_NoRouteBesides(t *testing.T) {
 	decided := map[string]string{
-		"/api/chat/live": "the dashboard's, through chatRoute",
+		"/api/chat/live":         "the dashboard's, through chatRoute",
+		"/v1/groups/{name}/chat": "counts only, for whoever may delete the group's chat",
 		// Of the dashboard alone, which has its own login.
 		"/api/chat/skill":                       "installs the skill for the operator's agents",
 		"/api/chat-posts/{post}/file-links/{n}": "a link to a file, by the rules for files",
 	}
-	route := regexp.MustCompile(`HandleFunc\("(?:[A-Z]+ )?(/(?:v1|api)/chat[^"]*)"`)
+	route := regexp.MustCompile(`Handle(?:Func)?\("(?:[A-Z]+ )?(/(?:v1|api)/[^"]*\bchat\b[^"]*)"`)
 	for f, src := range daemonSources(t) {
 		for _, m := range route.FindAllStringSubmatch(src, -1) {
 			assert.Contains(t, decided, m[1], "%s registers a chat route: put it in chatRoutes, or decide here who may use it", f)
