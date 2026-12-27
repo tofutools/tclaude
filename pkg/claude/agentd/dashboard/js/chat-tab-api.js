@@ -1,6 +1,7 @@
 // chat-tab-api.js -- the chat's requests, as the operator (docs/chat.md).
 
 import { directWith, OPERATOR } from './chat-tab-model.js';
+import { ARCHIVED_FIRST, DIRECT_FIRST, MORE, PAIRS_FIRST } from './chat-tab-pages.js';
 import { requestJSON } from './request-json.js';
 
 export const PAGE = 50;
@@ -44,18 +45,29 @@ export function createChatAPI({ fetchImpl } = {}) {
     takeOut: (channel, agent) => requestJSON(url('members', { channel, agent }), { method: 'DELETE', fetchImpl }),
     // editChannel changes { name, description }, or { archived }.
     editChannel: (channel, change) => send('PATCH', 'channels', { channel, ...change }),
-    // archived are the channels that can only be read, those of an archived group too.
-    archived: async () => ((await get('channels', { along: 1, archived: 1 })).channels || []).filter((channel) => channel.read_only && channel.kind !== 'direct'),
+    // archived are the channels that can only be read, those of an archived group too, in pages:
+    // after is the last one of the page before.
+    archived: async (after = '') => {
+      const answer = await get('channels', { along: 1, archived: 'only', archived_max: after ? MORE : ARCHIVED_FIRST, ...(after ? { archived_after: after } : {}) });
+      return { rows: answer.channels || [], total: answer.totals?.archived || 0 };
+    },
     // unread is what is new in a group: its newest conversations, and the channels
     // with the number to mark each read up to.
     unread: (group) => get('unread', { group }),
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
-    // onMutes hears of the groups and threads that are muted themselves: { groups, threads }.
-    channels: async (along = false, onMutes = () => {}) => {
-      const answer = await get('channels', along ? { along: 1 } : {});
-      onMutes({ groups: answer.muted_groups || [], threads: answer.muted_threads || [] });
+    // It has only so many of what grows: direct is how many of the operator's own direct
+    // messages, and open is what is open, which is always there. onRest hears of the groups and
+    // threads that are muted themselves, and of how many there are: { groups, threads, totals }.
+    channels: async (along = false, onRest = () => {}, { direct = DIRECT_FIRST, open = '' } = {}) => {
+      const answer = await get('channels', { direct, ...(along ? { along: 1, pairs: PAIRS_FIRST } : {}), ...(open ? { open } : {}) });
+      onRest({ groups: answer.muted_groups || [], threads: answer.muted_threads || [], totals: answer.totals || {} });
       return answer.channels || [];
+    },
+    // morePairs are the direct messages between agents that come after one.
+    morePairs: async (after) => {
+      const answer = await get('channels', { along: 1, pairs: MORE, pairs_after: after });
+      return { rows: answer.channels || [], total: answer.totals?.pairs || 0 };
     },
     // channelsThere are those that links open on other machines, and which machines are silent.
     channelsThere: async () => {
@@ -72,8 +84,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     // that it was opened, which has it back.
     closeDirect: (channel, seq) => send('POST', 'direct', { channel, closed: true, seq }),
     openDirect: (channel) => send('POST', 'direct', { channel }),
-    // everything is each channel there is, archived ones too.
-    everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
+    // everything is each channel there is, and the newest of what grows without end.
+    everything: async () => (await get('channels', { along: 1, archived: 1, direct: DIRECT_FIRST, pairs: PAIRS_FIRST, archived_max: MORE })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
     // not answered (pending).
     members: async (channel) => { const { members = [], pending = [], steward = false } = await get('members', { channel }); return { members, pending, steward }; },

@@ -14,6 +14,7 @@ import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
 import { createRefs } from './chat-tab-refs.js';
 import { createElsewhere } from './chat-tab-elsewhere.js';
 import { createMachines } from './chat-tab-machines.js';
+import { DIRECT_FIRST, keepMore, MORE, PAIRS_FIRST } from './chat-tab-pages.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
@@ -206,12 +207,25 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const has = feed?.view.peek().channel;
     if (has?.id === channel && has.version && !has.along && !has.read_only && !list.peek().channels.some((entry) => entry.id === channel)) void feed.reread();
   };
+  // How many direct messages are asked for, the operator's own and those between agents.
+  let directs = DIRECT_FIRST;
+  let pairs = PAIRS_FIRST;
+  const isPair = (channel) => channel.along === 'direct';
+  const without = (rows, has) => rows.filter(({ id }) => !has.some((one) => one.id === id));
   const readList = async () => {
     try {
       let mutes = NO_MUTES;
-      const read = await api.channels(along.peek(), (has) => { mutes = has; });
-      const channels = along.peek() ? read : ownChannels(read);
-      list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek() };
+      let totals = {};
+      const { channel: now } = open.peek();
+      const read = await api.channels(along.peek(), ({ totals: has, ...rest }) => { mutes = rest; totals = has || {}; }, { direct: directs, open: now });
+      const before = along.peek() ? list.peek().channels.filter(isPair) : [];
+      // Behind the page is an older one, because it is open.
+      const page = read.filter(isPair).slice(0, PAIRS_FIRST);
+      let kept = keepMore(page, before, pairs);
+      if (kept === page) pairs = PAIRS_FIRST;
+      kept = [...kept, ...without(read.filter(isPair).slice(PAIRS_FIRST), kept)];
+      const channels = along.peek() ? [...read.filter((channel) => !isPair(channel)), ...kept] : ownChannels(read);
+      list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek(), totals };
       stale = false;
       newAfter ??= channels.find((entry) => entry.id === idOf(open.peek().channel))?.read_seq ?? null;
       recount();
@@ -232,6 +246,20 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       do { readAgain = false; await Promise.all([readList(), readWaiting()]); } while (readAgain);
     })().finally(() => { reading = null; });
     return reading;
+  };
+
+  const moreDirect = () => { directs += MORE; return loadList(); };
+  // morePairs asks for those after the last one, not counting an older one that is open.
+  const morePairs = async () => {
+    const last = list.peek().channels.filter(isPair).slice(0, pairs).at(-1);
+    if (!last) return;
+    const { rows, total } = await api.morePairs(last.id);
+    if (!along.peek()) return;
+    const { channels, totals } = list.peek();
+    const shown = channels.filter(isPair);
+    const next = [...shown.slice(0, pairs), ...without(rows, shown.slice(0, pairs))];
+    pairs += MORE;
+    list.value = { ...list.peek(), channels: [...channels.filter((channel) => !isPair(channel)), ...next, ...without(shown, next)], totals: { ...totals, pairs: total } };
   };
 
   // idOf is a channel's id, also for a direct message that is named by whom it is
@@ -328,6 +356,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       if (before.channel) past = [...past.filter((id) => id !== before.channel), before.channel];
       noted = '';
       noteOpened();
+      // An old one that was found isn't in the list, which has only so many.
+      if (list.peek().phase === 'ready' && channel && !list.peek().channels.some(({ id, address }) => id === channel || address === channel)) void loadList();
     }
     for (const feed of feeds()) if (feed.needsSync()) void feed.sync(versionNow());
     if (!silent) announce(chatLocation(channel || next, thread || item, filter.peek()), correction);
@@ -369,10 +399,13 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     page,
     shown,
     along,
+    moreDirect,
+    morePairs,
     // setAlong shows or hides what the operator is not in, at once, and closes it
     // when it is hidden.
     setAlong(on) {
       along.value = on;
+      pairs = PAIRS_FIRST;
       if (!on) {
         const { channel } = open.peek();
         if (list.peek().channels.some((entry) => entry.id === channel && entry.along)) show({ page: CHAT_LIST });

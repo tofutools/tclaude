@@ -435,12 +435,21 @@ func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
 // operator what is kept of deleted groups. ?machines=1 adds those that links open on other
 // machines, and in machines_silent which of them don't answer; ?machines=only has nothing else.
 func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	archived := r.URL.Query().Get("archived") == "1"
+	onlyArchived := r.URL.Query().Get("archived") == "only"
+	archived := onlyArchived || r.URL.Query().Get("archived") == "1"
 	// What the operator is not in is left out unless they ask for it.
 	along := by.operator() && r.URL.Query().Get("along") == "1"
+	asked, err := chatListAskedFor(r)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
 	var groups []*db.AgentGroup
-	var err error
 	name := r.URL.Query().Get("group")
+	if along && asked.pairsAfter != "" {
+		moreChatPairs(w, by, asked)
+		return
+	}
 	if r.URL.Query().Get("machines") == "only" && name == "" {
 		answer := map[string]any{}
 		if err := addChatChannelsThere(r, by, []chatChannelJSON{}, answer); err != nil {
@@ -521,6 +530,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			view.Admins = admins[c.ID]
 			out = append(out, view)
 		}
+	}
+	totals := map[string]any{}
+	if name == "" && !onlyArchived {
 		// Direct messages: the caller's own, and when the operator reads along
 		// also those between agents.
 		direct, err := db.ListChatChannelsOf(by.ID, true)
@@ -547,6 +559,12 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 			return names[id]
 		}
+		if by.operator() {
+			if direct, err = asked.direct(direct, members, totals); err != nil {
+				writeChatError(w, err)
+				return
+			}
+		}
 		for _, c := range direct {
 			if ok, err := chatReads(r, by, c); err != nil {
 				writeChatError(w, err)
@@ -566,6 +584,10 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			out = append(out, chatChannelView(c, by))
 		}
 	}
+	if onlyArchived {
+		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return !c.ReadOnly })
+	}
+	out = asked.archivedPage(out, totals)
 	if err := addChatUnread(by, out); err != nil {
 		writeChatError(w, err)
 		return
@@ -577,6 +599,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
 	}
 	answer := map[string]any{"channels": out}
+	if len(totals) > 0 {
+		answer["totals"] = totals
+	}
 	// Other machines are asked only by who asks for them: this list is read often.
 	if r.URL.Query().Get("machines") == "1" && name == "" {
 		if err := addChatChannelsThere(r, by, out, answer); err != nil {

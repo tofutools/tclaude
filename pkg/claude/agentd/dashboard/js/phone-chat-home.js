@@ -107,7 +107,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
-        <${DirectRows} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
+        <${DirectRows} total=${list.totals?.direct} onMore=${state.moreDirect} channels=${own} snapshot=${snapshot} current=${state.open.value.channel} row=${row} />
         <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
         ${list.phase === 'ready' && !free.topics.length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
         ${free.topics.map((channel) => row(channel))}
@@ -117,7 +117,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         </div>`)}
         ${machines.length > 0 && html`<${Heading} text="On other machines" />
           ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
-        ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
+        ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${state.morePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>
         ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${Row} key=${channel.id} channel=${channel} hint=${hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`} />`}
