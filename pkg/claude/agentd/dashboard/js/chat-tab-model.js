@@ -531,7 +531,10 @@ export const postNotes = (post) => [
 ].filter(Boolean).join(' · ');
 
 // postLine is a post in one line, whatever it is made of: the name of its thread, if that has one.
-export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.state?.name || post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
+export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.state?.name || post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', ') || (post.task_for ? 'Read the thread: it is your task.' : ''));
+
+// startNote is how the start of an agent went, '' for one that is there.
+export const startNote = (start) => ({ starting: 'starting…', failed: `couldn't be started: ${start?.why}` }[start?.state] || '');
 
 // postShort is a post in a few lines of text, the name of its thread, and what else it has.
 export function postShort(post) {

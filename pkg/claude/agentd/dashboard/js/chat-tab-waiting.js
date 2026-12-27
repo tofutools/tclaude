@@ -8,7 +8,7 @@ import { Ended } from './chat-tab-question.js';
 import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
-import { Avatar } from './chat-tab-posts.js';
+import { Avatar, TaskFor } from './chat-tab-posts.js';
 import { authorName, canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
@@ -24,7 +24,7 @@ function WaitingRow({ row, picks, onOpen }) {
   const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : post.author_name, waitedFor(row.updated_at)].filter(Boolean).join(' · ');
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
-    <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
+    <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for} /><div class="chat-waiting-facts">${facts}</div>
       ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
       ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}
       ${yours && !post.choices && post.question && picks && canPickIn(row.channel) && html`<${Ended} post=${post} picks=${picks} />`}</div>
@@ -41,7 +41,7 @@ function ConfirmRow({ row, actions, several, onOpen }) {
   return html`<li class=${`chat-waiting-row chat-waiting-confirm${going ? ' chat-confirm-going' : ''}`}>
     ${several.tick(row, title)}
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
-    <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div>
+    <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for} />
       ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
       ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${postLine(row.last)}</div>`}
       <div class="chat-waiting-facts">${facts}</div>
