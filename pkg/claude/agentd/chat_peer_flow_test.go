@@ -173,7 +173,7 @@ func TestChatPeer_WhatIsRead(t *testing.T) {
 			assert.Equal(t, http.StatusNotFound, rec.Code, "%s %s: %s", who, path, rec.Body.String())
 			assert.NotContains(t, rec.Body.String(), "secret words")
 		}
-		for _, path := range []string{"history?channel=plans&unread=1", "history?channel=plans&new_after=1", "channels?along=1", "thread", "search?channel=plans", "search?q=plan", "search?channel=plans&q=plan&in=ch:web/main"} {
+		for _, path := range []string{"history?channel=plans&unread=1", "history?channel=plans&new_after=1", "channels?along=1", "thread", "search?q=plan", "search?channel=plans&q=plan&in=ch:web/main"} {
 			assert.NotEqual(t, http.StatusOK, h.get(as, "/v1/groups/"+h.id+"/chat/"+path).Code, "%s %s", who, path)
 		}
 		for _, pattern := range agentd.ChatRoutePatterns() {

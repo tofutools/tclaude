@@ -200,7 +200,7 @@ func TestChatSearchThere_StoppedIsSaid(t *testing.T) {
 	t.Cleanup(agentd.SetChatPeerSearchTimeForTest(time.Nanosecond))
 	for _, path := range []string{"/v1/chat/search?q=blue&in=ch:web/plans@laptop", "/v1/chat/history?q=blue&channel=ch:web/plans@laptop"} {
 		rec := h.call(chatAnn, http.MethodGet, path, nil)
-		assert.GreaterOrEqual(t, rec.Code, 500, rec.Body.String())
+		assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "was stopped", path)
 	}
 }
