@@ -31,6 +31,11 @@ restoring agents that [lost their `--harness-config`](sandboxing.md#the-harness-
 on a relaunch. Another is the cron jobs, standing orders, automations and runs that
 still refer to retired or deleted agents: copy
 [`tclaude agent cleanup-dependents --orphaned`](spawning-and-lifecycle.md#retire-reinstate-delete).
+
+**Database structure** compares the tables, columns, indexes and triggers of tclaude's
+database with those of a new one, and names what is missing or extra. It reads the names
+only, never what is stored, and repairs nothing.
+
 The view never changes the host by itself. Results are cached for a minute;
 **Re-check** refreshes them.
 
