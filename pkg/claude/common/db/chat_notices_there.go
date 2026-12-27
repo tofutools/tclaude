@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,7 +34,7 @@ type ChatNoticeThere struct {
 // the last time.
 const ChatThreadThereKept = 90 * 24 * time.Hour
 
-// chatNoticesThereOperator is how many of a machine's notices are kept for the operator, the newest.
+// chatNoticesThereOperator is how many of a machine's notices are kept for the operator, questions first and then the newest.
 const chatNoticesThereOperator = 200
 
 // WroteInChatThere keeps that somebody here wrote in a thread there, and drops what is too old.
@@ -127,11 +128,17 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 	}
 	if n.Participant == ChatOperator {
 		if _, err := tx.Exec(`DELETE FROM chat_notices_there WHERE peer = ?1 AND participant = ?2 AND id NOT IN (
-			SELECT id FROM chat_notices_there WHERE peer = ?1 AND participant = ?2 ORDER BY id DESC LIMIT ?3)`, n.Peer, n.Participant, chatNoticesThereOperator); err != nil {
+			SELECT id FROM chat_notices_there WHERE peer = ?1 AND participant = ?2 ORDER BY why = 'asked' DESC, id DESC LIMIT ?3)`, n.Peer, n.Participant, chatNoticesThereOperator); err != nil {
 			return 0, err
 		}
 	}
-	return n.MessageID, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if n.Participant == ChatOperator {
+		operatorNoticesChanged()
+	}
+	return n.MessageID, nil
 }
 
 // CountChatNoticesThere counts the machine's notices that wait for the agent, without those that
@@ -159,7 +166,67 @@ func SeenChatNoticesThere(peer, participant string, posts []string) error {
 
 // SettleChatNoticeThere keeps that a question needs no answer any more.
 func SettleChatNoticeThere(peer, post, participant string) error {
+	if participant == ChatOperator {
+		_, err := DropOperatorChatNotices(peer, []string{post}, true)
+		return err
+	}
 	return chatNoticeUpdate(`UPDATE chat_notices_there SET settled = 1 WHERE peer = ? AND post = ? AND participant = ? AND why = 'asked'`, peer, post, participant)
+}
+
+var operatorNoticeChanges atomic.Int64
+
+// OperatorNoticeChanges counts the changes of what linked machines tell the operator of.
+func OperatorNoticeChanges() int64 { return operatorNoticeChanges.Load() }
+
+func operatorNoticesChanged() {
+	operatorNoticeChanges.Add(1)
+	chatChanged()
+}
+
+// ChatNoticesForOperator are the notices for the operator, questions first and then the newest first.
+func ChatNoticesForOperator() ([]ChatNoticeThere, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (n ChatNoticeThere, err error) {
+		var created dbTimestamp
+		err = s.Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &created)
+		n.CreatedAt = created.Time()
+		return n, err
+	}, `SELECT id, peer, group_ref, channel, thread, post, participant, why, created_at FROM chat_notices_there
+		WHERE participant = ? ORDER BY why = 'asked' DESC, id DESC`, ChatOperator)
+}
+
+// DropOperatorChatNotices drops the operator's notices of these posts, of questions only with asked.
+func DropOperatorChatNotices(peer string, posts []string, asked bool) (int, error) {
+	ids, err := json.Marshal(posts)
+	if err != nil {
+		return 0, err
+	}
+	return dropOperatorChatNotices(`post IN (SELECT value FROM json_each(?)) AND (? OR why <> 'asked')`, peer, string(ids), asked)
+}
+
+// AnsweredOperatorChatNotices drops the questions of a thread that the operator answered.
+func AnsweredOperatorChatNotices(peer, thread string) error {
+	_, err := dropOperatorChatNotices(`thread = ? AND why = 'asked'`, peer, thread)
+	return err
+}
+
+func dropOperatorChatNotices(where, peer string, args ...any) (int, error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	res, err := d.Exec(`DELETE FROM chat_notices_there WHERE participant = ? AND peer = ? AND `+where, append([]any{ChatOperator, peer}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if n > 0 {
+		operatorNoticesChanged()
+	}
+	return int(n), err
 }
 
 // ChatNoticeThereOf is what the message tells of, nil for any other message.

@@ -241,8 +241,20 @@ func handleChatRead(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		// Everything: all channels and threads, but for what names the caller and was
 		// not seen.
 		Everything bool `json:"everything"`
+		// Posts on other machines were shown to the operator.
+		Posts []string `json:"posts"`
 	}
 	if !readChatBody(w, r, &body) {
+		return
+	}
+	if len(body.Posts) > 0 {
+		if body.Channel != "" || body.Post != "" || body.Thread != "" || body.Seq != nil || body.All || body.Unread || body.Everything {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "send posts alone")
+			return
+		}
+		if n, ok := dropChatPostsThere(w, by, body.Posts, false); ok {
+			writeJSON(w, http.StatusOK, map[string]any{"changed": n > 0})
+		}
 		return
 	}
 	if body.Everything || body.Thread != "" || !by.operator() {
