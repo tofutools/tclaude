@@ -11,6 +11,7 @@ import (
 	"time"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/tmuxctl"
 	"github.com/tofutools/tclaude/pkg/claude/doctor"
 )
@@ -35,7 +36,39 @@ var doctorProbes = doctor.HostProbes
 // count and stall builds.
 var buildDoctorChecks = func() []doctor.Check {
 	checks := append(doctor.Run(doctorProbes()), harnessConfigRepairChecks()...)
-	return append(checks, orphanedDependentsChecks()...)
+	checks = append(checks, orphanedDependentsChecks()...)
+	return append(checks, databaseStructureCheck())
+}
+
+// databaseStructureCheck compares the database's structure with a new one's. It repairs nothing.
+func databaseStructureCheck() doctor.Check {
+	c := doctor.Check{ID: "database-structure", Category: doctor.CategorySetup, Severity: doctor.SeverityOK, Title: "Database structure: as expected"}
+	diff, err := db.CheckStructure()
+	switch {
+	case err != nil:
+		c.Severity, c.Title, c.Detail = doctor.SeverityInfo, "Database structure: not checked", "Could not compare it with a new database's: "+err.Error()+"."
+	case len(diff.Missing)+len(diff.Extra) > 0:
+		c.Severity, c.Title = doctor.SeverityWarning, "Database structure: not as expected"
+		if len(diff.Missing) == 0 {
+			c.Severity = doctor.SeverityInfo
+		}
+		var parts []string
+		for _, side := range []struct {
+			name  string
+			parts []string
+		}{{"Missing: ", diff.Missing}, {"Extra: ", diff.Extra}} {
+			if n := len(side.parts); n > 0 {
+				text := side.name + strings.Join(side.parts[:min(n, 20)], ", ")
+				if n > 20 {
+					text += fmt.Sprintf(" and %d more", n-20)
+				}
+				parts = append(parts, text+".")
+			}
+		}
+		c.Detail = strings.Join(parts, " ") + " Compared by name with a new database of this version. Nothing is repaired by itself. Please report it with this text " +
+			"at https://github.com/tofutools/tclaude/issues, and don't delete the database."
+	}
+	return c
 }
 
 var doctorCache struct {
