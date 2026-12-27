@@ -1068,6 +1068,11 @@ new question is both, and counts once.
   under its first post, and a line **New** inside. At the top of the channel, **2 new for
   you in 2 threads** opens them one by one, the one that has waited longest first, and
   **Mark all read** marks the channel and all its threads as read.
+- The **↑** and **↓** beside it scroll to those threads, from one to the next and round, and
+  say which one it is: *2 of 3*. The thread's post lights up. It isn't opened, and nothing is
+  marked as read. Each of them has an amber mark on the scroll bar too, at its place; click it
+  to go there. A mark at the very top or bottom is for those in posts that aren't loaded yet.
+  With a filter on, it is those that the filter shows. The phone has the arrows and no marks.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first. Under them, **To confirm** has the threads of yours that somebody
   thinks are done, with **Confirm** and **Not yet**. From two on there are ticks, and a button that
