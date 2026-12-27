@@ -10,7 +10,7 @@ import { dashPrefs } from './prefs.js';
 import { shellToast } from './shell-state.js';
 import { readJSON } from './message-access-dialog-actions.js';
 import { openPermEditModal } from './message-access-dialog-controller.js';
-import { scopeText, scopeWords } from './agent-permission-model.js';
+import { names, scopeText, scopeWords } from './agent-permission-model.js';
 
 const html = htm.bind(h);
 const PUT_AWAY_KEY = 'tclaude.dash.access.held-back.put-away';
@@ -78,8 +78,8 @@ export function HeldBackNotice({ snapshot, prefs = dashPrefs, fetchImpl = (...ar
     ${open && html`<p class="ui-hint">Grants add up since the update. These are from before it, and still count in place of what is named beside them. Let one add, and the agent gets that too.</p>
       <ul class="grants-held-list">${shown.map((row) => html`<li key=${keyOf(row)}>
         <span class="grants-held-who">${row.group ? `Group ${row.group}` : html`<button data-ui-exempt type="button" onClick=${() => openAgent(row.conv, row.title || '')}>${row.title || row.agent_id || row.conv.slice(0, 8)}</button>`}</span>
-        <span class="grants-held-what"><code>${row.slug}</code> <span class="ui-tag perm-may-scope" title=${scopeText(row.scope)}>${scopeWords(row.scope)}</span>
-          in place of ${row.holds_back.join(', ')}</span>
+        <span class="grants-held-what"><code>${row.slug}</code> <span class="ui-tag perm-may-scope" title=${scopeText(row.scope)}>${scopeWords(row.scope)}</span>${' '}
+          in place of ${names(row.holds_back)}</span>
         <${Button} size="sm" disabled=${!!busy} aria-label=${`Let ${row.slug} add for ${row.group || row.title || row.conv}`} onClick=${() => add(row)}>${busy === keyOf(row) ? 'Saving…' : 'Let it add'}<//></li>`)}</ul>
       ${shown.length < rows.length && html`<${Button} size="sm" onClick=${() => setAll(true)}>Show ${rows.length - shown.length} more<//>`}`}
   </div>`;

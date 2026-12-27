@@ -29,7 +29,7 @@ export function shortDescription(text) {
   return /^(.{12,}?)(?::|;| —)\s/s.exec(first)?.[1] || first;
 }
 
-const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
+export const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
 
 // sourceName is who gives a permission, as its tag says it.
 export function sourceName(source, answer) {

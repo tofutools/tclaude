@@ -10,7 +10,7 @@ import { Tabs } from './ui-tabs.js';
 import { FilterCombobox } from './filter-combobox.js';
 import { rowsByArea } from './message-access-dialog-model.js';
 import {
-  addableItems, inPermissionView, permissionSummary, scopeText, scopeWords, shortDescription, sourceName, sourcesOf,
+  addableItems, inPermissionView, names, permissionSummary, scopeText, scopeWords, shortDescription, sourceName, sourcesOf,
 } from './agent-permission-model.js';
 
 const html = htm.bind(h);
@@ -64,7 +64,7 @@ function ownTag(effect, before, changed) {
 function Sources({ sources, answer, effect, before, changed, scopeInTag, letAdd }) {
   const { gives, held, unreadable, holder, deny } = sources;
   const says = (source) => sourceName(source, answer) + (source.source === 'sudo' ? untilText(source.until) : '');
-  const list = [...new Set(held.map(says))].join(', ');
+  const list = names([...new Set(held.map(says))]);
   const words = (source) => (scopeInTag && source && scopeWords(source.scope) ? `: ${scopeWords(source.scope)}` : '');
   const own = ownTag(effect, before, changed);
   const mine = effect === 'grant' ? gives.find(isOwn) : null;
