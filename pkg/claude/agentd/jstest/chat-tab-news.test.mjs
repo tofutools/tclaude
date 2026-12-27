@@ -139,6 +139,31 @@ test('the wheel over a mark lets go of the thread that was gone to', async (t) =
   assert.equal(box.scrollTop, at + 90, 'a new post does not take it back');
 });
 
+test('a mark that is dragged scrolls as the handle of the bar does, and goes nowhere', async (t) => {
+  const { container, count, harness, lit, marks, press, settle } = await pane(t, news(24, 28));
+  const box = container.querySelector('.chat-scroll');
+  const mark = marks()[0];
+  const held = [];
+  container.querySelector('.chat-marks').setPointerCapture = (id) => held.push(id);
+  const send = (type, clientY, buttons = 1) => harness.act(() => harness.fireEvent(mark, 'onpointerdown' in box ? type : { pointerdown: 'PointerDown', pointermove: 'PointerMove' }[type], { clientY, buttons, button: 0, pointerId: 7 }));
+  box.scrollTop = 40;
+  await send('pointerdown', 50);
+  await send('pointermove', 53);
+  assert.deepEqual([box.scrollTop, held], [40, []], 'a hand that shakes');
+  await send('pointermove', 60);
+  await send('pointermove', 70);
+  assert.deepEqual([box.scrollTop, held], [120, [7]], '400 of posts in a bar of 100: four for each');
+  await press(mark);
+  assert.deepEqual([count(), lit()], ['', undefined], 'the click at its end');
+  await send('pointermove', 90, 0);
+  assert.equal(box.scrollTop, 120, 'it was let go');
+  await send('pointerdown', 50);
+  await send('pointermove', 52);
+  await press(mark);
+  await settle();
+  assert.equal(lit(), 'po_24', 'a click is one');
+});
+
 test('the phone has the arrows and no marks, and without news there is neither', async (t) => {
   const phone = await pane(t, news(24), { phone: true });
   await phone.arrow('up');

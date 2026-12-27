@@ -7,7 +7,7 @@
 // The list of posts does the scrolling (PostList), and jump tells it. Nothing is opened or read by it.
 
 import { h } from 'preact';
-import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import htm from 'htm';
 import { postShort } from './chat-tab-model.js';
@@ -57,6 +57,8 @@ export function Arrows({ places, jump, unread }) {
 // Marks closer than this are one, and none is nearer to an end of the bar.
 const APART = 10;
 const END = 7;
+// A pointer that moves this far on a mark drags.
+const DRAGS = 4;
 
 // marksOf puts places, each with y in a bar of `height`, together to { y, places }.
 export function marksOf(places, height) {
@@ -83,9 +85,11 @@ function markText({ kind, places }, posts) {
 
 // Marks are over the scroll bar of box, which goes on working between them. They are measured
 // when something is laid out anew, and not while it is scrolled. rowsOf finds a post's rows,
-// and onScroll hears of the wheel over a mark.
+// and onScroll hears of the wheel over a mark, and of a drag. A mark can lie on the bar's
+// handle: dragged, it scrolls as that does.
 export function Marks({ boxRef, places, posts, rowsOf, onGo, onScroll }) {
   const [marks, setMarks] = useState(NONE);
+  const drag = useRef(null);
   const measure = () => {
     const box = boxRef.current;
     if (!box) return;
@@ -108,7 +112,20 @@ export function Marks({ boxRef, places, posts, rowsOf, onGo, onScroll }) {
   }, [places, posts]);
   if (!marks.length) return null;
   const onWheel = (event) => { onScroll(); boxRef.current.scrollTop += event.deltaY; };
+  const onPointerDown = (event) => { drag.current = event.button ? null : { from: event.clientY, y: event.clientY, on: false }; };
+  const onPointerMove = (event) => {
+    const its = drag.current;
+    if (!its || !(event.buttons & 1)) return;
+    if (!its.on && Math.abs(event.clientY - its.from) <= DRAGS) return;
+    // The marks can change on the way, and what holds them stays.
+    if (!its.on) { its.on = true; event.currentTarget.setPointerCapture?.(event.pointerId); onScroll(); }
+    const box = boxRef.current;
+    box.scrollTop += (event.clientY - its.y) * (box.scrollHeight / box.clientHeight);
+    its.y = event.clientY;
+  };
+  // The click at the end of a drag goes nowhere.
+  const go = (place) => { if (!drag.current?.on) onGo(place); drag.current = null; };
   // The arrows do the same for the keyboard.
-  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
-    title=${markText(mark, posts)} onClick=${() => onGo(mark.kind === 'older' ? mark.places.at(-1) : mark.places[0])}></button>`)}</div>`;
+  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel} onMouseDown=${(event) => event.preventDefault()} onPointerDown=${onPointerDown} onPointerMove=${onPointerMove}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
+    title=${markText(mark, posts)} onClick=${() => go(mark.kind === 'older' ? mark.places.at(-1) : mark.places[0])}></button>`)}</div>`;
 }

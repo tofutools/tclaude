@@ -231,7 +231,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-scroll-content { padding: 8px 0 14px; }
 /* The marks of threads with news, over the scroll bar (chat-tab-news.js). */
 .chat-marks { position: absolute; top: 0; bottom: 0; right: 0; width: 16px; pointer-events: none; }
-.chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
 .chat-marks > button::after { content: ""; position: absolute; top: 5px; right: 1px; width: 12px; height: 4px; border-radius: 2px; background: var(--chat-you); }
 .chat-marks > button:hover::after { top: 4px; height: 6px; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
