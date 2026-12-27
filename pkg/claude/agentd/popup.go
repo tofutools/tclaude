@@ -954,7 +954,7 @@ func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bo
 		stated = facts(body)
 	} else {
 		var err error
-		if stated, err = rights.facts(body); err != nil {
+		if stated, err = rights.facts(r, body); err != nil {
 			return "", "", err
 		}
 	}

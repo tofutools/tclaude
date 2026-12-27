@@ -41,7 +41,7 @@ type moveBody struct {
 
 // rightsSummary collects what a popup says first.
 type rightsSummary struct {
-	r     *http.Request
+	shown *shownRights
 	named string // the group or member in the path; for a grant, what is done
 	from  string // the group that a member is moved out of
 	lines []string
@@ -54,8 +54,8 @@ type rightsRoute struct {
 }
 
 // routeOf reads the body into a T, as the handler does, and has say put it in words.
-func routeOf[T any](r *http.Request, named string, say func(*rightsSummary, *T) error) *rightsRoute {
-	return &rightsRoute{summary: rightsSummary{r: r, named: named}, say: func(s *rightsSummary, raw []byte) error {
+func routeOf[T any](named string, say func(*rightsSummary, *T) error) *rightsRoute {
+	return &rightsRoute{summary: rightsSummary{named: named}, say: func(s *rightsSummary, raw []byte) error {
 		var body T
 		if err := decodeClearly(raw, &body); err != nil {
 			return err
@@ -71,19 +71,19 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 	group := r.PathValue("name")
 	switch r.Pattern {
 	case "/v1/permissions/grant":
-		return routeOf(r, "Permission", (*rightsSummary).grant)
+		return routeOf("Permission", (*rightsSummary).grant)
 	case "/v1/permissions/deny":
-		return routeOf(r, "Denies the permission", (*rightsSummary).grant)
+		return routeOf("Denies the permission", (*rightsSummary).grant)
 	case "/v1/permissions/revoke":
-		return routeOf(r, "", (*rightsSummary).revoke)
+		return routeOf("", (*rightsSummary).revoke)
 	case "PATCH /v1/groups/{name}":
-		return routeOf(r, group, (*rightsSummary).group)
+		return routeOf(group, (*rightsSummary).group)
 	case "POST /v1/groups/{name}/owners":
-		return routeOf(r, group, (*rightsSummary).owner)
+		return routeOf(group, (*rightsSummary).owner)
 	case "POST /v1/groups/{name}/members":
-		return routeOf(r, group, (*rightsSummary).member)
+		return routeOf(group, (*rightsSummary).member)
 	case "POST /v1/groups/{name}/members/{conv}/move":
-		route := routeOf(r, r.PathValue("conv"), (*rightsSummary).move)
+		route := routeOf(r.PathValue("conv"), (*rightsSummary).move)
 		route.summary.from = group
 		return route
 	}
@@ -91,11 +91,13 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 }
 
 // facts says which rights the request gives and who gets them, "" for none.
-func (route *rightsRoute) facts(raw []byte) (string, error) {
+func (route *rightsRoute) facts(r *http.Request, raw []byte) (string, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return "", nil
 	}
 	s := route.summary
+	s.shown = &shownRights{}
+	*r = *r.WithContext(context.WithValue(r.Context(), shownRightsKey{}, s.shown))
 	if err := route.say(&s, raw); err != nil {
 		return "", err
 	}
@@ -201,7 +203,7 @@ func ownRow(target *resolvedTarget, slug string) (effect, scope string, err erro
 // limit, that can give it more.
 func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	slug := strings.TrimSpace(body.Slug)
-	agent := shownTarget(s.r, body.Target, true)
+	agent := s.target(body.Target, true)
 	target, err := resolveTarget(body.Target)
 	if err != nil || target.Sentinel {
 		s.add("Takes away the permission: %s", quoted(slug))
@@ -212,7 +214,7 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	if err != nil {
 		return errUnclearRequest{"what the agent has cannot be read"}
 	}
-	*s.r = *s.r.WithContext(context.WithValue(s.r.Context(), shownRowKey{}, effect+raw))
+	s.shown.row = &shownRow{effect, raw}
 	switch {
 	case effect == db.PermEffectDeny:
 		s.add("Lifts the deny of the permission: %s", quoted(slug))
@@ -239,18 +241,37 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	return nil
 }
 
-// shownRowKey holds what the agent had of its own when the operator was asked about a revoke.
-type shownRowKey struct{}
+// shownRights is what the operator was shown and the handler then holds to. Its pointer goes
+// into the request's context empty, and is filled in as the popup is written: what comes from
+// the body stays out of the context itself.
+type shownRights struct {
+	asked  bool   // the popup named an agent
+	target string // who, by resolvedTarget.identity; "" when the name stood for nobody
+	row    *shownRow
+	limits map[string]string // what a group's grants were limited to
+}
+
+// shownRow is what the agent had of its own when the operator was asked about a revoke.
+type shownRow struct{ effect, scope string }
+
+type shownRightsKey struct{}
+
+func shownRightsOf(r *http.Request) *shownRights {
+	if shown, _ := r.Context().Value(shownRightsKey{}).(*shownRights); shown != nil {
+		return shown
+	}
+	return &shownRights{}
+}
 
 // approvedOtherRow refuses a revoke when what it takes away is no longer what the operator was
 // shown.
 func approvedOtherRow(w http.ResponseWriter, r *http.Request, target *resolvedTarget, slug string) bool {
-	shown, asked := r.Context().Value(shownRowKey{}).(string)
-	if !asked {
+	shown := shownRightsOf(r).row
+	if shown == nil {
 		return false
 	}
 	effect, scope, err := ownRow(target, slug)
-	if err == nil && effect+scope == shown {
+	if err == nil && *shown == (shownRow{effect, scope}) {
 		return false
 	}
 	writeError(w, http.StatusConflict, "changed", "what the agent has was changed after this was approved; nothing was changed now, ask again")
@@ -259,7 +280,7 @@ func approvedOtherRow(w http.ResponseWriter, r *http.Request, target *resolvedTa
 
 func (s *rightsSummary) grant(body *permissionsMutateReq) error {
 	s.add("%s: %s", s.named, quoted(body.Slug))
-	s.add("Agent: %s", shownTarget(s.r, body.Target, true))
+	s.add("Agent: %s", s.target(body.Target, true))
 	scope, _, err := parsePermissionScope(body.Scope)
 	if err != nil {
 		return errUnclearRequest{clipRunes(err.Error(), 200)}
@@ -272,19 +293,19 @@ func (s *rightsSummary) grant(body *permissionsMutateReq) error {
 
 func (s *rightsSummary) owner(body *ownerBody) error {
 	s.add("Owner of the group: %s", quoted(s.named))
-	s.add("Agent: %s", shownTarget(s.r, body.Conv, false))
+	s.add("Agent: %s", s.target(body.Conv, false))
 	return nil
 }
 
 func (s *rightsSummary) member(body *memberBody) error {
 	s.add("Member of the group: %s, with what its members have", quoted(s.named))
-	s.add("Agent: %s", shownTarget(s.r, body.Conv, false))
+	s.add("Agent: %s", s.target(body.Conv, false))
 	return nil
 }
 
 func (s *rightsSummary) move(body *moveBody) error {
 	s.add("Member of the group: %s, with what its members have", quoted(body.To))
-	s.add("Agent: %s", shownTarget(s.r, s.named, false))
+	s.add("Agent: %s", s.target(s.named, false))
 	s.add("Out of the group: %s", quoted(s.from))
 	if body.KeepSandbox {
 		s.add("It keeps the sandbox profile that it has from there")
@@ -312,7 +333,7 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 		if err != nil {
 			return errUnclearRequest{"what the group gives now cannot be read"}
 		}
-		*s.r = *s.r.WithContext(context.WithValue(s.r.Context(), shownLimitsKey{}, had))
+		s.shown.limits = had
 		names := make([]string, 0, len(grants))
 		var unlimited []string
 		for _, grant := range grants {
@@ -379,13 +400,10 @@ func groupGrantScopes(group string) (map[string]string, error) {
 	return scopes, err
 }
 
-// shownLimitsKey holds the limits that a group's grants had when the operator was asked.
-type shownLimitsKey struct{}
-
 // keepShownLimits gives each grant that is a name alone, and so keeps its limit, the one that
 // the operator was shown: the stored one can be gone by then.
 func keepShownLimits(r *http.Request, grants []db.PermissionGrant) {
-	shown, _ := r.Context().Value(shownLimitsKey{}).(map[string]string)
+	shown := shownRightsOf(r).limits
 	for i, grant := range grants {
 		if grant.Scope == "" && !grant.ScopeSpecified && shown[grant.Slug] != "" {
 			grants[i].Scope = shown[grant.Slug]
@@ -393,8 +411,8 @@ func keepShownLimits(r *http.Request, grants []db.PermissionGrant) {
 	}
 }
 
-// shownTarget names the agent that selector stands for now, and keeps it on r.
-func shownTarget(r *http.Request, selector string, orDefault bool) string {
+// target names the agent that selector stands for now, and keeps it on r.
+func (s *rightsSummary) target(selector string, orDefault bool) string {
 	resolve := resolveAgentTarget
 	if orDefault {
 		resolve = resolveTarget
@@ -407,7 +425,7 @@ func shownTarget(r *http.Request, selector string, orDefault bool) string {
 			says = "every agent, by the default list"
 		}
 	}
-	*r = *r.WithContext(context.WithValue(r.Context(), shownTargetKey{}, id))
+	s.shown.asked, s.shown.target = true, id
 	return says
 }
 
@@ -486,8 +504,6 @@ func clipRunes(s string, most int) string {
 	return s
 }
 
-type shownTargetKey struct{}
-
 // identity is what tells the target from every other: "default" for the default list.
 func (t *resolvedTarget) identity() string {
 	switch {
@@ -510,8 +526,8 @@ func approvedOtherTarget(w http.ResponseWriter, r *http.Request, target *resolve
 }
 
 func otherTargetFailure(r *http.Request, target *resolvedTarget) *spawnFailure {
-	shown, asked := r.Context().Value(shownTargetKey{}).(string)
-	if !asked || shown == target.identity() {
+	shown := shownRightsOf(r)
+	if !shown.asked || shown.target == target.identity() {
 		return nil
 	}
 	return &spawnFailure{http.StatusConflict, "changed",
