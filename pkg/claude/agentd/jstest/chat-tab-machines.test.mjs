@@ -19,7 +19,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], sent: [], met: [], next: 4,
+  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], muted: {}, muting: [], sent: [], met: [], next: 4,
     posts: [post('po_000000000001@laptop', 1, 'Hello'), post(T, 2, 'Which day?', { state: { thread: T, replies: 1, version: 2 } })] };
   // Two on a page. The texts come only when the machines are asked.
   there.page = (after, read) => {
@@ -30,7 +30,8 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   };
   const read = (what) => { there.reads[what] += 1; if (there.away) throw Object.assign(new Error("laptop doesn't answer"), { status: 424, code: 'peer_unreachable' }); };
   const api = {
-    channels: async () => [],
+    channels: async (along, onRest) => { onRest({ groups: [], threads: there.muted.threads || [], machines: there.muted.machines || [], totals: {} }); return []; },
+    mute: async (what) => { there.muting.push(what); }, unmute: async (what) => { there.muting.push({ off: what }); },
     channelsThere: async () => { there.asked += 1; if (there.answer instanceof Error) throw there.answer; return there.answer; },
     waiting: async () => ({ rows: [], more: false, there: there.page('', false) }),
     waitingThere: async (after = '') => { there.textsAsked += 1; const answer = there.page(after, true); await there.hold; return answer; },
@@ -472,6 +473,64 @@ test('an answer that was under way takes nothing back', async (t) => {
   await pass(20);
   assert.equal(there.textsAsked, asked + 2);
   assert.equal(posts().length, 4);
+});
+
+test('a channel there, a thread and the whole machine can be muted, and say so', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, state, there, row, words, press, settle, notes, phonePage, unmount } = await setup(t, { phone });
+    const button = (text) => [...harness.document.querySelectorAll('button')].filter((one) => words(one) === text).at(-1);
+    // The bell is in the bar on the phone, whose sheet is a host of its own.
+    const bell = async () => {
+      if (!phone) { await press(root.querySelector('.chat-elsewhere .chat-thread-mute')); return true; }
+      return phonePage.value.actions.find(({ key }) => key === 'mute').label;
+    };
+    await press(row('plans'));
+    if (phone) assert.equal(await bell(), 'Mute this channel');
+    else {
+      await bell();
+      const dialog = harness.document.querySelector('#chat-mute');
+      assert.match(words(dialog), /This channel.*All of laptop.*The other machine isn’t told/);
+      await press(button('4 hours'));
+      assert.deepEqual(there.muting, [{ channel: plans.id, for: '4h' }]);
+      assert.equal(there.asked, 2, 'they are asked at once');
+      await bell();
+      await press(button('All of laptop'));
+      await press(button('Until I unmute it'));
+      assert.deepEqual(there.muting.at(-1), { machine: 'laptop' });
+      assert.equal(notes.at(-1), 'All of laptop is muted.');
+    }
+
+    there.muted = { machines: [{ machine: 'laptop' }], threads: [{ thread: T, channel: plans.id }] };
+    const later = (channel) => ({ ...channel, last_seq: 9, mute: { from: 'machine', machine: 'laptop' } });
+    there.answer = { channels: [later(web), later(plans), nightly], silent: [] };
+    await harness.act(() => Promise.all([state.refresh(), state.machines.again()]));
+    await harness.act(() => state.setThere({ [plans.id]: 1 }));
+    await settle();
+    for (const name of ['laptop', 'web', 'plans']) assert.equal(row(name).querySelector('.chat-muted-bell') !== null, true, `${name} phone ${phone}`);
+    assert.equal(row('rig').querySelector('.chat-muted-bell'), null);
+    assert.doesNotMatch(row('web').className, /-new/, 'nothing is new in it');
+    assert.equal(row('plans').querySelector('.ui-badge-warn').textContent, '1', 'a question has its number');
+
+    await harness.act(() => state.show({ page: 'elsewhere', item: `po_12ab34cd56ef~${plans.id}` }));
+    await settle();
+    if (phone) assert.equal(await bell(), 'Muted until you unmute it: change it');
+    else {
+      const thread = root.querySelector('.chat-thread-pane .chat-thread-mute');
+      assert.equal(thread.title, 'Muted until you unmute it');
+      await press(thread);
+      await press(button('Unmute'));
+      assert.deepEqual(there.muting.at(-1), { off: { thread: T } });
+      await press(root.querySelector('.chat-channel-pane .chat-thread-mute'));
+      await press(button('This channel'));
+      await press(button('Until I unmute it'));
+      const row = root.querySelector('.chat-machine');
+      await harness.act(() => row.dispatchEvent(new harness.window.Event('contextmenu', { bubbles: true, cancelable: true })));
+      assert.match(words(harness.document.querySelector('#chat-mute')), /Mute laptop.*Muted until you unmute it/);
+      await press(button('Unmute'));
+      assert.deepEqual(there.muting.at(-1), { off: { machine: 'laptop' } });
+    }
+    await unmount();
+  }
 });
 
 test('one that could not be removed stays, and it is said', async (t) => {

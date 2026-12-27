@@ -1,5 +1,6 @@
-// chat-tab-mute.js -- the operator's own mutes: a channel, a direct message, a thread or a
-// group with all in it, for a while or until it is taken off. The daemon keeps them and
+// chat-tab-mute.js -- the operator's own mutes: a channel, a direct message, a thread, a
+// group with all in it or all of a linked machine, for a while or until it is taken off. The
+// daemon keeps them and
 // counts nothing in what is muted (docs/chat.md); here they are shown, set and taken off.
 
 import { h } from 'preact';
@@ -11,7 +12,7 @@ import { Dialog } from './ui-dialog.js';
 
 const html = htm.bind(h);
 
-export const NO_MUTES = { groups: [], threads: [] };
+export const NO_MUTES = { groups: [], threads: [], machines: [] };
 
 // untilText: "until 15:30", "until tomorrow 08:00", "until Fri 2 Jan 08:00".
 export function untilText({ until } = {}, now = Date.now()) {
@@ -24,7 +25,10 @@ export function untilText({ until } = {}, now = Date.now()) {
   return `until ${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(at.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })} ${clockTime(until)}`;
 }
 
-export const muteText = (mute) => `Muted ${mute.from === 'group' ? `with ${mute.group} ` : ''}${untilText(mute)}`;
+// withOf is the group or the linked machine that a mute is of as a whole, or ''.
+export const withOf = (mute) => (mute?.from === 'group' ? mute.group : mute?.from === 'machine' ? mute.machine : '');
+
+export const muteText = (mute) => `Muted ${withOf(mute) ? `with ${withOf(mute)} ` : ''}${untilText(mute)}`;
 
 // mutedBy is the group whose mute a group's row shows: its own, or one above it. The
 // row opens the form for that one, which has Unmute.
@@ -38,7 +42,7 @@ export function longer(a, b) {
 
 export const MuteBell = ({ mute }) => (mute ? html`<span class="chat-muted-bell" role="img" aria-label=${muteText(mute)} title=${muteText(mute)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 10-4.4M18 10c0 5 2 6.5 2 6.5H8M10 20a2.2 2.2 0 0 0 4 0M3.5 3.5l17 17M6 10c0 3.6-1 5.4-1.7 6.2" /></svg></span>` : null);
 
-const targetOf = (mute, channel) => (mute.from === 'group' ? { kind: 'group', id: mute.group, name: `All of ${mute.group}` } : { kind: 'channel', id: channel.id, name: channel.name });
+const targetOf = (mute, channel) => (withOf(mute) ? { kind: mute.from, id: withOf(mute), name: `All of ${withOf(mute)}` } : { kind: 'channel', id: channel.id, name: channel.name });
 
 // muteItems are the entries of a channel's menus. onMute opens the form. A direct message
 // has a channel to mute only with its first post.
@@ -47,15 +51,24 @@ export function muteItems({ channel, actions, onMute, what = '' }) {
   const { mute } = channel;
   if (!mute) return [{ key: 'mute', label: `Mute${what && ` ${what}`}…`, run: onMute }];
   return [
-    { key: 'unmute', label: mute.from === 'group' ? `Unmute ${mute.group}` : `Unmute${what && ` ${what}`}`, run: () => actions.unmute(targetOf(mute, channel)) },
+    { key: 'unmute', label: withOf(mute) ? `Unmute ${withOf(mute)}` : `Unmute${what && ` ${what}`}`, run: () => actions.unmute(targetOf(mute, channel)) },
     { key: 'mute', label: `${muteText(mute)}…`, run: onMute },
   ];
 }
 
+// machineMute is the mute of a linked machine as a whole.
+export const machineMute = (mutes, machine) => mutes?.machines?.find((mute) => mute.machine === machine) || null;
+
 // targetsOf are what the form can mute, with the mute of each: { kind, id, label, name, mute }.
-// what is { channel }, { thread, channel } or { group }.
-export function targetsOf({ channel = null, thread = '', group = '' }, mutes = NO_MUTES) {
+// what is { channel }, { thread, channel }, { group } or { machine }.
+export function targetsOf({ channel = null, thread = '', group = '', machine = channel?.machine || '' }, mutes = NO_MUTES) {
   if (thread) return [{ kind: 'thread', id: thread, label: 'This thread', name: 'The thread', mute: mutes.threads.find((one) => one.thread === thread) }];
+  if (machine) {
+    return [
+      channel && { kind: 'channel', id: channel.id, label: 'This channel', name: channel.name, mute: channel.mute?.from === 'channel' ? channel.mute : null },
+      { kind: 'machine', id: machine, label: `All of ${machine}`, name: `All of ${machine}`, mute: machineMute(mutes, machine) },
+    ].filter(Boolean);
+  }
   const all = group || channel?.mute?.group || (channel && !isDirect(channel) && !channel.group_deleted && channel.group) || '';
   return [
     channel && { kind: 'channel', id: channel.id, label: isDirect(channel) ? 'This conversation' : 'This channel', name: channel.name, mute: channel.mute?.from === 'channel' ? channel.mute : null },
@@ -82,11 +95,12 @@ const TIMES = [
 // MuteFields is the form: each time is a button that mutes and is done.
 export function MuteFields({ of, mutes, actions, onDone }) {
   const targets = targetsOf(of, mutes);
-  const [chosen, setChosen] = useState(of.channel?.mute?.from === 'group' ? 'group' : targets[0].kind);
+  const [chosen, setChosen] = useState(withOf(of.channel?.mute) ? of.channel.mute.from : targets[0].kind);
   const [own, setOwn] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const target = targets.find(({ kind }) => kind === chosen) || targets[0];
+  const isThere = target.kind === 'machine' || target.id.includes('@');
   const act = async (run) => {
     if (busy) return;
     setBusy(true);
@@ -103,16 +117,20 @@ export function MuteFields({ of, mutes, actions, onDone }) {
   return html`<div class="chat-mute">
     ${targets.length > 1 && html`<div class="ui-seg" role="group" aria-label="What to mute">${targets.map(({ kind, label }) => html`<${Button} key=${kind} size="sm" class=${kind === target.kind ? 'active' : ''} pressed=${kind === target.kind} disabled=${busy} onClick=${() => setChosen(kind)}>${label}<//>`)}</div>`}
     ${target.kind === 'group' && html`<p class="chat-manage-note">With all its channels, later ones too, and its subgroups.</p>`}
+    ${target.kind === 'machine' && html`<p class="chat-manage-note">With all its groups and channels, later ones too.</p>`}
     ${target.mute && html`<p class="chat-mute-now"><span>Muted ${untilText(target.mute)}.</span> <${Button} size="sm" variant="primary" disabled=${busy} onClick=${() => act(() => actions.setMute(target, null))}>Unmute<//></p>`}
     <div class="chat-mute-times" role="group" aria-label="For how long">${TIMES.map(({ label, when }) => html`<${Button} key=${label} disabled=${busy} onClick=${() => act(() => actions.setMute(target, when()))}>${label}<//>`)}</div>
     <label class="chat-mute-own"><span>Until</span><${Input} type="datetime-local" name="chat-mute-until" value=${own} disabled=${busy} onInput=${(event) => setOwn(event.currentTarget.value)} />
       <${Button} disabled=${busy || !until || until <= Date.now()} onClick=${() => act(() => actions.setMute(target, { until: until.toISOString() }))}>Mute<//></label>
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    <p class="chat-manage-note">No number, no sound and nothing on your phone. A post that names you or asks you still gets its number here. After it, what came meanwhile is new.</p>
+    <p class="chat-manage-note">${isThere ? 'No sound and nothing on your phone, and no number but for a question to you. What is for you still stands in Waiting for you. The other machine isn’t told.' : html`No number, no sound and nothing on your phone. A post that names you or asks you still gets its number here. After it, what came meanwhile is new.`}</p>
   </div>`;
 }
 
-export const muteTitle = (of) => `Mute ${of.thread ? 'the thread' : of.group || of.channel.name}`;
+export const muteTitle = (of) => `Mute ${of.thread ? 'the thread' : of.group || of.machine || of.channel.name}`;
+
+// MuteButton stands at the top of a thread, or of what is open on another machine.
+export const MuteButton = ({ mute, what, onMute }) => html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : `Mute this ${what}…`} aria-label=${mute ? `${muteText(mute)}: change it` : `Mute this ${what}`} onClick=${onMute}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`;
 
 export function MuteDialog({ of, mutes, actions, onClose }) {
   return html`<${Dialog} id="chat-mute" dialogClass="cron-create-modal chat-mute-dialog" title=${muteTitle(of)} onClose=${onClose} cancel="Close">

@@ -71,7 +71,8 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
     void changes.value;
     const upTo = seen();
     return answered.value.map((machine) => ({ ...machine, channels: machine.channels.map((channel) => {
-      const posts = (channel.last_seq || 0) - (upTo[channel.id] ?? Infinity);
+      // In what is muted nothing is new, but a question has its number.
+      const posts = channel.mute ? 0 : (channel.last_seq || 0) - (upTo[channel.id] ?? Infinity);
       const forYou = named.value[channel.id] || 0;
       return posts > 0 || forYou ? { ...channel, unread: { posts: Math.max(0, posts), named: forYou } } : channel;
     }) }));
@@ -87,9 +88,8 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
     if (isMore()) note({ [id]: next(seen()[id]) });
   };
   let due = 0;
-  let running = false;
-  const read = async () => {
-    running = true;
+  let running = null;
+  const readNow = async () => {
     try {
       const [answer] = await Promise.all([api.channelsThere(), refresh()]);
       const next = takeMachines(answered.peek(), answer, now());
@@ -103,8 +103,9 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
       ]));
       batch(() => { answered.value = next; changes.value += 1; });
       due = now() + LIST_MS;
-    } catch { due = now() + AGAIN_MS; } finally { running = false; }
+    } catch { due = now() + AGAIN_MS; } finally { running = null; }
   };
+  const read = () => (running ||= readNow());
   return {
     list,
     find: (id) => list.value.flatMap(({ channels }) => channels).find((channel) => channel.id === id) || null,
@@ -118,6 +119,8 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
       told.set(id, what);
       try { await api.seenThere(posts.slice(-SHOWN_MOST)); } catch { told.delete(id); }
     },
+    // again asks them now, after something was changed here.
+    async again() { await running; await read(); },
     // see notes that a channel was seen up to a post, and seePosts that some posts were, which
     // says it of the channel only when nothing before them is new.
     see: (id, seq) => raise(id, () => (isNumber(seq) ? seq : -1)),

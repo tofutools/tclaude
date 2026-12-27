@@ -17,6 +17,7 @@ import { unreached } from './chat-tab-actions.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { RefsContext } from './chat-tab-refs.js';
+import { MuteButton } from './chat-tab-mute.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -197,7 +198,7 @@ function Reading({ reading, machine, what }) {
 
 // ElsewherePane is a thread there: a page of its own, or with onClose beside its channel, which
 // says then where all this is.
-export function ElsewherePane({ elsewhere, writing, onBack, onClose = null, outside = true, here }) {
+export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, onBack, onClose = null, outside = true, here }) {
   const address = elsewhere.thread.address.value;
   const machine = machineOf(address);
   const { phase, first, posts, channel } = elsewhere.thread.feed.value.view.value;
@@ -221,6 +222,7 @@ export function ElsewherePane({ elsewhere, writing, onBack, onClose = null, outs
       <h2 class="chat-title">Thread</h2>
       ${!onClose && html`<span class="chat-facts">${elsewherePlace(channel)}</span>`}
       ${status}
+      ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
@@ -234,7 +236,7 @@ export function ElsewherePane({ elsewhere, writing, onBack, onClose = null, outs
 }
 
 // ElsewhereChannel is a channel there. known is what the list has of it, until it is read.
-export function ElsewhereChannel({ elsewhere, writing, known, onThread, onBack, here }) {
+export function ElsewhereChannel({ elsewhere, writing, known, onMute = null, onThread, onBack, here }) {
   const address = elsewhere.channel.address.value;
   const machine = machineOf(address);
   const { phase, channel: read, posts } = elsewhere.channel.feed.value.view.value;
@@ -250,6 +252,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, onThread, onBack, 
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title"><span class="chat-channel-mark" aria-hidden="true">#</span> ${channel?.name || 'Channel'}</h2>
       ${channel?.group && channel.kind !== 'main' && html`<span class="chat-facts">in ${channel.group}</span>`}
+      ${onMute && channel && html`<${MuteButton} mute=${known?.mute} what="channel" onMute=${() => onMute({ ...channel, mute: known?.mute })} />`}
     </div>
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}

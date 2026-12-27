@@ -69,7 +69,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     // threads that are muted themselves, and of how many there are: { groups, threads, totals }.
     channels: async (along = false, onRest = () => {}, { direct = DIRECT_FIRST, open = '' } = {}) => {
       const answer = await get('channels', { direct, ...(along ? { along: 1, pairs: PAIRS_FIRST } : {}), ...(open ? { open } : {}) });
-      onRest({ groups: answer.muted_groups || [], threads: answer.muted_threads || [], totals: answer.totals || {} });
+      onRest({ groups: answer.muted_groups || [], threads: answer.muted_threads || [], machines: answer.muted_machines || [], totals: answer.totals || {} });
       return answer.channels || [];
     },
     // morePairs are the direct messages between agents that come after one.

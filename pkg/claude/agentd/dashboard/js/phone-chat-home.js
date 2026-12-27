@@ -12,7 +12,7 @@ import { TabName } from './agent-group-prefix-view.js';
 import { DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
-import { MuteBell, muteText } from './chat-tab-mute.js';
+import { machineMute, MuteBell, muteText } from './chat-tab-mute.js';
 import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
 import { AwayLine, foldable, NO_CHANNELS, OnlineButton, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
@@ -57,16 +57,17 @@ function GroupRow({ row: { depth, node, channel, open, hidden }, folds, onGroup,
 }
 
 // MachineRows are a linked machine and under it its groups with their open channels.
-function MachineRows({ machine, folds, onOpen }) {
+function MachineRows({ machine, mute, onMute, folds, onOpen }) {
   const { name } = machine;
   const { rows, hidden } = machineRows(machine, { folds });
   const open = folds.isOpen(name);
   const { isNew, named, text } = newsOf(null, open ? null : hidden);
   const off = offText(machine);
+  const { holding, handlers } = useHold(onMute ? () => onMute(name) : null);
   const toggle = () => { if (rows.length) folds.setOpen(name, undefined, !open); };
   return html`<div class="phone-chat-group">
-    <div class="phone-chat-main"><div class=${`phone-chat-row phone-chat-machine${isNew ? ' phone-chat-new' : ''}`} onClick=${toggle}><span class="chat-channel-mark" aria-hidden="true">⇄</span>
-      <span class="phone-chat-name">${name}${off && html`<small>${off}</small>`}</span>${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>
+    <div class="phone-chat-main"><div ...${handlers} class=${`phone-chat-row phone-chat-machine phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${mute ? ' phone-chat-muted' : ''}`} onClick=${toggle}><span class="chat-channel-mark" aria-hidden="true">⇄</span>
+      <span class="phone-chat-name">${name}${off && html`<small>${off}</small>`}</span><${MuteBell} mute=${mute} />${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>
       ${rows.length > 0 && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${open} aria-label=${`What is on ${name}`} onClick=${toggle}><${Chevron} size=${18} /></button>`}</div>
     ${open && rows.map((row) => html`<${GroupRow} key=${row.key} row=${row} folds=${{ setOpen: (node, now) => folds.setOpen(name, node.group, now) }} online=${NOBODY} boxes=${NO_BOXES} onOpen=${onOpen} />`)}
   </div>`;
@@ -79,7 +80,7 @@ function Heading({ text, what, onNew = null, children }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onNewFree, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onNewFree, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup, onMuteMachine = null }) {
   const list = state.list.value;
   const along = state.along.value;
   const waiting = waitingCount(snapshot?.chat);
@@ -119,7 +120,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         </div>`)}
         <${AwayLine} folds=${folds} away=${away} />
         ${machines.length > 0 && html`<${Heading} text="On other machines" />
-          ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
+          ${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} mute=${machineMute(list.mutes, machine.name)} onMute=${onMuteMachine} folds=${machineFolds} onOpen=${onOpen} />`)}`}
         ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${state.morePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>

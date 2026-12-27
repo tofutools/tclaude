@@ -6,7 +6,7 @@
 import { signal } from '@preact/signals';
 import { directAddress, isDirect, postLine } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
-import { muteText } from './chat-tab-mute.js';
+import { muteText, withOf } from './chat-tab-mute.js';
 import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
@@ -41,8 +41,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   // it. Another mute, of a group, can still hold then.
   const setMute = async ({ kind, id, name }, when) => {
     if (when) await api.mute({ [kind]: id, ...when }); else await api.unmute({ [kind]: id });
-    await state.refresh();
-    const left = !when && state.list.peek().channels.find((entry) => (kind === 'group' ? entry.group : entry.id) === id && entry.mute?.from === 'group')?.mute;
+    const isThere = kind === 'machine' || id.includes('@');
+    await Promise.all([state.refresh(), isThere && state.machines.again()]);
+    const kept = !when && (isThere ? state.machines.find(id) : state.list.peek().channels.find((entry) => (kind === 'group' ? entry.group : entry.id) === id))?.mute;
+    const left = withOf(kept) && kept;
     notify(when ? `${name} is muted.` : left ? `${name}: still ${muteText(left).replace('Muted', 'muted')}.` : `${name} is no longer muted.`);
   };
   const undoable = (text, undo) => notify(text, false, { action: { label: 'Undo', run: () => orToast(undo) } });
