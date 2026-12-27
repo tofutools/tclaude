@@ -1120,7 +1120,7 @@ func (in *NewChatPost) check() error {
 		}
 	}
 	if in.Start != nil {
-		if err := chatHere(in.Author, in.Start.Agent); err != nil {
+		if err := chatHere(in.Start.Agent); err != nil {
 			return err
 		}
 	}

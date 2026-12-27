@@ -73,7 +73,7 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	}
 	// The authority holds no gate: what asks for a right on the way is refused.
 	a := &peerGrantAuthority{peer: machine, author: peerFollowUpAuthor(v, machine), principal: peerPrincipal(v, machine), operator: v.agent == nil}
-	r = r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a))
+	r = withPeerChatAuthority(r, a)
 	by, err := chatCallerOf(r)
 	if err != nil {
 		writeChatError(w, err)
@@ -94,6 +94,10 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	a.group = g
 	v.groupName = g.Name
 	handler(w, r, by, g)
+}
+
+func withPeerChatAuthority(r *http.Request, a *peerGrantAuthority) *http.Request {
+	return r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a))
 }
 
 // chatPeerQuery refuses what a route doesn't know, rather than answer something else than was
@@ -248,10 +252,12 @@ func chatPeerMayStore(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 	return true
 }
 
+const chatMachineLimited = "machine_limited"
+
 // chatPeerLimited refuses what is over a limit, which is the machine's: who is refused may have
 // done nothing.
 func chatPeerLimited(w http.ResponseWriter, what string, wait time.Duration) {
-	writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "machine_limited", "retry_after_seconds": int(wait / time.Second),
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": chatMachineLimited, "retry_after_seconds": int(wait / time.Second),
 		"error": "your machine " + what + ", all its agents and its operator together; nothing is stored, try again in " + map[bool]string{true: "a minute", false: "an hour"}[wait <= time.Minute]})
 }
 

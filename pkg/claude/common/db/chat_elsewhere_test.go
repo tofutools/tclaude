@@ -90,8 +90,8 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Wakes: []ChatWake{{AgentID: who, Conv: "c"}}})
 				return err
 			},
-			"starts an agent": func() error {
-				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: who, Body: "x", Start: &ChatStart{Agent: ann}})
+			"started here": func() error {
+				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Start: &ChatStart{Agent: who}})
 				return err
 			},
 			"a member":       func() error { _, err := SetChatMember(private.ID, who, ann, true, false); return err },
