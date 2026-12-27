@@ -664,6 +664,7 @@ func reconcileSteward(conv string, cfg *config.Config) {
 	if !offered[db.StewardRecordOpened] {
 		return
 	}
+	nameStewardRole(conv)
 	levels := stewardLevelSlugs(cfg)
 	stored := storedStewardPermissions()
 	if len(offered) == 1 {
@@ -709,6 +710,23 @@ func reconcileSteward(conv string, cfg *config.Config) {
 	body += stewardKnowledgeGuide
 	if _, err := queueAgentMessage(&db.AgentMessage{ToConv: conv, Subject: "Your access changed", Body: body}); err != nil {
 		slog.Warn("steward: access change message failed", "conv", short8(conv), "error", err)
+	}
+}
+
+// nameStewardRole gives a Steward from before stewardRole that role in the Stewards' group. One
+// that somebody wrote stays.
+func nameStewardRole(conv string) {
+	g, err := db.GetAgentGroupByName(stewardGroupName)
+	if err != nil || !isScribeGroup(g) {
+		return
+	}
+	m, err := db.FindMemberInGroup(g.ID, conv)
+	if err == nil && m != nil && m.Role == scribeRole {
+		role := stewardRole
+		_, err = db.UpdateAgentGroupMember(g.ID, conv, &role, nil)
+	}
+	if err != nil {
+		slog.Warn("steward: name the role failed", "conv", short8(conv), "error", err)
 	}
 }
 

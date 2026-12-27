@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // IdentityPrefix builds the identity/orientation sentence shared by the spawn
@@ -34,7 +35,7 @@ func IdentityPrefix(attribution, name, role, descr, groupName, worktreePath, wor
 		parts = append(parts, fmt.Sprintf("in group %q", groupName))
 	}
 	body := strings.Join(parts, " ") + "."
-	if descr != "" {
+	if descr = db.ShownMemberDescr(descr); descr != "" {
 		body += " Descr: " + descr + "."
 	}
 	// When the spawn targeted a sub-repo of a monorepo launch dir, the

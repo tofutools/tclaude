@@ -71,7 +71,7 @@ func addGroupMember(r *http.Request, g *db.AgentGroup, may func(convID string) b
 		GroupID: g.ID,
 		ConvID:  convID,
 		Role:    body.Role,
-		Descr:   body.Descr,
+		Descr:   storedMemberDescr(g, body.Descr),
 	}); err != nil {
 		return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 	}
@@ -95,6 +95,9 @@ func updateGroupMember(r *http.Request, g *db.AgentGroup, selector string) (stri
 	convID, fail := resolveGroupMemberConv(selector)
 	if fail != nil {
 		return "", fail
+	}
+	if body.Descr != nil {
+		*body.Descr = storedMemberDescr(g, *body.Descr)
 	}
 	n, err := db.UpdateAgentGroupMember(g.ID, convID, body.Role, body.Descr)
 	if err != nil {
