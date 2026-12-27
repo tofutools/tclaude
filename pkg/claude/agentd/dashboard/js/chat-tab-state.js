@@ -51,6 +51,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // row is open. closedIn remembers which done threads are hidden in each channel.
   const filter = signal('');
   const filtering = signal(false);
+  // searching: the row of the search stays in this channel, although it is switched off.
+  const searching = signal(false);
   // Up to where the open channel was read when it was opened. null: the list, which says
   // it, is not there yet.
   let newAfter = null;
@@ -366,6 +368,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         const remembered = at && !thread ? '' : closedIn.get(channel);
         filter.value = channel ? asked ?? remembered : '';
         filtering.value = false;
+        searching.value = false;
         newAfter = list.peek().channels.find((entry) => entry.id === channel)?.read_seq ?? null;
         channelFeed.value = channel ? channelFeedOf(channel, filter.peek(), thread ? 0 : at?.seq) : null;
       }
@@ -457,6 +460,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     refresh: () => loadList(),
     filter,
     filtering,
+    searching,
     setFilter,
     readTo,
     // showOwn shows what the operator just posted, which a filter could hide.

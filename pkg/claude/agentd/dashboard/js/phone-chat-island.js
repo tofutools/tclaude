@@ -36,10 +36,11 @@ import { creating, linking } from './chat-tab-tasks.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { openCardSheet } from './phone-chat-card.js';
-import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filter.js';
+import { FilterContext, filterParts, newText, useFilter, withoutWords } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
 import { postMenu } from './chat-tab-post-menu.js';
+import { useSearchSwitch } from './chat-tab-search-row.js';
 import { editPost, openChannelSheet, openEmojiSheet, openLinkPRSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
@@ -84,8 +85,9 @@ function AgentLine({ channel, feed, jump, writing, onThread }) {
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onOwnCard, onMenu, filter }) {
   const jump = useJump();
   const titled = channel && asInList(channel, state.list.value.channels, snapshot.value);
-  const on = filterParts(filter.item).length;
-  const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
+  const set = withoutWords(filter.item);
+  const on = filterParts(set).length;
+  const hidden = !filter.open && filter.item ? feed.view.value.filter?.hidden_new || 0 : 0;
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${titled.name}` : '',
     sub: channel ? [titled.steward && '✦ the Steward', channelFacts(channel, snapshot.value, writing.about)].filter(Boolean).join(' · ') : '',
@@ -97,7 +99,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
     },
     hideNav: true,
     routed: true,
-    actions: [...(channel?.version > 0 ? [{ key: 'filter', icon: on ? `▼ ${on}${hidden ? ` · ${hidden} new` : ''}` : '▽', label: on ? `Filter: ${filterParts(filter.item, filter.nameOf).join(', ')}${hidden ? `. ${newText(hidden)}` : ''}` : 'Filter the posts', onClick: filter.onToggle }] : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
+    actions: [...(channel?.version > 0 ? [{ key: 'search', icon: '🔍', label: 'Search in this channel', on: filter.searching, onClick: () => filter.onSearch(!filter.searching) }, !filter.searching && { key: 'filter', icon: `${on ? `▼ ${on}` : '▽'}${hidden ? ` · ${hidden} new` : ''}`, label: `${on ? `Filter: ${filterParts(set, filter.nameOf).join(', ')}` : 'Filter the posts'}${hidden ? `. ${newText(hidden)}` : ''}`, onClick: filter.onToggle }].filter(Boolean) : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
       onClick: () => onAbout() }] : channel?.version > 0 && !channel.along ? [{ key: 'about', icon: '⋯', label: `More about ${channel.name}`, onClick: () => onOwnCard(channel) }] : [])],
   }, active && !covered);
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} onTap=${onThread} hidden=${covered}>
@@ -228,7 +230,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const menu = agentMenuOpener();
   const folds = useFolds(prefs);
   const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
-  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
+  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row: useSearchSwitch(prefs, true) });
   const things = useRefs(state, state.findRefs, { few: 2 });
   const linkTo = linking.value;
   useEffect(() => {

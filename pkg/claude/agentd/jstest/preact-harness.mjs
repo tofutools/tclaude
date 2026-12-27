@@ -234,7 +234,7 @@ function installDOM(t, preTeardown = []) {
         previous.dispatchEvent(new window.Event('blur'));
       }
       activeElement = this;
-      this.dispatchEvent(new window.Event('focus'));
+      this.dispatchEvent(Object.assign(new window.Event('focus'), { relatedTarget: previous === document.body ? null : previous }));
     },
   });
   Object.defineProperty(window.HTMLElement.prototype, 'blur', {
