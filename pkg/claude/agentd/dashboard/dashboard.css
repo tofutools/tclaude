@@ -1050,6 +1050,8 @@ table tr:hover { background: #161b22; }
   --face-red: #7d3a4a; --face-blue: #2f4f73; --face-green: #2b6a4d; --face-purple: #5b468c;
   --face-teal: #23656e; --face-brown: #79502c; --face-amber: #9e6a03; --face-grey: #4a5568;
 }
+/* Without letters it would stand on the line with its lower edge. */
+.face-image { vertical-align: middle; }
 .face-image > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .face-operator {
   display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%;
