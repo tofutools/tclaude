@@ -125,9 +125,7 @@ func TestFleetPollingEfficiency(t *testing.T) {
 			if err != nil {
 				return
 			}
-			p.mu.Lock()
-			p.got = append(p.got, env)
-			p.mu.Unlock()
+			p.take(env)
 			if env.Kind == proto.KindPeerViewOpen {
 				opens <- env
 			}

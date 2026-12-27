@@ -30,7 +30,7 @@ type peerViewWire struct {
 
 func readPeerViewWire(t *testing.T, c *stream.Conn) peerViewWire {
 	t.Helper()
-	require.NoError(t, c.SetDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, c.SetDeadline(time.Now().Add(eventNeverComes)))
 	var prefix [4]byte
 	_, err := io.ReadFull(c, prefix[:])
 	require.NoError(t, err)
@@ -87,15 +87,7 @@ func openInboundPeerView(t *testing.T, p *fedPeer) *stream.Conn {
 	env := p.envelope(proto.KindPeerViewOpen, proto.Endpoint{}, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub})
 	p.send(env)
 	var answer proto.PeerViewAnswerPayload
-	fedEventually(t, "peer view answer", func() bool {
-		for _, a := range p.envelopes(proto.KindPeerViewAnswer) {
-			if a.InReplyTo == env.ID {
-				require.NoError(t, a.DecodePayload(&answer))
-				return true
-			}
-		}
-		return false
-	})
+	require.NoError(t, p.awaitAnswer(proto.KindPeerViewAnswer, env.ID).DecodePayload(&answer))
 	require.True(t, answer.OK, answer.Reason)
 	return fedPeerStream(t, p, sid, kp, answer.Key, true)
 }

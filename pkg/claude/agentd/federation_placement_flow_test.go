@@ -37,9 +37,7 @@ func addPlacementPeer(t *testing.T, fh *fedHarness, label string) *fedPeer {
 		if err != nil {
 			return
 		}
-		p.mu.Lock()
-		p.got = append(p.got, env)
-		p.mu.Unlock()
+		p.take(env)
 	}})
 	require.NoError(t, err)
 	p.cl = cl

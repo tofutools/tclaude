@@ -444,7 +444,10 @@ func (*chatRefusedPiece) Error() string { return "not any more" }
 // Scenario: a machine gets more pieces than it may get at once, one after the other, over a line
 // that stays up. Each answer that has gone out frees its place.
 func TestChatPeer_PiecesOverTheRealLineFreeTheirPlace(t *testing.T) {
+	t.Cleanup(agentd.HoldPeerViewTimeForTest())
 	h := newPeerChatFlow(t)
+	freed := make(chan struct{}, 1)
+	t.Cleanup(agentd.SetChatPieceFreedForTest(func() { freed <- struct{}{} }))
 	data := someBytes(60 << 10)
 	stored := filepath.Join(t.TempDir(), "plan.bin")
 	require.NoError(t, os.WriteFile(stored, data, 0o600))
@@ -456,18 +459,14 @@ func TestChatPeer_PiecesOverTheRealLineFreeTheirPlace(t *testing.T) {
 	require.Len(t, files[post.ID], 1)
 	uri := fmt.Sprintf("/v1/groups/%s/chat/files?post=%s&file=%d&offset=0&length=%d", h.id, post.ID, files[post.ID][0].ID, len(data))
 	for i := range 10 {
-		var got peerViewWire
-		fedEventually(t, fmt.Sprintf("piece %d", i), func() bool {
-			c := openInboundPeerView(t, h.fh.peer)
-			defer func() { _ = c.Close() }()
-			writePeerViewWire(t, c, peerViewWire{Method: http.MethodGet, URI: uri})
-			got = readPeerViewWire(t, c)
-			return got.Status != http.StatusConflict // the one before is just ending
-		})
+		c := openInboundPeerView(t, h.fh.peer)
+		writePeerViewWire(t, c, peerViewWire{Method: http.MethodGet, URI: uri})
+		got := readPeerViewWire(t, c)
 		require.Equal(t, http.StatusOK, got.Status, string(got.Body))
 		var piece struct{ Data []byte }
 		require.NoError(t, json.Unmarshal(got.Body, &piece))
 		require.True(t, bytes.Equal(data, piece.Data))
+		awaitEvent(t, freed, fmt.Sprintf("piece %d went out and kept its place", i))
 	}
 }
 
