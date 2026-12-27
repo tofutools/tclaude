@@ -269,7 +269,7 @@ func forwardAwayApproval(req *approvalRequest) {
 	deadline := req.delegatedDeadline
 	req.mu.Unlock()
 	ticket := req.id + "." + a.Epoch + "@" + rt.id.ID()
-	text := fmt.Sprintf("Away access request from %s (%s)\nPermission: %s\nAction: %s %s\nRequest: %s\nOriginal deadline: %s\nOne-shot answer: tclaude federation answer %s --decision approve\nUse --decision deny to refuse. Requires approvals.answer; always/extend are unavailable.\n\n%s", strconv.Quote(clipRunes(req.convTitle, 80)), req.agentID, req.perm, req.method, req.path, ticket, deadline.UTC().Format(time.RFC3339), ticket, req.bodyPreview)
+	text := fmt.Sprintf("Away access request from %s (%s)\nPermission: %s\nAction: %s %s\nRequest: %s\nOriginal deadline: %s\nOne-shot answer: tclaude federation answer %s --decision approve\nUse --decision deny to refuse. Requires approvals.answer; always/extend are unavailable.\n\n%s", strconv.Quote(clipRunes(req.convTitle, 80)), req.agentID, req.perm, req.method, onOneLine(req.path), ticket, deadline.UTC().Format(time.RFC3339), ticket, req.bodyPreview)
 	// The other node's operator must see all that approving does; else it is asked here only.
 	if facts := req.facts(); facts != "" && strings.Index(text, facts)+len(facts) > proto.MaxMailBody-512 {
 		return

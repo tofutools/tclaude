@@ -2190,6 +2190,9 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 	if approvedOtherTarget(w, r, target) {
 		return
 	}
+	if approvedOtherRow(w, r, target, body.Slug) {
+		return
+	}
 	// When the operator has just allowed this very call, it is their doing.
 	if !hasHumanApprovalContinuation(r, PermPermissionsRevoke, caller) && selfScopeShedRefused(w, caller, target, body.Slug) {
 		return

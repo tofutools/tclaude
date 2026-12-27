@@ -48,12 +48,18 @@ func TestPopup_NamesTheRightsAndTheAgentFirst(t *testing.T) {
 			[]string{`Permission: "human.notify"`, "Agent: every agent, by the default list"}},
 		{"a deny", http.MethodPost, "/v1/permissions/deny", `{"target":"gets","slug":"human.notify"}`,
 			[]string{`Denies the permission: "human.notify"`, `Agent: agt_`}},
+		{"a path in disguise", http.MethodPost, "/%761/permissions/grant", `{"target":"gets","slug":"human.notify"}`,
+			[]string{`Permission: "human.notify"`, `Agent: agt_`}},
+		{"a limit that reads like another", http.MethodPost, "/v1/permissions/grant", `{"target":"gets","slug":"agent.spawn","scope":{"group":["a","b spawn_profile=c"]}}`,
+			[]string{`It is limited to: group "a" or "b spawn_profile=c"`}},
+		{"a revoke with nothing there", http.MethodPost, "/v1/permissions/revoke", `{"target":"gets","slug":"human.notify"}`,
+			[]string{`Changes nothing`, `Agent: agt_`}},
 		{"an owner", http.MethodPost, "/v1/groups/alpha/owners", `{"conv":"gets"}`,
 			[]string{`Owner of the group: "alpha"`, `Agent: agt_`}},
 		{"a group's grants", http.MethodPatch, "/v1/groups/alpha", `{"permissions":["human.notify"]}`,
 			[]string{`For every member of the group "alpha", now and later`, `Permissions: human.notify`}},
 		{"a group's grants, a long limit last", http.MethodPatch, "/v1/groups/alpha", `{"permissions":[{"slug":"agent.spawn","scope":{"group":["` + strings.Repeat("a", 500) + `"]}},"human.notify"],"descr":"` + strings.Repeat("x", 70<<10) + `"}`,
-			[]string{"Permissions: agent.spawn, human.notify\nagent.spawn is limited to: group=aaa"}},
+			[]string{"Permissions: agent.spawn, human.notify\nagent.spawn is limited to: group \"aaa"}},
 		{"no grants, said with an empty one", http.MethodPatch, "/v1/groups/alpha", `{"permissions":[""]}`,
 			[]string{"Permissions: none"}},
 		{"what owners have", http.MethodPatch, "/v1/groups/alpha", `{"owner_scopes":{}}`,
@@ -107,6 +113,51 @@ func TestPopup_RefusesAnUnclearRequest(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
+// Taking back a deny gives a right, and a grant's limit can go with it: the popup says so, and
+// the approval holds for what it said.
+func TestPopup_ARevokeSaysWhatItLifts(t *testing.T) {
+	f := newPopupFlow(t)
+	shown, restore := agentd.StubCapturingApprovalForTest(false)
+	t.Cleanup(restore)
+	revoke := func() int {
+		*shown = nil
+		return askPopup(f, http.MethodPost, "/v1/permissions/revoke", `{"target":"gets","slug":"human.notify"}`).Code
+	}
+	require.NoError(t, db.SetAgentPermissionOverride(popupGets, agentd.PermHumanNotify, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusForbidden, revoke())
+	require.Len(t, *shown, 1)
+	assert.True(t, strings.HasPrefix((*shown)[0].Body, `Lifts the deny of the permission: "human.notify"`), (*shown)[0].Body)
+
+	require.NoError(t, db.GrantAgentPermission(popupGets, agentd.PermHumanNotify, "test"))
+	assert.Equal(t, http.StatusForbidden, revoke())
+	require.Len(t, *shown, 1)
+	assert.True(t, strings.HasPrefix((*shown)[0].Body, `Takes away the agent's own grant of the permission: "human.notify"`), (*shown)[0].Body)
+
+	t.Cleanup(agentd.StubApprovalWithSideEffectForTest(true, func() {
+		require.NoError(t, db.SetAgentPermissionOverride(popupGets, agentd.PermHumanNotify, db.PermEffectDeny, "test"))
+	}))
+	assert.Equal(t, http.StatusConflict, revoke(), "it is a deny by then")
+}
+
+// A name alone keeps the limit that a group's grant has; an empty limit takes it away.
+func TestPopup_AGroupsGrantAndItsLimit(t *testing.T) {
+	f := newPopupFlow(t)
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(g.ID, []db.PermissionGrant{{Slug: agentd.PermAgentSpawn, Scope: `{"group":["a"]}`}}, "test"))
+	shown, restore := agentd.StubCapturingApprovalForTest(false)
+	t.Cleanup(restore)
+	for body, says := range map[string]string{
+		`{"permissions":["agent.spawn"]}`:                     `agent.spawn is limited to: group "a"`,
+		`{"permissions":[{"slug":"agent.spawn","scope":{}}]}`: "Without the limit that is there now: agent.spawn",
+	} {
+		*shown = nil
+		askPopup(f, http.MethodPatch, "/v1/groups/alpha", body)
+		require.Len(t, *shown, 1)
+		assert.Contains(t, (*shown)[0].Body, says)
+	}
+}
+
 // A title can be anything, so it cannot write lines of its own into the popup.
 func TestPopup_ATitleStaysOnItsLine(t *testing.T) {
 	f := newPopupFlow(t)
@@ -133,11 +184,12 @@ func TestPopup_ApprovedOwnerMemberAndMove(t *testing.T) {
 	// A move asks at both groups, and says at both where the agent goes.
 	*shown = nil
 	f.HaveConvWithTitle(popupOther, "with/slash")
-	rec = askPopup(f, http.MethodPost, "/v1/groups/alpha/members/with%2Fslash/move", `{"to":"beta"}`)
+	rec = askPopup(f, http.MethodPost, "/v1/groups/alpha/members/with%2Fslash/move", `{"to":"beta","keep_sandbox":true}`)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 2)
 	for _, popup := range *shown {
 		assert.True(t, strings.HasPrefix(popup.Body, `Member of the group: "beta", with what its members have`+"\nAgent: agt_"), popup.Body)
+		assert.Contains(t, popup.Body, "It keeps the sandbox profile")
 	}
 }
 

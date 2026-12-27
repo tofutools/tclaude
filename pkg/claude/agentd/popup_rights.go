@@ -9,11 +9,12 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // The popup for a grant, a new owner or member, and a change of what a group gives starts with
@@ -64,39 +65,26 @@ func routeOf[T any](r *http.Request, named string, say func(*rightsSummary, *T) 
 }
 
 // rightsRouteOf is the route of a request that gives rights by its JSON body, nil for any
-// other request.
+// other request. It goes by what the mux matched, so that no way of writing the path gets
+// round it.
 func rightsRouteOf(r *http.Request) *rightsRoute {
-	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/v1/")
-	if !ok {
-		return nil
-	}
-	// Each part as the mux gives it to the handler: a name can have a slash in it.
-	parts := strings.Split(rest, "/")
-	for i, part := range parts {
-		if plain, err := url.PathUnescape(part); err == nil {
-			parts[i] = plain
-		}
-	}
-	post := r.Method == http.MethodPost
-	switch {
-	case parts[0] == "permissions" && post && len(parts) == 2:
-		switch parts[1] {
-		case "grant":
-			return routeOf(r, "Permission", (*rightsSummary).grant)
-		case "deny":
-			return routeOf(r, "Denies the permission", (*rightsSummary).grant)
-		case "revoke":
-			return routeOf(r, "Takes away the permission", (*rightsSummary).grant)
-		}
-	case parts[0] == "groups" && len(parts) == 2 && r.Method == http.MethodPatch:
-		return routeOf(r, parts[1], (*rightsSummary).group)
-	case parts[0] == "groups" && len(parts) == 3 && post && parts[2] == "owners":
-		return routeOf(r, parts[1], (*rightsSummary).owner)
-	case parts[0] == "groups" && len(parts) == 3 && post && parts[2] == "members":
-		return routeOf(r, parts[1], (*rightsSummary).member)
-	case parts[0] == "groups" && len(parts) == 5 && post && parts[2] == "members" && parts[4] == "move":
-		route := routeOf(r, parts[3], (*rightsSummary).move)
-		route.summary.from = parts[1]
+	group := r.PathValue("name")
+	switch r.Pattern {
+	case "/v1/permissions/grant":
+		return routeOf(r, "Permission", (*rightsSummary).grant)
+	case "/v1/permissions/deny":
+		return routeOf(r, "Denies the permission", (*rightsSummary).grant)
+	case "/v1/permissions/revoke":
+		return routeOf(r, "", (*rightsSummary).revoke)
+	case "PATCH /v1/groups/{name}":
+		return routeOf(r, group, (*rightsSummary).group)
+	case "POST /v1/groups/{name}/owners":
+		return routeOf(r, group, (*rightsSummary).owner)
+	case "POST /v1/groups/{name}/members":
+		return routeOf(r, group, (*rightsSummary).member)
+	case "POST /v1/groups/{name}/members/{conv}/move":
+		route := routeOf(r, r.PathValue("conv"), (*rightsSummary).move)
+		route.summary.from = group
 		return route
 	}
 	return nil
@@ -173,12 +161,94 @@ const maxShownScope = 1000
 
 // limit says what a permission is limited to.
 func (s *rightsSummary) limit(slug string, scope PermissionScope) error {
-	says := permissionScopeDisplay(scope)
+	says := sayScope(scope)
 	if len(says) > maxShownScope {
 		return errUnclearRequest{"the scope of " + slug + " is too long to be shown"}
 	}
 	s.add("%s is limited to: %s", slug, says)
 	return nil
+}
+
+// sayScope names each value of a scope in quotes: one can be any text, that of another limit
+// too.
+func sayScope(scope PermissionScope) string {
+	var dims []string
+	for _, dim := range slices.Sorted(maps.Keys(scope)) {
+		values := make([]string, len(scope[dim]))
+		for i, value := range scope[dim] {
+			values[i] = strconv.Quote(value)
+		}
+		dims = append(dims, string(dim)+" "+strings.Join(values, " or "))
+	}
+	return strings.Join(dims, ", and ")
+}
+
+// ownRow is what an agent's own list says of slug: its effect and the scope, "" for nothing.
+func ownRow(target *resolvedTarget, slug string) (effect, scope string, err error) {
+	if target.Sentinel {
+		return "", "", nil
+	}
+	rows, err := db.ListAgentPermissionOverrideRowsForConv(target.Key)
+	for _, row := range rows {
+		if row.Slug == slug {
+			return row.Effect, row.ScopeJSON, err
+		}
+	}
+	return "", "", err
+}
+
+// revoke says what taking the agent's own entry away does: of a deny, or of a grant with a
+// limit, that can give it more.
+func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
+	slug := strings.TrimSpace(body.Slug)
+	agent := shownTarget(s.r, body.Target, true)
+	target, err := resolveTarget(body.Target)
+	if err != nil || target.Sentinel {
+		s.add("Takes away the permission: %s", quoted(slug))
+		s.add("Agent: %s", agent)
+		return nil
+	}
+	effect, raw, err := ownRow(target, slug)
+	if err != nil {
+		return errUnclearRequest{"what the agent has cannot be read"}
+	}
+	*s.r = *s.r.WithContext(context.WithValue(s.r.Context(), shownRowKey{}, effect+raw))
+	switch {
+	case effect == db.PermEffectDeny:
+		s.add("Lifts the deny of the permission: %s", quoted(slug))
+		s.add("Agent: %s", agent)
+		s.add("It has the permission then wherever its groups, ownership or the default list give it")
+	case effect == "":
+		s.add("Changes nothing: the agent has no grant or deny of its own of %s", quoted(slug))
+		s.add("Agent: %s", agent)
+	default:
+		s.add("Takes away the agent's own grant of the permission: %s", quoted(slug))
+		s.add("Agent: %s", agent)
+		s.add("What its groups, ownership or the default list give stays")
+		scope, err := permissionScopeForEval(raw)
+		if err == nil && len(scope) > 0 {
+			return s.limit("The grant that goes", scope)
+		}
+	}
+	return nil
+}
+
+// shownRowKey holds what the agent had of its own when the operator was asked about a revoke.
+type shownRowKey struct{}
+
+// approvedOtherRow refuses a revoke when what it takes away is no longer what the operator was
+// shown.
+func approvedOtherRow(w http.ResponseWriter, r *http.Request, target *resolvedTarget, slug string) bool {
+	shown, asked := r.Context().Value(shownRowKey{}).(string)
+	if !asked {
+		return false
+	}
+	effect, scope, err := ownRow(target, slug)
+	if err == nil && effect+scope == shown {
+		return false
+	}
+	writeError(w, http.StatusConflict, "changed", "what the agent has was changed after this was approved; nothing was changed now, ask again")
+	return true
 }
 
 func (s *rightsSummary) grant(body *permissionsMutateReq) error {
@@ -210,6 +280,12 @@ func (s *rightsSummary) move(body *moveBody) error {
 	s.add("Member of the group: %s, with what its members have", quoted(body.To))
 	s.add("Agent: %s", shownTarget(s.r, s.named, false))
 	s.add("Out of the group: %s", quoted(s.from))
+	if body.KeepSandbox {
+		s.add("It keeps the sandbox profile that it has from there")
+	}
+	if body.KeepEnvironment {
+		s.add("It keeps the environment that it has from there")
+	}
 	return nil
 }
 
@@ -226,10 +302,24 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 			return errUnclearRequest{clipRunes(fail.Msg, 200)}
 		}
 		s.add("For every member of the group %s, now and later, in place of what they have by it", quoted(s.named))
+		had, err := groupGrantScopes(s.named)
+		if err != nil {
+			return errUnclearRequest{"what the group gives now cannot be read"}
+		}
 		names := make([]string, 0, len(grants))
+		var unlimited []string
 		for _, grant := range grants {
 			names = append(names, grant.Slug)
-			scope, err := permissionScopeForEval(grant.Scope)
+			raw := grant.Scope
+			if raw == "" && had[grant.Slug] != "" {
+				// A bare name keeps the limit that is there; an empty one takes it away.
+				if grant.ScopeSpecified {
+					unlimited = append(unlimited, grant.Slug)
+				} else {
+					raw = had[grant.Slug]
+				}
+			}
+			scope, err := permissionScopeForEval(raw)
 			if err != nil {
 				return errUnclearRequest{clipRunes(err.Error(), 200)}
 			}
@@ -241,6 +331,7 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 			names = []string{"none"}
 		}
 		s.list("Permissions", names)
+		s.list("Without the limit that is there now", unlimited)
 	}
 	if body.OwnerScopes != nil {
 		scopes, _, err := parseOwnerScopes(*body.OwnerScopes)
@@ -265,6 +356,20 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 		}
 	}
 	return nil
+}
+
+// groupGrantScopes is what a group's grants are limited to now, by their names.
+func groupGrantScopes(group string) (map[string]string, error) {
+	g, err := db.GetAgentGroupByName(group)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	rows, err := db.ListAgentGroupPermissionRows(g.ID)
+	scopes := make(map[string]string, len(rows))
+	for _, row := range rows {
+		scopes[row.Slug] = row.ScopeJSON
+	}
+	return scopes, err
 }
 
 // shownTarget names the agent that selector stands for now, and keeps it on r.
