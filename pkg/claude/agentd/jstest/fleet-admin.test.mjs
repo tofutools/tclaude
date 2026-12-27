@@ -124,7 +124,7 @@ async function setup(t, { preview = { instance_id: 'inst_carol', fingerprint: FP
     setDefaultProfile: async (n) => { log.push(['setDefaultProfile', n]); return { profile_id: n }; },
     deleteProfile: async (n) => { log.push(['deleteProfile', n]); return { ok: true }; },
     spawnRequests: async () => { log.push(['spawnRequests']); return [
-      { id: 7, from: 'ada@forge', instance: 'inst_forge', group: 'ops', name: 'fixer', role: 'dev', brief: 'Fix the flaky deploy test', status: 'pending', credentials: 'proxy:claude@inst_forge', model_lease: 'lease_1', overrides: { harness: 'codex', model: 'gpt-5', effort: 'high' }, would_drop: ['model'], overrides_allowed: ['effort', 'harness'], created_at: '2026-10-10T09:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
+      { id: 7, from: 'ada@forge', instance: 'inst_forge', group: 'ops', name: 'fixer', role: 'dev', brief: 'Fix the flaky deploy test', status: 'pending', chat: { channel: 'ch:ops/main', by: 'ada@forge' }, credentials: 'proxy:claude@inst_forge', model_lease: 'lease_1', overrides: { harness: 'codex', model: 'gpt-5', effort: 'high' }, would_drop: ['model'], overrides_allowed: ['effort', 'harness'], created_at: '2026-10-10T09:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
       { id: 6, from: 'ada@forge', instance: 'inst_forge', group: 'ops', brief: 'Bench run', status: 'launching', result_agent: 'agt_late1', created_at: '2026-10-10T08:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
       { id: 5, from: 'bob@lab', instance: 'inst_lab', group: 'ops', brief: 'Old', status: 'denied', reason: 'busy', created_at: '2026-10-09T08:00:00Z', expires_at: '2026-10-12T08:00:00Z' },
     ]; },
@@ -1233,6 +1233,7 @@ test('spawn requests: approve with overrides, deny with a reason, abandon an unc
   assert.match(s.q('#fleet-outbox').textContent, /failed.*peer offline/s);
   assert.match(s.q('[data-spawn="7"] [data-requested]').textContent, /harness codex · model gpt-5 \(dropped\) · effort high$/, 'the listing shows the requested launch settings');
   await s.click(s.q('[data-spawn="7"] [data-fa="approve"]'));
+  assert.equal(doc.querySelector('#fleet-spawn-chat').textContent, 'The brief starts a chat thread in ch:ops/main, under the name of ada@forge. Everybody in that channel can read it.');
   const setting = (k) => doc.querySelector(`#fleet-spawn-requested [data-setting="${k}"]`).textContent;
   assert.match(setting('harness'), /harness codex$/);
   assert.match(setting('model'), /gpt-5 — dropped on approval: the peer may no longer choose it/);
@@ -1253,7 +1254,7 @@ test('spawn requests: approve with overrides, deny with a reason, abandon an unc
   await fill('#fleet-spawn-effort', 'low');
   assert.match(setting('effort'), /high — replaced by your value/);
   await s.click(doc.querySelector('#fleet-spawn-approve-go'));
-  assert.match(s.confirms.at(-1).body, /starts in your group ops on this node, as you.*ada@forge's model gateway \(requester-paid.*worker permissions in the node profile/);
+  assert.match(s.confirms.at(-1).body, /starts in your group ops on this node, as you.*ada@forge's model gateway \(requester-paid.*worker permissions in the node profile.*Everybody in that channel can read it\./);
   assert.deepEqual(s.log.findLast((l) => l[0] === 'approveSpawn'), ['approveSpawn', 7, { cwd: '/srv/ops', harness: 'claude', effort: 'low' }], 'unchanged requested fields are not sent as overrides');
   assert.match(s.toasts.at(-1), /Started fixer in ops — requested model not applied/);
   await s.click(s.q('[data-spawn="7"] [data-fa="deny"]'));

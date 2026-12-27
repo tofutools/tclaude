@@ -18,7 +18,11 @@ type spawnPlacementReadout struct {
 	Connected  bool   `json:"hub_connected"`
 	Code       string `json:"code,omitempty"`
 	Error      string `json:"error,omitempty"`
-	Placement  *struct {
+	Chat       *struct {
+		Asked  bool   `json:"asked"`
+		Reason string `json:"reason,omitempty"`
+	} `json:"chat,omitempty"`
+	Placement *struct {
 		Prefer     string `json:"prefer"`
 		Selected   string `json:"selected,omitempty"`
 		Candidates []struct {
@@ -36,6 +40,12 @@ type spawnPlacementReadout struct {
 
 func runSpawnRequest(p *spawnRequestParams, stdout, stderr io.Writer) int {
 	req := map[string]any{"profile": p.Profile, "credentials": p.Credentials, "brief": p.Brief, "name": p.Name, "role": p.Role}
+	if p.Channel != "" {
+		req["chat_channel"] = p.Channel
+	}
+	if p.Thread != "" {
+		req["chat_thread"] = p.Thread
+	}
 	if p.Node != "" {
 		if p.Target != "" {
 			return fail(stderr, fmt.Errorf("target and --node are mutually exclusive"))
@@ -73,6 +83,11 @@ func runSpawnRequest(p *spawnRequestParams, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "credentials: %s\n", p.Credentials)
 			}
 			fmt.Fprintf(stdout, "spawn request %s to %s (envelope %.12s); the decision will arrive in your inbox\n", out.State, out.To, out.EnvelopeID)
+			if out.Chat != nil && out.Chat.Asked {
+				fmt.Fprintln(stdout, "the brief is to be a chat thread there, for everybody in the channel to read; the decision says where")
+			} else if out.Chat != nil {
+				fmt.Fprintf(stdout, "no chat thread, the worker gets the brief directly: %s\n", out.Chat.Reason)
+			}
 			if !out.Connected {
 				fmt.Fprintln(stderr, "hub not connected; the request will be sent when it is")
 			}
