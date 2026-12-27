@@ -124,6 +124,7 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 		// changed between them).
 		if outcome.Resolved == nil {
 			outcome.Resolved = resolveLaunchProvenance(p)
+			outcome.BriefNote = p.briefNote(groupName)
 		}
 		// And the Copilot drive is additionally LOGGED, because the echo above only
 		// reaches an operator on callers that render it. The template deploy does;
@@ -1135,7 +1136,7 @@ func enrollBeforeLaunch(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Sp
 	// inserting it unread and fixing it up after launch leaves a window where
 	// the online-message flush can claim and inject a redundant nudge.
 	spawnContextBody := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
-	inlineCap := spawnInlineMaxChars()
+	inlineCap := p.inlineCap(spawnHarness, spawnContextBody)
 	// An offline landing has no launch prompt to inline into: its briefing
 	// stays queued and is delivered when the agent first comes online.
 	briefingInlined = !p.NoLaunch && !spawnHarness.UsesCommandInput() && spawnContextBody != "" && spawnBriefingFitsLaunch(spawnContextBody, inlineCap)

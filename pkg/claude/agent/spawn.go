@@ -57,6 +57,8 @@ type SpawnResponse struct {
 	// Chat says where the agent finds its task; nil without a thread, and with a daemon from
 	// before threads for tasks.
 	Chat *SpawnChat `json:"chat,omitempty"`
+	// BriefNote says that the agent cannot get at its briefing, and what to do.
+	BriefNote string `json:"brief_note,omitempty"`
 
 	// Queued is set when the instance was at capacity and the spawn now waits
 	// in the capacity queue (HTTP 202): no agent exists yet, and there is no ETA.
@@ -957,7 +959,7 @@ type SpawnParams struct {
 	// panic at command construction — the whole CLI, not just spawn). Declared
 	// after `--timeout` claims `-t`, both simply get no short.
 	// TestCommandTreeConstructs guards this class of regression.
-	Task      string `long:"task" optional:"true" help:"Task-reference link (http(s)) for the new agent — e.g. its Linear issue or GitHub PR. Rendered as a clickable label in the dashboard's Task column"`
+	Task string `long:"task" optional:"true" help:"Task-reference link (http(s)) for the new agent — e.g. its Linear issue or GitHub PR. Rendered as a clickable label in the dashboard's Task column"`
 	// ThreadIn and Thread are down here for the same reason.
 	ThreadIn string `long:"thread-in" optional:"true" help:"With the chat on: the channel in which the task (--initial-message) becomes a thread that the new agent reads and answers in: ch:name, ch:group/name, an id, or 'none' to give it the text directly. Default: the group's setting (tclaude agent groups set-task-channel), else its main channel"`
 	Thread   string `long:"thread" optional:"true" help:"Start the agent in a chat thread that is there already (po_…): it reads all of it as its task. An --initial-message becomes a post in it"`
@@ -2346,6 +2348,9 @@ func (r *spawnRun) report() bool {
 		} else {
 			fmt.Fprintf(r.stdout, "  Thread:  none, the agent has its task directly: %s\n", chatLine(c.Reason))
 		}
+	}
+	if note := r.resp.BriefNote; note != "" {
+		fmt.Fprintf(r.stdout, "  Brief:   %s\n", chatLine(note))
 	}
 	// Echo the resolved launch shape + provenance so a spawn that inherited a
 	// default profile's harness/model (the TCL-304 incident) is visible at a

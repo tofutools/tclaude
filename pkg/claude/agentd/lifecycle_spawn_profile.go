@@ -494,6 +494,8 @@ type spawnOutcome struct {
 	// true. It replaces the narrow copilot_api-only Notes channel TCL-1090 landed
 	// as a stopgap; that field's one disclosure is now the CopilotAPI field here.
 	Resolved *agent.ResolvedLaunch
+	// BriefNote says that the agent cannot get at its briefing (spawnParams.briefNote).
+	BriefNote string
 }
 
 // preferResolvedSource combines the attribution an earlier stage produced with

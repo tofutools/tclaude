@@ -432,11 +432,12 @@ func (s *gatedCodexSpawner) SpawnNew(args clcommon.SpawnArgs) error {
 	// The pane exists, but the SessionRow carries NO conv-id — the first-turn
 	// hook has not fired, the JOH-205 freeze condition.
 	if err := db.SaveSession(&db.SessionRow{
-		ID:          label,
-		TmuxSession: label,
-		Cwd:         cx.Cwd,
-		Status:      "running",
-		Harness:     "codex",
+		ID:                 label,
+		TmuxSession:        label,
+		Cwd:                cx.Cwd,
+		Status:             "running",
+		Harness:            "codex",
+		HarnessBuiltinMode: args.Sandbox, SandboxImplementation: args.SandboxImplementation,
 	}); err != nil {
 		return err
 	}

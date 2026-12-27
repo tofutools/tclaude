@@ -722,7 +722,13 @@ assembled by the daemon from, in order:
 The briefing is always saved as an inbox row; when it fits under
 `agent.spawn_inline_max_chars` (default 2000 runes) it is also inlined
 into the launch prompt with the inbox copy pre-marked read, otherwise the
-welcome points the agent at its inbox. Worktree path and branch ride the
+welcome points the agent at its inbox. An agent that cannot run tclaude (a
+Codex agent in the raw `read-only` or `workspace-write` sandbox, an OpenCode
+agent whose tools are denied, a Gemini agent in `plan`, a pi agent in
+`read-only`), or perhaps cannot (a Claude Code agent in `dontAsk` without its
+own sandbox), could not follow that, so it gets the whole briefing in its
+prompt. If that is too long for a launch (about 80 KB), the answer to the
+spawn says that the agent has no task. Worktree path and branch ride the
 welcome when the worktree lives outside the launch directory.
 
 !!! note

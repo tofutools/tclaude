@@ -454,6 +454,7 @@ export function createAgentSpawnActions(dependencies = {}) {
     // terminal covers the page, so there it is not opened.
     async complete(payload, draft, { stay = false } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
+      if (payload.brief_note) notify(`${label}: ${payload.brief_note}`, true);
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;
