@@ -188,3 +188,21 @@ func TestPeerAgentPermissionsDroppingANarrowingIsAGrant(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{agentd.PermGroupsMembersRename: "grant"}, overrides)
 }
+
+// To let a grant add restores what the agent inherits, however the rule is written.
+func TestPeerAgentPermissionsLettingAGrantAddIsAGrant(t *testing.T) {
+	h := newPeerProcessHarness(t)
+	const conv, slug = "proc-crew-member", agentd.PermGroupsMembersRename
+	h.grant(t, agentd.PermPermissionsGrant, "group=crew")
+	h.grant(t, agentd.PermPermissionsRevoke, "group=crew")
+	for _, stored := range []db.GrantRule{"", db.GrantInstead} {
+		row := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"group":["crew"]}`, Rule: stored}
+		require.NoError(t, db.SetAgentPermission(conv, slug, row, "human"))
+		for _, rule := range []string{"adds", " adds", "adds\n", "Adds"} {
+			code, body := h.call("POST", "/api/permissions", map[string]any{"conv": h.member,
+				"overrides": map[string]string{slug: "grant"}, "rules": map[string]string{slug: rule}})
+			require.Contains(t, []int{400, 403}, code, "%q over %q: %s", rule, stored, body)
+			require.Equal(t, row, ownRowOf(t, conv, slug))
+		}
+	}
+}

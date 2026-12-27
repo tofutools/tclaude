@@ -27,7 +27,7 @@ func TestDashboardHTML_EnvironmentHelpUsesCompactDisclosures(t *testing.T) {
 		`<div class="muted"><${Words} plain="Explicit values override`:                "spawn precedence copy is still always visible",
 		`<div class="muted"><${Words} plain="Common configured values shown here`:     "effective-value resolution copy is still always visible",
 		`<div class="spawn-field-hint"><${Words} plain="Applied to every fresh spawn`: "profile precedence copy is still always visible",
-		`<div class="spawn-field-hint"><${Words} plain="Inherited by fresh spawns`:     "group precedence copy is still always visible",
+		`<div class="spawn-field-hint"><${Words} plain="Inherited by fresh spawns`:    "group precedence copy is still always visible",
 	} {
 		if dashboardSourceContains(dashboardAssets, obsolete) {
 			t.Errorf("%s: %q", why, obsolete)

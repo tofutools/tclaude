@@ -26,7 +26,7 @@ func ListStewardCarriedPermissions() (map[string]PermissionOverride, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT slug, effect, scope_json FROM steward_carried_permissions`)
+	rows, err := d.Query(`SELECT slug, effect, scope_json, grant_rule FROM steward_carried_permissions`)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func ListStewardCarriedPermissions() (map[string]PermissionOverride, error) {
 	for rows.Next() {
 		var slug string
 		var override PermissionOverride
-		if err := rows.Scan(&slug, &override.Effect, &override.Scope); err != nil {
+		if err := rows.Scan(&slug, &override.Effect, &override.Scope, &override.Rule); err != nil {
 			return nil, err
 		}
 		out[slug] = override
@@ -49,11 +49,11 @@ func SetStewardCarriedPermission(slug string, override PermissionOverride, by st
 	if err != nil {
 		return err
 	}
-	_, err = d.Exec(`INSERT INTO steward_carried_permissions (slug, effect, scope_json, granted_by, granted_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(slug) DO UPDATE SET effect = excluded.effect, scope_json = excluded.scope_json,
+	_, err = d.Exec(`INSERT INTO steward_carried_permissions (slug, effect, scope_json, grant_rule, granted_by, granted_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(slug) DO UPDATE SET effect = excluded.effect, grant_rule = `+keepGrantRule("steward_carried_permissions")+`, scope_json = excluded.scope_json,
 			granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
-		slug, override.Effect, override.Scope, by, dbTime(time.Now()))
+		slug, override.Effect, override.Scope, override.Rule.forScope(override.Scope), by, dbTime(time.Now()))
 	return err
 }
 
@@ -92,14 +92,14 @@ func ReplaceStewardCarriedPermissions(next map[string]PermissionOverride, by str
 		}
 	}
 	for slug, override := range next {
-		if current[slug] == override {
+		if override.sameGrant(current[slug]) {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO steward_carried_permissions (slug, effect, scope_json, granted_by, granted_at)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(slug) DO UPDATE SET effect = excluded.effect, scope_json = excluded.scope_json,
+		if _, err := tx.Exec(`INSERT INTO steward_carried_permissions (slug, effect, scope_json, grant_rule, granted_by, granted_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(slug) DO UPDATE SET effect = excluded.effect, grant_rule = `+keepGrantRule("steward_carried_permissions")+`, scope_json = excluded.scope_json,
 				granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
-			slug, override.Effect, override.Scope, by, dbTime(time.Now())); err != nil {
+			slug, override.Effect, override.Scope, override.Rule.forScope(override.Scope), by, dbTime(time.Now())); err != nil {
 			return err
 		}
 	}

@@ -733,15 +733,17 @@ func (w awbReadyWorker) withIssueAgent(metadata json.RawMessage) (awbReadyWorker
 // parameter rather than read back off the configuration: a fallback chain's
 // second entry must reach the launch, not the operator's first choice.
 func (w awbReadyWorker) spawnRequest(issueID, cwd, wtPath, wtBranch, harnessName string) agent.SpawnRequest {
-	scope := fmt.Sprintf(`{"awb_workspace":[%q]}`, w.workspace)
+	// A worker is for its workspace alone, whatever its group may do.
+	grant := db.ScopedOverride(db.PermEffectGrant, fmt.Sprintf(`{"awb_workspace":[%q]}`, w.workspace))
+	grant.Rule = db.GrantInstead
 	return agent.SpawnRequest{Name: issueID, Cwd: cwd, WorktreePath: wtPath, WorktreeBranch: wtBranch,
 		Profile: w.config.Profile, SandboxProfile: w.config.SandboxProfile, Harness: harnessName,
 		Model: w.config.Model, Effort: w.config.Effort,
 		TaskURL: strings.TrimRight(w.session.base, "/") + "/#/issues/" + issueID, TaskLabel: issueID,
 		InitialMessage: awbReadyInitialMessage(issueID, w.config.MonitorPR, w.config.MonitorCommit, w.config.MonitorClose),
 		PermissionOverrides: map[string]db.PermissionOverride{
-			PermAWBRead:  db.ScopedOverride(db.PermEffectGrant, scope),
-			PermAWBWrite: db.ScopedOverride(db.PermEffectGrant, scope)}}
+			PermAWBRead:  grant,
+			PermAWBWrite: grant}}
 }
 
 func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (string, error) {

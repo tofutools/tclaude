@@ -33,19 +33,19 @@ const (
 
 // mailboxEntry mirrors the dashboardMailbox wire shape.
 type mailboxEntry struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Title       string   `json:"title"`
-	AgentID     string   `json:"agent_id"`
-	Online      bool     `json:"online"`
-	Retired     bool     `json:"retired"`
-	Groups      []string `json:"groups"`
-	Members     int      `json:"members"`
-	In          int      `json:"in"`
-	Out         int      `json:"out"`
-	Total       int      `json:"total"`
-	Unread      int      `json:"unread"`
-	LastAt      string   `json:"last_at"`
+	ID      string   `json:"id"`
+	Kind    string   `json:"kind"`
+	Title   string   `json:"title"`
+	AgentID string   `json:"agent_id"`
+	Online  bool     `json:"online"`
+	Retired bool     `json:"retired"`
+	Groups  []string `json:"groups"`
+	Members int      `json:"members"`
+	In      int      `json:"in"`
+	Out     int      `json:"out"`
+	Total   int      `json:"total"`
+	Unread  int      `json:"unread"`
+	LastAt  string   `json:"last_at"`
 }
 
 // mailboxMsg mirrors the mailboxMessage wire shape (subset the tests

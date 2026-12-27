@@ -751,8 +751,15 @@ func persistAlwaysAllowGrant(req *approvalRequest, scopeJSON string) {
 			"perm", req.perm, "conv", req.convID)
 		return
 	}
-	if err := db.SetAgentPermissionOverrideByAgentIDWithScope(
-		req.agentID, req.perm, db.PermEffectGrant, scopeJSON, popupAlwaysGranter(scopeJSON)); err != nil {
+	grant := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: scopeJSON, Rule: db.GrantAdds}
+	// The click allows this one thing. Where a grant holds the agent back, it must not
+	// let through what that one keeps out.
+	if held, err := db.AgentPermissionOverrideByAgentID(req.agentID, req.perm); err != nil {
+		grant.Rule = db.GrantRuleUnset
+	} else if held != nil && (held.Effect == db.PermEffectDeny || held.Rule.HoldsBack(held.ScopeJSON)) {
+		grant.Rule = held.Rule
+	}
+	if err := db.SetAgentPermissionByAgentID(req.agentID, req.perm, grant, popupAlwaysGranter(scopeJSON)); err != nil {
 		slog.Warn("popup: failed to persist always-allow grant",
 			"perm", req.perm, "agent", req.agentID, "conv", req.convID, "scope", scopeJSON, "err", err)
 	}

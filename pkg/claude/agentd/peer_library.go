@@ -417,7 +417,9 @@ func peerTemplateLaunchFailure(peer string, before *templateJSON, after template
 // peerGrantsOnlyDropped reports whether after holds no grant before did not.
 func peerGrantsOnlyDropped(before, after []db.PermissionGrant) bool {
 	for _, g := range after {
-		if !slices.ContainsFunc(before, func(b db.PermissionGrant) bool { return b.Slug == g.Slug && b.Scope == g.Scope }) {
+		if !slices.ContainsFunc(before, func(b db.PermissionGrant) bool {
+			return b.Slug == g.Slug && b.Scope == g.Scope && (b.Rule == g.Rule || g.Rule.HoldsBack(g.Scope))
+		}) {
 			return false
 		}
 	}

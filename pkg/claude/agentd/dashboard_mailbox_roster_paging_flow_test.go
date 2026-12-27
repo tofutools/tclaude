@@ -20,13 +20,13 @@ import (
 // expanded group's member folders, and always describes the open folder.
 
 type rosterBox struct {
-	ID          string      `json:"id"`
-	Kind        string      `json:"kind"`
-	Title       string      `json:"title"`
-	PrevGen     bool        `json:"prev_gen"`
-	Retired     bool        `json:"retired"`
-	Members     int         `json:"members"`
-	Unread      int         `json:"unread"`
+	ID           string      `json:"id"`
+	Kind         string      `json:"kind"`
+	Title        string      `json:"title"`
+	PrevGen      bool        `json:"prev_gen"`
+	Retired      bool        `json:"retired"`
+	Members      int         `json:"members"`
+	Unread       int         `json:"unread"`
 	MemberBoxes  []rosterBox `json:"member_boxes"`
 	MembersTotal int         `json:"members_total"`
 }

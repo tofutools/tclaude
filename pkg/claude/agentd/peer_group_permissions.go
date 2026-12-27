@@ -97,11 +97,12 @@ func peerOwnerRemoveFailure(v *peerView, _ *http.Request, g *db.AgentGroup, _ []
 
 // peerGroupPermissionsFailure checks a peer's replacement of g's member
 // permission rows. The peer must have been shown the current rows; every row
-// it adds or changes must be within its ceiling, and a row it drops needs
-// nothing more, nor does one whose new scope only narrows the stored one. A
+// it adds or changes must be within its ceiling, and so must opens, what a row
+// that goes or changes holds back now. A row it drops needs nothing more, nor
+// does one whose new scope only narrows the stored one. A
 // row given with no scope keeps the stored one
 // (ReplaceAgentGroupPermissionGrants), so it is unchanged.
-func peerGroupPermissionsFailure(peer string, g *db.AgentGroup, next []db.PermissionGrant) error {
+func peerGroupPermissionsFailure(peer string, g *db.AgentGroup, next []db.PermissionGrant, opens []conferredGrant) error {
 	if !peerReadsGroupPermissions(peer, g) {
 		return fmt.Errorf("replacing group:%s's permissions takes %s, which shows you the rows you would replace", g.Name, PermGroupsSettingsMemberPermissions)
 	}
@@ -124,6 +125,12 @@ func peerGroupPermissionsFailure(peer string, g *db.AgentGroup, next []db.Permis
 		}
 		if err := peerCeilingCoversGrant(peer, db.PermissionGrant{Slug: row.Slug, Scope: scope}); err != nil {
 			return err
+		}
+	}
+	// opens is what a grant of the group holds back now, and next lets through.
+	for _, grant := range opens {
+		if err := peerCeilingCoversGrant(peer, db.PermissionGrant{Slug: grant.Slug, Scope: grant.Scope}); err != nil {
+			return fmt.Errorf("this lets through what the group's grant of %s holds back now: %w", grant.Slug, err)
 		}
 	}
 	return nil
@@ -224,6 +231,7 @@ func projectPeerGroupPermissions(row *dashboardGroup, g *db.AgentGroup, held []s
 			return err
 		}
 		row.Permissions, row.PermissionScopes, row.UnreadablePermissionScopes = groupPermissionsView(rows)
+		row.PermissionRules = groupPermissionRulesOf(rows)
 	}
 	if slices.Contains(held, PermGroupsSettingsOwnerScopes) {
 		row.OwnerScopes = ownerScopesWire(g.OwnerScopesJSON)
@@ -258,6 +266,21 @@ func groupPermissionsView(rows []db.AgentGroupPermission) ([]string, map[string]
 		}
 	}
 	return slugs, scopes, unreadable
+}
+
+// groupPermissionRulesOf is the rule beside each scope of groupPermissionsView.
+func groupPermissionRulesOf(rows []db.AgentGroupPermission) map[string]db.GrantRule {
+	var out map[string]db.GrantRule
+	for _, row := range rows {
+		if len(permissionScopeFromJSON(row.ScopeJSON)) == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string]db.GrantRule{}
+		}
+		out[row.Slug] = row.Rule
+	}
+	return out
 }
 
 // peerNameBindsAGrant reports whether a group permission row or an agent

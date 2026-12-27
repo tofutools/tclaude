@@ -1,0 +1,293 @@
+package agentd
+
+import (
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// An agent's own grant with a scope either adds to what its groups and the
+// defaults give, or holds the agent to that scope instead (db.GrantRule). To take
+// away a grant that holds back, or to make it add, gives the agent what was held
+// back. So it is judged like a grant of exactly that.
+
+// ruleBeside is the rule to store beside a scope that came from a file, a
+// profile or another machine: none without a scope, and GrantRuleUnset, which
+// holds back, for a value that this build does not know.
+func ruleBeside(scope string, rule db.GrantRule) db.GrantRule {
+	if scope == "" || scope == "{}" || scope == "null" {
+		return db.GrantRuleUnset
+	}
+	return rule.Known()
+}
+
+// parseGrantRule reads a rule that a caller names.
+func parseGrantRule(raw string) (db.GrantRule, error) {
+	rule := db.GrantRule(strings.TrimSpace(raw))
+	if rule.Known() != rule {
+		return "", fmt.Errorf("unknown rule %q (want %q or %q)", raw, db.GrantAdds, db.GrantInstead)
+	}
+	return rule, nil
+}
+
+// ruleAfter is the rule of a grant with scope that is written over stored: the
+// one that is given, else that of a grant with a scope that is there, else none.
+func ruleAfter(stored db.PermissionOverride, scope string, given db.GrantRule) db.GrantRule {
+	if given == db.GrantRuleUnset && stored.Effect == db.PermEffectGrant && stored.Scope != "" {
+		given = stored.Rule
+	}
+	return ruleBeside(scope, given)
+}
+
+// openedGrants is what counts of slug with the sources after and did not with
+// before, sudo left out, and beyond next, which is judged as the grant that it is.
+// Grants for this node and those for a peer hold back only their own kind, so
+// each kind is compared by itself.
+func openedGrants(cfg *config.Config, before, after permSources, slug string, next []string) []conferredGrant {
+	var out []conferredGrant
+	compare := func(before, after permSources, standing func(*config.Config, permSources, string) []conferredGrant) {
+		known := standing(cfg, before, slug)
+		for _, scope := range next {
+			known = append(known, conferredGrant{Slug: slug, Scope: scope})
+		}
+		for _, grant := range addedGrants(known, standing(cfg, after, slug)) {
+			if !slices.Contains(out, grant) {
+				out = append(out, grant)
+			}
+		}
+	}
+	compare(localPermissionSources(before), localPermissionSources(after), standingGrants)
+	if slices.Contains(permissionScopeDimsForSlug(slug), ScopeDimPeer) {
+		compare(peerPermissionSources(before), peerPermissionSources(after), standingPeerGrants)
+	}
+	return out
+}
+
+// peerPermissionSources is what of src can count on some peer: the grants for
+// peers, and those without a scope, which reach the peers with unrestricted trust.
+// An own one without a scope holds nothing back there that it does not give.
+func peerPermissionSources(src permSources) permSources {
+	forPeers := func(raw string) bool {
+		scope, err := permissionScopeForEval(raw)
+		return err == nil && len(scope[ScopeDimPeer]) != 0
+	}
+	own := map[string]overridePermSource{}
+	for slug, override := range src.override {
+		if override.Effect == db.PermEffectDeny || forPeers(override.ScopeJSON) {
+			own[slug] = override
+		}
+	}
+	reaches := func(raw string) (string, bool) { return raw, raw == "" || forPeers(raw) }
+	src.override = own
+	src.group, src.groupAdds = scopesWhere(src.group, reaches), scopesWhere(src.groupAdds, reaches)
+	return src
+}
+
+// heldBackGrants is what convID gets of slug when its own grant is replaced by
+// next, or taken away for nil, beyond next itself: what its groups, the defaults
+// and an umbrella give and its own grant holds back now. A deny counts when a
+// grant takes its place.
+func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferredGrant, error) {
+	rows, err := agentPermissionOverrides(convID)
+	if err != nil {
+		return nil, err
+	}
+	own, ok := rows[slug]
+	if !ok || own.Effect == db.PermEffectDeny && next == nil {
+		return nil, nil
+	}
+	cfg, err := config.LoadShared()
+	if err != nil {
+		return nil, fmt.Errorf("read the default permissions: %w", err)
+	}
+	before, err := loadPermSourcesWithReadPolicy(convID, true)
+	if err != nil {
+		return nil, err
+	}
+	after := before
+	after.override = maps.Clone(before.override)
+	delete(after.override, slug)
+	var given []string
+	if next != nil {
+		after.override[slug] = overridePermSource{Effect: next.Effect, ScopeJSON: next.Scope, Rule: next.Rule}
+		given = []string{next.Scope}
+	}
+	return openedGrants(cfg, before, after, slug, given), nil
+}
+
+// groupHeldBackGrants is heldBackGrants for the grants of a group, nil for one
+// that is not there: what each member, now and later, gets of the defaults, or of
+// an umbrella, when rows become next.
+func groupHeldBackGrants(g *db.AgentGroup, rows []db.AgentGroupPermission, next []db.PermissionGrant) ([]conferredGrant, error) {
+	cfg, err := config.LoadShared()
+	if err != nil {
+		return nil, fmt.Errorf("read the default permissions: %w", err)
+	}
+	given := map[string][]string{}
+	var nextRows []db.AgentGroupPermission
+	for _, grant := range next {
+		given[grant.Slug] = append(given[grant.Slug], grant.Scope)
+		nextRows = append(nextRows, db.AgentGroupPermission{Slug: grant.Slug, ScopeJSON: grant.Scope, Rule: grant.Rule})
+	}
+	var out []conferredGrant
+	compare := func(src permSources) {
+		before, after := src.withGroupRows(g, rows), src.withGroupRows(g, nextRows)
+		for _, row := range rows {
+			for _, grant := range openedGrants(cfg, before, after, row.Slug, given[row.Slug]) {
+				if !slices.Contains(out, grant) {
+					out = append(out, grant)
+				}
+			}
+		}
+	}
+	compare(permSources{resolvable: true})
+	if g == nil || !slices.ContainsFunc(rows, func(row db.AgentGroupPermission) bool { return row.Rule.HoldsBack(row.ScopeJSON) }) {
+		return out, nil
+	}
+	// A member can have an umbrella of its own, or by another group.
+	members, err := db.ListAgentGroupMembers(g.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range members {
+		src, err := loadPermSourcesWithReadPolicy(member.ConvID, true)
+		if err != nil {
+			return nil, err
+		}
+		compare(src)
+	}
+	return out, nil
+}
+
+// withGroupRows is src with rows as all that g gives.
+func (src permSources) withGroupRows(g *db.AgentGroup, rows []db.AgentGroupPermission) permSources {
+	all := src.groupRows
+	src.group, src.groupAdds, src.groupRows = nil, nil, nil
+	for _, others := range all {
+		for _, row := range others {
+			if g == nil || row.GroupID != g.ID {
+				src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+			}
+		}
+	}
+	for _, row := range rows {
+		src.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+	}
+	return src
+}
+
+// checkHeldBack is checkGrantAttenuation for heldBackGrants.
+func checkHeldBack(granter string, conferee grantConferee, opens []conferredGrant) error {
+	if err := checkGrantAttenuation(granter, conferee, opens); err != nil {
+		return fmt.Errorf("this lets through what a grant holds back now, which counts as giving it: %w", err)
+	}
+	return nil
+}
+
+// sayHeldBack adds to says what heldBackGrants found.
+func sayHeldBack(says string, opens []conferredGrant) string {
+	if len(opens) == 0 {
+		return says
+	}
+	return says + "\nIt gets with that what its grant holds back now:\n" + sayGrants(opens)
+}
+
+// standingGrants is what src gives of slug on this node, sudo left out.
+func standingGrants(cfg *config.Config, src permSources, slug string) []conferredGrant {
+	src.sudo = nil
+	return grantsOf(resolveEffectivePermissionVerdictFrom(src, slug,
+		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug))), slug)
+}
+
+// standingPeerGrants is standingGrants for peers, where an umbrella does not count.
+func standingPeerGrants(cfg *config.Config, src permSources, slug string) []conferredGrant {
+	src.sudo = nil
+	return grantsOf(resolvePermissionVerdictFrom(src, slug, cfg.HasDefaultPermission(slug)), slug)
+}
+
+func grantsOf(v permVerdict, slug string) []conferredGrant {
+	var out []conferredGrant
+	for _, tier := range v.tiers() {
+		if tier.Resolution != permAllow {
+			continue
+		}
+		if len(tier.ScopeJSON) == 0 {
+			out = append(out, conferredGrant{Slug: slug})
+		}
+		for _, scope := range tier.ScopeJSON {
+			out = append(out, conferredGrant{Slug: slug, Scope: scope})
+		}
+	}
+	return out
+}
+
+// grantRuleNotes says what an own grant with a scope does beside the rest that
+// the agent has of slug, nil when there is nothing else.
+func grantRuleNotes(convID, slug string, grant db.PermissionOverride) []string {
+	if grant.Scope == "" {
+		return nil
+	}
+	state, err := snapshotPermissions()
+	if err != nil {
+		return nil
+	}
+	defaults := map[string]bool{}
+	for _, name := range state.Defaults {
+		defaults[name] = true
+	}
+	holds := grant.Rule.HoldsBack(grant.Scope)
+	names := otherSources(permissionSourcesOf(loadPermSources(convID), slug, defaults, convID, nil), holds)
+	switch {
+	case len(names) == 0:
+		return nil
+	case holds:
+		return []string{fmt.Sprintf("It counts instead of what %s %s.", joinAnd(names), giveVerb(names))}
+	}
+	return []string{fmt.Sprintf("It adds to what %s %s. Use --instead to hold the agent to this scope.", joinAnd(names), giveVerb(names))}
+}
+
+func joinAnd(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+func giveVerb(names []string) string {
+	if len(names) == 1 && names[0] != "the defaults" {
+		return "gives"
+	}
+	return "give"
+}
+
+// reapplyHeldBackFailure judges what the grants that a re-apply takes away or lets
+// add hold back now, as revoking them would be.
+func reapplyHeldBackFailure(caller, agentID string, parts reapplyGrantParts, plan *db.BirthPermissionReapply, handOut *handOutPlan, who string) *spawnFailure {
+	if caller == "" {
+		return nil
+	}
+	convID, err := db.CurrentConvForAgent(agentID)
+	if err != nil {
+		return &spawnFailure{http.StatusInternalServerError, "io", "read the agent: " + err.Error()}
+	}
+	var opens []conferredGrant
+	for _, change := range plan.Changes {
+		if _, written := parts.rows[change.Slug]; !written {
+			continue // the re-apply leaves a row that is not the profile's alone
+		}
+		more, err := heldBackGrants(convID, change.Slug, change.Want)
+		if err != nil {
+			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		}
+		opens = append(opens, more...)
+	}
+	if err := checkHeldBack(caller, grantConferee{agentID: agentID}, opens); err != nil {
+		return handOut.collect(&spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}, sayHeldBack(who, opens))
+	}
+	return nil
+}

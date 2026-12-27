@@ -6624,6 +6624,7 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
 .perm-scope-drawer-head { display: flex; align-items: flex-start; gap: 10px; }
 .perm-scope-drawer-head .perm-row-eff { flex: 0 0 auto; padding-top: 1px; }
 .perm-scope-drawer-hint { flex: 1; min-width: 0; margin-bottom: 3px; }
+.perm-limit-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; }
 .perm-scope-drawer-hint b { color: #c9d1d9; }
 .perm-scope-dim { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; }
 .perm-scope-dim-label { flex: 0 0 118px; font-size: 10px; color: #8b949e; padding-top: 2px; }

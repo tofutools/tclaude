@@ -25,6 +25,7 @@ type snapshotPreload struct {
 	allGrants            map[string][]string
 	allOverrides         map[string]map[string]string
 	allOverrideScopes    map[string]map[string]string
+	allOverrideRules     map[string]map[string]db.GrantRule
 	cfg                  *config.Config
 	cfgErr               error
 	notifyPrefs          map[string]string
@@ -57,7 +58,10 @@ func loadSnapshotPreload(span *perfSpan) snapshotPreload {
 		snapshotNamedLoad{"sandbox_profiles", func() { p.sandboxProfiles, _ = db.ListSandboxProfiles() }},
 		snapshotNamedLoad{"global_sandbox", func() { p.globalSandboxProfile, _ = db.GetGlobalSandboxProfile() }},
 		snapshotNamedLoad{"permission_overrides", func() { p.allOverrides, _ = db.ListAllAgentPermissionOverrides() }},
-		snapshotNamedLoad{"permission_scopes", func() { p.allOverrideScopes, _ = db.ListAllAgentPermissionScopes() }},
+		snapshotNamedLoad{"permission_scopes", func() {
+			p.allOverrideScopes, _ = db.ListAllAgentPermissionScopes()
+			p.allOverrideRules, _ = db.ListAllAgentGrantRules()
+		}},
 		snapshotNamedLoad{"config", func() { p.cfg, p.cfgErr = config.Load() }},
 		snapshotNamedLoad{"notify_prefs", func() { p.notifyPrefs, _ = db.ListConvNotifyPrefs() }},
 		snapshotNamedLoad{"agent_roster", func() {

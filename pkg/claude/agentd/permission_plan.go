@@ -125,7 +125,7 @@ func withRoleGrants(p *db.SpawnProfile, refs []string, role func(name string) (*
 			continue
 		}
 		for _, grant := range found.Permissions {
-			is.PermissionOverrides[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
+			is.PermissionOverrides[grant.Slug] = grant.Override()
 		}
 	}
 	for slug, override := range p.PermissionOverrides {

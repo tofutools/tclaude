@@ -544,7 +544,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		if src, ok := p.PermissionSources[slug]; ok {
 			source = &src
 		}
-		if err := db.SetAgentBirthPermissionOverride(convID, slug, override.Effect, override.Scope, permissionGranter, source); err != nil {
+		if err := db.SetAgentBirthPermissionOverride(convID, slug, override, permissionGranter, source); err != nil {
 			slog.Warn("spawn: failed to apply birth permission override",
 				"conv", convID, "slug", slug, "effect", override.Effect, "scope", override.Scope, "error", err)
 		}
@@ -566,7 +566,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		provenance := fmt.Sprintf("peer:%s node-profile:%s id:%s revision:%d", workerDefaults.Peer, workerDefaults.ProfileName, workerDefaults.ProfileID, workerDefaults.Revision)
 		for _, slug := range db.SortedOverrideSlugs(workerDefaults.Permissions) {
 			override := workerDefaults.Permissions[slug]
-			if err := db.SetAgentPermissionOverrideWithScope(convID, slug, override.Effect, override.Scope, provenance); err != nil {
+			if err := db.SetAgentPermission(convID, slug, override, provenance); err != nil {
 				return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "worker_defaults", err.Error()}
 			}
 		}

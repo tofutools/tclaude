@@ -298,6 +298,9 @@ func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfi
 		if plan, err = reapplyGrantPlan(prof.ID, parts, before, after, reapplyGrantsGranter(caller, prof.Name)); err != nil {
 			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusConflict, "invalid_profile", "the profile's grants cannot be re-applied: " + err.Error()}
 		}
+		if fail := reapplyHeldBackFailure(caller, agentID, parts, plan, handOut, who); fail != nil {
+			return db.AgentSpawnCopy{}, nil, fail
+		}
 		next.Tiers[i] = fresh
 	}
 	if !found {

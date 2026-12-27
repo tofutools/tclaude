@@ -16,40 +16,40 @@ import (
 // without importing the unexported type. Adding fields here is cheap
 // when more assertions need them.
 type dashSnapshot struct {
-	Version                   string             `json:"version"`
-	AssetsVersion             string             `json:"assets_version"`
-	Groups                    []dashGroup        `json:"groups"`
-	Agents                    []dashAgent        `json:"agents"`
-	AgentRosterAuthoritative  bool               `json:"agent_roster_authoritative"`
-	Ungrouped                 []dashAgent        `json:"ungrouped"`
-	Conversations             []dashConversation `json:"conversations"`
-	Retired                   []dashRetired      `json:"retired"`
-	Replaced                  []dashReplaced     `json:"replaced"`
-	Pending                   []dashPending      `json:"pending"`
-	Usage                     dashUsage          `json:"usage"`
-	Harnesses                 []dashHarness      `json:"harnesses"`
-	NotificationsEnabled      bool               `json:"notifications_enabled"`
-	CostTabVisible            bool               `json:"cost_tab_visible"`
-	CostTabWhatIf             bool               `json:"cost_tab_whatif"`
-	PluginsTabVisible         bool               `json:"plugins_tab_visible"`
-	ProcessesEnabled          bool               `json:"processes_enabled"`
-	TriggersEnabled           bool               `json:"triggers_enabled"`
-	GroupsRouteMapEnabled     bool               `json:"groups_route_map_enabled"`
-	GroupAttachmentsMode      string             `json:"group_attachments_mode"`
-	TerminalPaletteShortcut   bool               `json:"terminal_command_palette_shortcut_enabled"`
-	Keybindings               map[string]string  `json:"keybindings"`
-	RecordedSandboxDetails    bool               `json:"recorded_sandbox_details_enabled"`
-	RetiredTotal              int                `json:"retired_total"`
-	RemoteAccess              dashRemoteAccess   `json:"remote_access"`
-	BrokerRefusalsTotal       int                `json:"broker_refusals_total,omitempty"`
-	BrokerRefusalsRecent      []struct {
+	Version                  string             `json:"version"`
+	AssetsVersion            string             `json:"assets_version"`
+	Groups                   []dashGroup        `json:"groups"`
+	Agents                   []dashAgent        `json:"agents"`
+	AgentRosterAuthoritative bool               `json:"agent_roster_authoritative"`
+	Ungrouped                []dashAgent        `json:"ungrouped"`
+	Conversations            []dashConversation `json:"conversations"`
+	Retired                  []dashRetired      `json:"retired"`
+	Replaced                 []dashReplaced     `json:"replaced"`
+	Pending                  []dashPending      `json:"pending"`
+	Usage                    dashUsage          `json:"usage"`
+	Harnesses                []dashHarness      `json:"harnesses"`
+	NotificationsEnabled     bool               `json:"notifications_enabled"`
+	CostTabVisible           bool               `json:"cost_tab_visible"`
+	CostTabWhatIf            bool               `json:"cost_tab_whatif"`
+	PluginsTabVisible        bool               `json:"plugins_tab_visible"`
+	ProcessesEnabled         bool               `json:"processes_enabled"`
+	TriggersEnabled          bool               `json:"triggers_enabled"`
+	GroupsRouteMapEnabled    bool               `json:"groups_route_map_enabled"`
+	GroupAttachmentsMode     string             `json:"group_attachments_mode"`
+	TerminalPaletteShortcut  bool               `json:"terminal_command_palette_shortcut_enabled"`
+	Keybindings              map[string]string  `json:"keybindings"`
+	RecordedSandboxDetails   bool               `json:"recorded_sandbox_details_enabled"`
+	RetiredTotal             int                `json:"retired_total"`
+	RemoteAccess             dashRemoteAccess   `json:"remote_access"`
+	BrokerRefusalsTotal      int                `json:"broker_refusals_total,omitempty"`
+	BrokerRefusalsRecent     []struct {
 		Endpoint      string `json:"endpoint"`
 		Agent         string `json:"agent"`
 		AgentVerified bool   `json:"agent_verified"`
 		Cause         string `json:"cause"`
 		Reason        string `json:"reason"`
 	} `json:"broker_refusals_recent"`
-	BrokerRefusalsUnplaceable int                `json:"broker_refusals_unplaceable,omitempty"`
+	BrokerRefusalsUnplaceable int `json:"broker_refusals_unplaceable,omitempty"`
 }
 
 // dashRemoteAccess mirrors agentd.dashboardRemoteAccess — the Config tab's

@@ -179,13 +179,31 @@ func addedGrants(was, is []conferredGrant) []conferredGrant {
 				continue
 			}
 			oldScope, oldErr := permissionScopeForEval(old.Scope)
-			had = err == nil && oldErr == nil && permissionScopeCovers(oldScope, scope)
+			had = err == nil && oldErr == nil && permissionScopeCovers(oldScope, scope) &&
+				!givesMoreThanUnscoped(grant.Slug, oldScope, scope)
 		}
 		if !had {
 			out = append(out, grant)
 		}
 	}
 	return out
+}
+
+// givesMoreThanUnscoped reports whether scope reaches further than a grant without one, old:
+// to peers with restricted trust, which that does not reach, or to a number of channels in no
+// group that is above the config's.
+func givesMoreThanUnscoped(slug string, old, scope PermissionScope) bool {
+	if len(old) > 0 {
+		return false
+	}
+	if len(scope[ScopeDimPeer]) > 0 {
+		return true
+	}
+	if slug != PermChatChannelsCreateUngrouped || len(scope[ScopeDimMax]) == 0 {
+		return false
+	}
+	cfg, _ := config.LoadShared()
+	return permissionScopeCount(scope[ScopeDimMax][0]) > cfg.ChatMaxChannelsPerAgent()
 }
 
 // checkDefaultPermissions says whether caller has what slugs adds to the list that every
@@ -302,7 +320,11 @@ func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride
 			denied = append(denied, "  - denied: "+slug)
 			continue
 		}
-		lines = append(lines, sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}}))
+		line := sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}})
+		if overrides[slug].Rule.HoldsBack(overrides[slug].Scope) {
+			line += ", instead of what its groups or the default list give"
+		}
+		lines = append(lines, line)
 	}
 	if len(denied) > 1 && !slices.ContainsFunc(permissionRegistry, func(spec PermSlug) bool {
 		_, said := overrides[spec.Slug]
@@ -376,7 +398,7 @@ func sayProfile(before, after *db.SpawnProfile, reach string) (string, error) {
 func sayRole(before, after *db.Role) string {
 	given := map[string]db.PermissionOverride{}
 	for _, grant := range after.Permissions {
-		given[grant.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
+		given[grant.Slug] = grant.Override()
 	}
 	who := "Every new agent with the role " + strconv.Quote(clipRunes(after.Name, 80))
 	if before != nil {

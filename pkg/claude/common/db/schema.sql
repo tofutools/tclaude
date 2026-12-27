@@ -809,7 +809,7 @@ CREATE TABLE "agent_permissions" (
 				granted_by TEXT NOT NULL DEFAULT '',
 				effect     TEXT NOT NULL DEFAULT 'grant' CHECK (effect IN ('grant', 'deny')), scope_json TEXT NOT NULL DEFAULT ''
 			CHECK(length(CAST(scope_json AS BLOB)) BETWEEN 0 AND 262144), birth_source TEXT NOT NULL DEFAULT ''
-				CHECK(length(CAST(birth_source AS BLOB)) BETWEEN 0 AND 4096),
+				CHECK(length(CAST(birth_source AS BLOB)) BETWEEN 0 AND 4096), grant_rule TEXT NOT NULL DEFAULT '',
 				PRIMARY KEY (agent_id, slug)
 			) STRICT;
 
@@ -958,7 +958,7 @@ CREATE TABLE "agent_group_permissions" (
 			slug       TEXT NOT NULL,
 			granted_at INTEGER NOT NULL,
 			granted_by TEXT NOT NULL DEFAULT '', scope_json TEXT NOT NULL DEFAULT ''
-			CHECK(length(CAST(scope_json AS BLOB)) BETWEEN 0 AND 262144),
+			CHECK(length(CAST(scope_json AS BLOB)) BETWEEN 0 AND 262144), grant_rule TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (group_id, slug)
 		) STRICT;
 
@@ -2312,7 +2312,7 @@ CREATE TABLE steward_carried_permissions (
  scope_json TEXT NOT NULL DEFAULT '',
  granted_by TEXT NOT NULL,
  granted_at INTEGER NOT NULL
-) STRICT;
+, grant_rule TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE TABLE steward_carried_sudo (
  id INTEGER PRIMARY KEY AUTOINCREMENT,

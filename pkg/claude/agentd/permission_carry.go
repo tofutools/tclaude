@@ -23,6 +23,7 @@ type carriedPermissionDecision struct {
 	Effect      string          `json:"effect"`
 	SourceScope json.RawMessage `json:"source_scope,omitempty"`
 	Scope       json.RawMessage `json:"scope,omitempty"`
+	Rule        db.GrantRule    `json:"rule,omitempty"`
 	Decision    string          `json:"decision"`
 	Reason      string          `json:"reason"`
 }
@@ -40,7 +41,10 @@ func carrySensitiveSlug(slug string) bool {
 }
 
 // Permission seeds are historical launch configuration, not current standing
-// authority. Match the central resolver's override > group > defaults order.
+// authority. Match the central resolver's override > group > defaults order. Only
+// the highest that grants a slug travels, also when it adds (db.GrantAdds) to
+// what is below: the landing group's and the receiver's defaults are what it adds
+// to there.
 func carrySourceTier(source string) int {
 	switch {
 	case strings.HasPrefix(source, "profile:"), strings.HasPrefix(source, "role:"), strings.HasPrefix(source, "ownership:"):
@@ -80,7 +84,7 @@ func planCarriedPermissions(rows []agentbundle.Permission, p permissionCarryPoli
 		receive = fedPeerGroupGrant(p.Peer, p.GroupID, PermAgentsReceivePermissions)
 	}
 	for _, row := range rows {
-		d := carriedPermissionDecision{Slug: row.Slug, Effect: row.Effect, SourceScope: row.Scope, Decision: "drop"}
+		d := carriedPermissionDecision{Slug: row.Slug, Effect: row.Effect, SourceScope: row.Scope, Rule: ruleBeside(string(row.Scope), db.GrantRule(row.Rule)), Decision: "drop"}
 		switch {
 		case !p.Enabled:
 			d.Reason = "permission carry was not requested"
@@ -152,8 +156,13 @@ func planCarriedPermissions(rows []agentbundle.Permission, p permissionCarryPoli
 		ids := bySlug[slug]
 		deny, unscoped := false, false
 		scopes := map[string]bool{}
+		one := db.ScopedOverride(db.PermEffectGrant, string(decisions[ids[0]].Scope))
+		one.Rule = decisions[ids[0]].Rule
 		for _, i := range ids {
 			d := decisions[i]
+			if d.Rule != db.GrantAdds {
+				one.Rule = d.Rule
+			}
 			deny = deny || d.Effect == "deny"
 			unscoped = unscoped || len(d.Scope) == 0
 			scopes[string(d.Scope)] = true
@@ -168,7 +177,7 @@ func planCarriedPermissions(rows []agentbundle.Permission, p permissionCarryPoli
 		} else if unscoped {
 			overrides[slug] = db.Grant()
 		} else if len(scopes) == 1 {
-			overrides[slug] = db.ScopedOverride("grant", string(decisions[ids[0]].Scope))
+			overrides[slug] = one
 		} else {
 			for _, i := range ids {
 				decisions[i].Decision, decisions[i].Reason = "drop", "combined source scopes cannot be represented safely"

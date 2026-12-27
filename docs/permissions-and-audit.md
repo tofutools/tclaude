@@ -102,9 +102,10 @@ gated, on `permissions.grant` and `permissions.revoke` — which in practice
 keeps them human-only, since those two slugs are also blocklisted from sudo.
 The magic target `default` edits the global defaults list; `deny` blocks an
 otherwise-default slug for one agent; `revoke` clears either back to the
-inherited state. An agent cannot revoke its own grant when that has a scope, nor a deny
-on itself. It can deny itself a slug; to take that back it needs you, or another agent
-with `permissions.revoke`.
+inherited state. An agent cannot revoke its own grant when that has a scope
+which holds it back ([below](#a-grant-adds-only-deny-takes-away)) or a number,
+nor a deny on itself. It can deny itself a slug; to take that back it needs you,
+or another agent with `permissions.revoke`.
 
 ### What an agent can give others
 
@@ -112,6 +113,9 @@ An agent that may grant permissions gives others only what it has itself, with a
 wider than its own. What it has by owning a group, by a group's grants, by the defaults or
 by sudo counts, and what it is denied does not. The same holds for:
 
+- what a grant holds back ([below](#a-grant-adds-only-deny-takes-away)), when an agent
+  revokes that grant or lets it add. The one it is taken from gets more by it, so the agent
+  that does it needs that itself. The refusal says so
 - the permissions of a spawned agent, a role, a spawn profile or a group
 - making somebody an owner of a group: the agent needs what an owner of that group has
 - widening a group's owner scopes
@@ -276,14 +280,38 @@ evaluation rules:
 - Within a dimension, matchers **OR** (`group=dev,staging` matches either).
 - Across dimensions, scopes **AND** (every mentioned dimension must match).
 - An unmentioned dimension is unconstrained.
-- For local actions, scopes union within a tier, and one unscoped row
-  **absorbs the tier** — an unscoped grant of the same slug makes the local
-  scoped ones redundant.
-- Of an agent's own grant, its groups' grants and the defaults, only the first
-  that has the slug counts, in that order. So a scoped grant to an agent
-  **narrows** a wider one it had from a group or the defaults. When its scope
-  does not match, only sudo, ownership, membership or an umbrella without a
-  scope can still allow the action; otherwise it is a 403.
+- A scope that does not match decides nothing: the check goes on with the
+  other sources, and if none passes, the request gets a 403.
+
+### A grant adds, only Deny takes away
+
+An agent's own grants, its groups' grants and the defaults add up. An action is allowed if
+one of them covers it, so a grant without a scope makes one with a scope of the same slug
+redundant. To take away what a group or the defaults give, use `deny`.
+
+A grant with a scope can also **hold the agent back**: it then counts in place of what the
+agent's groups and the defaults give, and the agent has the slug only within that scope.
+
+```bash
+tclaude agent permissions grant builder groups.members.spawn --scope group=dev --instead
+```
+
+`grant` says in its answer what the new grant adds to, or holds back. The same grant again
+without `--instead` lets it add. A number (`--limit`) adds as well: when the agent has a higher
+one from elsewhere, the answer says that it limits nothing, and `--instead` holds the agent to
+it. A group's grant can hold back the defaults in the same way.
+
+Grants with a scope from before tclaude had this choice hold back, as they always did, and
+so do those from an older file or an older linked machine. `permissions ls <agent>` lists
+every source of a slug, and marks what is held back:
+
+```text
+  groups.members.spawn
+      agent grant [group=dev], instead of what is below it
+      held back: group crew
+```
+
+The choice goes with the grant into clones, exports, templates, spawn profiles and roles.
 
 The registry advertises which dimensions each slug supports (`group`,
 `spawn_profile`, `sandbox_profile`, `process_template`, `resource`,
@@ -368,8 +396,8 @@ Putting the pieces together, one request — say agent `builder` running
    sudo elevations, grants contributed by ownership and membership, and the
    `groups.admin` umbrella.
 3. Scoped rows count only if their scope matches this request (here, the `group`
-   dimension must cover `dev`). Of `builder`'s own grant, its groups' and the
-   defaults, only the first that has the slug is looked at.
+   dimension must cover `dev`). Rows that do not match decide nothing, except a
+   grant that [holds back](#a-grant-adds-only-deny-takes-away) what is below it.
 4. An explicit deny of `groups.members.spawn` on `builder` shuts out every
    source of that slug but sudo. `agent.spawn` is checked on its own, and allows
    the spawn if `builder` has it.

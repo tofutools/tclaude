@@ -12,8 +12,8 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/aboutpic"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
-	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
 // ErrGroupNotFound is returned by CollectGroupExport when the named
@@ -186,7 +186,7 @@ func CollectGroupExport(name string) (*groupexport.Export, error) {
 }
 
 func collectGroupPermissions(d *sql.DB, groupID int64) ([]groupexport.GroupPermission, error) {
-	rows, err := d.Query(`SELECT slug, scope_json, granted_at, granted_by FROM agent_group_permissions WHERE group_id = ? ORDER BY slug`, groupID)
+	rows, err := d.Query(`SELECT slug, scope_json, grant_rule, granted_at, granted_by FROM agent_group_permissions WHERE group_id = ? ORDER BY slug`, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,7 @@ func collectGroupPermissions(d *sql.DB, groupID int64) ([]groupexport.GroupPermi
 	for rows.Next() {
 		var p groupexport.GroupPermission
 		var grantedAt dbTimestamp
-		if err := rows.Scan(&p.Slug, &p.ScopeJSON, &grantedAt, &p.GrantedBy); err != nil {
+		if err := rows.Scan(&p.Slug, &p.ScopeJSON, &p.Rule, &grantedAt, &p.GrantedBy); err != nil {
 			return nil, err
 		}
 		p.GrantedAt = exportTimestamp(grantedAt)
@@ -403,7 +403,7 @@ func collectCronRuns(d *sql.DB, jobIDs []string) ([]groupexport.CronRun, error) 
 func collectPermissions(d *sql.DB, convIDs []string) ([]groupexport.Permission, error) {
 	clause, args := inClause(convIDs)
 	rows, err := d.Query(`
-		SELECT ag.current_conv_id, p.slug, p.effect, p.scope_json, p.granted_at, p.granted_by
+		SELECT ag.current_conv_id, p.slug, p.effect, p.scope_json, p.grant_rule, p.granted_at, p.granted_by
 		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
 		WHERE ag.current_conv_id `+clause+` ORDER BY ag.current_conv_id, p.slug`, args...)
 	if err != nil {
@@ -414,7 +414,7 @@ func collectPermissions(d *sql.DB, convIDs []string) ([]groupexport.Permission, 
 	for rows.Next() {
 		var p groupexport.Permission
 		var grantedAt dbTimestamp
-		if err := rows.Scan(&p.ConvID, &p.Slug, &p.Effect, &p.ScopeJSON, &grantedAt, &p.GrantedBy); err != nil {
+		if err := rows.Scan(&p.ConvID, &p.Slug, &p.Effect, &p.ScopeJSON, &p.Rule, &grantedAt, &p.GrantedBy); err != nil {
 			return nil, fmt.Errorf("scan permission: %w", err)
 		}
 		p.GrantedAt = exportTimestamp(grantedAt)
@@ -604,7 +604,7 @@ func collectConvStubs(d *sql.DB, convIDs []string) []groupexport.Conv {
 // ConvRemap maps EVERY source member conv-id to its final id (identity
 // when there is no collision, a freshly minted id when there is).
 type GroupImportPlan struct {
-	Export     *groupexport.Export
+	Export *groupexport.Export
 	// By is who asks for the import: its schedules get the mark of a linked machine.
 	By         ChangeBy
 	TargetName string            // resolved group name (--as value, or the source name)
@@ -999,8 +999,8 @@ func (c *importCtx) group() error {
 			grantedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		}
 		if _, err := c.tx.Exec(`INSERT OR IGNORE INTO agent_group_permissions
-			(group_id, slug, granted_at, granted_by, scope_json) VALUES (?, ?, ?, ?, ?)`,
-			c.newGroupID, permission.Slug, requiredImportDBTime(grantedAt), permission.GrantedBy, scopeJSON); err != nil {
+			(group_id, slug, granted_at, granted_by, scope_json, grant_rule) VALUES (?, ?, ?, ?, ?, ?)`,
+			c.newGroupID, permission.Slug, requiredImportDBTime(grantedAt), permission.GrantedBy, scopeJSON, GrantRule(permission.Rule).forScope(scopeJSON)); err != nil {
 			return fmt.Errorf("import: group permission %q: %w", permission.Slug, err)
 		}
 	}
@@ -1174,9 +1174,9 @@ func (c *importCtx) permissions() error {
 			return fmt.Errorf("import: permission %s/%s actor: %w", p.ConvID, p.Slug, err)
 		}
 		if _, err := c.tx.Exec(`
-			INSERT INTO agent_permissions (agent_id, slug, effect, granted_at, granted_by, scope_json)
-			VALUES (?, ?, ?, ?, ?, ?)`,
-			agentID, p.Slug, p.Effect, requiredImportDBTime(p.GrantedAt), p.GrantedBy, scopeJSON); err != nil {
+			INSERT INTO agent_permissions (agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			agentID, p.Slug, p.Effect, requiredImportDBTime(p.GrantedAt), p.GrantedBy, scopeJSON, GrantRule(p.Rule).forScope(scopeJSON)); err != nil {
 			return fmt.Errorf("import: permission %s/%s: %w", p.ConvID, p.Slug, err)
 		}
 	}

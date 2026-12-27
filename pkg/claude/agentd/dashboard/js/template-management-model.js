@@ -1,3 +1,5 @@
+import { grantToOverride } from './permission-grant-list.js';
+
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -182,12 +184,12 @@ export function templateAgentRights(agent, adopted = null, roles = []) {
   const all = {};
   for (const ref of adopted ? (adopted.role_refs?.length ? adopted.role_refs : [adopted.role_ref]) : []) {
     for (const grant of roles.find((role) => role.name === ref)?.permissions || [])
-      all[grant.slug || grant] = grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant';
+      all[grant.slug || grant] = grantToOverride(grant);
   }
   // A linked node from before the daemon said it: what the template itself has.
   const own = agent.effective_permission_overrides || {
     ...agent.profile_inline?.permission_overrides,
-    ...Object.fromEntries((agent.permissions || []).map((grant) => [grant.slug || grant, grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant'])),
+    ...Object.fromEntries((agent.permissions || []).map((grant) => [grant.slug || grant, grantToOverride(grant)])),
   };
   Object.assign(all, adopted?.permission_overrides, own);
   const gets = [], mayNot = [];

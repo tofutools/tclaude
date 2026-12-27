@@ -51,8 +51,9 @@ func servePeerAgentPermissions(w http.ResponseWriter, r *http.Request, v *peerVi
 		Overrides map[string]string          `json:"overrides"`
 		Scopes    map[string]json.RawMessage `json:"scopes"`
 		Carry     map[string]bool            `json:"carry"`
+		Rules     map[string]string          `json:"rules"`
 	}
-	if fail := peerStructureBody(raw, &body, "conv", "overrides", "scopes", "carry"); fail != nil {
+	if fail := peerStructureBody(raw, &body, "conv", "overrides", "scopes", "rules", "carry"); fail != nil {
 		writeError(w, fail.status, fail.code, fail.msg)
 		return
 	}
@@ -76,7 +77,7 @@ func servePeerAgentPermissions(w http.ResponseWriter, r *http.Request, v *peerVi
 		writeError(w, http.StatusForbidden, "permission", "a Steward's permissions stay this node's operator's")
 		return
 	}
-	if status, msg := peerAgentPermissionsFailure(v.peer.InstanceID, conv, body.Overrides, body.Scopes); status != 0 {
+	if status, msg := peerAgentPermissionsFailure(v.peer.InstanceID, conv, body.Overrides, body.Scopes, body.Rules); status != 0 {
 		writeError(w, status, "permission", msg)
 		return
 	}
@@ -100,7 +101,7 @@ func servePeerAgentPermissions(w http.ResponseWriter, r *http.Request, v *peerVi
 // described above: 0 when every row is covered, else the status and why.
 // Rows the handler would refuse anyway (an unknown slug, a bad effect or
 // scope) are left to it, as is its own refusal of unreadable stored scopes.
-func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string, scopes map[string]json.RawMessage) (int, string) {
+func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string, scopes map[string]json.RawMessage, rules map[string]string) (int, string) {
 	current, err := agentPermissionOverrides(conv)
 	if err != nil {
 		return http.StatusServiceUnavailable, "read the agent's permissions"
@@ -117,7 +118,7 @@ func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string,
 			// deny, or a grant narrowed by a scope (or one whose scope this
 			// build cannot read, which authorizes nothing), restores a
 			// verdict that may be wider: a grant of the slug unscoped.
-			if stored.Effect == db.PermEffectDeny || stored.Scope != "" {
+			if stored.Effect == db.PermEffectDeny || stored.Rule.HoldsBack(stored.Scope) {
 				need[PermPermissionsGrant] = true
 				if err := peerCeilingCovers(peer, slug, nil); err != nil {
 					return http.StatusForbidden, "dropping the override of " + slug + " restores what the agent inherits: " + err.Error()
@@ -142,7 +143,29 @@ func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string,
 				}
 				desired = canonical
 			}
+			// A grant that adds lets through what the row that is there holds
+			// back: that restores what the agent inherits, as dropping it does.
+			given, err := parseGrantRule(rules[slug])
+			if err != nil {
+				return http.StatusBadRequest, err.Error()
+			}
+			rule := ruleAfter(stored, desired, given)
+			next := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: desired, Rule: rule}
+			opens, err := heldBackGrants(conv, slug, &next)
+			if err != nil {
+				return http.StatusServiceUnavailable, "read the agent's permissions"
+			}
+			frees := held && !rule.HoldsBack(desired) && (stored.Effect == db.PermEffectDeny || stored.Rule.HoldsBack(stored.Scope))
+			if desired != "" && frees || len(opens) > 0 {
+				if err := peerCeilingCovers(peer, slug, nil); err != nil {
+					return http.StatusForbidden, "this grant of " + slug + " restores what the agent inherits: " + err.Error()
+				}
+			}
 			if held && stored.Effect == db.PermEffectGrant {
+				if desired == stored.Scope && rule != stored.Rule {
+					need[PermPermissionsGrant] = true
+					continue
+				}
 				if desired == stored.Scope {
 					continue
 				}
@@ -208,6 +231,7 @@ func projectPeerAgentPermissions(perms *snapshotPermissionsView, peer, conv stri
 			perms.Scopes[conv] = map[string]PermissionScope{}
 		}
 		perms.Scopes[conv][slug] = scope
+		perms.setRule(conv, slug, row.Rule)
 	}
 	perms.Overrides[conv] = effects
 	return nil
@@ -232,6 +256,7 @@ func projectPeerAgentsPermissions(v *peerView, out *snapshotPayload, agents []da
 			out.Permissions = snapshotPermissionsView{
 				Defaults: []string{}, Grants: map[string][]string{},
 				Overrides: map[string]map[string]string{}, UnreadableScopes: map[string][]string{},
+				Rules: map[string]map[string]db.GrantRule{},
 			}
 		}
 		if err := projectPeerAgentPermissions(&out.Permissions, v.peer.InstanceID, a.ConvID); err != nil {

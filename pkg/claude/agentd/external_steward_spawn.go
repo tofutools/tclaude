@@ -439,7 +439,7 @@ func writeExternalStewardChildDenies(convID, spawnedByConv string) error {
 	_, name := externalStewardIdentity(spawnedByConv)
 	granter := "external-steward-child:" + name
 	for _, slug := range externalStewardChildDenies() {
-		if err := db.SetAgentPermissionOverrideWithScope(convID, slug, db.PermEffectDeny, "", granter); err != nil {
+		if err := db.SetAgentPermission(convID, slug, db.Deny(), granter); err != nil {
 			return fmt.Errorf("deny %s: %w", slug, err)
 		}
 	}
@@ -486,7 +486,8 @@ func handleExternalStewardSpawnPin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	if err := db.GrantAgentPermissionWithScope(s.ConvID, PermAgentSpawn, string(scopeJSON), "human"); err != nil {
+	if err := db.SetAgentPermission(s.ConvID, PermAgentSpawn,
+		db.PermissionOverride{Effect: db.PermEffectGrant, Scope: string(scopeJSON), Rule: db.GrantInstead}, "human"); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}

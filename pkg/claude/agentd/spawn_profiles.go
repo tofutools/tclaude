@@ -1340,7 +1340,7 @@ func seedProfileFromConv(convID string) (spawnProfileJSON, error) {
 			if row.Slug == "" || row.Effect != db.PermEffectGrant {
 				continue
 			}
-			overrides[row.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: row.ScopeJSON}
+			overrides[row.Slug] = row.Override()
 		}
 		if len(overrides) > 0 {
 			seed.PermissionOverrides = overrides

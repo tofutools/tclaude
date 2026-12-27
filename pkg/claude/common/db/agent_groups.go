@@ -148,8 +148,8 @@ func CreateAgentGroupFrom(name string, src AgentGroup) (int64, error) {
 	// them even when member agents are not cloned.
 	if src.ID > 0 {
 		if _, err := tx.Exec(`
-			INSERT INTO agent_group_permissions (group_id, slug, granted_at, granted_by, scope_json)
-			SELECT ?, slug, ?, 'group-clone', scope_json FROM agent_group_permissions WHERE group_id = ?`,
+			INSERT INTO agent_group_permissions (group_id, slug, granted_at, granted_by, scope_json, grant_rule)
+			SELECT ?, slug, ?, 'group-clone', scope_json, grant_rule FROM agent_group_permissions WHERE group_id = ?`,
 			id, dbTime(time.Now()), src.ID); err != nil {
 			return 0, err
 		}

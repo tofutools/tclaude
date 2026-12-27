@@ -186,19 +186,14 @@ func TestSetAgentPermissionOverrideByAgentID_RejectsMissingAndRetired(t *testing
 	assert.Zero(t, count, "rejected stable-id writes must not persist authority")
 }
 
-func TestSetAgentPermissionOverrideByAgentIDWithScope_RejectsScopedDeny(t *testing.T) {
+func TestSetAgentPermissionByAgentID_RejectsScopedDeny(t *testing.T) {
 	setupTestDB(t)
 
 	agentID, _, err := EnsureAgentForConv("scoped-deny-conv", "test")
 	require.NoError(t, err)
 
-	err = SetAgentPermissionOverrideByAgentIDWithScope(
-		agentID,
-		"groups.members.spawn",
-		PermEffectDeny,
-		`{"group":["dev"]}`,
-		"test",
-	)
+	err = SetAgentPermissionByAgentID(agentID, "groups.members.spawn",
+		PermissionOverride{Effect: PermEffectDeny, Scope: `{"group":["dev"]}`}, "test")
 	assert.ErrorContains(t, err, "cannot carry a scope")
 
 	d, err := Open()
@@ -1088,7 +1083,7 @@ func TestRederiveAgentMessageActorRefs_FillsCompanionAfterEnrollment(t *testing.
 	assert.Equal(t, agentID, again.ToAgent, "re-run is a no-op")
 }
 
-// ApplyAgentPermissionOverrides used to hard-code scope_json = '' on BOTH
+// ApplyAgentPermissionOverrides used to hard-code scope_json = ” on BOTH
 // upsert conflict arms, so re-applying an existing scoped grant silently
 // widened it to unscoped — a permission write drifting in the one direction it
 // must never drift in. The scope now travels with the effect.

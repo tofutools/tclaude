@@ -171,7 +171,7 @@ func roleConferralFailureFor(r *http.Request, caller string, before, after *db.R
 func roleNewGrants(before, after *db.Role) (map[string]db.PermissionOverride, *spawnFailure) {
 	grants := map[string]db.PermissionOverride{}
 	for _, g := range after.Permissions {
-		grants[g.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: g.Scope}
+		grants[g.Slug] = g.Override()
 	}
 	if before != nil && before.Name != after.Name {
 		// A rename re-points every profile that already names the new name
@@ -188,7 +188,7 @@ func roleNewGrants(before, after *db.Role) (map[string]db.PermissionOverride, *s
 	if before != nil {
 		had := map[string]db.PermissionOverride{}
 		for _, g := range before.Permissions {
-			had[g.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: g.Scope}
+			had[g.Slug] = g.Override()
 		}
 		grants = grantsNotIn(grants, had)
 	}

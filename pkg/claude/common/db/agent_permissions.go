@@ -30,6 +30,7 @@ type AgentPermission struct {
 	Slug      string
 	Effect    string
 	ScopeJSON string
+	Rule      GrantRule
 	GrantedAt time.Time
 	GrantedBy string
 	// BirthSource is the spawn profile (and role) a birth write took this row
@@ -84,6 +85,7 @@ type AgentGroupPermission struct {
 	GroupName string
 	Slug      string
 	ScopeJSON string
+	Rule      GrantRule
 	GrantedAt time.Time
 	GrantedBy string
 	// Retained marks a grant the agent holds through a group it was moved out
@@ -122,7 +124,7 @@ func ListAgentGroupPermissionRows(groupID int64) ([]AgentGroupPermission, error)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT slug, scope_json, granted_at, granted_by
+	rows, err := d.Query(`SELECT slug, scope_json, grant_rule, granted_at, granted_by
 		FROM agent_group_permissions WHERE group_id = ? ORDER BY slug`, groupID)
 	if err != nil {
 		return nil, err
@@ -132,7 +134,7 @@ func ListAgentGroupPermissionRows(groupID int64) ([]AgentGroupPermission, error)
 	for rows.Next() {
 		var grant AgentGroupPermission
 		var grantedAt dbTimestamp
-		if err := rows.Scan(&grant.Slug, &grant.ScopeJSON, &grantedAt, &grant.GrantedBy); err != nil {
+		if err := rows.Scan(&grant.Slug, &grant.ScopeJSON, &grant.Rule, &grantedAt, &grant.GrantedBy); err != nil {
 			return nil, err
 		}
 		grant.GroupID = groupID
@@ -179,26 +181,26 @@ func replaceAgentGroupPermissionGrants(groupID int64, grants []PermissionGrant, 
 	// Bare-slug callers cannot express scopes. Preserve each retained scope for
 	// those legacy callers so an unrelated edit cannot silently widen it. The
 	// scoped replacement path below supplies authoritative scopes instead.
-	existingScopes := map[string]string{}
-	needsExistingScopes := preserveScopes
-	for _, grant := range grants {
-		if grant.Scope == "" && !grant.ScopeSpecified {
-			needsExistingScopes = true
-			break
-		}
+	// The rule goes with the scope, and one that is left open beside the scope
+	// that is stored stays what it is (keepGrantRule).
+	type stored struct {
+		scope string
+		rule  GrantRule
 	}
-	if needsExistingScopes {
-		rows, err := tx.Query(`SELECT slug, scope_json FROM agent_group_permissions WHERE group_id = ?`, groupID)
+	existing := map[string]stored{}
+	if len(grants) > 0 {
+		rows, err := tx.Query(`SELECT slug, scope_json, grant_rule FROM agent_group_permissions WHERE group_id = ?`, groupID)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
-			var slug, scopeJSON string
-			if err := rows.Scan(&slug, &scopeJSON); err != nil {
+			var slug string
+			var row stored
+			if err := rows.Scan(&slug, &row.scope, &row.rule); err != nil {
 				_ = rows.Close()
 				return err
 			}
-			existingScopes[slug] = scopeJSON
+			existing[slug] = row
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
@@ -219,13 +221,15 @@ func replaceAgentGroupPermissionGrants(groupID int64, grants []PermissionGrant, 
 			continue
 		}
 		seen[slug] = true
-		scopeJSON := grant.Scope
+		scopeJSON, rule := grant.Scope, grant.Rule
 		if preserveScopes || (grant.Scope == "" && !grant.ScopeSpecified) {
-			scopeJSON = existingScopes[slug]
+			scopeJSON, rule = existing[slug].scope, existing[slug].rule
+		} else if rule == GrantRuleUnset && scopeJSON == existing[slug].scope {
+			rule = existing[slug].rule
 		}
 		if _, err := tx.Exec(`INSERT INTO agent_group_permissions
-			(group_id, slug, granted_at, granted_by, scope_json) VALUES (?, ?, ?, ?, ?)`,
-			groupID, slug, now, grantedBy, scopeJSON); err != nil {
+			(group_id, slug, granted_at, granted_by, scope_json, grant_rule) VALUES (?, ?, ?, ?, ?, ?)`,
+			groupID, slug, now, grantedBy, scopeJSON, rule.forScope(scopeJSON)); err != nil {
 			return err
 		}
 	}
@@ -252,13 +256,13 @@ func ListAgentGroupPermissionRowsForConv(convID string) ([]AgentGroupPermission,
 	return queryRows(d, func(rows rowScanner) (AgentGroupPermission, error) {
 		var grant AgentGroupPermission
 		var grantedAt dbTimestamp
-		if err := rows.Scan(&grant.GroupID, &grant.GroupName, &grant.Slug, &grant.ScopeJSON, &grantedAt, &grant.GrantedBy, &grant.Retained); err != nil {
+		if err := rows.Scan(&grant.GroupID, &grant.GroupName, &grant.Slug, &grant.ScopeJSON, &grant.Rule, &grantedAt, &grant.GrantedBy, &grant.Retained); err != nil {
 			return AgentGroupPermission{}, err
 		}
 		grant.GrantedAt = grantedAt.Time()
 		return grant, nil
 	}, `
-		SELECT gp.group_id, g.name, gp.slug, gp.scope_json, gp.granted_at, gp.granted_by, gm.retained
+		SELECT gp.group_id, g.name, gp.slug, gp.scope_json, gp.grant_rule, gp.granted_at, gp.granted_by, gm.retained
 		FROM agent_group_permissions gp
 		JOIN agent_groups g ON g.id = gp.group_id AND g.archived_at IS NULL
 		JOIN (`+permissionGroupSources+`) gm ON gm.group_id = gp.group_id
@@ -323,9 +327,9 @@ func AgentPermissionOverrideByAgentID(agentID, slug string) (*AgentPermission, e
 	}
 	row := AgentPermission{Slug: slug}
 	var grantedAt dbTimestamp
-	err = db.QueryRow(`SELECT effect, scope_json, granted_at, granted_by
+	err = db.QueryRow(`SELECT effect, scope_json, grant_rule, granted_at, granted_by
 		FROM agent_permissions WHERE agent_id = ? AND slug = ?`, agentID, slug).
-		Scan(&row.Effect, &row.ScopeJSON, &grantedAt, &row.GrantedBy)
+		Scan(&row.Effect, &row.ScopeJSON, &row.Rule, &grantedAt, &row.GrantedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -400,7 +404,7 @@ func ListAgentPermissionOverrideRowsForConv(convID string) ([]AgentPermission, e
 	if agentID == "" {
 		return []AgentPermission{}, nil
 	}
-	rows, err := db.Query(`SELECT slug, effect, scope_json, granted_at, granted_by, birth_source
+	rows, err := db.Query(`SELECT slug, effect, scope_json, grant_rule, granted_at, granted_by, birth_source
 		FROM agent_permissions WHERE agent_id = ? ORDER BY slug`, agentID)
 	if err != nil {
 		return nil, err
@@ -411,7 +415,7 @@ func ListAgentPermissionOverrideRowsForConv(convID string) ([]AgentPermission, e
 		var row AgentPermission
 		var grantedAt dbTimestamp
 		var birthSource string
-		if err := rows.Scan(&row.Slug, &row.Effect, &row.ScopeJSON, &grantedAt, &row.GrantedBy, &birthSource); err != nil {
+		if err := rows.Scan(&row.Slug, &row.Effect, &row.ScopeJSON, &row.Rule, &grantedAt, &row.GrantedBy, &birthSource); err != nil {
 			return nil, err
 		}
 		row.ConvID = convID
@@ -513,6 +517,35 @@ func ListAllAgentPermissionScopes() (map[string]map[string]string, error) {
 	return out, rows.Err()
 }
 
+// ListAllAgentGrantRules returns the rule of every grant with a scope, nested as
+// ListAllAgentPermissionScopes.
+func ListAllAgentGrantRules() (map[string]map[string]GrantRule, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT ag.current_conv_id, p.slug, p.grant_rule
+		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
+		WHERE p.scope_json <> '' AND p.effect = ?`, PermEffectGrant)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]map[string]GrantRule{}
+	for rows.Next() {
+		var convID, slug string
+		var rule GrantRule
+		if err := rows.Scan(&convID, &slug, &rule); err != nil {
+			return nil, err
+		}
+		if out[convID] == nil {
+			out[convID] = map[string]GrantRule{}
+		}
+		out[convID][slug] = rule
+	}
+	return out, rows.Err()
+}
+
 // GrantAgentPermission writes a grant-effect override for (convID, slug).
 // Idempotent, and an UPSERT — granting a slug that currently carries a
 // deny override flips it back to grant. grantedBy is informational
@@ -537,20 +570,26 @@ func SetAgentPermissionOverride(convID, slug, effect, grantedBy string) error {
 
 // SetAgentPermissionOverrideWithScope is the scoped storage twin. Callers are
 // responsible for validating and canonicalizing scopeJSON before this layer.
+// It says nothing about the rule: a new scope holds back. SetAgentPermission says it.
 func SetAgentPermissionOverrideWithScope(convID, slug, effect, scopeJSON, grantedBy string) error {
-	return setAgentPermissionOverrideForConv(convID, slug, effect, scopeJSON, grantedBy, nil)
+	return SetAgentPermission(convID, slug, ScopedOverride(effect, scopeJSON), grantedBy)
+}
+
+// SetAgentPermission writes a whole override, its rule included, for (convID, slug).
+func SetAgentPermission(convID, slug string, override PermissionOverride, grantedBy string) error {
+	return setAgentPermissionOverrideForConv(convID, slug, override, grantedBy, nil)
 }
 
 // SetAgentBirthPermissionOverride is the birth-time write: the same row as
-// SetAgentPermissionOverrideWithScope, recording the spawn profile it came
+// SetAgentPermission, recording the spawn profile it came
 // from (nil when the request, a role the request named, or worker defaults
 // set it).
-func SetAgentBirthPermissionOverride(convID, slug, effect, scopeJSON, grantedBy string, source *PermissionBirthSource) error {
-	return setAgentPermissionOverrideForConv(convID, slug, effect, scopeJSON, grantedBy, source)
+func SetAgentBirthPermissionOverride(convID, slug string, override PermissionOverride, grantedBy string, source *PermissionBirthSource) error {
+	return setAgentPermissionOverrideForConv(convID, slug, override, grantedBy, source)
 }
 
-func setAgentPermissionOverrideForConv(convID, slug, effect, scopeJSON, grantedBy string, source *PermissionBirthSource) error {
-	if effect != PermEffectGrant && effect != PermEffectDeny {
+func setAgentPermissionOverrideForConv(convID, slug string, override PermissionOverride, grantedBy string, source *PermissionBirthSource) error {
+	if effect := override.Effect; effect != PermEffectGrant && effect != PermEffectDeny {
 		return fmt.Errorf("invalid permission effect %q (want %q or %q)", effect, PermEffectGrant, PermEffectDeny)
 	}
 	// Holding a permission override (grant or deny) makes the conv an agent —
@@ -567,7 +606,7 @@ func setAgentPermissionOverrideForConv(convID, slug, effect, scopeJSON, grantedB
 	if agentID == "" {
 		return fmt.Errorf("SetAgentPermissionOverride: no actor for conv %s", convID)
 	}
-	return setAgentPermissionOverrideByAgentID(agentID, slug, effect, scopeJSON, grantedBy, source)
+	return setAgentPermissionOverrideByAgentID(agentID, slug, override, grantedBy, source)
 }
 
 // SetAgentPermissionOverrideByAgentID writes a permission override directly
@@ -576,14 +615,16 @@ func setAgentPermissionOverrideForConv(convID, slug, effect, scopeJSON, grantedB
 // an earlier security boundary use this form so a stale generation cannot be
 // resurrected as a different actor while a decision is pending.
 func SetAgentPermissionOverrideByAgentID(agentID, slug, effect, grantedBy string) error {
-	return SetAgentPermissionOverrideByAgentIDWithScope(agentID, slug, effect, "", grantedBy)
+	return SetAgentPermissionByAgentID(agentID, slug, UnscopedOverride(effect), grantedBy)
 }
 
-func SetAgentPermissionOverrideByAgentIDWithScope(agentID, slug, effect, scopeJSON, grantedBy string) error {
-	return setAgentPermissionOverrideByAgentID(agentID, slug, effect, scopeJSON, grantedBy, nil)
+// SetAgentPermissionByAgentID is SetAgentPermission for a stable actor.
+func SetAgentPermissionByAgentID(agentID, slug string, override PermissionOverride, grantedBy string) error {
+	return setAgentPermissionOverrideByAgentID(agentID, slug, override, grantedBy, nil)
 }
 
-func setAgentPermissionOverrideByAgentID(agentID, slug, effect, scopeJSON, grantedBy string, source *PermissionBirthSource) error {
+func setAgentPermissionOverrideByAgentID(agentID, slug string, override PermissionOverride, grantedBy string, source *PermissionBirthSource) error {
+	effect, scopeJSON := override.Effect, override.Scope
 	birthSource, err := encodePermissionBirthSource(source)
 	if err != nil {
 		return err
@@ -602,15 +643,16 @@ func setAgentPermissionOverrideByAgentID(agentID, slug, effect, scopeJSON, grant
 		return err
 	}
 	res, err := db.Exec(`INSERT INTO agent_permissions
-		(agent_id, slug, effect, granted_at, granted_by, scope_json, birth_source)
-		SELECT ?, ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
+		(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule, birth_source)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
 		ON CONFLICT(agent_id, slug) DO UPDATE SET
 			effect       = excluded.effect,
 			granted_at   = excluded.granted_at,
 			granted_by   = excluded.granted_by,
+			grant_rule   = `+keepGrantRule("agent_permissions")+`,
 			scope_json   = excluded.scope_json,
 			birth_source = excluded.birth_source`,
-		agentID, slug, effect, dbTime(time.Now()), grantedBy, scopeJSON, birthSource, agentID)
+		agentID, slug, effect, dbTime(time.Now()), grantedBy, scopeJSON, override.Rule.forScope(scopeJSON), birthSource, agentID)
 	if err != nil {
 		return err
 	}
@@ -705,22 +747,24 @@ func ApplyAgentPermissionOverrides(convID string, overrides map[string]Permissio
 	// scoped grant to an unscoped one — the exact direction a permission
 	// write must never drift in.
 	upsert := `INSERT INTO agent_permissions
-		(agent_id, slug, effect, granted_at, granted_by, scope_json)
-		SELECT ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
+		(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule)
+		SELECT ?, ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
 		ON CONFLICT(agent_id, slug) DO UPDATE SET
 			effect = excluded.effect,
 			granted_at = excluded.granted_at,
 			granted_by = excluded.granted_by,
+			grant_rule = ` + keepGrantRule("agent_permissions") + `,
 			scope_json = excluded.scope_json,
 			birth_source = ''`
 	// Either arm resets birth_source: a row written here is no longer only
 	// what a spawn profile put there, so a profile re-apply must leave it.
 	if preserveSameEffectProvenance {
 		upsert = `INSERT INTO agent_permissions
-			(agent_id, slug, effect, granted_at, granted_by, scope_json)
-			SELECT ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
+			(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule)
+			SELECT ?, ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
 			ON CONFLICT(agent_id, slug) DO UPDATE SET
 				effect = excluded.effect,
+				grant_rule = ` + keepGrantRule("agent_permissions") + `,
 				scope_json = excluded.scope_json,
 				granted_at = CASE
 					WHEN agent_permissions.effect = excluded.effect THEN agent_permissions.granted_at
@@ -733,7 +777,7 @@ func ApplyAgentPermissionOverrides(convID string, overrides map[string]Permissio
 				birth_source = ''`
 	}
 	for slug, override := range overrides {
-		res, err := tx.Exec(upsert, agentID, slug, override.Effect, now, grantedBy, override.Scope, agentID)
+		res, err := tx.Exec(upsert, agentID, slug, override.Effect, now, grantedBy, override.Scope, override.Rule.forScope(override.Scope), agentID)
 		if err != nil {
 			return err
 		}

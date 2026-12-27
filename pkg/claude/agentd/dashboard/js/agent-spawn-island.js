@@ -951,6 +951,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       overrides: draft.permissionOverrides,
       ownsGroup: draft.owner,
       group: draft.group,
+      launchNode: spawnNode,
       roleGrants: selectedRoles.filter((role) => !role.missing).flatMap((role) =>
         (role.permissions || []).map((grant) => ({
           slug: roleGrantSlug(grant), scope: roleGrantScope(grant), role: role.name,

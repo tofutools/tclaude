@@ -14,7 +14,7 @@ func TestPermissionBirthSourceIsClearedByEveryOtherWrite(t *testing.T) {
 	setupTestDB(t)
 	src := &PermissionBirthSource{ProfileID: 7, Role: "r"}
 	birth := func(conv, slug string) {
-		require.NoError(t, SetAgentBirthPermissionOverride(conv, slug, PermEffectGrant, "", "spawner", src))
+		require.NoError(t, SetAgentBirthPermissionOverride(conv, slug, Grant(), "spawner", src))
 	}
 	source := func(conv, slug string) *PermissionBirthSource {
 		rows, err := ListAgentPermissionOverrideRowsForConv(conv)
@@ -40,7 +40,7 @@ func TestPermissionBirthSourceIsClearedByEveryOtherWrite(t *testing.T) {
 			require.NoError(t, ApplyAgentPermissionOverrides(conv, map[string]PermissionOverride{slug: {Effect: PermEffectGrant}}, "gen", false, true))
 		},
 		"birth, no source": func(slug string) {
-			require.NoError(t, SetAgentBirthPermissionOverride(conv, slug, PermEffectGrant, "", "spawner", nil))
+			require.NoError(t, SetAgentBirthPermissionOverride(conv, slug, Grant(), "spawner", nil))
 		},
 	}
 	for name, write := range writes {

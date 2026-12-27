@@ -76,7 +76,7 @@ func normalizeSpawnPermissionOverrides(in map[string]db.PermissionOverride) (map
 		if err != nil {
 			return nil, fmt.Sprintf("permission override for %q: %v", slug, err)
 		}
-		out[slug] = db.PermissionOverride{Effect: effect, Scope: canonical}
+		out[slug] = db.PermissionOverride{Effect: effect, Scope: canonical, Rule: ruleBeside(canonical, override.Rule)}
 	}
 	if len(out) == 0 {
 		return nil, ""

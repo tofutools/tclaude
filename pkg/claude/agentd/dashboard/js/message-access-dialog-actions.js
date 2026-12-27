@@ -1,5 +1,6 @@
 import { announceNodeChanged, nodeFetch } from './node-api.js';
 import { routedURL, trackedUpload } from './transfers.js';
+import { withRule } from './permission-grant-list.js';
 
 function errorMessage(body, status) {
   if (body && typeof body === 'object') return body.error || body.message || `HTTP ${status}`;
@@ -188,11 +189,11 @@ export function createMessageAccessDialogActions({
   // Per-slug grant scopes use the same union wire shape in every mode. The
   // fourth argument is group-only owner-bypass narrowing, a distinct concept
   // from the scopes attached to the group's explicit grants.
-  async function savePermissions(descriptor, selection, scopes = {}, ownerScopes = null, carry = {}) {
+  async function savePermissions(descriptor, selection, scopes = {}, ownerScopes = null, carry = {}, rules = {}) {
     if (descriptor.mode === 'agent') {
       const response = await requestJSON(on(descriptor.node), '/api/permissions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conv: descriptor.conv, overrides: selection, scopes, ...(Object.keys(carry).length ? { carry } : {}) }),
+        body: JSON.stringify({ conv: descriptor.conv, overrides: selection, scopes, ...(Object.keys(rules).length ? { rules } : {}), ...(Object.keys(carry).length ? { carry } : {}) }),
       });
       const changed = response.changed || 0;
       notify(`Permissions saved — ${changed} change${changed === 1 ? '' : 's'}`);
@@ -201,7 +202,7 @@ export function createMessageAccessDialogActions({
     }
     if (descriptor.mode === 'group') {
       const permissions = Object.keys(selection).filter((slug) => selection[slug] === 'grant')
-        .map((slug) => Object.hasOwn(scopes, slug) ? { slug, scope: scopes[slug] } : slug);
+        .map((slug) => Object.hasOwn(scopes, slug) ? withRule({ slug, scope: scopes[slug] }, rules[slug]) : slug);
       // owner_scopes rides the same PATCH as the grants: both are permission
       // administration on the group and the endpoint gates them on the same
       // grant+revoke pair, so splitting them into two requests would only
@@ -227,7 +228,7 @@ export function createMessageAccessDialogActions({
     for (const [slug, effect] of Object.entries(selection)) {
       if (effect === 'grant' || (!descriptor.grantOnly && effect === 'deny')) {
         kept[slug] = effect === 'grant' && Object.keys(scopes[slug] || {}).length
-          ? { effect, scope: scopes[slug] } : effect;
+          ? withRule({ effect, scope: scopes[slug] }, rules[slug]) : effect;
       }
     }
     await descriptor.onSave?.(kept);
@@ -243,5 +244,13 @@ export function createMessageAccessDialogActions({
     return response.items || [];
   }
 
-  return Object.freeze({ sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
+  // limitSays is what the daemon says of a number typed for an agent, '' when it
+  // limits something. A linked node answers its own operator only.
+  async function limitSays(descriptor, slug, scope, rule) {
+    if (descriptor.node || !descriptor.conv) return '';
+    const query = new URLSearchParams({ conv: descriptor.conv, slug, scope: JSON.stringify(scope), rule });
+    return (await requestJSON(on(''), `/api/permissions/limit?${query}`)).says || '';
+  }
+
+  return Object.freeze({ limitSays, sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
 }

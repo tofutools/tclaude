@@ -65,6 +65,7 @@ type groupShowSettings struct {
 	// PermissionScopes and UnreadablePermissionScopes narrow the grants as
 	// the dashboard's group settings show them.
 	PermissionScopes           map[string]PermissionScope `json:"permission_scopes,omitempty"`
+	PermissionRules            map[string]db.GrantRule    `json:"permission_rules,omitempty"`
 	UnreadablePermissionScopes []string                   `json:"unreadable_permission_scopes,omitempty"`
 }
 
@@ -157,7 +158,7 @@ func groupShowSettingsFor(r *http.Request, g *db.AgentGroup) (*groupShowSettings
 		OwnerScopes:         ownerScopesWireOmitEmpty(g.OwnerScopesJSON),
 		DefaultSpawnGroup:   g.DefaultSpawnGroup,
 		TaskboardLocked:     lock.Locked, TaskboardWriters: slices.Clone(lock.Writers),
-		Permissions: grants, PermissionScopes: scopes, UnreadablePermissionScopes: unreadable,
+		Permissions: grants, PermissionScopes: scopes, PermissionRules: groupPermissionRulesOf(rows), UnreadablePermissionScopes: unreadable,
 	}, nil
 }
 

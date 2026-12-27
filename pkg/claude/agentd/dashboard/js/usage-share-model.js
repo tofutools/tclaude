@@ -77,11 +77,14 @@ export function shareHint(share) {
 // scoped to that peer and gateway, which the launch checks before binding.
 export function shareSpawnFields(share, overrides = {}) {
   if (!share) return {};
+  // One of the profile's that holds the agent to its scope goes on doing so.
+  const had = overrides['models.proxy'];
+  const holds = had?.effect === 'grant' && Object.keys(had.scope || {}).length > 0 && had.rule !== 'adds';
   return {
     model_proxy: shareKey(share),
     permission_overrides: {
       ...overrides,
-      'models.proxy': { effect: 'grant', scope: { peer: [share.peer], http_proxy: [share.gateway] } },
+      'models.proxy': { effect: 'grant', scope: { peer: [share.peer], http_proxy: [share.gateway] }, rule: holds ? 'instead' : 'adds' },
     },
   };
 }

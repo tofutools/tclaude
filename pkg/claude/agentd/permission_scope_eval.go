@@ -184,8 +184,8 @@ type permScopeEval struct {
 	SudoGrantID int64
 }
 
-// evalPermissionScope evaluates a verdict against actx: a sudo grant for what
-// its scope covers, and what is below it for the rest. What the agent holds
+// evalPermissionScope evaluates a verdict against actx: a sudo grant, or a grant
+// that adds, for what its scope covers, and what is below it for the rest. What the agent holds
 // without sudo goes first, so that a grant which was not needed is neither
 // spent nor named in the audit log.
 func evalPermissionScope(v permVerdict, callerConvID string, actx ActionContext) permScopeEval {
@@ -204,9 +204,10 @@ func evalPermissionScope(v permVerdict, callerConvID string, actx ActionContext)
 // tier — union with unscoped is unscoped — which is why an unscoped row wins
 // wherever it appears in the list rather than only when it sorts first.
 //
-// Only this tier is consulted. A per-agent override that allows with
-// scope S applies S even when a group grant below is broader: that is what
-// lets an operator narrow one agent without touching its group.
+// Only this tier is consulted. What is below it counts only when the verdict has
+// a Below: a per-agent grant that holds back applies its scope also where a group
+// grant is broader, which lets an operator narrow one agent without touching its
+// group.
 //
 // callerConvID is the acting agent, needed by relational @selectors.
 func evalPermissionTier(v permVerdict, callerConvID string, actx ActionContext) permScopeEval {

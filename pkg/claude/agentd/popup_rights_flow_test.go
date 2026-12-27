@@ -59,7 +59,7 @@ func TestPopup_NamesTheRightsAndTheAgentFirst(t *testing.T) {
 		{"a group's grants", http.MethodPatch, "/v1/groups/alpha", `{"permissions":["human.notify"]}`,
 			[]string{`For every member of the group "alpha", now and later`, `Permissions: human.notify`}},
 		{"a group's grants, a long limit last", http.MethodPatch, "/v1/groups/alpha", `{"permissions":[{"slug":"agent.spawn","scope":{"group":["` + strings.Repeat("a", 500) + `"]}},"human.notify"],"descr":"` + strings.Repeat("x", 70<<10) + `"}`,
-			[]string{"Permissions: agent.spawn, human.notify\nagent.spawn is limited to: group \"aaa"}},
+			[]string{"Permissions: agent.spawn, human.notify\nInstead of what the default list gives: agent.spawn\nagent.spawn is limited to: group \"aaa"}},
 		{"no grants, said with an empty one", http.MethodPatch, "/v1/groups/alpha", `{"permissions":[""]}`,
 			[]string{"Permissions: none"}},
 		{"what owners have", http.MethodPatch, "/v1/groups/alpha", `{"owner_scopes":{}}`,

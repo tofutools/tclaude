@@ -58,15 +58,16 @@ func CopyCloneIdentity(agentID string, identity CloneIdentity, grantedBy string)
 			return fmt.Errorf("deny permission override %q cannot carry a scope", p.Slug)
 		}
 		if _, err := tx.Exec(`INSERT INTO agent_permissions
-			(agent_id, slug, effect, granted_at, granted_by, scope_json)
-			VALUES (?, ?, ?, ?, ?, ?)
+			(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(agent_id, slug) DO UPDATE SET
 				effect     = excluded.effect,
 				granted_at = excluded.granted_at,
 				granted_by = excluded.granted_by,
+				grant_rule = `+keepGrantRule("agent_permissions")+`,
 				scope_json = excluded.scope_json,
 				birth_source = ''`,
-			agentID, p.Slug, p.Effect, now, grantedBy, p.ScopeJSON); err != nil {
+			agentID, p.Slug, p.Effect, now, grantedBy, p.ScopeJSON, p.Rule.forScope(p.ScopeJSON)); err != nil {
 			return fmt.Errorf("copy permission %s: %w", p.Slug, err)
 		}
 	}

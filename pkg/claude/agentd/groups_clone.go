@@ -419,8 +419,7 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 		}
 		if err == nil {
 			for _, perm := range perms {
-				if err := db.SetAgentPermissionOverrideWithScope(
-					newConv, perm.Slug, perm.Effect, perm.ScopeJSON, granter); err != nil {
+				if err := db.SetAgentPermission(newConv, perm.Slug, perm.Override(), granter); err != nil {
 					slog.Warn("groups clone: copy perm failed",
 						"group", newName, "conv", newConv, "slug", perm.Slug, "effect", perm.Effect, "error", err)
 				}

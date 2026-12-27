@@ -234,14 +234,14 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 		return nil, err
 	}
 	for _, row := range rows {
-		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: row.Slug, Effect: row.Effect, Scope: json.RawMessage(row.ScopeJSON), Source: "agent"})
+		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: row.Slug, Effect: row.Effect, Scope: json.RawMessage(row.ScopeJSON), Rule: string(row.Rule), Source: "agent"})
 	}
 	groupRows, err := db.ListAgentGroupPermissionRowsForConv(convID)
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range groupRows {
-		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: row.Slug, Effect: "grant", Scope: json.RawMessage(row.ScopeJSON), Source: "group:" + row.GroupName})
+		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: row.Slug, Effect: "grant", Scope: json.RawMessage(row.ScopeJSON), Rule: string(row.Rule), Source: "group:" + row.GroupName})
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -274,11 +274,11 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 			d.StartupContext += "\n\nRole guidance (" + role.Name + "):\n" + role.Brief
 		}
 		for _, perm := range role.Permissions {
-			d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: perm.Slug, Effect: "grant", Scope: json.RawMessage(perm.Scope), Source: "role:" + role.Name})
+			d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: perm.Slug, Effect: "grant", Scope: json.RawMessage(perm.Scope), Rule: string(perm.Rule), Source: "role:" + role.Name})
 		}
 	}
 	for slug, perm := range seed.PermissionOverrides {
-		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: slug, Effect: perm.Effect, Scope: json.RawMessage(perm.Scope), Source: "profile:" + requested.Profile})
+		d.Permissions = append(d.Permissions, agentbundle.Permission{Slug: slug, Effect: perm.Effect, Scope: json.RawMessage(perm.Scope), Rule: string(perm.Rule), Source: "profile:" + requested.Profile})
 	}
 	// Role references, ownership and grants must never become launch inputs.
 	seed.Name = "agent"

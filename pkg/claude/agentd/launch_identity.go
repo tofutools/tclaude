@@ -173,9 +173,11 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 			if _, seen := roleOf[grant.Slug]; !seen {
 				roleOf[grant.Slug] = role.Name
 			}
-			candidate := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
-			if existing, ok := roleGrants[grant.Slug]; ok && existing != candidate {
-				return out, roleScopeConflict(grant.Slug)
+			candidate := grant.Override()
+			if existing, ok := roleGrants[grant.Slug]; ok {
+				if candidate, ok = db.MergeSameGrant(existing, candidate); !ok {
+					return out, roleScopeConflict(grant.Slug)
+				}
 			}
 			roleGrants[grant.Slug] = candidate
 		}
@@ -614,9 +616,13 @@ func profileRoleGrantsBy(prof *db.SpawnProfile, strict bool) (map[string]db.Perm
 			continue
 		}
 		for _, grant := range role.Permissions {
-			candidate := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: grant.Scope}
-			if existing, ok := out[grant.Slug]; strict && ok && existing != candidate {
-				return nil, nil, fmt.Errorf("roles %q and %q grant %s with different scopes", roleOf[grant.Slug], role.Name, grant.Slug)
+			candidate := grant.Override()
+			if existing, ok := out[grant.Slug]; ok {
+				if merged, same := db.MergeSameGrant(existing, candidate); same {
+					candidate = merged
+				} else if strict {
+					return nil, nil, fmt.Errorf("roles %q and %q grant %s with different scopes", roleOf[grant.Slug], role.Name, grant.Slug)
+				}
 			}
 			out[grant.Slug] = candidate
 			if _, seen := roleOf[grant.Slug]; !seen {

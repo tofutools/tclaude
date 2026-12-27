@@ -104,8 +104,9 @@ func PlanAgentBirthPermissions(agentID string, r BirthPermissionReapply) ([]Birt
 func reapplyBirthPermissionTx(tx *sql.Tx, agentID string, profileID int64, c BirthPermissionChange, grantedBy string, now driver.Valuer) (BirthPermissionResult, error) {
 	res := BirthPermissionResult{Slug: c.Slug, To: overrideWord(c.Want)}
 	var effect, scope, rawSource string
-	err := tx.QueryRow(`SELECT effect, scope_json, birth_source FROM agent_permissions WHERE agent_id = ? AND slug = ?`,
-		agentID, c.Slug).Scan(&effect, &scope, &rawSource)
+	var rule GrantRule
+	err := tx.QueryRow(`SELECT effect, scope_json, grant_rule, birth_source FROM agent_permissions WHERE agent_id = ? AND slug = ?`,
+		agentID, c.Slug).Scan(&effect, &scope, &rule, &rawSource)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if c.Want == nil || !c.MayAdd {
@@ -120,9 +121,9 @@ func reapplyBirthPermissionTx(tx *sql.Tx, agentID string, profileID int64, c Bir
 			return res, err
 		}
 		if _, err := tx.Exec(`INSERT INTO agent_permissions
-			(agent_id, slug, effect, granted_at, granted_by, scope_json, birth_source)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			agentID, c.Slug, c.Want.Effect, now, grantedBy, c.Want.Scope, source); err != nil {
+			(agent_id, slug, effect, granted_at, granted_by, scope_json, grant_rule, birth_source)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			agentID, c.Slug, c.Want.Effect, now, grantedBy, c.Want.Scope, c.Want.Rule.forScope(c.Want.Scope), source); err != nil {
 			return res, err
 		}
 		res.Outcome = BirthPermissionAdded
@@ -130,7 +131,7 @@ func reapplyBirthPermissionTx(tx *sql.Tx, agentID string, profileID int64, c Bir
 	case err != nil:
 		return res, err
 	}
-	current := PermissionOverride{Effect: effect, Scope: scope}
+	current := PermissionOverride{Effect: effect, Scope: scope, Rule: rule}
 	res.From = overrideWord(&current)
 	src := decodePermissionBirthSource(rawSource)
 	if src == nil || src.ProfileID != profileID {
@@ -153,9 +154,9 @@ func reapplyBirthPermissionTx(tx *sql.Tx, agentID string, profileID int64, c Bir
 		return res, err
 	}
 	if _, err := tx.Exec(`UPDATE agent_permissions
-		SET effect = ?, scope_json = ?, granted_at = ?, granted_by = ?, birth_source = ?
+		SET effect = ?, scope_json = ?, grant_rule = ?, granted_at = ?, granted_by = ?, birth_source = ?
 		WHERE agent_id = ? AND slug = ? AND birth_source = ?`,
-		c.Want.Effect, c.Want.Scope, now, grantedBy, source, agentID, c.Slug, rawSource); err != nil {
+		c.Want.Effect, c.Want.Scope, c.Want.Rule.forScope(c.Want.Scope), now, grantedBy, source, agentID, c.Slug, rawSource); err != nil {
 		return res, err
 	}
 	res.Outcome = BirthPermissionChanged
@@ -177,7 +178,7 @@ func overrideWord(o *PermissionOverride) string {
 		return ""
 	}
 	if o.Scope != "" {
-		return o.Effect + " " + o.Scope
+		return o.Effect + " " + o.Scope + o.Rule.suffix()
 	}
 	return o.Effect
 }
