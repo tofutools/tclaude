@@ -150,7 +150,7 @@ export function AlongBlock({ channels, total = 0, row, onJoin, onMore = null }) 
 export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onMorePairs = null, onMoreDirect = null, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, machines = [], folds, prefs = dashPrefs }) {
   const machineFolds = useMachineFolds(prefs);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
-  const jump = useJump({ finder, own, snapshot, lately });
+  const jump = useJump({ finder, own, snapshot, lately, there: useMemo(() => machines.flatMap(({ channels }) => channels), [machines]) });
   const { roots, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
   const { on, look } = useListDrag({ rows: [...freeRows(free), ...trees.flatMap(({ rows }) => rows)], roots: [free, ...roots], folds });
   const open = (id) => { jump.setQuery(''); onOpen(id); };

@@ -74,10 +74,12 @@ const touch = (key) => revisions.set(key, (revisions.get(key) || 0) + 1);
 const track = (key, by) => inFlight.set(key, (inFlight.get(key) || 0) + by);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-function mergeObjects(base, patch) {
+// keepNull is for a change that is still to be sent: null takes a field away.
+function mergeObjects(base, patch, keepNull = false) {
   const out = { ...base };
   for (const [key, value] of Object.entries(patch)) {
-    out[key] = isObject(value) ? mergeObjects(isObject(out[key]) ? out[key] : {}, value) : value;
+    if (value === null && !keepNull) delete out[key];
+    else out[key] = isObject(value) ? mergeObjects(isObject(out[key]) ? out[key] : {}, value, keepNull) : value;
   }
   return out;
 }
@@ -183,15 +185,15 @@ const dashPrefs = {
   },
   // mergeItem changes only the named fields of a pref that holds a JSON
   // object. The daemon merges them into what is stored, so a page with an old
-  // copy cannot undo what another device saved meanwhile. No null values: the
-  // daemon reads null as "remove".
+  // copy cannot undo what another device saved meanwhile. A field that is
+  // null is taken away, here and there.
   mergeItem(key, patch) {
     cache[key] = JSON.stringify(mergeObjects(parseObject(cache[key]), patch));
     touch(key);
     const queued = pending.get(key);
     pending.set(key, queued && 'value' in queued
       ? { value: cache[key] }
-      : { merge: mergeObjects(queued?.merge || {}, patch) });
+      : { merge: mergeObjects(queued?.merge || {}, patch, true) });
     scheduleFlush();
     tell(key, cache[key]);
   },

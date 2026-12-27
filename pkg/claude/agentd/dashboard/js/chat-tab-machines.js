@@ -4,14 +4,18 @@
 //   createMachines    what the machines say, asked once a minute while the chat is seen
 //   machineRows       a machine's groups and channels, as rows of the list
 //   useMachineFolds   what is folded; open is how all of it starts
+//
+// A machine doesn't keep what somebody on another one has read there. So the page does: the
+// number of the last post seen in each channel. What is there at first sight counts as seen.
 
-import { signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { clockTime } from './chat-tab-model.js';
 import { groupNodes, treeRows } from './chat-tab-tree.js';
 import { dashPrefs } from './prefs.js';
 
 export const LIST_MS = 60_000;
+export const MACHINE_SEEN = 'tclaude.dash.chat.machines.seen';
 const AGAIN_MS = 10_000; // when tclaude here gave no answer
 
 // The answers of a machine that is off or busy.
@@ -50,21 +54,59 @@ export function offText({ why, problem, channels, readAt }, now = Date.now()) {
   return `${why} · as of ${day}${clockTime(at.toISOString())}`;
 }
 
+// What another machine sends as a number can be anything.
+const isNumber = (seq) => Number.isSafeInteger(seq) && seq >= 0;
+
 // createMachines keeps that list. tick is for as long as somebody sees the chat.
-export function createMachines({ api, now = Date.now }) {
-  const list = signal([]);
+export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
+  const answered = signal([]);
+  const changes = signal(0);
+  const seen = () => { try { return JSON.parse(prefs.getItem(MACHINE_SEEN)) || {}; } catch { return {}; } };
+  const note = (patch) => { if (Object.keys(patch).length) { prefs.mergeItem(MACHINE_SEEN, patch); changes.value += 1; } };
+  const list = computed(() => {
+    void changes.value;
+    const upTo = seen();
+    return answered.value.map((machine) => ({ ...machine, channels: machine.channels.map((channel) => {
+      const posts = (channel.last_seq || 0) - (upTo[channel.id] ?? Infinity);
+      return posts > 0 ? { ...channel, unread: { posts, named: 0 } } : channel;
+    }) }));
+  });
+  // Another browser can have seen more meanwhile, and that is not to be undone.
+  let refreshing = null;
+  const refresh = () => (refreshing ||= Promise.resolve(prefs.refreshItem?.(MACHINE_SEEN)).then((more) => { if (more) changes.value += 1; }, () => {}).finally(() => { refreshing = null; }));
+  // raise notes what next(upTo) makes of the number that is there, when that is more.
+  const raise = async (id, next) => {
+    const isMore = () => { const upTo = seen()[id]; return next(upTo) > (upTo ?? -1); };
+    if (!id || !isMore()) return;
+    await refresh();
+    if (isMore()) note({ [id]: next(seen()[id]) });
+  };
   let due = 0;
   let running = false;
   const read = async () => {
     running = true;
     try {
-      list.value = takeMachines(list.peek(), await api.channelsThere(), now());
+      const [answer] = await Promise.all([api.channelsThere(), refresh()]);
+      const next = takeMachines(answered.peek(), answer, now());
+      const known = seen();
+      // One that said all it has doesn't have the others any more.
+      const whole = new Set(next.filter(({ why, problem }) => !why && !problem).map(({ name }) => name));
+      const there = new Set(next.flatMap(({ channels }) => channels).map(({ id }) => id));
+      note(Object.fromEntries([
+        ...Object.keys(known).filter((id) => !there.has(id) && whole.has(id.slice(id.indexOf('@') + 1))).map((id) => [id, null]),
+        ...next.flatMap(({ channels }) => channels).filter(({ id }) => known[id] === undefined).map(({ id, last_seq: last }) => [id, isNumber(last) ? last : 0]),
+      ]));
+      batch(() => { answered.value = next; changes.value += 1; });
       due = now() + LIST_MS;
     } catch { due = now() + AGAIN_MS; } finally { running = false; }
   };
   return {
     list,
     find: (id) => list.value.flatMap(({ channels }) => channels).find((channel) => channel.id === id) || null,
+    // see notes that a channel was seen up to a post, and seePosts that some posts were, which
+    // says it of the channel only when nothing before them is new.
+    see: (id, seq) => raise(id, () => (isNumber(seq) ? seq : -1)),
+    seePosts: (id, seqs) => raise(id, (upTo) => (upTo === undefined ? -1 : seqs.filter(isNumber).sort((a, b) => a - b).reduce((last, seq) => (seq === last + 1 ? seq : last), upTo))),
     tick() { if (api.channelsThere && !running && now() >= due) void read(); },
   };
 }

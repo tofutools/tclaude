@@ -24,9 +24,8 @@ const html = htm.bind(h);
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
-// on a phone: Enter starts a line there, and there is a button for the camera. plain is for
-// words alone: nobody to name or to ask.
-export function Composer({ plain = false, at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
+// on a phone: Enter starts a line there, and there is a button for the camera.
+export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -114,9 +113,9 @@ export function Composer({ plain = false, at, place = '', focusNow = false, take
       ${phone && actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Take a photo" aria-label="Take a photo" onClick=${() => camera.current.click()}>📷<//>
         <input ref=${camera} name="chat-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photo to attach"
           onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
-      ${!plain && html`<${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
+      <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
-        onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>`}
+        onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
       <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
     </div>
     ${about && html`<div class="chat-below">${below}<${Activity} about=${about} onMembers=${onMembers} /></div>`}

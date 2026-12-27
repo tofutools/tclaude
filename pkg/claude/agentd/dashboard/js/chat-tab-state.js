@@ -21,7 +21,7 @@ import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} }, now = Date.now }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} }, now = Date.now, prefs = null }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -37,8 +37,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const search = createChatSearch({ api });
   const threads = createThreadList({ api, along: () => along.peek() });
   // The pages that show one of several things, which their address has too.
-  const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek() });
-  const machines = createMachines({ api, now });
+  const machines = createMachines({ api, now, ...(prefs ? { prefs } : {}) });
+  const elsewhere = createElsewhere({ api, now, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
   const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.
@@ -169,6 +169,15 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const feed = channelFeed.peek();
     if (counted.id === now.id && counted.read !== now.read && feed?.view.peek().filter?.hidden_new > 0) void feed.reread();
     counted = now;
+  };
+  // seeThere notes what was seen on another machine, which doesn't keep it: the channel, up to
+  // its newest post, or the answers in a thread by itself or over it.
+  const seeThere = () => {
+    if (!shown.peek() || page.peek() !== CHAT_ELSEWHERE || !here()) return;
+    const channel = elsewhere.channel.feed.peek()?.view.peek();
+    const thread = elsewhere.thread.feed.peek()?.view.peek();
+    if (channel?.phase === 'ready' && !channel.newer && !(thread && narrow.peek())) machines.see(channel.channel.id, Math.max(channel.channel.last_seq || 0, ...channel.posts.map(({ seq }) => seq)));
+    if (thread?.phase === 'ready') machines.seePosts(thread.channel.id, [thread.first, ...thread.posts].filter(Boolean).map(({ seq }) => seq));
   };
   // What fails is told again with the next tick.
   const tellRead = async () => {
@@ -393,6 +402,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
     if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
     machines.tick();
+    seeThere();
     void tellRead();
   };
 
@@ -540,11 +550,16 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       }
       live.start();
       // What is open and in view is read, as soon as it is there.
-      stopReading = effect(() => {
+      const stopSeeing = effect(() => {
+        void [elsewhere.channel.feed.value?.view.value, elsewhere.thread.feed.value?.view.value, narrow.value, machines.list.value];
+        untracked(seeThere);
+      });
+      const stopTelling = effect(() => {
         const ready = [channelFeed.value, threadFeed.value].map((feed) => feed?.view.value.phase === 'ready');
         covered();
         if (ready.some(Boolean)) void tellRead();
       });
+      stopReading = () => { stopTelling(); stopSeeing(); };
       // This opens a channel too when none is open. Not at once: the router has
       // still to take in the click on the tab that a correction would be of.
       void loadList();
