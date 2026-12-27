@@ -26,6 +26,8 @@ export function createTaskboardContextSource({ fetchImpl = (...args) => fetch(..
   // idle | ready | unavailable | error
   const status = signal('idle');
   const error = signal('');
+  // refused: a linked node does not let this one read its boards.
+  const refused = signal(false);
   let inflight = null;
   let unavailableAt = 0;
 
@@ -49,6 +51,7 @@ export function createTaskboardContextSource({ fetchImpl = (...args) => fetch(..
           unavailableAt = now();
           return;
         }
+        refused.value = response.status === 403;
         const body = await response.json().catch(() => null);
         if (!response.ok || !body || typeof body !== 'object') {
           throw new Error(body?.message || body?.error || `${response.status} ${response.statusText || ''}`.trim());
@@ -82,7 +85,7 @@ export function createTaskboardContextSource({ fetchImpl = (...args) => fetch(..
     };
   }
 
-  return { context, status, error, refresh, attach };
+  return { context, status, error, refused, refresh, attach };
 }
 
 export const taskboardContext = createTaskboardContextSource();

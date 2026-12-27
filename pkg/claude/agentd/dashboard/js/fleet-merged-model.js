@@ -89,7 +89,7 @@ export function mergeSnapshots(input, now = Date.now(), base = null, notificatio
     const own = snap && snap !== local ? (notifications[node.id] || (node.local ? snap.messages : null)) : null;
     for (const m of own || []) if (m && m.id != null) messages.push({ ...m, fleet_node: node.id });
     const st = nodeState(node, entry, now);
-    status.push({ node, ...st, failure: entry?.failure || null });
+    status.push({ node, ...st, failure: entry?.failure || null, failures: entry?.failures || 0, receivedAt: entry?.receivedAt ?? 0 });
     if (!snap) continue;
     const fleetNode = { id: node.id, name: node.name, color: node.color, local: !!node.local, home: !!node.home, page: !!node.page, stale: st.stale, label: st.label };
     // A node's virtual groups (Ungrouped, Retired, …): the page's own, and a

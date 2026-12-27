@@ -1805,6 +1805,12 @@ well. You can share it with an agent or paste it back to ask about the task.
 A link to a task that has moved to another group since, or is gone, opens
 nothing and leaves the address bar.
 
+A group that the filter over the list hides is shown for the link until you
+leave the tab or change the filter; the filter itself stays as you set it.
+When there is nothing to open the board in, a short notice says why: the group
+isn't there, or has no Task board, or its node is offline, not linked, or not
+one that the page shows. The same holds for a link to a task's card, below.
+
 - A task's title is that link, in the List and on a lanes card. A plain
   click still opens the edit form in place. A middle click or a Ctrl/⌘-click
   opens the task in a new browser tab, and the browser's *Copy link address*

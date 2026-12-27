@@ -17,6 +17,7 @@ import {
 } from './member-columns.js';
 import { resetListOffsets } from './list-paging.js';
 import { clearStaleGroupsLensPrefs } from './groups-focus.js';
+import { isPageNode } from './node-api.js';
 import { DEFAULT_RUN_FILTER, normalizeRunFilter } from './process-context.js';
 
 // The run filter became a checklist (process-context.js RUN_KINDS). A fresh
@@ -80,7 +81,16 @@ function pendingRowMatches(row, needle) {
     ((row.harness || '').toLowerCase().includes(needle));
 }
 
-export function filterGroups(groups, query) {
+// isHeld says whether the group is held, { group, node }, under its own name or as the fused
+// view lists it (group@node).
+function isHeld(group, held) {
+  if (!held || group.virtual) return false;
+  const node = group.fleet_node;
+  if (!node) return isPageNode(held.node) && group.name === held.group;
+  return (isPageNode(held.node) ? !!node.page : node.id === held.node) && group.name === `${held.group}@${node.name}`;
+}
+
+export function filterGroups(groups, query, held = null) {
   if (!query) return groups;
   const needle = query.toLowerCase();
   const result = [];
@@ -104,7 +114,7 @@ export function filterGroups(groups, query) {
         ((member.reason || '').toLowerCase().includes(needle));
     });
     const pending = (group.pending || []).filter((row) => pendingRowMatches(row, needle));
-    if (groupMatch) result.push(group);
+    if (groupMatch || isHeld(group, held)) result.push(group);
     else if (members.length || pending.length) result.push({ ...group, members, pending });
   }
   return result;
@@ -158,10 +168,11 @@ function nodeVirtualGroup(group, node) {
   };
 }
 
-export function buildGroupsView(snapshot, options, query, reorder = sortGroupsByPref) {
+// held is a group that is listed whatever the filter and the options say.
+export function buildGroupsView(snapshot, options, query, reorder = sortGroupsByPref, held = null) {
   if (!snapshot) return { groups: [], total: 0, shownReal: 0, query: query || '' };
   const realGroups = (snapshot.groups || [])
-    .filter((group) => scribeGroupVisible(group, options.scribe));
+    .filter((group) => scribeGroupVisible(group, options.scribe) || isHeld(group, held));
   const distributed = distributePendingToGroups(realGroups, snapshot.pending || []);
   const list = reorder(distributed.groups.slice());
   if (distributed.fallback.length) list.unshift(virtualPendingGroup(distributed.fallback));
@@ -173,7 +184,7 @@ export function buildGroupsView(snapshot, options, query, reorder = sortGroupsBy
     if (!options[key]) continue;
     for (const { node, lists } of sources) list.push(node ? nodeVirtualGroup(make(lists), node) : make(lists));
   }
-  const groups = filterGroups(list, query || '');
+  const groups = filterGroups(list, query || '', held);
   return {
     groups,
     total: realGroups.length,
@@ -195,6 +206,9 @@ export function createGroupsState({
 } = {}) {
   const snapshot = signal(null);
   const query = signal('');
+  // held is the group that a link to a task needs (task-link-group.js), { group, node }: it is
+  // listed for now, and what is remembered of the filter stays.
+  const held = signal(null);
   const visibility = signal(Object.fromEntries(
     GROUP_VIEW_OPTIONS.map((option) => [option.key, option.defaultValue]),
   ));
@@ -227,7 +241,7 @@ export function createGroupsState({
 
   const view = computed(() => {
     renderRevision.value;
-    return buildGroupsView(snapshot.value, visibility.value, query.value, reorder);
+    return buildGroupsView(snapshot.value, visibility.value, query.value, reorder, held.value);
   });
   const columnOptions = computed(() => {
     renderRevision.value;
@@ -266,7 +280,15 @@ export function createGroupsState({
     snapshot.value = value ? { ...value } : null;
   }
 
+  function hold(target) {
+    const was = held.peek();
+    if (was?.group === target?.group && was?.node === target?.node) return;
+    held.value = target ? { group: target.group, node: target.node } : null;
+  }
+
+  // The operator's own filter ends the hold.
   function setQuery(value) {
+    hold(null);
     const next = String(value ?? '');
     query.value = next;
     if (next) prefs.setItem(FILTER_KEY, next);
@@ -425,7 +447,7 @@ export function createGroupsState({
   }
 
   return Object.freeze({
-    snapshot, query, visibility, viewOpen, contentSearchOpen, memberEditor, addMemberDialog,
+    snapshot, query, held, hold, visibility, viewOpen, contentSearchOpen, memberEditor, addMemberDialog,
     standingOrdersDialog, subview, routeSelection, routeGroup, setRouteGroup, routeView, setRouteView, processFilter, focusedRun, renderRevision, listed,
     view, columnOptions, deviationCount,
     initialize, publish, setQuery, setVisible, setColumnShown, rerender, setSubview, setProcessFilter, setFocusedRun,

@@ -56,7 +56,7 @@ async function mountBoard(t, { prefs = {}, tasks = [row('tk_1', 'Notes')], close
   const go = (params) => harness.act(async () => { dashboardState.activeTab.value = 'groups'; routes.restoreOverlays(params); });
   const card = (id) => container.querySelector(`[data-task-id="${id}"]`);
   const modal = () => harness.document.querySelector('#taskboard-edit-modal');
-  return { harness, c: container, go, card, modal, scrolled, writes, route, routes, dashboardState, dashPrefs };
+  return { harness, source, c: container, go, card, modal, scrolled, writes, route, routes, dashboardState, dashPrefs };
 }
 
 const shown = async (m, id = 'tk_1') => {
@@ -231,4 +231,30 @@ test('the address is of the Groups tab alone; on the phone it names the Board', 
   harness.document.documentElement.dataset.layout = 'phone';
   t.after(() => { delete harness.document.documentElement.dataset.layout; });
   assert.deepEqual(fromPath(...cardPath({ taskId: 'tk_1', group: 'crew' }).split('?')).params, { card: 'tk_1:crew', own: 'board' });
+});
+
+for (const kind of ['task', 'card']) {
+  test(`a link to a ${kind} in a group with no Task board says so, and leaves the address`, async (t) => {
+    const m = await mountBoard(t);
+    const { shellState } = await m.harness.importDashboardModule('js/shell-state.js');
+    m.source.refresh = async () => {};
+    await m.harness.act(() => { m.source.context.value = { groups: [] }; });
+    const before = shellState.toast.value.id;
+    await m.go({ [kind]: 'tk_1:crew' });
+    await until(m.harness, () => shellState.toast.value.id !== before, 'the notice');
+    assert.equal(shellState.toast.value.message, 'There is no Task board of “crew” to show here.');
+    assert.equal(m.routes.overlayParams()[kind], '');
+  });
+}
+
+test('a linked node that does not let its boards be read has none to show either', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createTaskboardContextSource } = await harness.importDashboardModule('js/taskboard-context.js');
+  let status = 403;
+  const source = createTaskboardContextSource({ fetchImpl: async () => ({ ok: status === 200, status, json: async () => ({ groups: [] }) }) });
+  await source.refresh();
+  assert.deepEqual([source.status.value, source.refused.value], ['error', true]);
+  status = 502;
+  await source.refresh();
+  assert.deepEqual([source.status.value, source.refused.value], ['error', false]);
 });
