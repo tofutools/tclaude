@@ -54,6 +54,26 @@ test('offline agents join on request, conv identity picks the conversation, and 
   assert.deepEqual(picked, ['conv-3']);
 });
 
+test('for a finger the list is short, and only namesakes have an id', async (t) => {
+  const harness = await createPreactHarness(t);
+  const agent = (id, title) => ({ agent_id: `agt_${id}`, conv_id: `conv-${id}`, title, online: true, groups: ['crew'] });
+  const agents = [agent('1a', 'lead'), agent('2b', 'worker'), agent('3c', 'worker')];
+  const rowsOf = (root) => [...root.querySelectorAll('[role="option"]')].map((row) => row.textContent.replace(/\s+/g, ' ').trim());
+  const { root, search } = await mountPicker(harness, { agents }, { title: 'New direct message', touch: true });
+  assert.deepEqual(rowsOf(root).map((text) => /agt_/.test(text)), [false, true, true]);
+  assert.match(rowsOf(root)[1], /crew/);
+  assert.equal(search.placeholder, 'Find an agent');
+  assert.equal(root.querySelector('kbd'), null);
+  assert.notEqual(harness.window.document.activeElement, search, 'no keyboard over the list');
+  const { AgentCombobox } = await harness.importDashboardModule('js/agent-picker.js');
+  for (const [short, ids] of [[true, 2], [false, 3]]) {
+    const box = await harness.mount(harness.html`<${AgentCombobox} short=${short} id="ask" value="" agents=${agents} onChange=${() => {}} />`);
+    await harness.act(() => box.container.querySelector('input').focus());
+    assert.equal(rowsOf(box.container).filter((text) => /agt_/.test(text)).length, ids);
+    await box.unmount();
+  }
+});
+
 test('a scoped target picks among its group\'s members by typing, and shows the choice', async (t) => {
   const harness = await createPreactHarness(t);
   const { TargetPicker } = await harness.importDashboardModule('js/agent-picker.js');

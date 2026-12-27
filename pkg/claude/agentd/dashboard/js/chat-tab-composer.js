@@ -101,7 +101,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
-      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
+      <${AgentCombobox} short id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}

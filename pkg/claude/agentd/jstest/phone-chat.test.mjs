@@ -86,7 +86,8 @@ test('a tap on a post opens its thread over the channel, and ‹ goes back', asy
   assert.equal(phonePage.value.title, '# web');
   assert.match(phonePage.value.sub, /1 member, 1 online/);
   await tap(postRow('po_1'));
-  assert.equal(phonePage.value.title, 'Thread');
+  assert.equal(phonePage.value.title, postRow('po_1').querySelector('.chat-body, .markdown-document, p')?.textContent.trim().split('\n')[0], 'the thread is named by its first line');
+  assert.equal(phonePage.value.sub, '# web');
   assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
   assert.equal(root.querySelector('.phone-chat-posts').hidden, true, 'the channel stays under it');
   await harness.act(() => phonePage.value.onBack());

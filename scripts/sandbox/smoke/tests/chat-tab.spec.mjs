@@ -728,7 +728,7 @@ test('a post whose answer was lost is there once after sending it again', async 
   });
   await field(page).fill('Only one of me');
   await field(page).press('Enter');
-  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('may be there already');
+  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('No connection. It\'s safe to send it again');
   await written(field(page)).toBe('Only one of me');
   await field(page).press('Enter');
   await written(field(page)).toBe('');
@@ -838,7 +838,7 @@ test('a direct message is started from the list, and has its own address after t
   await page.getByRole('option', { name: /checkout-ui/ }).first().click();
   await expect(page).toHaveURL(/\/chat\/dm:agt_/);
   await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('checkout-ui');
-  await expect(page.getByText('Nothing here yet.')).toBeVisible();
+  await expect(page.getByText('Nothing here yet.', { exact: false })).toBeVisible();
   // It has the focus, and keeps it, with what is typed next, when the address changes.
   await expect(field(page)).toBeFocused();
   let slow = true;

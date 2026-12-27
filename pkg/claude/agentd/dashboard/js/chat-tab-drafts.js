@@ -86,7 +86,7 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         return true;
       } catch (error) {
         set(at, { busy: false, error: error.unsure
-          ? `No answer came (${error.message}), so the post may be there already: look before you change it. Sending it again as it is posts it once.` : error.message });
+          ? `${error.status ? `No proper answer came (${error.message}).` : 'No connection.'} It's safe to send it again: it is posted only once.` : error.message });
         return false;
       }
     },
