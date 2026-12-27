@@ -124,15 +124,16 @@ function createReading({ read, now }) {
 export function createElsewhere({ api, now = Date.now, covered = () => false, onSent = () => {}, closedIn = { get: () => '', set: () => {} } }) {
   const item = signal('');
   // filter, filtering and searching are the open channel's, as in chat-tab-state.js. It is not in
-  // the address of the page. searches: the machine says that it can.
+  // the address of the page. searches is the channel once its machine says that it can, also while it
+  // is read again.
   const filter = signal('');
   const filtering = signal(false);
   const searching = signal(false);
-  const searches = signal(false);
+  const searches = signal(null);
   let since = 0; // days count from when the filter was set, so that all pages are of one
   const channel = createReading({ read: async (address, part) => {
     const answer = await api.history(address, part, filterParams(filter.peek(), null, since));
-    if (address === channel.address.peek()) searches.value = !!answer.can?.includes('search');
+    if (address === channel.address.peek()) searches.value = answer.can?.includes('search') ? answer.channel : null;
     return answer;
   }, now });
   const setFilter = (next) => {
@@ -167,7 +168,8 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
           since = now();
           // An older machine there doesn't take it, and then the first reading says so.
           filter.value = place.channel ? closedIn.get(place.channel) : '';
-          filtering.value = searching.value = searches.value = false;
+          filtering.value = searching.value = false;
+          searches.value = null;
         }
         channel.open(place.channel);
         thread.open(place.thread);
@@ -276,7 +278,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
   const address = elsewhere.channel.address.value;
   const machine = machineOf(address);
   const { phase, channel: read, posts, filter: counts } = elsewhere.channel.feed.value.view.value;
-  const channel = read || known;
+  const channel = read || known || elsewhere.searches.value;
   const open = placeThere(elsewhere.item.value).thread;
   const pane = useRef(null);
   const end = useRef(null);

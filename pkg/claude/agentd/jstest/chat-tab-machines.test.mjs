@@ -581,7 +581,14 @@ test('a channel there is searched and filtered by its machine, where that says t
     assert.equal(field(), null, 'an older tclaude there');
     assert.equal(root.querySelector('.chat-elsewhere .chat-search-button'), null);
     there.can = ['search'];
-    await pass(12);
+    // Also one that the list doesn't have, as after a link.
+    there.answer = { channels: [nightly], silent: [] };
+    await harness.act(() => state.show({ page: 'elsewhere', item: nightly.id }));
+    await settle();
+    await pass(120);
+    assert.ok(!state.machines.find(plans.id));
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
     if (phone) { await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'search').onClick()); await settle(); }
     assert.ok(field(), 'and a newer one');
     const type = async (text) => {
