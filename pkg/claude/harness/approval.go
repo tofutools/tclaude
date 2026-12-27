@@ -49,6 +49,10 @@ type ApprovalCatalog interface {
 	// an unrecognized policy. Like SandboxCatalog.ModeHelp, the copy lives
 	// beside the modes it describes so it can't drift from Modes().
 	ModeHelp(policy string) string
+	// RunsTclaude reports whether an agent under it can run `tclaude agent …`: it may run
+	// commands, if need be once a human has said yes, and they reach the daemon. False for one
+	// that is not known (run_tclaude.go).
+	RunsTclaude(policy string) bool
 }
 
 // ResolveApprovalPolicy is the entry point the *daemon* spawn boundaries

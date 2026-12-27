@@ -16,6 +16,10 @@ type ToolGovernanceCatalog interface {
 	// Modes lists the policies from the widest to the narrowest.
 	Modes() []string
 	ModeHelp(policy string) string
+	// RunsTclaude reports whether an agent under it can run `tclaude agent …`: it may run
+	// commands, if need be once a human has said yes, and they reach the daemon. False for one
+	// that is not known (run_tclaude.go).
+	RunsTclaude(policy string) bool
 }
 
 // ResolveToolGovernance applies the harness default at daemon-owned spawn

@@ -181,6 +181,8 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 		unable = "a shell cannot read the chat"
 	case body.NonInteractive:
 		unable = "a one-shot run cannot read the chat"
+	case req.h != nil && !req.runsTclaude():
+		unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
 	case !chatEnabled():
 		if !explicit {
 			return nil
@@ -239,6 +241,16 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	}
 	req.chat = &chatStart{at: at, by: by, text: text, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
 	return nil
+}
+
+// runsTclaude reports whether the agent can run tclaude, and so read the chat.
+func (req *spawnRequest) runsTclaude() bool {
+	mode := req.harnessBuiltinMode
+	// In tclaude's own sandbox the harness's is not the one that holds.
+	if launched, fail := resolveLaunchHarnessBuiltinMode(req.h, mode, req.body.SandboxImplementation); fail == nil {
+		mode = launched
+	}
+	return req.h.RunsTclaude(mode, req.approvalPolicy, req.toolGovernance)
 }
 
 // boardTaskOfLink is the task on a board of this machine that a task link leads to, "" for none.

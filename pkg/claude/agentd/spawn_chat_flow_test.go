@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 type startedFor struct{ ID, Name, State, Why string }
@@ -346,4 +347,22 @@ func TestChatPlaces_WhatTheCallerMayChoose(t *testing.T) {
 	_, standard, names = places("", "alpha")
 	assert.Equal(t, "none", standard)
 	assert.Contains(t, names, "ch:beta/main linked")
+}
+
+// Scenario: an agent in a sandbox that keeps it from the daemon could not follow a pointer to
+// the chat. It gets its task directly, and starting it in a thread is refused.
+func TestSpawnChat_AnAgentThatCannotRunTclaudeGetsItsTask(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	for _, mode := range []string{harness.SandboxReadOnly, harness.SandboxWorkspaceWrite} {
+		out := h.mustSpawn("", map[string]any{"name": mode, "harness": "codex", "sandbox": mode, "initial_message": "Paint the shed"})
+		require.NotNil(t, out.Chat, out.Raw)
+		assert.Equal(t, "direct", out.Chat.State, mode)
+		assert.Contains(t, out.Chat.Reason, "cannot run tclaude")
+	}
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+	out := h.mustSpawn("", map[string]any{"name": "managed", "harness": "codex", "sandbox": harness.SandboxManagedProfile, "initial_message": "Paint the shed"})
+	require.Equal(t, "posted", out.Chat.State, out.Raw)
+	refused := h.spawn("", map[string]any{"name": "again", "harness": "codex", "sandbox": harness.SandboxReadOnly, "chat_thread": out.Chat.Thread})
+	assert.Equal(t, http.StatusBadRequest, refused.Code, refused.Raw)
 }
