@@ -545,7 +545,8 @@ without a text tells nobody, and neither does a [reaction](#reactions).
 [system: new chat post #1234 from ann (agt_…) in ch:web/mobile-ui; thread: po_…; asks you; answer with: tclaude agent reply 1234 "…"] Which colour?
 ```
 
-`tclaude agent reply 1234` answers in the thread. What one
+`tclaude agent reply 1234` answers in the thread. An agent that can read the channel but has no right to
+post in it is told so in place of the command. What one
 author wrote in a thread and the agent did not get yet comes together. A long text is left out, and the line says how to read it.
 A post that `chat history` or `chat thread` has shown the agent before is not sent any
 more; one that was above the page still is.

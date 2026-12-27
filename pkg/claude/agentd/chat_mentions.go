@@ -383,6 +383,24 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 	return err == nil && ok
 }
 
+// chatCanPost reports whether an agent that is told of a post in the channel can answer it there.
+// It asks nobody. When that cannot be found out it is yes: the answer itself then says why not.
+func chatCanPost(id string, c *db.ChatChannel) bool {
+	if c.Kind == db.ChatDirect {
+		return true
+	}
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
+		return true
+	}
+	r := httpRequestAsAgent(by.Conv)
+	if chatDenied(r, by, PermChatPost, chatContext(c)) {
+		return false
+	}
+	ok, err := chatHolds(r, by, PermChatPost, c)
+	return err != nil || ok
+}
+
 var chatAgentIDPattern = regexp.MustCompile(`^agt_[a-z0-9]+`)
 
 // find finds the participant at the start of text, which is folded and follows

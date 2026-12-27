@@ -116,6 +116,20 @@ func chatNoticeReadable(n db.ChatNoticeThere, conv string) (bool, error) {
 	return link != nil, err
 }
 
+// chatNoticeAnswerable is chatCanPost for a post there.
+func chatNoticeAnswerable(n db.ChatNoticeThere) bool {
+	conv, err := db.CurrentConvForAgent(n.Participant)
+	if err != nil || conv == "" {
+		return true
+	}
+	r, err := chatNoticeRequest()
+	if err != nil {
+		return true
+	}
+	link, err := chatLinkToMachine(r, conv, PermChatPost, n.Peer, n.Group)
+	return err != nil || link != nil
+}
+
 // chatNoticeLetIn: somebody here is told of a post there that they may read. An agent also has to
 // have written in the thread, or a link leads from the group there to one that it is in, as for
 // mail. For the operator it is enough that a link lets them read it.
@@ -503,14 +517,17 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	conv, _ := db.CurrentConvForAgent(n.Participant)
 	runs := convRunsTclaude(conv)
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
-	most := messageInlineMaxChars()
+	most, first := messageInlineMaxChars(), " before you answer"
+	if !chatNoticeAnswerable(n.ChatNoticeThere) {
+		answer, first = chatNoPost+"]", ""
+	}
 	if runs == harness.RunsNot {
 		answer, most = "; you cannot answer there]", wholePostMaxChars
 	}
 	before := n.Earlier != "" || n.namedBefore()
 	if before && runs != harness.RunsNot {
 		// An answer to half a thread is worse than one more command.
-		return head + "; you were not told of earlier posts there, read them before you answer: " + n.read() + answer, false
+		return head + "; you were not told of earlier posts there, read them" + first + ": " + n.read() + answer, false
 	}
 	if body := unixLines(n.text.body); body != "" && pasteSafe(body) {
 		if text = head + answer + " " + body; len([]rune(text)) <= most {
