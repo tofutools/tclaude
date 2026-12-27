@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // Flow coverage for the soft-exit re-injection retry (injectSoftExitTarget /
@@ -1047,7 +1048,7 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 	// The observer window is held open through this 100ms probe: any
 	// clear observed here is the instant-clear regression, not the bounded
 	// cleanup.
-	assert.Never(t, func() bool {
+	testutil.Never(t, func() bool {
 		intent, _ := readIntent()
 		return intent == ""
 	}, 100*time.Millisecond, 10*time.Millisecond,

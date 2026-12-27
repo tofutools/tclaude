@@ -125,6 +125,11 @@ func TestChatNoticesThere_NamedAskedAndAnswered(t *testing.T) {
 	h.has("po_000000000003", "which blue?", map[string]any{"question": map[string]any{"to": map[string]any{"id": "peer", "name": "carl"}}})
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", false).Status)
 	assert.Contains(t, h.given(), "; asks you; answer with")
+	require.NoError(t, db.SetAgentPermissionOverride(h.carl, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	assert.Contains(t, h.given(), "; asks you; you cannot answer: you have no right to post there")
+	assert.NotContains(t, h.given(), "agent reply")
+	_, err = db.RevokeAgentPermission(h.carl, agentd.PermChatPost)
+	require.NoError(t, err)
 	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", true).Status)
 	assert.Contains(t, h.given(), "needs no answer any more")
 }
@@ -189,7 +194,7 @@ func TestChatNoticesThere_TheOperatorAndTheCatalog(t *testing.T) {
 	require.NoError(t, d.QueryRow(`SELECT count(*) FROM chat_notices_there WHERE participant = 'operator' AND message_id IS NULL`).Scan(&n))
 	assert.Equal(t, 1, n)
 	for _, on := range []bool{true, false} {
-		setChatMachines(t, true, on)
+		setChatMachines(t, on, true)
 		raw, err := agentd.FederationCatalogForTest(h.fh.peer.id.ID())
 		require.NoError(t, err)
 		assert.Equal(t, on, strings.Contains(raw, `"chat_notices":true`))
@@ -327,7 +332,7 @@ func TestChatNoticesThere_NothingIsReadForABusyAgent(t *testing.T) {
 	assert.True(t, delivered("po_000000000003"))
 }
 
-// With the switch off, a message about a post there tells nothing of it and stays unread.
+// With the chat off, a message about a post there tells nothing of it and stays unread.
 func TestChatNoticesThere_TheSwitchIsOff(t *testing.T) {
 	h := newChatThereFlow(t)
 	h.has("po_000000000002", "blue", nil)
@@ -343,7 +348,7 @@ func TestChatNoticesThere_TheSwitchIsOff(t *testing.T) {
 		require.NoError(t, err)
 		return fmt.Sprint(strings.Contains(rec.Body.String(), "blue"), " read:", !m.ReadAt.IsZero())
 	}
-	setChatMachines(t, true, false)
+	setChatMachines(t, false, true)
 	assert.Equal(t, "false read:false", read())
 	setChatMachines(t, true, true)
 	assert.Equal(t, "true read:true", read())

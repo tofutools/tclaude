@@ -91,7 +91,7 @@ export function ProposalReader({ request, controller }) {
       <div class="mail-headers">
         <${HeaderRow} label=${view.ours ? 'To peer' : 'From peer'}>${peer} ${request.origin_peer && html`<span class="mail-cid">${request.origin_peer}</span>`}</${HeaderRow}>
         <${HeaderRow} label="Status">${open
-          ? html`<span class="mail-state-pending">waiting for you · auto-declines ${controller.accessCountdown(view.deadline || request.deadline)}</span>`
+          ? html`<span class="mail-state-pending">waiting for you · ${controller.accessCountdown(view.deadline || request.deadline)}</span>`
           : turn === 'them'
             ? html`<span class="mail-state-pending">waiting for ${peer}'s operator · ${controller.accessCountdown(view.deadline || request.deadline)}</span>`
             : html`<span class="proposal-state">${proposalStateText(view)}</span>`}</${HeaderRow}>

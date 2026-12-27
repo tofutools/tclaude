@@ -139,8 +139,6 @@ func TestChatWaitingThere_OverSilentAndClosed(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "there", "an agent hears nothing of the operator's")
 	require.Equal(t, http.StatusOK, h.operatorAsks(http.MethodPost, "/v1/chat/waiting/drop", drop).Code)
 	assert.Empty(t, h.waiting("").There)
-	setChatMachines(t, true, false)
-	assert.NotContains(t, h.operatorAsks(http.MethodGet, "/v1/chat/waiting", nil).Body.String(), "there")
 }
 
 // However many a machine tells of, the list comes in pages, and one request reads 20 of them.

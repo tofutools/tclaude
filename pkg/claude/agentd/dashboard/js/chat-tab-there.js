@@ -100,7 +100,7 @@ function ThereRow({ row, onOpen, onRemove }) {
   const title = postTitle(body) || (why === 'asked' ? 'A question for you' : 'A post for you');
   // Before its machine gave the post, the channel is known by its id alone.
   const place = channel.startsWith('ch:') ? `# ${channel.slice(3, channel.lastIndexOf('@'))} on ${machine}` : `on ${machine}`;
-  const facts = [author ? `${author} ${WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), problem].filter(Boolean).join(' · ');
+  const facts = [author ? `${author} ${WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), row.muted && 'muted', problem].filter(Boolean).join(' · ');
   const remove = async () => { setBusy(true); try { await onRemove(row); } finally { setBusy(false); } };
   return html`<li class=${`chat-waiting-row chat-waiting-there${why === 'asked' ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${{ author: `peer:${machine}/${author || ''}`, author_name: author || machine }} />

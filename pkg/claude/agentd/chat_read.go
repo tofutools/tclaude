@@ -72,6 +72,8 @@ type chatUnreadThreadJSON struct {
 	ReadSeq int64 `json:"read_seq"`
 	// LastSeq is the newest of them.
 	LastSeq int64 `json:"last_seq"`
+	// Seq is the thread's first post, for a page that hasn't loaded it.
+	Seq int64 `json:"seq"`
 }
 
 // addChatUnread adds to the channels' rows how many threads are open and what is new, or that
@@ -147,7 +149,7 @@ func chatUnreadThreads(threads map[string]db.ChatUnreadThread) map[string]chatUn
 	newest := slices.SortedFunc(maps.Keys(threads), func(a, b string) int { return cmp.Compare(threads[b].LastSeq, threads[a].LastSeq) })
 	for _, id := range newest[:min(len(newest), chatUnreadThreadsMax)] {
 		t := threads[id]
-		out[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq, LastSeq: t.LastSeq}
+		out[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq, LastSeq: t.LastSeq, Seq: t.Seq}
 	}
 	return out
 }

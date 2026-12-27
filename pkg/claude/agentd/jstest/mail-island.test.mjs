@@ -437,7 +437,7 @@ test('a peer proposal shows member counts, never names, and accepts a ticked sub
   await mounted.unmount();
 });
 
-const OPENS = 'Once the link is active, the agents of “alpha” on alice, and the operator there, can also read and post in the open chat channels of “builders”.';
+const OPENS = 'Once the link is active, the agents of “alpha” on alice, and the operator there, can also read all of the open chat channels of “builders” and post there, and from a later version on react there and mark as done the threads that they began or are asked in.';
 const ONLY = 'You can set it to messages only in the group’s Links once it is active.';
 
 test('a proposal says before it is accepted that a link opens chat channels, while the link is ticked', async (t) => {
@@ -466,7 +466,7 @@ test('the card of a single link says it too, and nothing when the link carries m
     controller.messageCountText = () => '1 pending';
     const mounted = await harness.mount(harness.html`<${MailApp} controller=${controller} />`);
     const text = mounted.container.querySelector('.access-reader-body').textContent;
-    assert.match(text, /exactly this edge and mode/);
+    assert.ok(text.includes(`exactly this edge and mode, ${opens ? 'and the chat channels below' : 'nothing broader'}.`));
     assert.equal(text.includes(`${OPENS} ${ONLY}`), !!opens);
     assert.equal(text.includes('Chat channels'), !!opens);
     await mounted.unmount();

@@ -234,10 +234,6 @@ type FeaturesConfig struct {
 	// operator and the agents. Off by default, and then nothing of it can be
 	// reached. Stored posts are kept either way.
 	Chat bool `json:"chat,omitempty"`
-
-	// ChatMachines lets links between machines open chat channels too. It is there only until
-	// that is complete, and does nothing without Chat.
-	ChatMachines bool `json:"chat_machines,omitempty"`
 }
 
 // GroupAttachmentsMode values — config features.group_attachments.
@@ -482,11 +478,6 @@ func (c *Config) RecordedSandboxDetailsEnabled() bool {
 // ChatEnabled reports whether features.chat is on.
 func (c *Config) ChatEnabled() bool {
 	return c != nil && c.Features != nil && c.Features.Chat
-}
-
-// ChatMachinesEnabled reports whether the chat is used across linked machines.
-func (c *Config) ChatMachinesEnabled() bool {
-	return c.ChatEnabled() && c.Features.ChatMachines
 }
 
 // TerminalImagesEnabled reports whether Claude Code may draw images in web
