@@ -193,7 +193,7 @@ export function withWriters(members, posts, agents) {
   return [...members, ...writersOf(posts || []).filter(({ id }) => !has.has(id) && !agents.has(id))];
 }
 
-// MembersPanel is that at the right of the panes.
+// MembersPanel is that at the right of the panes. onClose({ byKey }) is told of Escape.
 export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, onSpawn = null, ...rest }) {
   const [query, setQuery] = useState('');
   const root = useRef(null);
@@ -206,7 +206,7 @@ export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, on
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.preventDefault();
-    if (query) setQuery(''); else onClose();
+    if (query) setQuery(''); else onClose({ byKey: true });
   };
   return html`<aside ref=${root} class="chat-pane chat-members" aria-label="Members" onKeyDown=${onKeyDown}>
     <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Add<//>`}${onSpawn && html`<${Button} size="sm" class="chat-spawn" onClick=${onSpawn} aria-label="Start an agent in this group" title="Start an agent in this group"><${SpawnIcon} /><//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>

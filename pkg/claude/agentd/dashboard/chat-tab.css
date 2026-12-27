@@ -539,7 +539,8 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .phone-chat-edit { position: relative; }
 .phone-chat-edit .chat-refused { top: 0; right: 0; bottom: auto; }
 .chat-composer:focus-within { border-color: var(--ui-focus); }
-.chat-edit { margin: 2px 0 6px; }
+/* Scrolled to, its post's name shows above it, and the day's button does not lie on it. */
+.chat-edit { margin: 2px 0 6px; scroll-margin: 72px 0 12px; }
 .chat-textarea { position: relative; }
 .chat-textarea .ui-textarea {
   display: block; width: 100%; box-sizing: border-box; min-height: 24px; max-height: 34vh; padding: 2px; border: 0; background: none; resize: none;

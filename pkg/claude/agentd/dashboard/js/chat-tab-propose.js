@@ -6,6 +6,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AgentsContext } from './chat-tab-agents.js';
+import { toField } from './chat-tab-focus.js';
 import { OPERATOR, toConfirm } from './chat-tab-model.js';
 import { Button, Input } from './ui-components.js';
 
@@ -18,13 +19,13 @@ export const proposing = signal('');
 // An automatic notice is nobody's.
 export const canPropose = (first) => !!first && !first.thread && !first.deleted_at && !first.source && first.author !== OPERATOR && !first.ours && !first.state?.done && !first.state?.proposed;
 
-// The focus stays in the pane when what had it goes.
+// The focus goes to the pane's field when what had it goes, or stays in the pane.
 export function useKeepFocus(ref) {
   useEffect(() => {
     const pane = ref.current?.closest('.chat-scroll, [tabindex="-1"]');
     return () => queueMicrotask(() => {
       const { activeElement, body } = globalThis.document;
-      if (pane?.isConnected && (!activeElement || activeElement === body)) pane.focus({ preventScroll: true });
+      if (pane?.isConnected && (!activeElement || activeElement === body) && !toField(pane)) pane.focus({ preventScroll: true });
     });
   }, []);
 }

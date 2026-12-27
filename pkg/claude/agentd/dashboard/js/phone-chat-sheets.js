@@ -69,7 +69,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   const root = useRef(null);
   const refusal = useRefusal(root);
   // After the sheet has given the focus to its first button.
-  useEffect(() => { box.current?.focus(); }, []);
+  useEffect(() => { box.current?.focusEnd(); }, []);
   const guard = useDraftGuard(postText(text) !== wordsOf(post), busy, () => box.current);
   const save = async () => {
     const final = box.current?.final(text) ?? text;

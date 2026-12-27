@@ -296,6 +296,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   // The line under the field is only read here: who is there opens with ⓘ.
   const reactions = useMemo(() => (shared.reactions ? { ...shared.reactions, open: (post) => openEmojiSheet(post, shared.reactions) } : null), []);
   const writing = { ...shared, reactions, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  writing.edit = (post) => editPost({ post, channel: opened || threadView?.channel, writing, actions: writing.actions });
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onCard: ({ id, name }, more) => showCard({ agent: { id, name }, direct: known.find((entry) => directWith(entry.address) === id && !entry.along) }, more), onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show(rowPlace(id));
@@ -313,7 +314,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const menuFor = useRef(null);
   menuFor.current = (row) => {
     const { post, parts } = postMenu({ row, state, opened, threadView, channelPosts: feed?.view.peek().posts, writing, actions: writing.actions, open: (where) => state.show(where),
-      onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: (one) => editPost({ post: one, channel: opened || threadView?.channel, writing, actions: writing.actions }) });
+      onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: writing.edit });
     if (parts.length) openPostMenu({ post, parts, reactions: parts.flatMap(({ items }) => items).some(({ key }) => key === 'react') ? writing.reactions : null });
   };
   const menuAt = (row) => menuFor.current(row);

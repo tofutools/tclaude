@@ -42,10 +42,11 @@ function namesIn(line, people, names) {
 }
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
-// onSubmit() for Enter, unless enterSends is false, onSpawn() for Ctrl+Shift+Enter, if any, and id, for the ids of its list. boxRef receives
+// onSubmit() for Enter, unless enterSends is false, onSpawn() for Ctrl+Shift+Enter, if any, onUp() for
+// the arrow up while nothing is written, which answers whether it did something, and id, for the ids of its list. boxRef receives
 // { focus(), focusEnd(), final(text), mention() }: the second has the cursor after the text, the
 // third is the text to send, and the last is for a button that starts a name.
-export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true, onSpawn = null }) {
+export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true, onSpawn = null, onUp = null }) {
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
@@ -137,11 +138,11 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
 
   if (boxRef) {
     boxRef.current = {
-      focus: () => input.current?.focus(),
+      focus: (how) => input.current?.focus(how),
       final: (text) => smileys.final(text),
       focusEnd: () => {
         const field = input.current;
-        field?.setSelectionRange?.(field.value.length, field.value.length);
+        if (field?.toEnd) field.toEnd(); else field?.setSelectionRange?.(field.value.length, field.value.length);
         field?.focus({ preventScroll: true });
       },
       mention() {
@@ -226,6 +227,10 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
         setQuery(null);
         return;
       }
+    }
+    if (onUp && event.key === 'ArrowUp' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !readOnly && !input.current.value) {
+      if (onUp()) event.preventDefault();
+      return;
     }
     if (!input.current.edit && enterSends && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       event.preventDefault();

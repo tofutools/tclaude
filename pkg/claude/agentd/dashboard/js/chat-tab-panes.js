@@ -95,7 +95,7 @@ export function ThreadNews({ channel, openThread = '', onThread, actions, places
 }
 
 // Bottom is where a pane is written in, or why it is not.
-function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot = null, takeFocus = null }) {
+function Bottom({ channel, thread = '', placeholder, writing, endRef, upRef, snapshot = null, takeFocus = null }) {
   useEffect(() => noteGroup(channel), [channel?.id]);
   if (!channel) return null;
   const unsent = () => {
@@ -110,7 +110,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
     return html`<div class="chat-read-only chat-is-archived"><span>This channel is archived. It can be read, not written in.${unsent()}</span>
       ${!thread && allowedIn(channel, snapshot).reopen && html`<${Button} size="sm" variant="primary" onClick=${() => writing.actions.reopen(channel)}>Open it again<//>`}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()}
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} onUp=${(sent) => upRef.current?.(sent)}
     onSpawn=${writing.actions.spawnWith && writing.actions.spawnsFrom(channel) ? (draft, taken) => writing.actions.spawnWith(channel, thread, draft, taken) : null} />`;
 }
 
@@ -123,6 +123,7 @@ const nothingYet = (channel) => (!canWrite(channel) ? 'Nothing here yet.'
 // any, and onResults goes back there.
 export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, openPost = null, opening = null, takeFocus = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null, mainOf = null, onOpen = null, titled = channel, jump: given = null }) {
   const end = useRef(null);
+  const last = useRef(null);
   const own = useJump();
   const jump = given || own;
   const places = usePlaces(channel, feed, openThread);
@@ -150,9 +151,9 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     ${filter && channel?.version > 0 && html`<${ChannelSearch} filter=${filter} channel=${channel} name=${titled.name} counts=${counts} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} opening=${opening} onThread=${onThread} places=${places} jump=${jump} marks=${!writing.phone}
-      writing=${canWrite(channel) ? writing : null} endRef=${end}
+      writing=${canWrite(channel) ? writing : null} endRef=${end} upRef=${last}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? (withoutWords(filter.item) ? 'No post fits the filter.' : 'Nothing found with these words.') : nothingYet(channel)}</p>`} />
-      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} takeFocus=${takeFocus} />`}
+      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} upRef=${last} snapshot=${snapshot} takeFocus=${takeFocus} />`}
   </section>`;
 }
 
@@ -171,6 +172,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   const status = withPicks(first?.state, first?.id, writing.picks);
   const sending = useMemo(() => sendingIn(writing.picks, first, posts), [picked, first, posts]);
   const end = useRef(null);
+  const last = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
   // Then the field to reply in gets it, once it is there, unless somebody has gone on to
   // something else by then. Not on the phone: the keyboard would cover the thread.
@@ -193,9 +195,9 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
     </div></div>
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} anchor=${first} sending=${sending}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
-      <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}
+      <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} upRef=${last} />`}
   </section>`;
 }

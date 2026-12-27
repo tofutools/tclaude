@@ -19,7 +19,7 @@ import { AgentsContext, agentsById, StuckContext } from './chat-tab-agents.js';
 import { StuckCard, StuckPane, useStuck } from './chat-tab-stuck-page.js';
 import { createFinder } from './chat-tab-jump.js';
 import { EditChannelDialog, InviteDialog, allowedIn } from './chat-tab-manage.js';
-import { useTakeFocus } from './chat-tab-focus.js';
+import { toField, useTakeFocus } from './chat-tab-focus.js';
 import { Card, cardEvents, cardOf, hoverEvents } from './chat-tab-card.js';
 import { useHoverCard } from './chat-tab-hover.js';
 import { besidePanel } from './chat-tab-place.js';
@@ -114,9 +114,11 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   useEffect(() => setOver(''), [thread, room]);
   const members = (!thread || room || over === thread) && wanted;
   const showMembers = (on) => { setMembers(on && 'asked'); setOver(on ? thread : ''); prefs.setItem(MEMBERS, on ? 'on' : 'off'); };
-  const hideMembers = () => {
+  // The focus goes to the field of the thread, or of the channel when none is open.
+  const hideMembers = ({ byKey = false } = {}) => {
     showMembers(false);
-    globalThis.document.querySelector(`.chat-${thread ? 'thread' : 'channel'}-pane .chat-members-button`)?.focus();
+    const pane = globalThis.document.querySelector(`.chat-${thread ? 'thread' : 'channel'}-pane`);
+    if (!toField(pane, byKey)) pane?.querySelector('.chat-members-button')?.focus();
   };
   const [lately, setLately] = useState(() => (prefs.getItem(LATELY) || '').split(' ').filter(Boolean));
   useEffect(() => {
@@ -186,21 +188,26 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const opening = useOpening(thread);
   const takeFocus = useTakeFocus({ opens: state.opens.value, shown: state.shown.value, thread });
   const closeThread = () => (farThread ? state.show({ page: CHAT_WAITING }) : beside ? showThere('') : state.show({ channel, closing: true }));
+  const byEscape = useRef(false);
   const onKeyDown = (event) => {
     events.onKeyDown(event);
     // One that ends a composition, or closes a viewer over the page, is not for
     // the thread.
     if (event.key !== 'Escape' || !(thread || beside || farThread) || event.defaultPrevented || event.isComposing || event.target.closest('[role="dialog"]')) return;
     event.preventDefault();
+    byEscape.current = true;
     closeThread();
   };
-  // Closing the thread takes the focus with it: back to the post it is of.
+  // Closing the thread takes the focus with it: to the channel's field, or else to the post it is of.
   const inPane = thread || beside || farThread;
   useEffect(() => {
     if (!inPane) return undefined;
     return () => {
       const { activeElement, body } = globalThis.document;
+      const byKey = byEscape.current;
+      byEscape.current = false;
       if (activeElement && activeElement !== body && activeElement.isConnected) return;
+      if (toField(globalThis.document.querySelector('.chat-channel-pane'), byKey)) return;
       rowOf(inPane)
         ?.querySelector('.chat-thread-chip, .chat-post-reply, .chat-folded-replies, .chat-folded-line')?.focus();
     };

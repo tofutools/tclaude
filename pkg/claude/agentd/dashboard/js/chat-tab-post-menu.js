@@ -32,8 +32,9 @@ async function copy(text, what, notify) {
 }
 const link = (channel, post) => new URL(toPath(chatLocation(channel, post)), globalThis.location.href).href;
 
-// asked is the post that the menu says is to be changed: { id, pane }, as a thread's first
-// post can be in both panes.
+// asked is the post that the menu, or the arrow up in the field, says is to be changed: { id, pane },
+// as a thread's first post can be in both panes. up: it was the arrow. unfolded: the post was a
+// line until then.
 export const asked = signal(null);
 
 // postEntries are what a post offers, in their order, with a new part where the menu has a
