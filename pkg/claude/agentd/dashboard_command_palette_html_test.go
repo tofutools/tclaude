@@ -87,9 +87,9 @@ func TestDashboardHTML_CommandPalette(t *testing.T) {
 	// agent in <group>…" per group. Both reuse openAgentSpawnModal; the
 	// group memory lives in the shared last-group module.
 	must("./last-group.js", "the palette imports the last-interacted-group memory")
-	must("const lastGroup = lastInteractedGroup();",
-		"the plain spawn reads the last-interacted group")
-	must("openAgentSpawnModal(lastGroupLive ? { defaultGroup: lastGroup } : {})",
+	must("= spawnDefaultGroup(groups, { inChat:",
+		"the plain spawn reads the last-interacted group, or the chat's")
+	must("openAgentSpawnModal(lastGroup ? { defaultGroup: lastGroup } : {})",
 		"the plain spawn defaults the picker to the last group (still changeable)")
 	must("label: wiz(`Spawn agent in ${g.name}…`, `Summon a hero into ${g.name}…`)",
 		"the palette offers a pinned spawn per group (plain label + arcane wizard label)")
