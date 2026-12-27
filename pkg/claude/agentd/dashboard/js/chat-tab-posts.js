@@ -486,8 +486,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   const onScroll = () => {
     // What gets shorter can scroll the list by itself, before keep puts it right. So can a
-    // field below that grows: nobody scrolled then.
-    if (tall.current && tall.current !== boxRef.current.clientHeight) { tall.current = boxRef.current.clientHeight; keep(); }
+    // field below that grows, at the end: nobody scrolled then.
+    if (place.current.atEnd && tall.current && tall.current !== boxRef.current.clientHeight) { tall.current = boxRef.current.clientHeight; keep(); }
     else if (!folding.current) note();
     const { scrollTop, scrollHeight, clientHeight } = boxRef.current;
     if (scrollTop < NEAR_TOP) void feed.loadOlder();

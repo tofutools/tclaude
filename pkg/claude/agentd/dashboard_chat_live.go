@@ -115,7 +115,8 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	ping := time.NewTicker(drawingBoardLivePingEvery)
 	defer ping.Stop()
 
-	sent, marks := map[string]int64{}, db.ChatReadChanges()
+	readMarks := func() int64 { return db.ChatReadChanges() + db.OperatorNoticeChanges() }
+	sent, marks := map[string]int64{}, readMarks()
 	first := true
 	_, taskEvent, err := db.GroupTaskChangesSince(-1)
 	if err != nil {
@@ -131,7 +132,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 			return false // it has to log in anew
 		}
 		// Before the versions: what comes between is found the next time.
-		marksNow := db.ChatReadChanges()
+		marksNow := readMarks()
 		now, err := db.ChatVersions()
 		if err != nil {
 			return true
@@ -202,5 +203,7 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: chatNews.read(waiting + confirm)}
+	news := chatNews.read(waiting + confirm)
+	news.addThere()
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
 }

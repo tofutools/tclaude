@@ -30,7 +30,9 @@ function textWidth(field, text) {
 // the buttons under the text. While a post is sent (busy) it stays as it is.
 export function useOneLine({ root, text, under, busy, off = false }) {
   const [wide, setWide] = useState(false);
-  const oneLine = !off && !under && !text.includes('\n') && (!text || !wide);
+  const last = useRef(true);
+  const oneLine = busy ? last.current : !off && !under && !text.includes('\n') && (!text || !wide);
+  last.current = oneLine;
   const taken = useRef(TAKEN);
   const measure = useRef(null);
   measure.current = () => {

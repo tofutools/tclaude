@@ -751,6 +751,9 @@ func ResetChatTheresForTest() {
 	defer chatTheresRead.Unlock()
 	clear(chatTheresRead.texts)
 	clear(chatTheresRead.reading)
+	chatOperatorTexts.Lock()
+	defer chatOperatorTexts.Unlock()
+	clear(chatOperatorTexts.texts)
 }
 
 // FederationCatalogForTest is what this machine says of itself to a linked one.
