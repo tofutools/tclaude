@@ -174,22 +174,31 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 // muteAction is the bell in the bar over what is open on another machine.
 const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
 
+// searchActions are the switch for the search of a channel on another machine, and the button for the
+// filter while that is off.
+function searchActions(filter) {
+  if (!filter) return [];
+  const on = filterParts(withoutWords(filter.item), undefined, true).length;
+  return [{ key: 'search', icon: '🔍', label: 'Search in this channel', on: filter.searching, onClick: () => filter.onSearch(!filter.searching) },
+    ...(filter.searching ? [] : [{ key: 'filter', icon: on ? `▼ ${on}` : '▽', label: on ? 'Filter: change it' : 'Filter the posts', onClick: filter.onToggle }])];
+}
+
 // What is open on another machine: a channel, and a thread over it or by itself.
-function ElsewhereChannelScreen({ state, writing, active, covered, show }) {
+function ElsewhereChannelScreen({ state, writing, filter, active, covered, show }) {
   const { address, feed } = state.elsewhere.channel;
   const known = state.machines.find(address.value);
-  const channel = feed.value.view.value.channel || known;
+  const channel = feed.value.view.value.channel || known || state.elsewhere.searches.value;
   const machine = machineOf(address.value);
   usePhonePage({
     title: channel ? `# ${channel.name}` : 'Channel', sub: [channel?.kind !== 'main' && channel?.group, machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
-    actions: channel ? muteAction(known?.mute, 'channel', { channel: { ...channel, mute: known?.mute } }, writing.actions) : [],
+    actions: channel ? [...searchActions(state.elsewhere.searches.value ? filter : null), ...muteAction(known?.mute, 'channel', { channel: { ...channel, mute: known?.mute } }, writing.actions)] : [],
   }, active && !covered);
   const onTap = (event) => {
     const row = !event.defaultPrevented && !event.target.closest(CONTROLS) && !globalThis.getSelection?.()?.toString() && event.target.closest('.chat-post[data-post]');
     if (row) show(row.dataset.post);
   };
-  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} writing=${writing} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
+  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} writing=${writing} filter=${filter} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
 }
 
 function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
@@ -205,10 +214,10 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
   return html`<div class="phone-chat-posts"><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /></div>`;
 }
 
-function ElsewhereScreen({ state, writing, active }) {
+function ElsewhereScreen({ state, writing, filter, active }) {
   const { channel, thread } = placeThere(state.elsewhere.item.value);
   const show = (post) => state.show({ page: CHAT_ELSEWHERE, item: itemThere({ channel, thread: post }) });
-  return html`${channel && state.elsewhere.channel.feed.value && html`<${ElsewhereChannelScreen} key=${channel} state=${state} writing=${writing} active=${active} covered=${!!thread} show=${show} />`}
+  return html`${channel && state.elsewhere.channel.feed.value && html`<${ElsewhereChannelScreen} key=${channel} state=${state} writing=${writing} filter=${filter} active=${active} covered=${!!thread} show=${show} />`}
     ${thread && state.elsewhere.thread.feed.value && html`<${ElsewhereThreadScreen} key=${thread} state=${state} writing=${writing} active=${active} channel=${channel} />`}`;
 }
 
@@ -230,7 +239,9 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const menu = agentMenuOpener();
   const folds = useFolds(prefs);
   const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
-  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row: useSearchSwitch(prefs, true) });
+  const row = useSearchSwitch(prefs, true);
+  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row });
+  const filterThere = useFilter(state.elsewhere, { row });
   const things = useRefs(state, state.findRefs, { few: 2 });
   const linkTo = linking.value;
   useEffect(() => {
@@ -301,7 +312,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
-      : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} active=${up} />`
+      : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} filter=${filterThere} active=${up} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message', touch: true }} snapshot=${snapshot.value} onClose=${() => setMaking('')}

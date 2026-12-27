@@ -19,7 +19,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], muted: {}, muting: [], sent: [], met: [], next: 4,
+  const there = { away: false, asked: 0, answer: { channels: [web, plans, nightly], silent: [] }, reads: { channel: 0, thread: 0 }, waits: [], texts: {}, textsAsked: 0, seen: [], dropped: [], muted: {}, muting: [], sent: [], met: [], next: 4, filters: [], signals: [], can: undefined,
     posts: [post('po_000000000001@laptop', 1, 'Hello'), post(T, 2, 'Which day?', { state: { thread: T, replies: 1, version: 2 } })] };
   // Two on a page. The texts come only when the machines are asked.
   there.page = (after, read) => {
@@ -38,7 +38,15 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
     seenThere: async (posts) => { there.seen.push(posts); },
     dropThere: async (id) => { if (there.refuse) throw there.refuse; there.dropped.push(id); there.waits = there.waits.filter((one) => one.post !== id); },
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
-    history: async (id) => { read('channel'); return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? there.posts : [], more: false }; },
+    history: async (id, part, filter = {}, signal = undefined) => {
+      read('channel');
+      there.filters.push(filter);
+      there.signals.push(signal);
+      const refused = there.refuseRead?.(filter);
+      if (refused) throw Object.assign(new Error('refused'), refused);
+      const fit = there.posts.filter((one) => !filter.q || one.body.includes(filter.q));
+      return { channel: id === plans.id ? plans : nightly, posts: id === plans.id ? fit : [], more: false, can: there.can, ...(Object.keys(filter).length ? { filter: { matched: fit.length, total: there.posts.length } } : {}) };
+    },
     thread: async (id) => { read('thread'); return { channel: plans, first: there.posts.find((one) => one.id === id), posts: id === T ? [post('po_000000000003@laptop', 3, 'Tuesday', { thread: T })] : [], more: false }; },
     post: async (draft) => { there.sent.push(draft); if (there.refuse) throw there.refuse; return { id: 'po_000000000009@laptop', channel_id: plans.id, seq: there.next, unresolved: there.unresolved }; },
     membersThere: async (address) => { there.met.push(address); return [{ id: bob.author, name: bob.author_name }, { id: 'agt_0c0c@laptop', name: 'big carl@laptop' }, { id: 'operator@laptop', name: 'operator@laptop' }]; },
@@ -53,7 +61,8 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
   const prefs = { getItem: (key) => copy[key] ?? null, setItem: (key, value) => { stored[key] = value; copy[key] = value; },
     mergeItem: (key, patch) => { stored[key] = merged(stored[key], patch); copy[key] = merged(copy[key], patch); },
     refreshItem: async (key) => { const more = copy[key] !== stored[key]; copy[key] = stored[key]; return more; } };
-  const state = createChatState({ api, home: phone, prefs, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
+  const kept = {};
+  const state = createChatState({ api, home: phone, prefs, closedIn: { get: (id) => kept[id] || '', set: (id, item) => { kept[id] = item; } }, now: () => time, live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: (run) => ticks.push(run), clearTimeout: () => { ticks = []; } }, announce: (location) => said.push(location) });
   const actions = createChatActions({ api, state, notify: (text) => notes.push(text), takesFiles: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
@@ -564,4 +573,128 @@ test('the number at Waiting for you counts what is for the operator there', asyn
   const { waitingCount } = await harness.importDashboardModule('js/chat-tab-model.js');
   assert.equal(waitingCount({ waiting: 1, confirm: 2, there: { [plans.id]: 3, [nightly.id]: 1 } }), 7);
   assert.equal(waitingCount({ waiting: 1 }), 1);
+});
+
+test('a channel there is searched and filtered by its machine, where that says that it can', async (t) => {
+  for (const phone of [false, true]) {
+    const { harness, root, state, there, press, texts, settle, pass, phonePage, unmount } = await setup(t, { phone, item: plans.id });
+    harness.window.HTMLInputElement.prototype.select ||= () => {}; // linkedom has none
+    const field = () => root.querySelector('.chat-elsewhere .chat-channel-search input');
+    const button = (name) => [...root.querySelectorAll('.chat-elsewhere button')].find((one) => one.textContent.trim() === name);
+    assert.equal(field(), null, 'an older tclaude there');
+    assert.equal(root.querySelector('.chat-elsewhere .chat-search-button'), null);
+    there.can = ['search'];
+    // Also one that the list doesn't have, as after a link.
+    there.answer = { channels: [nightly], silent: [] };
+    await harness.act(() => state.show({ page: 'elsewhere', item: nightly.id }));
+    await settle();
+    await pass(120);
+    assert.ok(!state.machines.find(plans.id));
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
+    if (phone) { await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'search').onClick()); await settle(); }
+    assert.ok(field(), 'and a newer one');
+    const type = async (text) => {
+      await harness.act(() => { field().value = text; field().dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+      await harness.act(() => field().dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Enter' })));
+      await settle();
+    };
+    await type('day');
+    assert.deepEqual(there.filters.at(-1), { q: 'day' });
+    assert.deepEqual(texts('.chat-elsewhere'), ['Which day?']);
+    assert.equal(root.querySelector('.chat-elsewhere .chat-search-count').textContent, '1 of 2');
+    assert.ok(root.querySelector('.chat-elsewhere .chat-composer'), 'the field to write in stays');
+    await pass(10);
+    assert.deepEqual(there.filters.at(-1), { q: 'day' }, 'what is read later has the filter too');
+    await type('nothing');
+    assert.match(root.querySelector('.chat-elsewhere').textContent, /Nothing found with these words\./);
+    await type('');
+    assert.deepEqual(texts('.chat-elsewhere'), ['Hello', 'Which day?']);
+    await press(root.querySelector('.chat-elsewhere .chat-filter-button'));
+    assert.ok(button('For you'), 'that machine does not know what is new here');
+    await press(button('For you'));
+    assert.deepEqual(there.filters.at(-1), { for_me: 1 });
+    await harness.act(() => state.elsewhere.setFilter('open=1'));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), { open: 1 });
+    await harness.act(() => state.show({ page: 'elsewhere', item: nightly.id }));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), {}, 'each channel has its own');
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
+    assert.deepEqual(there.filters.at(-1), { open: 1 }, 'and hidden done threads are remembered');
+    await unmount();
+  }
+});
+
+test('a remembered filter that its machine refuses does not keep a channel there shut', async (t) => {
+  for (const phone of [false, true]) {
+    const { root, state, there, texts, settle, harness, unmount } = await setup(t, { phone });
+    there.can = ['search'];
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
+    await harness.act(() => state.elsewhere.setFilter('open=1'));
+    await settle();
+    await harness.act(() => state.show({ page: 'list' }));
+    there.can = undefined;
+    there.refuseRead = (filter) => (filter.open ? { status: 400, code: 'invalid_arg' } : null);
+    await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+    await settle();
+    assert.deepEqual(there.filters.slice(-2), [{ open: 1 }, {}]);
+    assert.deepEqual(texts('.chat-elsewhere'), ['Hello', 'Which day?']);
+    assert.ok(root.querySelector('.chat-elsewhere .chat-composer'));
+    await unmount();
+  }
+});
+
+test('the filter of a channel there ends when it is left, by any way', async (t) => {
+  const { state, there, settle, harness } = await setup(t);
+  there.can = ['search'];
+  const showing = async (item) => { await harness.act(() => state.show(item ? { page: 'elsewhere', item } : { page: 'threads' })); await settle(); };
+  await showing(plans.id);
+  assert.ok(state.elsewhere.searches.value);
+  await harness.act(() => state.elsewhere.setFilter('q=day'));
+  await settle();
+  const last = there.signals.at(-1);
+  await showing('');
+  assert.equal(state.elsewhere.searches.value, null, 'no other page has its search');
+  assert.equal(last.aborted, true, 'and nothing is searched there any more');
+  await showing(plans.id);
+  assert.deepEqual(there.filters.at(-1), {});
+});
+
+test('a search there that comes too often at once is tried again soon, and the one before it ends', async (t) => {
+  const { state, there, settle, pass, texts, harness } = await setup(t);
+  there.can = ['search'];
+  await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+  await settle();
+  const before = there.signals.at(-1);
+  there.refuseRead = () => ({ status: 429, code: 'machine_limited' });
+  await harness.act(() => state.elsewhere.setFilter('q=day'));
+  await settle();
+  assert.equal(before.aborted, true);
+  there.refuseRead = null;
+  await pass(4);
+  assert.deepEqual(texts('.chat-elsewhere'), ['Which day?']);
+});
+
+test('what a search there leaves out is not noted as seen, and a post in one channel leaves the filter of another', async (t) => {
+  const { state, there, settle, pass, harness } = await setup(t);
+  there.can = ['search'];
+  const seen = [];
+  const { see, seePosts } = state.machines;
+  Object.assign(state.machines, { see: (...of) => { seen.push(['see', ...of]); see(...of); }, seePosts: (...of) => { seen.push(['seePosts', ...of]); seePosts(...of); } });
+  await harness.act(() => state.show({ page: 'elsewhere', item: plans.id }));
+  await settle();
+  await harness.act(() => state.elsewhere.setFilter('q=day'));
+  await settle();
+  seen.length = 0;
+  there.posts = [...there.posts, post('po_000000000007@laptop', 7, 'something else')];
+  await pass(10);
+  assert.ok(seen.length);
+  assert.deepEqual([...new Set(seen.map(([what]) => what))], ['seePosts']);
+  await harness.act(() => state.elsewhere.send({ channel: nightly.id, body: 'late' }));
+  assert.equal(state.elsewhere.filter.value, 'q=day');
+  await harness.act(() => state.elsewhere.send({ channel: plans.id, body: 'here' }));
+  assert.equal(state.elsewhere.filter.value, '');
 });

@@ -1389,7 +1389,8 @@ write; pressed again there, it opens the browser's own search. The keys can be c
 Keyboard. <kbd>Esc</kbd> empties the field, and a second one leads back to where you were writing.
 **🔍** at the top puts the row away or shows it, for all channels: the computer and the phone
 remember that each for themselves, and on the phone it is off at first. Words that you typed go
-when you put it away. A channel on another machine has no search yet.
+when you put it away. A channel on another machine has
+the same row and filter, once that machine's tclaude can search; what is new to you it can't tell.
 
 **▽ Filter** beside it, or at the top when the search is put away, opens a row with what to show:
 done threads, by whom, days, what is for you or new, and posts with files. All that is on must fit,
