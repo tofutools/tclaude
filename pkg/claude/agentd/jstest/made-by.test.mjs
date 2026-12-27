@@ -15,6 +15,7 @@ test('it says which machine set it up, and that it is paused with the trust', as
   assert.equal(madeByText({ madeBy: { ...bob, act: 'enabled' } }), 'switched on by bob');
   const off = { enabled: false, disabled_reason: 'trust-ended', made_by: bob };
   assert.equal(madeByText(off), 'paused: bob is no longer fully trusted');
+  assert.equal(madeByText({ ...off, made_by: { ...bob, full: true } }), 'paused when bob was not fully trusted', 'once it is trusted again');
   assert.equal(madeByText({ ...off, made_by: { ...bob, name: '' } }), 'paused: the machine that set it up (inst_01234567…) is no longer trusted');
   assert.equal(madeByText({ paused: { by: 'system:trust-ended' }, madeBy: bob }), 'paused: bob is no longer fully trusted');
   assert.equal(madeByText({ paused: { by: 'operator' }, madeBy: bob }), 'set up by bob');

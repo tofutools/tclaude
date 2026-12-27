@@ -313,6 +313,7 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
   const [unread, setUnread] = useState('');
   const [stops, setStops] = useState(null);
   const [stopped, setStopped] = useState([]);
+  const [mailOnly, setMailOnly] = useState(0); // links set to messages only so far
   const [over, setOver] = useState(false); // all is done, and what stopped is listed
   useEffect(() => {
     let gone = false;
@@ -328,6 +329,7 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
     return () => { gone = true; };
   }, [row.id]);
   const mark = (id, on) => setOnly((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; });
+  const restrictedNow = (set = mailOnly) => onDone(`${row.label} is now restricted${set ? `, ${set} link${set === 1 ? '' : 's'} set to messages only` : ''}`);
   const submit = async () => {
     if (busy || !links) return;
     setBusy(true); setError('');
@@ -336,26 +338,24 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
       if (!restricted) { list = (await setLevel(actions, { instance: row.id, level: 'restricted' }))?.stopped || []; setStopped(list); setRestricted(true); }
     } catch (e) { setError(errText(e)); setBusy(false); return; }
     const failed = [];
+    let set = mailOnly;
     for (const link of links.filter((l) => only.has(l.id))) {
       try {
-        await actions.messagesOnly(link).catch((e) => { if (e?.status !== 404) throw e; }); // 404: the link is gone
+        await actions.messagesOnly(link).then(() => { set += 1; }, (e) => { if (e?.status !== 404) throw e; }); // 404: the link is gone
         mark(link.id, false);
         setLinks((all) => all.filter((l) => l.id !== link.id));
       } catch (e) { failed.push(errText(e)); }
     }
-    setBusy(false);
+    setBusy(false); setMailOnly(set);
     if (failed.length) setError(`${row.label} is restricted, but ${failed.length === 1 ? 'a link still opens' : `${failed.length} links still open`} chat channels: ${failed[0]}`);
     else if (list.length) setOver(true);
-    else {
-      onDone(`${row.label} is now restricted${only.size ? `, ${only.size} link${only.size === 1 ? '' : 's'} set to messages only` : ''}`);
-    }
+    else restrictedNow(set);
   };
-  const restrictedNow = () => onDone(`${row.label} is now restricted${only.size ? `, ${only.size} link${only.size === 1 ? '' : 's'} set to messages only` : ''}`);
-  if (over) return html`<${Dialog} id="fleet-restrict-modal" onClose=${restrictedNow} title=${`${row.label} is now restricted`}>
+  if (over) return html`<${Dialog} id="fleet-restrict-modal" onClose=${() => restrictedNow()} title=${`${row.label} is now restricted`}>
     <${HasStopped} stopped=${stopped} label=${row.label} />
-    <div class="modal-buttons"><span class="spacer"></span><${Button} variant="primary" id="fleet-restrict-close" onClick=${restrictedNow}>Close<//></div>
+    <div class="modal-buttons"><span class="spacer"></span><${Button} variant="primary" id="fleet-restrict-close" onClick=${() => restrictedNow()}>Close<//></div>
   <//>`;
-  return html`<${Dialog} id="fleet-restrict-modal" onClose=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose} blocked=${busy} title=${html`Restrict ${row.label}?`}>
+  return html`<${Dialog} id="fleet-restrict-modal" onClose=${restricted ? () => restrictedNow() : onClose} blocked=${busy} title=${html`Restrict ${row.label}?`}>
     <p class="fa-para">${row.label} loses the implicit access unrestricted trust gave it: from now on it can do only what its explicit peer grants (${row.grants.total}) and its links between groups allow.</p>
     ${links === null && html`<p class="fa-para muted">Reading its links…</p>`}
     ${unread && html`<div class="cron-create-error ui-error-box">Its links could not be read (${unread}). They stay as they are: see the links in the Groups tab.</div>`}
@@ -371,7 +371,7 @@ export function RestrictDialog({ row, actions, onClose, onDone }) {
     ${restricted ? stopped.length > 0 && html`<${HasStopped} stopped=${stopped} label=${row.label} />` : html`<${WillStop} stops=${stops} label=${row.label} unread=${unread} />`}
     <div class="cron-create-error ui-error-box" role="alert">${error}</div>
     <div class="modal-buttons">
-      <${Button} disabled=${busy} onClick=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose}>${restricted ? 'Close' : 'Cancel'}</${Button}>
+      <${Button} disabled=${busy} onClick=${restricted ? () => restrictedNow() : onClose}>${restricted ? 'Close' : 'Cancel'}</${Button}>
       <span class="spacer"></span>
       <${Button} variant="danger" id="fleet-restrict-submit" disabled=${busy || !links} onClick=${submit}>${busy ? 'Saving…' : restricted ? 'Try again' : 'Restrict'}</${Button}>
     </div>

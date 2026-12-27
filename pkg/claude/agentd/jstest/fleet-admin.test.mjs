@@ -556,6 +556,13 @@ test('Untrust and Restrict say what stops, and list it afterwards', async (t) =>
   assert.match(words(s.q('#fleet-restrict-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
   await s.click(s.q('#fleet-restrict-close'));
   assert.equal(s.toasts.at(-1), 'lab is now restricted');
+
+  s.actions.previewTrust = async () => ({ links: LINKS, stops: { items: STOPS } });
+  await s.click(s.q('[data-peer="inst_lab"] [data-fa="restrict"]'));
+  await s.check(s.q('[data-link="xlink_a"] input'));
+  await s.click(s.q('#fleet-restrict-submit'));
+  await s.click(s.q('#fleet-restrict-close'));
+  assert.equal(s.toasts.at(-1), 'lab is now restricted, 1 link set to messages only');
 });
 
 test('Untrust works when what stops cannot be read', async (t) => {
@@ -999,6 +1006,11 @@ test('applying a restricted profile to an unrestricted peer says what stops', as
   assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
   await s.click(s.q('#fleet-apply-close'));
   assert.equal(s.toasts.at(-1), 'Applied test-rig to lab');
+  s.actions.applyProfile = async () => { throw Object.assign(new Error('conflict'), { body: { plan: { changes: [], conflicts: ['x'] } } }); };
+  await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="apply-profile"]'));
+  await comboPick(s.harness, s.q('#fleet-apply-peer'), 'inst_lab');
+  for (let i = 0; i < 200 && !s.q('.fa-stops-unread'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
+  assert.match(words(s.q('.fa-stops-unread')), /could not be read \(conflict\)/, 'nothing found is not said when nothing was looked up');
 });
 
 test('audit reads newest-first metadata by peer and time window, and pages up to 1000', async (t) => {

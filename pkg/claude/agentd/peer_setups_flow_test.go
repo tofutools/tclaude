@@ -222,6 +222,12 @@ func TestPeerSetups_TheListsSayWhoseItIs(t *testing.T) {
 		assert.Contains(t, out, made, path)
 		assert.Contains(t, out, reason, path)
 	}
+	assert.Contains(t, list("/v1/process/runs"), made)
+	h.grant(t, agentd.PermProcessRunsRead, "")
+	code, out := h.call(http.MethodGet, "/v1/process/runs", nil)
+	require.Equal(t, http.StatusOK, code, out)
+	assert.Contains(t, out, theirs.run)
+	assert.NotContains(t, out, "madeBy", "a restricted machine isn't told who set a run up here")
 }
 
 // Scenario: trusting the machine again switches nothing on. An agent can't switch on what was

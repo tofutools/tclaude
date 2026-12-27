@@ -31,7 +31,7 @@ export function ApplyDialog({ profile, peers, actions, poolNames = new Map(), on
     setPlan(null); setChecked(false); setError('');
     actions.applyProfile(profile.name, { peer })
       .then((p) => { if (!off) setPlan(p); })
-      .catch((e) => { if (off) return; setError(errText(e)); if (e?.body?.plan) setPlan(e.body.plan); });
+      .catch((e) => { if (off) return; setError(errText(e)); if (e?.body?.plan) setPlan({ ...e.body.plan, unread: errText(e) }); });
     return () => { off = true; };
   }, [peer]);
   const changes = plan?.changes || [];
@@ -63,7 +63,7 @@ export function ApplyDialog({ profile, peers, actions, poolNames = new Map(), on
       ${(plan.pools || []).filter((p) => (p.live_grants || []).length).map((p) => html`<div key=${p.id} class="fa-pool-grants">Via pool <b>${p.name}</b> it gets: ${p.live_grants.map((g, i) => html`${i ? ', ' : ''}<span class=${!g.scope && !g.group_name ? 'fa-warn' : ''}>${grantText(g)}</span>`)}</div>`)}
       ${conflicts.length > 0 && html`<div class="cron-create-error ui-error-box">Conflicts — resolve before applying: ${conflicts.join('; ')}</div>`}
     </div>`}
-    ${ends && plan && html`<${WillStop} stops=${{ items: plan.stops, older: plan.stops_older }} label=${row.label} />`}
+    ${ends && plan && html`<${WillStop} stops=${{ items: plan.stops, older: plan.stops_older }} label=${row.label} unread=${plan.unread} />`}
     ${widens && html`<div class="fa-consequence" role="note"><b>${row.label} becomes unrestricted.</b> ${UNRESTRICTED_CONSEQUENCE}</div>
       <div class="fa-dl"><span class="fa-k">Fingerprint</span><code class="fa-wrap fa-fp-full">${row.fingerprint || '—'}</code></div>
       <label class="fa-ack"><input id="fleet-apply-ack" type="checkbox" checked=${checked} onChange=${(e) => setChecked(e.currentTarget.checked)} />

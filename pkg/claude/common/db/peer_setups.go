@@ -47,6 +47,8 @@ type MadeByView struct {
 	// Name is what the operator calls the machine, "" when it is no longer trusted.
 	Name string `json:"name,omitempty"`
 	Act  string `json:"act"`
+	// Full: it is fully trusted now, maybe again.
+	Full bool `json:"full,omitempty"`
 }
 
 // View is nil for what no linked machine set up.
@@ -56,7 +58,7 @@ func (m PeerMark) View() *MadeByView {
 	}
 	v := &MadeByView{Peer: m.Peer, Act: m.Act}
 	if p, err := GetFederationPeer(m.Peer); err == nil && p != nil {
-		v.Name = p.Label
+		v.Name, v.Full = p.Label, p.TrustLevel == FederationTrustUnrestricted
 	}
 	return v
 }

@@ -15,7 +15,7 @@ export const pausedWithTrust = (item) => ENDED.includes(item?.paused?.by) || (it
 export function madeByText(item) {
   const by = item?.made_by || item?.madeBy;
   const machine = by && (by.name || `machine ${by.peer.slice(0, 13)}…`);
-  if (pausedWithTrust(item)) return by?.name ? `paused: ${by.name} is no longer fully trusted` : `paused: the machine that set it up${by ? ` (${by.peer.slice(0, 13)}…)` : ''} is no longer trusted`;
+  if (pausedWithTrust(item)) return by?.name ? (by.full ? `paused when ${by.name} was not fully trusted` : `paused: ${by.name} is no longer fully trusted`) : `paused: the machine that set it up${by ? ` (${by.peer.slice(0, 13)}…)` : ''} is no longer trusted`;
   return by ? `${ACTS[by.act] || ACTS.made} ${machine}` : '';
 }
 
