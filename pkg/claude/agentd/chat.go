@@ -236,10 +236,11 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	out := []chatParticipant{}
 	for _, m := range mentions {
 		one := chatParticipant{ID: m.Participant, Name: m.Name}
-		if one.Name == "" || one.ID == db.ChatOperator {
+		operator := one.ID == db.ChatOperator || one.ID == db.ChatImportedOperator
+		if one.Name == "" || operator {
 			one.Name = chatParticipantName(one.ID)
 		}
-		if one.ID == db.ChatOperator && m.Name != one.Name && m.Name != one.ID {
+		if operator && m.Name != one.Name && m.Name != one.ID {
 			one.Written = m.Name
 		}
 		out = append(out, one)
@@ -250,10 +251,13 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 // chatShownAuthor is what the author was called, "" for an agent whose name passes for the
 // operator's: a post from before such a name was left out. The operator is called as now.
 func chatShownAuthor(p *db.ChatPost) string {
-	if p.Author == db.ChatOperator {
+	switch p.Author {
+	case db.ChatOperator:
 		return operatorCalled()
+	case db.ChatImportedOperator:
+		return p.Author
 	}
-	if p.Author != db.ChatOperator && agent.PassesForOperator(p.AuthorName) {
+	if agent.PassesForOperator(p.AuthorName) {
 		return ""
 	}
 	return p.AuthorName

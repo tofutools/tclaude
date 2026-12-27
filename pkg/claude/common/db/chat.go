@@ -33,6 +33,10 @@ const (
 	// ChatOperator is the operator as a participant.
 	ChatOperator = OperatorAssignee
 
+	// ChatImportedOperator is the operator that an imported file speaks of. A file can come
+	// from another machine, so that is nobody here. It is shown as it is.
+	ChatImportedOperator = "operator (imported)"
+
 	// ChatSteward is a stored member that means whoever has the Steward's seat now, and
 	// nobody while it is empty. It is nobody's id, and writes nothing itself.
 	ChatSteward = "steward"

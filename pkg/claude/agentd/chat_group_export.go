@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 )
@@ -86,11 +87,37 @@ func settleImportChat(exp *groupexport.Export, keep importKeep) (warnings []stri
 		if err := db.CheckGroupChat(exp.Chat); err != nil {
 			return nil, fmt.Errorf("the file's chat: %w", err)
 		}
+		dropOperatorNames(exp.Chat)
 		return nil, nil
 	}
 	warnings = []string{fmt.Sprintf("the file's chat (%s) is left out: %s", exp.Chat.Holds(), why)}
 	exp.Chat = nil
 	return warnings, nil
+}
+
+// dropOperatorNames takes a name out that passes for the operator's, where the file gives it
+// to somebody else. They are shown by their id.
+func dropOperatorNames(chat *groupexport.Chat) {
+	drop := func(id string, name *string) {
+		if id != db.ChatOperator && id != db.ChatImportedOperator && agent.PassesForOperator(*name) {
+			*name = ""
+		}
+	}
+	for _, c := range chat.Channels {
+		for i := range c.Posts {
+			p := &c.Posts[i]
+			drop(p.Author, &p.AuthorName)
+			if p.StartedFor != nil {
+				drop(p.StartedFor.ID, &p.StartedFor.Name)
+			}
+			for j := range p.Mentions {
+				drop(p.Mentions[j].ID, &p.Mentions[j].Name)
+			}
+			for j := range p.Reactions {
+				drop(p.Reactions[j].ID, &p.Reactions[j].Name)
+			}
+		}
+	}
 }
 
 // importedChatText is what an import says of the chat it brings, "" for none.

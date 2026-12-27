@@ -103,7 +103,9 @@ are in the group; one from outside is a guest, and guests do not come along. A [
 to a channel that is in the file too leads to the new one; any other is text.
 Nobody is told, nothing counts as new, and no question waits for anybody. The group's agents are the
 authors of their posts. Somebody from outside the group keeps their name on their posts,
-but is not linked to an agent that is on this machine. `groups import` has `--no-chat`
+but is not linked to an agent that is on this machine. The operator of the file is shown as
+"operator (imported)", also when you import your own group: a file can come from another
+machine. Restoring a backup of tclaude is no import and leaves the chat as it was. `groups import` has `--no-chat`
 too, and leaves the chat out by itself when the chat is off here, or when another machine
 does the import.
 
