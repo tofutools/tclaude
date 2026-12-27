@@ -12,7 +12,7 @@ import { muteItems } from './chat-tab-mute.js';
 import { NO_GROUP } from './chat-tab-new.js';
 import { CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, shownLine, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
-import { allItems } from './chat-tab-short.js';
+import { allItems, keyOf } from './chat-tab-short.js';
 import { proposing } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
 import { stuckAgents } from './chat-tab-agents.js';
@@ -170,6 +170,7 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
       try {
         const thing = await state.findThing(id);
         if (!thing?.channel || thing.gone) { notify(`There is no post ${id} here.`, true); return; }
+        if (!thing.thread) folding.short?.show(keyOf(thing.id, true));
         show({ channel: thing.channel.id, thread: thing.thread || thing.id, ...(thing.thread && thing.seq ? { at: { post: thing.id, seq: thing.seq } } : {}) });
       } catch (error) { notify(error.message, true); }
     },

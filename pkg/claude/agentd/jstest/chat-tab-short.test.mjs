@@ -128,13 +128,57 @@ test('with the setting on, what was new when the channel was opened stays open',
   assert.equal(h.cut(1), false);
   await h.act(() => { h.state.fresh.value = { after: 3, upTo: 3 }; });
   assert.equal(h.cut(3), false, 'nothing folds while somebody reads');
+  // Nor what gets longer, or what a filter brings again.
+  h.feed.posts = [posts[0], post(2, { version: 9, body: text(2, 20) }), posts[2], post(4, { body: text(4, 20) })];
+  await h.act(() => { h.state.setFilter('files=1'); });
+  await h.act(() => { h.state.fresh.value ??= { after: 4, upTo: 4 }; });
+  assert.deepEqual([1, 2, 3, 4].map((seq) => h.cut(seq)), [false, false, false, false]);
   await h.show({ channel: '' });
   await h.show({ channel: 'ch_1' });
   await h.act(() => { h.state.fresh.value ??= { after: 3, upTo: 3 }; });
   assert.equal(h.cut(1), false, 'one that was unfolded stays so');
 });
 
-test('the first new post and a hit are whole, and are folded again later', async (t) => {
+test('what a search finds by words is whole, and folded again after it', async (t) => {
+  const prefs = keptPrefs();
+  prefs.mergeItem('tclaude.dash.chat.shortplaces', { ch_1: [9, 5] });
+  const h = await setup(t, { prefs, posts: [post(1), post(2)] });
+  const both = () => [1, 2].map((seq) => h.cut(seq));
+  assert.deepEqual(both(), [true, true]);
+  await h.act(() => { h.state.setFilter('q=line'); });
+  assert.deepEqual(both(), [false, false]);
+  await h.click(h.arrow(1));
+  assert.deepEqual(both(), [true, false], 'the arrow folds it all the same');
+  await h.act(() => { h.state.setFilter(''); });
+  assert.deepEqual(both(), [true, true]);
+});
+
+test('a list that begins at a hit folds nothing by itself', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { noteReadTo } = await harness.importDashboardModule('js/chat-tab-short.js');
+  const to = (...views) => { const reading = { readTo: null }; for (const view of views) noteReadTo(reading, { posts: [post(7)], windowed: false, fresh: null, ...view }); return reading.readTo; };
+  assert.equal(to({}), null);
+  assert.equal(to({}, { fresh: { after: 4, upTo: 7 } }, { fresh: { after: 7, upTo: 9 } }), 4, 'as it was opened');
+  assert.equal(to({ fresh: { after: 0, upTo: 0 } }), 7, 'nothing is new');
+  assert.equal(to({ windowed: true }, { fresh: { after: 7, upTo: 7 } }), 0);
+});
+
+test('a link shows a thread’s first post whole, and a click on its replies leaves it folded', async (t) => {
+  const prefs = keptPrefs();
+  prefs.mergeItem('tclaude.dash.chat.shortposts', { 'thread:po_a00000000001': 5 });
+  const first = post(1, { id: 'po_a00000000001', state: { thread: 'po_a00000000001', replies: 1, version: 1 } });
+  const h = await setup(t, { prefs, posts: [first, post(2, { body: 'See [[po_a00000000001]]' })] });
+  await h.act(() => { h.state.refs.things.value = new Map([[first.id, { kind: 'post', id: first.id, title: 'It', author: 'agt_a', channel: { id: 'ch_1', name: 'web' }, seq: 1 }]]); });
+  const cut = () => !!h.root.querySelector('.chat-thread-pane .chat-first .chat-text-cut');
+  await h.click(h.root.querySelector('.chat-thread-chip'));
+  assert.equal(cut(), true);
+  await h.show({ channel: 'ch_1' });
+  await h.click(h.row(2).querySelector('[data-ref]'));
+  assert.equal(h.state.open.peek().thread, first.id);
+  assert.equal(cut(), false);
+});
+
+test('the first new post is whole until it is folded', async (t) => {
   const prefs = keptPrefs();
   prefs.mergeItem('tclaude.dash.chat.shortplaces', { ch_1: [9, 5] });
   const h = await setup(t, { prefs, readTo: 2, posts: [post(1), post(2), post(3), post(4)] });

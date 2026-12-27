@@ -71,6 +71,8 @@ export function createShort(prefs) {
     },
     // show unfolds a post that something leads to, and keeps nothing of it.
     show(key) { if (key && !led.peek().has(key)) led.value = new Set([...led.peek(), key]); },
+    // hide takes that back.
+    hide(key) { if (led.peek().has(key)) led.value = new Set([...led.peek()].filter((one) => one !== key)); },
     // start reads what another device folded whenever the page comes back into view.
     start(doc = globalThis.document) {
       const seen = async () => {
@@ -83,9 +85,15 @@ export function createShort(prefs) {
 }
 
 export const ShortContext = createContext(null);
-// PlaceContext is the list that a post is in: { place, readTo }, the channel or thread, and up to
-// where it was read when the list was opened (readUpTo). newest() is its newest post's number.
-export const PlaceContext = createContext({ place: '', readTo: null, newest: () => 0 });
+// PlaceContext is the list that a post is in: { place, reading, readTo, words }, the channel or
+// thread, what useReading keeps, and whether words are searched for in it. newest() is its newest
+// post's number.
+export const PlaceContext = createContext({ place: '', reading: null, readTo: null, words: false, newest: () => 0 });
+
+// useReading is for the pane of a channel or thread, from its opening until it is left, whatever
+// is filtered meanwhile: { readTo, long }, up to where it was read as it was opened, null until
+// that is known, and which posts were too long then. Nothing else folds by itself while one reads.
+export const useReading = () => useRef({ readTo: null, long: new Map() }).current;
 
 export function useShortFolds(prefs, snapshot) {
   const short = useMemo(() => createShort(prefs), []);
@@ -95,8 +103,12 @@ export function useShortFolds(prefs, snapshot) {
   return short;
 }
 
-// readUpTo is the last post that is read already as a list opens. fresh is what is new (firstNew).
-export const readUpTo = (fresh, posts) => (fresh.upTo > fresh.after ? fresh.after : Math.max(fresh.after, posts.at(-1)?.seq || 0));
+// noteReadTo says it once. fresh is what is new (firstNew), and windowed that the list began at a
+// hit, before its newest posts were there: then nothing folds by itself this time.
+export function noteReadTo(reading, { fresh, posts, windowed }) {
+  if (reading.readTo !== null || (!fresh && !windowed)) return;
+  reading.readTo = !fresh ? 0 : fresh.upTo > fresh.after ? fresh.after : Math.max(fresh.after, posts.at(-1)?.seq || 0);
+}
 
 // newestOf is the number of the newest post there is where a feed is of.
 export function newestOf(feed) {
@@ -123,12 +135,26 @@ const LONG = 15.5;
 // guess is how many lines a text has that is not measured yet: at least so many on any screen.
 const guess = (body = '') => body.split('\n').reduce((lines, line) => lines + (line.trim() ? Math.ceil(line.length / 400) : 0), 0);
 
+// All texts have one observer: with one each, every answer lays the page out again, and a thousand
+// posts take seconds. So all are measured first, and drawn after that.
+const measures = new WeakMap();
+let watching = null;
+function watchSize(element, measure) {
+  const Observer = globalThis.ResizeObserver;
+  if (!Observer) return undefined;
+  if (watching?.Observer !== Observer) watching = { Observer, observer: new Observer((entries) => { for (const take of entries.map(({ target }) => measures.get(target)?.())) take?.(); }) };
+  const { observer } = watching;
+  measures.set(element, measure);
+  observer.observe(element);
+  return () => { observer.unobserve(element); measures.delete(element); };
+}
+
 // useShort says of a post { can, folded, cut, box, toggle }: box goes around its text, which is
 // measured while it is whole, and cut says that the text is what is folded. shown: its text is
 // there at all. led: something led to it.
 export function useShort({ post, root, shown, led }) {
   const short = useContext(ShortContext);
-  const { place, readTo, newest } = useContext(PlaceContext);
+  const { place, reading, readTo, words, newest } = useContext(PlaceContext);
   const box = useRef(null);
   const of = useMemo(() => guess(post.body), [post.body]);
   const [measured, setMeasured] = useState(null);
@@ -136,7 +162,15 @@ export function useShort({ post, root, shown, led }) {
   const key = keyOf(post.id, root);
   const said = useMemo(() => computed(() => short?.stateOf(key, place, post.seq) ?? null), [short, key, place, post.seq]).value;
   useLayoutEffect(() => { if (led) short?.show(key); }, [led, short, key]);
-  const byItself = !!short?.long.value && !root && readTo !== null && post.seq <= readTo && lines > LONG;
+  // What was found by its words can stand below the three lines.
+  useLayoutEffect(() => {
+    if (!words || root || !short) return undefined;
+    short.show(key);
+    return () => short.hide(key);
+  }, [words, root, short, key]);
+  // Said once for each opening: a pane that gets narrower, or an edit, folds nothing.
+  if (reading && !root && shown && readTo !== null && post.seq <= readTo && !reading.long.has(post.id) && (measured?.body === post.body || of > LONG || !globalThis.ResizeObserver)) reading.long.set(post.id, lines > LONG);
+  const byItself = !!short?.long.value && !root && !!reading?.long.get(post.id);
   const can = !!short && shown && !post.sending && !post.deleted_at && (lines > STAYS || !!post.files?.length);
   const folded = can && (said ?? byItself);
   const cut = folded && lines > STAYS;
@@ -147,13 +181,10 @@ export function useShort({ post, root, shown, led }) {
       const text = element.querySelector('.chat-text');
       const height = text?.offsetHeight;
       const one = height && parseFloat(globalThis.getComputedStyle(text).lineHeight);
-      if (one) setMeasured((was) => (was?.body === post.body && was.lines === height / one ? was : { body: post.body, lines: height / one }));
+      return one ? () => setMeasured((was) => (was?.body === post.body && was.lines === height / one ? was : { body: post.body, lines: height / one })) : null;
     };
-    measure();
-    if (!globalThis.ResizeObserver) return undefined;
-    const observer = new globalThis.ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    measure()?.();
+    return watchSize(element, measure);
   }, [short, cut, shown, post.body]);
   const toggle = (event) => {
     if (event.altKey) short.setAll(place, Math.max(post.seq, newest()), !folded);

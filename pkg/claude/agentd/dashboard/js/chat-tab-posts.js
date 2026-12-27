@@ -18,7 +18,7 @@ import { Choices, Sending, withPicks } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
-import { FoldArrow, flowOf, newestOf, PlaceContext, readUpTo, ShortContext, useShort } from './chat-tab-short.js';
+import { FoldArrow, flowOf, newestOf, noteReadTo, PlaceContext, ShortContext, useReading, useShort } from './chat-tab-short.js';
 import { toField } from './chat-tab-focus.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
 import { Proposed } from './chat-tab-propose.js';
@@ -29,7 +29,7 @@ import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { NewestContext, NewestMark, useNewest } from './chat-tab-stuck.js';
 import { AbsentOffer } from './chat-tab-absent.js';
-import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
+import { FilterContext, FoundAnswer, readFilter } from './chat-tab-filter.js';
 import { Marks, nextPlace } from './chat-tab-news.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
@@ -346,8 +346,9 @@ function Anchor({ post, shown, domRef, onClick }) {
 // scrolled to when it is out of view. opening (useOpening) outlives the list, which
 // begins anew with another filter. sending are posts that are not there yet (sendingIn).
 // places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
-// the scroll bar. of is the channel or thread that it is of, for what is folded there.
-export function PostList({ of = '', feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
+// the scroll bar. of is the channel or thread that it is of, for what is folded there, and reading
+// the pane's useReading.
+export function PostList({ of = '', reading: given = null, feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
@@ -371,10 +372,12 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
   // One that something leads to is seen whole, done or folded.
   const reveal = (id) => { unfold(id); short?.show(id); };
   useLayoutEffect(() => reveal(firstId), [firstId]);
-  // What was read when the list began can be folded by itself, and nothing that is read here.
-  const readTo = useRef(null);
-  if (fresh) readTo.current ??= readUpTo(fresh, posts);
-  const inPlace = useMemo(() => ({ place: of, readTo: readTo.current, newest: () => newestOf(feed) }), [of, readTo.current, feed]);
+  const own = useReading();
+  const reading = given || own;
+  noteReadTo(reading, { fresh, posts, windowed });
+  const filter = useContext(FilterContext);
+  const words = !!(filter?.words ?? readFilter(filter?.item).q) && !!onThread;
+  const inPlace = useMemo(() => ({ place: of, reading, readTo: reading.readTo, words, newest: () => newestOf(feed) }), [of, reading, reading.readTo, words, feed]);
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
@@ -452,21 +455,22 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
     if (spared.current && !folding.current) spare(Math.max(0, spared.current - Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)));
     // At the end until it is scrolled up: a picture that arrives before the event of
     // the last scroll makes room below, which nobody scrolled away from.
-    const atEnd = !feed.view.peek().newer && !atPost.current
+    const atEnd = !feed.view.peek().newer && !atPost.current && !spared.current
       && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
     const { row: first, dayLine } = rowAt(box, edge + (isAway() ? under() : 0));
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
-    if (atEnd) setNewer(false);
+    if (atEnd || spared.current) setNewer(false);
     // The post above a thread's answers says its time itself, and the day would lie on it.
     const { posts: all } = feed.view.peek();
-    const its = !atEnd && !dayLine && first && !first.closest('.chat-first') && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
+    const its = !atEnd && !spared.current && !dayLine && first && !first.closest('.chat-first') && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
     noteAnchor();
   };
   // spare is room under the last post. Folding one near the end leaves less below it than the view
-  // needs, and it would move down from under the pointer. It goes as the list is scrolled up (note).
+  // needs, and it would move down from under the pointer. It goes as the list is scrolled up (note),
+  // or as new posts fill it, and until then the list is not at its end: that post keeps its place.
   const spared = useRef(0);
   const spare = (px) => {
     if (px === spared.current) return;
@@ -488,12 +492,13 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
     if (atEnd) { spare(0); box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
     const row = id && rowsOf(box, id)[0];
     if (!row) return;
-    if (folding.current) spare(0);
+    const held = folding.current || spared.current > 0;
+    if (held) spare(0);
     // One that was folded can be too short now to reach into the view from there.
     const off = () => { const its = row.getBoundingClientRect(); return its.top - box.getBoundingClientRect().top - (top + its.height > 0 ? top : OVER); };
     box.scrollTop += off();
-    const lacks = folding.current ? off() : 0;
-    if (lacks > 1) { spare(lacks); box.scrollTop += off(); }
+    const lacks = held ? off() : 0;
+    if (lacks > 1) { spare(lacks); box.scrollTop += off(); } else if (held && !folding.current) note();
   };
   const folding = useRef(false);
   const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };
@@ -601,7 +606,7 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
 
   useLayoutEffect(() => {
     keep();
-    if (lastSeq > seen.current && seen.current && !place.current.atEnd && !wasWindowed.current) setNewer(true);
+    if (lastSeq > seen.current && seen.current && !place.current.atEnd && !spared.current && !wasWindowed.current) setNewer(true);
     seen.current = lastSeq;
     wasWindowed.current = windowed;
   }, [shown]);
@@ -637,7 +642,7 @@ export function PostList({ of = '', feed, label, since = '', before = null, empt
   const items = useMemo(() => timeline(shown, { since, fresh: marked }), [shown, since, marked, new Date().toDateString()]);
   // In a channel only: a thread's answers are not done by themselves.
   // Under a filter posts can follow each other here that do not in the channel: each has its line.
-  const filtered = !!useContext(FilterContext)?.item;
+  const filtered = !!filter?.item;
   const newest = useNewest(items, anchor, (post) => post.source === 'spawn' || (!!onThread && isLine(post)));
   const rows = onThread && !filtered ? foldRuns(items, { found }) : items;
   // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is

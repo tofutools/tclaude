@@ -23,7 +23,7 @@ import { noteGroup } from './chat-tab-spawn.js';
 import { MuteButton } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { DirectGroups, groupsWith, StewardMark } from './chat-tab-direct.js';
-import { PlaceMenu } from './chat-tab-short.js';
+import { PlaceMenu, useReading } from './chat-tab-short.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
@@ -129,6 +129,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   const jump = given || own;
   const places = usePlaces(channel, feed, openThread);
   const counts = feed.view.value.filter;
+  const reading = useReading();
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head"><div class="chat-head-name">
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
@@ -151,7 +152,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     ${filter && channel?.version > 0 && html`<${ChannelSearch} filter=${filter} channel=${channel} name=${titled.name} counts=${counts} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} of=${channel?.id} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} opening=${opening} onThread=${onThread} places=${places} jump=${jump} marks=${!writing.phone}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} of=${channel?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} opening=${opening} onThread=${onThread} places=${places} jump=${jump} marks=${!writing.phone}
       writing=${canWrite(channel) ? writing : null} endRef=${end} upRef=${last}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? (withoutWords(filter.item) ? 'No post fits the filter.' : 'Nothing found with these words.') : nothingYet(channel)}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} upRef=${last} snapshot=${snapshot} takeFocus=${takeFocus} />`}
@@ -164,6 +165,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
   const mine = canWrite(channel) ? writing : null;
+  const reading = useReading();
   const done = !!first?.state?.done;
   const count = first?.state?.replies ?? posts.length;
   // The focus goes along: in a narrow window the button that opened the thread
@@ -197,7 +199,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
     </div></div>
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} of=${first?.id} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
+    ${phase === 'ready' && html`<${PostList} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
       before=${first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} upRef=${last} />`}

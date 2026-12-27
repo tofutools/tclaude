@@ -41,7 +41,7 @@ import { openCardSheet } from './phone-chat-card.js';
 import { FilterContext, filterParts, newText, useFilter, withoutWords } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
-import { allItems, ShortContext, useShortFolds } from './chat-tab-short.js';
+import { allItems, keyOf, ShortContext, useShortFolds } from './chat-tab-short.js';
 import { menuParts, postEntries, postMenu } from './chat-tab-post-menu.js';
 import { useSearchSwitch } from './chat-tab-search-row.js';
 import { editPost, openChannelSheet, openEmojiSheet, openLinkPRSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet, openThreadSheet } from './phone-chat-sheets.js';
@@ -173,13 +173,13 @@ function StuckScreen({ state, active }) {
   return html`<${StuckPane} onBack=${state.leave} />`;
 }
 
-function SearchScreen({ state, snapshot, finder, active }) {
+function SearchScreen({ state, onOpen, snapshot, finder, active }) {
   usePhonePage({
     title: 'Search', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
   return html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)}
-    onSearch=${(item) => state.show({ page: CHAT_SEARCH, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} />`;
+    onSearch=${(item) => state.show({ page: CHAT_SEARCH, item, again: true }, { correction: true })} onOpen=${onOpen} onBack=${state.leave} />`;
 }
 
 function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
@@ -271,7 +271,9 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const row = useSearchSwitch(prefs, true);
   const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf, row });
   const filterThere = useFilter(state.elsewhere, { row });
-  const things = useRefs(state, state.findRefs, { few: 2, opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
+  // A link and a hit show all of the post they lead to, also a thread's first one.
+  const leading = useMemo(() => ({ ...state, show: (where, how) => { if (where.thread && !where.at) short.show(keyOf(where.thread, true)); state.show(where, how); } }), []);
+  const things = useRefs(leading, state.findRefs, { few: 2, opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
   const linkTo = linking.value;
   useEffect(() => {
     if (!linkTo) return;
@@ -342,7 +344,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       : state.page.value === CHAT_WAITING && state.merged?.item.value ? html`<${WaitingThreadScreen} state=${state} writing=${writing} active=${up} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} farPicks=${shared.farPicks} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_STUCK ? html`<${StuckScreen} state=${state} active=${up} />`
-      : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
+      : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} onOpen=${leading.show} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
       : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} filter=${filterThere} active=${up} />`
       : null}

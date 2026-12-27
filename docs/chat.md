@@ -1445,8 +1445,9 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   - With **Fold long posts by themselves** in Config › Chat, off by default, posts of more than 15
     lines are folded once you have read them. New ones are open, and stay so until you open the
     channel the next time. One that you unfold stays open.
-  - A search hit, the first new post and ↑ show the whole post they lead to, and what you had
-    folded is folded again later. The browser's own search finds only what is shown.
+  - A search hit, a link that you click, the first new post and ↑ show the whole post they lead
+    to, until you fold it or reload the page. While you search for words in a channel, the posts
+    that were found are whole. The browser's own search is no help with the folded part of a post.
 - **I think it's done**, at the top of a thread that somebody else began, asks them to confirm
   it, with a few words if you like; **Mark done** beside it does it without asking. When
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**

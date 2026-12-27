@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { effect, untracked } from '@preact/signals';
 import { rowOf } from './chat-tab-folds.js';
-import { ShortContext, useShortFolds } from './chat-tab-short.js';
+import { keyOf, ShortContext, useShortFolds } from './chat-tab-short.js';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
 import { CHAT_ELSEWHERE, CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, locationOf, ownKey, rowPlace, waitingCount } from './chat-tab-model.js';
@@ -140,7 +140,9 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const filterThere = useFilter(state.elsewhere, { row });
   const searched = feed ? opened?.version > 0 && filter : state.elsewhere.searches.value && filterThere;
   useSearchKey(state.shown.value, searched ? () => searched.onSearch(true) : null);
-  const things = useRefs(state, state.findRefs, { opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
+  // A link and a hit show all of the post they lead to, also a thread's first one.
+  const leading = useMemo(() => ({ ...state, show: (where, how) => { if (where.thread && !where.at) short.show(keyOf(where.thread, true)); state.show(where, how); } }), []);
+  const things = useRefs(leading, state.findRefs, { opensTask: () => !!snapshot.peek()?.chat?.click_opens_task });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // Those who wrote here and are gone are found by name, in the panel.
   const everInChannel = useMemo(() => withWriters(inChannel, channelPosts, agents), [inChannel, channelPosts, agents]);
@@ -224,7 +226,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       takeFocus=${takeFocus} onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post, closing: post === thread })} onBack=${state.leave} onRetry=${state.retry} onManage=${manage} writing=${{ ...writing, people, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
       : onWaiting ? html`<${WaitingPane} merged=${state.merged} farPicks=${writing.farPicks} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${writing.picks} confirms=${writing.confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onStuck ? html`<${StuckPane} onBack=${state.leave} />`
-      : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
+      : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${leading.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} confirms=${writing.confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : there.channel && state.elsewhere.channel.feed.value ? html`<${ElsewhereChannel} onMute=${actions.mute ? (of) => setManaging({ what: 'mute', channel: of }) : null} writing=${writing} filter=${filterThere} elsewhere=${state.elsewhere} known=${state.machines.find(there.channel)} here=${state.here} onBack=${state.leave} onThread=${(post) => showThere(post === there.thread ? '' : post)} />`
       : there.thread && state.elsewhere.thread.feed.value ? html`<${ElsewherePane} ...${muteThere} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} />`
