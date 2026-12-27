@@ -92,14 +92,13 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		refuse(fedCodeInternal, "could not store it")
 		return
 	}
-	ack(proto.AckPayload{Status: proto.AckAccepted})
-	if conv == "" {
-		if err == nil {
-			chatPushes.addThere(n)
-		}
-		return
+	if conv == "" && err == nil {
+		chatPushes.addThere(n)
 	}
-	enqueueDeliveryForConv(conv)
+	ack(proto.AckPayload{Status: proto.AckAccepted})
+	if conv != "" {
+		enqueueDeliveryForConv(conv)
+	}
 }
 
 // chatNoticeRequest is what the permission checks take, as nobody asks here.

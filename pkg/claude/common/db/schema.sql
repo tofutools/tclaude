@@ -3273,3 +3273,15 @@ CREATE TABLE chat_thread_prs (
 CREATE INDEX idx_chat_thread_prs_key ON chat_thread_prs(pr_key);
 
 CREATE INDEX idx_chat_thread_prs_by ON chat_thread_prs(added_by);
+
+CREATE TABLE chat_mutes_there (
+	id         INTEGER PRIMARY KEY,
+	peer       TEXT NOT NULL,
+	channel    TEXT NOT NULL DEFAULT '',
+	thread     TEXT NOT NULL DEFAULT '',
+	address    TEXT NOT NULL DEFAULT '',
+	ends_at    INTEGER,
+	created_at INTEGER NOT NULL,
+	CHECK (thread = '' OR channel <> ''),
+	UNIQUE (peer, channel, thread)
+) STRICT;
