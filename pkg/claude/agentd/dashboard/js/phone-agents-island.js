@@ -26,7 +26,7 @@
 // posts the same spawn route `tclaude agent spawn` does.
 
 import { ChatStartField, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { carriedStart, isThreadID, newFiles, newText, nothingNew, startNow, threadAction, threadOfFailure } from './chat-start-model.js';
+import { carriedStart, isThreadID, keptFiles, newFiles, newText, nothingNew, startNow, threadAction, threadOfFailure } from './chat-start-model.js';
 import { h, render } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -52,7 +52,7 @@ import { PhonePagesSection } from './phone-live-page.js';
 import { PROSE } from './phone-prose.js';
 import { refusalOf } from './request-json.js';
 import { middleCut } from './attachment-files.js';
-import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
+import { AttachmentList, useAttachmentIntake, withPreviews } from './attachment-intake.js';
 import { uploadSpawnFiles } from './spawn-upload.js';
 
 // FOUND_MS is how long a found row glows (phone-agents.css
@@ -139,8 +139,8 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   const [group, setGroup] = useState(groups.some((g) => g.name === initial) ? initial : groups[0]?.name || '');
   const [profile, setProfile] = useState(profiles.includes(from?.profile) && from.profile !== groups.find((g) => g.name === group)?.profile ? from.profile : '');
   const [name, setName] = useState(from?.name || '');
-  const [prompt, setPrompt] = useState('');
-  const [files, setFiles] = useState([]);
+  const [prompt, setPrompt] = useState(from?.message || '');
+  const [files, setFiles] = useState(() => withPreviews(from?.files));
   const picker = useRef(null);
   const camera = useRef(null);
   const [chatThread, setChatThread] = useState(carriedStart(from));
@@ -160,7 +160,9 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   // With no group left the form is gone (the empty state below): nothing to
   // ask about, so the sheet closes.
   const form = useRef(null);
-  const guard = useDraftGuard(groups.length > 0 && hasTask, busy,
+  // The opener can keep what it handed over.
+  const kept = !!from?.keeps && prompt === (from.message || '') && keptFiles(files, from.files);
+  const guard = useDraftGuard(groups.length > 0 && hasTask && !kept, busy,
     () => form.current?.querySelector('textarea'));
   if (!groups.length) return html`<${Empty}>${from ? 'This group takes no new agents.' : 'Make a group on the desktop first.'}<//>`;
   const fallback = groups.find((g) => g.name === group)?.profile || '';
@@ -196,7 +198,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     <${SheetTitle}>Start an agent<//>
     ${from?.note && html`<p class="phone-sheet-meta">${from.note}</p>`}
     <label class="phone-agents-label">Group
-      <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => { setGroup(event.currentTarget.value); setChatThread((now) => startNow(now, false)); }}>
+      <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => { setGroup(event.currentTarget.value); setChatThread((now) => startNow(now, false, thread)); }}>
         ${groups.map((g) => html`<option key=${g.name} value=${g.name} selected=${g.name === group}>${g.name}</option>`)}
       </select>
     </label>
@@ -228,7 +230,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
     ${guard.asking
       ? html`<${DiscardAsk} what="this task" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
-          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), ...(files.length ? { attachments: files.map(({ url, ...file }) => file) } : {}), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from || thread ? { from: { note: '', onSpawned: null, ...from, ...(thread ? { thread } : {}) } } : {}) }); } },
+          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), ...(files.length ? { attachments: files.map(({ url, ...file }) => file) } : {}), name: name.trim(), profileName: profile, ...(from || chatThread ? { chatThread } : {}), ...(from || thread ? { from: { note: '', onSpawned: null, ...from, keeps: kept, ...(thread ? { thread } : {}) } } : {}) }); } },
           { key: 'spawn', label: busy ? 'Starting…' : 'Start', tone: 'pri', type: 'submit', disabled: busy || !ready },
         ]} />`}
   </form>`;

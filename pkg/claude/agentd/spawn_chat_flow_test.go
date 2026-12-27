@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +121,43 @@ func TestSpawnChat_TheTaskIsAThread(t *testing.T) {
 	stdout, stderr, rc := h.cli(chatBob, "thread", posts[1].ID)
 	require.Zero(t, rc, stderr)
 	assert.Contains(t, stdout, "Task for @second ("+out.AgentID+")")
+}
+
+// Scenario: a new thread in a channel in no group takes the rights to post there and to let
+// agents in, and nothing else opens such a channel.
+func TestSpawnChat_InNoGroup(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	h.mayStart(chatBob)
+	free := h.makeChannel("", map[string]any{"name": "release", "no_group": true, "members": []string{chatAgentID(t, chatBob)}})
+	task := func(channel string) map[string]any {
+		return map[string]any{"name": "w", "initial_message": "do it", "chat_channel": channel}
+	}
+	out := h.mustSpawn("", task(free.ID))
+	require.NotNil(t, out.Chat, out.Raw)
+	assert.Equal(t, "ch:/release", out.Chat.Channel)
+	code, _ := h.history(out.ConvID, "channel=ch:/release")
+	assert.Equal(t, http.StatusOK, code, "the agent was let in")
+
+	started := len(h.f.ListGroupMembers("alpha"))
+	// Ann is not in it, and hears what she hears of one that is not there.
+	unread, nowhere := h.spawn(chatAnn, task("ch:/release")), h.spawn(chatAnn, task("ch:/nothing"))
+	assert.Equal(t, http.StatusNotFound, unread.Code)
+	assert.Equal(t, strings.ReplaceAll(nowhere.Raw, "nothing", "release"), unread.Raw)
+	// Bob may post there, but not let anybody in. Then it is the other way round.
+	assert.Equal(t, http.StatusForbidden, h.spawn(chatBob, task("ch:/release")).Code)
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPost, "/v1/chat/admins", map[string]any{"channel": free.ID, "agent": chatAgentID(t, chatBob)}).Code)
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusForbidden, h.spawn(chatBob, task("ch:/release")).Code)
+	assert.Len(t, h.f.ListGroupMembers("alpha"), started, "what is refused starts nobody")
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectGrant, "test"))
+	assert.NotNil(t, h.mustSpawn(chatBob, task("ch:/release")).Chat)
+
+	assert.Equal(t, http.StatusBadRequest, h.spawn("", task("ch:beta/main")).Code, "a group that has nothing to do with it")
+	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodPatch, "/v1/groups/alpha", map[string]any{"chat_start_channel": free.ID}).Code, "not for all tasks of a group")
+	rec := h.call("", http.MethodGet, "/v1/chat/places?group=alpha", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), free.ID)
 }
 
 // Scenario: where the thread goes: nowhere, another channel, one that cannot be had, and the

@@ -779,7 +779,7 @@ export function selectSpawnGroup(draft, groupName, context) {
   return {
     ...draft,
     group: text(groupName),
-    chatThread: startNow(text(draft.chatThread), text(groupName) === draft.group),
+    chatThread: startNow(text(draft.chatThread), text(groupName) === draft.group, draft.chatIn),
     cwd,
     cwdOrigin: replaceCwd && nextCwd ? 'group' : replaceCwd ? '' : draft.cwdOrigin,
     wtRepo: draft.wtRepoEdited ? draft.wtRepo : cwd,

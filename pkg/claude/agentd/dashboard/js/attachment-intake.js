@@ -42,6 +42,9 @@ export function clipboardFiles(transfer) {
   return collected;
 }
 
+// withPreviews are files that the opener of a dialog had, with thumbnails of the dialog's own.
+export const withPreviews = (files) => (files || []).map((entry) => ({ ...entry, url: (entry.file.type || '').startsWith('image/') ? URL.createObjectURL(entry.file) : '' }));
+
 // useAttachmentIntake adds files to and removes them from a dialog's list.
 //
 //   setAttachments  the list's state setter; entries are { id, file, name, size, url }

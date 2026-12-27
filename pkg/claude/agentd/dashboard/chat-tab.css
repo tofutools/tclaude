@@ -541,6 +541,10 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
+.chat-composer { container-type: inline-size; }
+.chat-composer .chat-spawn-with { display: inline-flex; align-items: center; gap: 6px; border-color: var(--ui-success-line); background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); color: #3fb950; }
+.chat-composer .chat-spawn-with:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-success-line) 26%, transparent); }
+@container (max-width: 520px) { .chat-spawn-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* The buttons beside the text, while that is one line (chat-tab-one-line.js). */
 .chat-one-line { flex-direction: row; align-items: center; padding: 5px 6px 5px 10px; }
 .chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; position: static; }

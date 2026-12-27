@@ -16,6 +16,7 @@ import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
 import { FilterButton, FilterRow, rowStays } from './chat-tab-filter.js';
+import { noteGroup } from './chat-tab-spawn.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { DirectGroups, groupsWith, StewardMark } from './chat-tab-direct.js';
@@ -85,6 +86,7 @@ export function ThreadNews({ channel, openThread = '', onThread, actions }) {
 
 // Bottom is where a pane is written in, or why it is not.
 function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot = null, takeFocus = null }) {
+  useEffect(() => noteGroup(channel), [channel?.id]);
   if (!channel) return null;
   const unsent = () => {
     const { text } = writing.drafts.of(thread || ownKey(channel)).value;
@@ -98,7 +100,8 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
     return html`<div class="chat-read-only chat-is-archived"><span>This channel is archived. It can be read, not written in.${unsent()}</span>
       ${!thread && allowedIn(channel, snapshot).reopen && html`<${Button} size="sm" variant="primary" onClick=${() => writing.actions.reopen(channel)}>Open it again<//>`}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()}
+    onSpawn=${writing.actions.spawnWith && writing.actions.spawnsFrom(channel) ? (draft, taken) => writing.actions.spawnWith(channel, thread, draft, taken) : null} />`;
 }
 
 // nothingYet says what one does in a channel where nobody has written.

@@ -7,7 +7,9 @@ import { signal } from '@preact/signals';
 import { directAddress, isDirect, postLine } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { muteText } from './chat-tab-mute.js';
-import { spawnFrom } from './chat-tab-spawn.js';
+import { threadAction } from './chat-start-model.js';
+import { postText } from './chat-tab-drafts.js';
+import { spawnFrom, spawnGroup } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
 import { uploadAttachments } from './message-access-dialog-actions.js';
@@ -64,10 +66,26 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   // spawn opens the dialog that Groups has, on the channel's group. With a thread, { id, title },
   // the agent is started in that; first is { name, profile } of a try before, which may have been
   // for another group: it can be chosen then.
+  const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
   const spawn = openSpawn && (async (channel, thread = null, first = null) => {
-    const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
     try {
       await openSpawn({ [first ? 'defaultGroup' : 'groupName']: channel.group || '', ...(first ? { name: first.name, profileName: first.profile } : {}), from: spawnFrom({ channel, thread, first, snapshot, add, notify }) });
+    } catch (error) { notify(error.message, true); }
+  });
+  // spawnWith opens it filled in with what is written in a field, { text, files }, of the channel, or
+  // of the thread there. The field keeps that until the agent is started: taken() then empties it.
+  const spawnWith = openSpawn && (async (channel, thread, { text, files }, taken) => {
+    const group = spawnGroup(channel, snapshot());
+    if (!group) { notify('No agent can be started from here.', true); return; }
+    const root = state.threadFeed.peek()?.view.peek().first;
+    const from = spawnFrom({ channel, thread: thread ? { id: thread, title: root?.id === thread ? postLine(root) : '' } : null, snapshot, add, notify });
+    const onSpawned = (answer) => {
+      void from.onSpawned?.(answer);
+      taken();
+      if (answer?.chat?.thread !== thread) threadAction(answer)?.run();
+    };
+    try {
+      await openSpawn({ [group.fixed ? 'groupName' : 'defaultGroup']: group.name, initialMessage: postText(text), attachments: files.map(({ url, ...file }) => file), from: { ...from, keeps: true, onSpawned } });
     } catch (error) { notify(error.message, true); }
   });
   // spawnAgain is for the entry of a start that failed.
@@ -211,6 +229,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     },
     spawn,
     spawnAgain,
+    spawnWith,
+    spawnsFrom: (channel) => !!spawnGroup(channel, snapshot()),
     // Whoever is in as the Steward (steward) is out when the role is, and stays when it is
     // of the channel's group. Without an id nobody has the role.
     takeOut: (channel, { id, name, invited = false, steward = false, byRole = false }) => orToast(() => membership(async () => {

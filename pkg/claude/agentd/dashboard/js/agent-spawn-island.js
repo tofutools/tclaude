@@ -1,5 +1,5 @@
 import { ChatStartField, loadChatPlaces, useChatPlaces } from './chat-start-field.js';
-import { isThreadID, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
+import { isThreadID, keptFiles, newFiles, nothingNew, threadOfFailure } from './chat-start-model.js';
 import { claimChange, claimField } from './form-fill.js';
 import { FormFillBar } from './form-fill-bar.js';
 import { SavedPromptChips } from './saved-prompts.js';
@@ -90,7 +90,7 @@ import {
   resolvedDefaultOption, harnessBuiltinModeOptionLabel,
 } from './resolved-defaults.js';
 import { shortcutText, withShortcut } from './keybindings.js';
-import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
+import { AttachmentList, useAttachmentIntake, withPreviews } from './attachment-intake.js';
 import { attachKey } from './attachment-files.js';
 
 const html = htm.bind(h);
@@ -214,9 +214,6 @@ function SettingOptions({ setting, optionLabel = null }) {
       : `${mode}${mode === setting.recommended ? ' (recommended)' : ''}`,
   }));
 }
-
-// withPreviews are files that the opener had, with thumbnails of this dialog's own.
-const withPreviews = (files) => (files || []).map((entry) => ({ ...entry, url: (entry.file.type || '').startsWith('image/') ? URL.createObjectURL(entry.file) : '' }));
 
 // storedQueuedAttachments lists a reopened queued spawn's stored attachments
 // as dialog attachment entries (no File: they stay on the daemon).
@@ -476,7 +473,9 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
 	}, [draft.group, draft.profile, draft.environment, context.groups, profiles]);
   const attachmentsChanged = attachments.some((attachment) => attachment.file)
     || attachments.length !== storedQueuedAttachments(queued).length;
-  const dirty = spawnDraftIsDirty(draft, baseline, attachmentsChanged ? 1 : 0);
+  // What the opener keeps is not lost when the form closes.
+  const kept = !!current.options.from?.keeps;
+  const dirty = spawnDraftIsDirty(draft, kept ? { ...baseline, ...carried } : baseline, (kept ? !keptFiles(attachments, current.options.attachments) : attachmentsChanged) ? 1 : 0);
   const nameHint = spawnNameHint(draft.name, context.normalizeNames);
   const permissionsLabel = spawnPermissionIndicator(draft.permissionOverrides);
   const selectedRoles = (draft.roleRefs || []).map((name) =>
