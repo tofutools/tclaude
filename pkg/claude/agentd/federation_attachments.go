@@ -101,18 +101,19 @@ func fedAttachmentPeerDir(instance string) string {
 	return filepath.Join(operatorMessageAttachmentsBase, "federation", instance)
 }
 
-// fedAttachmentUsage sums the bytes stored for one peer.
+// fedAttachmentUsage sums the bytes stored for one peer, each file on disk once.
 func fedAttachmentUsage(instance string) int64 {
-	var n int64
-	_ = filepath.WalkDir(fedAttachmentPeerDir(instance), func(_ string, d fs.DirEntry, err error) error {
+	var files []db.SentFile
+	_ = filepath.WalkDir(fedAttachmentPeerDir(instance), func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if info, err := d.Info(); err == nil {
-				n += info.Size()
+				files = append(files, db.SentFile{Path: path, Size: info.Size()})
 			}
 		}
 		return nil
 	})
-	return n
+	used, _ := roomOf(files, nil)
+	return used.all
 }
 
 // storeFedAttachments writes validated attachments into a fresh directory
@@ -146,6 +147,7 @@ func storeMessageAttachments(dir string, atts []proto.AttachmentPayload) ([]db.A
 			_ = os.RemoveAll(dir)
 			return nil, "", err
 		}
+		shareStoredFile(path, int64(len(a.Data)))
 		rows = append(rows, db.AgentMessageAttachment{Filename: name, ContentType: ct, SizeBytes: int64(len(a.Data)), StoragePath: path})
 	}
 	return rows, dir, nil

@@ -109,6 +109,14 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 			Files: []db.ChatFile{{Filename: "shot.png", ContentType: "image/png", SizeBytes: 9, StoragePath: filepath.Join(old, shot)}}})
 		require.NoError(t, err)
 
+		// The same file with a message to the operator: stored once, under both names.
+		sent := ".tclaude/data/human-message-files/.incoming/artifact-2"
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(old, sent)), 0o700))
+		require.NoError(t, os.Link(filepath.Join(old, shot), filepath.Join(old, sent)))
+		_, err = db.InsertHumanMessageWithAttachments(&db.HumanMessage{FromConv: "conv-1", Body: "look"},
+			[]*db.HumanMessageAttachment{{Filename: "shot.png", ContentType: "image/png", SizeBytes: 9, StoragePath: filepath.Join(old, sent)}})
+		require.NoError(t, err)
+
 		own, _, err := db.AddChatPost(db.NewChatPost{ChannelID: channel.ID, Author: db.ChatOperator, AuthorName: db.ChatOperator, Body: "mine"})
 		require.NoError(t, err)
 
@@ -143,6 +151,15 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 		}
 		assert.Equal(t, filepath.Join(home, shot), query[string](t, home, "SELECT storage_path FROM chat_post_files WHERE post_id = '"+post.ID+"'"))
 		assert.Equal(t, "a picture", read(shot))
+		assert.Equal(t, filepath.Join(home, sent), query[string](t, home, "SELECT storage_path FROM human_message_attachments"))
+		assert.Equal(t, "a picture", read(sent))
+		if _, isRestic := store.(*fleetbackup.Restic); isRestic {
+			a, err := os.Stat(filepath.Join(home, shot))
+			require.NoError(t, err)
+			b, err := os.Stat(filepath.Join(home, sent))
+			require.NoError(t, err)
+			assert.True(t, os.SameFile(a, b), "it is still stored once")
+		}
 		assert.Equal(t, db.ChatOperator, query[string](t, home, "SELECT author FROM chat_posts WHERE id = '"+own.ID+"'"), "a restore is no import")
 		assert.Equal(t, "", query[string](t, home, fmt.Sprintf("SELECT from_conv FROM agent_messages WHERE id = %d", mail)))
 		assert.Equal(t, 1, query[int](t, home, fmt.Sprintf("SELECT COUNT(*) FROM operator_agent_messages WHERE message_id = %d", mail)))

@@ -235,6 +235,7 @@ func copyProfileAttachments(dir string) ([]db.AgentMessageAttachment, []string, 
 			_ = os.RemoveAll(destDir)
 			return nil, nil, "", fmt.Errorf("stat attachment: %w", err)
 		}
+		shareStoredFile(dst, fi.Size())
 		total += fi.Size()
 		ct := mime.TypeByExtension(filepath.Ext(f.Name))
 		if ct == "" {

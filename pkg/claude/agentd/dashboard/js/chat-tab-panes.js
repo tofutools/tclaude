@@ -16,7 +16,8 @@ import { alongText, canWrite, cardForChannel, directWith, isDirect, newsByThread
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
-import { FilterButton, FilterRow, rowStays } from './chat-tab-filter.js';
+import { FilterButton, rowStays, withoutWords } from './chat-tab-filter.js';
+import { ChannelSearch, SearchButton } from './chat-tab-search-row.js';
 import { noteGroup } from './chat-tab-spawn.js';
 import { MuteButton } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -139,17 +140,17 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} places=${places} jump=${jump} />
         ${onThreads && channel.version > 0 && html`<${ThreadsButton} channel=${channel} onThreads=${onThreads} />`}
-        ${filter && channel.version > 0 && html`<${FilterButton} ...${filter} hidden=${counts?.hidden_new} open=${filter.open || rowStays(filter.item)} />`}
+        ${filter && channel.version > 0 && html`${!filter.searching && html`<${FilterButton} ...${filter} hidden=${counts?.hidden_new} open=${filter.open || rowStays(filter.item)} />`}<${SearchButton} filter=${filter} />`}
         <${MembersButton} writing=${writing} />
         ${(!isDirect(channel) || (directWith(channel.address) && channel.version > 0)) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}</div>`}
     </div>
     <${NotAdded} channel=${channel} actions=${writing.actions} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
-    ${filter && (filter.open || rowStays(filter.item)) && html`<${FilterRow} item=${filter.item} channel=${channel} people=${filter.people} counts=${counts} focusNow=${filter.focusNow} onFilter=${filter.onFilter} />`}
+    ${filter && channel?.version > 0 && html`<${ChannelSearch} filter=${filter} channel=${channel} name=${titled.name} counts=${counts} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} opening=${opening} onThread=${onThread} places=${places} jump=${jump} marks=${!writing.phone}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
-      empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : nothingYet(channel)}</p>`} />
+      empty=${html`<p class="ui-empty chat-none">${filter?.item ? (withoutWords(filter.item) ? 'No post fits the filter.' : 'Nothing found with these words.') : nothingYet(channel)}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} takeFocus=${takeFocus} />`}
   </section>`;
 }

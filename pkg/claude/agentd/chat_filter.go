@@ -45,6 +45,8 @@ type chatFiltered struct {
 	db.ChatFilter
 	fit   db.ChatMatches
 	total int
+	// until is when the search is stopped.
+	until time.Time
 }
 
 func chatFiltering(q url.Values) bool {
@@ -94,16 +96,19 @@ func chatFilterOf(r *http.Request, by chatCaller, c *db.ChatChannel, rootID stri
 		}
 		f.HasNew = true
 	}
+	out.until = time.Now().Add(chatSearchTime(by))
+	ctx, cancel := context.WithDeadline(r.Context(), out.until)
+	defer cancel()
 	if q.Get("by") != "" {
-		if f.Authors, err = chatSearchAuthors(by, q.Get("by")); err != nil {
+		if f.Authors, err = chatSearchAuthors(ctx, by, q.Get("by"), c.ID); errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, chatSearchStopped("")
+		} else if err != nil {
 			return nil, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), chatSearchTimeout)
-	defer cancel()
 	out.fit, out.total, err = db.FilterChatChannel(ctx, c.ID, *f)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, &chatRefError{status: http.StatusServiceUnavailable, code: "timeout", message: "the search took too long and was stopped; search for more words"}
+		return nil, chatSearchStopped("")
 	}
 	return out, err
 }
@@ -141,7 +146,7 @@ func (f *chatFiltered) view(by chatCaller, c *db.ChatChannel, readSeq *int64) (c
 }
 
 // addFound says of each post for which answer it is shown.
-func (f *chatFiltered) addFound(posts []chatPostJSON) error {
+func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) error {
 	var ids []string
 	at := map[string]int{}
 	for i, p := range posts {
@@ -152,7 +157,12 @@ func (f *chatFiltered) addFound(posts []chatPostJSON) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	found, err := db.ChatFoundIn(ids, f.Text)
+	ctx, cancel := context.WithDeadline(parent, f.until)
+	defer cancel()
+	found, err := db.ChatFoundIn(ctx, ids, f.Text)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return chatSearchStopped("")
+	}
 	for _, hit := range found {
 		p := hit.Post
 		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), Outside: chatFromOutside(p),

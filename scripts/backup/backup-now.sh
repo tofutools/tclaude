@@ -137,7 +137,6 @@ restic backup --tag tclaude-by-hand \
   --exclude="$HOME/.tclaude/data/chat-files-there" \
   --exclude="$HOME/.tclaude/data/profiles" \
   --exclude="$HOME/.tclaude/data/knowledge" \
-  --exclude="$HOME/.tclaude/data/human-message-files/.incoming" \
   --exclude="$HOME/.tclaude/data/output.log*" \
   --exclude="$HOME/.tclaude/data/pane-input-locks" \
   --exclude='*.sock' \
