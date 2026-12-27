@@ -6,21 +6,29 @@ import { createPreactHarness } from './preact-harness.mjs';
 
 const dashboard = new URL('../dashboard/', import.meta.url);
 
-// asksWholePage is whether a selector has :has(…) on an element that all others are in, so
-// that whatever is put in or taken out anywhere makes the browser style the page again. A
-// child that is named by its tag (> body.wizard) does not: only the body itself is one.
+const WHOLE = /^(html|body|main|\*)(?![\w-])|:root|\[data-(open-tab|layout|process-editor|jobs-drawer|sheet-open|prs-open|access-banner)\b/;
+
+// asksWholePage is whether a selector has :has(…) on an element that all others are in, or on
+// any element, so that whatever is put in or taken out anywhere makes the browser style the
+// page again. What it asks of the body itself (> body.wizard) does not.
 function asksWholePage(selector) {
-  const plain = selector.replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...plain.matchAll(/(^|[\s,>+~(])((?:html|body|main|:root|\*)[^\s,>+~]*?|\[data-(?:open-tab|layout)[^\]]*\][^\s,>+~]*?)?:has\(\s*(>\s*body)?/g)]
-    .some(([, , of, child]) => of && !child);
+  return [...selector.matchAll(/:has\(/g)].some(({ index }) => {
+    let from = index;
+    for (let depth = 0; from > 0; from--) {
+      const c = selector[from - 1];
+      if (c === ')') depth++;
+      else if (c === '(') { if (depth) depth--; else if (from < index) break; } // x:not(:has(…)) asks x
+      else if (!depth && /[\s,>+~]/.test(c)) break;
+    }
+    const of = selector.slice(from, index);
+    return (!of || WHOLE.test(of)) && !/^:has\(\s*>\s*body[.\w-]*\s*\)/.test(selector.slice(index));
+  });
 }
 
 test('no rule makes a small change style the whole page', async () => {
-  assert.ok(asksWholePage('body:has(#tab-chat.active) main'));
-  assert.ok(asksWholePage('.x, html:has(.y)'));
-  assert.ok(asksWholePage(':root[data-layout="phone"]:has(.sheet) nav'));
-  assert.ok(!asksWholePage(':root:has(> body.wizard)'));
-  assert.ok(!asksWholePage('.companion-body.has-cards:has(> .companion-input)'));
+  for (const bad of ['body:has(#tab-chat.active) main', '.x, html:has(.y)', ':root[data-layout="phone"]:has(.sheet) nav', ':root:has(> body .x) y',
+    ':root:has(> body:has(.x)) y', 'body:not(.a, .b):has(.x) y', '[data-prs-open]:has(.x) y', '.x :has(.y)', '*:has(.x)', 'body:not(:has(.x)) y']) assert.ok(asksWholePage(bad), bad);
+  for (const good of [':root:has(> body.wizard)', '.companion-body.has-cards:has(> .companion-input)', 'body .x:has(.y)', 'main-card:has(.x)', '.x:not(:has(.y)) z']) assert.ok(!asksWholePage(good), good);
   const found = [];
   for (const name of (await readdir(dashboard)).filter((file) => file.endsWith('.css'))) {
     const css = (await readFile(new URL(name, dashboard), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
