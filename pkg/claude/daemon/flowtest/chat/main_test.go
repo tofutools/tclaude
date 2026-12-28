@@ -3,7 +3,7 @@ package chat_test
 import (
 	"testing"
 
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 func TestMain(m *testing.M) { flowtest.Main(m) }

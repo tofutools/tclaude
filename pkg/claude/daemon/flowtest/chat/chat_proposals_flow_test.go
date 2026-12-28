@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // Scenario: an agent proposes the operator's thread as done. It waits for them in a list of

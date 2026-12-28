@@ -22,6 +22,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// testHelpers holds the helpers that tests of several packages share. It is
+// called testdata, which Go's `./...` and these walks leave out, so that
+// GitHub's code scan doesn't read them; the guards here do.
+const testHelpers = "pkg/testdata"
+
 // importRule says which packages may use one package. Paths are below the
 // module; "x/..." is x and all below it, "." the module's own main.go.
 type importRule struct {
@@ -36,13 +41,13 @@ type importRule struct {
 var importRules = []importRule{
 	{
 		pkg:   "pkg/claude/agentd",
-		users: []string{"pkg/claude/daemon/..."},
+		users: []string{"pkg/claude/daemon/...", testHelpers + "/flowtest"},
 		why:   "agentd takes half a minute to compile; what imports it is compiled after it, and the daemon's files are handed in by pkg/claude/daemon",
 		debt:  []string{"pkg/claude/ask"},
 	},
 	{
 		pkg:   "pkg/claude/daemon",
-		users: []string{"pkg/claude", "cmd/tclaude-agentd", "pkg/claude/daemon/flowtest/..."},
+		users: []string{"pkg/claude", "cmd/tclaude-agentd", testHelpers + "/flowtest"},
 		why:   "it's the top of the daemon: only the programs stand above it",
 	},
 	{
@@ -62,7 +67,7 @@ var importRules = []importRule{
 	},
 	{
 		pkg: "pkg/claude/agent",
-		users: []string{"pkg/claude", "pkg/claude/ask", "pkg/claude/daemon", "pkg/claude/daemon/flowtest", "pkg/claude/federationcmd", "pkg/claude/host", "pkg/claude/instructionscmd", "pkg/claude/pafcmd",
+		users: []string{"pkg/claude", "pkg/claude/ask", "pkg/claude/daemon", testHelpers + "/flowtest", "pkg/claude/federationcmd", "pkg/claude/host", "pkg/claude/instructionscmd", "pkg/claude/pafcmd",
 			"pkg/claude/pickup", "pkg/claude/processcmd", "pkg/claude/proxy", "pkg/claude/setup", "pkg/claude/usage"},
 		why: "it's the CLI: other commands may use it, and the daemon's top and the flow tests' helpers; agentd and what lies below may not. What both sides need is in pkg/claude/agentwire",
 	},
@@ -108,7 +113,7 @@ func TestImports_PackagesUseOnlyWhatIsBelowThem(t *testing.T) {
 			}
 			name := e.Name()
 			_, nested := os.Stat(filepath.Join(file, "go.mod"))
-			if nested == nil || name == "testdata" || name == "node_modules" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+			if nested == nil || name == "testdata" && file != filepath.Join(root, testHelpers) || name == "node_modules" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -140,6 +145,16 @@ func TestImports_PackagesUseOnlyWhatIsBelowThem(t *testing.T) {
 		return nil
 	}))
 
+	for used, by := range users {
+		if strings.HasPrefix(used, testHelpers+"/") {
+			for user, file := range by {
+				assert.True(t, strings.HasPrefix(user, testHelpers+"/"),
+					"%s imports %s, which is for tests: GitHub's code scan would read it again", file, used)
+			}
+		}
+	}
+	require.NotEmpty(t, users[testHelpers+"/testharness"], "the shared test helpers were not read")
+
 	for _, rule := range importRules {
 		require.NotEmpty(t, users[rule.pkg], "nothing imports %s: it moved, or the rule can go", rule.pkg)
 		for user, file := range users[rule.pkg] {
@@ -149,5 +164,18 @@ func TestImports_PackagesUseOnlyWhatIsBelowThem(t *testing.T) {
 		for _, user := range rule.debt {
 			assert.Contains(t, users[rule.pkg], user, "%s doesn't import %s any more: take it out of the rule's debt", user, rule.pkg)
 		}
+	}
+}
+
+// `./...` leaves the shared test helpers out, so CI's lint has to name each folder.
+func TestLintNamesTheSharedTestHelpers(t *testing.T) {
+	root := moduleRoot(t)
+	lint, err := os.ReadFile(filepath.Join(root, ".github/workflows/reusable-lint.yml"))
+	require.NoError(t, err)
+	folders, err := os.ReadDir(filepath.Join(root, testHelpers))
+	require.NoError(t, err)
+	require.NotEmpty(t, folders)
+	for _, folder := range folders {
+		assert.Contains(t, strings.Fields(string(lint)), "./"+testHelpers+"/"+folder.Name())
 	}
 }

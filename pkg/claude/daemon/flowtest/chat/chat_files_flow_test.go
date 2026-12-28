@@ -24,8 +24,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Scenario: an agent posts a file. Who reads the channel gets it, and nobody

@@ -1,9 +1,9 @@
-// The helpers of daemon/flowtest under the names that the tests here know them by. A test that moves
+// The helpers of testdata/flowtest under the names that the tests here know them by. A test that moves
 // to a package of its own uses flowtest itself.
 
 package agentd_test
 
-import "github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+import "github.com/tofutools/tclaude/pkg/testdata/flowtest"
 
 const chatAnn = flowtest.ChatAnn
 const chatBob = flowtest.ChatBob

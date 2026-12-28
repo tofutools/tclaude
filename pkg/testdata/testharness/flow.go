@@ -251,7 +251,7 @@ func launchHarnessBuiltinMode(harnessName, harnessBuiltinMode, implementation st
 // before the seam, so the production Spawner signature is satisfied with no
 // behaviour change for Claude Code.
 func (s *simSpawner) SpawnNew(args clcommon.SpawnArgs) error {
-	if err := checkSpawnDirProofMarker(args); err != nil {
+	if err := CheckSpawnDirProofMarker(args); err != nil {
 		return err
 	}
 	if err := checkOpenCodeManagedLaunch(args); err != nil {
@@ -260,7 +260,7 @@ func (s *simSpawner) SpawnNew(args clcommon.SpawnArgs) error {
 	if args.Harness == codexHarnessName {
 		return s.spawnNewCodex(args)
 	}
-	if args.Harness == copilotHarnessName {
+	if args.Harness == CopilotHarnessName {
 		return s.spawnNewCopilot(args)
 	}
 	if args.Harness == geminiHarnessName {
@@ -415,13 +415,13 @@ func (s *simSpawner) SpawnNew(args clcommon.SpawnArgs) error {
 // relaunches its CodexSim (located by conv-id, or hydrated from the
 // on-disk rollout); everything else re-attaches a CCSim exactly as before.
 func (s *simSpawner) SpawnResume(args clcommon.SpawnArgs) error {
-	if err := checkSpawnDirProofMarker(args); err != nil {
+	if err := CheckSpawnDirProofMarker(args); err != nil {
 		return err
 	}
 	if args.Harness == codexHarnessName {
 		return s.spawnResumeCodex(args)
 	}
-	if args.Harness == copilotHarnessName {
+	if args.Harness == CopilotHarnessName {
 		return s.spawnResumeCopilot(args)
 	}
 	if args.Harness == geminiHarnessName {
@@ -552,7 +552,7 @@ func checkOpenCodeManagedLaunch(args clcommon.SpawnArgs) error {
 	return nil
 }
 
-func checkSpawnDirProofMarker(args clcommon.SpawnArgs) error {
+func CheckSpawnDirProofMarker(args clcommon.SpawnArgs) error {
 	proof := args.CwdWriteProof
 	if proof == "" {
 		proof = args.DirWriteProof

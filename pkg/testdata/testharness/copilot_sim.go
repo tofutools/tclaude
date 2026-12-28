@@ -115,7 +115,7 @@ type CopilotSim struct {
 	// exercise is a guard nobody knows still fires. A real *testing.T aborts
 	// the goroutine on Fatalf, so a test asserting "the guard fired" needs a
 	// recorder in its place.
-	t copilotSimT
+	t CopilotSimT
 
 	mu sync.Mutex
 
@@ -161,8 +161,8 @@ var (
 	_ paneRenderer = (*CopilotSim)(nil)
 )
 
-// copilotSimT is the subset of *testing.T the simulator uses.
-type copilotSimT interface {
+// CopilotSimT is the subset of *testing.T the simulator uses.
+type CopilotSimT interface {
 	Helper()
 	Errorf(format string, args ...any)
 	Fatalf(format string, args ...any)
@@ -237,14 +237,14 @@ const (
 // so the parse failure is reported and the sim is left dead.
 func NewCopilotSim(t *testing.T, home, cwd, launchCmd string) (*CopilotSim, error) {
 	t.Helper()
-	return newCopilotSim(t, copilotfixture.LoadHookCapture(t, copilotfixture.HookScenarioClaudeDialect),
+	return NewCopilotSimReporting(t, copilotfixture.LoadHookCapture(t, copilotfixture.HookScenarioClaudeDialect),
 		home, cwd, launchCmd)
 }
 
-// newCopilotSim is NewCopilotSim over the narrowed reporting interface, so the
+// NewCopilotSimReporting is NewCopilotSim over the narrowed reporting interface, so the
 // package's own tests can drive it with a recorder. The hook capture is passed
 // in because loading it needs a real *testing.T.
-func newCopilotSim(t copilotSimT, capture copilotfixture.HookCapture,
+func NewCopilotSimReporting(t CopilotSimT, capture copilotfixture.HookCapture,
 	home, cwd, launchCmd string,
 ) (*CopilotSim, error) {
 	t.Helper()
@@ -259,7 +259,7 @@ func newCopilotSim(t copilotSimT, capture copilotfixture.HookCapture,
 	if convID == "" {
 		// A launch with neither is a human `copilot` invocation, which mints
 		// its own id. tclaude never does this on a daemon path.
-		convID = generateConvID()
+		convID = GenerateConvID()
 	}
 	if cwd == "" {
 		// Refused rather than defaulted. The obvious default — somewhere under
@@ -330,7 +330,7 @@ func (c *CopilotSim) Launch() CopilotLaunch {
 // alone; something has to write this file first.
 func TrustCopilotFolder(t *testing.T, home, dir string) {
 	t.Helper()
-	h, err := harness.Resolve(copilotHarnessName)
+	h, err := harness.Resolve(CopilotHarnessName)
 	if err != nil {
 		t.Fatalf("copilot sim: resolving the Copilot harness: %v", err)
 	}
@@ -1131,13 +1131,13 @@ func CopilotHomeFor(home string) string {
 	return filepath.Join(home, ".copilot")
 }
 
-// copilotHarnessName is the harness tag the production spawn path threads for
+// CopilotHarnessName is the harness tag the production spawn path threads for
 // a Copilot agent. Declared here rather than imported so the constant's
 // spelling is asserted once, in copilot_sim_test.go, against
 // harness.CopilotName.
-const copilotHarnessName = "copilot"
+const CopilotHarnessName = "copilot"
 
-// copilotBuildLaunchCommand renders the REAL production launch string for a
+// CopilotBuildLaunchCommand renders the REAL production launch string for a
 // simulated spawn.
 //
 // This is the seam that makes the simulator worth having, and also its one
@@ -1152,8 +1152,8 @@ const copilotHarnessName = "copilot"
 // mirrors the fields the Copilot spawner reads rather than reusing the
 // original. A field production threads and this does not would be invisible
 // here; that is a known gap, not a claim of coverage.
-func copilotBuildLaunchCommand(args copilotLaunchArgs) (string, error) {
-	h, err := harness.Resolve(copilotHarnessName)
+func CopilotBuildLaunchCommand(args CopilotLaunchArgs) (string, error) {
+	h, err := harness.Resolve(CopilotHarnessName)
 	if err != nil {
 		return "", err
 	}
@@ -1171,8 +1171,8 @@ func copilotBuildLaunchCommand(args copilotLaunchArgs) (string, error) {
 	return h.Spawn.BuildCommand(spec), nil
 }
 
-// copilotLaunchArgs is the subset of a spawn the Copilot spawner consumes.
-type copilotLaunchArgs struct {
+// CopilotLaunchArgs is the subset of a spawn the Copilot spawner consumes.
+type CopilotLaunchArgs struct {
 	Cwd            string
 	EnvExports     string
 	SessionID      string

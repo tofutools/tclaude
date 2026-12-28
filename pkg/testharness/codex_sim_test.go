@@ -1,4 +1,4 @@
-package testharness
+package testharness_test
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // codexEnvelope is the {timestamp, type, payload} line shape every Codex
@@ -66,7 +68,7 @@ func payloadType(env codexEnvelope) string {
 
 func TestCodexSim_EmitsValidEnvelopes(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/home/gigur/git/testcodex")
+	cx := testharness.NewCodexSim(t, home, "/home/gigur/git/testcodex")
 	if err := cx.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -101,7 +103,7 @@ func TestCodexSim_EmitsValidEnvelopes(t *testing.T) {
 func TestCodexSim_SessionMetaShape(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/gigur/git/testcodex"
-	cx := NewCodexSim(t, home, cwd)
+	cx := testharness.NewCodexSim(t, home, cwd)
 	if err := cx.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -129,14 +131,14 @@ func TestCodexSim_SessionMetaShape(t *testing.T) {
 
 func TestCodexSim_NextEventTimeConfiguredBeforeStartSkipsSessionMeta(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	next := time.Date(2026, time.July, 14, 12, 0, 0, 321_000_000, time.UTC)
 	cx.SetNextEventTime(next)
 
 	if err := cx.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if err := cx.WriteTokenCount(CodexTokenUsage{}, CodexTokenUsage{}); err != nil {
+	if err := cx.WriteTokenCount(testharness.CodexTokenUsage{}, testharness.CodexTokenUsage{}); err != nil {
 		t.Fatalf("WriteTokenCount: %v", err)
 	}
 
@@ -154,14 +156,14 @@ func TestCodexSim_NextEventTimeConfiguredBeforeStartSkipsSessionMeta(t *testing.
 	if got, _ := envs[0].Payload["timestamp"].(string); got != envs[0].Timestamp {
 		t.Errorf("session metadata payload timestamp = %q, want envelope timestamp %q", got, envs[0].Timestamp)
 	}
-	if got, want := envs[1].Timestamp, formatCodexTime(next); got != want {
+	if got, want := envs[1].Timestamp, testharness.FormatCodexTime(next); got != want {
 		t.Errorf("first event timestamp = %q, want %q", got, want)
 	}
 }
 
 func TestCodexSim_UserTurnLines(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	if err := cx.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -198,7 +200,7 @@ func TestCodexSim_UserTurnLines(t *testing.T) {
 
 func TestCodexSim_FullExchangeShape(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	_ = cx.Start()
 	if err := cx.WriteExchange("hi", "yo"); err != nil {
 		t.Fatalf("WriteExchange: %v", err)
@@ -246,7 +248,7 @@ func TestCodexSim_RoundTripAgainstRealFixture(t *testing.T) {
 	real := readRollout(t, filepath.Join("testdata", "codex_rollout_v0139.jsonl"))
 
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/home/gigur/git/testcodex")
+	cx := testharness.NewCodexSim(t, home, "/home/gigur/git/testcodex")
 	_ = cx.Start()
 	_ = cx.WriteExchange("hello", "Hello. How can I help?")
 	sim := readRollout(t, cx.RolloutPath)
@@ -289,7 +291,7 @@ func TestCodexSim_RoundTripAgainstRealFixture(t *testing.T) {
 
 func TestCodexSim_ReceiveBuffersUntilEnter(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	_ = cx.Start()
 
 	cx.Receive("hel")
@@ -307,7 +309,7 @@ func TestCodexSim_ReceiveBuffersUntilEnter(t *testing.T) {
 
 func TestCodexSim_TitleFromFirstUserMessage(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	_ = cx.Start()
 	_ = cx.WriteUserInput("implement the parser")
 	if got := cx.Title(); got != "implement the parser" {
@@ -322,10 +324,10 @@ func TestCodexSim_TitleFromFirstUserMessage(t *testing.T) {
 
 func TestCodexSim_OnInputOverride(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	_ = cx.Start()
 
-	cx.OnInput("/quit", func(c *CodexSim, _ string) bool {
+	cx.OnInput("/quit", func(c *testharness.CodexSim, _ string) bool {
 		c.MarkDead()
 		return true
 	})
@@ -338,7 +340,7 @@ func TestCodexSim_OnInputOverride(t *testing.T) {
 
 func TestCodexSim_CommandDelayIsAsync(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	_ = cx.Start()
 	started, release, done := cx.SetCommandBarrier("")
 	t.Cleanup(release)
@@ -380,7 +382,7 @@ func TestCodexSim_CommandDelayIsAsync(t *testing.T) {
 
 func TestCodexSim_RolloutPathIsDateIndexed(t *testing.T) {
 	home := t.TempDir()
-	cx := NewCodexSim(t, home, "/work")
+	cx := testharness.NewCodexSim(t, home, "/work")
 	rel, err := filepath.Rel(filepath.Join(home, ".codex", "sessions"), cx.RolloutPath)
 	if err != nil {
 		t.Fatalf("rollout path not under sessions tree: %v", err)
@@ -397,14 +399,14 @@ func TestCodexSim_RolloutPathIsDateIndexed(t *testing.T) {
 
 func TestCodexSim_HydrateResumesExistingRollout(t *testing.T) {
 	home := t.TempDir()
-	id := generateConvID()
-	cx := NewCodexSimWithID(t, home, id, "/work")
+	id := testharness.GenerateConvID()
+	cx := testharness.NewCodexSimWithID(t, home, id, "/work")
 	_ = cx.Start()
 	_ = cx.WriteUserInput("original prompt")
 	cx.Shutdown()
 
 	// Resume: a fresh CodexSim that locates the rollout by id.
-	resumed := HydrateCodexSim(t, home, id, "/work")
+	resumed := testharness.HydrateCodexSim(t, home, id, "/work")
 	if resumed.RolloutPath != cx.RolloutPath {
 		t.Errorf("resumed path %q != original %q", resumed.RolloutPath, cx.RolloutPath)
 	}

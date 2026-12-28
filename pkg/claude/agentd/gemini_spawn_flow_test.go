@@ -12,12 +12,12 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Daemon-spawned Gemini CLI panes, driven through the production spawn,
 // rename, compact, stop and resume paths against a simulator that writes the
-// CLI's own chat-file layout (pkg/testharness/gemini_sim.go).
+// CLI's own chat-file layout (pkg/testdata/testharness/gemini_sim.go).
 //
 // The simulator is launched from the REAL spawner's output, and the
 // conversation reads go through the REAL Gemini ConvStore, so a flag respelling

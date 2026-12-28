@@ -17,7 +17,7 @@ import (
 // code that isn't a test may use them, or import those packages, and each function among them stops
 // outside a test program. So nothing there may run one when the program starts.
 func TestTestOnlyNames(t *testing.T) {
-	const agentd, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/flowtest"
+	const agentd, flowtest = "pkg/claude/agentd", "pkg/testdata/flowtest"
 	root := moduleRoot(t)
 	parse := func(path string) *ast.File {
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
@@ -85,7 +85,7 @@ func TestTestOnlyNames(t *testing.T) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if d.Name() == "node_modules" || d.Name() == "testdata" || rel == flowtest || rel != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.Name() == "node_modules" || d.Name() == "testdata" && rel != helperRoot || rel == flowtest || rel != "." && strings.HasPrefix(d.Name(), ".") {
 				return filepath.SkipDir
 			}
 			return nil

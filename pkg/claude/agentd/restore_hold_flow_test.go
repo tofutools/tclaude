@@ -18,7 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Scenario: the daemon runs on a machine restored from a backup. It answers
