@@ -104,12 +104,6 @@ func SetChatPieceFreedForTest(freed func()) func() {
 	return func() { SetChatPieceFreedForTest(before) }
 }
 
-// ChatLineNowForTest is the time by that clock.
-func ChatLineNowForTest() time.Time {
-	onlyInTests()
-	return chatLineNow()
-}
-
 // SetChatLineClockForTest is the clock by which pieces of files between machines are fast or slow.
 func SetChatLineClockForTest(now func() time.Time) func() {
 	onlyInTests()
