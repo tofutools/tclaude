@@ -45,7 +45,7 @@ func processTemplatesCmd() *cobra.Command {
 // reads only a few of them, but `ls --json` re-serializes these values as the
 // listing contract, so a field dropped here is a field silently withheld from
 // machine consumers. Keep them in step with processTemplateVersionView and
-// processTemplateListView in pkg/claude/agentd/process_templates.go.
+// processTemplateListView in pkg/claude/daemon/processes/process_templates.go.
 // Attribution is genuinely optional: legacy and hand-written versions carry no
 // actor or authoredAt, so consumers must not require them.
 type processTemplateVersionJSON struct {

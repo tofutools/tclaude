@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// The names in the testonly_*.go of agentd and the chat are in normal code only for the flow tests in packages of their own. No
+// The names in the testonly_*.go of agentd, the chat and the processes are in normal code only for the flow tests in packages of their own. No
 // code that isn't a test may use them, or import those packages, and each function among them stops
 // outside a test program. So nothing there may run one when the program starts.
 func TestTestOnlyNames(t *testing.T) {
-	const agentd, chat, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/chat", "pkg/testdata/flowtest"
+	const agentd, chat, processes, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/chat", "pkg/claude/daemon/processes", "pkg/testdata/flowtest"
 	root := moduleRoot(t)
 	parse := func(path string) *ast.File {
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
@@ -29,15 +29,14 @@ func TestTestOnlyNames(t *testing.T) {
 
 	names := map[string]string{} // name → its file
 	var values []ast.Expr        // what their variables start with
-	files, err := filepath.Glob(filepath.Join(root, agentd, "testonly_*.go"))
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, dir := range []string{agentd, chat, processes} {
+		found, err := filepath.Glob(filepath.Join(root, dir, "testonly_*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, found...)
 	}
-	chats, err := filepath.Glob(filepath.Join(root, chat, "testonly_*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, chats...)
 	for _, path := range files {
 		file := filepath.Base(path)
 		for _, d := range parse(path).Decls {
@@ -66,7 +65,8 @@ func TestTestOnlyNames(t *testing.T) {
 			}
 		}
 	}
-	if names["AsHumanPeer"] != "testonly_checks.go" || names["SetChatMachineForTest"] != "testonly_chat.go" {
+	if names["AsHumanPeer"] != "testonly_checks.go" || names["SetChatMachineForTest"] != "testonly_chat.go" ||
+		names["WaitForProcessDispatchForTest"] != "testonly_processes.go" {
 		t.Fatal("the test-only names were not found")
 	}
 
@@ -80,7 +80,7 @@ func TestTestOnlyNames(t *testing.T) {
 	}
 
 	read := 0
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func TestTestOnlyNames(t *testing.T) {
 			return nil
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
-		here := dir == agentd || dir == chat
+		here := dir == agentd || dir == chat || dir == processes
 		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || here && strings.HasPrefix(d.Name(), "testonly_") {
 			return nil
 		}
@@ -104,7 +104,7 @@ func TestTestOnlyNames(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), chat+`"`) && !strings.Contains(string(raw), flowtest) {
+		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), chat+`"`) && !strings.Contains(string(raw), processes+`"`) && !strings.Contains(string(raw), flowtest) {
 			return nil
 		}
 		read++

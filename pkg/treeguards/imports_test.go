@@ -62,8 +62,13 @@ var importRules = []importRule{
 	},
 	{
 		pkg:   "pkg/claude/daemon/processseam",
-		users: []string{"pkg/claude/agentd", "pkg/claude/daemon"},
+		users: []string{"pkg/claude/agentd", "pkg/claude/daemon", "pkg/claude/daemon/processes"},
 		why:   "it's between the processes and agentd; the chat and the processes don't know each other",
+	},
+	{
+		pkg:   "pkg/claude/daemon/processes",
+		users: []string{"pkg/claude/daemon", testHelpers + "/flowtest"},
+		why:   "the processes stand beside agentd: they know each other by the lists of pkg/claude/daemon/processseam only",
 	},
 	{
 		pkg:   "pkg/claude/daemon/core",

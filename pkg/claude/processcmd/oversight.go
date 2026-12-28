@@ -19,7 +19,7 @@ import (
 
 // Run oversight on the command line: raise a concern about a run, answer one
 // you hold, list a run's concerns, and set who oversees a run. The daemon
-// side is pkg/claude/agentd/process_oversight*.go.
+// side is pkg/claude/daemon/processes/process_oversight*.go.
 
 // processRunOverseerJSON mirrors the daemon's overseer view.
 type processRunOverseerJSON struct {
