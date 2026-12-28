@@ -199,8 +199,7 @@ func boardConfigImport(w http.ResponseWriter, r *http.Request, op string, ref bo
 	rec := httptest.NewRecorder()
 	handleConfigBundleImport(rec, inner)
 	if rec.Code != 200 {
-		w.WriteHeader(rec.Code)
-		_, _ = w.Write(rec.Body.Bytes())
+		copyRecorded(w, rec)
 		return
 	}
 	var preview configBundlePreview

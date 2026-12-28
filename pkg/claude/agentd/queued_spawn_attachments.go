@@ -268,12 +268,17 @@ func openQueuedSpawnAttachment(dir, name string) (*os.File, int, string) {
 	if name == "" || core.SanitizeAttachmentFilename(name) != name {
 		return nil, http.StatusBadRequest, fmt.Sprintf("invalid attachment name %q", name)
 	}
-	path := filepath.Join(dir, name)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, http.StatusNotFound, fmt.Sprintf("attachment %q is no longer stored with this queued spawn", name)
+	missing := fmt.Sprintf("attachment %q is no longer stored with this queued spawn", name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, http.StatusNotFound, missing
 	}
-	f, err := os.Open(path)
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, http.StatusNotFound, missing
+	}
+	f, err := root.Open(name)
 	if err != nil {
 		return nil, http.StatusInternalServerError, "open attachment: " + err.Error()
 	}

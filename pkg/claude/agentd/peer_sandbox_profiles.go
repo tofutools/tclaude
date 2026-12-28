@@ -73,11 +73,7 @@ func servePeerSandboxProfileCreate(w http.ResponseWriter, r *http.Request, v *pe
 			return
 		}
 	}
-	for k, vals := range rec.Header() {
-		w.Header()[k] = vals
-	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	copyRecorded(w, rec)
 }
 
 func servePeerSandboxProfileByName(w http.ResponseWriter, r *http.Request, v *peerView, rule peerViewRule) {
