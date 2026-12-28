@@ -98,6 +98,8 @@ func addPeerTaskboardRules(rules map[string]peerViewRule) {
 	// assigner's.
 	rules["POST /v1/taskboard/tasks/{id}/answer"] = assign
 	rules["POST /v1/taskboard/tasks/{id}/questions/{n}/answer"] = assign
+	rules["POST /v1/taskboard/tasks/{id}/dismiss"] = assign
+	rules["POST /v1/taskboard/tasks/{id}/questions/{n}/dismiss"] = assign
 	// The source side of a move to another node: the holder's write, or
 	// manage on the task's group; the handler tells them apart.
 	rules["POST /v1/taskboard/tasks/{id}/moved-away"] = peerViewRule{feature: "groups.taskboard.write", requires: PermTaskboardWrite,

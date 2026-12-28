@@ -412,7 +412,11 @@ func dismissMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.Agent
 	}
 	results, dismissed := dismissDecisions([]int64{id}, db.HumanDismissedByOperator, why, nil)
 	if len(dismissed) == 0 {
-		syncMirroredHumanMessage(id)
+		if results[0].Code == "not_found" {
+			humanMessagesEnded([]int64{id}, "Deleted in Messages", mirrorActorSystem)
+		} else {
+			syncMirroredHumanMessage(id)
+		}
 		writeError(w, http.StatusConflict, results[0].Code, results[0].Error)
 		return
 	}

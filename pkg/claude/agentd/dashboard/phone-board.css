@@ -43,6 +43,8 @@
 :root[data-layout="phone"] .phone-task-q { margin-top: 12px; }
 :root[data-layout="phone"] .phone-task-answer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 :root[data-layout="phone"] .phone-task-answer .phone-board-field { flex: 1 1 100%; min-width: 0; }
+/* Beside the options, but none of them. */
+:root[data-layout="phone"] .phone-task-dismiss { margin-left: auto; border-color: transparent; background: transparent; color: var(--ui-text-muted); }
 :root[data-layout="phone"] .phone-task-md { overflow-wrap: anywhere; font-size: 14px; }
 :root[data-layout="phone"] .phone-task-md :is(pre, table) { max-width: 100%; overflow-x: auto; }
 :root[data-layout="phone"] .phone-task-md img { max-width: 100%; height: auto; }

@@ -605,13 +605,14 @@ func runTaskboardAnswer(p *taskboardAnswerParams, stdout, stderr io.Writer) int 
 		}
 	}
 	req := map[string]any{"picked": picks, "text": strings.TrimSpace(p.Text)}
-	done := "answered"
+	verb, done := "/answer", "answered"
 	if p.Dismiss {
-		req, done = map[string]any{"dismiss": true, "text": strings.TrimSpace(p.Text)}, "dismissed"
+		verb, done = "/dismiss", "dismissed"
+		req = map[string]any{"text": strings.TrimSpace(p.Text)}
 	}
-	path := taskboardPath(p.Task, "/answer")
+	path := taskboardPath(p.Task, verb)
 	if n > 0 {
-		path = questionPath(p.Task, n) + "/answer"
+		path = questionPath(p.Task, n) + verb
 	}
 	return taskboardWrite(p.Peer, http.MethodPost, path, req, p.AskHuman, p.JSON, done, stdout, stderr)
 }

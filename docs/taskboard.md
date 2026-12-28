@@ -774,8 +774,8 @@ it shows.
   (`"answered": false, "state": "dismissed"` with `--json`). All that waited for the
   question goes on as with an answer: a task it blocked is open again
   (`unblocked: Q2 dismissed`), and a question task closes as done. Such a task
-  can be reopened, and then asks again. An access request is not
-  dismissed but denied.
+  can be reopened, and then asks again, unless an agent on a linked node
+  asked. An access request is not dismissed but denied.
 - Answering and dismissing are the operator's, or a `taskboard.assign` holder's, never the
   asking agent's. The asker withdraws an open question by deleting its
   entry (`comment rm <task> <#id>`); an answered question and its answer
@@ -817,7 +817,8 @@ either place.
   replied to, and only while the agent is online, as in Messages. Answered
   in Messages, the board's question is answered; dismissed, withdrawn or
   deleted there, it closes. A decision that is dismissed on the board is
-  dismissed in Messages.
+  dismissed in Messages, with the same outcome: a task made for it is
+  dropped, and does not ask again.
 - An agent's pending **`--ask-human` prompt** is a 🔐 question, *`<agent>`
   asks for `<slug>`*, with Allow, Always allow (where the prompt offers it,
   scoped too) and Deny. Picking one decides the prompt as Messages →
@@ -2171,7 +2172,7 @@ those drags aren't accepted in the lanes.
 | `ask-operator <group>` | `POST /v1/groups/{name}/taskboard/tasks {…,"to":"operator","question":{"options":[…],"multi"?,"recommend"?}}` |
 | `answer --question n` | `POST /v1/taskboard/tasks/{id}/questions/{n}/answer {"picked":["key"\|"label"…],"text"?}` |
 | `answer` | `POST /v1/taskboard/tasks/{id}/answer {…}` (the task's only open question) |
-| `answer --dismiss` | the same two with `{"dismiss":true,"text"?}` |
+| `answer --dismiss` | `POST /v1/taskboard/tasks/{id}/questions/{n}/dismiss {"text"?}`, or `…/tasks/{id}/dismiss` (a node without it answers 404) |
 | `ask-operator --wait` | `GET /v1/taskboard/tasks/{id}/questions/{n}?wait=30s` (or `…/answer` for a question task; long poll, at most 30s per request: `{"task","n","status","state","answered","question"}`) |
 | (dashboard: *From a tracker…*; no CLI verb) | `POST /v1/groups/{name}/taskboard/ref-lookup {"ref"}`: what the ref would be (`{"kind","url","label","title","status","resolved","note"}`; it also keeps the title and status for the board to show on that ref), titled through the tracker proxy as an import is; adds nothing, needs board read |
 | `start` / `hold` | `POST /v1/taskboard/tasks/{id}/start {"start":true}` / `{"start":false,"stage"?:"idea"\|"next"}` |

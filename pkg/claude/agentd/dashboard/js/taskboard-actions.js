@@ -416,7 +416,7 @@ export function createTaskboardApi({ fetchImpl = (...args) => fetch(...args), up
     },
     // dismissQuestion puts question n away without an answer; text may say why.
     dismissQuestion(id, text = '', n = 0) {
-      return call('POST', taskPath(id, n ? `/questions/${n}/answer` : '/answer'), { dismiss: true, text });
+      return call('POST', taskPath(id, n ? `/questions/${n}/dismiss` : '/dismiss'), { text });
     },
     // moveToGroup moves the task to another group of its node, or with
     // clone copies it there (groups-taskboard-transfer.js).

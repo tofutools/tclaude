@@ -197,7 +197,7 @@ func CloseGroupTaskQuestionBySource(source, why, actor string, archive bool) err
 			return nil
 		}
 		var open, answered int
-		if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state = 'answered'), 0)
+		if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state IN ('answered', 'dismissed')), 0)
 			FROM group_task_questions WHERE task_id = ?`, taskID).Scan(&open, &answered); err != nil {
 			return err
 		}

@@ -260,13 +260,13 @@ func TestTaskboardQuestionDismissed(t *testing.T) {
 		"options": []map[string]any{{"label": "Amber"}, {"label": "Teal"}}, "block": true})
 	require.Equal(t, http.StatusCreated, code, body)
 
-	code, body = h.post(h.worker, mine.ID, "questions/1/answer", map[string]any{"dismiss": true})
+	code, body = h.post(h.worker, mine.ID, "questions/1/dismiss", map[string]any{})
 	assert.Equal(t, http.StatusForbidden, code, "its asker withdraws it instead: %s", body)
-	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true, "picked": []string{"teal"}})
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{"picked": []string{"teal"}})
 	assert.Equal(t, http.StatusBadRequest, code, body)
 	assert.Equal(t, "open", h.showQ(t, mine.ID).Questions[0].State)
 
-	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true, "text": "the lanes go away"})
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{"text": "the lanes go away"})
 	require.Equal(t, http.StatusOK, code, body)
 	got := h.showQ(t, mine.ID)
 	assert.Equal(t, "open", got.Status, "the task it blocked goes on")
@@ -291,6 +291,8 @@ func TestTaskboardQuestionDismissed(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"state":"dismissed"`)
 	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"picked": []string{"teal"}})
 	assert.Equal(t, http.StatusConflict, code, body)
+	rec = h.call(h.worker, http.MethodDelete, "/v1/taskboard/tasks/"+mine.ID+"/comments/"+tbID(got.Questions[0].EventID), nil)
+	assert.Equal(t, http.StatusConflict, rec.Code, "the operator's words stay: %s", rec.Body.String())
 }
 
 // A task made for a question closes when the question is dismissed, and frees
@@ -304,7 +306,7 @@ func TestTaskboardQuestionTaskDismissedAndReopened(t *testing.T) {
 	asked := h.task(rec, http.StatusCreated)
 	require.Equal(t, "blocked", h.showQ(t, work.ID).Status)
 
-	code, body := h.post("", asked.ID, "answer", map[string]any{"dismiss": true})
+	code, body := h.post("", asked.ID, "dismiss", map[string]any{})
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, "done", h.showQ(t, asked.ID).Status)
 	assert.Equal(t, "open", h.showQ(t, work.ID).Status, "what waited on the question goes on")

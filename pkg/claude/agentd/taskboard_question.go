@@ -25,6 +25,8 @@ import (
 func registerTaskboardQuestionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions", handleTaskboardTask(taskboardOwnGate, handleTaskboardAskOperator))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions/{n}/answer", handleTaskboardTask(taskboardAssignGate, handleTaskboardAnswer))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions/{n}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss))
 	mux.HandleFunc("GET /v1/taskboard/tasks/{id}/questions/{n}", handleTaskboardTask(taskboardReadAccess, handleTaskboardAnswerGet))
 	// A question task's routes (phase 2): its only open question.
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/answer", handleTaskboardTask(taskboardAssignGate, handleTaskboardAnswer))
@@ -158,23 +160,33 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 
 // POST /v1/taskboard/tasks/{id}/questions/{n}/answer (or …/answer for the
 // task's only open question) {"picked": ["key"|"label"…], "text": "…"} —
-// `taskboard answer`. {"dismiss": true, "text": "…"} puts the question away
-// without an answer. The operator answers, or a taskboard.assign holder;
+// `taskboard answer`. The operator answers, or a taskboard.assign holder;
 // never the agent that asked (it may withdraw its question instead).
 func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup) {
+	settleTaskboardQuestion(w, r, t, g, false)
+}
+
+// POST …/questions/{n}/dismiss (or …/dismiss) {"text": "…"} — `taskboard
+// answer --dismiss`: puts the question away without an answer, by the same
+// people. A route of its own: a node from before it refuses, where …/answer
+// would take the words as the answer.
+func handleTaskboardDismiss(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup) {
+	settleTaskboardQuestion(w, r, t, g, true)
+}
+
+func settleTaskboardQuestion(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup, dismiss bool) {
 	n, ok := taskboardQuestionN(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
-		Picked  []string `json:"picked"`
-		Text    string   `json:"text"`
-		Dismiss bool     `json:"dismiss"`
+		Picked []string `json:"picked"`
+		Text   string   `json:"text"`
 	}
 	if !decodeTaskboardBody(w, r, &body) {
 		return
 	}
-	if body.Dismiss && len(body.Picked) > 0 {
+	if dismiss && len(body.Picked) > 0 {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a question is dismissed without a pick")
 		return
 	}
@@ -187,7 +199,7 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	if pending.Source != "" {
-		answerMirroredQuestion(w, r, g, t, pending, body.Picked, body.Text, body.Dismiss)
+		answerMirroredQuestion(w, r, g, t, pending, body.Picked, body.Text, dismiss)
 		return
 	}
 	if taskboardActor(r) == pending.AskedBy {
@@ -198,7 +210,7 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	var out *db.GroupTask
 	var q *db.GroupTaskQuestion
 	how := "answered"
-	if body.Dismiss {
+	if dismiss {
 		how = "dismissed"
 		out, q, err = db.DismissGroupTaskQuestion(t.ID, pending.N, body.Text, taskboardActor(r))
 	} else {

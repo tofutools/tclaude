@@ -88,7 +88,7 @@ func printTaskboardComment(stdout io.Writer, c *taskboardComment) {
 	case q != nil:
 		head += fmt.Sprintf("  (asked the operator Q%d, %s, %s)", q.N, q.State, q.questionHow())
 	case c.Answers > 0:
-		head += fmt.Sprintf("  (answered Q%d)", c.Answers)
+		head += fmt.Sprintf("  (on Q%d)", c.Answers)
 	}
 	switch {
 	case c.DeletedAt != "":

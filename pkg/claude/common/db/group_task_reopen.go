@@ -45,7 +45,7 @@ func ReopenGroupTask(id string, in GroupTaskReopen) (*GroupTask, error) {
 		if answered, err := questionTaskAnsweredTx(tx, t); err != nil {
 			return err
 		} else if answered {
-			return taskConflict("answered", "task %s is an answered question; ask again with ask-operator", id)
+			return taskConflict("answered", "the question of task %s is settled; ask again with ask-operator", id)
 		}
 		if in.Stage != "" && !IsGroupTaskStage(in.Stage) {
 			return taskConflict("invalid_arg", "stage is backlog, idea or next")

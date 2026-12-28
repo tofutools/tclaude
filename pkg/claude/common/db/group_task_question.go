@@ -758,8 +758,8 @@ func withdrawGroupTaskQuestionTx(tx *sql.Tx, t *GroupTask, eventID int64, actor 
 	}
 	switch q.State {
 	case GroupTaskQuestionOpen:
-	case GroupTaskQuestionAnswered:
-		return taskConflict("answered", "Q%d is answered; its question stays in the activity", q.N)
+	case GroupTaskQuestionAnswered, GroupTaskQuestionDismissed:
+		return taskConflict("answered", "Q%d is %s; its question stays in the activity", q.N, q.State)
 	default:
 		return nil
 	}
@@ -777,7 +777,7 @@ func withdrawGroupTaskQuestionTx(tx *sql.Tx, t *GroupTask, eventID int64, actor 
 		return nil
 	}
 	var open, answered int
-	if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state = 'answered'), 0)
+	if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state IN ('answered', 'dismissed')), 0)
 		FROM group_task_questions WHERE task_id = ?`, t.ID).Scan(&open, &answered); err != nil {
 		return err
 	}
@@ -815,7 +815,10 @@ func questionTaskAnsweredTx(tx taskTx, t *GroupTask) (bool, error) {
 		return false, nil
 	}
 	var n int
-	err := tx.QueryRow(`SELECT COUNT(*) FROM group_task_questions WHERE task_id = ? AND state = ?`, t.ID, GroupTaskQuestionAnswered).Scan(&n)
+	// An agent on a linked node hears of its question once (its node lets one
+	// answer in), so a dismissed one of its is not asked again either.
+	err := tx.QueryRow(`SELECT COUNT(*) FROM group_task_questions WHERE task_id = ? AND (state = ? OR (state = ? AND asked_via <> ''))`,
+		t.ID, GroupTaskQuestionAnswered, GroupTaskQuestionDismissed).Scan(&n)
 	return n > 0, err
 }
 

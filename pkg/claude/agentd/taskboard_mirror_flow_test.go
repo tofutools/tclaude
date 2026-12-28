@@ -283,9 +283,9 @@ func TestTaskboardMirrorDismissedOnBoard(t *testing.T) {
 	mine := h.task(rec, http.StatusCreated)
 	id := h.notifyHuman(t, h.worker, map[string]any{"subject": "Lane colour", "body": "Pick.", "options": []string{"Amber", "Teal"}})
 
-	code, body := h.post(h.lead, mine.ID, "questions/1/answer", map[string]any{"dismiss": true})
+	code, body := h.post(h.lead, mine.ID, "questions/1/dismiss", map[string]any{})
 	assert.Equal(t, http.StatusForbidden, code, body)
-	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true, "text": "not now"})
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{"text": "not now"})
 	require.Equal(t, http.StatusOK, code, body)
 	m, err := db.GetHumanMessage(id)
 	require.NoError(t, err)
@@ -296,6 +296,6 @@ func TestTaskboardMirrorDismissedOnBoard(t *testing.T) {
 	for _, s := range tbInboxSubjects(t, h.worker) {
 		assert.NotContains(t, s, "[taskboard]", "the board sends no mail of its own for a mirrored question")
 	}
-	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true})
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{})
 	assert.Equal(t, http.StatusConflict, code, body)
 }
