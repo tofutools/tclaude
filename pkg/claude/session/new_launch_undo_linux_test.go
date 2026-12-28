@@ -19,6 +19,8 @@ import (
 // failure path, which is what launchUndo unwinds.
 func TestRunNewTclaudeLayerFailureUndoesRowAndPrivateAttachmentRoot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	oldRoot := resourceCgroupRoot
 	resourceCgroupRoot = t.TempDir()
 	t.Cleanup(func() { resourceCgroupRoot = oldRoot })

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
@@ -913,6 +914,8 @@ func (c *paneScriptCapturingTmux) Command(args ...string) *exec.Cmd {
 // launch instead succeeded quietly.
 func TestRunNewResourceOnlyRefusesWhenTheHostHasNoDelegation(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	// A cgroup root with no controllers file at all is what an undelegated host
 	// looks like to the derivation.
 	oldRoot := resourceCgroupRoot
@@ -944,6 +947,8 @@ func TestRunNewResourceOnlyRefusesWhenTheHostHasNoDelegation(t *testing.T) {
 // undelegated host must not make it unlaunchable.
 func TestRunNewResourceOnlyContinuationDegradesWhenTheHostHasNoDelegation(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	oldRoot := resourceCgroupRoot
 	resourceCgroupRoot = t.TempDir()
 	t.Cleanup(func() { resourceCgroupRoot = oldRoot })
@@ -978,6 +983,8 @@ func TestRunNewResourceOnlyContinuationDegradesWhenTheHostHasNoDelegation(t *tes
 // snapshot silently skips the boundary here.
 func TestRunNewResourceOnlyWithoutLimitsWrapsPaneInAccountingCgroup(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	current := fakeCurrentResourceCgroup(t, "cpu memory", "")
 	prevCheck := ClaudeAncestorCheck
 	ClaudeAncestorCheck = func() bool { return false }
