@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
@@ -154,4 +156,23 @@ func TestForChat_UndecidedIsNoYes(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, one.yes, may, "asking somebody in, with %v", is)
 	}
+}
+
+// Nothing is a plain nil. A nil pointer of the chat's own type in an interface is not nil: agentd
+// would take it for a thread, or a notice, and use it. assert.Nil sees no difference, == does.
+func TestForChat_NothingIsNil(t *testing.T) {
+	setupTestDB(t)
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	req := &spawnRequest{requestedTask: "a task"}
+	require.Nil(t, req.resolveChatStart(httptest.NewRecorder(), r))
+	assert.True(t, req.chat == nil, "a spawn without a thread")
+	assert.True(t, spawnChatView(req.chat) == nil)
+
+	m := &db.AgentMessage{ID: 1}
+	wake, err := theChat.Notices.Of(m)
+	require.NoError(t, err)
+	assert.True(t, wake == nil, "a message that is no notice")
+	assert.True(t, theChat.Notices.OfThere(m) == nil)
+	assert.True(t, theChat.Notices.FillThere(m, nil) == nil)
+	assert.True(t, theChat.Snapshot(&config.Config{}) == nil, "the chat is off")
 }

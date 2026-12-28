@@ -50,7 +50,7 @@ type Who struct {
 	// "" it is nobody's. Never hand it to a route's handler.
 	AskAs func(conv string) *http.Request
 	// StartAs is a request of the caller's own, with the operator's authority when it is the
-	// operator: for asking what they may do, and for the first post of the thread of an agent
+	// operator: for asking what they may do, and for the first post and the board task of the thread of an agent
 	// that they start. Never hand it to a route's handler. It isn't AskAs, and can't stand in for it.
 	StartAs func(by Caller) *http.Request
 
