@@ -126,16 +126,16 @@ func gitEnvironment() []string {
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	base := []string{"-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always"}
 	cmd := executil.CommandContextWithGrace(ctx, 0, "git", append(base, args...)...)
-	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = dir
 	cmd.Env = gitEnvironment()
 	// Git errors may contain repository credentials/configuration; callers expose
 	// a bounded operation name, never raw stderr from a transport process.
-	out, e := cmd.Output()
-	if e != nil {
+	var out strings.Builder
+	cmd.Stdout = &out
+	if e := cmd.RunDrained(2 * time.Second); e != nil {
 		return "", fmt.Errorf("git %s failed", args[0])
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(out.String()), nil
 }
 func Inspect(ctx context.Context, rawURL, path string, groups []int64) (Definition, error) {
 	d := Definition{URL: rawURL, Groups: append([]int64{}, groups...)}

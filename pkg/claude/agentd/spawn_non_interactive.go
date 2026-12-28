@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -172,6 +171,10 @@ type nonInteractiveCommand struct {
 	RemoteJob       *federationJobLaunch `json:"-"`
 }
 
+// nonInteractiveLeftoverTime is how long a child that outlives the command may
+// keep its output open.
+const nonInteractiveLeftoverTime = 2 * time.Second
+
 func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCommand) (out nonInteractiveSpawnResult, failure *spawnFailure) {
 	defer func() {
 		if command.JobLiveOutput != "" {
@@ -190,14 +193,15 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 	stdout := &boundedHeadBuffer{max: maxNonInteractiveOutputBytes, onLimit: cancel}
 	stderr := &boundedHeadBuffer{max: maxNonInteractiveOutputBytes, onLimit: cancel}
 	cmd := executil.CommandContextWithGrace(runCtx, 0, command.Argv[0], command.Argv[1:]...)
-	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = command.Cwd
 	cmd.Stdin = nil
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if command.ObservePane {
-		cmd.Stdout = io.MultiWriter(stdout, bestEffortPaneWriter{os.Stdout})
-		cmd.Stderr = io.MultiWriter(stderr, bestEffortPaneWriter{os.Stderr})
+		pane := startPaneCopy()
+		defer pane.finish(nonInteractiveLeftoverTime)
+		cmd.Stdout = io.MultiWriter(stdout, pane.to(paneStdout))
+		cmd.Stderr = io.MultiWriter(stderr, pane.to(paneStderr))
 	}
 	var live *jobLiveOutput
 	if command.JobLiveOutput != "" {
@@ -239,9 +243,9 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 		})
 		defer stopCgroupKill()
 	}
-	err := cmd.Run()
+	err := cmd.RunDrained(nonInteractiveLeftoverTime)
 	// The leader may have exited while children in its process group still hold
-	// stdout or stderr open. WaitDelay bounds pipe draining; reap that group
+	// stdout or stderr open. RunDrained bounds the wait for them; reap that group
 	// before returning. A resource cgroup additionally catches descendants that
 	// created a different process group or session.
 	if cmd.Process != nil {
@@ -279,15 +283,6 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 		return result, nil
 	}
 	return nonInteractiveSpawnResult{}, &spawnFailure{Status: 502, Kind: "run_failed", Msg: err.Error()}
-}
-
-// A detached pane may close while the command is still winding down. Keep
-// capturing its output even if the terminal can no longer accept writes.
-type bestEffortPaneWriter struct{ io.Writer }
-
-func (w bestEffortPaneWriter) Write(p []byte) (int, error) {
-	_, _ = w.Writer.Write(p)
-	return len(p), nil
 }
 
 func prepareNonInteractiveWithTclaudeLayer(p spawnParams, h *harness.Harness, argv []string, preLaunch string) (string, error) {

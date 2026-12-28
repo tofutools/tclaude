@@ -14,7 +14,7 @@ var openJobLiveOutput = func(path string) (io.WriteCloser, error) {
 
 // jobLiveOutput writes a remote job's output frames to its live file on a
 // goroutine of its own, so a slow disk never holds up reading the command's
-// pipes. The runner allows only a short time (WaitDelay) between the command's
+// pipes. The runner allows only a short time (nonInteractiveLeftoverTime) between the command's
 // exit and the end of its output, and takes longer to mean that a leftover
 // process still holds the pipes. Writing the file inside that time turned a
 // disk stall into a failed job.
