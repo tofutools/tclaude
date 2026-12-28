@@ -34,7 +34,9 @@ type chatThreadTask struct {
 	} `json:"pr,omitempty"`
 }
 
-func (t chatThreadTask) closed() bool { return t.Status == "done" || t.Status == "dropped" }
+func (t chatThreadTask) closed() bool {
+	return t.Status == "done" || t.Status == "dropped" || t.Gone != ""
+}
 
 func (t chatThreadTask) String() string {
 	switch {
@@ -70,13 +72,25 @@ func (t chatThread) taskWords() string {
 		}
 		return "  1 task"
 	}
-	done := 0
+	done, dropped, deleted := 0, 0, 0
 	for _, one := range t.Tasks {
-		if one.Status == "done" {
+		switch {
+		case one.Gone != "":
+			deleted++
+		case one.Status == "done":
 			done++
+		case one.Status == "dropped":
+			dropped++
 		}
 	}
-	return fmt.Sprintf("  %d tasks, %d done", len(t.Tasks), done)
+	words := fmt.Sprintf("  %d tasks, %d done", len(t.Tasks), done)
+	if dropped > 0 { // so that one sees how many remain
+		words += fmt.Sprintf(", %d dropped", dropped)
+	}
+	if deleted > 0 {
+		words += fmt.Sprintf(", %d deleted", deleted)
+	}
+	return words
 }
 
 func printChatThreadTasks(stdout io.Writer, t chatThread) {
