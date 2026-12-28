@@ -559,6 +559,8 @@ func TestAddWorktree_whatProgramsHave(t *testing.T) {
 
 	t.Setenv("LC_ALL", "yy_YY.UTF-8")
 	w.git("config", "--global", "core.hooksPath", "~/mine")
+	w.write("mine/post-checkout", w.read("mine/post-checkout")[:len("#!/bin/sh\n")]+"echo \"$GIT_DIR$GIT_WORK_TREE$PWD\"\n"+say+"\nexit 4\n", 0o755)
+	t.Setenv("GIT_WORK_TREE", "/elsewhere") // as in an alias of git's
 	var terminal strings.Builder
 	request := w.new("users", "main")
 	request.UsersHooks, request.Terminal = true, &terminal
@@ -567,6 +569,6 @@ func TestAddWorktree_whatProgramsHave(t *testing.T) {
 	require.Len(t, added.Failed, 1)
 	assert.Equal(t, 4, added.Failed[0].ExitCode)
 	assert.True(t, added.Failed[0].Shown)
-	assert.Equal(t, "xx_XX.UTF-8|yy_YY.UTF-8|http://proxy.invalid|/certs|ours\n", terminal.String())
+	assert.Equal(t, added.Path+"\nxx_XX.UTF-8|yy_YY.UTF-8|http://proxy.invalid|/certs|ours\n", terminal.String())
 	assert.Equal(t, "xx_XX.UTF-8|yy_YY.UTF-8|||\n", w.read("users/z.up"))
 }

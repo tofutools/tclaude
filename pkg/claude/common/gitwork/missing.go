@@ -562,6 +562,9 @@ func (l *looked) users() []repogit.Setting {
 	return slices.DeleteFunc(slices.Clone(l.settings), func(s repogit.Setting) bool { return s.Theirs || notGiven(s) })
 }
 
+// loginInAddress is a name and password in an address, such as a proxy's.
+var loginInAddress = regexp.MustCompile(`://[^\s'"]*@`)
+
 // run runs git with the network and the user's login, but nothing of the
 // repository's: not in its folder, nor with its settings.
 func (t *transfer) run(ctx context.Context, input string, args ...string) error {
@@ -590,7 +593,7 @@ func (t *transfer) run(ctx context.Context, input string, args ...string) error 
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(problem.text)))
+		return fmt.Errorf("git %s: %w: %s", args[0], err, loginInAddress.ReplaceAllString(strings.TrimSpace(string(problem.text)), "://"))
 	}
 	return nil
 }

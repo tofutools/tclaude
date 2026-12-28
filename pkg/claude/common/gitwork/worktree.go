@@ -155,7 +155,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
 		for _, hook := range usersHooks {
-			if failed := hook.run(ctx, w.Path, surroundings{os.Environ(), w.Terminal}, args...); failed != nil {
+			if failed := hook.run(ctx, w.Path, surroundings{usersEnv(w.Path), w.Terminal}, args...); failed != nil {
 				added.Failed = append(added.Failed, *failed)
 			}
 		}
