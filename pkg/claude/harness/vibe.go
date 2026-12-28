@@ -126,10 +126,11 @@ func vibeHome() string {
 
 // vibeBackup keeps Vibe's settings, custom agents, prompts and skills, and its
 // session store. The Mistral sign-in is oidc_tokens.json. The API key lives in
-// .env, which the Include list leaves out; it is not named a login file
-// because login names are excluded under every backed-up root, and a generic
-// .env elsewhere must stay in the backup. Caches, logs, locks and plugin
-// packages are left out too.
+// .env, excluded at the store's own path: it is not named a login file because
+// login names are excluded under every backed-up root, and a generic .env
+// elsewhere must stay in the backup. Include alone would not keep it out when
+// VIBE_HOME sits inside another backed-up folder. Caches, logs, locks and
+// plugin packages are left out too.
 // Session meta.json records the working directory, but each session's store
 // is checksummed, so its paths are not rewritten on restore; `vibe --resume`
 // finds a session by id from any directory.
@@ -142,6 +143,6 @@ var vibeBackup = &BackupContract{
 		return backupStoreAt(vibeHome(), BackupStore{Default: ".vibe", Include: []string{
 			"config.toml", "AGENTS.md", "agents", "prompts", "skills", "trusted_folders.toml",
 			"local_projects.toml", "vibehistory", "logs/session/unified",
-		}})
+		}, Exclude: []string{".env"}})
 	},
 }

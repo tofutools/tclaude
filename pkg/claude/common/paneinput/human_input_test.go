@@ -103,6 +103,10 @@ func TestScreenAwaitsHumanInputVibeDialogs(t *testing.T) {
 		"model says: you need permission for the deploy step",
 		"> should I trust this folder? I don't trust it",
 		"Enter select is a keybinding; Esc reject closes dialogs",
+		"│ The Vibe dialog says User input required. Use Enter select or Esc cancel. │",
+		"│ It asks Permission for the bash tool, then Enter select and Esc reject. │\n" +
+			"│ Trust this folder? 1. Trust folder 2. Don't trust, it says.            │",
+		"> what does ↑↓/jk navigate Enter select Esc cancel mean after User input required?",
 	} {
 		require.False(t, ScreenAwaitsHumanInput(text), text)
 	}

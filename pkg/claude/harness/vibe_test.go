@@ -200,4 +200,5 @@ func TestVibeHomeAndBackup(t *testing.T) {
 	assert.Contains(t, stores[0].Include, "logs/session/unified")
 	assert.NotContains(t, stores[0].Include, "logs", "logs beyond the session store are not backed up")
 	assert.NotContains(t, stores[0].Include, ".env", "Vibe's API key stays out of the backup")
+	assert.Contains(t, stores[0].Exclude, ".env", "excluded at the store path even when a broader root holds it")
 }

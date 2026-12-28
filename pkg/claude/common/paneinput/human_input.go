@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -52,23 +54,54 @@ func CheckHumanInput(lockTarget string) error {
 // on a tool approval.
 func ScreenAwaitsHumanInput(screen string) bool {
 	screen = strings.ToLower(screen)
-	for _, signature := range humanInputScreens {
-		if containsAll(screen, signature...) {
+	if containsAll(screen, "do you want to proceed?", "esc to cancel") {
+		return true
+	}
+	lines := modalLines(screen)
+	for _, modal := range vibeModals {
+		if hasModal(lines, modal) {
 			return true
 		}
 	}
 	return false
 }
 
-var humanInputScreens = [][]string{
-	// Claude Code: permission prompt.
-	{"do you want to proceed?", "esc to cancel"},
-	// Vibe: tool approval ("Permission for the file_system.bash tool …").
-	{"permission for the ", "enter select", "esc reject"},
-	// Vibe: the ask-the-user question tool.
-	{"user input required", "enter select", "esc cancel"},
-	// Vibe: folder trust, shown for a folder with AGENTS.md, .vibe/ or .agents/.
-	{"trust this folder?", "1. trust folder", "2. don't trust"},
+type modalLine struct {
+	text   string
+	prefix bool
+}
+
+// Vibe's modals are matched line by line: a line, stripped of its border,
+// spinner and arrow glyphs and with runs of spaces collapsed, must be the
+// dialog's own header or footer, so prose quoting the same words does not hold
+// a pane.
+var vibeModals = [][]modalLine{
+	// Tool approval ("Permission for the file_system.bash tool …").
+	{{"permission for the ", true}, {"jk navigate enter select esc reject", false}},
+	// The ask-the-user question tool ("User input required… (0s)").
+	{{"user input required", true}, {"jk navigate enter select esc cancel", false}},
+	// Folder trust, shown for a folder with AGENTS.md, .vibe/ or .agents/.
+	{{"trust this folder", false}, {"1. trust folder 2. don't trust", false}},
+}
+
+func modalLines(screen string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(screen, "\n") {
+		line = strings.TrimFunc(line, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		lines = append(lines, strings.Join(strings.Fields(line), " "))
+	}
+	return lines
+}
+
+func hasModal(lines []string, modal []modalLine) bool {
+	for _, want := range modal {
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return line == want.text || want.prefix && strings.HasPrefix(line, want.text)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func containsAll(s string, parts ...string) bool {

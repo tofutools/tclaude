@@ -1104,15 +1104,17 @@ in a tmux pane. Support is at the minimum bar from
   `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
   process tree and are identified as that agent. An organization config can
   still force Vibe's shared app server; it then runs detached from every pane,
-  so its tools' calls are not identified as any agent (refused, never
-  attributed to another one).
+  so its tools' calls carry no agent identity. They are never attributed to
+  another agent, and are refused unless they present the operator token, which
+  an unsandboxed process can read like any other tclaude state.
 - **Who can start Vibe agents.** For now only the operator can spawn a Vibe
   agent, and a Vibe agent cannot spawn others: Vibe declares no approval
   posture yet, which spawn lineage needs on both sides.
 - **Sandbox.** Vibe has no sandbox of its own and does not run under
   tclaude's sandbox yet, so a Vibe agent runs with the sandbox off. With
-  tclaude's sandbox as the install default, a Vibe spawn falls back to that
-  and the spawn answer says so; an explicit `harness-builtin` is refused.
+  tclaude's sandbox as the install default, a Vibe spawn falls back to the
+  sandbox off and the spawn answer says so; an explicit `harness-builtin` is
+  refused.
 
 !!! warning "Folder trust"
     Vibe asks "Trust this folder?" the first time it starts in a folder (or a
