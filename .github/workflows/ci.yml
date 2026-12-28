@@ -159,8 +159,8 @@ jobs:
       # One red shard must not cancel its siblings — the point of sharding is
       # seeing exactly which slice fails.
       fail-fast: false
-      # The matrix comes from the change classifier: agentd + jstest + rest
-      # for a dashboard-only change, every shard for any other code. The shard
+      # The matrix comes from the change classifier: agentd + flowtest +
+      # jstest + rest for a dashboard-only change, every shard for any other code. The shard
       # partition itself (and the rationale for each slice) lives in the
       # shared .github/actions/test-suite action, which the release workflows
       # consume with the same split.

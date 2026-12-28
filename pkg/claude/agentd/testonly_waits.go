@@ -18,6 +18,7 @@ import (
 )
 
 func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, err error) {
+	onlyInTests()
 	target, err := db.FederationGroupIdentity(l.LocalGroupID)
 	if err != nil {
 		return false, false, err
@@ -34,6 +35,7 @@ func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, e
 // systemctl and launchctl: detection sees a plain unsupervised process and
 // both runners refuse. Tests that need a supervisor use SetLauncherForTest.
 func InstallLauncherTestDefaults() {
+	onlyInTests()
 	refuse := func(context.Context, string, ...string) ([]byte, error) {
 		return nil, errors.New("agentd tests: supervisor commands are suppressed")
 	}
@@ -62,10 +64,12 @@ type MemFS struct {
 }
 
 func NewMemFS() *MemFS {
+	onlyInTests()
 	return &MemFS{Files: map[string][]byte{}, Modes: map[string]os.FileMode{}}
 }
 
 func (m *MemFS) ReadFile(p string) ([]byte, error) {
+	onlyInTests()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if b, ok := m.Files[p]; ok {
@@ -75,15 +79,20 @@ func (m *MemFS) ReadFile(p string) ([]byte, error) {
 }
 
 func (m *MemFS) WriteFile(p string, b []byte, mode os.FileMode) error {
+	onlyInTests()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Files[p], m.Modes[p] = append([]byte(nil), b...), mode
 	return nil
 }
 
-func (m *MemFS) MkdirAll(string, os.FileMode) error { return nil }
+func (m *MemFS) MkdirAll(string, os.FileMode) error {
+	onlyInTests()
+	return nil
+}
 
 func (m *MemFS) Remove(p string) error {
+	onlyInTests()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.Files[p]; !ok {
@@ -107,6 +116,7 @@ type OpenCodeRuntimeFixture struct {
 // boundaries so flow tests can exercise OpenCode's production spawn path
 // without requiring a locally installed OpenCode binary.
 func SetOpenCodeRuntimeForTest(start func(sessionID, cwd, title, resumeID string) (OpenCodeRuntimeFixture, error)) func() {
+	onlyInTests()
 	previousStart := startOpenCodeRuntimeForSpawn
 	previousSend := sendOpenCodePromptForSpawn
 	startOpenCodeRuntimeForSpawn = func(
@@ -145,12 +155,16 @@ func SetOpenCodeRuntimeForTest(start func(sessionID, cwd, title, resumeID string
 // Drain time is bounded by reincarnateAliveTimeout — flow_setup_test.go
 // shrinks both timing knobs via SetWaitTimingsForTest so the bound is
 // milliseconds, not minutes.
-func WaitForBackgroundForTest() { waitBackground() }
+func WaitForBackgroundForTest() {
+	onlyInTests()
+	waitBackground()
+}
 
 // ResetDeliveryDebounceForTest clears the process-local delivery throttle.
 // Flow scenarios reuse stable fixture conv IDs across -count iterations, while
 // production naturally retains this state for the daemon lifetime.
 func ResetDeliveryDebounceForTest() {
+	onlyInTests()
 	flushDebounceMu.Lock()
 	flushDebounce = map[string]time.Time{}
 	flushDebounceMu.Unlock()
@@ -163,6 +177,7 @@ func ResetDeliveryDebounceForTest() {
 // coalescing test re-sets a positive TTL to observe the tick's parallel
 // handlers share one probe.
 func SetTmuxCacheTTLForTest(ttl time.Duration) func() {
+	onlyInTests()
 	liveTmuxCache.mu.Lock()
 	prev := liveTmuxCache.ttl
 	liveTmuxCache.ttl = ttl
@@ -188,6 +203,7 @@ func SetTmuxCacheTTLForTest(ttl time.Duration) func() {
 // post-init drain in WaitForBackgroundForTest can't sit for 60s when a
 // scenario doesn't bring the new conv online.
 func SetWaitTimingsForTest(aliveTimeout, readyDelay time.Duration) func() {
+	onlyInTests()
 	prevAlive := reincarnateAliveTimeout
 	prevDelay := reincarnateReadyDelay
 	reincarnateAliveTimeout = aliveTimeout
@@ -205,6 +221,7 @@ func SetWaitTimingsForTest(aliveTimeout, readyDelay time.Duration) func() {
 // ~1 s of it. Flow setup calls this so the whole suite stops sleeping.
 // Returns a restore closure for t.Cleanup.
 func SetInjectSettleDelayForTest(d time.Duration) func() {
+	onlyInTests()
 	prevSettle := injectSettleDelay
 	prevGap := signalExitKeyGap
 	injectSettleDelay = d
@@ -222,6 +239,7 @@ func SetInjectSettleDelayForTest(d time.Duration) func() {
 // reincarnate flow would pay (and WaitForBackgroundForTest would block
 // on). Returns a restore closure for t.Cleanup.
 func SetSoftExitRetryDelayForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := softExitRetryDelay
 	softExitRetryDelay = d
 	return func() { softExitRetryDelay = prev }
@@ -232,6 +250,7 @@ func SetSoftExitRetryDelayForTest(d time.Duration) func() {
 // under the synchronous simulator both are pure dead wait that every
 // stop/retire flow (and the WaitForBackgroundForTest drain) would pay.
 func SetSoftExitEscalationTimingForTest(deadline, signalGrace, poll time.Duration) func() {
+	onlyInTests()
 	prevDeadline := softExitEscalationDeadline
 	prevGrace := softExitEscalationSignalGrace
 	prevPoll := softExitEscalationPollInterval
@@ -253,6 +272,7 @@ func SetSoftExitEscalationProcessForTest(
 	alive func(pid int) bool,
 	signal func(pid int, sig syscall.Signal) error,
 ) func() {
+	onlyInTests()
 	prevAlive := lifecycleProcessAlive
 	prevSignal := signalLifecycleProcessGroup
 	if alive != nil {
@@ -271,6 +291,7 @@ func SetSoftExitEscalationProcessForTest(
 // after a delivered soft-exit whose outcome cannot yet be observed. Production
 // leaves enough time for the reaper; flow tests use a short, explicit window.
 func SetUnknownIntentCleanupDelayForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := unknownIntentCleanupDelay
 	unknownIntentCleanupDelay = d
 	return func() { unknownIntentCleanupDelay = prev }
@@ -283,6 +304,7 @@ func SetUnknownIntentCleanupDelayForTest(d time.Duration) func() {
 // SetInjectSettleDelayForTest (the sim is synchronous). Returns a restore
 // closure for t.Cleanup.
 func SetRemoteControlConfirmDelayForTest(d time.Duration) func() {
+	onlyInTests()
 	prevConfirm := remoteControlConfirmDelay
 	prevStep := remoteControlMenuStepDelay
 	prevCycle, prevPoll := remoteControlCycleDelay, remoteControlCyclePoll
@@ -305,6 +327,7 @@ func SetRemoteControlConfirmDelayForTest(d time.Duration) func() {
 // real window (and without failing on CI hosts that have no terminal
 // emulator). Returns a restore function for t.Cleanup.
 func SetOpenTerminalForTest(fn func(string) error) func() {
+	onlyInTests()
 	prev := openTerminal
 	openTerminal = fn
 	return func() { openTerminal = prev }
@@ -314,6 +337,7 @@ func SetOpenTerminalForTest(fn func(string) error) func() {
 // times out without waiting for a real timer. start receives the production
 // timeout and callback and returns the callback used to stop the timer.
 func SetHumanMessageAttachmentUploadTimerForTest(start func(time.Duration, func()) func()) func() {
+	onlyInTests()
 	old := humanMessageAttachmentStartUploadTimer
 	humanMessageAttachmentStartUploadTimer = start
 	return func() { humanMessageAttachmentStartUploadTimer = old }
@@ -323,6 +347,7 @@ func SetHumanMessageAttachmentUploadTimerForTest(start func(time.Duration, func(
 // a flow test can force auto-tiling on (and pick the layout options)
 // without writing a config.json. Returns a restore for t.Cleanup.
 func SetTileConfigForFocusForTest(fn func() (bool, session.TileOptions)) func() {
+	onlyInTests()
 	prev := tileConfigForFocus
 	tileConfigForFocus = fn
 	return func() { tileConfigForFocus = prev }
@@ -333,6 +358,7 @@ func SetTileConfigForFocusForTest(fn func() (bool, session.TileOptions)) func() 
 // tiling pass was handed — layout math included — without moving a real
 // OS window. Returns a restore for t.Cleanup. Mirrors the focus seam.
 func SetTileAgentWindowsForTest(fn func([]session.TileSpec, session.TileOptions)) func() {
+	onlyInTests()
 	prev := tileAgentWindows
 	tileAgentWindows = fn
 	return func() { tileAgentWindows = prev }
@@ -344,6 +370,7 @@ func SetTileAgentWindowsForTest(fn func([]session.TileSpec, session.TileOptions)
 // list-clients empty, so no target would ever look attached. Returns a
 // restore for t.Cleanup.
 func SetTileSettleWaitForTest() func() {
+	onlyInTests()
 	prev := waitForFocusedWindows
 	waitForFocusedWindows = func([]windowTarget) {}
 	return func() { waitForFocusedWindows = prev }
@@ -354,6 +381,7 @@ func SetTileSettleWaitForTest() func() {
 // that rides the same `gh pr view`, so the presented-PR piggyback write is
 // reachable from a test.
 func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number int, resolvedURL, state, rollupJSON string, ok bool)) func() {
+	onlyInTests()
 	prev := presentedPRInfoResolver
 	presentedPRInfoResolver = func(rawURL string) (presentedPRInfo, bool) {
 		number, resolvedURL, state, rollup, ok := fn(rawURL)
@@ -372,6 +400,7 @@ func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number 
 
 // HoldPresentedPRForTest has it look as if the forge were being asked for it.
 func HoldPresentedPRForTest(t *testing.T, url string) {
+	onlyInTests()
 	key := presentedPRCacheKey(url)
 	presentedPRInflight.Store(key, struct{}{})
 	t.Cleanup(func() { presentedPRInflight.Delete(key) })
@@ -379,11 +408,13 @@ func HoldPresentedPRForTest(t *testing.T, url string) {
 
 // SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
 func SavePresentedPRTitleForTest(url, title string) {
+	onlyInTests()
 	now := time.Now()
 	savePresentedPRCache(presentedPRCacheKey(url), url, presentedPRInfo{Title: title, URL: url, State: "open", FetchedAt: now}, now)
 }
 
 func ResetTriggerCIWatchStateForTest() {
+	onlyInTests()
 	triggerCIWatchState.Lock()
 	triggerCIWatchState.initialized = false
 	triggerCIWatchState.identities = make(map[string]struct{})
@@ -395,6 +426,7 @@ func ResetTriggerCIWatchStateForTest() {
 // flow test can assert that the HTTP response returns Pending quickly while the
 // short back-fill still promotes the spawn when its conv-id appears soon after.
 func SetCodexAsyncSpawnResponseGraceForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := codexAsyncSpawnResponseGrace
 	codexAsyncSpawnResponseGrace = d
 	return func() { codexAsyncSpawnResponseGrace = prev }
@@ -406,6 +438,7 @@ func SetCodexAsyncSpawnResponseGraceForTest(d time.Duration) func() {
 // runtime seam) to drive the pending path deterministically, or enlarge it to
 // pin the inline fast path regardless of scheduler jitter.
 func SetOpenCodeAsyncSpawnResponseGraceForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := openCodeAsyncSpawnResponseGrace
 	openCodeAsyncSpawnResponseGrace = d
 	return func() { openCodeAsyncSpawnResponseGrace = prev }
@@ -415,11 +448,15 @@ func SetOpenCodeAsyncSpawnResponseGraceForTest(d time.Duration) func() {
 // so a flow test can deterministically trigger the back-fill that enrolls a
 // pending spawn once its conv-id has materialised — without starting the
 // sweeper's goroutine or waiting its interval.
-func RunPendingSpawnSweepForTest() { sweepPendingSpawns() }
+func RunPendingSpawnSweepForTest() {
+	onlyInTests()
+	sweepPendingSpawns()
+}
 
 // SetOperatorMessageAttachmentBasesForTest isolates browser attachment staging
 // and durable agent-message files for flow tests.
 func SetOperatorMessageAttachmentBasesForTest(staging, durable string) func() {
+	onlyInTests()
 	previousStaging := spawnAttachmentsBase
 	previousDurable := operatorMessageAttachmentsBase
 	spawnAttachmentsBase = staging
@@ -438,15 +475,18 @@ func SetOperatorMessageAttachmentBasesForTest(staging, durable string) func() {
 // DisableFleetMetadataForTest keeps federation runtimes started by tests
 // from reading release metadata from the internet.
 func DisableFleetMetadataForTest() {
+	onlyInTests()
 	startFleetMetadata = func(context.Context, *sync.WaitGroup) {}
 }
 
 func DisableBrokerPaneCacheForTest() {
+	onlyInTests()
 	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) { return nil, errDisabledForTest }
 	resetBrokerPaneCache()
 }
 
 func resetBrokerPaneCache() {
+	onlyInTests()
 	// A refresh still in flight would publish a table read before the reset.
 	waitBackground()
 	brokerPaneCache.mu.Lock()
@@ -456,15 +496,22 @@ func resetBrokerPaneCache() {
 
 var errDisabledForTest = errors.New("disabled for test")
 
-func ReconcileMessageAttachmentsForTest() { reconcileAgentMessageAttachments() }
+func ReconcileMessageAttachmentsForTest() {
+	onlyInTests()
+	reconcileAgentMessageAttachments()
+}
 
 // RunSpawnQueueForTest runs one capacity-queue pass, as the daemon's ticker would.
-func RunSpawnQueueForTest() { runSpawnQueue() }
+func RunSpawnQueueForTest() {
+	onlyInTests()
+	runSpawnQueue()
+}
 
 // SetAWBCLIStatusForTest swaps the `awb status --json` run that tells the
 // board the awb CLI's server (taskboard_reflinks.go), and forgets what the
 // last one said. Returns a restore function for t.Cleanup.
 func SetAWBCLIStatusForTest(fn func(context.Context) ([]byte, error)) func() {
+	onlyInTests()
 	prev := setAWBCLIProbe(fn)
 	return func() { setAWBCLIProbe(prev) }
 }
@@ -473,6 +520,7 @@ func SetAWBCLIStatusForTest(fn func(context.Context) ([]byte, error)) func() {
 // the catalog inline, so a test that changes a harness opt-in or a readiness
 // probe sees the change on its next snapshot rather than a poll later.
 func DisableHarnessCatalogCacheForTest() {
+	onlyInTests()
 	harnessCatalogCache.Lock()
 	defer harnessCatalogCache.Unlock()
 	harnessCatalogCache.enabled = false
@@ -482,6 +530,7 @@ func DisableHarnessCatalogCacheForTest() {
 // the snapshot's own goroutine, so no background probe outlives the flow test
 // that swapped the tmux runner.
 func ProbeShellTimesInlineForTest() {
+	onlyInTests()
 	shellTimesProbe.mu.Lock()
 	defer shellTimesProbe.mu.Unlock()
 	shellTimesProbe.inline = true
@@ -489,6 +538,7 @@ func ProbeShellTimesInlineForTest() {
 
 // SetPushClockForTest replaces the push sender's clock.
 func SetPushClockForTest(now func() time.Time) func() {
+	onlyInTests()
 	prev := pushClock
 	pushClock = now
 	return func() { pushClock = prev }
@@ -496,13 +546,17 @@ func SetPushClockForTest(now func() time.Time) func() {
 
 // DrainPushForTest runs one pass of the push sender and returns how many
 // queued pushes it handled.
-func DrainPushForTest() int { return thePushSender.drain(context.Background()) }
+func DrainPushForTest() int {
+	onlyInTests()
+	return thePushSender.drain(context.Background())
+}
 
 var defaultMessageAttachmentsBase string
 
 // IsolateFileFoldersForTest puts the daemon's folders for uploads and for the
 // files of messages under dir, for the whole test binary.
 func IsolateFileFoldersForTest(dir string) {
+	onlyInTests()
 	defaultMessageAttachmentsBase = operatorMessageAttachmentsBase
 	spawnAttachmentsBase = filepath.Join(dir, "uploads")
 	operatorMessageAttachmentsBase = filepath.Join(dir, "message-files")
@@ -511,11 +565,15 @@ func IsolateFileFoldersForTest(dir string) {
 }
 
 // MessageNudgeTextForTest is what is pasted for a message.
-func MessageNudgeTextForTest(id int64) string { return messageNudgeText(id) }
+func MessageNudgeTextForTest(id int64) string {
+	onlyInTests()
+	return messageNudgeText(id)
+}
 
 // SetNoticeGapForTest sets the gap between two notices to one agent, 0 for none, and
 // SetNoticeClockForTest the clock that it goes by. after gets what is to run later.
 func SetNoticeGapForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := noticeGap
 	noticeGap = func() time.Duration { return d }
 	return func() { noticeGap = prev }
@@ -523,16 +581,21 @@ func SetNoticeGapForTest(d time.Duration) func() {
 
 // SetNoticeStartMaxForTest sets how long mail waits for a harness that was just started.
 func SetNoticeStartMaxForTest(d time.Duration) func() {
+	onlyInTests()
 	prev := noticeStartMax
 	noticeStartMax = d
 	return func() { noticeStartMax = prev }
 }
 
 func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func())) func() {
+	onlyInTests()
 	prevNow, prevAfter := noticeNow, noticeAfter
 	noticeNow, noticeAfter = now, after
 	return func() { noticeNow, noticeAfter = prevNow, prevAfter }
 }
 
 // NoticeNameForTest is a name as a notice has it.
-func NoticeNameForTest(name string, most int) string { return noticeName(name, most) }
+func NoticeNameForTest(name string, most int) string {
+	onlyInTests()
+	return noticeName(name, most)
+}

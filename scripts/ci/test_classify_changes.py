@@ -202,7 +202,7 @@ class Decisions(unittest.TestCase):
             mode, run, matrix = self.decide(paths, affected=never)
             self.assertEqual(mode, "ui", paths)
             self.assertEqual({j for j, v in run.items() if v}, {"test"})
-            self.assertEqual(matrix, [{"os": LINUX, "shard": s} for s in ("agentd", "jstest", "rest")])
+            self.assertEqual(matrix, [{"os": LINUX, "shard": s} for s in ("agentd", "flowtest", "jstest", "rest")])
 
     def test_ui_with_dashboard_go_tests_adds_lint(self):
         paths = ["pkg/claude/agentd/dashboard/ui.css",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Run pkg/claude/agentd's tests as several concurrent processes of one binary.
+"""Run the daemon's tests, pkg/claude/agentd and the flow tests beside it
+(pkg/claude/daemon/flowtest/*), as several concurrent processes.
 
-Why: the package is one test binary of ~7000 serial flow tests whose wall
+Why: agentd is one test binary of ~7000 serial flow tests whose wall
 time is mostly spent waiting on fixtures (debounces, retry and poll delays),
 not computing: a full run keeps barely more than one core busy. The tests keep
 mutable fixture globals serial within a process, so the parallelism comes from
@@ -9,10 +10,11 @@ running several processes of the same binary, each over its own slice of the
 test list.
 
 How:
-  1. Build the test binary once (`go test -c`). Linking is not cached by go,
+  1. Build each package's test binary once (`go test -c`). Linking is not cached by go,
      so running `go test` per process would relink it every time.
-  2. List its top-level tests and deal them round-robin, in name order, into
-     N partition files. Name order puts a family of similar tests (and similar
+  2. List each binary's top-level tests and deal them round-robin, in name
+     order, into N partition files; process N runs its share of one package,
+     then of the next. Name order puts a family of similar tests (and similar
      cost) next to each other, so dealing spreads every family across all
      processes. New tests are picked up by the listing; nothing to maintain.
   3. Run one binary per partition (TestMain reads the file named by
@@ -27,7 +29,8 @@ How:
 
 Arguments mirror the go test flags the CI action passes: -race (build),
 -timeout=D (per process backstop), -count=N (accepted; a directly run binary
-never reuses cached results). Selection flags are owned by this runner.
+never reuses cached results). Selection flags are owned by this runner. Packages
+(./pkg/claude/daemon/flowtest/chat) run in place of all of them.
 
 Environment:
   TCLAUDE_AGENTD_TEST_LOG_DIR   keep the binary and per-partition JSON here
@@ -48,9 +51,18 @@ import threading
 import time
 from pathlib import Path
 
-PKG = "github.com/tofutools/tclaude/pkg/claude/agentd"
-PKG_DIR = "pkg/claude/agentd"
+MODULE = "github.com/tofutools/tclaude/"
 ROOT = Path(__file__).resolve().parents[2]
+AGENTD = "pkg/claude/agentd"
+FLOWTEST = "pkg/claude/daemon/flowtest"
+
+
+def packages():
+    """agentd, and each package of flow tests beside it: a new one is picked up by itself."""
+    flows = {path.parent.relative_to(ROOT).as_posix() for path in (ROOT / FLOWTEST).rglob("*_test.go")}
+    return [AGENTD, *sorted(flows)]
+
+
 TEST_NAME = re.compile(r"^(Test|Example|Fuzz)\w*$")
 DEFAULT_WATCHDOG = 120.0
 KILL_GRACE = 30.0
@@ -89,7 +101,7 @@ def go_duration(text):
 
 
 def parse_args(argv):
-    build, run, timeout = [], [], DEFAULT_TIMEOUT
+    build, run, timeout, pkg_dirs = [], [], DEFAULT_TIMEOUT, []
     for arg in argv:
         if arg == "-race":
             build.append(arg)
@@ -99,12 +111,14 @@ def parse_args(argv):
             run.append("-test.timeout=" + value)
         elif arg.startswith("-count="):
             pass
+        elif arg.startswith("./"):
+            pkg_dirs.append(arg[2:].rstrip("/"))
         else:
             raise SystemExit(f"agentd-tests: unsupported argument {arg!r} "
                              "(selection and profile flags are owned by this runner)")
     if not any(a.startswith("-test.timeout=") for a in run):
         run.append(f"-test.timeout={DEFAULT_TIMEOUT:.0f}s")
-    return build, run, timeout
+    return build, run, timeout, pkg_dirs or packages()
 
 
 def alias_tmpdir(stack):
@@ -120,8 +134,10 @@ def alias_tmpdir(stack):
 
 
 class Partition:
-    def __init__(self, index, names_file, log_path):
-        self.name = f"p{index}"
+    def __init__(self, name, pkg_dir, binary, names_file, log_path):
+        self.name = name
+        self.pkg_dir = pkg_dir
+        self.binary = binary
         self.names_file = names_file
         self.log_path = log_path
         self.running = {}  # top-level test -> monotonic start
@@ -134,17 +150,17 @@ class Partition:
         self.exited_at = None
         self.notes = []  # runner-side problems, printed in the report
 
-    def start(self, binary, run_args, env, cover_dir):
-        args = [str(binary), "-test.v=test2json", "-test.paniconexit0", *run_args]
+    def start(self, run_args, env, cover_dir):
+        args = [str(self.binary), "-test.v=test2json", "-test.paniconexit0", *run_args]
         if cover_dir:
             covdata = cover_dir / f"{self.name}.covdata"
             covdata.mkdir(parents=True, exist_ok=True)
             args += [f"-test.gocoverdir={covdata}", f"-test.coverprofile={cover_dir / (self.name + '.cover')}"]
         env = dict(env, TCLAUDE_AGENTD_TEST_PARTITION=str(self.names_file))
         self.started = time.monotonic()
-        self.proc = subprocess.Popen(args, cwd=ROOT / PKG_DIR, env=env,
+        self.proc = subprocess.Popen(args, cwd=ROOT / self.pkg_dir, env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.conv = subprocess.Popen([os.environ.get("GO", "go"), "tool", "test2json", "-t", "-p", PKG],
+        self.conv = subprocess.Popen([os.environ.get("GO", "go"), "tool", "test2json", "-t", "-p", MODULE + self.pkg_dir],
                                      stdin=self.proc.stdout, stdout=subprocess.PIPE,
                                      encoding="utf-8", errors="replace")
         self.proc.stdout.close()  # test2json owns the read end now
@@ -239,26 +255,26 @@ class Partition:
         self.reader.join()
 
 
-def build(go, build_args, logs, cover):
-    binary = logs / "agentd.test"
-    cmd = [go, "test", "-c", "-o", str(binary), *build_args]
+def build(go, build_args, logs, cover, pkg_dirs):
+    """The test binary of each package, built by one go command, so side by side."""
+    cmd = [go, "test", "-c", "-o", str(logs) + os.sep, *build_args]
     if cover:
-        cmd.append("-cover")
-    cmd.append("./" + PKG_DIR)
+        cmd += ["-cover", "-coverpkg=./" + AGENTD]  # a package of flow tests has no code itself
+    cmd += ["./" + pkg_dir for pkg_dir in pkg_dirs]
     try:
         result = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, timeout=1800)
     except subprocess.TimeoutExpired:
-        raise SystemExit("agentd-tests: building the test binary took over 30 minutes")
+        raise SystemExit("agentd-tests: building the test binaries took over 30 minutes")
     if result.returncode != 0:
         print(result.stdout + result.stderr, end="")
-        print("agentd-tests: building the test binary failed", file=sys.stderr)
+        print("agentd-tests: building the test binaries failed", file=sys.stderr)
         raise SystemExit(1)
-    return binary
+    return [logs / (pkg_dir.rsplit("/", 1)[1] + ".test") for pkg_dir in pkg_dirs]
 
 
-def list_tests(binary, env):
+def list_tests(binary, pkg_dir, env):
     try:
-        result = subprocess.run([str(binary), "-test.list", ".*"], cwd=ROOT / PKG_DIR, env=env,
+        result = subprocess.run([str(binary), "-test.list", ".*"], cwd=ROOT / pkg_dir, env=env,
                                 text=True, capture_output=True, timeout=300)
     except subprocess.TimeoutExpired:
         raise SystemExit("agentd-tests: listing the tests took over 5 minutes")
@@ -341,7 +357,7 @@ def summarize(durations, walls):
 
 
 def main(argv):
-    build_args, run_args, timeout = parse_args(argv)
+    build_args, run_args, timeout, pkg_dirs = parse_args(argv)
     go = os.environ.get("GO", "go")
     cleanups = []
     try:
@@ -364,32 +380,48 @@ def main(argv):
         if tmpdir:
             env["TMPDIR"] = tmpdir
 
-        binary = build(go, build_args, logs, cover)
-        names = list_tests(binary, env)
-        procs = max(1, min(procs, len(names)))
-        parts = []
-        for index in range(procs):
-            names_file = logs / f"p{index + 1}.names"
-            names_file.write_text("\n".join(names[index::procs]) + "\n")
-            parts.append(Partition(index + 1, names_file, logs / f"p{index + 1}.json"))
-        print(f"agentd-tests: {len(names)} tests in {procs} processes; per-test watchdog {limit:.0f}s", flush=True)
-
-        began = time.monotonic()
-        walls = {}
-        for part in parts:
-            part.start(binary, run_args, env, logs if cover else None)
-        while len(walls) < len(parts):
-            for part in parts:
-                if part.name in walls:
+        binaries = build(go, build_args, logs, cover, pkg_dirs)
+        listed = [list_tests(binary, pkg_dir, env) for binary, pkg_dir in zip(binaries, pkg_dirs)]
+        total = sum(len(names) for names in listed)
+        procs = max(1, min(procs, max(len(names) for names in listed)))
+        # Each package's tests are dealt out over all the lines of processes, on from where the last
+        # package ended. A line runs its share of one package, then of the next.
+        lines, dealt = [[] for _ in range(procs)], 0
+        for binary, pkg_dir, names in zip(binaries, pkg_dirs, listed):
+            shares = [[] for _ in range(procs)]
+            for name in names:
+                shares[dealt % procs].append(name)
+                dealt += 1
+            for index, share in enumerate(shares):
+                if not share:
                     continue
+                name = f"p{index + 1}" + ("" if pkg_dir == AGENTD else "." + pkg_dir.rsplit("/", 1)[1])
+                names_file = logs / f"{name}.names"
+                names_file.write_text("\n".join(share) + "\n")
+                lines[index].append(Partition(name, pkg_dir, binary, names_file, logs / f"{name}.json"))
+        parts = [part for line in lines for part in line]
+        print(f"agentd-tests: {total} tests of {len(pkg_dirs)} packages in {procs} processes at a time; "
+              f"per-test watchdog {limit:.0f}s", flush=True)
+
+        walls = {}
+        waiting = [list(line) for line in lines]
+        running = []
+        while running or any(waiting):
+            busy = {part.name.split(".")[0] for part in running}
+            for index, line in enumerate(waiting):
+                if line and f"p{index + 1}" not in busy:
+                    running.append(line.pop(0))
+                    running[-1].start(run_args, env, logs if cover else None)
+            for part in list(running):
                 if part.finished():
-                    walls[part.name] = time.monotonic() - began
+                    walls[part.name] = time.monotonic() - part.started
+                    running.remove(part)
                     continue
                 part.check_watchdog(limit)
                 part.check_deadline(deadline)
                 part.check_kill()
                 part.check_drain()
-            time.sleep(0.5)
+            time.sleep(0.1)
         for part in parts:
             part.wait()
 
@@ -399,7 +431,8 @@ def main(argv):
         for part in parts:
             ok, part_durations = report(part)
             all_ok = all_ok and ok
-            durations.update(part_durations)
+            short = "" if part.pkg_dir == AGENTD else part.pkg_dir.rsplit("/", 1)[1] + "."
+            durations.update({short + name: seconds for name, seconds in part_durations.items()})
         summarize(durations, [(part.name, walls[part.name]) for part in parts])
         return 0 if all_ok else 1
     finally:

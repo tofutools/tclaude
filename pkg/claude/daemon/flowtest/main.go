@@ -217,7 +217,7 @@ func Main(m *testing.M) {
 	// (TCL-1035).
 	//
 	// BINARY-WIDE rather than in newFlow, and that is the point: newFlow lives
-	// in package agentd_test, so a default there protects only the tests that
+	// in package flowtest, so a default there protects only the tests that
 	// call it. The internal `package agentd` files compiled into this same
 	// binary drive stopOneConvWithIntent directly with hand-rolled tmux stubs
 	// and cannot call newFlow. TestMain is the only seam that covers both, and

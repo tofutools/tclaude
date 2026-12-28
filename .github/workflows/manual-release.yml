@@ -47,7 +47,7 @@ jobs:
         # Same split as release.yml, via the shared test-suite action: Linux
         # takes every shard; macOS runs in the `macos-agentd` and `macos-rest` jobs below.
         os: [ubuntu-latest, ubuntu-24.04-arm]
-        shard: [agentd, jstest, process, sandbox, rest]
+        shard: [agentd, flowtest, jstest, process, sandbox, rest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# `go test -c -o BIN` writes FAKE_BINARY to BIN; `go tool test2json` is an
+# `go test -c -o DIR/ PACKAGE...` writes FAKE_BINARY to DIR for each package; `go tool test2json` is an
 # unbuffered cat (the fake binary already speaks test2json's JSON).
 FAKE_GO = r'''#!/usr/bin/env python3
 import os, sys
@@ -29,9 +29,10 @@ if args[:2] != ["test", "-c"]:
 if os.getenv("FAKE_GO_BUILD_FAIL"):
     print("compile error details")
     sys.exit(1)
-out = Path(args[args.index("-o") + 1])
-out.write_text((root / "fake_binary").read_text())
-out.chmod(0o755)
+for package in (a for a in args if a.startswith("./")):
+    out = Path(args[args.index("-o") + 1]) / (package.rsplit("/", 1)[1] + ".test")
+    out.write_text((root / "fake_binary").read_text())
+    out.chmod(0o755)
 (root / "build_args").write_text(" ".join(args))
 '''
 
@@ -112,7 +113,7 @@ class RunnerTests(unittest.TestCase):
             env.pop("GITHUB_STEP_SUMMARY", None)
             result = subprocess.run(["python3", "scripts/ci/agentd-tests.py", *args],
                                     cwd=ROOT, env=env, text=True, capture_output=True, timeout=60)
-            ran = [set((p).read_text().split()) for p in sorted(root.glob("*.ran"))]
+            ran = {p.name.removesuffix(".ran"): set(p.read_text().split()) for p in sorted(root.glob("*.ran"))}
             run_args = [(p).read_text() for p in sorted(root.glob("*.args"))]
             build_args = (root / "build_args").read_text() if (root / "build_args").exists() else ""
             return result, ran, run_args, build_args
@@ -120,9 +121,15 @@ class RunnerTests(unittest.TestCase):
     def test_every_test_runs_exactly_once_across_concurrent_processes(self):
         result, ran, run_args, build_args = self.run_fixture("-count=1", "-race", "-timeout=7m")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(ran), 3)
-        self.assertEqual(set().union(*ran), ALL)
-        self.assertEqual(sum(len(r) for r in ran), len(ALL), "a test ran in two processes")
+        packages = {}
+        for name, tests in ran.items():
+            packages.setdefault(name.partition(".")[2], []).append(tests)
+        self.assertIn("chat", packages, "the flow tests beside agentd did not run")
+        for package, shares in packages.items():
+            with self.subTest(package=package or "agentd"):
+                self.assertEqual(len(shares), 3)
+                self.assertEqual(set().union(*shares), ALL)
+                self.assertEqual(sum(len(s) for s in shares), len(ALL), "a test ran in two processes")
         self.assertIn("-race", build_args)
         for args in run_args:
             self.assertIn("-test.timeout=7m", args)
@@ -165,14 +172,14 @@ class RunnerTests(unittest.TestCase):
         result, ran, _, _ = self.run_fixture(build_fail="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("compile error details", result.stdout)
-        self.assertEqual(ran, [])
+        self.assertEqual(ran, {})
 
     def test_selection_flags_are_refused(self):
         for flag in ("-run=TestX", "-skip=TestX", "-coverprofile=x"):
             with self.subTest(flag=flag):
                 result, ran, _, _ = self.run_fixture(flag)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(ran, [])
+                self.assertEqual(ran, {})
 
 
 if __name__ == "__main__":

@@ -15,11 +15,25 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
+// The files testonly_*.go hold what the flow tests in packages of their own (daemon/flowtest) need of
+// agentd and no other code may use. Every function in them begins with onlyInTests, and
+// TestTestOnlyNames fails when one doesn't, or when code that isn't a test uses a name of theirs.
+//
+// This one holds the names that get around a check: who is asking, what the operator answered, what
+// this machine can do. testonly_limits.go holds those that move a limit.
+
+// onlyInTests ends a program that isn't a test program.
+func onlyInTests() {
+	if !testing.Testing() {
+		panic("agentd: this is only for tests")
+	}
+}
+
 // BuildHandlerForTest exposes the production /v1 mux to flow tests in
 // `package agentd_test`. The mux is identical to what serve() installs
-// — minus the socket plumbing. The _test.go suffix keeps it out of
-// production builds; only test binaries see it.
+// — minus the socket plumbing.
 func BuildHandlerForTest() http.Handler {
+	onlyInTests()
 	return buildMux()
 }
 
@@ -27,6 +41,7 @@ func BuildHandlerForTest() http.Handler {
 // to the human operator (classHuman) — modelling a CLI caller holding a
 // valid operator token. All permission gates pass.
 func AsHumanPeer(r *http.Request) *http.Request {
+	onlyInTests()
 	p := &peer{PID: 99999, HumanTokenValid: true}
 	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
 }
@@ -35,6 +50,7 @@ func AsHumanPeer(r *http.Request) *http.Request {
 // unrestricted trust ("trusted"), or under grants by its operator ("operator") or an agent of it
 // ("agent").
 func AsLinkedMachine(r *http.Request, who string) *http.Request {
+	onlyInTests()
 	ctx := context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)
 	const machine = "machine-elsewhere"
 	switch who {
@@ -50,17 +66,20 @@ func AsLinkedMachine(r *http.Request, who string) *http.Request {
 // AsRemoteLogin marks a request as the operator's from a phone or another computer, logged in
 // until expires.
 func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
+	onlyInTests()
 	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
 }
 
 // PeerAgentViewHandlerForTest answers an agent of a linked machine, for the groups that its
 // machine checked.
 func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
+	onlyInTests()
 	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
 }
 
 // SetChatMachineForTest puts answer behind every linked machine. as is nil for the operator.
 func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
+	onlyInTests()
 	was := askChatMachine
 	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
 		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
@@ -81,6 +100,7 @@ func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *
 // to classUnconfirmed — a caller with no Claude Code ancestor and no
 // operator token. Fail-closed: every human-vs-agent gate refuses it.
 func AsUnconfirmedPeer(r *http.Request) *http.Request {
+	onlyInTests()
 	p := &peer{PID: 99999}
 	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
 }
@@ -89,6 +109,7 @@ func AsUnconfirmedPeer(r *http.Request) *http.Request {
 // resolves to convID. Default-permission lookups (config + DB) still
 // run, so grants must be in place for the endpoint to succeed.
 func AsAgentPeer(r *http.Request, convID string) *http.Request {
+	onlyInTests()
 	p := &peer{PID: 99999, HasClaudeAncestor: true, ConvID: convID}
 	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
 }
@@ -99,6 +120,7 @@ func AsAgentPeer(r *http.Request, convID string) *http.Request {
 // readers; a real `ps` snapshot would resolve those synthetic pids against
 // whatever host processes happen to hold the numbers. Called from TestMain.
 func InstallBrokerProcTableTestDefaults() {
+	onlyInTests()
 	brokerProcSnapshot = func() map[int]procTableEntry { return nil }
 	// Synthetic pids have no real process to read a start identity from;
 	// every one reads as the same, unchanging process.
@@ -114,6 +136,7 @@ func InstallBrokerProcTableTestDefaults() {
 // a real loopback HTTP server. Returns a restore function tests can
 // schedule via t.Cleanup.
 func SetPopupBaseURLForTest(url string) func() {
+	onlyInTests()
 	prev := popupBaseURL
 	popupBaseURL = url
 	return func() { popupBaseURL = prev }
@@ -122,10 +145,12 @@ func SetPopupBaseURLForTest(url string) func() {
 // ServePeerDashboardForTest serves a dashboard request as a fully trusted
 // linked machine's operator makes it.
 func ServePeerDashboardForTest(w http.ResponseWriter, r *http.Request) {
+	onlyInTests()
 	peerDashboardMux().ServeHTTP(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
 }
 
 func BuildDashboardHandlerForTest() http.Handler {
+	onlyInTests()
 	initDashboardToken()
 	mux := http.NewServeMux()
 	registerDashboardRoutes(mux)
@@ -140,6 +165,7 @@ func BuildDashboardHandlerForTest() http.Handler {
 // uncookied requests (rather than the test harness silently passing
 // because it always injects a cookie).
 func RegisterDashboardRoutesForTest(mux *http.ServeMux) {
+	onlyInTests()
 	initDashboardToken()
 	registerDashboardRoutes(mux)
 }
@@ -149,6 +175,7 @@ func RegisterDashboardRoutesForTest(mux *http.ServeMux) {
 func SetTclaudeLayerHostAvailabilitiesForTest(
 	interactive, server func() error,
 ) func() {
+	onlyInTests()
 	prev := tclaudeLayerHostAvailability
 	prevServer := tclaudeLayerServerHostAvailability
 	prevPresence := tclaudeLayerHostPresence
@@ -175,17 +202,22 @@ func SetTclaudeLayerHostAvailabilitiesForTest(
 // (the registry is a package global). Handled history lives in each test's temp
 // DB and is isolated there. Called from newFlow.
 func ResetApprovalsForTest() {
+	onlyInTests()
 	approvals.mu.Lock()
 	approvals.pending = map[string]*approvalRequest{}
 	approvals.mu.Unlock()
 }
 
 // RegisterDaemonStagedAttachmentForTest makes path a file that the dashboard uploaded.
-func RegisterDaemonStagedAttachmentForTest(path string) { registerDaemonStagedAttachment(path) }
+func RegisterDaemonStagedAttachmentForTest(path string) {
+	onlyInTests()
+	registerDaemonStagedAttachment(path)
+}
 
 type dashTestHandler struct{ inner http.Handler }
 
 func (h *dashTestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	onlyInTests()
 	if r.Header.Get("Cookie") == "" {
 		r.AddCookie(&http.Cookie{
 			Name:  dashboardCookieName,
@@ -204,6 +236,7 @@ type CapturedApproval struct{ Label, Body string }
 // StubCapturingApprovalForTest answers popups with decision and records what
 // each one showed. Returns the records and a restore function.
 func StubCapturingApprovalForTest(decision bool) (*[]CapturedApproval, func()) {
+	onlyInTests()
 	prev := RequestHumanApprovalImpl
 	captured := &[]CapturedApproval{}
 	RequestHumanApprovalImpl = func(req *approvalRequest, _ string) bool {
@@ -217,6 +250,7 @@ func StubCapturingApprovalForTest(decision bool) (*[]CapturedApproval, func()) {
 // returned answer func is called, as a real popup waits for the human. raised
 // receives one value per request that reached the popup.
 func StubWaitingApprovalForTest() (raised <-chan struct{}, answer func(), restore func()) {
+	onlyInTests()
 	prev := RequestHumanApprovalImpl
 	reached := make(chan struct{}, maxPendingApprovals*2)
 	answered := make(chan struct{})
@@ -231,6 +265,7 @@ func StubWaitingApprovalForTest() (raised <-chan struct{}, answer func(), restor
 // SetExternalDaemonPIDForTest changes which pid counts as the daemon in the
 // external steward's managed check, returning the restore function.
 func SetExternalDaemonPIDForTest(pid int) func() {
+	onlyInTests()
 	prev := externalDaemonPID
 	externalDaemonPID = func() int { return pid }
 	return func() { externalDaemonPID = prev }
@@ -240,6 +275,7 @@ func SetExternalDaemonPIDForTest(pid int) func() {
 // subscriptions on hosts (a fake push service's) besides the real push
 // services.
 func SetPushTransportForTest(client *http.Client, hosts ...string) func() {
+	onlyInTests()
 	prevClient, prevHosts := pushHTTPClient, pushServiceHosts
 	copied := *client
 	pushHTTPClient = noRedirects(&copied)
@@ -250,6 +286,7 @@ func SetPushTransportForTest(client *http.Client, hosts ...string) func() {
 // ChatRightsOfElsewhereForTest is what somebody of another machine may do in a channel, asked as
 // the chat's own code asks it.
 func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
+	onlyInTests()
 	t.Helper()
 	by := chatCaller{kind: chatOperatorElsewhere, ID: participant}
 	if strings.Contains(participant, "/agent:") {

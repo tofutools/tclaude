@@ -15,6 +15,7 @@ import (
 // really lets mail and chat through: into the group here, or, for one that leads away, out of it
 // for the operator.
 func LinkCarriesForTest(t *testing.T, l *db.FederationGroupLink) (toldMail, toldChannels bool, why string, mail, channels bool) {
+	onlyInTests()
 	t.Helper()
 	fail := func(err error) {
 		if err != nil {
@@ -40,6 +41,7 @@ func LinkCarriesForTest(t *testing.T, l *db.FederationGroupLink) (toldMail, told
 
 // ShowFileLinksAtOnceForTest leaves out the wait before posts are shown with their links.
 func ShowFileLinksAtOnceForTest() (restore func()) {
+	onlyInTests()
 	prev := showFileLinksAfter
 	showFileLinksAfter = 0
 	return func() { showFileLinksAfter = prev }
@@ -47,6 +49,7 @@ func ShowFileLinksAtOnceForTest() (restore func()) {
 
 // FederationCatalogForTest is what this machine says of itself to a linked one.
 func FederationCatalogForTest(peer string) (string, error) {
+	onlyInTests()
 	cat, err := buildFederationCatalog(peer)
 	if err != nil {
 		return "", err
@@ -57,6 +60,7 @@ func FederationCatalogForTest(peer string) (string, error) {
 
 // FederationPublicKeyForTest is the key behind FederationInstanceIDForTest.
 func FederationPublicKeyForTest() []byte {
+	onlyInTests()
 	id, err := federationIdentity()
 	if err != nil {
 		panic(err)
@@ -67,6 +71,7 @@ func FederationPublicKeyForTest() []byte {
 // ResetFederationForTest stops any running federation runtime and drops the
 // cached instance identity, so the next scenario's HOME gets a fresh key.
 func ResetFederationForTest() {
+	onlyInTests()
 	stopFederation()
 	fedIdentityMu.Lock()
 	fedIdentity = nil
@@ -75,6 +80,7 @@ func ResetFederationForTest() {
 
 // FederationInstanceIDForTest returns this daemon's federation instance id.
 func FederationInstanceIDForTest() string {
+	onlyInTests()
 	id, err := federationIdentity()
 	if err != nil {
 		panic(err)
@@ -88,6 +94,7 @@ func FederationInstanceIDForTest() string {
 // the row in between (a placeholder's junk sealed bytes would otherwise get it
 // refused as corrupt first, and the settle would then match nothing).
 func HoldFederationOutboxForTest(fn func()) {
+	onlyInTests()
 	rt := currentFederation()
 	if rt == nil {
 		fn()
@@ -100,6 +107,7 @@ func HoldFederationOutboxForTest(fn func()) {
 
 // FlushFederationOutboxForTest runs one outbox pass now.
 func FlushFederationOutboxForTest() {
+	onlyInTests()
 	if rt := currentFederation(); rt != nil {
 		rt.flushOutbox(context.Background())
 	}
@@ -108,17 +116,22 @@ func FlushFederationOutboxForTest() {
 // SetFederationPollIntervalForTest changes only polling cadence. Call before
 // starting runtimes, and restore after stopping them; deadlines stay unchanged.
 func SetFederationPollIntervalForTest(interval time.Duration) func() {
+	onlyInTests()
 	oldOutbox, oldSessions, oldCompletion := fedOutboxTick, fedSessionsTick, fedCompletionTick
 	fedOutboxTick, fedSessionsTick, fedCompletionTick = interval, interval, interval
 	return func() { fedOutboxTick, fedSessionsTick, fedCompletionTick = oldOutbox, oldSessions, oldCompletion }
 }
 
 // TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
-func TellOfLinkChannelsForTest() error { return tellOfLinkChannels() }
+func TellOfLinkChannelsForTest() error {
+	onlyInTests()
+	return tellOfLinkChannels()
+}
 
 // RunLinkChannelsNoticeForTest runs the daemon's look at the links, which waits for gather after a
 // change. The returned function ends it.
 func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
+	onlyInTests()
 	prev := linkChannelsGather
 	linkChannelsGather = func() <-chan time.Time { return gather }
 	select {

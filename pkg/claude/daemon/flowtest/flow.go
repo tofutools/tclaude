@@ -11,7 +11,7 @@ import (
 )
 
 // NewFlow stands up a Flow with the default mocks installed. Every
-// flow scenario in this package starts with `f := newFlow(t)`.
+// flow scenario in this package starts with `f := flowtest.NewFlow(t)`.
 //
 // Mock installation is direct package-var assignment or an existing test
 // cleanup seam — pure Go, no toolchain dependency, runs under bare `go test`.
@@ -25,6 +25,9 @@ import (
 // original LiveSpawner / LiveTmux at end of test.
 func NewFlow(t *testing.T) *testharness.Flow {
 	t.Helper()
+	if TmuxBase == "" {
+		t.Fatal("this package's TestMain does not call flowtest.Main: its tests could reach the operator's HOME and tmux server")
+	}
 	// Real hub traffic still runs through production workers. Poll promptly in
 	// fixtures instead of paying seconds per observed transition; lease/TTL and
 	// acknowledgement deadlines retain their production values. Federation

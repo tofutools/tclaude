@@ -19,7 +19,7 @@ func daemonSources(t *testing.T) map[string]string {
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
+		if strings.HasSuffix(f, "_test.go") || strings.HasPrefix(f, "testonly_") {
 			continue
 		}
 		raw, err := os.ReadFile(f)

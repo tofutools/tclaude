@@ -8,6 +8,7 @@ on:
       - scripts/group-route-feasibility/**
       - docs/group-routes.md
       - pkg/claude/agentd/**
+      - pkg/claude/daemon/flowtest/*.go
       - pkg/claude/common/db/**
       - pkg/claude/routeadapter/**
       - pkg/claude/session/**
