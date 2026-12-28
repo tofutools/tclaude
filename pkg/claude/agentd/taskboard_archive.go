@@ -60,7 +60,7 @@ func handleTaskboardArchive(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, "archived "+t.ID)
+	need.Audit.Detail(r, "archived "+t.ID)
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
@@ -74,7 +74,7 @@ func handleTaskboardUnarchive(w http.ResponseWriter, r *http.Request, t *db.Grou
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, "unarchived "+t.ID)
+	need.Audit.Detail(r, "unarchived "+t.ID)
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
@@ -96,7 +96,7 @@ func handleTaskboardArchiveClosed(w http.ResponseWriter, r *http.Request, g *db.
 }
 
 func archiveClosedTasks(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, byStatus bool) {
-	if !taskboardEnabled(w) || !requireTaskboard(w, r, g, true) || !requireGroupActive(w, g) {
+	if !taskboardEnabled(w) || !requireTaskboard(w, r, g, true) || !need.Rights.GroupActive(w, g) {
 		return
 	}
 	var body struct {
@@ -128,7 +128,7 @@ func archiveClosedTasks(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("archived %d %s tasks in %s", len(ids), strings.Join(statuses, " and "), g.Name))
+	need.Audit.Detail(r, fmt.Sprintf("archived %d %s tasks in %s", len(ids), strings.Join(statuses, " and "), g.Name))
 	writeJSON(w, http.StatusOK, map[string]any{"group": g.Name, "statuses": statuses, "archived": ids, "count": len(ids)})
 }
 

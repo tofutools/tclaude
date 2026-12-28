@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -50,18 +50,6 @@ const taskboardImportPeerLookupBudget = 8 * time.Second
 // import, so two concurrent imports cannot both add the same ref. Lookups run
 // before it is taken.
 var taskboardImportMu sync.Mutex
-
-// taskboardLookupHandler serves the proxy read routes a ref lookup calls,
-// behind the audit middleware, so each lookup records an audit row exactly as
-// the same read made through `tclaude proxy` would.
-var taskboardLookupHandler = sync.OnceValue(func() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/awb/issue/show", handleAWBProxyIssueShow)
-	mux.HandleFunc("POST /v1/linear/issue/view", handleLinearProxyIssueView)
-	mux.HandleFunc("POST /v1/github/issue/view", handleGHProxyIssueView)
-	mux.HandleFunc("POST /v1/github/pr/view", handleGHProxyPRView)
-	return auditRequests(countSudoUses(mux))
-})
 
 // taskboardImportItem is one prepared item of a batch.
 type taskboardImportItem struct {
@@ -143,7 +131,7 @@ func taskboardRefKey(kind, refURL, label string) string {
 	case "awb", "linear":
 		id := label
 		if refURL != "" {
-			if derived := deriveTaskLabel(refURL); derived != "" {
+			if derived := need.Trackers.Label(refURL); derived != "" {
 				id = derived
 			}
 		}
@@ -254,7 +242,7 @@ func handleTaskboardImport(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		}
 		created++
 	}
-	setAuditDetail(r, fmt.Sprintf("imported %d of %d into %s", created, len(items), g.Name))
+	need.Audit.Detail(r, fmt.Sprintf("imported %d of %d into %s", created, len(items), g.Name))
 	writeJSON(w, http.StatusOK, map[string]any{"group": g.Name, "created": created, "results": results})
 }
 
@@ -391,7 +379,7 @@ func resolveTaskboardRefLink(r *http.Request, kind, refURL, label string) string
 // readTaskboardRefTitle runs one proxy read and takes the title from it,
 // and the issue's status: awb's status, Linear's state name, GitHub's state.
 func readTaskboardRefTitle(r *http.Request, kind, path string, body any, repo, fallback, resolvedURL string) (title, outURL, issueStatus, note string) {
-	status, payload, errText := taskboardProxyRead(r, path, body)
+	status, payload, errText := need.Trackers.Import(r, path, body)
 	if status != http.StatusOK {
 		return fallback, resolvedURL, "", "lookup refused: " + guideText(errText, 160)
 	}
@@ -427,10 +415,10 @@ func readTaskboardRefTitle(r *http.Request, kind, path string, body any, repo, f
 	if err != nil {
 		return fallback, resolvedURL, "", "the tracker's title is not usable: " + err.Error()
 	}
-	if resolvedURL == "" && kind == "linear" && validateTaskRefURL(issue.URL) == nil {
+	if resolvedURL == "" && kind == "linear" && reflink.ValidateURL(issue.URL) == nil {
 		resolvedURL = issue.URL
 	}
-	if _, pr := taskRefPRNumber(issue.URL); pr && kind == "github" {
+	if _, pr := need.PRs.Number(issue.URL); pr && kind == "github" {
 		resolvedURL = issue.URL // the number was a pull request's
 	}
 	if kind == "linear" {
@@ -493,44 +481,6 @@ func githubRefParts(raw string) (owner, repo string, n int, pull, ok bool) {
 	}
 	return parts[0], parts[1], n, parts[2] == "pull", true
 }
-
-// taskboardProxyRead runs one proxy read as the caller of r and returns its
-// status, body, and the error message of a refusal.
-func taskboardProxyRead(r *http.Request, path string, body any) (int, []byte, string) {
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return http.StatusInternalServerError, nil, err.Error()
-	}
-	// The caller's identity rides on the context (the socket peer) and, for a
-	// dashboard caller, on its headers. The audit result of the import itself
-	// must not be the one the lookup writes into: the lookup handler installs
-	// its own.
-	sub := r.Clone(r.Context())
-	sub.Method = http.MethodPost
-	sub.URL = &url.URL{Path: path}
-	sub.RequestURI = ""
-	sub.Body = httpNoopCloser{bytes.NewReader(raw)}
-	sub.ContentLength = int64(len(raw))
-	sub.Header.Set("Content-Type", "application/json")
-	// One --ask-human popup per looked-up ref would be noise: the human was
-	// asked about the import, and a refused lookup only costs the title.
-	sub.Header.Del("X-Tclaude-Ask-Human")
-	clearAuthorizedPermission(sub)
-	rec := httptest.NewRecorder()
-	taskboardLookupHandler().ServeHTTP(rec, sub)
-	if rec.Code == http.StatusOK {
-		return rec.Code, rec.Body.Bytes(), ""
-	}
-	var fail struct {
-		Error string `json:"error"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &fail)
-	return rec.Code, nil, core.FirstNonEmpty(fail.Error, http.StatusText(rec.Code))
-}
-
-type httpNoopCloser struct{ *bytes.Reader }
-
-func (httpNoopCloser) Close() error { return nil }
 
 // taskboardRefLookupBudget bounds one interactive ref lookup: the New task
 // from a tracker form waits for it to fill in the title.

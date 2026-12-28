@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -39,11 +40,11 @@ func awbLinkBase() (base, note string) {
 	cfg, _ := config.Load()
 	proxyNote := ""
 	if raw := cfg.ResolvedAWBProxy().URL; raw != "" {
-		b, fault := validateAWBBaseURL(raw)
-		if fault == nil {
+		b, err := need.Trackers.Server(raw)
+		if err == nil {
 			return b, ""
 		}
-		proxyNote = fault.Msg
+		proxyNote = err.Error()
 	}
 	b, cliNote := awbCLIBase()
 	if b != "" {
@@ -210,8 +211,8 @@ func probeAWBCLIBase(probe func(context.Context) ([]byte, error)) (string, strin
 	if st.Connection.Mode != "remote" || strings.TrimSpace(st.Connection.Server) == "" {
 		return "", "the awb CLI uses a local database, which has no web link"
 	}
-	base, fault := validateAWBBaseURL(st.Connection.Server)
-	if fault != nil {
+	base, err := need.Trackers.Server(st.Connection.Server)
+	if err != nil {
 		return "", "the awb CLI's server is not a usable base URL"
 	}
 	return base, ""
@@ -311,7 +312,7 @@ func (l *taskRefLinker) add(ref *core.TaskboardRef) {
 		// link is stored or derived (taskboardRef.Local).
 		linkLocalAWBRef(ref, l.awbBase)
 		if ref.URL == "" {
-			if _, fault := validateAWBIssueRef(ref.Label); fault != nil {
+			if _, err := need.Trackers.IssueID(ref.Label); err != nil {
 				ref.LinkNote = "not an awb issue id"
 			} else {
 				ref.LinkNote = l.awbNote
@@ -369,7 +370,7 @@ func (l *taskRefLinker) finish() {
 		}
 		for _, ref := range refs {
 			id := strings.ToUpper(ref.Label)
-			if u := base + "/issue/" + id; base != "" && validateTaskRefURL(u) == nil {
+			if u := base + "/issue/" + id; base != "" && reflink.ValidateURL(u) == nil {
 				ref.URL = u
 				continue
 			}

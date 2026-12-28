@@ -15,7 +15,7 @@ import (
 
 // chatCallerOf finds out whose the request is.
 func chatCallerOf(r *http.Request) (chatCaller, error) {
-	if requestFromPeerNode(r) || taskboardPeerAuthor(r) != "" {
+	if requestFromPeerNode(r) || taskboardMachineOf(r).Author != "" {
 		if a := peerGrantFromRequest(r); a != nil {
 			return chatseam.Elsewhere(a.principal), nil
 		}

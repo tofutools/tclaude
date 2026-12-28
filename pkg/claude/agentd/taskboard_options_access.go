@@ -48,7 +48,7 @@ func agentIsActiveMember(conv string, g *db.AgentGroup) bool {
 // agentAllowsOn reports, silently, whether the agent behind conv holds slug
 // on g's board.
 func agentAllowsOn(r *http.Request, conv, slug string, g *db.AgentGroup) bool {
-	allowed, _, err := permissionAllowsAction(r, conv, slug, groupResourceContext(g.Name))
+	allowed, err := need.Rights.Holds(r, conv, slug, g)
 	return err == nil && allowed
 }
 
@@ -74,24 +74,24 @@ func agentReadsTaskboardOptions(r *http.Request, conv string, g *db.AgentGroup) 
 // passes on agentReadsTaskboardOptions; anyone else (the operator, a linked
 // node under its peer grants) gets the shared gate's answer.
 func requireTaskboardOptionsRead(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool {
-	clearAuthorizedPermission(r)
-	if conv := confirmedAgentConv(r); conv != "" && agentReadsTaskboardOptions(r, conv, g) {
-		recordAuthorizedPermission(r, PermTaskboardOptionsRead, 0)
+	need.Rights.Forget(r)
+	if conv := need.Who.AgentConv(r); conv != "" && agentReadsTaskboardOptions(r, conv, g) {
+		need.Rights.Note(r, PermTaskboardOptionsRead)
 		return true
 	}
-	_, ok := requireGroupPermission(w, r, PermTaskboardOptionsRead, g)
+	ok := need.Rights.RequireGroup(w, r, PermTaskboardOptionsRead, g)
 	return ok
 }
 
 // requireTaskboardOptionsChange gates a change of g's options: the slug,
 // then the writer lock. A refusal writes the 403.
 func requireTaskboardOptionsChange(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool {
-	clearAuthorizedPermission(r)
-	conv := confirmedAgentConv(r)
+	need.Rights.Forget(r)
+	conv := need.Who.AgentConv(r)
 	if conv != "" && agentIsActiveMember(conv, g) && !agentAllowsOn(r, conv, PermTaskboardOptionsWrite, g) &&
 		!taskboardSlugDenied(r, conv, PermTaskboardOptionsWrite, g) && agentAllowsOn(r, conv, PermTaskboardOptionsOwnWrite, g) {
-		recordAuthorizedPermission(r, PermTaskboardOptionsOwnWrite, 0)
-	} else if _, ok := requireGroupPermission(w, r, PermTaskboardOptionsWrite, g); !ok {
+		need.Rights.Note(r, PermTaskboardOptionsOwnWrite)
+	} else if ok := need.Rights.RequireGroup(w, r, PermTaskboardOptionsWrite, g); !ok {
 		return false
 	}
 	if conv == "" {
@@ -132,20 +132,9 @@ func taskboardOptionsLockPasses(r *http.Request, g *db.AgentGroup, conv string) 
 	if owner, err := db.IsAgentGroupOwner(g.ID, conv); err == nil && owner {
 		return true, nil
 	}
-	ctx := ActionContext{Group: g.Name}
 	for _, slug := range []string{PermTaskboardOptionsWrite, PermTaskboardOptionsOwnWrite} {
-		for _, tier := range resolvePermissionVerdictForRequest(r, conv, slug).tiers() {
-			if tier.Resolution != permAllow {
-				continue
-			}
-			switch tier.Source {
-			case permSourceOverride, permSourceGroup, permSourceSudo:
-			default:
-				continue
-			}
-			if eval := evalPermissionTier(tier, conv, ctx); eval.Satisfied && !eval.Unscoped {
-				return true, nil
-			}
+		if need.Rights.PassesOptionsLock(r, conv, slug, g) {
+			return true, nil
 		}
 	}
 	return false, nil
@@ -161,45 +150,16 @@ func callerReadsTaskboardOptions(r *http.Request, g *db.AgentGroup) bool {
 	if g == nil {
 		return false
 	}
-	if a := peerGrantFromRequest(r); a != nil {
-		return peerReadsTaskboardOptions(a.peer, g.ID)
+	if m := need.Who.Machine(r); m.Granted {
+		return need.Rights.MachineReadsOptions(m.ID, g.ID)
 	}
-	if conv := confirmedAgentConv(r); conv != "" {
+	if conv := need.Who.AgentConv(r); conv != "" {
 		return agentReadsTaskboardOptions(r, conv, g)
 	}
-	if callerIsHuman(r) {
+	if need.Who.Operator(r) {
 		return true
 	}
 	return requireTaskboardOptionsRead(&taskboardGateWriter{header: http.Header{}}, r, g)
-}
-
-// peerTaskboardOptionsReadGrants are the peer grants under which a linked
-// node reads a board's options; peerTaskboardOptionsWriteGrants those under
-// which it changes them. taskboard.manage covers the board as a whole.
-var (
-	peerTaskboardOptionsReadGrants  = []string{PermTaskboardOptionsRead, PermTaskboardOptionsWrite, PermTaskboardManage}
-	peerTaskboardOptionsWriteGrants = []string{PermTaskboardOptionsWrite, PermTaskboardManage}
-)
-
-// peerReadsTaskboardOptions reports whether peer reads the options of the
-// board of group groupID.
-func peerReadsTaskboardOptions(peer string, groupID int64) bool {
-	for _, slug := range peerTaskboardOptionsReadGrants {
-		if fedPeerAllows(peer, groupID, slug) {
-			return true
-		}
-	}
-	return false
-}
-
-// peerWritesTaskboardOptions reports whether peer changes them.
-func peerWritesTaskboardOptions(peer string, groupID int64) bool {
-	for _, slug := range peerTaskboardOptionsWriteGrants {
-		if fedPeerAllows(peer, groupID, slug) {
-			return true
-		}
-	}
-	return false
 }
 
 // agentCarriesTaskboardSetup reports whether a copy of g's board setup (a
@@ -208,7 +168,7 @@ func peerWritesTaskboardOptions(peer string, groupID int64) bool {
 // operator or a linked node, whose route decides on its own peer grants
 // (peerReadsTaskboardOptions) before the copy runs.
 func agentCarriesTaskboardSetup(r *http.Request, g *db.AgentGroup) bool {
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	return conv == "" || agentReadsTaskboardOptions(r, conv, g)
 }
 

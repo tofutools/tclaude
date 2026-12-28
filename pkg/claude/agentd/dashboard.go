@@ -131,8 +131,11 @@ func registerDashboardRoutes(mux *http.ServeMux) {
 	// The Groups tab's Task board sections (taskboard_context.go) and their
 	// actions: the same routes the CLI uses, as the operator, behind the same
 	// idempotency boundary as the process routes.
-	mux.HandleFunc("GET /v1/taskboard/context", asDashboardHuman(handleTaskboardContext))
-	registerDashboardTaskboardRoutes(mux)
+	mux.HandleFunc("GET /v1/taskboard/context", asDashboardHuman(theTaskboard.Serve.Context))
+	// groups show: the dashboard reads a group, local or through a peer
+	// (/api/peer/{node}/v1/groups/{name}), at the CLI's own route.
+	mux.HandleFunc("GET /v1/groups/{name}", dashboardProcessRoute(v1GroupRoute(handleGroupShow)))
+	theTaskboard.Serve.RegisterDashboard(mux)
 	// The processes, behind the same login.
 	theProcesses.Routes.RegisterDashboard(mux, dashboardProcessRoute)
 	// The chat, as the operator.

@@ -90,7 +90,7 @@ func dismissDecisions(ids []int64, by, reason string, mine func(*db.HumanMessage
 		if by == db.HumanDismissedByAgent {
 			why, actor = "Withdrawn by its asker", "agent:"+m.FromAgent
 		}
-		humanMessagesEnded([]int64{m.ID}, why, actor)
+		theTaskboard.Questions.Ended([]int64{m.ID}, why, actor)
 	}
 	return results, dismissed
 }

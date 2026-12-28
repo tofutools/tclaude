@@ -58,7 +58,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if (pos.Before != "" || pos.After != "") && !requireTaskboard(w, r, g, true) {
 		return
 	}
-	self, selfConv := callerAgentID(r)
+	self, selfConv := need.Who.AgentID(r)
 	assignee, targetConv := db.KeepAssignee, ""
 	// A kept assignee who has left the group does not get the task back.
 	if body.To == nil && t.AssigneeID != "" && t.AssigneeID != db.OperatorAssignee && core.ActiveGroupMember(g, t.AssigneeID) == "" {
@@ -89,8 +89,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 				case self:
 					ok = requireTaskboardAssigneeAction(w, r, g, self, true)
 				default:
-					_, ok = requireGroupPermission(w, r, PermTaskboardAssign, g,
-						ActionContext{Group: g.Name, TargetAgent: assignee, targetConv: targetConv})
+					ok = need.Rights.RequireOver(w, r, PermTaskboardAssign, g, assignee, targetConv)
 				}
 				// A change of hands also takes it back from whoever held it.
 				if !ok || (t.AssigneeID != "" && t.AssigneeID != self && !requireTaskboardHolderAction(w, r, g, t, false)) {
@@ -135,7 +134,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	out, note := queueTaskboardLimit(r, g, hit, out)
-	setAuditDetail(r, fmt.Sprintf("reopened %s in %s", t.ID, out.Stage))
+	need.Audit.Detail(r, fmt.Sprintf("reopened %s in %s", t.ID, out.Stage))
 	by := taskboardCallerName(r)
 	n := newTaskboardNotice(r, g, out, boardopts.EventReopened)
 	// Back in line for In progress, its assignee hears it waits, not its
@@ -150,7 +149,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	if out.AssigneeID != t.AssigneeID {
 		if out.AssigneeID != "" && out.AssigneeID != self && out.AssigneeID != db.OperatorAssignee && targetConv != "" {
-			setAuditTargetConv(r, targetConv)
+			need.Audit.Target(r, targetConv)
 			if !queuedFor(targetConv) {
 				n.mail(boardopts.RecipientAssignee, out.AssigneeID, targetConv,
 					taskboardSubject(g, out, "reopened and assigned to you by "+by), taskboardLinked(g, out, taskboardBrief(g, out, by)))

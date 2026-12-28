@@ -305,7 +305,7 @@ func handleTaskboardCommentAdd(w http.ResponseWriter, r *http.Request, t *db.Gro
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
-		setAuditDetail(r, fmt.Sprintf("commented on %s (#%d)", t.ID, c.ID))
+		need.Audit.Detail(r, fmt.Sprintf("commented on %s (#%d)", t.ID, c.ID))
 		mailTaskboardComment(r, g, t, c)
 	}
 	writeTaskboardComment(w, status, t, g, c)
@@ -344,7 +344,7 @@ func handleTaskboardCommentEdit(w http.ResponseWriter, r *http.Request, t *db.Gr
 		writeTaskboardCommentError(w, err)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("edited comment #%d on %s", cid, t.ID))
+	need.Audit.Detail(r, fmt.Sprintf("edited comment #%d on %s", cid, t.ID))
 	writeTaskboardComment(w, http.StatusOK, t, g, c)
 }
 
@@ -359,7 +359,7 @@ func handleTaskboardCommentDelete(w http.ResponseWriter, r *http.Request, t *db.
 		writeTaskboardCommentError(w, err)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("deleted comment #%d on %s", cid, t.ID))
+	need.Audit.Detail(r, fmt.Sprintf("deleted comment #%d on %s", cid, t.ID))
 	writeTaskboardComment(w, http.StatusOK, t, g, c)
 }
 

@@ -60,7 +60,9 @@ func ForProcesses() processseam.Agentd {
 			RequireOver: func(w http.ResponseWriter, r *http.Request, slug, targetConv string, about processseam.About) (string, bool) {
 				return requireCrossAgentPermission(w, r, slug, targetConv, processActionOf(about))
 			},
-			RequireAgent: requireAgent, RequireNotify: requireNotifyHumanPermission, RequireBoard: requireTaskboard,
+			RequireAgent: requireAgent, RequireNotify: requireNotifyHumanPermission, RequireBoard: func(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, write bool) bool {
+				return theTaskboard.Access.Require(w, r, g, write)
+			},
 			RequireRunRead: requireProcessRunRead, RequireTemplate: requireProcessTemplateAccess,
 			RequireGroupRuns: func(w http.ResponseWriter, r *http.Request, group string) (string, bool) {
 				return requireGroupResourceAccess(w, r, PermProcessRunsRead, group, "", false)
@@ -126,12 +128,14 @@ func ForProcesses() processseam.Agentd {
 			Offer: func(m *db.HumanMessage, group string) {
 				dispatchHumanFor("", m.Options)("", m.FromTitle, group, m.Subject, m.Body)
 			},
-			Mirror: mirrorHumanMessage, Answered: humanMessageAnswered, Ended: humanMessagesEnded,
+			Mirror:   func(id int64) { theTaskboard.Questions.Message(id) },
+			Answered: func(m *db.HumanMessage, choice int, text string) { theTaskboard.Questions.Answered(m, choice, text) },
+			Ended:    func(ids []int64, why, actor string) { theTaskboard.Questions.Ended(ids, why, actor) },
 		},
 		Board: processseam.Board{
-			WaitersBefore: taskboardWaitersBefore,
+			WaitersBefore: func(t *db.GroupTask) []string { return theTaskboard.Tasks.WaitersBefore(t) },
 			TellWaiters: func(g *db.AgentGroup, t *db.GroupTask, status, note string, waiters []string, wasOperator bool) {
-				mailTaskboardWaiters(nil, g, t, status, note, waiters, wasOperator)
+				theTaskboard.Tasks.TellWaiters(nil, g, t, status, note, waiters, wasOperator)
 			},
 		},
 		Audit:      processseam.Audit{Detail: setAuditDetail, NothingDone: auditNothingDone},

@@ -243,7 +243,7 @@ func handleNotifyHuman(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dispatchHumanFor(notify.DecisionLink(id), m.Options)(callerConv, fromTitle, groupName, body.Subject, body.Body)
-	mirrorHumanMessage(id)
+	theTaskboard.Questions.Message(id)
 	notifyHumanSent(w, id, callerConv, body.Body, nil)
 }
 
@@ -391,7 +391,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dispatchHumanFor(notify.DecisionLink(id), message.Options)(callerConv, fromTitle, groupName, meta.Subject, meta.Body)
-	mirrorHumanMessage(id)
+	theTaskboard.Questions.Message(id)
 	names := make([]string, 0, len(attachments))
 	for _, a := range attachments {
 		names = append(names, a.Filename)
@@ -1416,7 +1416,7 @@ func handleDashboardHumanMessagesDelete(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		removeHumanMessageAttachmentPaths(paths)
-		humanMessagesEnded(body.IDs, "Deleted in Messages", core.MirrorActorOperator)
+		theTaskboard.Questions.Ended(body.IDs, "Deleted in Messages", core.MirrorActorOperator)
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 		return
 	}
@@ -1430,7 +1430,7 @@ func handleDashboardHumanMessagesDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	removeHumanMessageAttachmentPaths(paths)
-	humanMessagesEnded([]int64{body.ID}, "Deleted in Messages", core.MirrorActorOperator)
+	theTaskboard.Questions.Ended([]int64{body.ID}, "Deleted in Messages", core.MirrorActorOperator)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 }
 
@@ -1678,7 +1678,7 @@ func replyHumanMessage(ctx context.Context, body core.HumanMessageReply) (map[st
 	if _, err := db.MarkHumanMessageRead(body.ID); err != nil {
 		slog.Warn("reply: mark original human message read failed", "id", body.ID, "error", err)
 	}
-	humanMessageAnswered(orig, body.Choice, body.Body)
+	theTaskboard.Questions.Answered(orig, body.Choice, body.Body)
 	return map[string]any{
 		"message_id":  id,
 		"conv_id":     target,

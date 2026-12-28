@@ -597,32 +597,23 @@ func servePeerViewForAgent(w http.ResponseWriter, r *http.Request, caller, node 
 	// What a peer returns is untrusted content for the agent reading it.
 	w.Header().Set("X-Tclaude-Remote-Content", "untrusted")
 	rec := &statusRecorder{ResponseWriter: w}
-	var out http.ResponseWriter = rec
 	// A question asked on the peer's board is recorded, so its answer mail
 	// is let in (taskboard_question_peer.go).
-	var asked *peerQuestionCapture
-	if pattern == peerQuestionAskRoute || pattern == peerQuestionCreateRoute && peerCreateAsksQuestion(r.Header.Get("Content-Type"), body) {
-		asked = &peerQuestionCapture{ResponseWriter: rec}
-		out = asked
-	}
+	out, record := theTaskboard.Machines.Asked(rec, pattern, r.Header.Get("Content-Type"), body)
 	// A board context's options summary is the boards' options: only for
 	// the groups the agent also reads them on (taskboard_options_access.go).
-	var summary *peerContextOptionsFilter
-	if pattern == agentPeerContextRoute {
-		summary = newPeerContextOptionsFilter(out)
-		out = summary
-	}
+	out, end := theTaskboard.Machines.HoldOptions(out, pattern)
 	servePeerViewProxyWith(out, r.WithContext(withPeerViewPrincipal(r.Context(), principal)), false)
-	if summary != nil {
-		summary.finish(func(group string) bool {
+	if end != nil {
+		end(func(group string) bool {
 			actx := ActionContext{RemotePeer: peer.InstanceID, RemoteGroup: group, strictPeerScope: true}
 			allowed, _, err := permissionAllowsAction(r, caller, PermTaskboardOptionsRead, actx)
 			return err == nil && allowed
 		})
 	}
 	status = rec.code()
-	if asked != nil && status == http.StatusCreated {
-		recordPeerQuestion(peer.InstanceID, agentID, asked.body.Bytes())
+	if record != nil && status == http.StatusCreated {
+		record(peer.InstanceID, agentID)
 	}
 }
 

@@ -74,7 +74,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	}
 	// A linked node learns of no group it may not move tasks into: a missing
 	// group and one it holds no taskboard.transfer on answer alike.
-	if a := peerGrantFromRequest(r); a != nil && target != nil && !fedPeerAllows(a.peer, target.ID, PermTaskboardTransfer) {
+	if m := need.Who.Machine(r); m.Granted && target != nil && !need.Rights.MachineHolds(m.ID, target.ID, PermTaskboardTransfer) {
 		target = nil
 	}
 	if target == nil {
@@ -85,10 +85,10 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 		writeError(w, http.StatusBadRequest, "same_group", fmt.Sprintf("task %s is already in %s", t.ID, g.Name))
 		return
 	}
-	if !requireGroupActive(w, target) || !requireTaskboardTransfer(w, r, t, g, target, body.Clone) {
+	if !need.Rights.GroupActive(w, target) || !requireTaskboardTransfer(w, r, t, g, target, body.Clone) {
 		return
 	}
-	setAuditGroup(r, target.Name)
+	need.Audit.Group(r, target.Name)
 	actor := taskboardActor(r)
 	if body.Clone {
 		// The clone shares the original's files: the rows are copied, the
@@ -109,7 +109,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 			return
 		}
 		_ = db.NoteGroupTaskCloned(t.ID, actor, fmt.Sprintf("to %s in %s", out.ID, target.Name))
-		setAuditDetail(r, fmt.Sprintf("cloned %s to %s as %s", t.ID, target.Name, out.ID))
+		need.Audit.Detail(r, fmt.Sprintf("cloned %s to %s as %s", t.ID, target.Name, out.ID))
 		writeTaskboardTransfer(w, r, target, out, taskboardTransferResult{Group: target.Name, From: g.Name, Clone: true})
 		return
 	}
@@ -167,22 +167,22 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	}
 	n.others(fmt.Sprintf("moved to %s by %s", target.Name, taskboardCallerName(r)), "", boardopts.RecipientAssignee)
 	moved, note := finishTaskboardLimit(r, target, hit, res.Task)
-	setAuditDetail(r, fmt.Sprintf("moved %s from %s to %s", t.ID, g.Name, target.Name))
+	need.Audit.Detail(r, fmt.Sprintf("moved %s from %s to %s", t.ID, g.Name, target.Name))
 	writeTaskboardTransfer(w, r, target, moved, taskboardTransferResult{Group: target.Name, From: g.Name,
 		DroppedDeps: res.DroppedDeps, DroppedDependents: res.DroppedDependents, Unassigned: res.Unassigned, Limit: note})
 }
 
 // requireTaskboardTransfer gates a move or clone of t (in g) to target.
 func requireTaskboardTransfer(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g, target *db.AgentGroup, clone bool) bool {
-	if a := peerGrantFromRequest(r); a != nil {
+	if m := need.Who.Machine(r); m.Granted {
 		// A linked node's authority covers the task's own group; the target
 		// is another group, so its transfer grant there is asked for here.
-		if !fedPeerAllows(a.peer, target.ID, PermTaskboardTransfer) {
+		if !need.Rights.MachineHolds(m.ID, target.ID, PermTaskboardTransfer) {
 			writeError(w, http.StatusForbidden, "permission",
 				fmt.Sprintf("this node does not grant you %s for group:%s", PermTaskboardTransfer, target.Name))
 			return false
 		}
-	} else if _, ok := requireGroupPermission(w, r, PermTaskboardTransfer, target); !ok {
+	} else if ok := need.Rights.RequireGroup(w, r, PermTaskboardTransfer, target); !ok {
 		return false
 	}
 	if !requireTaskboardUnlocked(w, r, target) {
@@ -192,10 +192,10 @@ func requireTaskboardTransfer(w http.ResponseWriter, r *http.Request, t *db.Grou
 		// Reading the source is the route's own gate.
 		return true
 	}
-	if self, _ := callerAgentID(r); self != "" && self == t.AssigneeID {
+	if self, _ := need.Who.AgentID(r); self != "" && self == t.AssigneeID {
 		return requireTaskboard(w, r, g, true)
 	}
-	_, ok := requireGroupPermission(w, r, PermTaskboardManage, g)
+	ok := need.Rights.RequireGroup(w, r, PermTaskboardManage, g)
 	return ok && requireTaskboardUnlocked(w, r, g)
 }
 
@@ -255,10 +255,10 @@ func (o taskboardTransferOrigin) String() string {
 // with files comes as multipart: that JSON as the "task" part, and its
 // files as "file" parts, all landing in one transaction.
 func handleTaskboardTransferIn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
-	if !taskboardEnabled(w) || !requireGroupActive(w, g) {
+	if !taskboardEnabled(w) || !need.Rights.GroupActive(w, g) {
 		return
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardTransfer, g); !ok || !requireTaskboardUnlocked(w, r, g) {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardTransfer, g); !ok || !requireTaskboardUnlocked(w, r, g) {
 		return
 	}
 	var body struct {
@@ -324,8 +324,8 @@ func handleTaskboardTransferIn(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditGroup(r, g.Name)
-	setAuditDetail(r, fmt.Sprintf("%s%s as %s", verb, body.Origin.String(), out.ID))
+	need.Audit.Group(r, g.Name)
+	need.Audit.Detail(r, fmt.Sprintf("%s%s as %s", verb, body.Origin.String(), out.ID))
 	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }
 
@@ -356,11 +356,11 @@ func handleTaskboardMovedAway(w http.ResponseWriter, r *http.Request, t *db.Grou
 		writeError(w, http.StatusConflict, "epic", fmt.Sprintf("task %s is an epic; an epic does not move to another node", t.ID))
 		return
 	}
-	if self, _ := callerAgentID(r); self != "" && self == t.AssigneeID {
+	if self, _ := need.Who.AgentID(r); self != "" && self == t.AssigneeID {
 		if !requireTaskboard(w, r, g, true) {
 			return
 		}
-	} else if _, ok := requireGroupPermission(w, r, PermTaskboardManage, g); !ok || !requireTaskboardUnlocked(w, r, g) {
+	} else if ok := need.Rights.RequireGroup(w, r, PermTaskboardManage, g); !ok || !requireTaskboardUnlocked(w, r, g) {
 		return
 	}
 	if body.Check {
@@ -382,6 +382,6 @@ func handleTaskboardMovedAway(w http.ResponseWriter, r *http.Request, t *db.Grou
 		}
 	}
 	n.others(fmt.Sprintf("moved to %s by %s", body.To.String(), taskboardCallerName(r)), "", boardopts.RecipientAssignee)
-	setAuditDetail(r, fmt.Sprintf("%s %s", t.ID, note))
+	need.Audit.Detail(r, fmt.Sprintf("%s %s", t.ID, note))
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }

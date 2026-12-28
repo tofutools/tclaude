@@ -78,7 +78,7 @@ func handleTemplateFromGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	// The board setup is the board's options: an agent that may not read
 	// them snapshots without it (an update keeps the template's own).
-	if !agentCarriesTaskboardSetup(r, g) {
+	if !theTaskboard.Access.CarriesSetup(r, g) {
 		body.NoBoardOptions = true
 	}
 	members, err := db.ListAgentGroupMembers(g.ID)
@@ -953,4 +953,15 @@ func peerProjectFromGroupTemplate(r *http.Request, g *db.AgentGroup, t *db.Group
 func ownerScopesSet(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	return raw != "" && raw != "{}" && raw != "null"
+}
+
+// tracedSetupJudged is after as a peer's write of it is judged when its board
+// setup was traced from a board the peer reads or kept from the template
+// (before; nil for a new one): the setup is then not the peer's writing.
+func tracedSetupJudged(after templateJSON, before *templateJSON) templateJSON {
+	after.Taskboard = nil
+	if before != nil {
+		after.Taskboard = before.Taskboard
+	}
+	return after
 }
