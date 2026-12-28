@@ -121,6 +121,8 @@ export function ManagementOverlay({
     if (!dialog) return undefined;
     const handleKeyDown = (event) => {
       if (blocked || confirming.current) return;
+      // A dialog that this one opened lies inside it: its keys are its own.
+      if (!isTopmostOverlay(overlayRef.current)) return;
       if (
         onSubmitEnter &&
         event.key === 'Enter' &&

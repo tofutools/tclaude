@@ -1,6 +1,7 @@
 package gitallow_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -27,6 +28,15 @@ func TestCallsMore(t *testing.T) {
 	assert.Equal(t, []string{"lib/more.py"}, gitallow.CallsMore(gitallow.Program{Repo: "/r/.git", Kind: gitallow.Filter,
 		Name: "filter.x.smudge", Content: []byte("./tools/x.sh %f"), File: "tools/x.sh", FileContent: []byte("python3 lib/more.py\n")}))
 
-	many := strings.Repeat("a", 500) + "/b " + strings.Join(strings.Split(strings.Repeat("x", 50), ""), "/1 ./")
-	assert.LessOrEqual(t, len(gitallow.CallsMore(hook("/r/.git", "post-checkout", many))), 10)
+	// A long list says that there is more, so that nothing hides behind the first ones.
+	var many strings.Builder
+	for i := range 50 {
+		fmt.Fprintf(&many, "./t%d\n", i)
+	}
+	got := gitallow.CallsMore(hook("/r/.git", "post-checkout", many.String()))
+	assert.Len(t, got, 11)
+	assert.Equal(t, "… and more", got[10])
+	long := gitallow.CallsMore(hook("/r/.git", "post-checkout", strings.Repeat("a", 500)+"/b"))
+	assert.Len(t, long, 1)
+	assert.Less(t, len(long[0]), 210)
 }

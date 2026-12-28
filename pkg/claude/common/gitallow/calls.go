@@ -30,9 +30,13 @@ func CallsMore(p Program) []string {
 		if s = strings.TrimSpace(s); len(s) > maxCallsMoreLen {
 			s = strings.ToValidUTF8(s[:maxCallsMoreLen], "") + "…"
 		}
-		if s != "" && len(out) < maxCallsMore && !slices.Contains(out, s) {
-			out = append(out, s)
+		if s == "" || slices.Contains(out, s) || len(out) > maxCallsMore {
+			return
 		}
+		if len(out) == maxCallsMore {
+			s = "… and more"
+		}
+		out = append(out, s)
 	}
 	for _, text := range []string{string(p.Content), string(p.FileContent)} {
 		for line := range strings.Lines(text) {

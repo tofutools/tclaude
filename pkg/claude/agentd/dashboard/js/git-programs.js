@@ -30,8 +30,8 @@ async function call(fetchImpl, path, options = {}) {
 }
 
 // Control and format characters, direction marks, odd spaces, and what has no
-// glyph. A tab and a line's end keep their usual look.
-const HIDDEN = /(?:(?![\n\t ])[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}])+/gu;
+// glyph or strikes through another. A tab and a line's end keep their usual look.
+const HIDDEN = /(?:(?![\n\t ])[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Z}\p{Me}\p{Default_Ignorable_Code_Point}\u2800\u0334-\u0338\u20d0-\u20f0])+/gu;
 
 // visibleParts splits text into { text } and { mark }, the names of characters
 // that would not be seen or would change how the rest is read.
@@ -50,11 +50,19 @@ export function visibleParts(value) {
 
 const visibleText = (value) => visibleParts(value).map((part) => part.text ?? `[${part.mark}]`).join('');
 
+// The order on screen is the order in the text, also with letters that are
+// written from right to left: they would move what stands beside them.
 function Visible({ value }) {
-  return visibleParts(value).map((part, i) => (part.mark
+  return html`<bdo dir="ltr">${visibleParts(value).map((part, i) => (part.mark
     ? html`<span key=${i} class="git-program-mark" title="A character that isn't seen">${part.mark}</span>`
-    : part.text));
+    : part.text))}</bdo>`;
 }
+
+const NAME_SHOWN = 80;
+const shortName = (name) => (name.length > NAME_SHOWN ? `${name.slice(0, NAME_SHOWN)}…` : name);
+
+// ownEnter keeps Enter from the dialog around, which may close on it.
+const ownEnter = (event) => { if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) event.stopPropagation(); };
 
 const KINDS = { hook: 'hook', filter: 'filter', ssh_command: 'SSH command', lfs: 'LFS setting' };
 const kindOf = (kind) => KINDS[kind] || 'program';
@@ -88,8 +96,8 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
   if (!notes.length && !open) return null;
   const look = notes.filter((note) => note.id);
   const names = notes.slice(0, NAMES_SHOWN);
-  return html`<div class="git-left-out">
-    ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `This repository has ${leftOutSummary(notes)} that won't run${where && ` ${where}`}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${note.name.slice(0, 80)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
+  return html`<div class="git-left-out" onKeyDown=${ownEnter}>
+    ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `This repository has ${leftOutSummary(notes)} that won't run${where && ` ${where}`}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
     ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>Look and allow<//>`}
     ${!done && notes.length > 0 && html` <span class="ui-hint">You can start without ${notes.length === 1 ? 'it' : 'them'}.</span>`}
     ${open && html`<${GitProgramDialog} ids=${open} fetchImpl=${fetchImpl} onAllowed=${onAllowed} onClose=${() => setOpen(null)} />`}
@@ -100,8 +108,8 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
 // output is there only for this machine's operator.
 export function GitFailed({ failed }) {
   if (!failed?.length) return null;
-  const line = (one) => html`The ${kindOf(one.kind)} <code><${Visible} value=${one.name.slice(0, 80)} /></code> ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}. The rest is done.`;
-  return html`<div class="git-left-out" role="alert">${failed.map((one, i) => (one.output
+  const line = (one) => html`The ${kindOf(one.kind)} <code><${Visible} value=${shortName(one.name)} /></code> ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}. The rest is done.`;
+  return html`<div class="git-left-out" role="alert" onKeyDown=${ownEnter}>${failed.map((one, i) => (one.output
     ? html`<details key=${i}><summary>${line(one)}</summary><pre class="git-program-content"><${Visible} value=${one.output} /></pre></details>`
     : html`<div key=${i}>${line(one)}</div>`))}</div>`;
 }
@@ -152,8 +160,7 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
         body: JSON.stringify({ fingerprint: program.fingerprint }),
       });
       setAllowed((before) => new Set(before).add(id));
-      onAllowed?.(id);
-      if (at + 1 < ids.length) setAt(at + 1);
+      onAllowed?.(id); // the next one only by Next: a second click must not allow what wasn't looked at
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const command = program && program.kind !== 'hook';
@@ -181,6 +188,9 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
   </${Dialog}>`;
 }
 
+// allowedLabel tells two contents of one hook apart.
+const allowedLabel = (program) => `allowed ${new Date(program.allowed_at).toLocaleString()}, ${(program.fingerprint || '').slice(0, 8)}`;
+
 export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellConfirm }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
@@ -198,7 +208,9 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   const takeBack = async (program) => {
     if (!await confirm({
       title: `Take back this ${kindOf(program.kind)}?`,
-      body: `${visibleText(program.name.slice(0, 80))} of ${visibleText(program.repo)} won't run any more, from the next time on. It waits for you again when tclaude comes across it.`,
+      body: `${visibleText(shortName(program.name))} of ${visibleText(program.repo)} (${allowedLabel(program)}) won't run any more with this content, from the next time on. It waits for you again when tclaude comes across it.${
+        list.allowed.some((other) => other.id !== program.id && other.repo === program.repo && other.kind === program.kind && other.name === program.name)
+          ? ' Other content of it that you allowed stays allowed.' : ''}`,
       okLabel: 'Take back',
     })) return;
     setBusy(true); setError('');
@@ -207,7 +219,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     if (mounted.current) setBusy(false);
   };
   const rows = (programs, action) => html`<ul class="git-program-list">${programs.map((program) => html`<li key=${program.id}>
-    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}</span><small><${Visible} value=${program.repo} /></small></div>
+    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}${action && `, ${allowedLabel(program)}`}</span><small><${Visible} value=${program.repo} /></small></div>
     <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action ? 'Look' : 'Look and allow'}<//>
       ${action && html`<${Button} size="sm" disabled=${busy} onClick=${() => takeBack(program)}>Take back<//>`}</div>
   </li>`)}</ul>`;

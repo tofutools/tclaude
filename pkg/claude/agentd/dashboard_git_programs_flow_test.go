@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -103,11 +104,15 @@ func TestGitProgramsDashboard_OnlyThisMachinesOperator(t *testing.T) {
 	path := "/api/git-programs/" + gitProgramLeftOut(t, "echo one\n").ID
 	fingerprint := map[string]any{"fingerprint": gitProgramHook("echo one\n").Fingerprint()}
 	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/git-programs"}, {http.MethodGet, path}, {http.MethodPost, path + "/allow"}, {http.MethodDelete, path},
+		{http.MethodGet, "/api/git-programs"}, {http.MethodGet, "/api/git-programs/worktree?repo=/work/app"}, {http.MethodGet, path}, {http.MethodPost, path + "/allow"}, {http.MethodDelete, path},
 	} {
 		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, route.method, route.path, fingerprint))
 		assert.Equal(t, http.StatusForbidden, rec.Code, route.path)
 		assert.NotContains(t, rec.Body.String(), "echo")
+		// The daemon's socket, which agents reach, doesn't have it at all.
+		for _, at := range []string{route.path, strings.Replace(route.path, "/api/", "/v1/", 1)} {
+			assert.Equal(t, http.StatusNotFound, testharness.Serve(fh.Mux, testharness.JSONRequest(t, route.method, at, fingerprint)).Code, at)
+		}
 	}
 	req := testharness.JSONRequest(t, http.MethodPost, path+"/allow", fingerprint)
 	req.Header.Set("Origin", "https://evil.invalid")

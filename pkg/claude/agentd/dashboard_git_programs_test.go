@@ -18,9 +18,10 @@ func TestDashboardGitProgramRoute_WhoIsTheOperator(t *testing.T) {
 		key, value any
 		reached    bool
 	}{
-		"signed-in phone": {remoteAuthedCtxKey{}, remoteAuthSession{}, true},
-		"peer action":     {peerActionKey{}, &peerActionAuthority{}, false},
-		"peer grant":      {peerGrantKey{}, &peerGrantAuthority{}, false},
+		"signed-in phone":              {remoteAuthedCtxKey{}, remoteAuthSession{}, true},
+		"fully trusted linked machine": {remoteAuthedCtxKey{}, true, false},
+		"peer action":                  {peerActionKey{}, &peerActionAuthority{}, false},
+		"peer grant":                   {peerGrantKey{}, &peerGrantAuthority{}, false},
 	} {
 		reached := false
 		route := dashboardGitProgramRoute("test", func(http.ResponseWriter, *http.Request) { reached = true })

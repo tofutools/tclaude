@@ -36,7 +36,7 @@ test('what is not seen, or would turn the text around, is written out', async (t
   const { page } = await setup(t);
   assert.deepEqual(page.visibleParts('a\tb\nå 日'), [{ text: 'a\tb\nå 日' }]);
   assert.deepEqual(page.visibleParts('a\u202eb'), [{ text: 'a' }, { mark: 'U+202E' }, { text: 'b' }]);
-  for (const char of ['\r', '\u001b', '\u0000', '\u200b', '\u2066', '\u00a0', '\u2028', '\ufeff', '\u3164', '\ufe0f', '\u{e0041}', '\u115f']) {
+  for (const char of ['\r', '\u001b', '\u0000', '\u200b', '\u2066', '\u00a0', '\u2028', '\ufeff', '\u3164', '\ufe0f', '\u{e0041}', '\u115f', '\u2800', '\u0335', '\u20dd']) {
     assert.equal(page.visibleParts(`x${char}y`)[1].mark?.slice(0, 2), 'U+', JSON.stringify(char));
   }
 });
@@ -54,7 +54,10 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'looking allows nothing');
   await line.click('Allow this content');
   assert.deepEqual(calls.find((call) => call.method === 'POST'), { path: '/api/git-programs/1/allow', method: 'POST', body: { fingerprint: 'f1' } });
-  assert.match(line.text(), /echo two/, 'the next one follows');
+  assert.ok(line.button('Allowed').disabled, 'a second click finds nothing to allow');
+  assert.match(line.text(), /echo one/, 'the next one comes only by Next');
+  await line.click('Next');
+  assert.match(line.text(), /echo two/);
   assert.match(line.text(), /This repository has 1 hook that won't run/);
   await line.click('Allow this content');
   assert.ok(line.button('Allowed').disabled);
@@ -113,13 +116,37 @@ for (const refused of ['too_long', 'binary']) {
 }
 
 test('Config lists what is allowed and takes it back after a question', async (t) => {
-  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout' })], waiting: [hook('2', { name: 'post-merge', changed: true })] });
+  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout', allowed_at: '2026-12-01T10:00:00Z' }), hook('3', { name: 'post\u202e-checkout', allowed_at: '2026-12-02T10:00:00Z' })], waiting: [hook('2', { name: 'post-merge', changed: true })] });
   const asked = [];
   const list = await show('GitProgramList', { confirm: async (question) => { asked.push(question); return asked.length > 1; } });
   assert.match(list.text(), /Allowed.*postU\+202E-checkout.*Left out.*post-merge hook, changed since you allowed it/);
   await list.click('Take back');
   assert.equal(calls.filter((call) => call.method === 'DELETE').length, 0);
   assert.doesNotMatch(asked[0].body, /\u202e/);
+  assert.match(asked[0].body, /Other content of it that you allowed stays allowed/);
   await list.click('Take back');
   assert.equal(calls.find((call) => call.method === 'DELETE').path, '/api/git-programs/1');
+});
+
+test('keys in the dialog stay there, whatever the dialog around does on them', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { GitLeftOut } = await harness.importDashboardModule('js/git-programs.js');
+  const { Dialog } = await harness.importDashboardModule('js/ui-dialog.js');
+  const did = [];
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => hook('1') });
+  const mounted = await harness.mount(harness.html`<${Dialog} id="outer-modal" title="Outer" onClose=${() => did.push('close')}
+    onSubmitEnter=${() => did.push('enter')} onSubmitHotkey=${() => did.push('submit')}>
+    <p>text</p><${GitLeftOut} notes=${[{ id: '1', kind: 'hook', name: 'post-merge' }]} fetchImpl=${fetchImpl} /></${Dialog}>`);
+  const press = (element, init) => harness.act(async () => { harness.fireEvent(element, 'keydown', { key: 'Enter', cancelable: true, ...init }); });
+  const find = (label) => [...mounted.container.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  await press(find('Look and allow'));
+  assert.deepEqual(did, []);
+  await harness.act(async () => { harness.fireEvent(find('Look and allow'), 'click'); });
+  for (let i = 0; i < 3; i++) await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve)); });
+  await press(find('Not now'));
+  await press(find('Not now'), { ctrlKey: true });
+  assert.deepEqual(did, []);
+  await harness.act(async () => { harness.fireEvent(find('Not now'), 'click'); });
+  await press(mounted.container.querySelector('p'), { ctrlKey: true });
+  assert.deepEqual(did, ['submit'], 'alone again, the outer dialog has its keys');
 });

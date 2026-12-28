@@ -23,7 +23,10 @@ func printGitLeftOut(w io.Writer, left agentwire.GitLeftOut) {
 			break
 		}
 		name := []rune(termtext.Line(p.Name))
-		names = append(names, string(name[:min(len(name), 80)]))
+		if len(name) > 80 {
+			name = append(name[:80:80], '…')
+		}
+		names = append(names, string(name))
 	}
 	fmt.Fprintf(w, "  Left out: %s: hooks and filters of a repository run only once the operator allows them\n", strings.Join(names, ", "))
 	if left.AllowURL != "" {

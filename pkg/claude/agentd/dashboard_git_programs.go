@@ -28,7 +28,7 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 		if !checkDashboardAuth(w, r) {
 			return
 		}
-		if peerActionFromRequest(r) != nil || peerGrantFromRequest(r) != nil {
+		if requestFromPeerNode(r) || peerNodeOf(r) != "" {
 			writeError(w, http.StatusForbidden, "auth", "a repository's hooks are allowed on their own machine")
 			return
 		}
@@ -68,21 +68,23 @@ func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
 }
 
 type gitProgramView struct {
-	ID        string    `json:"id"`
-	Repo      string    `json:"repo"`
-	Kind      string    `json:"kind"`
-	Name      string    `json:"name"`
-	Origin    string    `json:"origin,omitempty"`
-	File      string    `json:"file,omitempty"`
-	Refused   string    `json:"refused,omitempty"` // why it can't be allowed: too_long, binary
-	SeenAt    time.Time `json:"seen_at"`
-	AllowedAt time.Time `json:"allowed_at,omitzero"`
-	Changed   bool      `json:"changed,omitempty"` // waits, while other content of it is allowed
+	ID     string `json:"id"`
+	Repo   string `json:"repo"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Origin string `json:"origin,omitempty"`
+	File   string `json:"file,omitempty"`
+	// Fingerprint tells two contents of one hook apart, and is what allowing names.
+	Fingerprint string    `json:"fingerprint"`
+	Refused     string    `json:"refused,omitempty"` // why it can't be allowed: too_long, binary
+	SeenAt      time.Time `json:"seen_at"`
+	AllowedAt   time.Time `json:"allowed_at,omitzero"`
+	Changed     bool      `json:"changed,omitempty"` // waits, while other content of it is allowed
 }
 
 func gitProgramViewOf(p *db.GitProgram) gitProgramView {
 	return gitProgramView{ID: strconv.FormatInt(p.ID, 10), Repo: p.Repo, Kind: p.Kind, Name: p.Name, Origin: p.Origin,
-		File: p.File, Refused: p.Refused, SeenAt: p.SeenAt, AllowedAt: p.AllowedAt}
+		File: p.File, Fingerprint: p.Fingerprint, Refused: p.Refused, SeenAt: p.SeenAt, AllowedAt: p.AllowedAt}
 }
 
 func gitProgramViews(list []*db.GitProgram) []gitProgramView {
@@ -155,13 +157,12 @@ func handleGitProgramGet(w http.ResponseWriter, r *http.Request) {
 	}
 	out := struct {
 		gitProgramView
-		Fingerprint string            `json:"fingerprint"`
-		Now         gitProgramContent `json:"now"`
+		Now gitProgramContent `json:"now"`
 		// Before is what was allowed last for the same repository, kind and name.
 		Before *gitProgramContent `json:"before,omitempty"`
 		// CallsMore names what it seems to start besides itself.
 		CallsMore []string `json:"calls_more,omitempty"`
-	}{gitProgramView: gitProgramViewOf(p), Fingerprint: p.Fingerprint, Now: gitProgramContentOf(p),
+	}{gitProgramView: gitProgramViewOf(p), Now: gitProgramContentOf(p),
 		CallsMore: gitallow.CallsMore(gitallow.Program{Content: p.Content, File: p.File, FileContent: p.FileContent})}
 	if before != nil {
 		c := gitProgramContentOf(before)
