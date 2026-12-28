@@ -40,7 +40,10 @@ func TestVibeDescriptor(t *testing.T) {
 	assert.False(t, h.SupportsHooks())
 	assert.Nil(t, h.Convs)
 	assert.Nil(t, h.Sandbox)
-	assert.Nil(t, h.Approval)
+	require.NotNil(t, h.Approval)
+	assert.Equal(t, VibeApprovalSmartApprove, h.Approval.DefaultPolicy())
+	assert.Equal(t, []string{VibeApprovalAutoApprove}, h.ConfinedApprovals,
+		"Vibe has no sandbox: only an ungated posture needs tclaude's")
 }
 
 func TestVibeLifecycleTokensAreConstants(t *testing.T) {
@@ -174,7 +177,7 @@ func TestVibeExtraArgsAudit(t *testing.T) {
 	}
 	err := ValidateLaunchExtraArgs(h, []string{"--yolo"})
 	assert.ErrorContains(t, err, "the approval policy")
-	assert.ErrorContains(t, err, "default_approval_policy")
+	assert.ErrorContains(t, err, "--ask-for-approval")
 }
 
 func TestVibeHomeAndBackup(t *testing.T) {

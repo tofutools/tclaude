@@ -29,8 +29,9 @@ const vibeRuntimeProcess = "vibe-rs"
 
 // The first Vibe wave is the MINIMUM BAR from docs/adding-a-harness.md: a
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
-// ConvStore, Ask, Hooks (Vibe plugins can ship a hooks.toml), Approval and
-// Sandbox stay nil until each is backed by its own fixture-backed slice.
+// Approval followed (vibe_approval.go). ConvStore, Ask, Hooks (Vibe plugins
+// can ship a hooks.toml) and Sandbox stay nil until each is backed by its own
+// fixture-backed slice.
 func init() {
 	Register(&Harness{
 		Name:                      VibeName,
@@ -42,6 +43,12 @@ func init() {
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
 		ResumeKeepsModel:          true,
+		// Vibe's own approval policies, rendered as --approval-policy. See
+		// vibe_approval.go. auto-approve runs every tool with no gate on a
+		// harness with no sandbox, so like pi's auto it launches only inside
+		// tclaude's sandbox unless the human allows an unenforced launch.
+		Approval:          vibeApproval{},
+		ConfinedApprovals: []string{VibeApprovalAutoApprove},
 		// No sandbox of any kind, and no reviewed posture to record inside
 		// tclaude's wall yet (TclaudeLayerMode), so a Vibe launch runs with
 		// the sandbox off. The install default skips it with a disclosure.

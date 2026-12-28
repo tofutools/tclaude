@@ -362,6 +362,10 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 		// And for Gemini: no --approval-mode IS the inherit posture.
 		recordedApprovalPolicy = harness.GeminiApprovalInherit
 	}
+	if h.Name == harness.VibeName && recordedApprovalPolicy == "" {
+		// And for Vibe: no --approval-policy IS the inherit posture.
+		recordedApprovalPolicy = harness.VibeApprovalInherit
+	}
 	if h.Name == harness.PiName && recordedApprovalPolicy == "" {
 		// And for pi: no tool restriction IS its native auto posture.
 		recordedApprovalPolicy = harness.PiApprovalAuto

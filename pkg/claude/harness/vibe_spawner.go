@@ -18,6 +18,8 @@ import (
 //     id that already exists.
 //   - `--model <alias>` and `--thinking <level>` apply to new sessions only; a
 //     resumed session keeps the model and level it was saved with.
+//   - `--approval-policy <name>` applies to a new session and to a resumed
+//     one, whose saved policy it replaces, so tclaude renders it on both.
 //   - The first turn is the positional INITIAL_PROMPT. It is emitted after a
 //     bare `--`, so a prompt starting with `-` is never read as an option.
 //     On a resume the prompt lands in the resumed conversation.
@@ -41,9 +43,9 @@ func (vibeSpawner) Binary() string { return "vibe" }
 // `--resume <id>` or a fresh launch's `--session-id`, the optional model and
 // thinking level, any pass-through args, and finally `-- <first turn>`.
 //
-// spec.Name is ignored: Vibe has no launch-time name flag. The approval,
-// sandbox and auto-review fields belong to contracts this descriptor leaves
-// nil, so the resolvers refuse an explicit value before a spec gets here.
+// spec.Name is ignored: Vibe has no launch-time name flag. The sandbox and
+// auto-review fields belong to contracts this descriptor leaves nil, so the
+// resolvers refuse an explicit value before a spec gets here.
 func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 	binary := "vibe"
 	if spec.ExecutablePath != "" {
@@ -65,6 +67,9 @@ func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 		if spec.Effort != "" {
 			cmd += " --thinking " + clcommon.ShellQuoteArg(spec.Effort)
 		}
+	}
+	for _, a := range vibeApprovalArgs(spec.ApprovalPolicy) {
+		cmd += " " + clcommon.ShellQuoteArg(a)
 	}
 	if len(spec.ExtraArgs) > 0 {
 		quoted := make([]string, len(spec.ExtraArgs))

@@ -1300,7 +1300,7 @@ that cannot enforce it, the launch normally refuses with:
 The human operator may explicitly check that named dashboard escape hatch for
 one fresh launch. This also drops network deny rows the target can't enforce and
 waives resource limits the host can't apply, each with a recorded notice. It admits
-pi `auto` outside the wall too, which shows up only in the spawn audit. For a
+pi `auto` and Vibe `auto-approve` outside the wall too, which shows up only in the spawn audit. For a
 closed-network gap, network
 access becomes open, while enforceable filesystem and Unix-socket rules
 keep their planned posture. Protected-root checks, filtered model-transport
@@ -1311,7 +1311,7 @@ cannot set the override; an authorized federated spawn can.
 The network authorization is deliberately neither saved nor inherited. Resume,
 reincarnate, and clone of an overridden agent do not carry it forward and refuse
 again unless a future fresh spawn is explicitly authorized in the dashboard. Two
-things differ: a pi `auto` agent's resume, reincarnation or no-copy clone keeps its
+things differ: a pi `auto` or Vibe `auto-approve` agent's resume, reincarnation or no-copy clone keeps its
 posture, and a waived resource limit's notice stays on the launch record.
 The launch snapshot records a degradation notice with network reason
 `operator_unenforced_launch_override` and effect `not_enforced`; the dashboard

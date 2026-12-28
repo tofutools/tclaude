@@ -1,0 +1,59 @@
+package agentd_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testharness"
+)
+
+// A daemon-spawned Vibe agent gets smart-approve when nothing names a
+// policy: a model stands between it and a risky call, and the pane does not
+// park on the first shell command. The policy is recorded so a relaunch
+// renders it again.
+func TestVibeSpawn_DefaultsToSmartApprove(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	resp := f.AsHuman().SpawnWith("crew", map[string]any{"name": "mistral", "harness": harness.VibeName})
+	require.Equalf(t, http.StatusOK, resp.Code, "body=%s", resp.Raw)
+	got, ok := f.World.SpawnApproval(resp.ConvID)
+	require.True(t, ok)
+	assert.Equal(t, harness.VibeApprovalSmartApprove, got)
+
+	resp = f.AsHuman().SpawnWith("crew", map[string]any{
+		"name": "mistral-asks", "harness": harness.VibeName, "approval": harness.VibeApprovalAsk,
+	})
+	require.Equalf(t, http.StatusOK, resp.Code, "body=%s", resp.Raw)
+	got, _ = f.World.SpawnApproval(resp.ConvID)
+	assert.Equal(t, harness.VibeApprovalAsk, got)
+
+	bad := f.AsHuman().SpawnWith("crew", map[string]any{"name": "typo", "harness": harness.VibeName, "approval": "yolo"})
+	assert.NotEqual(t, http.StatusOK, bad.Code)
+}
+
+// Vibe has no sandbox of its own, so auto-approve, which runs every tool
+// with no gate, launches only with the human's explicit allowance until it
+// can run inside tclaude's sandbox.
+func TestVibeSpawn_AutoApproveNeedsHumanAllowance(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	body := map[string]any{"name": "mistral-yolo", "harness": harness.VibeName, "approval": harness.VibeApprovalAutoApprove}
+
+	refused := f.AsHuman().SpawnWith("crew", body)
+	assert.Equal(t, http.StatusForbidden, refused.Code, "body=%s", refused.Raw)
+	assert.Contains(t, string(refused.Raw), "unconfined_approval")
+
+	body["allow_unenforced_sandbox"] = true
+	served := testharness.Serve(agentd.BuildDashboardHandlerForTest(), dashboardOverrideRequest(
+		t, http.MethodPost, "/api/groups/crew/spawn", body))
+	require.Equalf(t, http.StatusOK, served.Code, "body=%s", served.Body.String())
+	var resp testharness.SpawnResp
+	testharness.DecodeJSON(t, served, &resp)
+	got, _ := f.World.SpawnApproval(resp.ConvID)
+	assert.Equal(t, harness.VibeApprovalAutoApprove, got)
+}

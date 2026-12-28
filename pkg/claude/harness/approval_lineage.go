@@ -131,6 +131,25 @@ func ApprovalLineageDenialHint(parentHarness, parentPolicy string, parentAutoRev
 		}
 		return fmt.Sprintf("%q runs every pi tool, including shell commands, with no prompt, and can only be minted by a parent that already holds that capability, or by a human",
 			PiApprovalAuto)
+	case VibeName:
+		switch strings.TrimSpace(childPolicy) {
+		case VibeApprovalInherit:
+			hint := fmt.Sprintf("the child requested %q, which emits no --approval-policy, so its posture is decided by the operator's Vibe config; it cannot be proven at spawn time and is therefore treated as the broadest posture", VibeApprovalInherit)
+			for _, mode := range []string{VibeApprovalSmartApprove, VibeApprovalAcceptEdits, VibeApprovalAsk} {
+				if ApprovalLineageAllowed(parentHarness, parentPolicy, parentAutoReview, VibeName, mode, false) {
+					return hint + fmt.Sprintf("; pass %q to spawn a child whose posture tclaude renders and records itself", mode)
+				}
+			}
+			return hint + "; this parent cannot delegate any provable Vibe posture, so a human must spawn this child"
+		case VibeApprovalAutoApprove, VibeApprovalSmartApprove:
+			for _, mode := range []string{VibeApprovalAcceptEdits, VibeApprovalAsk} {
+				if ApprovalLineageAllowed(parentHarness, parentPolicy, parentAutoReview, VibeName, mode, false) {
+					return fmt.Sprintf("%q runs shell commands with no human prompt and can only be minted by a parent that already holds that capability, or by a human; pass %q for a child that asks a human first",
+						strings.TrimSpace(childPolicy), mode)
+				}
+			}
+		}
+		return ""
 	case OpenCodeName:
 		if strings.TrimSpace(childPolicy) != OpenCodeApprovalAllowTools {
 			return ""
@@ -440,6 +459,39 @@ func classifyApprovalLineage(harnessName, policy string, autoReview bool, child 
 			// names the capability; the sandbox axis guards the confinement.
 			return approvalLineagePosture{capability: approvalAutoInSandbox, valid: true}
 		default:
+			return approvalLineagePosture{}
+		}
+	case VibeName:
+		// Vibe has no reviewer that can approve past a boundary; auto-review
+		// is a Codex-only axis.
+		if autoReview {
+			return approvalLineagePosture{}
+		}
+		switch policy {
+		case VibeApprovalAsk:
+			return approvalLineagePosture{capability: approvalAutoBaseline, valid: true}
+		case VibeApprovalAcceptEdits:
+			// Writes and edits run unattended; everything else asks.
+			return approvalLineagePosture{capability: approvalAutoEdits, valid: true}
+		case VibeApprovalSmartApprove:
+			// A classifier approves safe calls, commands included, as under
+			// Claude `auto`; what it cannot judge goes to a human.
+			return approvalLineagePosture{capability: approvalAutoInSandbox, valid: true}
+		case VibeApprovalAutoApprove:
+			// Every tool runs unattended, as under Gemini `yolo` and pi
+			// `auto`. "InSandbox" names the capability; the sandbox axis
+			// guards the confinement.
+			return approvalLineagePosture{capability: approvalAutoInSandbox, valid: true}
+		case VibeApprovalInherit:
+			// Gemini's dual bound: no flag means config.toml decides, which
+			// may be auto-approve.
+			capability := approvalAutoBaseline
+			if child {
+				capability = approvalAutoInSandbox | approvalAutoReviewer | approvalAutoUnreviewed
+			}
+			return approvalLineagePosture{capability: capability, valid: true}
+		default:
+			// Blank is a pre-catalog Vibe row: unreconstructable, fail closed.
 			return approvalLineagePosture{}
 		}
 	case ShellName:

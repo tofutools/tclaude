@@ -1110,9 +1110,34 @@ in a tmux pane. Support is at the minimum bar from
   they are never attributed to another agent, and calls that need an identity
   are refused unless they present the operator token, which an unsandboxed
   process can read like any other tclaude state.
+- **Approvals.** `--ask-for-approval` renders Vibe's `--approval-policy`, on
+  a resume too, where it replaces the policy the session was saved with:
+  - `smart-approve` *(default for daemon spawns)*: a model classifies each
+    tool call. Safe calls run unattended, a risky call nobody asked for is
+    denied back to the agent, and the rest (protected paths, writes outside
+    the working directories, a call repeated after a denial) ask a human in
+    the pane. Vibe hides it from its own picker behind a rollout; naming it
+    opts in, and it then stays in the Shift+Tab cycle.
+  - `auto-approve`: every tool call runs with no prompt. Vibe has no sandbox
+    of its own, so this launches only inside tclaude's sandbox or with the
+    human's "Allow launch with unenforced rules"; Vibe itself refuses it
+    when `enable_auto_approve` is false in its config.
+  - `accept-edits`: file writes and edits run unattended; everything else
+    asks.
+  - `ask`: every tool call that is not read-only asks.
+  - `inherit`: no flag; `default_approval_policy` in `~/.vibe/config.toml`
+    (or a resumed session's saved policy) decides.
+
+  A policy switched in the pane lasts until the next launch. An organization
+  config that disables a policy makes Vibe start the next available one. For
+  spawn lineage, `smart-approve` and `auto-approve` count as unattended
+  command execution (Claude `auto`'s and Gemini `yolo`'s weight),
+  `accept-edits` as unattended edits, and an `inherit` child as the broadest
+  posture.
 - **Who can start Vibe agents.** For now only the operator can spawn a Vibe
-  agent, and a Vibe agent cannot spawn others: Vibe declares no approval
-  posture yet, which spawn lineage needs on both sides.
+  agent, and a Vibe agent cannot spawn others: an unconfined launch cannot
+  take part in spawn lineage, and Vibe does not run under tclaude's sandbox
+  yet.
 - **Sandbox.** Vibe has no sandbox of its own and does not run under
   tclaude's sandbox yet, so a Vibe agent runs with the sandbox off. With
   tclaude's sandbox as the install default, a Vibe spawn falls back to the
@@ -1129,15 +1154,16 @@ in a tmux pane. Support is at the minimum bar from
 
 Not yet supported: conversation listing and search, `tclaude ask`, live
 status hooks (Vibe plugins can ship a `hooks.toml`; a tclaude plugin is the
-planned bridge), approval and sandbox postures, and usage reporting. Until
+planned bridge), sandbox postures, and usage reporting. Until
 hooks land, exit is detected by the reaper's tmux/PID liveness only.
 
 Pass-through arguments that would make the pane disagree with the recorded
 launch are refused: identity and directory (`--resume`, `-c`, `--session-id`,
 `--workdir`, `--worktree`), headless mode (`-p` and its budgets), `--model`
 and `--thinking`, approval (`--approval-policy`, `--auto-approve`/`--yolo`,
-`--smart-approve`, `--agent`), and options that exit before the TUI starts.
-Set Vibe's default approval policy or agent in `~/.vibe/config.toml` instead.
+`--smart-approve`, `--agent`; use `--ask-for-approval`), and options that
+exit before the TUI starts. Set a custom agent with `default_agent` in
+`~/.vibe/config.toml`.
 `VIBE_CWD` is Vibe's environment form of `--workdir`; do not set it in a spawn
 profile's environment, since the pane would then run somewhere other than the
 recorded directory.

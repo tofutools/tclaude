@@ -106,9 +106,8 @@ const (
 		"pane inside it and records the directory it used"
 	vibeUseModel   = "use tclaude's own `--model` option, which it validates and records"
 	vibeUseEffort  = "use tclaude's own `--effort` option, which renders Vibe's --thinking and records it"
-	vibeNoApproval = "tclaude does not model Vibe's approval policies yet, so there is no recorded " +
-		"launch a pass-through approval option could agree with; set default_approval_policy " +
-		"or default_agent in ~/.vibe/config.toml instead"
+	vibeNoApproval = "use tclaude's own `--ask-for-approval` option, which renders Vibe's " +
+		"--approval-policy and records it; set default_agent in ~/.vibe/config.toml for a custom agent"
 	vibeNoRuntime = "tclaude manages a local interactive Vibe TUI in a tmux pane; it has no " +
 		"contract for a command that exits before the TUI starts"
 )
