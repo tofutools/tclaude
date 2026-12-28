@@ -153,6 +153,6 @@ func servePeerProcessRunStart(w http.ResponseWriter, r *http.Request, v *peerVie
 	// A linked node does not pick who oversees a run here: the run takes the
 	// default (the group's lead, else the run's owner).
 	request.Overseer = ""
-	theProcesses.Runs.StartAs(rec, r, request, processPeerOwner(peer, v.agent), scope)
+	theProcesses.Runs.StartOwned(rec, r, request, processPeerOwner(peer, v.agent), scope)
 	core.WriteRedacted(w, rec, theProcesses.Machine.Redact)
 }

@@ -206,9 +206,9 @@ const MaxRequestBytes = db.MaxProcessRunParamsBytes + db.MaxProcessRunAuthorizat
 // Runs is what agentd does with runs.
 type Runs struct {
 	Decode func(w http.ResponseWriter, r *http.Request, into any) error
-	// StartAs starts a run that actor owns, and answers. It asks nobody: check the right first.
-	StartAs func(w http.ResponseWriter, r *http.Request, request RunRequest, actor string, scope db.ProcessRunScope)
-	Refuse  func(w http.ResponseWriter, err error)
+	// StartOwned starts a run that actor owns, and answers. It asks nobody: check the right first.
+	StartOwned func(w http.ResponseWriter, r *http.Request, request RunRequest, actor string, scope db.ProcessRunScope)
+	Refuse     func(w http.ResponseWriter, err error)
 	// Cancel asks nobody.
 	Cancel func(runID, actor, note string) error
 	// Wake has the run's waiting steps looked at again.

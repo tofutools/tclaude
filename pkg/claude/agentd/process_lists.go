@@ -20,7 +20,7 @@ func ProcessesForAgentd() processseam.Processes {
 			Register: registerProcessRoutes, RegisterDashboard: registerDashboardProcessRoutes, RegisterSnippets: registerDashboardProcessSnippetRoutes,
 		},
 		Runs: processseam.Runs{
-			Decode: decodeProcessRuntimeRequest, StartAs: startProcessRunAs, Refuse: writeProcessRuntimeError,
+			Decode: decodeProcessRuntimeRequest, StartOwned: startProcessRunAs, Refuse: writeProcessRuntimeError,
 			Cancel: func(runID, actor, note string) error {
 				_, err := processRuns.submit(runID, actor, processRunInput{cancel: &processRunCancelInput{note: note}})
 				return err
