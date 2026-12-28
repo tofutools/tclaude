@@ -18,6 +18,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -356,7 +357,7 @@ func daemonAutoLaunchedDashboard() bool {
 	var info struct {
 		AutoLaunchedDashboard bool `json:"auto_launched_dashboard"`
 	}
-	if err := DaemonRequest(http.MethodGet, "/v1/info", nil, &info, DaemonOpts{
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/info", nil, &info, agentwire.DaemonOpts{
 		// The socket accepts a dial before agentd serves it, so this
 		// waits out the rest of its startup; giving up only means a
 		// second tab.
@@ -498,7 +499,7 @@ var keychainOperatorToken = keyring.Get
 func useKeychainOperatorToken() {
 	// Never for an agent, and never toward a socket someone else named:
 	// the token would go to whatever listens there.
-	if hasAgentHint() || agentipc.ExplicitSocketPath() != "" || OperatorToken() != "" {
+	if agentwire.HasAgentHint() || agentipc.ExplicitSocketPath() != "" || agentwire.OperatorToken() != "" {
 		return
 	}
 	ch := make(chan string, 1)
@@ -513,7 +514,7 @@ func useKeychainOperatorToken() {
 	select {
 	case tok := <-ch:
 		if tok != "" {
-			_ = os.Setenv(HumanTokenEnvVar, tok)
+			_ = os.Setenv(agentwire.HumanTokenEnvVar, tok)
 		}
 	// Long enough to answer a keychain prompt; a keychain with no session
 	// fails at once rather than waiting.

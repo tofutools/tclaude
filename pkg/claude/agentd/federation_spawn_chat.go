@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -36,7 +36,7 @@ type chatStartAsked struct {
 type chatStartAskedKey struct{}
 
 // fedSpawnChatAsked is the thread that a request asks for, and the place as a spawn has it, nil for none.
-func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agent.SpawnRequest) {
+func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agentwire.SpawnRequest) {
 	if req.Chat == nil {
 		return nil, nil
 	}
@@ -45,7 +45,7 @@ func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agent.
 		by = agentElsewhere(req.FromInstance, req.FromAgent, req.FromName)
 	}
 	asked := &chatStartAsked{request: req.ID, by: by, text: strings.TrimSpace(req.Brief), profile: req.Profile, groups: req.Chat.Groups}
-	place := &agent.SpawnRequest{ChatChannel: req.Chat.Channel, ChatThread: req.Chat.Thread}
+	place := &agentwire.SpawnRequest{ChatChannel: req.Chat.Channel, ChatThread: req.Chat.Thread}
 	if req.ChatResult != nil && req.ChatResult.Thread != "" {
 		asked.earlier = req.ChatResult
 		asked.text, place.ChatChannel, place.ChatThread = "", "", req.ChatResult.Thread
@@ -101,7 +101,7 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 		return nil
 	}
 	from, _ := db.ParseChatElsewhere(asked.by.ID)
-	by := agent.ElsewhereName(from, asked.by.Name)
+	by := agentwire.ElsewhereName(from, asked.by.Name)
 	without := func(why string) *fedSpawnChatJSON { return &fedSpawnChatJSON{Reason: why, By: by} }
 	if req.Status != db.FedSpawnPending && req.Status != db.FedSpawnQueued && req.Status != "" {
 		if done := req.ChatResult; done != nil {

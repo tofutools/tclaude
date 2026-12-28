@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
@@ -130,7 +130,7 @@ func findHarnessConfigRepairs(includeRetired bool) ([]harnessConfigRepair, error
 			continue
 		}
 		if row, _ := db.GetConvIndex(rec.ConvID); row != nil {
-			repair.Title = agent.DisplayTitle(row)
+			repair.Title = agentwire.DisplayTitle(row)
 		}
 		if !rec.Retired {
 			repair.Online = isConvOnline(rec.ConvID)

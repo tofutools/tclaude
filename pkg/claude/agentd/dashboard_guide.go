@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Dashboard guidance (tcl-z7sbof): the "useful Clippy" half of the companion.
@@ -339,7 +339,7 @@ func handleDashboardCue(w http.ResponseWriter, r *http.Request) {
 	open := ""
 	if sel := strings.TrimSpace(req.Open); sel != "" {
 		// The cached resolver: no filesystem rescan on a miss.
-		res, _, err := agent.ResolveSelectorCached(sel)
+		res, _, err := agentwire.ResolveSelectorCached(sel)
 		if err != nil || res == nil || res.AgentID == "" {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "open names no agent: "+guideText(sel, 64))
 			return

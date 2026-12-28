@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -90,7 +91,7 @@ func runClone(p *cloneParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	// daemon's call; this is just a fast local error for the always-bad
 	// cases (oversize / NUL / escape).
 	if followUp != "" && !isValidInitialMessage(followUp) {
-		fmt.Fprintf(stderr, "Error: REJECTED. Follow-up must be at most %d characters; newlines and\n", MaxInitialMessageBytes)
+		fmt.Fprintf(stderr, "Error: REJECTED. Follow-up must be at most %d characters; newlines and\n", agentwire.MaxInitialMessageBytes)
 		fmt.Fprintln(stderr, "tabs are allowed (a grouped agent's handoff rides its inbox, like a spawn")
 		fmt.Fprintln(stderr, "brief), but NUL / escape / other control characters are not. A solo agent")
 		fmt.Fprintln(stderr, "(in no group) keeps a stricter 4096-char, single-line limit — the daemon")
@@ -149,15 +150,15 @@ func runClone(p *cloneParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, path,
 		func(token string) any { return withWriteProofToken(body, token) },
-		&resp, DaemonOpts{AskHuman: ask}); err != nil {
+		&resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	if resp.CallerConv != "" {
 		fmt.Fprintf(stdout, "Cloned %s -> %s (called by %s)\n",
-			short(resp.OldConv), short(resp.NewConv), shortAgentID(resp.CallerAgentID, resp.CallerConv))
+			agentwire.ShortID(resp.OldConv), agentwire.ShortID(resp.NewConv), agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	} else {
-		fmt.Fprintf(stdout, "Cloned %s -> %s\n", short(resp.OldConv), short(resp.NewConv))
+		fmt.Fprintf(stdout, "Cloned %s -> %s\n", agentwire.ShortID(resp.OldConv), agentwire.ShortID(resp.NewConv))
 	}
 	if !resp.CopyConv {
 		fmt.Fprintln(stdout, "  (clone has fresh context — --no-copy-conv was set)")

@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -56,7 +57,7 @@ func drawingBoardFleetChangesCmd() *cobra.Command {
 
 func runDrawingBoardFleetChanges(p *drawingBoardFleetChangesParams, drawingBoardID string, stdout, stderr io.Writer) int {
 	var fleet fleetResp
-	if err := DaemonRequest(http.MethodGet, "/v1/fleet", nil, &fleet, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/fleet", nil, &fleet, drawingBoardOpts()); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -84,16 +85,16 @@ func runDrawingBoardFleetChanges(p *drawingBoardFleetChangesParams, drawingBoard
 		switch c.Kind {
 		case "move":
 			if c.From == "" {
-				fmt.Fprintf(stdout, "  - add %s [%s] to %s (%s)\n", c.Title, shortAgentID(c.AgentID, ""), c.To, c.Via)
+				fmt.Fprintf(stdout, "  - add %s [%s] to %s (%s)\n", c.Title, agentwire.ShortAgentID(c.AgentID, ""), c.To, c.Via)
 				continue
 			}
-			fmt.Fprintf(stdout, "  - move %s [%s] from %s to %s (%s)\n", c.Title, shortAgentID(c.AgentID, ""), c.From, c.To, c.Via)
+			fmt.Fprintf(stdout, "  - move %s [%s] from %s to %s (%s)\n", c.Title, agentwire.ShortAgentID(c.AgentID, ""), c.From, c.To, c.Via)
 		case "remove":
 			from := c.From
 			if from == "" {
 				from = fleetNoGroupHeading
 			}
-			fmt.Fprintf(stdout, "  - remove %s [%s] from %s (%s)\n", c.Title, shortAgentID(c.AgentID, ""), from, c.Via)
+			fmt.Fprintf(stdout, "  - remove %s [%s] from %s (%s)\n", c.Title, agentwire.ShortAgentID(c.AgentID, ""), from, c.Via)
 		case "add":
 			fmt.Fprintf(stdout, "  - add to %s: %q (note)\n", c.To, c.Text)
 		}

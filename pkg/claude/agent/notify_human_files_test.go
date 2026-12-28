@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/filelink"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -21,11 +22,11 @@ func TestRunNotifyHuman_OffersTheFilesItCanRead(t *testing.T) {
 	require.NoError(t, os.WriteFile(film, []byte("frames"), 0o600))
 	nonce := bytes.Repeat([]byte{3}, filelink.NonceBytes)
 
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	var posted map[string]any
-	DaemonRequestImpl = func(_, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, in, out any, _ agentwire.DaemonOpts) error {
 		if path == "/v1/notify-human/file-proofs" {
 			posted = in.(map[string]any)
 			return nil

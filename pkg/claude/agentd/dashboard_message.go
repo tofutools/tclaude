@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Dashboard one-shot message route — the cookie-authenticated twin of
@@ -86,8 +86,8 @@ func handleDashboardMessageCreate(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	res, matches, err := agent.ResolveSelector(body.From)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	res, matches, err := agentwire.ResolveSelector(body.From)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		// Mirror handleMessages' handling of an ambiguous To: return the
 		// candidate set so the dashboard can disambiguate rather than
 		// flattening it into a misleading 404.

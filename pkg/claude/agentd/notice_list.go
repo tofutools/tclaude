@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -170,8 +170,8 @@ func (i *waitingItem) sender(m *db.AgentMessage) {
 	case m.FromConv == "" && m.FromAgent == "":
 		i.From, i.fromNotice = "tclaude", "tclaude"
 	default:
-		i.FromID, i.From = m.FromAgent, agent.SenderTitle(m.FromConv)
-		i.fromNotice = agent.MessageSenderLabel(m.FromConv, m.FromAgent)
+		i.FromID, i.From = m.FromAgent, agentwire.SenderTitle(m.FromConv)
+		i.fromNotice = agentwire.MessageSenderLabel(m.FromConv, m.FromAgent)
 	}
 }
 
@@ -223,7 +223,7 @@ func (i *waitingItem) line(now time.Time) string {
 	}
 	name = noticeName(name, noticeNameMax)
 	if i.Outside {
-		name += agent.ChatOutsideMark
+		name += agentwire.ChatOutsideMark
 	}
 	from := name
 	if hasID {

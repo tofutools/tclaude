@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -88,8 +88,8 @@ func handleDashboardOperatorMessage(w http.ResponseWriter, r *http.Request) {
 	if !resolveOperatorStewardAddresses(w, &addressed) {
 		return
 	}
-	target, matches, err := agent.ResolveSelector(addressed.To)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	target, matches, err := agentwire.ResolveSelector(addressed.To)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": "target matches multiple conversations", "code": "ambiguous",
 			"candidates": peerEntriesFromResolved(matches),
@@ -132,7 +132,7 @@ func handleDashboardOperatorMessage(w http.ResponseWriter, r *http.Request) {
 			filepath.Join(spawnAttachmentsBaseDir(), req.AttachmentToken),
 		)
 	}
-	setAuditTargetLabel(r, agent.TitleFor(target.ConvID))
+	setAuditTargetLabel(r, agentwire.TitleFor(target.ConvID))
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"id": id, "queued": true, "pending": pending,
 		"to": target.ConvID, "attachments": attachments,
@@ -178,7 +178,7 @@ func handleDashboardLiveAnnouncement(w http.ResponseWriter, r *http.Request, sub
 			OperatorAuthored: true,
 		})
 		row := recipient{
-			ConvID: convID, AgentID: active.AgentID, Title: agent.TitleFor(convID),
+			ConvID: convID, AgentID: active.AgentID, Title: agentwire.TitleFor(convID),
 		}
 		if queueErr != nil {
 			if full, ok := agentMessageQueueFull(queueErr); ok {

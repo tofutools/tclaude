@@ -41,7 +41,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
@@ -627,7 +627,7 @@ func buildFederationCatalog(peer string, status ...*statusSnapshot) (*proto.Cata
 					continue
 				}
 				presence, _ := db.GetAgentFederationPresence(agentID)
-				cm := proto.CatalogMember{Agent: agentID, Name: agent.TitleFor(m.ConvID), Role: m.Role}
+				cm := proto.CatalogMember{Agent: agentID, Name: agentwire.TitleFor(m.ConvID), Role: m.Role}
 				if g.HasCap(proto.CapPresence) {
 					cm.FederationPresence = catalogFederationPresence(presence)
 					cm.Presence = "offline"
@@ -1335,7 +1335,7 @@ func recordFederationAudit(verb, actorLabel, targetConv, groupName, detail strin
 	targetAgent, _ := db.AgentIDForConv(targetConv)
 	_, err := db.InsertAuditLog(db.AuditLogEntry{
 		At: time.Now(), ActorKind: db.AuditActorSystem, ActorLabel: "remote:" + actorLabel,
-		Verb: verb, TargetConv: targetConv, TargetAgent: targetAgent, TargetLabel: agent.TitleFor(targetConv),
+		Verb: verb, TargetConv: targetConv, TargetAgent: targetAgent, TargetLabel: agentwire.TitleFor(targetConv),
 		GroupName: groupName, Detail: detail, Status: status, Source: "federation",
 	})
 	if err != nil {

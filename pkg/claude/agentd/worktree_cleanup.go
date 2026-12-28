@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -130,7 +130,7 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 }
 
 func agentWorktreeDirs(convID string) []string {
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	dirs := []string{loc.CurrentDir, loc.StartupDir}
 	if sess, err := db.FindSessionByConvID(convID); err == nil && sess != nil {
 		if physical, err := recordedStartupDir(sess); err == nil {
@@ -370,7 +370,7 @@ func captureAgentWorktreeClaims() agentWorktreeClaimSnapshot {
 	}
 
 	for convID := range claimants {
-		loc := agent.ResolveLocation(convID)
+		loc := agentwire.ResolveLocation(convID)
 		for _, claimDir := range []string{loc.StartupDir, loc.CurrentDir} {
 			addExtraDir(convID, claimDir)
 		}
@@ -566,7 +566,7 @@ func compareSessionLaunchRecency(candidate, current *db.SessionRow) int {
 func dashboardAgentWorktree(w http.ResponseWriter, r *http.Request, convSelector string) {
 	started := time.Now()
 	convID := convSelector
-	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
+	if res, _, err := agentwire.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
 	} else if !clcommon.IsValidUUID(convSelector) {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
@@ -906,7 +906,7 @@ func scheduleRetireWorktreeCleanup(convID string, wt agentWorktreeView, shutdown
 	// ONLY when that promise is NOT kept — the git removal failed, or the
 	// agent never exited so the worktree is still there. A clean delete
 	// matches the toast and stays silent (no Messages-tab noise).
-	title := agent.FreshTitle(convID)
+	title := agentwire.FreshTitle(convID)
 	goBackground(func() {
 		if waitForConvOffline(convID, retireWorktreeExitGrace) {
 			if kept := stopRetiringOpenCodeRuntime(convID); kept != "" {
@@ -976,7 +976,7 @@ func stopRetiringOpenCodeRuntime(convID string) string {
 // posted here. Best-effort: a failed insert is logged, never bubbled.
 func postRetireWorktreeNotice(agentTitle, subject, detail string) {
 	body := detail
-	if agentTitle != "" && agentTitle != agent.UnknownTitle {
+	if agentTitle != "" && agentTitle != agentwire.UnknownTitle {
 		body = agentTitle + ": " + detail
 	}
 	if _, err := db.InsertHumanMessage(&db.HumanMessage{

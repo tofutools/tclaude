@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -91,7 +92,7 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 		body["key"] = uuid.NewString()
 	}
 	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if asJSON {
@@ -104,7 +105,7 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 	case t.Done:
 		fmt.Fprintf(stdout, "The thread %s is done.\n", t.Thread)
 	case t.Proposed != nil:
-		fmt.Fprintf(stdout, "The thread %s is proposed as done; %s confirms.\n", t.Thread, chatLine(t.Proposed.To.Name))
+		fmt.Fprintf(stdout, "The thread %s is proposed as done; %s confirms.\n", t.Thread, agentwire.ChatLine(t.Proposed.To.Name))
 	default:
 		fmt.Fprintf(stdout, "The thread %s is open.\n", t.Thread)
 	}
@@ -139,7 +140,7 @@ func runChatRename(p *chatRenameParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, "name": *p.Name}, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, "name": *p.Name}, &t, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	switch {
@@ -148,7 +149,7 @@ func runChatRename(p *chatRenameParams, stdout, stderr io.Writer) int {
 	case t.Name == "":
 		fmt.Fprintf(stdout, "The thread %s has no name of its own.\n", t.Thread)
 	default:
-		fmt.Fprintf(stdout, "The thread %s is called “%s”.\n", t.Thread, chatLine(t.Name))
+		fmt.Fprintf(stdout, "The thread %s is called “%s”.\n", t.Thread, agentwire.ChatLine(t.Name))
 	}
 	return rcOK
 }

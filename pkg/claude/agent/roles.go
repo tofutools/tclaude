@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -75,7 +76,7 @@ func runRolesLs(stdout, stderr io.Writer) int {
 		return rc
 	}
 	var roles []roleJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/roles", nil, &roles, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/roles", nil, &roles, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -91,7 +92,7 @@ func runRolesLs(stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout, strings.Repeat("─", 80))
 	for _, rl := range roles {
 		fmt.Fprintf(stdout, "%-*s  %-7d  %s\n",
-			nameWidth, rl.Name, len(rl.Permissions), truncate(rl.Descr, 40))
+			nameWidth, rl.Name, len(rl.Permissions), agentwire.Truncate(rl.Descr, 40))
 	}
 	return rcOK
 }
@@ -129,7 +130,7 @@ func runRolesShow(p *rolesShowParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var rl roleJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/roles/"+url.PathEscape(name), nil, &rl, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/roles/"+url.PathEscape(name), nil, &rl, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -209,7 +210,7 @@ func runRolesCreate(p *rolesCreateParams, stdin io.Reader, stdout, stderr io.Wri
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/roles", rl, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/roles", rl, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -264,7 +265,7 @@ func runRolesEdit(p *rolesEditParams, stdin io.Reader, stdout, stderr io.Writer)
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/roles/"+url.PathEscape(name), rl, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/roles/"+url.PathEscape(name), rl, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -306,7 +307,7 @@ func runRolesRm(p *rolesRmParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/roles/"+url.PathEscape(name), nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/roles/"+url.PathEscape(name), nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // A task's refs as the CLI prints them (tk_01ad0884): ls shows the first
@@ -53,10 +54,10 @@ func TestTaskboardEditFirstRef(t *testing.T) {
 	// stubbed, under a HOME of the test's own.
 	t.Setenv("HOME", t.TempDir())
 	var got map[string]any
-	prevAvail, prev := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prev })
+	prevAvail, prev := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prev })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		raw, _ := json.Marshal(in)
 		got = nil
 		require.NoError(t, json.Unmarshal(raw, &got))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -98,7 +99,7 @@ func runProcessShow(p *processShowParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var st processStateView
-	if err := DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/process", nil, &st, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/process", nil, &st, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -193,8 +194,8 @@ func runProcessAdvance(p *processAdvanceParams, stdout, stderr io.Writer) int {
 		Notified int              `json:"notified"`
 		State    processStateView `json:"state"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/groups/"+url.PathEscape(group)+"/process/advance",
-		body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/groups/"+url.PathEscape(group)+"/process/advance",
+		body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

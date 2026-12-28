@@ -12,6 +12,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/aboutpic"
 	"github.com/tofutools/tclaude/pkg/claude/common/emoji"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -19,42 +20,15 @@ import (
 
 // `tclaude agent about`: what an agent or the operator says of themselves (docs/about.md).
 
-// AboutStatus is what somebody is at: an emoji, a few words, and when it ends.
-type AboutStatus struct {
-	Emoji string `json:"emoji,omitempty"`
-	Text  string `json:"text,omitempty"`
-	Until string `json:"until,omitempty"`
-}
-
-func (s AboutStatus) String() string {
-	out := chatLine(strings.TrimSpace(s.Emoji + " " + s.Text))
-	if s.Until != "" {
-		out += " (until " + aboutTime(s.Until, time.Now()) + ")"
-	}
-	return out
-}
-
-// aboutTime is a time for the eye, without the day when that is today.
-func aboutTime(at string, now time.Time) string {
-	t, err := time.Parse(time.RFC3339, at)
-	if err != nil {
-		return chatLine(at)
-	}
-	if t, now = t.Local(), now.Local(); t.YearDay() == now.YearDay() && t.Year() == now.Year() {
-		return t.Format("15:04")
-	}
-	return chatTime(at)
-}
-
 // operatorNow is the operator with their status, in the answers to agents.
 type operatorNow struct {
-	Name   string      `json:"name"`
-	Status AboutStatus `json:"status"`
+	Name   string                `json:"name"`
+	Status agentwire.AboutStatus `json:"status"`
 }
 
 func (o *operatorNow) print(stdout io.Writer) {
 	if o != nil {
-		fmt.Fprintf(stdout, "%s has the status: %s\n", chatLine(o.Name), o.Status)
+		fmt.Fprintf(stdout, "%s has the status: %s\n", agentwire.ChatLine(o.Name), o.Status)
 	}
 }
 
@@ -72,18 +46,18 @@ func aboutCmd() *cobra.Command {
 }
 
 type aboutView struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	About     string       `json:"about,omitempty"`
-	Emoji     string       `json:"emoji,omitempty"`
-	Color     string       `json:"color,omitempty"`
-	Picture   string       `json:"picture,omitempty"`
-	Status    *AboutStatus `json:"status,omitempty"`
-	UpdatedAt string       `json:"updated_at,omitempty"`
+	ID        string                 `json:"id"`
+	Name      string                 `json:"name"`
+	About     string                 `json:"about,omitempty"`
+	Emoji     string                 `json:"emoji,omitempty"`
+	Color     string                 `json:"color,omitempty"`
+	Picture   string                 `json:"picture,omitempty"`
+	Status    *agentwire.AboutStatus `json:"status,omitempty"`
+	UpdatedAt string                 `json:"updated_at,omitempty"`
 }
 
 func (a aboutView) print(stdout io.Writer) {
-	name := chatLine(a.Name)
+	name := agentwire.ChatLine(a.Name)
 	if name != a.ID {
 		name += " (" + a.ID + ")"
 	}
@@ -97,7 +71,7 @@ func (a aboutView) print(stdout io.Writer) {
 	}
 	fmt.Fprintln(stdout, "  Picture:", picture)
 	if a.About != "" {
-		fmt.Fprintln(stdout, "  About:  ", chatLine(a.About))
+		fmt.Fprintln(stdout, "  About:  ", agentwire.ChatLine(a.About))
 	}
 	if a.Status != nil {
 		fmt.Fprintln(stdout, "  Status: ", a.Status)
@@ -131,7 +105,7 @@ func runAbout(method, path string, body any, asJSON bool, ask time.Duration, std
 		return rc
 	}
 	var out aboutView
-	if err := DaemonRequest(method, path, body, &out, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -175,7 +149,7 @@ func aboutSetCmd() *cobra.Command {
 }
 
 // aboutStatusFrom reads a status as it is typed: the emoji is the first word, if that is one.
-func aboutStatusFrom(text, until string, now time.Time) (*AboutStatus, error) {
+func aboutStatusFrom(text, until string, now time.Time) (*agentwire.AboutStatus, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		if until != "" {
@@ -183,7 +157,7 @@ func aboutStatusFrom(text, until string, now time.Time) (*AboutStatus, error) {
 		}
 		return nil, nil
 	}
-	out := &AboutStatus{Text: text}
+	out := &agentwire.AboutStatus{Text: text}
 	first, rest, _ := strings.Cut(text, " ")
 	if e, ok := emoji.Find(first); ok && (emoji.Is(first) || first == ":"+strings.Trim(first, ":")+":" || !isWord(first)) {
 		out.Emoji, out.Text = e, strings.TrimSpace(rest)
@@ -268,9 +242,9 @@ func runAboutSet(p *aboutSetParams, now time.Time, stdout, stderr io.Writer) int
 	}
 	// The image first: it is what can be refused.
 	var out aboutView
-	err = DaemonPostRawWithOptions(path+"/picture", "application/octet-stream", image, nil, &out, DaemonOpts{AskHuman: ask})
+	err = DaemonPostRawWithOptions(path+"/picture", "application/octet-stream", image, nil, &out, agentwire.DaemonOpts{AskHuman: ask})
 	if err == nil && len(body) > 0 {
-		if err = DaemonRequest(http.MethodPatch, path, body, &out, DaemonOpts{AskHuman: ask}); err != nil {
+		if err = agentwire.DaemonRequest(http.MethodPatch, path, body, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 			fmt.Fprintln(stderr, "The picture is changed, the rest is not:")
 		}
 	}
@@ -334,7 +308,7 @@ func runAboutClear(p *aboutClearParams, stdout, stderr io.Writer) int {
 		body["picture"], body["emoji"] = "", ""
 	}
 	if p.Status || all {
-		body["status"] = AboutStatus{}
+		body["status"] = agentwire.AboutStatus{}
 	}
 	return runAbout(http.MethodPatch, aboutPath(p.Target), body, p.JSON, 0, stdout, stderr)
 }

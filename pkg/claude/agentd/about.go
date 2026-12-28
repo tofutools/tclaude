@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/aboutpic"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -75,7 +75,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 		case isOperatorsName(who):
 			of.participant = db.ChatOperator
 		default:
-			found, matches, err := agent.ResolveSelectorCached(who)
+			found, matches, err := agentwire.ResolveSelectorCached(who)
 			if err != nil {
 				if len(matches) > 0 && of.by.operator() {
 					writeError(w, http.StatusConflict, "ambiguous", err.Error())
@@ -141,27 +141,27 @@ type aboutJSON struct {
 	Emoji string `json:"emoji,omitempty"`
 	Color string `json:"color,omitempty"`
 	// Picture is the version of the image, for its address.
-	Picture   string             `json:"picture,omitempty"`
-	Status    *agent.AboutStatus `json:"status,omitempty"`
-	UpdatedAt string             `json:"updated_at,omitempty"`
+	Picture   string                 `json:"picture,omitempty"`
+	Status    *agentwire.AboutStatus `json:"status,omitempty"`
+	UpdatedAt string                 `json:"updated_at,omitempty"`
 }
 
-func aboutStatusOf(a *db.About) *agent.AboutStatus {
+func aboutStatusOf(a *db.About) *agentwire.AboutStatus {
 	if !a.HasStatus(time.Now()) {
 		return nil
 	}
-	return &agent.AboutStatus{Emoji: a.StatusEmoji, Text: a.StatusText, Until: rfc3339(a.StatusUntil)}
+	return &agentwire.AboutStatus{Emoji: a.StatusEmoji, Text: a.StatusText, Until: rfc3339(a.StatusUntil)}
 }
 
 // dashboardAbout is one entry of the snapshot. Name is only the operator's: an agent's title
 // stands in the snapshot already.
 type dashboardAbout struct {
-	Name    string             `json:"name,omitempty"`
-	About   string             `json:"about,omitempty"`
-	Emoji   string             `json:"emoji,omitempty"`
-	Color   string             `json:"color,omitempty"`
-	Picture string             `json:"picture,omitempty"`
-	Status  *agent.AboutStatus `json:"status,omitempty"`
+	Name    string                 `json:"name,omitempty"`
+	About   string                 `json:"about,omitempty"`
+	Emoji   string                 `json:"emoji,omitempty"`
+	Color   string                 `json:"color,omitempty"`
+	Picture string                 `json:"picture,omitempty"`
+	Status  *agentwire.AboutStatus `json:"status,omitempty"`
 }
 
 func collectAboutSnapshot() map[string]dashboardAbout {
@@ -219,7 +219,7 @@ func handleAboutChange(w http.ResponseWriter, r *http.Request, of aboutOf) {
 		// Picture can only be "": an image comes with its own request.
 		Picture *string `json:"picture"`
 		// Status is changed as a whole.
-		Status *agent.AboutStatus `json:"status"`
+		Status *agentwire.AboutStatus `json:"status"`
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	d.DisallowUnknownFields()
@@ -343,7 +343,7 @@ func isOperatorsName(word string) bool {
 }
 
 // operatorStatus is the operator's status for an agent that asks them something, nil for none.
-func operatorStatus() *agent.AboutStatus {
+func operatorStatus() *agentwire.AboutStatus {
 	a, err := db.GetAbout(db.ChatOperator)
 	if err != nil {
 		return nil

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -181,7 +181,7 @@ func handleDashboardRetired(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, dashboardRetiredAgent{
 			AgentID:          e.AgentID,
 			ConvID:           e.CurrentConvID,
-			Title:            agent.ShownTitle(agent.CachedTitleFromParts(convIndex[e.CurrentConvID], convAgents[e.CurrentConvID].PendingName), e.AgentID),
+			Title:            agentwire.ShownTitle(agentwire.CachedTitleFromParts(convIndex[e.CurrentConvID], convAgents[e.CurrentConvID].PendingName), e.AgentID),
 			Online:           isConvOnlineInSessions(sessions[e.CurrentConvID], alive),
 			RetiredAt:        retiredAt,
 			RetiredBy:        e.RetiredBy,
@@ -278,12 +278,12 @@ func handleDashboardReplaced(w http.ResponseWriter, r *http.Request) {
 	// the Replaced group is shown, plus the mail tab's prev-gen pull).
 	rows := make([]dashboardReplacedGen, 0, len(gens))
 	for _, g := range gens {
-		actorTitle := agent.ShownTitle(agent.CachedTitle(g.CurrentConvID), g.AgentID)
+		actorTitle := agentwire.ShownTitle(agentwire.CachedTitle(g.CurrentConvID), g.AgentID)
 		// Predecessor's own title, falling back to the live actor title when the
 		// predecessor's index row is gone (CachedTitle returns the "(unknown)"
 		// sentinel, which we treat as missing — mirrors the old snapshot logic).
-		title := agent.ShownTitle(agent.CachedTitle(g.OldConvID), g.AgentID)
-		if title == "" || title == agent.UnknownTitle {
+		title := agentwire.ShownTitle(agentwire.CachedTitle(g.OldConvID), g.AgentID)
+		if title == "" || title == agentwire.UnknownTitle {
 			title = actorTitle
 		}
 		replacedAt := ""

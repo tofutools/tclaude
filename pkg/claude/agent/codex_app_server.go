@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -95,7 +96,7 @@ func runCodexAppServerStatus(p *codexAppServerStatusParams, stdout, stderr io.Wr
 		}
 		return rcOK
 	}
-	fmt.Fprintf(stdout, "conv:       %s\n", short(status.ConvID))
+	fmt.Fprintf(stdout, "conv:       %s\n", agentwire.ShortID(status.ConvID))
 	fmt.Fprintf(stdout, "harness:    %s\n", status.Harness)
 	fmt.Fprintf(stdout, "drive:      %s (%s)\n", status.Drive, status.DriveSource)
 	fmt.Fprintf(stdout, "health:     %s\n", status.Health)
@@ -103,7 +104,7 @@ func runCodexAppServerStatus(p *codexAppServerStatusParams, stdout, stderr io.Wr
 		fmt.Fprintf(stdout, "version:    %s (supported %s)\n", status.CodexVersion, status.SupportedVersions)
 	}
 	if status.Generation != "" {
-		fmt.Fprintf(stdout, "generation: %s (launch %s)\n", short(status.Generation), short(status.LaunchID))
+		fmt.Fprintf(stdout, "generation: %s (launch %s)\n", agentwire.ShortID(status.Generation), agentwire.ShortID(status.LaunchID))
 	}
 	fmt.Fprintf(stdout, "server:     %s", status.ServerIdentity)
 	if status.ServerPID > 0 {
@@ -114,7 +115,7 @@ func runCodexAppServerStatus(p *codexAppServerStatusParams, stdout, stderr io.Wr
 	fmt.Fprintf(stdout, "client:     %s\n", status.ClientConnection)
 	fmt.Fprintf(stdout, "thread:     %s", status.ThreadBinding)
 	if status.ThreadID != "" {
-		fmt.Fprintf(stdout, " (%s)", short(status.ThreadID))
+		fmt.Fprintf(stdout, " (%s)", agentwire.ShortID(status.ThreadID))
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintf(stdout, "approvals:  %s\n", status.ApprovalOwner)

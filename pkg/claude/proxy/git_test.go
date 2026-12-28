@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // capturedReq / stubDaemon / ok mirror the helpers in pkg/claude/agent's own
@@ -22,19 +23,19 @@ type capturedReq struct {
 	method string
 	path   string
 	body   any
-	opts   agent.DaemonOpts
+	opts   agentwire.DaemonOpts
 }
 
 func stubDaemon(t *testing.T, calls *[]capturedReq, respond func(method, path string) (int, string, string)) {
 	t.Helper()
-	prevAvail, prevReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		*calls = append(*calls, capturedReq{method: method, path: path, body: in, opts: opts})
 		status, code, respJSON := respond(method, path)
 		if status >= 400 {
-			return &agent.DaemonError{Status: status, Code: code, Msg: "stub error"}
+			return &agentwire.DaemonError{Status: status, Code: code, Msg: "stub error"}
 		}
 		if out != nil && respJSON != "" {
 			return json.Unmarshal([]byte(respJSON), out)

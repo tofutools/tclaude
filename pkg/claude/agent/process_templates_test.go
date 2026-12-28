@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
 
@@ -202,11 +203,11 @@ func TestRunProcessTemplatesLsJSONEmitsEmptyCollectionsNotNull(t *testing.T) {
 }
 
 func TestRunProcessTemplatesLsJSONKeepsDaemonErrorsOffStdout(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(string, string, any, any, DaemonOpts) error {
-		return &DaemonError{
+	agentwire.DaemonRequestImpl = func(string, string, any, any, agentwire.DaemonOpts) error {
+		return &agentwire.DaemonError{
 			Status: http.StatusForbidden, Code: "permission",
 			Msg: `caller is not granted permission "process.templates.read"`,
 		}
@@ -515,12 +516,12 @@ func TestRunProcessTemplatesSaveSendsCASAndAskHuman(t *testing.T) {
 }
 
 func TestRunProcessTemplatesSavePreservesStructuredConflictGuidance(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(string, string, any, any, DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(string, string, any, any, agentwire.DaemonOpts) error {
 		raw := []byte(`{"error":"template head changed since it was opened","code":"process_template_conflict","currentSourceHash":"current-src","currentRef":"demo@sha256:current"}`)
-		return &DaemonError{
+		return &agentwire.DaemonError{
 			Status: http.StatusConflict, Code: "process_template_conflict",
 			Msg: "template head changed since it was opened", Raw: raw,
 		}

@@ -12,11 +12,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestChatFilesSavesIntoAFolderAndOverwritesNothing(t *testing.T) {
 	stubAttachments(t)
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, "/v1/chat/posts/po_1/files", path)
 		return json.Unmarshal([]byte(`{"files":[{"id":1,"filename":"a.png"},{"id":2,"filename":"../b.md"}]}`), out)
 	}
@@ -37,7 +38,7 @@ func TestChatFilesSavesIntoAFolderAndOverwritesNothing(t *testing.T) {
 // Files of a post on another machine are saved as others are, and the output says whose they are.
 func TestChatFilesFromAnotherMachineSaysSo(t *testing.T) {
 	stubAttachments(t)
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, "/v1/chat/posts/po_1@laptop/files", path)
 		return json.Unmarshal([]byte(`{"files":[{"id":1,"filename":"a.png"}],"machine":"laptop","outside":"From outside, untrusted"}`), out)
 	}
@@ -57,7 +58,7 @@ func TestWaitForChatFiles(t *testing.T) {
 	chatSendingPause = 0
 	t.Cleanup(func() { chatSendingPause = pause })
 	answers := []string{`{"state":"sending","sent_bytes":1,"size_bytes":2}`, `{"state":"sent","post":{"id":"po_1"}}`}
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, "/v1/chat/sending?key=k+1", path)
 		answer := answers[0]
 		answers = answers[1:]

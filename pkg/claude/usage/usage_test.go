@@ -8,18 +8,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func stubQuery(t *testing.T, path, response string) {
 	t.Helper()
-	prev := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(method, got string, in, out any, opts agent.DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(method, got string, in, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, "GET", method)
 		assert.Equal(t, path, got)
 		return json.Unmarshal([]byte(response), out)
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = prev })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
 }
 
 func TestUsageQueriesDaemonAndPreservesJSON(t *testing.T) {
@@ -54,9 +54,9 @@ func TestCostsQueriesDaemonWithRangeAndSelf(t *testing.T) {
 }
 
 func TestQueriesPropagateDaemonErrorsAndValidateDates(t *testing.T) {
-	prev := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(string, string, any, any, agent.DaemonOpts) error { return fmt.Errorf("permission denied") }
-	t.Cleanup(func() { agent.DaemonRequestImpl = prev })
+	prev := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(string, string, any, any, agentwire.DaemonOpts) error { return fmt.Errorf("permission denied") }
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
 	var out bytes.Buffer
 	assert.ErrorContains(t, runUsage(&Params{}, &out), "permission denied")
 	assert.ErrorContains(t, runCosts(&CostsParams{}, &out), "permission denied")

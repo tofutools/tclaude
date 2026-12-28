@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
@@ -255,7 +255,7 @@ func spawnCopyTiers(tiers ...*db.SpawnCopyTier) []db.SpawnCopyTier {
 // fills it in, so only the caller's own choices count as explicit. Spawn-only
 // fields (the brief, access grants, the call's own shape) are left out: the
 // first spawn consumes them and a relaunch has no use for them.
-func captureExplicitLaunch(req *agent.SpawnRequest, at time.Time) map[string]db.ExplicitLaunchValue {
+func captureExplicitLaunch(req *agentwire.SpawnRequest, at time.Time) map[string]db.ExplicitLaunchValue {
 	if req == nil {
 		return nil
 	}

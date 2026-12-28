@@ -12,6 +12,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -154,7 +155,7 @@ func runGitRemotes(p *gitRemotesParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var resp gitRemotesResponse
-	if err := agent.DaemonRequest(http.MethodGet, "/v1/git/remotes", nil, &resp, agent.DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/git/remotes", nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}
@@ -400,8 +401,8 @@ func gitProxyCall(path string, body map[string]any, askHuman, what string, stdou
 	// all. Announcing a wait that does not happen is what runResume was fixed
 	// not to do (stop_resume_test.go).
 	var resp gitProxyOutcome
-	if err := agent.DaemonRequest(http.MethodPost, path, body, &resp,
-		agent.DaemonOpts{AskHuman: ask, Timeout: gitProxyTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp,
+		agentwire.DaemonOpts{AskHuman: ask, Timeout: gitProxyTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

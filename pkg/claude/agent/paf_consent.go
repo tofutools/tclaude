@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -173,24 +174,24 @@ func exchangePAF(path string, f *os.File) ([]byte, error) {
 	}
 	req.ContentLength = st.Size()
 	req.GetBody = func() (io.ReadCloser, error) { return os.Open(f.Name()) }
-	attachCallerIdentity(req)
+	agentwire.AttachCallerIdentity(req)
 	req.Header.Set("Content-Type", paf.MediaType)
-	client := httpClientWithTimeout(bundletransfer.DefaultTTL)
-	policy, err := retryPolicyForRequest(client, req, cliStderr)
+	client := agentwire.HttpClientWithTimeout(bundletransfer.DefaultTTL)
+	policy, err := agentwire.RetryPolicyForRequest(client, req, cliStderr)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := doDaemonRequest(client, req, cliStderr, policy)
+	resp, err := agentwire.DoDaemonRequest(client, req, cliStderr, policy)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	raw, err := daemonResponseBytes(resp)
+	raw, err := agentwire.DaemonResponseBytes(resp)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode >= 400 {
-		return nil, decodeDaemonError(resp.StatusCode, raw)
+		return nil, agentwire.DecodeDaemonError(resp.StatusCode, raw)
 	}
 	if len(raw) == 0 {
 		return nil, errors.New("daemon returned no archive")

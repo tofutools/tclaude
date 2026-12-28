@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // TestRunRename_AutoAndTitleAreMutuallyExclusive: passing both --auto
@@ -35,19 +36,19 @@ func TestRunRename_EmptyTitleWithoutAutoRejected(t *testing.T) {
 // TestRunRename_AutoSkipsLocalTitleValidation: with --auto set, an
 // empty title should NOT trigger the local title-charset rejection
 // and the daemon request should carry `auto: true`, not `title`.
-// Stubs DaemonRequestImpl so this doesn't depend on a real daemon
+// Stubs agentwire.DaemonRequestImpl so this doesn't depend on a real daemon
 // being up.
 func TestRunRename_AutoSkipsLocalTitleValidation(t *testing.T) {
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	defer func() {
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	}()
 
 	DaemonAvailableImpl = func() bool { return true }
 	var capturedBody map[string]any
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		if m, ok := in.(map[string]any); ok {
 			capturedBody = m
 		}

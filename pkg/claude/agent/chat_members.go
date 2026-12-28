@@ -12,6 +12,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -78,7 +79,7 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		names[m.ID] = m.Name
 	}
 	for _, m := range out.Members {
-		line := "  " + chatLine(m.Name)
+		line := "  " + agentwire.ChatLine(m.Name)
 		if m.ID != m.Name {
 			line += " (" + m.ID + ")"
 		}
@@ -100,7 +101,7 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		case m.State == nil || m.State.Status == "":
 			line += "  online"
 		default:
-			line += "  " + strings.ReplaceAll(chatLine(m.State.Status), "_", " ")
+			line += "  " + strings.ReplaceAll(agentwire.ChatLine(m.State.Status), "_", " ")
 			if n := m.State.SubagentCount; n > 0 {
 				line += fmt.Sprintf(" (+%d subagents)", n)
 			}
@@ -112,12 +113,12 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 			}
 		}
 		if m.Invited && out.Channel.Kind != "direct" && m.AddedBy != m.ID {
-			line += "  added by " + chatLine(cmp.Or(names[m.AddedBy], m.AddedBy))
+			line += "  added by " + agentwire.ChatLine(cmp.Or(names[m.AddedBy], m.AddedBy))
 		}
 		fmt.Fprintln(stdout, line)
 	}
 	for _, i := range out.Pending {
-		fmt.Fprintf(stdout, "  %s (%s)  invited by %s at %s, has not answered\n", chatLine(i.Name), i.ID, chatLine(i.InvitedBy.Name), chatTime(i.InvitedAt))
+		fmt.Fprintf(stdout, "  %s (%s)  invited by %s at %s, has not answered\n", agentwire.ChatLine(i.Name), i.ID, agentwire.ChatLine(i.InvitedBy.Name), agentwire.ChatTime(i.InvitedAt))
 	}
 	return rcOK
 }
@@ -188,7 +189,7 @@ func runChatInvite(p *chatInviteParams, stdout, stderr io.Writer) int {
 		false: {true: "is invited to", false: "is in or invited already:"},
 		true:  {true: "is no longer invited to", false: "was not invited to"},
 	}[p.Cancel][out.Changed]
-	fmt.Fprintf(stdout, "%s %s %s.\n", chatLine(out.Agent.Name), did, chatLine(out.Address))
+	fmt.Fprintf(stdout, "%s %s %s.\n", agentwire.ChatLine(out.Agent.Name), did, agentwire.ChatLine(out.Address))
 	return rcOK
 }
 
@@ -206,7 +207,7 @@ func chatMemberCall(method, path, channel, who, post string, out any, stderr io.
 	if method == http.MethodDelete {
 		path, body = path+"?"+url.Values{"channel": {channel}, "agent": {who}}.Encode(), nil
 	}
-	if err := DaemonRequest(method, path, body, out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	return rcOK
@@ -255,7 +256,7 @@ type chatMemberChange struct {
 }
 
 func (m chatMemberChange) print(stdout io.Writer, did string) {
-	fmt.Fprintf(stdout, "%s %s %s.\n", chatLine(m.Member.Name), did, chatLine(m.Address))
+	fmt.Fprintf(stdout, "%s %s %s.\n", agentwire.ChatLine(m.Member.Name), did, agentwire.ChatLine(m.Address))
 	if m.Changed && m.Admins != nil && *m.Admins == 0 {
 		fmt.Fprintln(stdout, "The channel has no admins now. The operator can make one, and in an open channel the owners of its group.")
 	}
@@ -300,9 +301,9 @@ func runChatInvitations(p *chatInvitationsParams, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stdout, "No invitations.")
 	}
 	for _, i := range out.Invitations {
-		fmt.Fprintf(stdout, "%s  %s/%s  by %s at %s", i.ChannelID, chatLine(i.Group), chatLine(i.Name), chatLine(i.InvitedBy.Name), chatTime(i.InvitedAt))
+		fmt.Fprintf(stdout, "%s  %s/%s  by %s at %s", i.ChannelID, agentwire.ChatLine(i.Group), agentwire.ChatLine(i.Name), agentwire.ChatLine(i.InvitedBy.Name), agentwire.ChatTime(i.InvitedAt))
 		if i.Descr != "" {
-			fmt.Fprintf(stdout, "  %s", chatLine(i.Descr))
+			fmt.Fprintf(stdout, "  %s", agentwire.ChatLine(i.Descr))
 		}
 		fmt.Fprintf(stdout, "\n  tclaude agent chat channels join %s   (or decline)\n", i.ChannelID)
 	}
@@ -330,13 +331,13 @@ func runChatAnswer(channel string, join bool, stdout, stderr io.Writer) int {
 	var out struct {
 		Address string `json:"address"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/chat/invitations/answer", map[string]any{"channel": channel, "join": join}, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/chat/invitations/answer", map[string]any{"channel": channel, "join": join}, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if join {
-		fmt.Fprintf(stdout, "You are in %s now. Read it with: tclaude agent chat history %s\n", chatLine(out.Address), chatArg(out.Address))
+		fmt.Fprintf(stdout, "You are in %s now. Read it with: tclaude agent chat history %s\n", agentwire.ChatLine(out.Address), chatArg(out.Address))
 	} else {
-		fmt.Fprintf(stdout, "Declined the invitation to %s.\n", chatLine(out.Address))
+		fmt.Fprintf(stdout, "Declined the invitation to %s.\n", agentwire.ChatLine(out.Address))
 	}
 	return rcOK
 }

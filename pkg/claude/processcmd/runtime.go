@@ -19,6 +19,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -276,7 +277,7 @@ func runProcessRun(p *processRunParams, stdout, stderr io.Writer) error {
 	}
 	var run processRunJSON
 	if err := processRequest(remote, http.MethodPost, "/v1/process/runs", request, &run,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, remote)
@@ -351,7 +352,7 @@ func runProcessRunsLs(p *processRunsLsParams, stdout, stderr io.Writer) error {
 		Next string                  `json:"next"`
 	}
 	if err := processRequest(p.Remote, http.MethodGet, path, nil, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)
@@ -472,8 +473,8 @@ func runProcessEvents(p *processEventsParams, stdout, stderr io.Writer) error {
 		Events []processRunEventJSON `json:"events"`
 		Next   int64                 `json:"next"`
 	}
-	if err := agent.DaemonRequest(http.MethodGet, path, nil, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	if p.JSON {
@@ -660,7 +661,7 @@ func runProcessMutation(p *processRunMutationParams, suffix string, request map[
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + suffix
 	if err := processRequest(p.Remote, http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)
@@ -723,8 +724,8 @@ func runProcessRecordOutcome(p *processRecordOutcomeParams, stdout, stderr io.Wr
 		Run     processRunJSON `json:"run"`
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/record-outcome"
-	if err := agent.DaemonRequest(http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Recorded outcome for process run %s.\n", response.Run.ID)
@@ -801,7 +802,7 @@ func runProcessDecide(p *processDecideParams, stdout, stderr io.Writer) error {
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/decide"
 	if err := processRequest(p.Remote, http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)
@@ -879,7 +880,7 @@ func runProcessResolveBlocked(p *processResolveBlockedParams, stdout, stderr io.
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/resolve-blocked"
 	if err := processRequest(p.Remote, http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)
@@ -904,7 +905,7 @@ func runProcessShowRemote(p *processShowParams, stdout, stderr io.Writer) error 
 	}
 	var run processRunJSON
 	if err := processRequest(p.Remote, http.MethodGet, "/v1/process/runs/"+url.PathEscape(runID), nil, &run,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	if p.JSON {
@@ -924,8 +925,8 @@ func fetchProcessRun(runID string, askHuman time.Duration, stderr io.Writer) (*p
 		return nil, fmt.Errorf("run id is required")
 	}
 	var run processRunJSON
-	if err := agent.DaemonRequest(http.MethodGet, "/v1/process/runs/"+url.PathEscape(runID), nil, &run,
-		agent.DaemonOpts{AskHuman: askHuman, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/process/runs/"+url.PathEscape(runID), nil, &run,
+		agentwire.DaemonOpts{AskHuman: askHuman, RetryOutput: stderr}); err != nil {
 		return nil, err
 	}
 	return &run, nil
@@ -1199,8 +1200,8 @@ func runProcessRescope(p *processRescopeParams, stdout, stderr io.Writer) error 
 	}
 	var run processRunJSON
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/rescope"
-	if err := agent.DaemonRequest(http.MethodPost, path, request, &run,
-		agent.DaemonOpts{RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, request, &run,
+		agentwire.DaemonOpts{RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Re-scoped process run %s\n", run.ID)
@@ -1233,7 +1234,7 @@ func runProcessAssign(p *processAssignParams, stdout, stderr io.Writer) error {
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/nodes/" + url.PathEscape(node) + "/assign"
 	if err := processRequest(p.Remote, http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)

@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 	"time"
 )
 
 func TestPeerViewCLIReadAndProjection(t *testing.T) {
-	old := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = old })
+	old := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = old })
 	calls := 0
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls++
 		require.Equal(t, "GET", method)
 		require.Equal(t, 20*time.Second, opts.Timeout)

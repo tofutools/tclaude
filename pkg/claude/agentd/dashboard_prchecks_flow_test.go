@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -76,7 +76,7 @@ func TestDashboardPRChecks_HoverRefreshReachesSnapshotBadge(t *testing.T) {
 	f.HaveGroup("squad")
 	f.HaveAliveSessionOnBranch(conv, "spwn-prchecks", "tmux-prchecks", f.TestCwd("wt/ci"), branch)
 	f.HaveMember("squad", conv)
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
 
@@ -173,7 +173,7 @@ func TestDashboardPRChecks_BackgroundRefreshesPopulateBadges(t *testing.T) {
 	f.HaveAliveSessionOnBranch(conv, "spwn-piggy", "tmux-piggy", repo, branch)
 	f.HaveMember("squad", conv)
 	require.NoError(t, db.SetAgentPermissionOverride(conv, agentd.PermSelfPR, db.PermEffectGrant, "test"))
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(
 		testharness.JSONRequest(t, http.MethodPost, "/v1/whoami/prs",

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // retireStub swaps in a fake daemon for runRetire: it captures the
@@ -20,14 +21,14 @@ import (
 func retireStub(t *testing.T, resp map[string]any) *string {
 	t.Helper()
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 	var capturedPath string
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		capturedPath = path
 		raw, err := json.Marshal(resp)
 		if err != nil {
@@ -77,12 +78,12 @@ func TestRunRetire_DefaultsDoBoth(t *testing.T) {
 }
 
 func TestRunRetirePassesAskHumanToDaemon(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
-	var gotOpts DaemonOpts
-	DaemonRequestImpl = func(_, _ string, _, out any, opts DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, opts agentwire.DaemonOpts) error {
 		gotOpts = opts
 		return json.Unmarshal([]byte(`{"conv_id":"abcdef0123456789","outcome":{"retired":true}}`), out)
 	}

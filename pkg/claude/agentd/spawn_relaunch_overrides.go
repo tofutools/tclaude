@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
 )
@@ -220,7 +220,7 @@ func profileRelaunchRowsFailure(caller string, before, after *db.SpawnProfile, w
 		after.Name, strings.Join(added, ", "), PermRelaunchPolicyManage, why)}
 }
 
-// Kinds of a resolved relaunch row's source (agent.ResolvedField.Kind).
+// Kinds of a resolved relaunch row's source (agentwire.ResolvedField.Kind).
 const (
 	relaunchRowKindExplicit = "explicit"
 	relaunchRowKindProfile  = "profile"
@@ -232,19 +232,19 @@ const (
 // walk the spawn records (resolveRelaunchOverrides), so neither the spawn's
 // echo (and the spawn preview) nor the dashboard's live read can disagree
 // with what the spawn stores.
-func resolveSpawnRelaunchRows(explicit map[string]string, tiers []*db.SpawnProfile) map[string]agent.ResolvedField {
+func resolveSpawnRelaunchRows(explicit map[string]string, tiers []*db.SpawnProfile) map[string]agentwire.ResolvedField {
 	global := currentRelaunchPolicy()
-	out := map[string]agent.ResolvedField{}
+	out := map[string]agentwire.ResolvedField{}
 	for _, f := range launchspec.Fields {
 		if f.Configurable {
-			out[f.Key] = agent.ResolvedField{Value: string(global.Mode(f.Key)), Source: "global", Kind: relaunchRowKindGlobal}
+			out[f.Key] = agentwire.ResolvedField{Value: string(global.Mode(f.Key)), Source: "global", Kind: relaunchRowKindGlobal}
 		}
 	}
 	for _, o := range resolveRelaunchOverrides(explicit, tiers) {
 		if o.Mode == string(launchspec.ModeInherit) {
 			continue // follows the global table, as above
 		}
-		row := agent.ResolvedField{Value: o.Mode, Source: "this spawn", Kind: relaunchRowKindExplicit}
+		row := agentwire.ResolvedField{Value: o.Mode, Source: "this spawn", Kind: relaunchRowKindExplicit}
 		if name, ok := strings.CutPrefix(o.Source, relaunchSourceProfilePrefix); ok {
 			row.Source, row.Kind = "profile "+name, relaunchRowKindProfile
 		}
@@ -258,7 +258,7 @@ func resolveSpawnRelaunchRows(explicit map[string]string, tiers []*db.SpawnProfi
 // explicit rows (field=mode, comma-separated) would give its agent, resolved
 // with the spawn's own tiers: the named profile, the group's default
 // profile, the global default profile.
-func spawnRelaunchPreview(group, profile, explicitParam string) (map[string]agent.ResolvedField, *spawnFailure) {
+func spawnRelaunchPreview(group, profile, explicitParam string) (map[string]agentwire.ResolvedField, *spawnFailure) {
 	explicit := map[string]string{}
 	for _, pair := range strings.Split(explicitParam, ",") {
 		if pair = strings.TrimSpace(pair); pair == "" {

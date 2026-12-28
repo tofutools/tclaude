@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -171,7 +172,7 @@ func renderFleet(w io.Writer, r *fleetResp, all bool) {
 				line += " " + a.URL
 			}
 			if a.AgentID != "" {
-				line += " [" + shortAgentID(a.AgentID, "") + "]"
+				line += " [" + agentwire.ShortAgentID(a.AgentID, "") + "]"
 			}
 			fmt.Fprintln(w, line)
 		}
@@ -199,7 +200,7 @@ func renderFleet(w io.Writer, r *fleetResp, all bool) {
 		} else if status == "" {
 			status = "online"
 		}
-		line := fmt.Sprintf("  %-28s %-20s", truncate(a.Title, 28), status)
+		line := fmt.Sprintf("  %-28s %-20s", agentwire.Truncate(a.Title, 28), status)
 		if a.LastActivity != nil && !a.LastActivity.IsZero() {
 			line += " " + fleetAgo(now.Sub(*a.LastActivity))
 		}
@@ -222,7 +223,7 @@ func renderFleet(w io.Writer, r *fleetResp, all bool) {
 		for _, pr := range a.PRs {
 			line += " pr:" + pr.URL
 		}
-		line += " [" + shortAgentID(a.AgentID, "") + "]"
+		line += " [" + agentwire.ShortAgentID(a.AgentID, "") + "]"
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
 	if hidden > 0 {

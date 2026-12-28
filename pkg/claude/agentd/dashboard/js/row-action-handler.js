@@ -90,7 +90,7 @@ export async function handleRowAction(action) {
   // `agent` is the per-agent action SELECTOR: the rotation-immune stable
   // agent_id when the row carries one (data-agent, = agent_id || conv-id
   // at render time), falling back to the conv-id otherwise. The server
-  // endpoints below resolve it through agent.ResolveSelector, which takes
+  // endpoints below resolve it through agentwire.ResolveSelector, which takes
   // an `agt_` id OR a conv-id — so routing per-agent actions by `agent`
   // targets the actor across reincarnation/`/clear`, while a pre-identity
   // or plain-conversation row (no data-agent) still resolves by conv-id

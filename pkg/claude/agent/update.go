@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
@@ -107,10 +108,10 @@ func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout,
 	}
 	var raw json.RawMessage
 	request := func(method, path string, in any) error {
-		return DaemonRequest(method, path, in, &raw, DaemonOpts{Timeout: 20 * time.Second, NoRetry: true, RetryOutput: stderr})
+		return agentwire.DaemonRequest(method, path, in, &raw, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true, RetryOutput: stderr})
 	}
 	fail := func(err error) int {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && json.Valid(de.Raw) {
 			fmt.Fprintln(stderr, string(de.Raw))
 		} else {
@@ -189,7 +190,7 @@ func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout,
 			if req.Action == "check" {
 				return fail(err)
 			}
-			var de *DaemonError
+			var de *agentwire.DaemonError
 			if errors.As(err, &de) && de.Status >= 400 && de.Status < 500 {
 				return fail(err)
 			}

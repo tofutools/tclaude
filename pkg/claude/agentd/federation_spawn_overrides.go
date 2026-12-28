@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -100,7 +100,7 @@ var fedSpawnFieldSlugs = map[string]string{
 	fedOverrideWorktree:    PermGroupsMembersSpawnWorktree,
 }
 
-// fedSpawnLaunchKeys are the spawn request keys (agent.SpawnRequest) a remote
+// fedSpawnLaunchKeys are the spawn request keys (agentwire.SpawnRequest) a remote
 // spawn may carry as launch settings, each with the field that opens it. Not
 // carried: what only means something on the requesting node (focus,
 // attachments, queueing) and the break-glass acknowledgement, which only this
@@ -263,7 +263,7 @@ func validateFedSpawnLaunch(launch map[string]json.RawMessage) error {
 	if err != nil || len(raw) > fedSpawnMaxLaunch {
 		return fmt.Errorf("requested launch settings are over %d bytes", fedSpawnMaxLaunch)
 	}
-	if err := json.Unmarshal(raw, new(agent.SpawnRequest)); err != nil {
+	if err := json.Unmarshal(raw, new(agentwire.SpawnRequest)); err != nil {
 		return fmt.Errorf("invalid requested launch settings: %v", err)
 	}
 	return nil
@@ -287,7 +287,7 @@ func fedSpawnLaunchFields(launch map[string]json.RawMessage) []string {
 // sent empty (no prompts, no permission overrides) stays an explicit empty
 // rather than an omitted field the profile tiers would fill. A description
 // goes ahead of this node's own "spawned for" line rather than replacing it.
-func fedSpawnLaunchBody(spawn agent.SpawnRequest, launch map[string]json.RawMessage) ([]byte, error) {
+func fedSpawnLaunchBody(spawn agentwire.SpawnRequest, launch map[string]json.RawMessage) ([]byte, error) {
 	base, err := json.Marshal(spawn)
 	if err != nil || len(launch) == 0 {
 		return base, err
@@ -316,7 +316,7 @@ func fedSpawnLaunchBody(spawn agent.SpawnRequest, launch map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(out, new(agent.SpawnRequest)); err != nil {
+	if err := json.Unmarshal(out, new(agentwire.SpawnRequest)); err != nil {
 		return nil, err
 	}
 	return out, nil

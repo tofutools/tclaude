@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -296,7 +297,7 @@ func renderPermissionsState(state permissionsState, stdout io.Writer) int {
 		// Lead with the stable agent_id (rotation-immune); fall back to the
 		// conv prefix when the daemon couldn't project one. conv-id stays
 		// available via --json (the Overrides map is conv-keyed).
-		idShort := shortAgentID(state.AgentIDs[k], k)
+		idShort := agentwire.ShortAgentID(state.AgentIDs[k], k)
 		tbl.AddRow(table.Row{Cells: []string{
 			idShort, title,
 			strings.Join(granted, ", "),
@@ -371,7 +372,7 @@ func renderPermissionScope(scope permissionScope) string {
 func renderEffectivePerms(p *permissionsLsParams, stdout, stderr io.Writer) int {
 	var resp permissionsEffectiveResp
 	err := DaemonGet("/v1/permissions?target="+url.QueryEscape(p.Target), &resp)
-	if de, ok := err.(*DaemonError); ok && de.Code == "ambiguous" {
+	if de, ok := err.(*agentwire.DaemonError); ok && de.Code == "ambiguous" {
 		printDaemonAmbiguous(stderr, p.Target, de)
 		return rcAmbiguous
 	}
@@ -402,7 +403,7 @@ func renderEffectivePerms(p *permissionsLsParams, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stdout, "%s — effective permissions:\n", resp.Target)
 	} else {
 		fmt.Fprintf(stdout, "%s (%s) — effective permissions [%s]:\n",
-			shortAgentID(resp.AgentID, resp.TargetKey), resp.Title, resp.Source)
+			agentwire.ShortAgentID(resp.AgentID, resp.TargetKey), resp.Title, resp.Source)
 	}
 	var denied []string
 	for slug, sources := range resp.Sources {
@@ -554,7 +555,7 @@ func ownerScopeNote(scope string, ownedGroups []string) string {
 // Candidates come from the response, so this stays readable for a caller
 // that cannot resolve conv-ids locally. Falls back to the bare daemon
 // message if the envelope carries no candidates.
-func printDaemonAmbiguous(out io.Writer, selector string, de *DaemonError) {
+func printDaemonAmbiguous(out io.Writer, selector string, de *agentwire.DaemonError) {
 	var body struct {
 		Candidates []ambiguousCandidate `json:"candidates"`
 	}
@@ -565,7 +566,7 @@ func printDaemonAmbiguous(out io.Writer, selector string, de *DaemonError) {
 	}
 	fmt.Fprintf(out, "Error: selector %q matches %d conversations:\n", selector, len(body.Candidates))
 	for _, c := range body.Candidates {
-		fmt.Fprintf(out, "  %s  %s\n", shortAgentID(c.AgentID, c.ConvID), c.Title)
+		fmt.Fprintf(out, "  %s  %s\n", agentwire.ShortAgentID(c.AgentID, c.ConvID), c.Title)
 	}
 	fmt.Fprintf(out, "Disambiguate by ID prefix.\n")
 }
@@ -731,7 +732,7 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 		body["scope"] = scope
 		body["rule"] = rule
 	}
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -740,7 +741,7 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 		// Lead the resolved identity with the stable agent_id (conv-id is
 		// the live snapshot behind it); fall back to the conv prefix when
 		// the daemon couldn't project an agent_id.
-		who := shortAgentID(resp.AgentID, resp.TargetKey)
+		who := agentwire.ShortAgentID(resp.AgentID, resp.TargetKey)
 		if resp.Title != "" {
 			label = fmt.Sprintf("%s (%s, %s)", resp.Target, who, resp.Title)
 		} else {

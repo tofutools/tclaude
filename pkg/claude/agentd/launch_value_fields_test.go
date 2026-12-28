@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -56,13 +56,13 @@ func TestResolveLaunchValueFields_Precedence(t *testing.T) {
 	require.NoError(t, err)
 
 	named := func(p *db.SpawnProfile) launchProfileTier {
-		return launchProfileTier{profile: p, source: profileSource(p, agent.ProvCLIProfileSource)}
+		return launchProfileTier{profile: p, source: profileSource(p, agentwire.ProvCLIProfileSource)}
 	}
 	group := func(p *db.SpawnProfile) launchProfileTier {
-		return launchProfileTier{profile: p, source: profileSource(p, agent.ProvGroupProfileSource), defaultTier: true}
+		return launchProfileTier{profile: p, source: profileSource(p, agentwire.ProvGroupProfileSource), defaultTier: true}
 	}
 	global := func(p *db.SpawnProfile) launchProfileTier {
-		return launchProfileTier{profile: p, source: profileSource(p, agent.ProvGlobalProfileSource), defaultTier: true}
+		return launchProfileTier{profile: p, source: profileSource(p, agentwire.ProvGlobalProfileSource), defaultTier: true}
 	}
 	codexHigh := &db.SpawnProfile{Name: "codex-high", Harness: "codex", Effort: "high"}
 
@@ -77,23 +77,23 @@ func TestResolveLaunchValueFields_Precedence(t *testing.T) {
 	}{
 		{name: "explicit valid", explicit: launchValueFields{Effort: "high"},
 			tiers:      []launchProfileTier{named(&db.SpawnProfile{Name: "n", Effort: "low"})},
-			wantEffort: "high", wantSource: agent.ProvExplicit},
+			wantEffort: "high", wantSource: agentwire.ProvExplicit},
 		{name: "explicit invalid", explicit: launchValueFields{Effort: "bogus"}, wantFail: "invalid_effort"},
 		{name: "named profile wins over defaults",
 			tiers: []launchProfileTier{named(&db.SpawnProfile{Name: "n", Effort: "low"}),
 				group(&db.SpawnProfile{Name: "g", Effort: "high"})},
-			wantEffort: "low", wantSource: profileSource(&db.SpawnProfile{Name: "n"}, agent.ProvCLIProfileSource)},
+			wantEffort: "low", wantSource: profileSource(&db.SpawnProfile{Name: "n"}, agentwire.ProvCLIProfileSource)},
 		{name: "same-harness profile invalid fails loudly",
 			tiers:    []launchProfileTier{named(&db.SpawnProfile{Name: "n", Effort: "bogus"})},
 			wantFail: "invalid_effort"},
 		{name: "foreign-harness default tier skipped with note",
 			tiers:      []launchProfileTier{group(codexHigh), global(&db.SpawnProfile{Name: "glob", Effort: "medium"})},
-			wantEffort: "medium", wantSource: profileSource(&db.SpawnProfile{Name: "glob"}, agent.ProvGlobalProfileSource),
+			wantEffort: "medium", wantSource: profileSource(&db.SpawnProfile{Name: "glob"}, agentwire.ProvGlobalProfileSource),
 			wantNote: true},
 		{name: "group default only",
 			tiers:      []launchProfileTier{group(&db.SpawnProfile{Name: "g", Effort: "high"})},
-			wantEffort: "high", wantSource: profileSource(&db.SpawnProfile{Name: "g"}, agent.ProvGroupProfileSource)},
-		{name: "nothing set falls to harness default", wantSource: agent.ProvHarnessDefault},
+			wantEffort: "high", wantSource: profileSource(&db.SpawnProfile{Name: "g"}, agentwire.ProvGroupProfileSource)},
+		{name: "nothing set falls to harness default", wantSource: agentwire.ProvHarnessDefault},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,13 +122,13 @@ func TestResolveLaunchValueFields_AllFieldsUnsetAndExplicit(t *testing.T) {
 	require.Nil(t, resolveLaunchValueFields(claude, nil, &res, launchValueOptions{}))
 	assert.Equal(t, launchValueFields{}, res.Values)
 	for i, spec := range launchValueFieldSpecs {
-		assert.Equal(t, agent.ProvHarnessDefault, res.Source[i], spec.name)
+		assert.Equal(t, agentwire.ProvHarnessDefault, res.Source[i], spec.name)
 	}
 
 	res = launchValueResolution{Values: launchValueFields{Model: "opus", Effort: "high"}}
 	require.Nil(t, resolveLaunchValueFields(claude, nil, &res, launchValueOptions{}))
-	assert.Equal(t, agent.ProvExplicit, res.Source[launchValueModel])
-	assert.Equal(t, agent.ProvExplicit, res.Source[launchValueEffort])
+	assert.Equal(t, agentwire.ProvExplicit, res.Source[launchValueModel])
+	assert.Equal(t, agentwire.ProvExplicit, res.Source[launchValueEffort])
 }
 
 // Fields resolve in table order and stop at the first failure, keeping the
@@ -148,7 +148,7 @@ func TestResolveLaunchValueFields_OrderAndPartialResult(t *testing.T) {
 	require.NotNil(t, fail)
 	assert.Equal(t, "invalid_effort", fail.Kind)
 	assert.NotEmpty(t, res.Note[launchValueModel], "the model skip note survives a later failure")
-	assert.Equal(t, agent.ProvHarnessDefault, res.Source[launchValueModel])
+	assert.Equal(t, agentwire.ProvHarnessDefault, res.Source[launchValueModel])
 }
 
 func TestResolveLaunchValueFields_ModelValidatorOverride(t *testing.T) {
@@ -241,7 +241,7 @@ func TestResolveLaunchBoolFields(t *testing.T) {
 	require.NoError(t, err)
 	yes, no := true, false
 	group := func(p *db.SpawnProfile) launchProfileTier {
-		return launchProfileTier{profile: p, source: profileSource(p, agent.ProvGroupProfileSource), defaultTier: true}
+		return launchProfileTier{profile: p, source: profileSource(p, agentwire.ProvGroupProfileSource), defaultTier: true}
 	}
 
 	t.Run("unset falls to harness default", func(t *testing.T) {
@@ -251,7 +251,7 @@ func TestResolveLaunchBoolFields(t *testing.T) {
 		assert.Empty(t, notes)
 		assert.False(t, res.Value[launchBoolTrustDir])
 		assert.False(t, res.Set[launchBoolTrustDir])
-		assert.Equal(t, agent.ProvHarnessDefault, res.Source[launchBoolTrustDir])
+		assert.Equal(t, agentwire.ProvHarnessDefault, res.Source[launchBoolTrustDir])
 	})
 	t.Run("explicit false is a decision and beats a profile true", func(t *testing.T) {
 		var res launchBoolResolution
@@ -261,7 +261,7 @@ func TestResolveLaunchBoolFields(t *testing.T) {
 		require.Nil(t, fail)
 		assert.False(t, res.Value[launchBoolTrustDir])
 		assert.True(t, res.Set[launchBoolTrustDir])
-		assert.Equal(t, agent.ProvExplicit, res.Source[launchBoolTrustDir])
+		assert.Equal(t, agentwire.ProvExplicit, res.Source[launchBoolTrustDir])
 	})
 	t.Run("profile tier decides when nothing explicit", func(t *testing.T) {
 		var res launchBoolResolution
@@ -270,7 +270,7 @@ func TestResolveLaunchBoolFields(t *testing.T) {
 		require.Nil(t, fail)
 		assert.True(t, res.Value[launchBoolTrustDir])
 		assert.True(t, res.Set[launchBoolTrustDir])
-		assert.Equal(t, profileSource(g, agent.ProvGroupProfileSource), res.Source[launchBoolTrustDir])
+		assert.Equal(t, profileSource(g, agentwire.ProvGroupProfileSource), res.Source[launchBoolTrustDir])
 	})
 	t.Run("explicit value invalid for harness fails", func(t *testing.T) {
 		var res launchBoolResolution

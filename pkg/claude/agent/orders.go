@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/standingorders"
@@ -104,8 +105,8 @@ func runOrdersLs(stdout, stderr io.Writer) int {
 			last = rec.Outcome
 		}
 		fmt.Fprintf(stdout, "%-4d  %-16s  %-8s  %-30s  %-18s  %-20s  %s\n",
-			o.ID, truncate(o.Name, 16), enabled, truncate(o.TriggerLabel(), 30),
-			o.Timing, truncate(ordersTargetLabel(o), 20), last)
+			o.ID, agentwire.Truncate(o.Name, 16), enabled, agentwire.Truncate(o.TriggerLabel(), 30),
+			o.Timing, agentwire.Truncate(ordersTargetLabel(o), 20), last)
 	}
 	fmt.Fprintln(stdout, "\n* auto-paused by tclaude (see the reason in `orders show`), not disabled by hand.")
 	return rcOK

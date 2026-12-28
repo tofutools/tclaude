@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -27,10 +28,6 @@ type chatAsked struct {
 	CanReopen  bool `json:"can_reopen,omitempty"`
 }
 
-// ChatWaitToHear is what an agent reads under the answer that dismissed its question, when an
-// explanation follows.
-const ChatWaitToHear = "Wait for that explanation: it comes in this thread and reaches you. Do not choose or go on by yourself."
-
 // printEnded says under a question how it ended.
 func printEnded(stdout io.Writer, p chatPost) {
 	if p.Asked == nil || p.Asked.Ended == nil {
@@ -46,9 +43,9 @@ func printEnded(stdout io.Writer, p chatPost) {
 	} else if end.By.ID == p.Author {
 		line = "    Withdrawn"
 	}
-	line += " (" + chatLine(end.By.Name) + ")"
+	line += " (" + agentwire.ChatLine(end.By.Name) + ")"
 	if end.Why != "" {
-		line += ": " + chatLine(end.Why)
+		line += ": " + agentwire.ChatLine(end.Why)
 	}
 	fmt.Fprintln(stdout, line)
 }
@@ -85,7 +82,7 @@ func runChatWithdraw(p *chatWithdrawParams, stdout, stderr io.Writer) int {
 		Post     string `json:"post,omitempty"`
 	}
 	body := map[string]any{"question": p.Post, "end": !p.Undo, "why": p.Why, "explain": p.Explain, "key": uuid.NewString()}
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/questions", body, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/questions", body, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	switch {

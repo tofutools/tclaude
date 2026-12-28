@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"net/http"
 	"strings"
@@ -29,56 +30,6 @@ import (
 // before POSTing a spawn; the CLI has no picker, so it calls the
 // endpoint directly and then sends the identical cwd / worktree_path /
 // worktree_branch wire shape.
-
-// WorktreePrepareRequest asks agentd for the worktree on Branch in the
-// repo containing Repo, creating it when no worktree is checked out on
-// that branch yet. Base names the branch a NEW branch is cut from
-// (blank = the repo's default branch); it is ignored when the branch
-// already exists. Repo may be any path inside the target repo; blank
-// falls back to the daemon's own working directory.
-//
-// WriteProofToken carries the answer to a dir write-proof challenge —
-// filled in transparently by DaemonRequestWithWriteProof, never by hand.
-type WorktreePrepareRequest struct {
-	Repo string `json:"repo,omitempty"`
-	// CallerCwd stands in for a blank Repo after the group's default
-	// directory, the same order a blank spawn cwd resolves in.
-	CallerCwd       string `json:"caller_cwd,omitempty"`
-	Group           string `json:"group,omitempty"`
-	Branch          string `json:"branch"`
-	Base            string `json:"base,omitempty"`
-	WriteProofToken string `json:"write_proof_token,omitempty"`
-}
-
-// WorktreePrepareResponse is the resolved worktree. Created distinguishes
-// a freshly cut worktree from one that already existed on the branch, and
-// DiscardToken (set only for a fresh one) names it for a later discard
-// call, so a caller whose spawn then fails can undo exactly what this
-// request did — and nothing else.
-type WorktreePrepareResponse struct {
-	Path         string `json:"path"`
-	Branch       string `json:"branch"`
-	Created      bool   `json:"created"`
-	DiscardToken string `json:"discard_token,omitempty"`
-	// LaunchDir is where a spawn into the request's group with a blank cwd
-	// would land, so the caller can tell an in-place worktree from a
-	// monorepo sub-repo without reading the group's default directory.
-	LaunchDir string `json:"launch_dir,omitempty"`
-}
-
-// WorktreeDiscardRequest takes back a worktree prepared earlier in this
-// daemon's lifetime, addressed by the token that created it.
-type WorktreeDiscardRequest struct {
-	Token string `json:"token"`
-}
-
-// WorktreeDiscardResponse reports what the teardown actually removed.
-// BranchDeleted is true only when the daemon cut the branch itself for
-// this worktree — a branch that already existed outlives the discard.
-type WorktreeDiscardResponse struct {
-	Removed       bool `json:"removed"`
-	BranchDeleted bool `json:"branch_deleted"`
-}
 
 // worktreeDaemonTimeout bounds the prepare call. Cutting a worktree in a
 // large repo is a full checkout, which can run well past the default
@@ -112,7 +63,7 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 		return spawnWorktree{}, fmt.Errorf("worktree branch name is required")
 	}
 	mkBody := func(writeProofToken string) any {
-		return WorktreePrepareRequest{
+		return agentwire.WorktreePrepareRequest{
 			Repo:            strings.TrimSpace(repoDir),
 			CallerCwd:       strings.TrimSpace(callerCwd),
 			Group:           strings.TrimSpace(group),
@@ -121,7 +72,7 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 			WriteProofToken: writeProofToken,
 		}
 	}
-	var resp WorktreePrepareResponse
+	var resp agentwire.WorktreePrepareResponse
 	// DaemonRequestWithWriteProof answers the daemon's dir write-proof
 	// challenge from inside this process — i.e. inside the calling
 	// agent's own sandbox, which is the capability being proven. The
@@ -131,7 +82,7 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 	// is deliberately not granted it, and the daemon only creates the
 	// worktree at its fixed, repo-derived location.
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/worktrees/prepare", mkBody, &resp,
-		DaemonOpts{Timeout: worktreeDaemonTimeout, AskHuman: ask}); err != nil {
+		agentwire.DaemonOpts{Timeout: worktreeDaemonTimeout, AskHuman: ask}); err != nil {
 		return spawnWorktree{}, err
 	}
 	if strings.TrimSpace(resp.Path) == "" {
@@ -146,14 +97,14 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 // this worktree — the branch too, so a retry starts from the requested
 // base instead of silently reusing a branch left over from a failed
 // attempt.
-func discardSpawnWorktree(token string, ask time.Duration) (WorktreeDiscardResponse, error) {
-	var resp WorktreeDiscardResponse
+func discardSpawnWorktree(token string, ask time.Duration) (agentwire.WorktreeDiscardResponse, error) {
+	var resp agentwire.WorktreeDiscardResponse
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return resp, fmt.Errorf("no discard token for this worktree")
 	}
-	err := DaemonRequest(http.MethodPost, "/v1/worktrees/discard", WorktreeDiscardRequest{Token: token}, &resp,
-		DaemonOpts{Timeout: worktreeDaemonTimeout, AskHuman: ask})
+	err := agentwire.DaemonRequest(http.MethodPost, "/v1/worktrees/discard", agentwire.WorktreeDiscardRequest{Token: token}, &resp,
+		agentwire.DaemonOpts{Timeout: worktreeDaemonTimeout, AskHuman: ask})
 	return resp, err
 }
 

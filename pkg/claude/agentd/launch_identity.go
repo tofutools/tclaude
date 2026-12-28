@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -18,7 +18,7 @@ import (
 type launchIdentityRequest struct {
 	// body carries the explicit fields, keyed on presence: role_refs/role_ref,
 	// role, descr, prompt_refs, is_owner and permission_overrides.
-	body agent.SpawnRequest
+	body agentwire.SpawnRequest
 	// overrides is the explicit permission-override map, already normalized.
 	overrides map[string]db.PermissionOverride
 	group     *db.AgentGroup
@@ -149,7 +149,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	}
 	overrides, overridesSource := resolveOverridesLaunchField(
 		in.overrides, in.body.PermissionOverridesSpecified(), tiers)
-	if overridesSource != "" && overridesSource != agent.ProvExplicit {
+	if overridesSource != "" && overridesSource != agentwire.ProvExplicit {
 		// The profile write path validated this map, but a slug can be retired
 		// between the write and the launch. Re-run the boundary check rather
 		// than trusting stored state, and drop-with-disclosure instead of
@@ -250,10 +250,10 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	// An agent that silently comes up owning its group, or holding grants
 	// nobody asked for at this launch, is exactly the action-at-a-distance the
 	// launch echo exists to surface.
-	if isOwnerSource != "" && isOwnerSource != agent.ProvExplicit && isOwner {
+	if isOwnerSource != "" && isOwnerSource != agentwire.ProvExplicit && isOwner {
 		out.notes = append(out.notes, fmt.Sprintf("%s is_owner = true", isOwnerSource))
 	}
-	if overridesSource != "" && overridesSource != agent.ProvExplicit && len(overrides) > 0 {
+	if overridesSource != "" && overridesSource != agentwire.ProvExplicit && len(overrides) > 0 {
 		out.notes = append(out.notes, fmt.Sprintf(
 			"%s %s (%d)", overridesSource, permissionOverridesField, len(overrides)))
 	}
@@ -299,7 +299,7 @@ func birthSourcesOf(parts []overrideContribution, tiers []launchProfileTier) map
 // tierProfileID is the stored profile behind a tier source, 0 for the
 // request or a profile with no row (an inline profile).
 func tierProfileID(tiers []launchProfileTier, source string) int64 {
-	if source == "" || source == agent.ProvExplicit {
+	if source == "" || source == agentwire.ProvExplicit {
 		return 0
 	}
 	for _, tier := range tiers {
@@ -640,7 +640,7 @@ func defaultLaunchTiers(g *db.AgentGroup, named *db.SpawnProfile, namedSource st
 	globalProfile := globalDefaultProfile()
 	return []launchProfileTier{
 		{profile: named, source: namedSource},
-		{profile: groupProfile, source: profileSource(groupProfile, agent.ProvGroupProfileSource), defaultTier: true},
-		{profile: globalProfile, source: profileSource(globalProfile, agent.ProvGlobalProfileSource), defaultTier: true},
+		{profile: groupProfile, source: profileSource(groupProfile, agentwire.ProvGroupProfileSource), defaultTier: true},
+		{profile: globalProfile, source: profileSource(globalProfile, agentwire.ProvGlobalProfileSource), defaultTier: true},
 	}
 }

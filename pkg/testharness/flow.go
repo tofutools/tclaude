@@ -858,7 +858,7 @@ func (f *Flow) HaveRetiredAgent(convID string) {
 }
 
 // HavePendingName records convID's actor's spawn-time display name — the
-// agents.pending_name fallback agent.FreshTitle reads before a real custom
+// agents.pending_name fallback agentwire.FreshTitle reads before a real custom
 // title lands. The conv must already be an agent (HaveMember /
 // HaveEnrolledAgent register the actor first).
 func (f *Flow) HavePendingName(convID, name string) {
@@ -1579,7 +1579,7 @@ func (f *Flow) AssertReincarnateTitle(r ReincarnateResp, wantTitle string) {
 // title is derived as `<base>-c-<N>` from the original's title and
 // injected via /rename asynchronously, so this polls — each poll
 // re-hits the members handler, which refreshes the title from the
-// .jsonl (agent.FreshTitle). Clone-of-untitled-original is the
+// .jsonl (agentwire.FreshTitle). Clone-of-untitled-original is the
 // canonical edge: it should yield a bare `c-<N>`.
 func (f *Flow) AssertCloneTitle(c CloneResp, groupName, wantTitle string, timeout time.Duration) {
 	f.T.Helper()
@@ -1600,7 +1600,7 @@ func (f *Flow) AssertCloneTitle(c CloneResp, groupName, wantTitle string, timeou
 // MemberView is the parsed shape of one row in
 // GET /v1/groups/{name}/members — what `tclaude agent groups members`
 // would render. The handler refreshes each member's Title from the
-// underlying .jsonl (agent.FreshTitle) before responding, so a renamed
+// underlying .jsonl (agentwire.FreshTitle) before responding, so a renamed
 // or freshly-spawned member surfaces its real name here without a
 // prior `conv ls` indexing pass.
 type MemberView struct {
@@ -1624,7 +1624,7 @@ type MemberView struct {
 
 // PeerView is the parsed shape of one row in GET /v1/peers — what
 // `tclaude agent ls` renders. Like MemberView, Title is refreshed from
-// the .jsonl by the handler (agent.FreshTitle).
+// the .jsonl by the handler (agentwire.FreshTitle).
 type PeerView struct {
 	PendingMorph *db.AgentPendingMorph `json:"pending_morph,omitempty"`
 	ConvID       string                `json:"conv_id"`
@@ -1691,7 +1691,7 @@ func (f *Flow) FindPeer(convID string) *PeerView {
 // AssertGroupMember asserts that `tclaude agent groups members <group>`
 // shows convID with the expected title. Polls because the .jsonl write
 // that follows /rename is async; each poll re-hits the members handler,
-// which refreshes the title from the .jsonl (agent.FreshTitle) before
+// which refreshes the title from the .jsonl (agentwire.FreshTitle) before
 // responding — so the loop converges on its own once the rename lands,
 // with no test-side index priming.
 func (f *Flow) AssertGroupMember(group, convID, wantTitle string, timeout time.Duration) {

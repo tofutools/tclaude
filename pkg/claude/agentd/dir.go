@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -100,7 +100,7 @@ func recordedStartupDir(sess *db.SessionRow) (string, error) {
 	return strings.TrimSpace(provenance.Cwd.Path), nil
 }
 
-// resolveDirs adapts agent.ResolveLocation to this endpoint's wire
+// resolveDirs adapts agentwire.ResolveLocation to this endpoint's wire
 // vocabulary, returning the three directories tclaude tracks:
 //
 //   - current_dir falls back to start_dir when the PostToolUse hook
@@ -110,9 +110,9 @@ func recordedStartupDir(sess *db.SessionRow) (string, error) {
 //     falling back to start_dir when current_dir isn't in a git repo.
 //
 // The git resolution itself happens once, in the hook, at edit time —
-// resolveDirs is a pure read of stored state (see agent.ResolveLocation).
+// resolveDirs is a pure read of stored state (see agentwire.ResolveLocation).
 func resolveDirs(convID string) (startDir, currentDir, worktreeDir, source string) {
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	source = "fallback"
 	if loc.Tracked {
 		source = "hook"
@@ -255,7 +255,7 @@ func handleAgentDir(w http.ResponseWriter, r *http.Request, convID string) {
 }
 
 func writeDirInfo(w http.ResponseWriter, convID, caller string) {
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	if loc.StartupDir == "" && loc.EditDir == "" {
 		writeError(w, http.StatusNotFound, "not_found",
 			"no known directory for "+short8(convID)+
@@ -355,7 +355,7 @@ func handleDashboardTermAPI(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -461,7 +461,7 @@ func handleDashboardOpenWindowAPI(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return

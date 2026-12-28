@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 )
 
 func TestConfigured(t *testing.T) {
-	previousRequest := agent.DaemonRequestImpl
+	previousRequest := agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
-		agent.DaemonRequestImpl = previousRequest
+		agentwire.DaemonRequestImpl = previousRequest
 	})
 
 	t.Run("absent", func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestConfigured(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TCLAUDE_AGENTD_SOCKET", "/agent-reachable/agentd.sock")
 		t.Setenv(agentipc.AgentHintEnvVar, "")
-		agent.DaemonRequestImpl = func(method, path string, _, out any, opts agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(method, path string, _, out any, opts agentwire.DaemonOpts) error {
 			if method != http.MethodGet || path != "/v1/info" {
 				t.Fatalf("request = %s %s, want GET /v1/info", method, path)
 			}
@@ -66,7 +66,7 @@ func TestConfigured(t *testing.T) {
 		t.Setenv("TCLAUDE_AGENTD_SOCKET", "")
 		t.Setenv("CODEX_PERMISSION_PROFILE", "tclaude-agent")
 		t.Setenv(agentipc.AgentHintEnvVar, "")
-		agent.DaemonRequestImpl = func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 			return json.Unmarshal([]byte(`{"idempotency":"v1"}`), out)
 		}
 		if !Configured() {
@@ -84,7 +84,7 @@ func TestConfigured(t *testing.T) {
 		t.Setenv("CODEX_PERMISSION_PROFILE", "")
 		t.Setenv(agentipc.AgentHintEnvVar, "1")
 		asked := false
-		agent.DaemonRequestImpl = func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 			asked = true
 			return json.Unmarshal([]byte(`{"proxy":true}`), out)
 		}
@@ -100,7 +100,7 @@ func TestConfigured(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TCLAUDE_AGENTD_SOCKET", "/agent-reachable/agentd.sock")
 		t.Setenv(agentipc.AgentHintEnvVar, "")
-		agent.DaemonRequestImpl = func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 			return json.Unmarshal([]byte(`{"proxy":false}`), out)
 		}
 		if Configured() {
@@ -121,8 +121,8 @@ func TestConfigured(t *testing.T) {
 // documented in docs/proxies.md, and pinned here so it stays a decision rather
 // than becoming a surprise.
 func TestConfiguredLinearRegistration(t *testing.T) {
-	previousRequest := agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	previousRequest := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	unmanaged := func(t *testing.T) {
 		t.Helper()
@@ -174,7 +174,7 @@ func TestConfiguredLinearRegistration(t *testing.T) {
 		// daemon's, and a host shell that happened to export one would
 		// otherwise register a command whose every call the daemon refuses.
 		t.Setenv("LINEAR_API_KEY", "lin_api_testkey")
-		agent.DaemonRequestImpl = func(string, string, any, any, agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(string, string, any, any, agentwire.DaemonOpts) error {
 			t.Fatal("an unmanaged caller must not spend a daemon round trip here")
 			return nil
 		}
@@ -187,7 +187,7 @@ func TestConfiguredLinearRegistration(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TCLAUDE_AGENTD_SOCKET", "/agent-reachable/agentd.sock")
 		t.Setenv(agentipc.AgentHintEnvVar, "")
-		agent.DaemonRequestImpl = func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 			data, _ := json.Marshal(map[string]bool{"proxy": true})
 			return json.Unmarshal(data, out)
 		}

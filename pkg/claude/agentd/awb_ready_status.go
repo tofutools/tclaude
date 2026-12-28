@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -177,7 +177,7 @@ func handleAWBPickupReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setAuditTargetLabel(r, process)
-	var req agent.AWBPickupResetRequest
+	var req agentwire.AWBPickupResetRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "invalid JSON body: "+err.Error())
 		return
@@ -210,7 +210,7 @@ func handleAWBPickupReset(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "no AWB pickup process named "+process)
 			return
 		}
-		writeJSON(w, http.StatusOK, agent.AWBPickupResetResponse{Process: process})
+		writeJSON(w, http.StatusOK, agentwire.AWBPickupResetResponse{Process: process})
 		return
 	}
 	if want := strings.TrimSpace(req.IssueID); want != "" && !strings.EqualFold(want, existing.IssueID) {
@@ -225,7 +225,7 @@ func handleAWBPickupReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	resp := agent.AWBPickupResetResponse{Process: process, Reset: reset}
+	resp := agentwire.AWBPickupResetResponse{Process: process, Reset: reset}
 	if reset {
 		resp.Dispatch = awbPickupDispatchJSON(existing)
 		setAuditDetail(r, fmt.Sprintf("workspace=%s issue=%s phase=%s agent_id=%s",
@@ -237,14 +237,14 @@ func handleAWBPickupReset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func awbPickupStatus(ctx context.Context) (agent.AWBPickupList, error) {
+func awbPickupStatus(ctx context.Context) (agentwire.AWBPickupList, error) {
 	workers := registeredAWBReadyWorkers()
 	// One liveness snapshot for every agent in the listing. A failed probe
 	// leaves it nil, which falls back to the stored session status.
 	alive, _ := cachedLiveTmuxSessions()
 	rows, err := db.ListAWBReadyDispatches()
 	if err != nil {
-		return agent.AWBPickupList{}, err
+		return agentwire.AWBPickupList{}, err
 	}
 	byProcess := make(map[string]db.AWBReadyDispatch, len(rows))
 	for _, row := range rows {
@@ -261,11 +261,11 @@ func awbPickupStatus(ctx context.Context) (agent.AWBPickupList, error) {
 	}
 	sort.Strings(names)
 
-	out := agent.AWBPickupList{Processes: make([]agent.AWBPickupProcess, len(names))}
+	out := agentwire.AWBPickupList{Processes: make([]agentwire.AWBPickupProcess, len(names))}
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wk, configured := workers[name]
-		p := agent.AWBPickupProcess{Process: name, Configured: configured}
+		p := agentwire.AWBPickupProcess{Process: name, Configured: configured}
 		if configured {
 			p.Workspace = wk.workspace
 			p.Labels = append([]string(nil), wk.config.Labels...)
@@ -285,7 +285,7 @@ func awbPickupStatus(ctx context.Context) (agent.AWBPickupList, error) {
 			p.Dispatch.Agent = awbPickupAgentStatus(row.AgentID, alive)
 			if configured {
 				wg.Add(1)
-				go func(d *agent.AWBPickupDispatch) {
+				go func(d *agentwire.AWBPickupDispatch) {
 					defer wg.Done()
 					d.Issue, d.IssueError = wk.liveIssue(ctx, d.IssueID)
 				}(p.Dispatch)
@@ -301,15 +301,15 @@ func awbPickupStatus(ctx context.Context) (agent.AWBPickupList, error) {
 	return out, nil
 }
 
-func awbPickupDispatchJSON(row *db.AWBReadyDispatch) *agent.AWBPickupDispatch {
-	return &agent.AWBPickupDispatch{IssueID: row.IssueID, Phase: row.Phase, AgentID: row.AgentID,
+func awbPickupDispatchJSON(row *db.AWBReadyDispatch) *agentwire.AWBPickupDispatch {
+	return &agentwire.AWBPickupDispatch{IssueID: row.IssueID, Phase: row.Phase, AgentID: row.AgentID,
 		LatestError: row.LatestError, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
 // liveIssue reads the dispatched issue from AWB. It is deliberately not
 // audited: it is a read the operator asked for, and a watch view refreshing
 // every few seconds would otherwise bury the poller's own audit trail.
-func (w awbReadyWorker) liveIssue(ctx context.Context, id string) (*agent.AWBPickupIssue, string) {
+func (w awbReadyWorker) liveIssue(ctx context.Context, id string) (*agentwire.AWBPickupIssue, string) {
 	ctx, cancel := context.WithTimeout(ctx, awbPickupIssueTimeout)
 	defer cancel()
 	var i awbIssue
@@ -319,13 +319,13 @@ func (w awbReadyWorker) liveIssue(ctx context.Context, id string) (*agent.AWBPic
 	if f := w.session.enforceIssueWorkspace(&i); f != nil {
 		return nil, f.Msg
 	}
-	return &agent.AWBPickupIssue{Status: i.Status, Title: i.Title, Assignees: i.Assignees,
+	return &agentwire.AWBPickupIssue{Status: i.Status, Title: i.Title, Assignees: i.Assignees,
 		PullRequestURL: i.PullRequestURL, CommitHash: i.CommitHash,
 		URL: strings.TrimRight(w.session.base, "/") + "/#/issues/" + id}, ""
 }
 
-func awbPickupAgentStatus(agentID string, aliveTmux map[string]struct{}) *agent.AWBPickupAgent {
-	out := &agent.AWBPickupAgent{}
+func awbPickupAgentStatus(agentID string, aliveTmux map[string]struct{}) *agentwire.AWBPickupAgent {
+	out := &agentwire.AWBPickupAgent{}
 	if agentID == "" {
 		return out
 	}
@@ -341,8 +341,8 @@ func awbPickupAgentStatus(agentID string, aliveTmux map[string]struct{}) *agent.
 	out.ConvID = a.CurrentConvID
 	out.Name = a.PendingName
 	if a.CurrentConvID != "" {
-		if row := agent.FreshConvRowResolved(a.CurrentConvID); row != nil {
-			if title := agent.DisplayTitle(row); title != "" {
+		if row := agentwire.FreshConvRowResolved(a.CurrentConvID); row != nil {
+			if title := agentwire.DisplayTitle(row); title != "" {
 				out.Name = title
 			}
 		}
@@ -362,50 +362,50 @@ func awbPickupAgentStatus(agentID string, aliveTmux map[string]struct{}) *agent.
 
 // awbPickupState condenses a process's dispatch, issue, and agent into one
 // state plus a hint explaining what, if anything, the operator should do.
-func awbPickupState(p agent.AWBPickupProcess, cfg config.AWBReadyPollingConfig) (string, string) {
+func awbPickupState(p agentwire.AWBPickupProcess, cfg config.AWBReadyPollingConfig) (string, string) {
 	d := p.Dispatch
 	if d == nil {
 		switch {
 		case p.RateLimitHold != "":
-			return agent.AWBPickupStateHeld, "usage ceiling: " + p.RateLimitHold
+			return agentwire.AWBPickupStateHeld, "usage ceiling: " + p.RateLimitHold
 		case p.LastError != "":
-			return agent.AWBPickupStateError, p.LastError
+			return agentwire.AWBPickupStateError, p.LastError
 		}
-		return agent.AWBPickupStatePolling, ""
+		return agentwire.AWBPickupStatePolling, ""
 	}
 	if !p.Configured {
-		return agent.AWBPickupStateOrphaned, "process is not running in this daemon; reset to clear the leftover dispatch"
+		return agentwire.AWBPickupStateOrphaned, "process is not running in this daemon; reset to clear the leftover dispatch"
 	}
 	if d.Issue != nil && d.Issue.Status == "closed" {
 		if cfg.MonitorClose {
-			return agent.AWBPickupStateReleasing, "issue closed; released once the agent settles"
+			return agentwire.AWBPickupStateReleasing, "issue closed; released once the agent settles"
 		}
-		return agent.AWBPickupStateReleasing, "issue closed; released on the next poll"
+		return agentwire.AWBPickupStateReleasing, "issue closed; released on the next poll"
 	}
 	a := d.Agent
 	if d.Phase != "spawned" && (a == nil || (!a.Exists && !a.PendingSpawn)) {
 		if msg := firstNonEmpty(d.LatestError, p.LastError); msg != "" {
-			return agent.AWBPickupStateError, msg
+			return agentwire.AWBPickupStateError, msg
 		}
-		return agent.AWBPickupStateStarting, ""
+		return agentwire.AWBPickupStateStarting, ""
 	}
 	switch {
 	case a == nil || (!a.Exists && !a.PendingSpawn):
-		return agent.AWBPickupStateStuck, "agent no longer exists but the issue is still open"
+		return agentwire.AWBPickupStateStuck, "agent no longer exists but the issue is still open"
 	case a.PendingSpawn:
-		return agent.AWBPickupStateStarting, "agent spawn pending"
+		return agentwire.AWBPickupStateStarting, "agent spawn pending"
 	case a.Retired:
-		return agent.AWBPickupStateStuck, "agent retired but the issue is still open"
+		return agentwire.AWBPickupStateStuck, "agent retired but the issue is still open"
 	case a.SessionStatus == "" || a.SessionStatus == session.StatusExited:
-		return agent.AWBPickupStateStuck, "agent session is not running but the issue is still open"
+		return agentwire.AWBPickupStateStuck, "agent session is not running but the issue is still open"
 	case a.SessionStatus == session.StatusIdle:
 		if (cfg.MonitorPR || cfg.MonitorCommit) && d.Issue != nil && (d.Issue.PullRequestURL != "" || d.Issue.CommitHash != "") {
-			return agent.AWBPickupStateAwaiting, "waiting for the recorded change to reach main"
+			return agentwire.AWBPickupStateAwaiting, "waiting for the recorded change to reach main"
 		}
-		return agent.AWBPickupStateAgentIdle, "agent is idle; the issue is still open"
+		return agentwire.AWBPickupStateAgentIdle, "agent is idle; the issue is still open"
 	}
 	if msg := firstNonEmpty(d.LatestError, d.IssueError); msg != "" {
-		return agent.AWBPickupStateWorking, msg
+		return agentwire.AWBPickupStateWorking, msg
 	}
-	return agent.AWBPickupStateWorking, ""
+	return agentwire.AWBPickupStateWorking, ""
 }

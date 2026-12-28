@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -105,9 +106,9 @@ func pushRequest(method, path string, in, out any, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != 0 {
 		return rc
 	}
-	if err := DaemonRequest(method, path, in, out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, in, out, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintln(stderr, "Error:", err)
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) {
 			switch de.Status {
 			case http.StatusNotFound:

@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -161,7 +162,7 @@ func runProcessWaitAction(p *processSkipWaitParams, action string, stdout, stder
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/" + action
 	if err := processRequest(p.Remote, http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	printProcessRemoteBanner(stdout, p.Remote)

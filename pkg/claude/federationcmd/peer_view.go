@@ -15,6 +15,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -39,7 +40,7 @@ func runPeerView(p *viewParams, endpoint string, stdout, stderr io.Writer) int {
 	return printJSON(stdout, raw)
 }
 func failPeerView(w io.Writer, err error) int {
-	var de *agent.DaemonError
+	var de *agentwire.DaemonError
 	if errors.As(err, &de) && json.Valid(de.Raw) {
 		fmt.Fprintln(w, string(de.Raw))
 		return agent.MapDaemonErrorToRC(err)
@@ -128,7 +129,7 @@ func runNodeSummaries(p *nodesParams, stdout, stderr io.Writer) int {
 				row := &rows[i]
 				var err error
 				if row.Level == "self" {
-					err = agent.DaemonRequest(http.MethodGet, "/v1/federation/node-summary", nil, &row.Summary, agent.DaemonOpts{NoRetry: true})
+					err = agentwire.DaemonRequest(http.MethodGet, "/v1/federation/node-summary", nil, &row.Summary, agentwire.DaemonOpts{NoRetry: true})
 				} else {
 					err = agent.ReadPeerView(row.InstanceID, "node-summary", &row.Summary)
 				}
@@ -137,7 +138,7 @@ func runNodeSummaries(p *nodesParams, stdout, stderr io.Writer) int {
 				}
 				if err != nil {
 					row.Summary = nil
-					var de *agent.DaemonError
+					var de *agentwire.DaemonError
 					if errors.As(err, &de) && json.Valid(de.Raw) {
 						row.Error = append(json.RawMessage(nil), de.Raw...)
 					} else {

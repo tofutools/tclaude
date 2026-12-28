@@ -9,6 +9,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -76,7 +77,7 @@ func runCleanupDependents(p *cleanupDependentsParams, stdout, stderr io.Writer) 
 		method = http.MethodGet
 	}
 	var out orphanedDependentsReply
-	if err := DaemonRequest(method, "/v1/orphaned-dependents", nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/orphaned-dependents", nil, &out, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

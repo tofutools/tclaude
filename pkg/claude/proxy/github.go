@@ -13,6 +13,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -156,8 +157,8 @@ func forgeProxyCallTimeout(family, path string, body map[string]any, askHuman, w
 	// verbs render the daemon's JSON on stdout, and a banner ahead of it would break a
 	// caller that pipes the output into a parser.
 	var resp ghProxyOutcome
-	if err := agent.DaemonRequest(http.MethodPost, path, body, &resp,
-		agent.DaemonOpts{AskHuman: ask, Timeout: timeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp,
+		agentwire.DaemonOpts{AskHuman: ask, Timeout: timeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

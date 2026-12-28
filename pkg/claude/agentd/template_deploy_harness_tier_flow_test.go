@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -80,7 +81,7 @@ func TestTemplateDeploy_HarnessComesFromTheGroupDefaultProfile(t *testing.T) {
 	assert.Equal(t, "gpt-5-codex", model,
 		"control: with the harness right, the same profile's model is no longer skipped as foreign")
 
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "codex", Source: `group default profile "codex-high"`,
 	}, got.Resolved.Harness,
 		"the tier that chose the vendor is the one the operator can go and edit; "+
@@ -130,7 +131,7 @@ func TestTemplateDeploy_HarnessAgreesWithDirectSpawnIntoTheSameGroup(t *testing.
 	require.Equal(t, "codex", spawned.Resolved.Harness.Value,
 		"control: the shared answer must be the group tier's, not the fallback both "+
 			"surfaces would agree on if the tier reached neither")
-	require.NotEqual(t, agent.ProvHarnessDefault, spawned.Resolved.Harness.Source,
+	require.NotEqual(t, agentwire.ProvHarnessDefault, spawned.Resolved.Harness.Source,
 		"and it must be credited to a tier, since 'harness default' on both sides is "+
 			"exactly the agreement this equality would report while proving nothing")
 
@@ -162,7 +163,7 @@ func TestTemplateDeploy_HarnessComesFromTheGlobalDefaultProfile(t *testing.T) {
 	require.NotEmpty(t, rows, "no session row for the deployed member")
 	assert.Equal(t, "codex", rows[0].Harness, "control: the member launched on the global profile's vendor")
 
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "codex", Source: `global default profile "codex-global"`,
 	}, got.Resolved.Harness,
 		"the GLOBAL tier is a separate lookup from the group's: a fix wiring up only the "+
@@ -282,7 +283,7 @@ func TestTemplateDeploy_TemplatePinnedHarnessOutranksTheGroupDefaultProfile(t *t
 	assert.Equal(t, "claude", rows[0].Harness,
 		"control: the member the template pinned to Claude actually launched on Claude")
 
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: agent.ProvExplicit},
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: agentwire.ProvExplicit},
 		got.Resolved.Harness,
 		"a harness the template names is a decision somebody typed into the template; "+
 			"an ambient tier below it may not overturn it, and may not be credited for it")
@@ -355,7 +356,7 @@ func TestTemplateDeploy_ResolverFailureNamesTheTierThatChoseTheHarness(t *testin
 	require.NotNil(t, got.Resolved,
 		"a member REFUSED because of an ambient tier is the case that most needs the "+
 			"attribution, and it was the one case that had none")
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "codex", Source: `group default profile "codex-high"`,
 	}, got.Resolved.Harness,
 		"the failure says the model is wrong for codex; only the echo can say WHY this "+
@@ -419,10 +420,10 @@ func TestTemplateDeploy_AmbientTierCanAcquireTheCopilotAPIDrive(t *testing.T) {
 			"is what a later snapshot and every relaunch read — an attribution wrong here "+
 			"outlives the launch that made it")
 
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "copilot", Source: `group default profile "copilot-api-on"`,
 	}, got.Resolved.Harness, "the ambient tier chose the vendor")
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "api", Source: `group default profile "copilot-api-on"`,
 	}, got.Resolved.CopilotAPI,
 		"and the drive rode in with it; no agent acquires the unverified drive silently, "+

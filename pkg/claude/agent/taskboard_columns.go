@@ -9,6 +9,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -101,7 +102,7 @@ func runTaskboardColumns(peer, method, path string, body any, askHuman string, a
 		return rc
 	}
 	var resp taskboardColumnsResp
-	if err := remoteRequestOpts(peer, method, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(peer, method, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

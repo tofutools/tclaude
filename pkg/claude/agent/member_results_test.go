@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Group retire, group stop/resume and task-force stand-down answer with one
@@ -40,10 +41,10 @@ var memberResultCommands = []struct {
 
 func memberResultsOutput(t *testing.T, run func(stdout, stderr io.Writer) int, reply map[string]any) string {
 	t.Helper()
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, _ string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		raw, err := json.Marshal(reply)
 		if err != nil {
 			return err

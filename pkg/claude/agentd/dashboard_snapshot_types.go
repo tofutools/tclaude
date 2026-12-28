@@ -1087,7 +1087,7 @@ type dashboardMember struct {
 	AgentID string `json:"agent_id,omitempty"`
 	ConvID  string `json:"conv_id"`
 	Title   string `json:"title"`
-	// OwnTitle is the title it has, where Title shows its id in place of it (agent.ShownTitle).
+	// OwnTitle is the title it has, where Title shows its id in place of it (agentwire.ShownTitle).
 	// Renaming starts from it.
 	OwnTitle string `json:"own_title,omitempty"`
 	// ClaudeSubscription names the peer operator whose own Claude

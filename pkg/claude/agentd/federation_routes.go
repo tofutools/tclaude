@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/routebroker"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -1073,7 +1073,7 @@ func fedCatalogRoutes(groupID int64) []proto.CatalogRoute {
 		if r.State != db.RouteStateReady || !routePublisherLive(r) {
 			continue
 		}
-		out = append(out, proto.CatalogRoute{ID: r.ID, Publisher: proto.SafeName(agent.TitleFor(r.PublisherConvID), false), Name: proto.SafeName(r.Name, false)})
+		out = append(out, proto.CatalogRoute{ID: r.ID, Publisher: proto.SafeName(agentwire.TitleFor(r.PublisherConvID), false), Name: proto.SafeName(r.Name, false)})
 	}
 	return out
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
@@ -40,9 +41,9 @@ func TestInboxListingIsTerminalSafe(t *testing.T) {
 }
 
 func TestInboxReadIsTerminalSafeOnATerminal(t *testing.T) {
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(_, _ string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		return remarshal(map[string]any{
 			"id": 42, "from": "conv", "from_title": hostileText, "group": hostileText,
 			"subject": hostileText, "body": "line one\n" + hostileText + "\nline three",
@@ -57,9 +58,9 @@ func TestInboxReadIsTerminalSafeOnATerminal(t *testing.T) {
 }
 
 func TestInboxWatchMessageViewIsTerminalSafe(t *testing.T) {
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(_, _ string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		return remarshal(map[string]any{
 			"id": 7, "from": hostileText, "subject": hostileText, "body": hostileText,
 		}, out)

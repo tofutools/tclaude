@@ -19,6 +19,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -49,7 +50,9 @@ func (v *askHumanValue) Set(s string) error {
 }
 
 // drawingBoardOpts are the daemon options of a drawing board command's request.
-func drawingBoardOpts() DaemonOpts { return DaemonOpts{AskHuman: drawingBoardAskHuman.d} }
+func drawingBoardOpts() agentwire.DaemonOpts {
+	return agentwire.DaemonOpts{AskHuman: drawingBoardAskHuman.d}
+}
 
 func drawingBoardCmd() *cobra.Command {
 	cmd := boa.CmdT[struct{}]{
@@ -194,7 +197,7 @@ func fetchDrawingBoardOn(node, id string, since int64) (*drawingBoardDoc, error)
 		path += "?since=" + strconv.FormatInt(since, 10)
 	}
 	var doc drawingBoardDoc
-	if err := DaemonRequest(http.MethodGet, path, nil, &doc, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &doc, drawingBoardOpts()); err != nil {
 		return nil, err
 	}
 	return &doc, nil
@@ -207,7 +210,7 @@ type drawingBoardPatchResp struct {
 
 func patchDrawingBoard(id string, elements []json.RawMessage) (*drawingBoardPatchResp, error) {
 	var resp drawingBoardPatchResp
-	err := DaemonRequest(http.MethodPatch, drawingBoardPath(id), map[string]any{"elements": elements}, &resp, drawingBoardOpts())
+	err := agentwire.DaemonRequest(http.MethodPatch, drawingBoardPath(id), map[string]any{"elements": elements}, &resp, drawingBoardOpts())
 	return &resp, err
 }
 
@@ -266,7 +269,7 @@ func runDrawingBoardLs(p *drawingBoardLsParams, stdout, stderr io.Writer) int {
 	if node := strings.TrimSpace(p.Node); node != "" {
 		path = peerDrawingBoardsPath(node)
 	}
-	if err := DaemonRequest(http.MethodGet, path, nil, &resp, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, drawingBoardOpts()); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -588,7 +591,7 @@ func drawingBoardCreateCmd() *cobra.Command {
 
 func runDrawingBoardCreate(p *drawingBoardCreateParams, id string, stdout, stderr io.Writer) int {
 	var doc drawingBoardDoc
-	if err := DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": id, "title": p.Title, "group": p.Group}, &doc, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": id, "title": p.Title, "group": p.Group}, &doc, drawingBoardOpts()); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if doc.Group != "" {
@@ -621,7 +624,7 @@ func drawingBoardOpenCmd() *cobra.Command {
 
 func runDrawingBoardOpen(id string, stdout, stderr io.Writer) int {
 	var doc drawingBoardDoc
-	if err := DaemonRequest(http.MethodPost, drawingBoardPath(id, "session"), nil, &doc, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, drawingBoardPath(id, "session"), nil, &doc, drawingBoardOpts()); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Drawing board session open on %s %q, at version %d. It lasts until `drawing-board close`, with or without a tab open.\n",
@@ -646,7 +649,7 @@ func drawingBoardCloseCmd() *cobra.Command {
 }
 
 func runDrawingBoardClose(id string, stdout, stderr io.Writer) int {
-	if err := DaemonRequest(http.MethodDelete, drawingBoardPath(id, "session"), nil, nil, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, drawingBoardPath(id, "session"), nil, nil, drawingBoardOpts()); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Drawing board session on %s closed.\n", id)

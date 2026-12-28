@@ -401,7 +401,7 @@ export function mentionParts(text, mentions = []) {
 }
 
 // channelParts splits a text at the channels that the post names, as the daemon found them
-// (agent/chat_links.go has the same rules for where a name begins and ends).
+// (agentwire/chat_links.go has the same rules for where a name begins and ends).
 export function channelParts(text, channels = []) {
   if (!channels.length || !text.includes('#')) return [text];
   const byText = new Map(channels.map((link) => [link.text, link]));

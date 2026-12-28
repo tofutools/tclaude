@@ -34,7 +34,7 @@ const retiredAgentCols = `a.agent_id, a.current_conv_id, a.created_at, a.created
 
 // retiredAgentQ builds the optional q predicate (an AND-fragment) + args for
 // the retired listing. The "title" match spans the conv_index columns
-// agent.CachedTitle resolves through (custom_title / summary / first_prompt)
+// agentwire.CachedTitle resolves through (custom_title / summary / first_prompt)
 // plus the actor's pending_name, LEFT-JOINed on the actor's live conv; conv-id
 // and agent-id match the agents columns directly. "" q => ("", nil) so the
 // caller omits the join entirely.

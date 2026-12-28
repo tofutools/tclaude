@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -141,7 +141,7 @@ func spawnAuditProfileSnapshot(p *db.SpawnProfile) any {
 	}
 }
 
-func spawnAuditResolution(p spawnParams, launch *agent.ResolvedLaunch, requestedProfile string, profiles map[string]*db.SpawnProfile) map[string]any {
+func spawnAuditResolution(p spawnParams, launch *agentwire.ResolvedLaunch, requestedProfile string, profiles map[string]*db.SpawnProfile) map[string]any {
 	// The audit row records the override's full shape, scope included: an
 	// unscoped one still renders as the bare "grant"/"deny" it always did.
 	permissions := make(map[string]db.PermissionOverride, len(p.PermissionOverrides))
@@ -222,7 +222,7 @@ func spawnAuditResolution(p spawnParams, launch *agent.ResolvedLaunch, requested
 // overrides, and leaving the spawn_profile gate to judge a profile the request
 // never got to state. Only ContentLength == 0 is a declared empty body, and
 // even that falls through to the same trimmed-length test.
-func decodeSpawnBody(w http.ResponseWriter, r *http.Request, body *agent.SpawnRequest) (string, bool) {
+func decodeSpawnBody(w http.ResponseWriter, r *http.Request, body *agentwire.SpawnRequest) (string, bool) {
 	if r.Body == nil {
 		return `{}`, true
 	}
@@ -492,7 +492,7 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 			spawnUse.keep()
 		}
 		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail != errSpawnResponseWritten && fail.Kind != spawnUnconfirmedKind {
-			writeJSON(w, fail.Status, agent.SpawnRefusal{Error: fail.Msg, Code: fail.Kind, Chat: chat})
+			writeJSON(w, fail.Status, agentwire.SpawnRefusal{Error: fail.Msg, Code: fail.Kind, Chat: chat})
 			return
 		}
 		writeSpawnFailure(w, fail)

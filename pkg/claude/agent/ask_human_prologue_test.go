@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // The commands that take --ask-human share one prologue: a malformed value
@@ -46,14 +47,14 @@ var askHumanSample = []struct {
 // askHumanStub records the first daemon request: its ask-human wait and
 // what the command had printed by then. The request fails, so the command
 // stops there.
-func askHumanStub(t *testing.T) (calls *int, opts *DaemonOpts, printedBefore *string, stdout *bytes.Buffer) {
+func askHumanStub(t *testing.T) (calls *int, opts *agentwire.DaemonOpts, printedBefore *string, stdout *bytes.Buffer) {
 	t.Helper()
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	stdout = &bytes.Buffer{}
-	calls, opts, printedBefore = new(int), &DaemonOpts{}, new(string)
+	calls, opts, printedBefore = new(int), &agentwire.DaemonOpts{}, new(string)
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, _ string, _, _ any, o DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _, _ any, o agentwire.DaemonOpts) error {
 		if *calls == 0 {
 			*opts, *printedBefore = o, stdout.String()
 		}

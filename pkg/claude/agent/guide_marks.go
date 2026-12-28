@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -242,7 +243,7 @@ func runGuideUnmark(p *guideUnmarkParams, stdout, stderr io.Writer) int {
 		var resp struct {
 			Cleared int64 `json:"cleared"`
 		}
-		if err := DaemonRequest(http.MethodDelete, "/v1/dashboard/marks", nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/dashboard/marks", nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}

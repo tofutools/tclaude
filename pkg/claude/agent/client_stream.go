@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"net/http"
 )
@@ -31,21 +32,21 @@ func DaemonStreamRequest(ctx context.Context, method, path string, in any) (io.R
 	if e != nil {
 		return nil, e
 	}
-	attachCallerIdentity(req)
+	agentwire.AttachCallerIdentity(req)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, e := httpClientWithTimeout(0).Do(req)
+	resp, e := agentwire.HttpClientWithTimeout(0).Do(req)
 	if e != nil {
 		return nil, e
 	}
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
-		raw, e := daemonResponseBytes(resp)
+		raw, e := agentwire.DaemonResponseBytes(resp)
 		if e != nil {
 			return nil, fmt.Errorf("read stream error: %w", e)
 		}
-		return nil, decodeDaemonError(resp.StatusCode, raw)
+		return nil, agentwire.DecodeDaemonError(resp.StatusCode, raw)
 	}
 	return resp.Body, nil
 }

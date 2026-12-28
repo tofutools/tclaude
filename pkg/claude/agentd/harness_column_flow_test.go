@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -19,7 +19,7 @@ import (
 //   - the session row (db.FindSessionsByConvID — what agentd's tmux
 //     nudge / identity resolution walk), and
 //   - the conv_index row as the dashboard refreshes it
-//     (agent.FreshConvRowResolved).
+//     (agentwire.FreshConvRowResolved).
 //
 // It's the end-to-end counterpart to the v56 migration round-trip unit
 // tests: those exercise SaveSession / UpsertConvIndex in isolation; this
@@ -45,7 +45,7 @@ func TestSpawn_TagsHarnessClaude(t *testing.T) {
 	// Conv-index side: the row the dashboard refreshes through, after the
 	// .jsonl scan upserts it. The scan leaves SessionEntry.Harness empty;
 	// UpsertConvIndex coalesces it to claude.
-	row := agent.FreshConvRowResolved(spawn.ConvID)
+	row := agentwire.FreshConvRowResolved(spawn.ConvID)
 	require.NotNil(t, row, "conv_index row should resolve after the scan")
 	assert.Equal(t, "claude", row.Harness, "scanned conv is tagged claude")
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -48,13 +49,13 @@ func (pr chatThreadPR) name() string {
 	if pr.Number > 0 {
 		return fmt.Sprintf("%s%d", sign, pr.Number)
 	}
-	return cmp.Or(chatLine(pr.Summary), "PR")
+	return cmp.Or(agentwire.ChatLine(pr.Summary), "PR")
 }
 
 func (pr chatThreadPR) String() string {
 	out := pr.name()
 	if pr.State != "" {
-		out += "  " + chatLine(pr.State)
+		out += "  " + agentwire.ChatLine(pr.State)
 	}
 	if c := pr.Checks; c != nil && !pr.over() {
 		switch c.State {
@@ -77,21 +78,21 @@ func (pr chatThreadPR) String() string {
 		}
 	}
 	if text := cmp.Or(pr.Title, pr.Summary); text != "" && pr.Number > 0 {
-		out += "  " + chatLine(text)
+		out += "  " + agentwire.ChatLine(text)
 	}
 	if pr.By != nil && pr.By.Name != "" {
-		out += "  " + chatLine(pr.By.Name)
+		out += "  " + agentwire.ChatLine(pr.By.Name)
 	} else if pr.Task != "" {
 		out += "  by the task " + pr.Task
 	}
-	return out + "  " + chatLine(pr.URL)
+	return out + "  " + agentwire.ChatLine(pr.URL)
 }
 
 // prWords is what the line of a thread says of its pull requests.
 func (t chatThread) prWords() string {
 	var out []string
 	for _, pr := range t.PRs {
-		out = append(out, strings.TrimSpace(pr.name()+" "+chatLine(pr.State)))
+		out = append(out, strings.TrimSpace(pr.name()+" "+agentwire.ChatLine(pr.State)))
 	}
 	if t.MorePRs > 0 {
 		out = append(out, fmt.Sprintf("+%d", t.MorePRs))
@@ -114,7 +115,7 @@ func printChatThreadPRs(stdout io.Writer, t chatThread) {
 
 // printChatHint prints a line that the daemon has for the agent, nothing when it has none.
 func printChatHint(stdout io.Writer, hint string) {
-	if hint = chatLine(hint); hint != "" {
+	if hint = agentwire.ChatLine(hint); hint != "" {
 		fmt.Fprintln(stdout, hint)
 	}
 }
@@ -165,7 +166,7 @@ func runChatPR(body map[string]any, asJSON bool, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if asJSON {

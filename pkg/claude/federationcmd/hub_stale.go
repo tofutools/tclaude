@@ -9,6 +9,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -39,10 +40,10 @@ func runHubStale(p *hubStaleParams, stdin io.Reader, stdout, stderr io.Writer) i
 	if rc := agent.RequireDaemonOrExit(stderr); rc != 0 {
 		return rc
 	}
-	opts := agent.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}
+	opts := agentwire.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}
 	path := "/v1/federation/hub/admissions/cleanup"
 	var preview hubStalePreview
-	if err := agent.DaemonRequest("POST", path, map[string]any{"days": p.Days}, &preview, opts); err != nil {
+	if err := agentwire.DaemonRequest("POST", path, map[string]any{"days": p.Days}, &preview, opts); err != nil {
 		return fail(stderr, err)
 	}
 	if rc := printJSON(stdout, preview); rc != 0 {
@@ -62,7 +63,7 @@ func runHubStale(p *hubStaleParams, stdin io.Reader, stdout, stderr io.Writer) i
 		ids = append(ids, row.Instance)
 	}
 	var result any
-	if err := agent.DaemonRequest("POST", path, map[string]any{"days": preview.Days, "cutoff": preview.Cutoff, "instances": ids, "apply": true}, &result, opts); err != nil {
+	if err := agentwire.DaemonRequest("POST", path, map[string]any{"days": preview.Days, "cutoff": preview.Cutoff, "instances": ids, "apply": true}, &result, opts); err != nil {
 		return fail(stderr, err)
 	}
 	return printJSON(stdout, result)

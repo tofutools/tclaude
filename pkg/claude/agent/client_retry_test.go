@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -53,12 +54,12 @@ func scriptedClient(t *testing.T, results []transportResult, bodies *[][]byte) (
 	return client, &attempts
 }
 
-func instantRetryPolicy(connection, server []time.Duration, slept *[]time.Duration) daemonRetryPolicy {
-	return daemonRetryPolicy{
-		connectionBackoffs: connection,
-		serverBackoffs:     server,
-		retryMutations:     true,
-		sleep: func(_ context.Context, delay time.Duration) error {
+func instantRetryPolicy(connection, server []time.Duration, slept *[]time.Duration) agentwire.DaemonRetryPolicy {
+	return agentwire.DaemonRetryPolicy{
+		ConnectionBackoffs: connection,
+		ServerBackoffs:     server,
+		RetryMutations:     true,
+		Sleep: func(_ context.Context, delay time.Duration) error {
 			*slept = append(*slept, delay)
 			return nil
 		},
@@ -73,7 +74,7 @@ func TestDoDaemonRequestStopsAfterTwo5xxRetries(t *testing.T) {
 	var stderr bytes.Buffer
 	var slept []time.Duration
 
-	resp, err := doDaemonRequest(client, req, &stderr,
+	resp, err := agentwire.DoDaemonRequest(client, req, &stderr,
 		instantRetryPolicy([]time.Duration{time.Second}, []time.Duration{time.Second, 2 * time.Second}, &slept))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -105,7 +106,7 @@ func TestDoDaemonRequestUsesIndependent5xxAndConnectionBudgets(t *testing.T) {
 		&slept,
 	)
 
-	resp, err := doDaemonRequest(client, req, &stderr, policy)
+	resp, err := agentwire.DoDaemonRequest(client, req, &stderr, policy)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 
@@ -130,7 +131,7 @@ func TestDoDaemonRequestExhaustsConnectionBackoff(t *testing.T) {
 	var slept []time.Duration
 	backoffs := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
 
-	resp, err := doDaemonRequest(client, req, &stderr,
+	resp, err := agentwire.DoDaemonRequest(client, req, &stderr,
 		instantRetryPolicy(backoffs, []time.Duration{time.Second}, &slept))
 
 	assert.Nil(t, resp)
@@ -147,7 +148,7 @@ func TestDoDaemonRequestDoesNotRetry4xxOrNonConnectionErrors(t *testing.T) {
 		require.NoError(t, err)
 		var slept []time.Duration
 
-		resp, err := doDaemonRequest(client, req, io.Discard,
+		resp, err := agentwire.DoDaemonRequest(client, req, io.Discard,
 			instantRetryPolicy([]time.Duration{time.Second}, []time.Duration{time.Second}, &slept))
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = resp.Body.Close() })
@@ -162,7 +163,7 @@ func TestDoDaemonRequestDoesNotRetry4xxOrNonConnectionErrors(t *testing.T) {
 		require.NoError(t, err)
 		var slept []time.Duration
 
-		resp, err := doDaemonRequest(client, req, io.Discard,
+		resp, err := agentwire.DoDaemonRequest(client, req, io.Discard,
 			instantRetryPolicy([]time.Duration{time.Second}, []time.Duration{time.Second}, &slept))
 		assert.Nil(t, resp)
 		assert.EqualError(t, err, "Get \"http://_/v1/peers\": bad protocol")
@@ -188,21 +189,13 @@ func TestWaitForDaemonUsesFullConnectionBackoff(t *testing.T) {
 	assert.Contains(t, stderr.String(), "agentd is unavailable; retrying in 4s (3/3)")
 }
 
-func TestIsConnectionFailure(t *testing.T) {
-	assert.True(t, isConnectionFailure(io.EOF))
-	assert.True(t, isConnectionFailure(&net.OpError{Op: "dial", Net: "unix", Err: syscall.ENOENT}))
-	assert.False(t, isConnectionFailure(context.DeadlineExceeded))
-	assert.False(t, isConnectionFailure(context.Canceled))
-	assert.False(t, isConnectionFailure(errors.New("bad protocol")))
-}
-
 func TestDoDaemonRequestKeepsOneIdempotencyKeyAcrossRetries(t *testing.T) {
 	var keys []string
 	var digests []string
 	attempt := 0
 	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		keys = append(keys, req.Header.Get(IdempotencyKeyHeader))
-		digests = append(digests, req.Header.Get(RequestDigestHeader))
+		keys = append(keys, req.Header.Get(agentwire.IdempotencyKeyHeader))
+		digests = append(digests, req.Header.Get(agentwire.RequestDigestHeader))
 		attempt++
 		if attempt == 1 {
 			return nil, &net.OpError{Op: "write", Net: "unix", Err: syscall.EPIPE}
@@ -214,7 +207,7 @@ func TestDoDaemonRequestKeepsOneIdempotencyKeyAcrossRetries(t *testing.T) {
 	require.NoError(t, err)
 	var slept []time.Duration
 
-	resp, err := doDaemonRequest(client, req, io.Discard,
+	resp, err := agentwire.DoDaemonRequest(client, req, io.Discard,
 		instantRetryPolicy([]time.Duration{time.Second}, nil, &slept))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -227,22 +220,15 @@ func TestDoDaemonRequestKeepsOneIdempotencyKeyAcrossRetries(t *testing.T) {
 	assert.Equal(t, digests[0], digests[1])
 }
 
-func TestAttachIdempotencyKeySkipsReads(t *testing.T) {
-	req, err := http.NewRequest(http.MethodGet, "http://_/v1/peers", nil)
-	require.NoError(t, err)
-	require.NoError(t, attachIdempotencyKey(req))
-	assert.Empty(t, req.Header.Get(IdempotencyKeyHeader))
-}
-
 func TestDoDaemonRequestDoesNotRetryMutationWithoutServerSupport(t *testing.T) {
 	client, attempts := scriptedClient(t, []transportResult{{status: 503}}, nil)
 	req, err := http.NewRequest(http.MethodPost, "http://_/v1/messages", strings.NewReader("payload"))
 	require.NoError(t, err)
 	var slept []time.Duration
 	policy := instantRetryPolicy([]time.Duration{time.Second}, []time.Duration{time.Second}, &slept)
-	policy.retryMutations = false
+	policy.RetryMutations = false
 
-	resp, err := doDaemonRequest(client, req, io.Discard, policy)
+	resp, err := agentwire.DoDaemonRequest(client, req, io.Discard, policy)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 
@@ -257,7 +243,7 @@ func TestDoDaemonRequestDoesNotRetryMutation5xx(t *testing.T) {
 	require.NoError(t, err)
 	var slept []time.Duration
 
-	resp, err := doDaemonRequest(client, req, io.Discard,
+	resp, err := agentwire.DoDaemonRequest(client, req, io.Discard,
 		instantRetryPolicy([]time.Duration{time.Second}, []time.Duration{time.Second}, &slept))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -295,7 +281,7 @@ func TestDoDaemonRequestRetriesTruncatedResponseBody(t *testing.T) {
 	var stderr bytes.Buffer
 	var slept []time.Duration
 
-	resp, err := doDaemonRequest(client, req, &stderr,
+	resp, err := agentwire.DoDaemonRequest(client, req, &stderr,
 		instantRetryPolicy([]time.Duration{time.Second}, nil, &slept))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -306,18 +292,6 @@ func TestDoDaemonRequestRetriesTruncatedResponseBody(t *testing.T) {
 	assert.Equal(t, 2, attempts)
 	assert.Equal(t, []time.Duration{time.Second}, slept)
 	assert.Contains(t, stderr.String(), "connection failed while reading response")
-}
-
-func TestDaemonResponseBytesReusesBufferedResponse(t *testing.T) {
-	original := []byte("download")
-	resp := &http.Response{Body: newBufferedDaemonBody(original)}
-
-	got, err := daemonResponseBytes(resp)
-	require.NoError(t, err)
-	require.NotEmpty(t, got)
-
-	got[0] = 'D'
-	assert.Equal(t, byte('D'), original[0])
 }
 
 func TestDaemonSupportsIdempotency(t *testing.T) {
@@ -337,7 +311,7 @@ func TestDaemonSupportsIdempotency(t *testing.T) {
 					Body: io.NopCloser(strings.NewReader(tt.body)), Request: req}, nil
 			})}
 
-			got, err := daemonSupportsIdempotency(client, io.Discard)
+			got, err := agentwire.DaemonSupportsIdempotency(client, io.Discard)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -347,18 +321,18 @@ func TestDaemonSupportsIdempotency(t *testing.T) {
 // tcl-79am76: a raw GET asks the human the way a JSON request does, and waits
 // for the popup as long as it may run.
 func TestRawGetRequestCarriesAskHuman(t *testing.T) {
-	req, client, err := rawGetRequest("/v1/drawing-boards/plan/snapshot", DaemonOpts{AskHuman: 45 * time.Second})
+	req, client, err := rawGetRequest("/v1/drawing-boards/plan/snapshot", agentwire.DaemonOpts{AskHuman: 45 * time.Second})
 	require.NoError(t, err)
 	assert.Equal(t, "45s", req.Header.Get("X-Tclaude-Ask-Human"))
 	assert.Equal(t, http.MethodGet, req.Method)
 	assert.GreaterOrEqual(t, client.Timeout, daemonRawTimeout)
 
-	req, client, err = rawGetRequest("/v1/drawing-boards/plan/snapshot", DaemonOpts{AskHuman: 20 * time.Minute})
+	req, client, err = rawGetRequest("/v1/drawing-boards/plan/snapshot", agentwire.DaemonOpts{AskHuman: 20 * time.Minute})
 	require.NoError(t, err)
 	assert.Equal(t, 20*time.Minute+30*time.Second, client.Timeout, "a popup longer than the raw budget extends it")
 	assert.Equal(t, "20m0s", req.Header.Get("X-Tclaude-Ask-Human"))
 
-	req, client, err = rawGetRequest("/v1/drawing-boards/plan/snapshot", DaemonOpts{})
+	req, client, err = rawGetRequest("/v1/drawing-boards/plan/snapshot", agentwire.DaemonOpts{})
 	require.NoError(t, err)
 	assert.Empty(t, req.Header.Get("X-Tclaude-Ask-Human"))
 	assert.Equal(t, daemonRawTimeout, client.Timeout)

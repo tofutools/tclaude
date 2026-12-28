@@ -420,7 +420,7 @@ func fireCronJob(j *db.AgentCronJob, now time.Time) string {
 	// no-op (the head has no successor) — and keeps delivery succession-safe in
 	// the vanishingly small window between the List resolution and this fire,
 	// matching the fan-out path (fanOutToGroup) and the one-shot message path
-	// (which redirects via agent.ResolveSelector). originalTo is non-empty only
+	// (which redirects via agentwire.ResolveSelector). originalTo is non-empty only
 	// when a redirect actually happened.
 	targetConv, originalTo := walkSuccession(j.TargetConv)
 	if !j.QueueWhenOffline && !isConvOnlineIn(targetConv, cronLiveTmuxSessions(j.ID)) {

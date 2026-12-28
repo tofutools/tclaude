@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/launcher"
@@ -229,20 +230,20 @@ func TestKeychainTokenOnlyForTheOperatorOnTheDefaultSocket(t *testing.T) {
 	keychainOperatorToken = func(string, string) (string, error) { read++; return "tok-from-keychain", nil }
 	t.Cleanup(func() { keychainOperatorToken = prev })
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv(HumanTokenEnvVar, "")
+	t.Setenv(agentwire.HumanTokenEnvVar, "")
 
 	t.Setenv(agentipc.AgentHintEnvVar, "1")
 	useKeychainOperatorToken()
 	t.Setenv(agentipc.AgentHintEnvVar, "")
 	t.Setenv(agentipc.SocketEnv, "/tmp/someone-elses.sock")
 	useKeychainOperatorToken()
-	if read != 0 || os.Getenv(HumanTokenEnvVar) != "" {
-		t.Fatalf("keychain read %d times; token %q", read, os.Getenv(HumanTokenEnvVar))
+	if read != 0 || os.Getenv(agentwire.HumanTokenEnvVar) != "" {
+		t.Fatalf("keychain read %d times; token %q", read, os.Getenv(agentwire.HumanTokenEnvVar))
 	}
 	t.Setenv(agentipc.SocketEnv, "")
 	useKeychainOperatorToken()
-	if read != 1 || os.Getenv(HumanTokenEnvVar) != "tok-from-keychain" {
-		t.Fatalf("keychain read %d times; token %q", read, os.Getenv(HumanTokenEnvVar))
+	if read != 1 || os.Getenv(agentwire.HumanTokenEnvVar) != "tok-from-keychain" {
+		t.Fatalf("keychain read %d times; token %q", read, os.Getenv(agentwire.HumanTokenEnvVar))
 	}
 }
 

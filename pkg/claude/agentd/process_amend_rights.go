@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
@@ -110,7 +110,7 @@ func workerIdentity(g *db.AgentGroup, profile *db.SpawnProfile, owner string) (l
 		return launchIdentity{}, fail
 	}
 	return resolveLaunchIdentity(launchIdentityRequest{group: g, harness: harnessOrDefault(profile.Harness), spawner: owner,
-		tiers: defaultLaunchTiers(g, profile, profileSource(profile, agent.ProvCLIProfileSource))})
+		tiers: defaultLaunchTiers(g, profile, profileSource(profile, agentwire.ProvCLIProfileSource))})
 }
 
 // mayAmendSpawns lets an amendment through that applies at once, when the workers of its steps

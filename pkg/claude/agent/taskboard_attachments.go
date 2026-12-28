@@ -19,6 +19,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -152,7 +153,7 @@ func taskboardUpload(peer, path string, task any, files []taskboardFile, out any
 	if err != nil {
 		return err
 	}
-	opts := DaemonOpts{AskHuman: ask}
+	opts := agentwire.DaemonOpts{AskHuman: ask}
 	peer = strings.TrimSpace(peer)
 	if peer == "" {
 		return DaemonPostRawWithOptions(path, contentType, body, nil, out, opts)
@@ -163,7 +164,7 @@ func taskboardUpload(peer, path string, task any, files []taskboardFile, out any
 		target = "/v1/federation/peer-upload/" + url.PathEscape(peer) + "?" + url.Values{"path": {path}}.Encode()
 	}
 	if err := DaemonPostRawWithOptions(target, contentType, body, nil, &raw, opts); err != nil {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if len(body) > peerViewDirectMax && errors.As(err, &de) && de.Status == http.StatusForbidden && de.Code == "auth" {
 			return fmt.Errorf("files over %d KiB in all reach a linked node only through the operator's staged upload; ask the operator, or send smaller files: %w",
 				peerViewDirectMax>>10, err)
@@ -201,7 +202,7 @@ func listTaskboardAttachments(peer, task string) ([]taskboardAttachment, error) 
 func fetchTaskboardAttachment(peer, task string, id int64) (*taskboardAttachmentData, error) {
 	var out taskboardAttachmentData
 	path := taskboardPath(task, "/attachments/"+strconv.FormatInt(id, 10)) + "?format=json"
-	if err := remoteRequestOpts(peer, http.MethodGet, path, nil, &out, DaemonOpts{Timeout: time.Minute}); err != nil {
+	if err := remoteRequestOpts(peer, http.MethodGet, path, nil, &out, agentwire.DaemonOpts{Timeout: time.Minute}); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -386,7 +387,7 @@ func runTaskboardDetach(p *taskboardDetachParams, stdout, stderr io.Writer) int 
 	var t taskboardTask
 	for _, a := range targets {
 		path := taskboardPath(p.Task, "/attachments/"+strconv.FormatInt(a.ID, 10))
-		if err := remoteRequestOpts(p.Peer, http.MethodDelete, path, nil, &t, DaemonOpts{AskHuman: ask}); err != nil {
+		if err := remoteRequestOpts(p.Peer, http.MethodDelete, path, nil, &t, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 			fmt.Fprintf(stderr, "Error: detach %s: %v\n", a.Name, err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -455,7 +456,7 @@ func runTaskboardAttachments(p *taskboardAttachmentsParams, stdout, stderr io.Wr
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) {
 			return MapDaemonErrorToRC(err)
 		}

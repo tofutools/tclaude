@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -116,7 +116,7 @@ func terminalStatusForSessions(
 // detached terminal's title. The dashboard tab already receives this state
 // from its shared /api/snapshot poll; the standalone page has no shared store.
 func writeDashboardTerminalAgentStatus(w http.ResponseWriter, selector string) {
-	resolved, _, err := agent.ResolveSelectorCached(selector)
+	resolved, _, err := agentwire.ResolveSelectorCached(selector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return

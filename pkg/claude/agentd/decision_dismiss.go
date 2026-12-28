@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -115,7 +115,7 @@ func nudgeDismissedDecisions(dismissed []*db.HumanMessage, reason string) {
 	}
 	sort.Strings(selectors)
 	for _, sel := range selectors {
-		res, _, err := agent.ResolveSelector(sel)
+		res, _, err := agentwire.ResolveSelector(sel)
 		if err != nil || res == nil || res.ConvID == "" {
 			slog.Info("decision dismiss: asking agent not resolvable; no nudge", "selector", sel)
 			continue

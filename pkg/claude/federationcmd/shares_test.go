@@ -7,14 +7,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestSharesListsReceivedAndGiven(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var paths []string
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		paths = append(paths, method+" "+path)
 		body := `{"shares":[{"peer":"inst_forge","peer_name":"forge","gateway":"team-key","dialect":"anthropic","models":["claude-*"],"max_usd":20,"spent_usd":7.6}],"errors":{"inst_lab":"peer is unreachable"}}`
 		return json.Unmarshal([]byte(body), out)

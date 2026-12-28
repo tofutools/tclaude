@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -58,8 +58,8 @@ type instantiateMemb struct {
 	// Decoded through the PRODUCTION wire type, so a field the daemon renames
 	// or drops breaks the guards rather than silently decoding to a zero value
 	// — the failure mode that let a whole deploy disclosure reach no reader.
-	Resolved *agent.ResolvedLaunch `json:"resolved"`
-	Error    string                `json:"error"`
+	Resolved *agentwire.ResolvedLaunch `json:"resolved"`
+	Error    string                    `json:"error"`
 	// Decoded so a failed member's typed kind can be asserted rather than
 	// matched out of the prose: a refusal an operator has to grep for is a
 	// refusal no caller can branch on.

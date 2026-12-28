@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
@@ -443,9 +443,9 @@ func TestHaiku55StatuslineCostsReachDashboardAndCLI(t *testing.T) {
 
 	// Only replace the external daemon transport: Cobra and the daemon cost
 	// query still execute their production paths against the same recorded data.
-	prev := agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonRequestImpl = prev })
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodGet, method)
 		rec := accountQuery(t, f, "", path)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

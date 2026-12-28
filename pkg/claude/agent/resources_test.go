@@ -8,14 +8,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestResourcesLockSendsTheToggleAndRefusesAnUnknownKind(t *testing.T) {
 	var calls []string
 	var bodies []map[string]any
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, in, _ any, opts DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, in, _ any, opts agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		raw, err := json.Marshal(in)
 		require.NoError(t, err)

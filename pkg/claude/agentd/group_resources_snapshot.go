@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -168,7 +168,7 @@ func agentShellResources(active map[int64]*db.AgentGroup, alive map[string]struc
 			continue
 		}
 		// The same three directories resolveDirs reports, but from the
-		// snapshot's batch-loaded rows: agent.ResolveLocation would rescan the
+		// snapshot's batch-loaded rows: agentwire.ResolveLocation would rescan the
 		// conv's .jsonl and, for a workdir row with no worktree root (an edit
 		// outside any git repo), fork `git rev-parse` on every poll.
 		loc := in.locate(t.ConvID)
@@ -185,7 +185,7 @@ func agentShellResources(active map[int64]*db.AgentGroup, alive map[string]struc
 // resolved from the row cache's batch-loaded rows (snapshotRowCache.location).
 type groupResourceInputs struct {
 	membersByGroup map[int64][]*db.AgentGroupMember
-	locate         func(convID string) agent.Location
+	locate         func(convID string) agentwire.Location
 }
 
 // agentHomeGroup is the active group an agent's shell lists under: the one it

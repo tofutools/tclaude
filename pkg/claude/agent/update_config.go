@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
@@ -92,7 +93,7 @@ func updateConfigCmd() *cobra.Command {
 }
 
 func updateDaemonFail(err error, stderr io.Writer) int {
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if errors.As(err, &de) && json.Valid(de.Raw) {
 		var body struct {
 			Error  string   `json:"error"`
@@ -117,7 +118,7 @@ func fetchUpdateSettings(node string, stderr io.Writer) (json.RawMessage, *updat
 		return nil, nil, rc
 	}
 	var raw json.RawMessage
-	if err := DaemonRequest(http.MethodGet, updateSettingsPath(node), nil, &raw, DaemonOpts{Timeout: 20 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, updateSettingsPath(node), nil, &raw, agentwire.DaemonOpts{Timeout: 20 * time.Second}); err != nil {
 		return nil, nil, updateDaemonFail(err, stderr)
 	}
 	var view updateSettingsView
@@ -302,8 +303,8 @@ func runUpdateConfigSet(p *updateConfigSetParams, key, value string, stdout, std
 		body["confirm_package_manager"] = true
 	}
 	var raw json.RawMessage
-	if err := DaemonRequest(http.MethodPut, updateSettingsPath(p.Node), body, &raw, DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
-		var de *DaemonError
+	if err := agentwire.DaemonRequest(http.MethodPut, updateSettingsPath(p.Node), body, &raw, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && de.Code == "confirmation_required" {
 			fmt.Fprintf(stderr, "Error: letting tclaude run a package manager is an explicit opt-in; rerun with --confirm-package-manager\n")
 			return rcInvalidArg

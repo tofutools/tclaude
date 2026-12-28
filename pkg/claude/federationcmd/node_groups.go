@@ -10,6 +10,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -30,7 +31,7 @@ func nodeGroupMutation(method, path string, in any) {
 		os.Exit(rc)
 	}
 	var out json.RawMessage
-	if err := agent.DaemonRequest(method, path, in, &out, agent.DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, in, &out, agentwire.DaemonOpts{}); err != nil {
 		os.Exit(fail(cliStderr, err))
 	}
 	rc := printJSON(cliStdout, out)

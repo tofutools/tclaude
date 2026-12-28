@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -65,9 +66,9 @@ func runGuideFill(p *guideFillParams, stdout, stderr io.Writer) int {
 		Fields []guideFillField `json:"fields"`
 	}
 	body := map[string]any{"form": p.Form, "fields": fields}
-	if err := DaemonRequest(http.MethodPost, "/v1/dashboard/fill", body, &resp, DaemonOpts{Timeout: guideCaptureTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/dashboard/fill", body, &resp, agentwire.DaemonOpts{Timeout: guideCaptureTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		if de, ok := err.(*DaemonError); ok && de.Code == "permission" {
+		if de, ok := err.(*agentwire.DaemonError); ok && de.Code == "permission" {
 			fmt.Fprintln(stderr, "Filling exists, but you do not hold dashboard.forms.fill. Ask for it: tclaude agent sudo request dashboard.forms.fill")
 		}
 		return MapDaemonErrorToRC(err)

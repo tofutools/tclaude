@@ -9,14 +9,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // --remote sends the cron and trigger verbs through the peer view, prints
 // the untrusted-content banner and strips control characters from the
 // peer's answer.
 func TestRemoteScheduleVerbsGoThroughThePeerView(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	var calls []string
 	answers := map[string]string{
@@ -26,7 +27,7 @@ func TestRemoteScheduleVerbsGoThroughThePeerView(t *testing.T) {
 		"/v1/federation/peer/bob/v1/triggers/5":     `{"id":5,"name":"reviews","scope":"group","group":"crew","source":"pr.opened","actions":[{"type":"spawn"},{"type":"message"}]}`,
 		"/v1/federation/peer/bob/v1/cron/3/disable": ``,
 	}
-	DaemonRequestImpl = func(method, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, _, out any, _ agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		answer, ok := answers[path]
 		require.True(t, ok, "unexpected path %s", path)
@@ -68,12 +69,12 @@ func TestRemoteScheduleVerbsGoThroughThePeerView(t *testing.T) {
 // A job scheduled on a linked node is a message job, sent through its peer
 // view; its own verbs follow it there.
 func TestRemoteCronJobVerbs(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	var calls []string
 	var sent map[string]any
-	DaemonRequestImpl = func(method, path string, body, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, body, out any, _ agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		if b, ok := body.(map[string]any); ok {
 			sent = b

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -54,7 +54,7 @@ func agentRestartIdleFailure(sess *db.SessionRow, now time.Time) string {
 // sandbox-profile assignments and rules, while preserving any active temporary
 // sandbox override.
 func dashboardRestartAgent(w http.ResponseWriter, _ *http.Request, convSelector string) {
-	resolved, _, err := agent.ResolveSelector(convSelector)
+	resolved, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return

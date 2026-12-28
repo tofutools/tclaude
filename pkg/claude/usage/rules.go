@@ -14,6 +14,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -307,7 +308,7 @@ func (f ruleFlags) rule() (usagerules.Rule, error) {
 
 func daemonDo(method, path string, in any, out io.Writer) error {
 	var raw json.RawMessage
-	if err := agent.DaemonRequest(method, path, in, &raw, agent.DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, in, &raw, agentwire.DaemonOpts{}); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintln(out, strings.TrimSpace(string(raw)))

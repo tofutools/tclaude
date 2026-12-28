@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -201,7 +201,7 @@ func TestPeerSpawnLaunchSettingsUnderTheirGrants(t *testing.T) {
 	require.NoError(t, err)
 	var cfg string
 	require.NoError(t, d.QueryRow(`SELECT initial_spawn_config FROM agents WHERE agent_id = ?`, req.ResultAgent).Scan(&cfg))
-	var launched agent.SpawnRequest
+	var launched agentwire.SpawnRequest
 	require.NoError(t, json.Unmarshal([]byte(cfg), &launched))
 	require.True(t, launched.IsOwner)
 	require.Equal(t, []sandboxpolicy.EnvironmentEntry{{Name: "BUILD_MODE", Value: "fast"}}, launched.Environment)

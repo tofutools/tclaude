@@ -12,6 +12,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -193,7 +194,7 @@ func runHubCall(method, tail string, body any, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var out any
-	if err := agent.DaemonRequest(method, "/v1/federation/hub/"+tail, body, &out, agent.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/federation/hub/"+tail, body, &out, agentwire.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
 		return fail(stderr, err)
 	}
 	return printJSON(stdout, out)

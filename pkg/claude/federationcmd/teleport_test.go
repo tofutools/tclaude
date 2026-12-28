@@ -6,15 +6,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestTeleportControlCLIReadAndSwitch(t *testing.T) {
-	old := agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonRequestImpl = old })
+	old := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = old })
 	var methods []string
 	var bodies []any
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		require.Equal(t, "/v1/federation/teleport", path)
 		methods = append(methods, method)
 		bodies = append(bodies, in)

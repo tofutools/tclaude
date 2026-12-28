@@ -18,7 +18,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/gorilla/websocket"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -96,7 +96,7 @@ func handleDashboardTermWS(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -352,7 +352,7 @@ func handleDashboardOpenWindowWS(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		// A just-spawned agent can be reserved before its conversation is
 		// bound, so its id does not resolve yet: that is still a start.

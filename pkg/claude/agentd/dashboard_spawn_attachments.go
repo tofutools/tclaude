@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -297,7 +297,7 @@ func terminalAttachmentBase(
 		if unescapeErr != nil {
 			return "", false, http.StatusBadRequest, fmt.Errorf("invalid agent terminal path")
 		}
-		if _, _, resolveErr := agent.ResolveSelectorCached(selector); resolveErr != nil {
+		if _, _, resolveErr := agentwire.ResolveSelectorCached(selector); resolveErr != nil {
 			return "", false, http.StatusNotFound, fmt.Errorf("terminal agent is unavailable")
 		}
 		if _, ok := normaliseWhich(terminalURL.Query().Get("which")); !ok {
@@ -325,7 +325,7 @@ func terminalAttachmentBase(
 		if unescapeErr != nil || selector == "" || strings.Contains(selector, "/") {
 			return "", false, http.StatusBadRequest, fmt.Errorf("invalid agent terminal path")
 		}
-		resolved, _, resolveErr := agent.ResolveSelectorCached(selector)
+		resolved, _, resolveErr := agentwire.ResolveSelectorCached(selector)
 		if resolveErr != nil {
 			return "", false, http.StatusNotFound, fmt.Errorf("terminal agent is unavailable")
 		}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -66,7 +67,7 @@ func runDrawingBoardFromProcess(p *drawingBoardFromProcessParams, drawingBoardID
 		return rcInvalidArg
 	}
 	var shown processTemplateShowJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/process/templates/"+url.PathEscape(templateID), nil, &shown, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/process/templates/"+url.PathEscape(templateID), nil, &shown, drawingBoardOpts()); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -77,7 +78,7 @@ func runDrawingBoardFromProcess(p *drawingBoardFromProcessParams, drawingBoardID
 	}
 	doc, err := fetchDrawingBoard(drawingBoardID, drawingBoardWithTombstones)
 	if err != nil {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if !errors.As(err, &de) || de.Status != http.StatusNotFound {
 			return drawingBoardErr(stderr, err)
 		}
@@ -85,7 +86,7 @@ func runDrawingBoardFromProcess(p *drawingBoardFromProcessParams, drawingBoardID
 		if title == "" {
 			title = parsed.Template.ID
 		}
-		if err := DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": drawingBoardID, "title": title}, &drawingBoardDoc{}, drawingBoardOpts()); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": drawingBoardID, "title": title}, &drawingBoardDoc{}, drawingBoardOpts()); err != nil {
 			return drawingBoardErr(stderr, err)
 		}
 		doc = &drawingBoardDoc{ID: drawingBoardID}

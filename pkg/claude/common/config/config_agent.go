@@ -538,7 +538,7 @@ type AgentConfig struct {
 	// off: nil means ON — any typed name "just works", which is the
 	// out-of-box behaviour the dashboard's spawn modal, `tclaude agent spawn`,
 	// and the daemon's spawn boundary all share. Set it false to restore the
-	// strict reject-invalid-name behaviour. See agent.NormalizeSpawnName and
+	// strict reject-invalid-name behaviour. See agentwire.NormalizeSpawnName and
 	// Config.SpawnNameNormalizeEnabled.
 	SpawnNameNormalize *bool `json:"spawn_name_normalize,omitempty"`
 
@@ -550,8 +550,8 @@ type AgentConfig struct {
 	// in `tmux ls` / the status line.
 	//
 	// The name is the BASE CANDIDATE, not necessarily the final label. It is
-	// run through agent.NormalizeSpawnName ("café" → "caf") and trimmed to
-	// agent.MaxSpawnNameLen minus the longest suffix the disambiguation tiers
+	// run through agentwire.NormalizeSpawnName ("café" → "caf") and trimmed to
+	// agentwire.MaxSpawnNameLen minus the longest suffix the disambiguation tiers
 	// can append, so a disambiguated label still clears the same 64-char cap
 	// the name itself passed.
 	//
@@ -994,7 +994,7 @@ func (c *Config) HasDefaultPermission(perm string) bool {
 }
 
 // SpawnNameNormalizeEnabled reports whether the spawn surfaces should
-// auto-normalize an invalid agent name (agent.NormalizeSpawnName) rather
+// auto-normalize an invalid agent name (agentwire.NormalizeSpawnName) rather
 // than reject it. nil config / absent agent block / absent key all mean ON
 // — the out-of-box default, so any typed name "just works"; only an
 // explicit "spawn_name_normalize": false disables it. Nil-safe so callers

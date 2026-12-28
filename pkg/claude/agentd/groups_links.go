@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -73,7 +73,7 @@ func handleCanMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fromRes, _, err := agent.ResolveSelector(fromSel)
+	fromRes, _, err := agentwire.ResolveSelector(fromSel)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			fmt.Sprintf("from: %s", err.Error()))
@@ -82,7 +82,7 @@ func handleCanMessage(w http.ResponseWriter, r *http.Request) {
 	if handleCanMessageFederated(w, r, fromRes.ConvID, toSel) {
 		return
 	}
-	toRes, _, err := agent.ResolveSelector(toSel)
+	toRes, _, err := agentwire.ResolveSelector(toSel)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			fmt.Sprintf("to: %s", err.Error()))

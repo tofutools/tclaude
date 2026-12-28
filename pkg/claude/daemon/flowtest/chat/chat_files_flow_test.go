@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -232,7 +232,7 @@ func TestUploads_EndWhenTheSenderGoesSilent(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, conn.SetDeadline(time.Now().Add(20*time.Second)))
 		_, err = fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: x\r\n%s: %s\r\n%s: %064d\r\nX-Tclaude-Notify-Metadata: %s\r\n"+
-			"Content-Type: multipart/form-data; boundary=B\r\nContent-Length: 1000000\r\n\r\n%s", path, agent.IdempotencyKeyHeader, uuid.NewString(), agent.RequestDigestHeader, 0, meta, begin)
+			"Content-Type: multipart/form-data; boundary=B\r\nContent-Length: 1000000\r\n\r\n%s", path, agentwire.IdempotencyKeyHeader, uuid.NewString(), agentwire.RequestDigestHeader, 0, meta, begin)
 		require.NoError(t, err)
 		select {
 		case onTimeout := <-expire:

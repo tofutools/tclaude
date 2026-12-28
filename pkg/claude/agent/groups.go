@@ -17,6 +17,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
@@ -383,12 +384,12 @@ func RunGroupsCreate(p *GroupsCreateParams, stdout, stderr io.Writer) int {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/groups", map[string]any{
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/groups", map[string]any{
 		"name":            p.Name,
 		"descr":           p.Descr,
 		"default_context": groupContext,
 		"max_members":     p.MaxMembers,
-	}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -430,14 +431,14 @@ func bootstrapMembers(groupName string, specs []*memberSpec, stdout, stderr io.W
 			"cwd":             cwd,
 			"timeout_seconds": 30,
 		}
-		var sresp SpawnResponse
-		if err := DaemonRequest(http.MethodPost, path, body, &sresp, DaemonOpts{}); err != nil {
+		var sresp agentwire.SpawnResponse
+		if err := agentwire.DaemonRequest(http.MethodPost, path, body, &sresp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "  Failed to spawn member name=%q: %v\n", spec.Name, err)
 			failed++
 			continue
 		}
 		fmt.Fprintf(stdout, "  Spawned member name=%q agent=%s conv=%s tmux=%s\n",
-			spec.Name, shortAgentID(sresp.AgentID, sresp.ConvID), short(sresp.ConvID), sresp.TmuxSession)
+			spec.Name, agentwire.ShortAgentID(sresp.AgentID, sresp.ConvID), agentwire.ShortID(sresp.ConvID), sresp.TmuxSession)
 		spawned++
 	}
 	return spawned, failed
@@ -490,7 +491,7 @@ func runGroupsRm(p *groupsRmParams, stdin io.Reader, terminal bool, stdout, stde
 	if p.DeleteChat {
 		return groupsRmWithChat(p, path, stdin, terminal, stdout, stderr)
 	}
-	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -541,7 +542,7 @@ func groupsRmWithChat(p *groupsRmParams, path string, stdin io.Reader, terminal 
 			return rcOK
 		}
 	}
-	if err := DaemonRequest(http.MethodDelete, path+"?chat=delete", nil, &n, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path+"?chat=delete", nil, &n, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -659,7 +660,7 @@ func runGroupsMembers(p *groupsMembersParams, stdout, stderr io.Writer) int {
 		// ID is the stable agent_id (short form); NAME is the display title.
 		tbl.AddRow(table.Row{Cells: []string{
 			onlineMark(m.Online),
-			shortAgentID(m.AgentID, m.ConvID),
+			agentwire.ShortAgentID(m.AgentID, m.ConvID),
 			m.Title,
 			relTimeAgo(m.CreatedAt),
 			role,
@@ -686,7 +687,7 @@ func printKeptPermissionHolders(group string, stdout io.Writer) {
 	}
 	names := make([]string, 0, len(holders))
 	for _, h := range holders {
-		names = append(names, shortAgentID(h.AgentID, h.ConvID)+" "+h.Title)
+		names = append(names, agentwire.ShortAgentID(h.AgentID, h.ConvID)+" "+h.Title)
 	}
 	fmt.Fprintf(stdout, "Also holding this group's permissions (kept after a move): %s\n", strings.Join(names, ", "))
 }
@@ -729,11 +730,11 @@ func runGroupsAdd(p *groupsAddParams, stdout, stderr io.Writer) int {
 	var resp struct {
 		ConvID string `json:"conv_id"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/groups/"+url.PathEscape(p.Group)+"/members", map[string]string{
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/groups/"+url.PathEscape(p.Group)+"/members", map[string]string{
 		"conv":  p.Conv,
 		"role":  p.Role,
 		"descr": p.Descr,
-	}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -779,7 +780,7 @@ func runGroupsRemove(p *groupsRemoveParams, stdout, stderr io.Writer) int {
 	if rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/groups/"+url.PathEscape(p.Group)+"/members/"+url.PathEscape(p.Conv), nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/groups/"+url.PathEscape(p.Group)+"/members/"+url.PathEscape(p.Conv), nil, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -840,12 +841,12 @@ func runGroupsMove(p *groupsMoveParams, stdout, stderr io.Writer) int {
 		KeptPermissions bool   `json:"kept_permissions"`
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/members/" + url.PathEscape(p.Conv) + "/move"
-	if err := DaemonRequest(http.MethodPost, path, map[string]any{
+	if err := agentwire.DaemonRequest(http.MethodPost, path, map[string]any{
 		"to":               p.To,
 		"keep_sandbox":     p.KeepSandbox,
 		"keep_environment": p.KeepEnvironment,
 		"keep_permissions": p.KeepPermissions,
-	}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -905,7 +906,7 @@ func runGroupsDropKept(p *groupsDropKeptParams, stdout, stderr io.Writer) int {
 		return rcInvalidArg
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/kept-permissions/" + url.PathEscape(p.Conv)
-	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1071,8 +1072,8 @@ func runGroupsRetire(p *groupsRetireParams, stdout, stderr io.Writer) int {
 		Members  []groupMemberResult `json:"members"`
 		Warnings []string            `json:"warnings,omitempty"`
 	}
-	opts := DaemonOpts{AskHuman: ask}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, opts); err != nil {
+	opts := agentwire.DaemonOpts{AskHuman: ask}
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1137,7 +1138,7 @@ func runGroupsRebrief(p *groupsRebriefParams, stdout, stderr io.Writer) int {
 		PatternDelivered int      `json:"pattern_delivered"`
 		PatternErrors    []string `json:"pattern_errors"`
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1178,7 +1179,7 @@ func renderMemberResults(members []groupMemberResult) string {
 			name = "(unnamed)"
 		}
 		tbl.AddRow(table.Row{Cells: []string{
-			shortAgentID(m.AgentID, m.ConvID), name, m.Action, m.Detail,
+			agentwire.ShortAgentID(m.AgentID, m.ConvID), name, m.Action, m.Detail,
 		}})
 	}
 	return tbl.Render()
@@ -1199,8 +1200,8 @@ func runGroupsLifecycle(path string, ask time.Duration, stdout, stderr io.Writer
 	// early would report "the daemon did not answer" for work the daemon is
 	// finishing correctly — the exact case (an agent that never comes up) these
 	// waits exist to report.
-	opts := DaemonOpts{AskHuman: ask, Timeout: 5 * time.Minute}
-	err := DaemonRequest(http.MethodPost, path, nil, &resp, opts)
+	opts := agentwire.DaemonOpts{AskHuman: ask, Timeout: 5 * time.Minute}
+	err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, opts)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
@@ -1215,11 +1216,11 @@ func runGroupsLifecycle(path string, ask time.Duration, stdout, stderr io.Writer
 	for _, member := range resp.Members {
 		for _, warning := range member.Warnings {
 			fmt.Fprintf(stdout, "Warning (%s): %s\n",
-				shortAgentID(member.AgentID, member.ConvID), warning)
+				agentwire.ShortAgentID(member.AgentID, member.ConvID), warning)
 		}
 		for _, change := range member.Changes {
 			fmt.Fprintf(stdout, "Changed since last launch (%s): %s\n",
-				shortAgentID(member.AgentID, member.ConvID), change)
+				agentwire.ShortAgentID(member.AgentID, member.ConvID), change)
 		}
 	}
 	return rcOK
@@ -1280,11 +1281,11 @@ func runGroupsUpdateMember(p *groupsUpdateMemberParams, cmd *cobra.Command, stdo
 		ConvID string `json:"conv_id"`
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/members/" + url.PathEscape(p.Conv)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
-	fmt.Fprintf(stdout, "Updated %s in group %q\n", short(resp.ConvID), p.Group)
+	fmt.Fprintf(stdout, "Updated %s in group %q\n", agentwire.ShortID(resp.ConvID), p.Group)
 	return rcOK
 }
 
@@ -1401,7 +1402,7 @@ func runGroupsNest(p *groupsNestParams, stdout, stderr io.Writer) int {
 	// under == "" here means --none → clear the parent.
 	body := map[string]any{"parent": under}
 	path := "/v1/groups/" + url.PathEscape(p.Name) + "/parent"
-	if err := DaemonRequest(http.MethodPut, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPut, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1492,7 +1493,7 @@ func runGroupsClone(p *groupsCloneParams, stdout, stderr io.Writer) int {
 	path := "/v1/groups/" + url.PathEscape(p.Source) + "/clone"
 	if err := DaemonRequestWithWriteProof(http.MethodPost, path,
 		func(token string) any { return withWriteProofToken(body, token) },
-		&resp, DaemonOpts{AskHuman: ask}); err != nil {
+		&resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1567,7 +1568,7 @@ func runGroupsRename(p *groupsRenameParams, stdout, stderr io.Writer) int {
 	}
 	body := map[string]string{"new_name": p.New}
 	path := "/v1/groups/" + url.PathEscape(p.Old) + "/rename"
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1629,7 +1630,7 @@ func runGroupsSetDescr(p *groupsSetDescrParams, stdout, stderr io.Writer) int {
 	// — distinct from omitting the field — which clears the description.
 	body := map[string]any{"descr": p.Descr}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1701,7 +1702,7 @@ func runGroupsSetDefaultDir(p *groupsSetDefaultDirParams, stdout, stderr io.Writ
 	}
 	body := map[string]string{"default_cwd": dir}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1765,7 +1766,7 @@ func runGroupsSetDefaultProfile(p *groupsSetDefaultProfileParams, stdout, stderr
 	// The daemon validates the profile exists ("" clears the default).
 	body := map[string]string{"default_profile": strings.TrimSpace(p.Profile)}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1835,7 +1836,7 @@ func runGroupsSetRemoteControl(p *groupsSetRemoteControlParams, stdout, stderr i
 	}
 	body := map[string]string{"remote_control_policy": policy}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1900,7 +1901,7 @@ func runGroupsSetReinject(p *groupsSetReinjectParams, stdout, stderr io.Writer) 
 	}
 	body := map[string]string{"reinject_after_compact": mode}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1956,7 +1957,7 @@ func runGroupsSetTaskChannel(p *groupsSetTaskChannelParams, stdout, stderr io.Wr
 		Group            string `json:"group"`
 		ChatStartChannel string `json:"chat_start_channel"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/groups/"+url.PathEscape(p.Group), map[string]string{"chat_start_channel": channel}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/groups/"+url.PathEscape(p.Group), map[string]string{"chat_start_channel": channel}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2040,7 +2041,7 @@ func runGroupsSetOwnerScopes(p *groupsSetOwnerScopesParams, stdin io.Reader, std
 	}
 	body := map[string]any{"owner_scopes": scopes}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2107,7 +2108,7 @@ func runGroupsSetEnvironment(p *groupsSetEnvironmentParams, stdout, stderr io.Wr
 		Environment []sandboxpolicy.EnvironmentEntry `json:"environment"`
 	}
 	body := map[string]any{"environment": environment}
-	if err := DaemonRequest(http.MethodPatch, "/v1/groups/"+url.PathEscape(p.Group), body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/groups/"+url.PathEscape(p.Group), body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2178,7 +2179,7 @@ func runGroupsSetContext(p *groupsSetContextParams, stdin io.Reader, stdout, std
 		body["default_context_if_match"] = p.IfMatch
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		if rc, ok := renderGroupContextConflict(err, p.Group, stderr); ok {
 			return rc
 		}
@@ -2202,7 +2203,7 @@ func RunGroupsSetContext(group, context, ifMatch string, stdout, stderr io.Write
 // renderGroupContextConflict explains a refused --if-match: the context
 // changed since it was read, with the hash it has now.
 func renderGroupContextConflict(err error, group string, stderr io.Writer) (int, bool) {
-	var daemonErr *DaemonError
+	var daemonErr *agentwire.DaemonError
 	if !errors.As(err, &daemonErr) || daemonErr.Status != http.StatusConflict || daemonErr.Code != "group_context_conflict" {
 		return 0, false
 	}
@@ -2286,7 +2287,7 @@ func runGroupsSetMaxMembers(p *groupsSetMaxMembersParams, stdout, stderr io.Writ
 	}
 	body := map[string]any{"max_members": maxMembers}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2355,7 +2356,7 @@ func runGroupsSetNotifications(p *groupsSetNotificationsParams, stdout, stderr i
 	}
 	body := map[string]any{"notify_enabled": enabled}
 	path := "/v1/groups/" + url.PathEscape(p.Group)
-	if err := DaemonRequest(http.MethodPatch, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2385,7 +2386,7 @@ func runGroupsArchiveOrUnarchive(name, verb, askHuman string, stdout, stderr io.
 		Note   string `json:"note,omitempty"`
 	}
 	path := "/v1/groups/" + url.PathEscape(name) + "/" + verb
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

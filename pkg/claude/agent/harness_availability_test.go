@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 	"time"
 )
 
 func TestHarnessAvailabilityCLI(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Equal(t, "/v1/federation/peer/bob%20node/harnesses/availability?refresh=1", path)
 		require.True(t, opts.NoRetry)

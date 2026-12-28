@@ -9,15 +9,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 func TestOneShotCLIQueueFullIsActionableAndNonZero(t *testing.T) {
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
 	const hint = "target message backlog is full (10/10 unprocessed regular messages); no message was queued. Wait for the target to process or read pending messages, then retry"
-	DaemonRequestImpl = func(_, _ string, _, _ any, _ DaemonOpts) error {
-		return &DaemonError{Status: http.StatusTooManyRequests, Code: "queue_full", Msg: hint}
+	agentwire.DaemonRequestImpl = func(_, _ string, _, _ any, _ agentwire.DaemonOpts) error {
+		return &agentwire.DaemonError{Status: http.StatusTooManyRequests, Code: "queue_full", Msg: hint}
 	}
 
 	for _, run := range []struct {
@@ -42,9 +43,9 @@ func TestOneShotCLIQueueFullIsActionableAndNonZero(t *testing.T) {
 }
 
 func TestMessageCLIGroupQueueFullReportsRecipientAndFails(t *testing.T) {
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(_, _ string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		return json.Unmarshal([]byte(`{
 			"via_group":"team",
 			"recipients":[
@@ -65,9 +66,9 @@ func TestMessageCLIGroupQueueFullReportsRecipientAndFails(t *testing.T) {
 }
 
 func TestRunInboxReadDaemonShowsReplyability(t *testing.T) {
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(_, _ string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		payload := map[string]any{
 			"id": 42, "from_title": "human operator", "to": "worker",
 			"group": "", "body": "please investigate", "created_at": "2026-07-16T12:00:00Z",
@@ -319,5 +320,5 @@ func itoa(i int64) string {
 	return string(buf)
 }
 
-// Sanity check that resolveSelector still returns the AmbiguousByTitle
+// Sanity check that agentwire.ResolveSelector still returns the AmbiguousByTitle
 // sentinel error when called from message-level code.

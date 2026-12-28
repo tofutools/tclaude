@@ -9,19 +9,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
-func sampleList() agent.AWBPickupList {
+func sampleList() agentwire.AWBPickupList {
 	now := time.Now()
-	return agent.AWBPickupList{Processes: []agent.AWBPickupProcess{
-		{Process: "alpha", Workspace: "tcl", Configured: true, State: agent.AWBPickupStateStuck,
+	return agentwire.AWBPickupList{Processes: []agentwire.AWBPickupProcess{
+		{Process: "alpha", Workspace: "tcl", Configured: true, State: agentwire.AWBPickupStateStuck,
 			Hint: "agent retired but the issue is still open",
-			Dispatch: &agent.AWBPickupDispatch{IssueID: "tcl-1", Phase: "spawned", AgentID: "agt_1",
+			Dispatch: &agentwire.AWBPickupDispatch{IssueID: "tcl-1", Phase: "spawned", AgentID: "agt_1",
 				CreatedAt: now.Add(-90 * time.Minute),
-				Issue:     &agent.AWBPickupIssue{Status: "in_progress", Title: "Fix it"},
-				Agent:     &agent.AWBPickupAgent{Exists: true, Name: "tcl-1", Retired: true}}},
-		{Process: "beta", Workspace: "web", Configured: true, State: agent.AWBPickupStatePolling,
+				Issue:     &agentwire.AWBPickupIssue{Status: "in_progress", Title: "Fix it"},
+				Agent:     &agentwire.AWBPickupAgent{Exists: true, Name: "tcl-1", Retired: true}}},
+		{Process: "beta", Workspace: "web", Configured: true, State: agentwire.AWBPickupStatePolling,
 			LastPollAt: &now},
 	}}
 }
@@ -40,17 +40,17 @@ func TestRowForRendersLiveIssueAndAgent(t *testing.T) {
 	assert.Equal(t, "-", idle.issue)
 	assert.Equal(t, "polled 0s ago", idle.since)
 
-	orphan := rowFor(agent.AWBPickupProcess{Process: "old", State: agent.AWBPickupStateOrphaned,
-		Dispatch: &agent.AWBPickupDispatch{IssueID: "x-1", IssueError: "boom", CreatedAt: now}}, now)
+	orphan := rowFor(agentwire.AWBPickupProcess{Process: "old", State: agentwire.AWBPickupStateOrphaned,
+		Dispatch: &agentwire.AWBPickupDispatch{IssueID: "x-1", IssueError: "boom", CreatedAt: now}}, now)
 	assert.Equal(t, "old (unconfigured)", orphan.process)
 	assert.Equal(t, "unknown", orphan.issueStatus)
 	assert.Equal(t, "AWB: boom", orphan.note)
 }
 
 func TestResetSummary(t *testing.T) {
-	assert.Contains(t, resetSummary(agent.AWBPickupResetResponse{Process: "a"}), "nothing to reset")
-	msg := resetSummary(agent.AWBPickupResetResponse{Process: "a", Reset: true,
-		Dispatch: &agent.AWBPickupDispatch{IssueID: "tcl-1", Phase: "spawned", AgentID: "agt_1"}})
+	assert.Contains(t, resetSummary(agentwire.AWBPickupResetResponse{Process: "a"}), "nothing to reset")
+	msg := resetSummary(agentwire.AWBPickupResetResponse{Process: "a", Reset: true,
+		Dispatch: &agentwire.AWBPickupDispatch{IssueID: "tcl-1", Phase: "spawned", AgentID: "agt_1"}})
 	assert.Contains(t, msg, "released issue tcl-1")
 	assert.Contains(t, msg, "agt_1 was not touched")
 }
@@ -74,11 +74,11 @@ func key(s string) tea.KeyPressMsg {
 func TestWatchResetConfirmsAndPinsIssue(t *testing.T) {
 	list := sampleList()
 	var resetCalls []resetTarget
-	fetch := func() (agent.AWBPickupList, error) { return list, nil }
-	reset := func(process, issueID string) (agent.AWBPickupResetResponse, error) {
+	fetch := func() (agentwire.AWBPickupList, error) { return list, nil }
+	reset := func(process, issueID string) (agentwire.AWBPickupResetResponse, error) {
 		resetCalls = append(resetCalls, resetTarget{process, issueID})
-		return agent.AWBPickupResetResponse{Process: process, Reset: true,
-			Dispatch: &agent.AWBPickupDispatch{IssueID: issueID, Phase: "spawned"}}, nil
+		return agentwire.AWBPickupResetResponse{Process: process, Reset: true,
+			Dispatch: &agentwire.AWBPickupDispatch{IssueID: issueID, Phase: "spawned"}}, nil
 	}
 	var m tea.Model = newWatchModel(fetch, reset, time.Second, newWatchStyles(""))
 	m = runCmd(t, m, m.Init())
@@ -108,10 +108,10 @@ func TestWatchResetOnIdleProcessIsRefusedLocally(t *testing.T) {
 	list := sampleList()
 	called := false
 	var m tea.Model = newWatchModel(
-		func() (agent.AWBPickupList, error) { return list, nil },
-		func(string, string) (agent.AWBPickupResetResponse, error) {
+		func() (agentwire.AWBPickupList, error) { return list, nil },
+		func(string, string) (agentwire.AWBPickupResetResponse, error) {
 			called = true
-			return agent.AWBPickupResetResponse{}, nil
+			return agentwire.AWBPickupResetResponse{}, nil
 		}, time.Second, newWatchStyles(""))
 	m = runCmd(t, m, m.Init())
 	m, _ = m.Update(key("down"))
@@ -123,7 +123,7 @@ func TestWatchResetOnIdleProcessIsRefusedLocally(t *testing.T) {
 
 func TestWatchShowsFetchError(t *testing.T) {
 	var m tea.Model = newWatchModel(
-		func() (agent.AWBPickupList, error) { return agent.AWBPickupList{}, errors.New("daemon down") },
+		func() (agentwire.AWBPickupList, error) { return agentwire.AWBPickupList{}, errors.New("daemon down") },
 		nil, time.Second, newWatchStyles(""))
 	m = runCmd(t, m, m.Init())
 	assert.True(t, strings.Contains(m.View().Content, "daemon down"))
@@ -131,7 +131,7 @@ func TestWatchShowsFetchError(t *testing.T) {
 
 func TestWatchManualRefreshDoesNotStackTimers(t *testing.T) {
 	fetches := 0
-	var m tea.Model = newWatchModel(func() (agent.AWBPickupList, error) {
+	var m tea.Model = newWatchModel(func() (agentwire.AWBPickupList, error) {
 		fetches++
 		return sampleList(), nil
 	}, nil, time.Second, newWatchStyles(""))

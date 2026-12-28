@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -27,7 +28,7 @@ func TestChatElsewhere_NamesMeanOneOnly(t *testing.T) {
 	require.NoError(t, err)
 	const id = "agt_1234567890abcdef"
 	name := func(machine, agentID, called string) string {
-		return agent.ElsewhereName(db.ChatElsewhere{Machine: machine, Agent: agentID}, called)
+		return agentwire.ElsewhereName(db.ChatElsewhere{Machine: machine, Agent: agentID}, called)
 	}
 	assert.Equal(t, "ann@laptop", name(laptop, id, "ann"))
 	assert.Equal(t, "operator@laptop", name(laptop, "", "ann"))
@@ -41,10 +42,10 @@ func TestChatElsewhere_NamesMeanOneOnly(t *testing.T) {
 	assert.Equal(t, "ann@"+gone.ID()[:13], name(gone.ID(), id, "ann"), "a machine that is not linked")
 
 	for _, called := range []string{"operator@laptop", "ann@laptop", "ann @ Laptop", "ann＠laptop", "ann@" + laptop, "operator@anywhere", "ann@box two"} {
-		assert.True(t, agent.PassesForOperator(called), "%q", called)
+		assert.True(t, agentwire.PassesForOperator(called), "%q", called)
 	}
 	for _, called := range []string{"ann", "laptop", "mail ann@example.com", "ann at laptop"} {
-		assert.False(t, agent.PassesForOperator(called), "%q", called)
+		assert.False(t, agentwire.PassesForOperator(called), "%q", called)
 	}
 }
 

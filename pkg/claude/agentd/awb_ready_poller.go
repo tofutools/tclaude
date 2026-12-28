@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -732,11 +732,11 @@ func (w awbReadyWorker) withIssueAgent(metadata json.RawMessage) (awbReadyWorker
 // harnessName is the harness the usage gate settled on, which is why it is a
 // parameter rather than read back off the configuration: a fallback chain's
 // second entry must reach the launch, not the operator's first choice.
-func (w awbReadyWorker) spawnRequest(issueID, cwd, wtPath, wtBranch, harnessName string) agent.SpawnRequest {
+func (w awbReadyWorker) spawnRequest(issueID, cwd, wtPath, wtBranch, harnessName string) agentwire.SpawnRequest {
 	// A worker is for its workspace alone, whatever its group may do.
 	grant := db.ScopedOverride(db.PermEffectGrant, fmt.Sprintf(`{"awb_workspace":[%q]}`, w.workspace))
 	grant.Rule = db.GrantInstead
-	return agent.SpawnRequest{Name: issueID, Cwd: cwd, WorktreePath: wtPath, WorktreeBranch: wtBranch,
+	return agentwire.SpawnRequest{Name: issueID, Cwd: cwd, WorktreePath: wtPath, WorktreeBranch: wtBranch,
 		Profile: w.config.Profile, SandboxProfile: w.config.SandboxProfile, Harness: harnessName,
 		Model: w.config.Model, Effort: w.config.Effort,
 		TaskURL: strings.TrimRight(w.session.base, "/") + "/#/issues/" + issueID, TaskLabel: issueID,
@@ -756,8 +756,8 @@ func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (str
 	}
 	cwd, wtPath, wtBranch, discard := w.config.Cwd, "", "", ""
 	if w.config.Worktree {
-		body := agent.WorktreePrepareRequest{Repo: w.config.Cwd, Group: w.config.Group, Branch: issueID}
-		var out agent.WorktreePrepareResponse
+		body := agentwire.WorktreePrepareRequest{Repo: w.config.Cwd, Group: w.config.Group, Branch: issueID}
+		var out agentwire.WorktreePrepareResponse
 		if err := internalHumanJSON(handleWorktreePrepare, "/v1/worktrees/prepare", body, &out); err != nil {
 			return "", err
 		}
@@ -774,7 +774,7 @@ func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (str
 	}), g)
 	if !res.OK() {
 		if discard != "" {
-			_ = internalHumanJSON(handleWorktreeDiscard, "/v1/worktrees/discard", agent.WorktreeDiscardRequest{Token: discard}, nil)
+			_ = internalHumanJSON(handleWorktreeDiscard, "/v1/worktrees/discard", agentwire.WorktreeDiscardRequest{Token: discard}, nil)
 		}
 		w.audit("spawn", issueID, res.Status)
 		return "", fmt.Errorf("spawn failed: HTTP %d: %s", res.Status, strings.TrimSpace(string(res.Body)))

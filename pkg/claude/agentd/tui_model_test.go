@@ -7,16 +7,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestTUISpawnModelAndEffort(t *testing.T) {
 	for _, explicit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "defaults", true: "overrides"}[explicit], func(t *testing.T) {
-			var got agent.SpawnRequest
+			var got agentwire.SpawnRequest
 			api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 				require.NoError(t, json.NewDecoder(r.Body).Decode(&got))
-				writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+				writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 			})
 			m := newTUIModel(api)
 			m.groups = []tuiGroupRow{{Name: "dev"}}

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -292,7 +292,7 @@ func unreadReminderText(list []*db.AgentMessage) string {
 		m := list[0]
 		// Pasted into the recipient's pane like the nudge, so the sender is
 		// named only when the label is paste-safe.
-		if sender := agent.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
+		if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
 			return fmt.Sprintf(
 				"[system: reminder — unread agent message #%d from %s is still unread. read it with: tclaude agent inbox read %d]",
 				m.ID, sender, m.ID)

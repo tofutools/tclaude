@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -146,10 +147,10 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var resolved seanceResolveResp
-	if err := DaemonRequest(http.MethodPost, "/v1/whoami/seance", map[string]any{
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/whoami/seance", map[string]any{
 		"target": strings.TrimSpace(p.Target),
 		"back":   max(p.Back, 1),
-	}, &resolved, DaemonOpts{}); err != nil {
+	}, &resolved, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return mapSeanceDaemonErrorToRC(err)
 	}
@@ -205,7 +206,7 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	if _, forks := h.Ask.(harness.EphemeralResumer); forks {
 		// The daemon continues a private copy of the conversation in a new
 		// session it removes afterwards; name that copy symbolically here.
-		spec.ResumeFile = "<copy-of-" + short(target) + ">"
+		spec.ResumeFile = "<copy-of-" + agentwire.ShortID(target) + ">"
 	}
 	argv := h.Ask.BuildAskArgv(spec)
 
@@ -213,7 +214,7 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Note: chain is only %d generation(s) deep; consulting the oldest ancestor.\n", resolved.Hops)
 	}
 	if p.PrintCmd {
-		fmt.Fprintf(stdout, "predecessor: %s\n", short(target))
+		fmt.Fprintf(stdout, "predecessor: %s\n", agentwire.ShortID(target))
 		fmt.Fprintf(stdout, "harness:     %s\n", h.Name)
 		fmt.Fprintf(stdout, "cwd:         %s\n", resolved.Cwd)
 		fmt.Fprintf(stdout, "command:     %s\n", strings.Join(argv, " "))
@@ -225,9 +226,9 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	//    initialize in this CLI's sandbox. agentd owns the narrow, audited,
 	//    bounded one-shot execution boundary and replays the predecessor's
 	//    recorded sandbox/approval posture from the private DB.
-	fmt.Fprintf(stderr, "Summoning %s (resuming in %s)...\n", short(target), resolved.Cwd)
+	fmt.Fprintf(stderr, "Summoning %s (resuming in %s)...\n", agentwire.ShortID(target), resolved.Cwd)
 	var result seanceRunResp
-	if err := DaemonRequest(http.MethodPost, "/v1/whoami/seance/run", map[string]any{
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/whoami/seance/run", map[string]any{
 		// Pin execution to the exact generation that the free planning call
 		// resolved. A concurrent reincarnation cannot silently retarget a
 		// billable request to a different ancestor.
@@ -237,7 +238,7 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		"model":      model,
 		"effort":     effort,
 		"timeout_ms": timeout.Milliseconds(),
-	}, &result, DaemonOpts{Timeout: timeout + 30*time.Second}); err != nil {
+	}, &result, agentwire.DaemonOpts{Timeout: timeout + 30*time.Second}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return mapSeanceDaemonErrorToRC(err)
 	}
@@ -252,7 +253,7 @@ func runSeance(p *seanceParams, stdin io.Reader, stdout, stderr io.Writer) int {
 // mapSeanceDaemonErrorToRC is MapDaemonErrorToRC plus the one code only the
 // séance endpoint sends.
 func mapSeanceDaemonErrorToRC(err error) int {
-	if de, ok := err.(*DaemonError); ok && de.Code == "unsupported_harness" {
+	if de, ok := err.(*agentwire.DaemonError); ok && de.Code == "unsupported_harness" {
 		return rcInvalidArg
 	}
 	return MapDaemonErrorToRC(err)

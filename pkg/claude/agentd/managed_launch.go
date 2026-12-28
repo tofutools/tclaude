@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -291,9 +291,9 @@ func decodeSpawnCopyTiers(spawnCopy db.AgentSpawnCopy) (decodedSpawnCopy, *spawn
 // first: the caller's profile, then the group and global defaults.
 func (d decodedSpawnCopy) launchTiers() []launchProfileTier {
 	return []launchProfileTier{
-		{profile: d.caller, source: profileSource(d.caller, agent.ProvCLIProfileSource)},
-		{profile: d.slots.group, source: profileSource(d.slots.group, agent.ProvGroupProfileSource), defaultTier: true},
-		{profile: d.slots.global, source: profileSource(d.slots.global, agent.ProvGlobalProfileSource), defaultTier: true},
+		{profile: d.caller, source: profileSource(d.caller, agentwire.ProvCLIProfileSource)},
+		{profile: d.slots.group, source: profileSource(d.slots.group, agentwire.ProvGroupProfileSource), defaultTier: true},
+		{profile: d.slots.global, source: profileSource(d.slots.global, agentwire.ProvGlobalProfileSource), defaultTier: true},
 	}
 }
 
@@ -609,7 +609,7 @@ type reappliedRoleText struct {
 
 func resolveReappliedRoleText(tiers []launchProfileTier) (reappliedRoleText, *spawnFailure) {
 	var out reappliedRoleText
-	refs, _ := resolveRoleRefsLaunchField(agent.SpawnRequest{}, tiers)
+	refs, _ := resolveRoleRefsLaunchField(agentwire.SpawnRequest{}, tiers)
 	var first string
 	for _, ref := range refs {
 		role, err := db.GetRole(ref)

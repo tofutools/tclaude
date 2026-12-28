@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/drawingboard"
 )
 
@@ -29,9 +30,9 @@ func fakeDrawingBoardDaemon(t *testing.T) *[]map[string]any {
 func fakeDrawingBoardDaemonWith(t *testing.T, fixture string) *[]map[string]any {
 	t.Helper()
 	var patched []map[string]any
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		switch method {
 		case http.MethodGet:
 			return json.Unmarshal([]byte(fixture), out)
@@ -54,9 +55,9 @@ func fakeDrawingBoardDaemonWith(t *testing.T, fixture string) *[]map[string]any 
 
 func TestDrawingBoardOpenAndCloseUseTheCallersSessionRoute(t *testing.T) {
 	var calls []string
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, _, out any, _ agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		if method == http.MethodPost {
 			return json.Unmarshal([]byte(`{"id":"plan","title":"Plan","version":4}`), out)
@@ -525,10 +526,10 @@ func TestDrawingBoardPatchRejectsAFileWithoutElements(t *testing.T) {
 
 func TestDrawingBoardAskHumanReachesEverySubcommandsRequest(t *testing.T) {
 	t.Cleanup(func() { drawingBoardAskHuman = askHumanValue{} })
-	var got []DaemonOpts
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, _, out any, opts DaemonOpts) error {
+	var got []agentwire.DaemonOpts
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, _, out any, opts agentwire.DaemonOpts) error {
 		got = append(got, opts)
 		return json.Unmarshal([]byte(`{"drawingBoards":[]}`), out)
 	}
@@ -545,10 +546,10 @@ func TestDrawingBoardAskHumanReachesEverySubcommandsRequest(t *testing.T) {
 	require.Error(t, parse("show", "plan", "--ask-human", "soon"), "an invalid timeout is refused as the flag is parsed")
 
 	// tcl-79am76: snapshot's raw PNG download carries it too.
-	var raw []DaemonOpts
+	var raw []agentwire.DaemonOpts
 	prevRaw := DaemonGetRawWithOptionsImpl
 	t.Cleanup(func() { DaemonGetRawWithOptionsImpl = prevRaw })
-	DaemonGetRawWithOptionsImpl = func(path string, opts DaemonOpts) ([]byte, http.Header, error) {
+	DaemonGetRawWithOptionsImpl = func(path string, opts agentwire.DaemonOpts) ([]byte, http.Header, error) {
 		raw = append(raw, opts)
 		return []byte("png"), http.Header{}, nil
 	}
@@ -563,9 +564,9 @@ func TestDrawingBoardAskHumanReachesEverySubcommandsRequest(t *testing.T) {
 // view; --view stays this node's operator's.
 func TestDrawingBoardLsShowOnALinkedNode(t *testing.T) {
 	var paths []string
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, _, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, _, out any, _ agentwire.DaemonOpts) error {
 		paths = append(paths, method+" "+path)
 		if strings.HasSuffix(path, "/drawing-boards") {
 			return json.Unmarshal([]byte(`{"drawingBoards":[{"id":"plan","title":"Plan","version":3,"group":"crew"}]}`), out)

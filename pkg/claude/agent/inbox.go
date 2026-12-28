@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
@@ -104,7 +105,7 @@ func runInboxLsDaemon(p *inboxLsParams, stdout, stderr io.Writer) int {
 		return rcInvalidArg
 	}
 	var out []inboxEntry
-	if err := DaemonRequest("GET", "/v1/inbox?"+q.Encode(), nil, &out, DaemonOpts{TargetConv: p.Target}); err != nil {
+	if err := agentwire.DaemonRequest("GET", "/v1/inbox?"+q.Encode(), nil, &out, agentwire.DaemonOpts{TargetConv: p.Target}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -326,7 +327,7 @@ type inboxAttachment struct {
 func formatRecipientList(rs []recipientLine) string {
 	parts := make([]string, 0, len(rs))
 	for _, r := range rs {
-		id := shortAgentID(r.AgentID, r.ConvID)
+		id := agentwire.ShortAgentID(r.AgentID, r.ConvID)
 		if r.Title != "" {
 			parts = append(parts, fmt.Sprintf("%s <%s>", r.Title, id))
 		} else {
@@ -362,7 +363,7 @@ func runInboxReadDaemon(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 		CcRecipients   []recipientLine   `json:"cc_recipients,omitempty"`
 		Attachments    []inboxAttachment `json:"attachments,omitempty"`
 	}
-	if err := DaemonRequest("GET", path, nil, &m, DaemonOpts{TargetConv: p.Target}); err != nil {
+	if err := agentwire.DaemonRequest("GET", path, nil, &m, agentwire.DaemonOpts{TargetConv: p.Target}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -396,7 +397,7 @@ func runInboxReadDaemon(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 		// predecessor — useful when picking up partially-handled work
 		// from a prior incarnation.
 		fmt.Fprintf(stdout, "  Original-To: %s (superseded by current %s)\n",
-			short(m.OriginalToConv), short(m.To))
+			agentwire.ShortID(m.OriginalToConv), agentwire.ShortID(m.To))
 	}
 	if len(m.CcRecipients) > 0 {
 		fmt.Fprintf(stdout, "  CC:         %s\n", formatRecipientList(m.CcRecipients))
@@ -463,7 +464,7 @@ func actorHeader(title, agentID, convID string) string {
 }
 
 func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) int {
-	myID, err := currentConvID()
+	myID, err := agentwire.CurrentConvID()
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcNotFound
@@ -488,7 +489,7 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 	if g, _ := groupByID(m.GroupID); g != nil {
 		groupName = g.Name
 	}
-	fromTitle := SenderTitle(m.FromConv)
+	fromTitle := agentwire.SenderTitle(m.FromConv)
 	if m.FromConv == "" {
 		// Senderless mail is a remote sender's when it came from a peer, the
 		// operator's when marked so, otherwise tclaude's own, as the daemon
@@ -502,7 +503,7 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 			fromTitle = "tclaude (system)"
 			if p, _ := db.ChatPostOfMessage(m.ID); p != nil {
 				if e, ok := db.ParseChatElsewhere(p.Author); ok {
-					fromTitle = ElsewhereName(e, p.AuthorName)
+					fromTitle = agentwire.ElsewhereName(e, p.AuthorName)
 				}
 			}
 		}
@@ -514,7 +515,7 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 	fmt.Fprintf(stdout, "  To:         %s\n", actorID(m.ToAgent, m.ToConv))
 	if m.OriginalToConv != "" {
 		fmt.Fprintf(stdout, "  Original-To: %s (superseded by current %s)\n",
-			short(m.OriginalToConv), short(m.ToConv))
+			agentwire.ShortID(m.OriginalToConv), agentwire.ShortID(m.ToConv))
 	}
 	fmt.Fprintf(stdout, "  Group:      %s\n", groupName)
 	if m.Subject != "" {

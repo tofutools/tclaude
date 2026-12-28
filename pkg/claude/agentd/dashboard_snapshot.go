@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/cronexpr"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -326,15 +326,15 @@ func resolveRetiredByDisplay(retiredBy, retiredByAgent string) string {
 	if retiredByAgent == "" {
 		return retiredBy // literal, or unresolvable — show the raw audit value
 	}
-	shortID := agent.ShortAgentID(retiredByAgent, "")
+	shortID := agentwire.ShortAgentID(retiredByAgent, "")
 	name := ""
 	if a, _ := db.GetAgent(retiredByAgent); a != nil {
-		name = agent.CachedTitle(a.CurrentConvID)
-		if agent.PassesForOperator(name) {
+		name = agentwire.CachedTitle(a.CurrentConvID)
+		if agentwire.PassesForOperator(name) {
 			return shortID
 		}
 	}
-	if name == "" || name == agent.UnknownTitle {
+	if name == "" || name == agentwire.UnknownTitle {
 		return shortID // name gone — the stable agent_id is the durable fallback
 	}
 	return name + " (" + shortID + ")"
@@ -565,7 +565,7 @@ func labelForConv(convID string) string {
 	if convID == "" {
 		return ""
 	}
-	if t := shownTitleOf(convID); t != "" && t != agent.UnknownTitle {
+	if t := shownTitleOf(convID); t != "" && t != agentwire.UnknownTitle {
 		return t
 	}
 	if len(convID) >= 8 {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -774,8 +774,8 @@ func resolveSeanceGeneration(
 		return exactID, 0, true, true
 	}
 
-	res, matches, rerr := agent.ResolveSelectorCached(req.Target)
-	if errors.Is(rerr, agent.ErrAmbiguous) {
+	res, matches, rerr := agentwire.ResolveSelectorCached(req.Target)
+	if errors.Is(rerr, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      "selector matches multiple agents",
 			"code":       "ambiguous",

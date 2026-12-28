@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -84,9 +84,9 @@ func (r internalSpawnResult) Refusal() (code, msg string) {
 	return refusal.Code, refusal.Error
 }
 
-// Response decodes a successful spawn's agent.SpawnResponse.
-func (r internalSpawnResult) Response() (agent.SpawnResponse, error) {
-	var out agent.SpawnResponse
+// Response decodes a successful spawn's agentwire.SpawnResponse.
+func (r internalSpawnResult) Response() (agentwire.SpawnResponse, error) {
+	var out agentwire.SpawnResponse
 	err := json.Unmarshal(r.Body, &out)
 	return out, err
 }

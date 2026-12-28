@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/startupctx"
 )
@@ -130,8 +130,8 @@ func handleWhoamiFull(w http.ResponseWriter, r *http.Request) {
 
 func whoamiFullFor(convID string) (whoamiFullResp, error) {
 	out := whoamiFullResp{ConvID: convID, Groups: []whoamiFullGroup{}}
-	out.Title = agent.FreshTitle(convID)
-	if out.Title == agent.UnknownTitle {
+	out.Title = agentwire.FreshTitle(convID)
+	if out.Title == agentwire.UnknownTitle {
 		out.Title = "(unnamed)"
 	}
 	agentID, _ := db.AgentIDForConv(convID)

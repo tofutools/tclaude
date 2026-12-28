@@ -135,7 +135,7 @@ func callerOwnedDirTrustProved(spawnerConvID, cwd, proofToken string, proofDirs 
 //
 // Both come from the daemon's own session record, and nothing else does. The
 // tracked edit dir is excluded for the reason given in the file comment; so is
-// agent.ResolveLocation's conv_index fallback, which reads the cwd recorded in
+// agentwire.ResolveLocation's conv_index fallback, which reads the cwd recorded in
 // the harness's own transcript — a file that lives inside the agent's project
 // tree and is therefore, unlike the session row, something the agent can write.
 // A caller with no session row has no known launch dir, and gets no exemption.

@@ -9,15 +9,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestRunStopPassesAskHumanToDaemon(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
-	var gotOpts DaemonOpts
-	DaemonRequestImpl = func(method, path string, _ any, out any, opts DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	agentwire.DaemonRequestImpl = func(method, path string, _ any, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/agent/worker/stop", path)
 		gotOpts = opts
@@ -32,12 +33,12 @@ func TestRunStopPassesAskHumanToDaemon(t *testing.T) {
 }
 
 func TestRunResumePassesAskHumanToDaemon(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
-	var gotOpts DaemonOpts
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/agent/worker/resume", path)
 		assert.Nil(t, in)
@@ -63,10 +64,10 @@ func TestResumeCmdExposesAskHumanFlag(t *testing.T) {
 }
 
 func TestRunResumeSendKeysRequestsExplicitCompatibilityRollback(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, _ any, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, _ any, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/agent/worker/resume?send_keys=1", path)
 		return json.Unmarshal([]byte(`{"conv_id":"worker-conv","action":"resumed"}`), out)
@@ -77,12 +78,12 @@ func TestRunResumeSendKeysRequestsExplicitCompatibilityRollback(t *testing.T) {
 }
 
 func TestRunGroupsResumePassesAskHumanWithoutCallerProof(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
-	var gotOpts DaemonOpts
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/groups/team/resume", path)
 		assert.Nil(t, in)

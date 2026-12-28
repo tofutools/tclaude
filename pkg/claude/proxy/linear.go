@@ -13,6 +13,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -116,8 +117,8 @@ func linearProxyCall(path string, body map[string]any, askHuman string, stdout, 
 		return rc
 	}
 	var resp linearProxyOutcome
-	if err := agent.DaemonRequest(http.MethodPost, path, body, &resp,
-		agent.DaemonOpts{AskHuman: ask, Timeout: linearProxyTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp,
+		agentwire.DaemonOpts{AskHuman: ask, Timeout: linearProxyTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

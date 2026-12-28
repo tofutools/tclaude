@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -47,10 +48,10 @@ func cancelQueued(t *testing.T, f *testharness.Flow, id int64, asAgent string) i
 	return testharness.Serve(f.Mux, r).Code
 }
 
-func queuedResp(t *testing.T, resp testharness.SpawnResp) agent.SpawnResponse {
+func queuedResp(t *testing.T, resp testharness.SpawnResp) agentwire.SpawnResponse {
 	t.Helper()
 	require.Equal(t, http.StatusAccepted, resp.Code, string(resp.Raw))
-	var out agent.SpawnResponse
+	var out agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(resp.Raw, &out))
 	require.True(t, out.Queued, string(resp.Raw))
 	return out
@@ -374,7 +375,7 @@ func TestSpawnQueue_QueuedAgentSpawnKeepsDirProof(t *testing.T) {
 		"name": "trusted", "cwd": workspace, "trust_dir": true,
 	})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	var q agent.SpawnResponse
+	var q agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &q))
 	markers, _ := filepath.Glob(filepath.Join(workspace, ".tclaude-write-proof-*"))
 	assert.Empty(t, markers, "the requester's proof markers go when the spawn queues")

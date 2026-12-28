@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -1366,7 +1366,7 @@ func TestSpawnAccessPlannerWarnsAndRefusesThroughExistingChannels(t *testing.T) 
 		"sandbox_implementation": "tclaude-layer",
 	})
 	require.Equalf(t, http.StatusOK, warned.Code, "body=%s", warned.Raw)
-	var spawn agent.SpawnResponse
+	var spawn agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(warned.Raw, &spawn))
 	require.NotNil(t, spawn.Resolved)
 	require.NotEmpty(t, spawn.Resolved.Warnings)
@@ -1428,7 +1428,7 @@ func TestSpawnAccessPlannerWarnsAndRefusesThroughExistingChannels(t *testing.T) 
 			"sandbox_implementation": "tclaude-layer",
 		})
 		require.Equalf(t, http.StatusOK, untouched.Code, "body=%s", untouched.Raw)
-		var untouchedSpawn agent.SpawnResponse
+		var untouchedSpawn agentwire.SpawnResponse
 		require.NoError(t, json.Unmarshal(untouched.Raw, &untouchedSpawn))
 		untouchedConfig, configErr := db.AgentEffectiveSandboxConfigForConv(
 			untouchedSpawn.ConvID)
@@ -1448,7 +1448,7 @@ func TestSpawnAccessPlannerWarnsAndRefusesThroughExistingChannels(t *testing.T) 
 			"sandbox_implementation": "tclaude-layer",
 		})
 		require.Equalf(t, http.StatusOK, closedSockets.Code, "body=%s", closedSockets.Raw)
-		var closedSpawn agent.SpawnResponse
+		var closedSpawn agentwire.SpawnResponse
 		require.NoError(t, json.Unmarshal(closedSockets.Raw, &closedSpawn))
 		require.NotNil(t, closedSpawn.Resolved)
 		require.NotEmpty(t, closedSpawn.Resolved.Warnings)
@@ -1469,7 +1469,7 @@ func TestSpawnAccessPlannerWarnsAndRefusesThroughExistingChannels(t *testing.T) 
 		require.Equalf(t, http.StatusOK, openCodeClosedSockets.Code,
 			"OpenCode host-open socket confinement must launch: body=%s",
 			openCodeClosedSockets.Raw)
-		var openCodeSpawn agent.SpawnResponse
+		var openCodeSpawn agentwire.SpawnResponse
 		require.NoError(t, json.Unmarshal(openCodeClosedSockets.Raw, &openCodeSpawn))
 		require.NotNil(t, openCodeSpawn.Resolved)
 		assert.Truef(t, containsSubstring(openCodeSpawn.Resolved.Warnings,

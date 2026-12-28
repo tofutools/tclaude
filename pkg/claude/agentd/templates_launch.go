@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -434,7 +434,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 	}
 	tiers := []launchProfileTier{
 		{profile: inlineProfile, source: `template profile_inline`},
-		{profile: refProfile, source: profileSource(refProfile, agent.ProvCLIProfileSource)},
+		{profile: refProfile, source: profileSource(refProfile, agentwire.ProvCLIProfileSource)},
 	}
 
 	// The two ambient tiers, in the same order and with the same wording the
@@ -467,9 +467,9 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 		}
 	}
 	defaultTiers := []launchProfileTier{
-		{profile: groupProfile, source: profileSource(groupProfile, agent.ProvGroupProfileSource),
+		{profile: groupProfile, source: profileSource(groupProfile, agentwire.ProvGroupProfileSource),
 			defaultTier: true},
-		{profile: globalProfile, source: profileSource(globalProfile, agent.ProvGlobalProfileSource),
+		{profile: globalProfile, source: profileSource(globalProfile, agentwire.ProvGlobalProfileSource),
 			defaultTier: true},
 	}
 
@@ -482,7 +482,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 	harnessSource := ""
 	harnessName := strings.TrimSpace(a.Harness)
 	if harnessName != "" {
-		harnessSource = agent.ProvExplicit
+		harnessSource = agentwire.ProvExplicit
 	}
 	if harnessName == "" && inlineProfile != nil {
 		harnessName = strings.TrimSpace(inlineProfile.Harness)
@@ -509,7 +509,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 		harnessSource = tier.source
 	}
 	if harnessName == "" {
-		harnessSource = agent.ProvHarnessDefault
+		harnessSource = agentwire.ProvHarnessDefault
 	}
 
 	h, err := resolveSpawnHarness(harnessName)
@@ -589,7 +589,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 	// no longer narrow bare template/wave children to an agent caller's posture.
 	// Explicit/profile choices remain untouched and still fail loudly if they
 	// exceed the caller's lineage authority.
-	if approvalSource == agent.ProvHarnessDefault {
+	if approvalSource == agentwire.ProvHarnessDefault {
 		defaultApproval := approval
 		approval = narrowDefaultApprovalToCaller(caller, h.Name, approval)
 		if approval != defaultApproval {
@@ -689,7 +689,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 		// would let the spawn boundary re-resolve it as "explicit" — the template
 		// path passes the Set bit through, and an already-set field reads as an
 		// explicit request — stamping a false decision onto a pure default.
-		sshWorkaroundSource = agent.ProvHarnessDefault
+		sshWorkaroundSource = agentwire.ProvHarnessDefault
 	}
 	if !sshWorkaroundImplementationEligible(h.Name, sandbox, sandboxImplementation) {
 		if sshWorkaround {
@@ -781,7 +781,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 		Notes:                       notes,
 		Info:                        info,
 		Warnings:                    warnings,
-		PromptRefs: resolvePromptRefsLaunchField(agent.SpawnRequest{}, g,
+		PromptRefs: resolvePromptRefsLaunchField(agentwire.SpawnRequest{}, g,
 			append(append([]launchProfileTier(nil), tiers...), defaultTiers...)),
 	}, nil
 }
@@ -812,7 +812,7 @@ func launchValueWasChosen(source *string) bool {
 	if source == nil {
 		return true
 	}
-	return strings.TrimSpace(*source) != agent.ProvHarnessDefault
+	return strings.TrimSpace(*source) != agentwire.ProvHarnessDefault
 }
 
 // copilotAPIPointer renders a traced launch's Copilot drive as the tri-state a

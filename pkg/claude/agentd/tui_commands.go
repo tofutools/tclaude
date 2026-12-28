@@ -7,7 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func tuiTickCmd() tea.Cmd {
@@ -88,7 +88,7 @@ func sortTUIAgents(agents []tuiAgentRow) {
 // rather than something to report over a listing they have already been
 // returned to.
 func tuiResolveWorktreeCmd(
-	api tuiAPI, wtReq tuiWorktreeRequest, group string, formGen uint64, req agent.SpawnRequest,
+	api tuiAPI, wtReq tuiWorktreeRequest, group string, formGen uint64, req agentwire.SpawnRequest,
 ) tea.Cmd {
 	return func() tea.Msg {
 		var resp tuiWorktreeResponse
@@ -97,9 +97,9 @@ func tuiResolveWorktreeCmd(
 	}
 }
 
-func tuiSpawnCmd(api tuiAPI, group string, req agent.SpawnRequest) tea.Cmd {
+func tuiSpawnCmd(api tuiAPI, group string, req agentwire.SpawnRequest) tea.Cmd {
 	return func() tea.Msg {
-		var resp agent.SpawnResponse
+		var resp agentwire.SpawnResponse
 		err := api.post("/v1/groups/"+url.PathEscape(group)+"/spawn", req, &resp)
 		return tuiSpawnedMsg{group: group, resp: resp, err: err}
 	}

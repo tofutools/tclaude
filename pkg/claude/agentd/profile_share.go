@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -161,8 +161,8 @@ func handleProfileShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "profile not found")
 		return
 	}
-	target, matches, err := agent.ResolveSelector(req.To)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	target, matches, err := agentwire.ResolveSelector(req.To)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": "target matches multiple conversations", "code": "ambiguous",
 			"candidates": peerEntriesFromResolved(matches),
@@ -200,10 +200,10 @@ func handleProfileShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	setAuditTargetLabel(r, agent.TitleFor(target.ConvID))
+	setAuditTargetLabel(r, agentwire.TitleFor(target.ConvID))
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"id": msgID, "queued": true, "pending": pending, "to": target.ConvID,
-		"title": agent.TitleFor(target.ConvID), "files": len(attachments), "skipped": skipped,
+		"title": agentwire.TitleFor(target.ConvID), "files": len(attachments), "skipped": skipped,
 	})
 }
 

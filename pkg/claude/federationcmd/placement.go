@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 type spawnPlacementReadout struct {
@@ -65,9 +66,9 @@ func runSpawnRequest(p *spawnRequestParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var raw json.RawMessage
-	err := agent.DaemonRequest(http.MethodPost, "/v1/federation/spawn-requests", req, &raw, agent.DaemonOpts{})
+	err := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/spawn-requests", req, &raw, agentwire.DaemonOpts{})
 	if err != nil {
-		var daemonErr *agent.DaemonError
+		var daemonErr *agentwire.DaemonError
 		if errors.As(err, &daemonErr) && len(daemonErr.Raw) > 0 {
 			raw = daemonErr.Raw
 		}

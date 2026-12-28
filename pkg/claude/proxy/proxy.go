@@ -23,6 +23,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -69,8 +70,8 @@ func Configured() bool {
 	var info struct {
 		Proxy *bool `json:"proxy"`
 	}
-	if err := agent.DaemonRequest(http.MethodGet, "/v1/info", nil, &info,
-		agent.DaemonOpts{
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/info", nil, &info,
+		agentwire.DaemonOpts{
 			Timeout:     250 * time.Millisecond,
 			RetryOutput: io.Discard,
 			NoRetry:     true,

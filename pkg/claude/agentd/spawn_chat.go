@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -44,7 +44,7 @@ type chatStartPlace struct {
 // chatStartPlaceOf says where the thread with the task of an agent goes that the request spawns
 // into the group. It posts nothing, and does not check whether the caller may post there: that
 // is chatStartMay. free: a channel in no group will do, which only a spawn that names it can have.
-func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agent.SpawnRequest, free bool) (at chatStartPlace, err error) {
+func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agentwire.SpawnRequest, free bool) (at chatStartPlace, err error) {
 	ref, thread := strings.TrimSpace(in.ChatChannel), strings.TrimSpace(in.ChatThread)
 	refuse := func(why string) error {
 		return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: why}
@@ -144,7 +144,7 @@ type chatStart struct {
 	mu     sync.Mutex
 	begun  bool
 	postID string
-	result agent.SpawnChat
+	result agentwire.SpawnChat
 }
 
 // resolveChatStart finds and checks where the thread with the task goes. A channel or thread
@@ -185,7 +185,7 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 		return nil
 	}
 	direct := func(why string) {
-		req.chat = &chatStart{begun: true, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: why}}
+		req.chat = &chatStart{begun: true, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: why}}
 	}
 	unable := req.chatUnable(req.identity)
 	if unable == chatIsOff && !explicit {
@@ -320,7 +320,7 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, a
 	if unable != "" && text == "" && asked == nil {
 		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "the agent would have no task: " + unable}
 	} else if unable != "" {
-		req.chat = &chatStart{begun: true, asked: asked, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: unable}}
+		req.chat = &chatStart{begun: true, asked: asked, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: unable}}
 		req.chat.keepAsked()
 		return nil
 	}
@@ -459,7 +459,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 	fail := func(why string) {
 		startingChat.Delete(p.AgentID)
 		slog.Warn("spawn: no thread for the agent's task", "agent", p.AgentID, "channel", c.ID, "why", why)
-		s.result = agent.SpawnChat{State: agent.SpawnChatDirect, Reason: "its thread could not be written: " + why}
+		s.result = agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: "its thread could not be written: " + why}
 		if s.text == "" && s.at.Thread != "" {
 			switch why {
 			case chatStartNotThere:
@@ -505,7 +505,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		p.Attachments = nil // it gets them with the thread
 	}
 	s.postID = sent.post.ID
-	s.result = agent.SpawnChat{State: agent.SpawnChatPosted, Thread: sent.post.Thread(), Post: sent.post.ID, Channel: chatAddress(c)}
+	s.result = agentwire.SpawnChat{State: agentwire.SpawnChatPosted, Thread: sent.post.Thread(), Post: sent.post.ID, Channel: chatAddress(c)}
 	if by.here() {
 		s.result.URL = chatPostURL(sent.post)
 	}
@@ -562,9 +562,9 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by 
 	from, elsewhere := db.ParseChatElsewhere(by.ID)
 	switch {
 	case elsewhere && asked:
-		what += " Whoever asked for you is on another machine: " + agent.ElsewhereName(from, by.Name) + ". They read the thread, and answer in it, from there."
+		what += " Whoever asked for you is on another machine: " + agentwire.ElsewhereName(from, by.Name) + ". They read the thread, and answer in it, from there."
 	case elsewhere:
-		what += " Whoever started you is on another machine, which the operator here trusts fully: " + agent.ElsewhereName(from, by.Name) +
+		what += " Whoever started you is on another machine, which the operator here trusts fully: " + agentwire.ElsewhereName(from, by.Name) +
 			". The task is yours to do, though the chat marks posts from there as untrusted. They read the thread, and answer in it, from there."
 	}
 	if !confirmed {
@@ -579,7 +579,7 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by 
 }
 
 // view is what the answer to the spawn says of the thread, nil for nothing.
-func (s *chatStart) view() *agent.SpawnChat {
+func (s *chatStart) view() *agentwire.SpawnChat {
 	if s == nil {
 		return nil
 	}
@@ -809,7 +809,7 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
 		return "", false
 	}
-	at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: ref}, false)
+	at, err := chatStartPlaceOf(r, by, g, &agentwire.SpawnRequest{ChatChannel: ref}, false)
 	if err != nil {
 		writeChatError(w, err)
 		return "", false

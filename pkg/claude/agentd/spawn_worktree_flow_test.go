@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -44,7 +45,7 @@ func TestSpawnWorktreePrepare_AgentProvesRepoThenDaemonCreates(t *testing.T) {
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body)
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var resp agent.WorktreePrepareResponse
+	var resp agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &resp)
 	assert.True(t, resp.Created, "a fresh worktree was cut")
 	assert.NotEmpty(t, resp.DiscardToken, "a created worktree is addressable for teardown")
@@ -60,7 +61,7 @@ func TestSpawnWorktreePrepare_AgentProvesRepoThenDaemonCreates(t *testing.T) {
 	rec = agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare",
 		map[string]any{"repo": repo, "branch": "feat-x"})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var reuse agent.WorktreePrepareResponse
+	var reuse agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &reuse)
 	assert.False(t, reuse.Created, "an existing worktree on the branch is reused")
 	assert.Equal(t, resp.Path, reuse.Path, "reuse returns the same path")
@@ -72,7 +73,7 @@ func TestSpawnWorktreePrepare_AgentProvesRepoThenDaemonCreates(t *testing.T) {
 	rec = agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/discard",
 		map[string]any{"token": resp.DiscardToken})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var discarded agent.WorktreeDiscardResponse
+	var discarded agentwire.WorktreeDiscardResponse
 	testharness.DecodeJSON(t, rec, &discarded)
 	assert.True(t, discarded.Removed, "the worktree directory is removed")
 	assert.True(t, discarded.BranchDeleted, "the branch cut for it goes with it")
@@ -131,14 +132,14 @@ func TestSpawnWorktreeDiscard_KeepsAPreExistingBranch(t *testing.T) {
 	rec := agentReq(t, f, caller, http.MethodPost, "/v1/worktrees/prepare",
 		map[string]any{"repo": repo, "branch": "feat-x"})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var prepared agent.WorktreePrepareResponse
+	var prepared agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &prepared)
 	require.True(t, prepared.Created, "an existing branch with no worktree still needs one cut")
 
 	rec = agentReq(t, f, caller, http.MethodPost, "/v1/worktrees/discard",
 		map[string]any{"token": prepared.DiscardToken})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var discarded agent.WorktreeDiscardResponse
+	var discarded agentwire.WorktreeDiscardResponse
 	testharness.DecodeJSON(t, rec, &discarded)
 	assert.True(t, discarded.Removed, "the worktree directory is removed")
 	assert.False(t, discarded.BranchDeleted, "a branch we did not cut is not ours to delete")
@@ -173,7 +174,7 @@ func TestSpawnWorktreeDiscard_RefusesAnotherAgentsToken(t *testing.T) {
 	rec := agentReq(t, f, owner, http.MethodPost, "/v1/worktrees/prepare",
 		map[string]any{"repo": repo, "branch": "feat-x"})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var prepared agent.WorktreePrepareResponse
+	var prepared agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &prepared)
 	require.True(t, prepared.Created)
 
@@ -247,7 +248,7 @@ func TestSpawnWorktreePrepare_AgentSpawnsIntoDaemonCreatedWorktree(t *testing.T)
 	prepare["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", prepare)
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	var wt agent.WorktreePrepareResponse
+	var wt agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &wt)
 	require.True(t, wt.Created)
 	gitDir, err := harness.GitDir(wt.Path)

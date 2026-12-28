@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -210,7 +210,7 @@ func buildFleetBrief(shared *statusSnapshot, self, group string, now time.Time) 
 		state, rows := shared.stateFor(conv)
 		fa := fleetAgent{
 			AgentID: e.AgentID,
-			Title:   agent.CachedTitle(conv),
+			Title:   agentwire.CachedTitle(conv),
 			Groups:  []string{},
 			Online:  isConvOnlineInSessions(rows, shared.alive),
 			Harness: state.Harness,

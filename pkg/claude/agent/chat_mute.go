@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -98,7 +99,7 @@ func chatMutedUntil(until string) string {
 	if until == "" {
 		return "until you unmute it"
 	}
-	return "until " + chatTime(until)
+	return "until " + agentwire.ChatTime(until)
 }
 
 func runChatMute(p *chatMuteParams, stdout, stderr io.Writer) int {
@@ -119,10 +120,10 @@ func runChatMute(p *chatMuteParams, stdout, stderr io.Writer) int {
 			Until string `json:"until"`
 		} `json:"mute"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/chat/mutes", body, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/chat/mutes", body, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
-	fmt.Fprintf(stdout, "%s is muted %s.\n", chatLine(p.What), chatMutedUntil(out.Mute.Until))
+	fmt.Fprintf(stdout, "%s is muted %s.\n", agentwire.ChatLine(p.What), chatMutedUntil(out.Mute.Until))
 	return rcOK
 }
 
@@ -133,14 +134,14 @@ func runChatUnmute(what string, stdout, stderr io.Writer) int {
 	var out struct {
 		Changed bool `json:"changed"`
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/chat/mutes?"+url.Values{chatMuteTarget(what): {what}}.Encode(), nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/chat/mutes?"+url.Values{chatMuteTarget(what): {what}}.Encode(), nil, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if !out.Changed {
-		fmt.Fprintf(stdout, "%s was not muted itself. What is: tclaude agent chat muted\n", chatLine(what))
+		fmt.Fprintf(stdout, "%s was not muted itself. What is: tclaude agent chat muted\n", agentwire.ChatLine(what))
 		return rcOK
 	}
-	fmt.Fprintf(stdout, "%s is not muted any more.\n", chatLine(what))
+	fmt.Fprintf(stdout, "%s is not muted any more.\n", agentwire.ChatLine(what))
 	return rcOK
 }
 
@@ -160,7 +161,7 @@ func runChatMuted(p *chatMutedParams, stdout, stderr io.Writer) int {
 	var out struct {
 		Mutes []entry `json:"mutes"`
 	}
-	if err := DaemonRequest(http.MethodGet, "/v1/chat/mutes", nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/chat/mutes", nil, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
@@ -170,7 +171,7 @@ func runChatMuted(p *chatMutedParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "Nothing is muted.")
 	}
 	for _, m := range out.Mutes {
-		what := chatLine(m.Name)
+		what := agentwire.ChatLine(m.Name)
 		if m.Thread != "" {
 			what = m.Thread + " in " + what
 		} else if m.Group != "" {

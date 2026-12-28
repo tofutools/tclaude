@@ -10,6 +10,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -97,9 +98,9 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	for _, t := range out.Threads {
-		line := fmt.Sprintf("%s  %s  %s%s", t.Thread, chatTime(t.At), chatArg(t.Channel.Address), t.String())
+		line := fmt.Sprintf("%s  %s  %s%s", t.Thread, agentwire.ChatTime(t.At), chatArg(t.Channel.Address), t.String())
 		if t.UpdatedByName != "" {
-			line += ", marked by " + chatLine(t.UpdatedByName)
+			line += ", marked by " + agentwire.ChatLine(t.UpdatedByName)
 		}
 		fmt.Fprintln(stdout, line)
 		if t.First.TaskFor != nil && t.First.DeletedAt == "" {
@@ -119,7 +120,7 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 
 // chatOnePost is a post in one line.
 func chatOnePost(author, body string, deleted bool, files int) string {
-	text := []rune(chatLine(body))
+	text := []rune(agentwire.ChatLine(body))
 	switch {
 	case deleted:
 		text = []rune("(deleted)")

@@ -5,7 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -515,7 +515,7 @@ func (m tuiModel) submitSpawn() (tuiModel, tea.Cmd) {
 		m.notice = "A spawn is already in flight."
 		return m, nil
 	}
-	req := agent.SpawnRequest{
+	req := agentwire.SpawnRequest{
 		Cwd:            strings.TrimSpace(m.form.dir.Value()),
 		Profile:        m.selectedProfile(),
 		Harness:        m.selectedHarness(),

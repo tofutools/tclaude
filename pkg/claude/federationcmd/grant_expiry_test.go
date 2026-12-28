@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestParseGrantExpiry(t *testing.T) {
@@ -35,12 +36,12 @@ func TestParseGrantExpiry(t *testing.T) {
 }
 
 func TestExtendSendsOnlyTheExpiry(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var calls []string
 	var bodies []map[string]any
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		bodies = append(bodies, in.(map[string]any))
 		return nil

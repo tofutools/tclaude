@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -29,7 +29,7 @@ func groupActiveFailure(g *db.AgentGroup) *spawnFailure {
 // resolveGroupMemberConv resolves a title / prefix / conv-id selector the
 // way the CLI does. An unknown selector is not found.
 func resolveGroupMemberConv(selector string) (string, *spawnFailure) {
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		return "", &spawnFailure{http.StatusNotFound, "not_found", err.Error()}
 	}

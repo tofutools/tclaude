@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 const sandboxImplAssignedBody = `{
@@ -215,14 +216,14 @@ func TestRunSandboxImplSet_RequiresSomethingToChange(t *testing.T) {
 // A daemon older than the /sandbox route refuses it as an unknown verb; the
 // CLI then retries the deprecated /sandbox-impl spelling it does serve.
 func TestRunSandboxImplSet_FallsBackToTheLegacyRouteOnAnOlderDaemon(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	var paths []string
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		paths = append(paths, path)
 		if strings.HasSuffix(path, "/sandbox") {
-			return &DaemonError{Status: http.StatusNotFound, Code: "not_found",
+			return &agentwire.DaemonError{Status: http.StatusNotFound, Code: "not_found",
 				Msg: "unknown verb sandbox for /v1/agent/{selector}/..."}
 		}
 		return json.Unmarshal([]byte(sandboxImplAssignedBody), out)

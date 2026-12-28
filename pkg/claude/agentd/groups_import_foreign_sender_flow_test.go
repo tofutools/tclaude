@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -115,8 +115,8 @@ func TestGroupImport_RemapsASenderThatIsALocalAgentOutsideTheFile(t *testing.T) 
 	assert.Equal(t, first.FromConv, second.FromConv, "one archived sender stays one sender, so its thread reads as one")
 	// What the agent's inbox and its delivery nudge show for the sender.
 	assert.Empty(t, first.FromTitle, "the mailbox shows no name for the sender")
-	assert.Empty(t, agent.TitleFor(first.FromConv), "the inbox's from_title names nobody")
-	label := agent.MessageSenderLabel(first.FromConv, first.FromAgent)
+	assert.Empty(t, agentwire.TitleFor(first.FromConv), "the inbox's from_title names nobody")
+	label := agentwire.MessageSenderLabel(first.FromConv, first.FromAgent)
 	assert.NotContains(t, label, "trusted-lead", "the delivery label: %s", label)
 	assert.Equal(t, first.FromConv[:8], label, "the delivery label is the unknown sender's short id alone")
 

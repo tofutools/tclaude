@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 )
 
 func TestBoardCLIUsesHumanLocalRoutesWithoutRetry(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	for _, tc := range []struct {
 		p            boardCommandParams
@@ -28,7 +29,7 @@ func TestBoardCLIUsesHumanLocalRoutesWithoutRetry(t *testing.T) {
 	} {
 		t.Run(tc.p.Action, func(t *testing.T) {
 			called := false
-			agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 				called = true
 				require.Equal(t, tc.method, method)
 				require.Equal(t, "/v1/federation/boards"+tc.path, path)

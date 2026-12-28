@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -132,14 +133,14 @@ func (r *uploadReader) Close() error {
 }
 
 // DaemonPostUpload sends an upload and decodes the JSON answer into out, unless nil.
-func DaemonPostUpload(path string, u *FileUpload, out any, opts DaemonOpts) error {
+func DaemonPostUpload(path string, u *FileUpload, out any, opts agentwire.DaemonOpts) error {
 	return DaemonPostUploadImpl(path, u, out, opts)
 }
 
 // DaemonPostUploadImpl is the seam for DaemonPostUpload, as DaemonPostRawWithOptionsImpl is.
 var DaemonPostUploadImpl = daemonPostUpload
 
-func daemonPostUpload(path string, u *FileUpload, out any, opts DaemonOpts) error {
+func daemonPostUpload(path string, u *FileUpload, out any, opts agentwire.DaemonOpts) error {
 	req, err := http.NewRequest(http.MethodPost, "http://_"+path, nil)
 	if err != nil {
 		return err

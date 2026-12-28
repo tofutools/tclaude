@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -493,7 +493,7 @@ func selectWindowTargets(universe, convs []string) []string {
 // but never errors, exactly like the per-agent jump endpoint);
 // unfocus reports how many windows it dismissed.
 func applyWindowOp(direction, convID string, sess *db.SessionRow) agentWindowOutcome {
-	out := agentWindowOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agent.FreshTitle(convID)}
+	out := agentWindowOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID)}
 	if direction == "focus" {
 		focusAgentWindow(sess)
 		out.Outcome = windowFocused

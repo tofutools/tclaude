@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -427,7 +428,7 @@ func completePermissionTargets(cmd *cobra.Command, args []string, toComplete str
 // silently to no-completion if none is available — this is a completion
 // path, not a control flow error.
 func completeInboxMessageIDs(_ *cobra.Command, _ []string, toComplete string) []string {
-	myID, err := currentConvID()
+	myID, err := agentwire.CurrentConvID()
 	if err != nil || myID == "" {
 		return nil
 	}
@@ -446,7 +447,7 @@ func completeInboxMessageIDs(_ *cobra.Command, _ []string, toComplete string) []
 		if !strings.HasPrefix(idStr, toComplete) {
 			continue
 		}
-		desc := "from " + shortAgentID("", m.FromConv)
+		desc := "from " + agentwire.ShortAgentID("", m.FromConv)
 		if m.Subject != "" {
 			desc += " — " + m.Subject
 		}
@@ -518,7 +519,7 @@ func fetchPeersFromDaemon() []peerCompletionEntry {
 // silent when the daemon isn't running, and reports whether out was
 // populated from a 200.
 func completionGet(path string, out any) bool {
-	sock := SocketPath()
+	sock := agentwire.SocketPath()
 	if sock == "" {
 		return false
 	}

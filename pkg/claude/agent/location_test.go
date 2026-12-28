@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -18,7 +19,7 @@ func TestResolveLocation(t *testing.T) {
 	setupTestDB(t)
 
 	// Nothing known about the conv → an empty Location, not a panic.
-	loc := ResolveLocation("ghost-conv")
+	loc := agentwire.ResolveLocation("ghost-conv")
 	assert.Empty(t, loc.StartupDir)
 	assert.False(t, loc.Tracked)
 	assert.False(t, loc.Moved())
@@ -30,7 +31,7 @@ func TestResolveLocation(t *testing.T) {
 	}))
 
 	// Session row, no edits yet → current mirrors startup.
-	loc = ResolveLocation(conv)
+	loc = agentwire.ResolveLocation(conv)
 	assert.Equal(t, "/home/u/git/monorepo", loc.StartupDir)
 	assert.Equal(t, "/home/u/git/monorepo", loc.CurrentDir,
 		"current mirrors startup before any edit")
@@ -41,7 +42,7 @@ func TestResolveLocation(t *testing.T) {
 	// the edit dir, its worktree root, and the branch.
 	require.NoError(t, db.UpsertAgentWorkdir(conv,
 		"/home/u/git/monorepo/svc/api/pkg", "/home/u/git/monorepo/svc/api", "feature-x"))
-	loc = ResolveLocation(conv)
+	loc = agentwire.ResolveLocation(conv)
 	assert.True(t, loc.Tracked)
 	assert.Equal(t, "/home/u/git/monorepo", loc.StartupDir, "startup dir unchanged")
 	assert.Equal(t, "/home/u/git/monorepo/svc/api/pkg", loc.EditDir)
@@ -57,7 +58,7 @@ func TestResolveLocation(t *testing.T) {
 	// can stand up an actual git repo on disk.
 	require.NoError(t, db.UpsertAgentWorkdir(conv,
 		"/home/u/git/monorepo/svc/api/pkg", "", ""))
-	loc = ResolveLocation(conv)
+	loc = agentwire.ResolveLocation(conv)
 	assert.True(t, loc.Tracked)
 	assert.Equal(t, "/home/u/git/monorepo/svc/api/pkg", loc.CurrentDir,
 		"current falls back to the edit dir when no git repo resolves")
@@ -90,7 +91,7 @@ func TestResolveLocation_WorkspaceFreshensLaunchBranch(t *testing.T) {
 		GitBranchStartup: "old-branch",
 		IndexedAt:        t0,
 	}))
-	loc := ResolveLocation(conv)
+	loc := agentwire.ResolveLocation(conv)
 	assert.Equal(t, "old-branch", loc.CurrentBranch, "conv_index seeds the launch-dir branch")
 
 	// Statusbar writes a fresher row claiming the new branch.
@@ -100,7 +101,7 @@ func TestResolveLocation_WorkspaceFreshensLaunchBranch(t *testing.T) {
 		Branch:    "new-branch",
 		UpdatedAt: t0.Add(30 * time.Minute),
 	}))
-	loc = ResolveLocation(conv)
+	loc = agentwire.ResolveLocation(conv)
 	assert.Equal(t, "new-branch", loc.CurrentBranch,
 		"fresher agent_workspace.branch supersedes conv_index for the launch-dir case")
 	assert.Equal(t, "old-branch", loc.StartupBranch,
@@ -116,7 +117,7 @@ func TestResolveLocation_WorkspaceFreshensLaunchBranch(t *testing.T) {
 		GitBranchStartup: "old-branch",
 		IndexedAt:        t0.Add(45 * time.Minute),
 	}))
-	loc = ResolveLocation(conv)
+	loc = agentwire.ResolveLocation(conv)
 	assert.Equal(t, "post-turn-branch", loc.CurrentBranch,
 		"newer conv_index reclaims authority when its timestamp is more recent")
 }
@@ -145,7 +146,7 @@ func TestResolveLocation_WorkspaceSkippedWhenMoved(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 
-	loc := ResolveLocation(conv)
+	loc := agentwire.ResolveLocation(conv)
 	assert.True(t, loc.Moved(), "agent has moved into a worktree")
 	assert.Equal(t, "/worktree/api", loc.CurrentDir,
 		"CurrentDir stays the worktree — agent_workspace can't see it")

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"golang.org/x/term"
 )
 
@@ -353,7 +354,7 @@ func writeB64PNG(file, b64 string) error {
 func runPageSnapshotCapture(name, session string, keep bool, out string, asJSON bool, stdout, stderr io.Writer) int {
 	var resp pageSnapshotWire
 	path := pageAPIPath(name, "/snapshot/watch/"+url.PathEscape(session)+"/capture", nil)
-	if err := DaemonRequest(http.MethodPost, path, map[string]any{"keep": keep}, &resp, DaemonOpts{Timeout: 60 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, map[string]any{"keep": keep}, &resp, agentwire.DaemonOpts{Timeout: 60 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if err := writeB64PNG(out, resp.PNG); err != nil {

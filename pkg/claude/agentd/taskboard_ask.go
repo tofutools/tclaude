@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -54,7 +54,7 @@ func resolveTaskboardAskee(g *db.AgentGroup, selector string) (agentID, conv str
 	if agentID, conv, err = resolveTaskboardMember(g, selector); err == nil {
 		return agentID, conv, nil
 	}
-	if res, _, rerr := agent.ResolveSelector(selector); rerr == nil && res.ConvID != "" {
+	if res, _, rerr := agentwire.ResolveSelector(selector); rerr == nil && res.ConvID != "" {
 		if id, _ := db.AgentIDForConv(res.ConvID); id != "" {
 			if c := activeGroupOwner(g, id); c != "" {
 				return id, c, nil

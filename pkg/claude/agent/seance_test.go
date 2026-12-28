@@ -9,21 +9,22 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func stubSeanceDaemon(
 	t *testing.T,
 	resp seanceResolveResp,
-	request func(string, map[string]any, DaemonOpts),
+	request func(string, map[string]any, agentwire.DaemonOpts),
 	requestErr error,
 ) {
 	t.Helper()
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
-		DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq
+		DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq
 	})
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, http.MethodPost, method)
 		body, ok := in.(map[string]any)
 		require.True(t, ok, "request body type = %T", in)
@@ -45,14 +46,14 @@ func stubSeanceDaemon(
 			}
 			return nil
 		default:
-			return &DaemonError{Status: http.StatusNotFound, Code: "not_found", Msg: path}
+			return &agentwire.DaemonError{Status: http.StatusNotFound, Code: "not_found", Msg: path}
 		}
 	}
 }
 
 // A first-generation agent (never reincarnated) has no one to consult.
 func TestSeance_NoPredecessorIsAClearError(t *testing.T) {
-	stubSeanceDaemon(t, seanceResolveResp{}, nil, &DaemonError{
+	stubSeanceDaemon(t, seanceResolveResp{}, nil, &agentwire.DaemonError{
 		Status: http.StatusNotFound,
 		Code:   "not_found",
 		Msg:    "you have no predecessor to consult",
@@ -74,7 +75,7 @@ func TestSeance_MapsDaemonPlanningErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stubSeanceDaemon(t, seanceResolveResp{}, nil, &DaemonError{
+			stubSeanceDaemon(t, seanceResolveResp{}, nil, &agentwire.DaemonError{
 				Status: http.StatusConflict,
 				Code:   tc.code,
 				Msg:    "planning failed",
@@ -100,7 +101,7 @@ func TestSeance_PrintCmd_BuildsHeadlessResumeArgv(t *testing.T) {
 		Requested:   3,
 		Sandbox:     "off",
 		Approval:    "auto",
-	}, func(path string, body map[string]any, _ DaemonOpts) {
+	}, func(path string, body map[string]any, _ agentwire.DaemonOpts) {
 		assert.Equal(t, "/v1/whoami/seance", path)
 		assert.Equal(t, "agt_deadbeef", body["target"])
 		assert.Equal(t, 3, body["back"])
@@ -157,13 +158,13 @@ func TestSeance_Run_InvokesDaemonWithPinnedResumePlan(t *testing.T) {
 	t.Setenv("TMUX_TMPDIR", "relative-client-value-must-not-affect-run")
 	cwd := t.TempDir()
 	var runBody map[string]any
-	var runOpts DaemonOpts
+	var runOpts agentwire.DaemonOpts
 	stubSeanceDaemon(t, seanceResolveResp{
 		Predecessor: dead,
 		Harness:     "claude",
 		Cwd:         cwd,
 		Exact:       true,
-	}, func(path string, body map[string]any, opts DaemonOpts) {
+	}, func(path string, body map[string]any, opts agentwire.DaemonOpts) {
 		if path == "/v1/whoami/seance/run" {
 			runBody = body
 			runOpts = opts

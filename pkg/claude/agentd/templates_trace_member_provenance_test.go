@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -78,7 +78,7 @@ func freezeCopilotLaunch(t *testing.T, agentID string, api bool, source string) 
 func TestTraceMemberLaunchDoesNotReportAnObservedCopilotDefaultAsChosen(t *testing.T) {
 	const convID = "ses_trace_prov_observed"
 	agentID := haveTracedCopilotMember(t, convID)
-	freezeCopilotLaunch(t, agentID, false, agent.ProvHarnessDefault)
+	freezeCopilotLaunch(t, agentID, false, agentwire.ProvHarnessDefault)
 
 	launch := traceMemberLaunch(convID)
 	require.True(t, launch.Traced, "the member must be observed at all, or this asserts nothing")
@@ -98,7 +98,7 @@ func TestTraceMemberLaunchDoesNotReportAnObservedCopilotDefaultAsChosen(t *testi
 func TestTraceMemberLaunchReportsACuratedCopilotOptOutAsChosen(t *testing.T) {
 	const convID = "ses_trace_prov_curated"
 	agentID := haveTracedCopilotMember(t, convID)
-	freezeCopilotLaunch(t, agentID, false, agent.ProvGroupProfileSource("copilot-send-keys"))
+	freezeCopilotLaunch(t, agentID, false, agentwire.ProvGroupProfileSource("copilot-send-keys"))
 
 	launch := traceMemberLaunch(convID)
 	require.True(t, launch.Traced)
@@ -185,7 +185,7 @@ func TestTraceMemberLaunchDoesNotReportAnObservedSSHWorkaroundDefaultAsChosen(t 
 
 	profile := relaunchProfileForSpawn(spawnParams{
 		Harness: harness.CodexName, SSHWorkaround: true,
-		SSHWorkaroundSource: agent.ProvHarnessDefault,
+		SSHWorkaroundSource: agentwire.ProvHarnessDefault,
 	})
 	require.NotNil(t, profile.SSHWorkaround, "the freeze is unconditional for every launch")
 	require.NoError(t, db.SetAgentRelaunchProfile(agentID, profile))

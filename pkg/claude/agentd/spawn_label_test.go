@@ -213,7 +213,7 @@ func TestSpawnLabelSequence_FlagOffClaimsNothing(t *testing.T) {
 }
 
 // The stem is truncated so the longest suffix the sequence can append still
-// clears the same agent.MaxSpawnNameLen (64) gate the name itself passed —
+// clears the same agentwire.MaxSpawnNameLen (64) gate the name itself passed —
 // the label doubles as a tmux session name and a private-attachment dir.
 func TestSpawnLabelSequence_LongNameLeavesRoomForSuffix(t *testing.T) {
 	setupTestDB(t)

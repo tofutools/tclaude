@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -120,7 +121,7 @@ func taskWrite(target, askHuman string, body map[string]any, stdout, stderr io.W
 		path = "/v1/agent/" + url.PathEscape(target) + "/task"
 	}
 	var resp taskRefResp
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -164,10 +165,10 @@ func runTaskShow(p *taskShowParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if resp.TaskURL == "" {
-		fmt.Fprintf(stdout, "%s: no task link set\n", short(resp.ConvID))
+		fmt.Fprintf(stdout, "%s: no task link set\n", agentwire.ShortID(resp.ConvID))
 		return rcOK
 	}
-	fmt.Fprintf(stdout, "%s: %s  (%s)\n", short(resp.ConvID), resp.TaskURL, resp.TaskLabel)
+	fmt.Fprintf(stdout, "%s: %s  (%s)\n", agentwire.ShortID(resp.ConvID), resp.TaskURL, resp.TaskLabel)
 	return rcOK
 }
 
@@ -187,11 +188,11 @@ func printTaskResult(stdout io.Writer, resp *taskRefResp) {
 	defer resp.printRemoteNote(stdout)
 	by := ""
 	if resp.CallerConv != "" {
-		by = " (by " + shortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
+		by = " (by " + agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
 	}
 	if resp.Cleared {
-		fmt.Fprintf(stdout, "Cleared task link for %s%s\n", short(resp.ConvID), by)
+		fmt.Fprintf(stdout, "Cleared task link for %s%s\n", agentwire.ShortID(resp.ConvID), by)
 		return
 	}
-	fmt.Fprintf(stdout, "Set task link for %s to %s (%s)%s\n", short(resp.ConvID), resp.TaskURL, resp.TaskLabel, by)
+	fmt.Fprintf(stdout, "Set task link for %s to %s (%s)%s\n", agentwire.ShortID(resp.ConvID), resp.TaskURL, resp.TaskLabel, by)
 }

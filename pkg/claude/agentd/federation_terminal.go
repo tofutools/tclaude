@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -258,7 +258,7 @@ func resolveFedTerminalTarget(address string, readOnly bool) (*db.FederationPeer
 func fedTerminalAudit(verb, caller, peer, target, group, detail string, status int) {
 	kind, label := db.AuditActorHuman, "human"
 	if caller != "" {
-		kind, label = db.AuditActorAgent, agent.TitleFor(caller)
+		kind, label = db.AuditActorAgent, agentwire.TitleFor(caller)
 	}
 	_, _ = db.InsertAuditLog(db.AuditLogEntry{At: time.Now(), ActorKind: kind, ActorConv: caller, ActorLabel: label, Verb: verb, TargetLabel: target + "@" + peer, GroupName: group, Detail: detail, Status: status, Source: "federation"})
 }

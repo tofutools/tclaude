@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func withDashboardSessionForTUITest(t *testing.T, token string) {
@@ -38,7 +38,7 @@ func TestTUIHTTPAuthBootstrapsTheRestartSurvivingDashboardSession(t *testing.T) 
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/peers", nil)
-	req.Header.Set(agent.HumanTokenHeader, "tclo_http-test")
+	req.Header.Set(agentwire.HumanTokenHeader, "tclo_http-test")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -56,7 +56,7 @@ func TestTUIHTTPAuthRejectsAnInvalidOperatorToken(t *testing.T) {
 	withDashboardSessionForTUITest(t, "dashboard-session")
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/peers", nil)
-	req.Header.Set(agent.HumanTokenHeader, "wrong")
+	req.Header.Set(agentwire.HumanTokenHeader, "wrong")
 	rec := httptest.NewRecorder()
 	assert.False(t, authenticateTUIHTTPRequest(rec, req))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -86,7 +86,7 @@ func TestTUIHTTPHandlerExposesOnlyTheTerminalDashboardSurface(t *testing.T) {
 	withDashboardSessionForTUITest(t, "dashboard-session")
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/permissions", nil)
-	req.Header.Set(agent.HumanTokenHeader, "tclo_http-test")
+	req.Header.Set(agentwire.HumanTokenHeader, "tclo_http-test")
 	rec := httptest.NewRecorder()
 	buildTUIHTTPHandler().ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusNotFound, rec.Code)

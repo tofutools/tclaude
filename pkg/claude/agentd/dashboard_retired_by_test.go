@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -20,14 +20,14 @@ func TestResolveRetiredByDisplay(t *testing.T) {
 	retirer, err := db.AllocateAgent("retirer-conv", "spawn")
 	require.NoError(t, err)
 	require.NoError(t, db.SetConvIndexCustomTitle("retirer-conv", "PO Lead", ""))
-	assert.Equal(t, "PO Lead ("+agent.ShortAgentID(retirer, "")+")",
+	assert.Equal(t, "PO Lead ("+agentwire.ShortAgentID(retirer, "")+")",
 		resolveRetiredByDisplay("retirer-conv", retirer),
 		"companion resolves to the retirer's current name + stable short id")
 
 	// A companion whose actor has no resolvable title → bare short agent_id.
 	nameless, err := db.AllocateAgent("nameless-conv", "spawn")
 	require.NoError(t, err)
-	assert.Equal(t, agent.ShortAgentID(nameless, ""),
+	assert.Equal(t, agentwire.ShortAgentID(nameless, ""),
 		resolveRetiredByDisplay("nameless-conv", nameless),
 		"no name → bare short agent_id, never a conv-id")
 
@@ -63,7 +63,7 @@ func TestRetiredPageRow_RetiredByName(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, retired, 1)
 	assert.Equal(t, "retirer-conv", retired[0].RetiredBy, "raw audit value kept for provenance")
-	assert.Equal(t, "PO Lead ("+agent.ShortAgentID(retirer, "")+")",
+	assert.Equal(t, "PO Lead ("+agentwire.ShortAgentID(retirer, "")+")",
 		resolveRetiredByDisplay(retired[0].RetiredBy, retired[0].RetiredByAgent),
 		"the by column shows the retirer's name, not a bare conv-id")
 }

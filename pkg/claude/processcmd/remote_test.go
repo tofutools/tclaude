@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // --remote reaches the peer's process runs through its peer view, and what
@@ -16,7 +16,7 @@ import (
 func TestProcessRemoteRunsGoThroughThePeerView(t *testing.T) {
 	var paths []string
 	var bodies []any
-	stubProcessRuntime(t, func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		paths = append(paths, method+" "+path)
 		bodies = append(bodies, in)
 		switch path {
@@ -58,7 +58,7 @@ func TestProcessRemoteRunsGoThroughThePeerView(t *testing.T) {
 // The manage verbs take --remote too, through the same peer view.
 func TestProcessRemoteManageVerbsGoThroughThePeerView(t *testing.T) {
 	var paths []string
-	stubProcessRuntime(t, func(method, path string, _, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(method, path string, _, out any, _ agentwire.DaemonOpts) error {
 		paths = append(paths, method+" "+path)
 		return json.Unmarshal([]byte(`{"changed":true,"started":true,"run":{"id":"run_peer","status":"waiting"}}`), out)
 	})

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -78,7 +78,7 @@ func handleAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 // the consent layer, exactly as it is for the sandbox-restart action beside it.
 // The /v1 route keeps requirePermission for agent callers.
 func dashboardSandboxImplementationAgent(w http.ResponseWriter, r *http.Request, convSelector string) {
-	resolved, _, err := agent.ResolveSelector(convSelector)
+	resolved, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return

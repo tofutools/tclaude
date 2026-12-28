@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
@@ -64,7 +64,7 @@ func (h *ChatFlow) Links(conv, channel string) []string {
 	require.Equal(h.T, http.StatusOK, rec.Code, rec.Body.String())
 	var page struct {
 		Posts []struct {
-			Channels []agent.ChatLink `json:"channels"`
+			Channels []agentwire.ChatLink `json:"channels"`
 		} `json:"posts"`
 	}
 	testharness.DecodeJSON(h.T, rec, &page)

@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 )
 
 func TestOfferImportLandingCLI(t *testing.T) {
-	oldAvailable, oldRequest := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvailable, oldRequest })
+	oldAvailable, oldRequest := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvailable, oldRequest })
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "POST", method)
 		require.Contains(t, path, "/v1/federation/bundle-offers/offer/import")
 		body := in.(map[string]any)

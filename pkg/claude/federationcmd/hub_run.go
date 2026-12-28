@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/noderun"
@@ -63,7 +64,7 @@ func runHubScript(p *hubRunParams, stdout, stderr io.Writer) int {
 	}
 	var job noderun.Job
 	request := func(method, tail string, body any) error {
-		return agent.DaemonRequest(method, "/v1/federation/hub/"+tail, body, &job, agent.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second})
+		return agentwire.DaemonRequest(method, "/v1/federation/hub/"+tail, body, &job, agentwire.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second})
 	}
 	if err = request("POST", "run", req); err != nil {
 		return fail(stderr, err)
@@ -80,7 +81,7 @@ func runHubScript(p *hubRunParams, stdout, stderr io.Writer) int {
 		for _, stream := range []string{"stdout", "stderr"} {
 			var chunk noderun.LogChunk
 			tail := "run/jobs/" + job.ID + "/logs?stream=" + stream + "&offset=" + strconv.FormatInt(offsets[stream], 10)
-			if err = agent.DaemonRequest("GET", "/v1/federation/hub/"+tail, nil, &chunk, agent.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
+			if err = agentwire.DaemonRequest("GET", "/v1/federation/hub/"+tail, nil, &chunk, agentwire.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
 				return fail(stderr, err)
 			}
 			if len(chunk.Data) > 64<<10 || chunk.NextOffset != offsets[stream]+int64(len(chunk.Data)) || chunk.NextOffset > noderun.MaxOutputBytes {

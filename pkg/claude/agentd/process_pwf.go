@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -513,7 +513,7 @@ func processImportApprovalFacts(r *http.Request, data []byte) string {
 }
 
 // processImportApprovalText states what approving does for a workflow import.
-func processImportApprovalText(review agent.ImportReview, apply, replace bool) string {
+func processImportApprovalText(review agentwire.ImportReview, apply, replace bool) string {
 	lead := "Approving lets the agent read this review. Nothing is imported yet."
 	switch {
 	case apply && review.Refused != "":
@@ -529,42 +529,42 @@ func processImportApprovalText(review agent.ImportReview, apply, replace bool) s
 	return approvalReviewText(lead, review)
 }
 
-func processImportReview(r *http.Request, data []byte) (agent.ImportReview, error) {
+func processImportReview(r *http.Request, data []byte) (agentwire.ImportReview, error) {
 	q := r.URL.Query()
 	archive, envelope, envelopeKey, err := openWorkflowFile(bytes.NewReader(data), int64(len(data)), q.Get("workflow"))
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	opts, err := parsePWFImportOptions(q)
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	fs, err := store.NewFS(processStoreRoot())
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	planned, _, err := pwfImportPlan(r.Context(), fs, archive, opts)
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	local, err := pwfLocalRoleNames(r)
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	opts.Workflow = envelopeKey
 	fileDigest := sha256.Sum256(data)
 	view, err := pwfImportPreview(r.Context(), fs, archive, fileDigest[:], planned, opts, pwfRoleUses(archive), local)
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
 	if envelope != nil {
 		view.Envelope = pwfEnvelopeSummary(envelope, envelopeKey, opts)
 	}
 	preview, err := json.Marshal(view)
 	if err != nil {
-		return agent.ImportReview{}, err
+		return agentwire.ImportReview{}, err
 	}
-	return agent.WorkflowImportReview(preview)
+	return agentwire.WorkflowImportReview(preview)
 }
 
 // pwfImportPreview says what importing the planned templates changes here.

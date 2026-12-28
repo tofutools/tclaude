@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc/agentipctest"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 )
@@ -94,8 +95,8 @@ func TestRuntimeReadCommandsPassAskHumanAndRetryOutput(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			var gotPath string
-			var gotOpts agent.DaemonOpts
-			stubProcessRuntime(t, func(_ string, path string, _ any, out any, opts agent.DaemonOpts) error {
+			var gotOpts agentwire.DaemonOpts
+			stubProcessRuntime(t, func(_ string, path string, _ any, out any, opts agentwire.DaemonOpts) error {
 				gotPath, gotOpts = path, opts
 				switch typed := out.(type) {
 				case *processRunJSON:
@@ -135,7 +136,7 @@ func TestRuntimeReadCommandsRejectInvalidAskHumanBeforeRequest(t *testing.T) {
 	for name, run := range tests {
 		t.Run(name, func(t *testing.T) {
 			var calls int
-			stubProcessRuntime(t, func(_ string, _ string, _ any, _ any, _ agent.DaemonOpts) error {
+			stubProcessRuntime(t, func(_ string, _ string, _ any, _ any, _ agentwire.DaemonOpts) error {
 				calls++
 				return nil
 			})
@@ -161,10 +162,10 @@ func TestRuntimeMutationUsesDaemonAndNeverOpensSQLite(t *testing.T) {
 	previousAvailable := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
-	previousRequest := agent.DaemonRequestImpl
+	previousRequest := agentwire.DaemonRequestImpl
 	var method, path string
 	var body any
-	agent.DaemonRequestImpl = func(gotMethod, gotPath string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(gotMethod, gotPath string, in, out any, _ agentwire.DaemonOpts) error {
 		method, path, body = gotMethod, gotPath, in
 		encoded, err := json.Marshal(processRunJSON{ID: "run_daemon", TemplateRef: "demo@sha256:abc", Status: "running", Action: "executing", StateVersion: 2})
 		if err != nil {
@@ -172,7 +173,7 @@ func TestRuntimeMutationUsesDaemonAndNeverOpensSQLite(t *testing.T) {
 		}
 		return json.Unmarshal(encoded, out)
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	var stdout, stderr bytes.Buffer
 	err := runProcessRun(&processRunParams{
@@ -227,12 +228,12 @@ func TestRuntimeReachesEnabledDaemonWhenPrivateConfigIsUnreadable(t *testing.T) 
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
 	var reachedPath string
-	previousRequest := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(_, p string, _, out any, _ agent.DaemonOpts) error {
+	previousRequest := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(_, p string, _, out any, _ agentwire.DaemonOpts) error {
 		reachedPath = p
 		return copyProcessJSON(processRunJSON{ID: "run_reached"}, out)
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	var stdout, stderr bytes.Buffer
 	require.NoError(t, runProcessRun(&processRunParams{TemplateID: "demo"}, &stdout, &stderr))
@@ -290,7 +291,7 @@ func TestRuntimeMutationVerbsReachDaemon(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			var gotPath string
-			stubProcessRuntime(t, func(_ string, path string, _ any, _ any, _ agent.DaemonOpts) error {
+			stubProcessRuntime(t, func(_ string, path string, _ any, _ any, _ agentwire.DaemonOpts) error {
 				gotPath = path
 				return nil
 			})
@@ -305,9 +306,9 @@ func TestRuntimeMutationVerbsReachDaemon(t *testing.T) {
 // parked-branch verb on the same --ask-human transport as every other run
 // mutation, and refuses a malformed timeout before anything is sent.
 func TestRuntimeResolveBlockedPassesAskHumanAndRejectsAnInvalidTimeout(t *testing.T) {
-	var gotOpts agent.DaemonOpts
+	var gotOpts agentwire.DaemonOpts
 	requested := false
-	stubProcessRuntime(t, func(_ string, _ string, _, _ any, opts agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(_ string, _ string, _, _ any, opts agentwire.DaemonOpts) error {
 		requested = true
 		gotOpts = opts
 		return nil
@@ -336,13 +337,13 @@ func TestRuntimeRunReachesAskHumanApprovalPath(t *testing.T) {
 	previousAvailable := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
-	var gotOpts agent.DaemonOpts
-	previousRequest := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(_, _ string, _, out any, opts agent.DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	previousRequest := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, opts agentwire.DaemonOpts) error {
 		gotOpts = opts
 		return copyProcessJSON(processRunJSON{ID: "run_ask"}, out)
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	var stdout, stderr bytes.Buffer
 	require.NoError(t, runProcessRun(&processRunParams{TemplateID: "demo", AskHuman: "60s"}, &stdout, &stderr))
@@ -355,9 +356,9 @@ func TestRuntimeEventsUsesBoundedDaemonPageAndRendersPayload(t *testing.T) {
 	previousAvailable := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
-	previousRequest := agent.DaemonRequestImpl
+	previousRequest := agentwire.DaemonRequestImpl
 	var method, path string
-	agent.DaemonRequestImpl = func(gotMethod, gotPath string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(gotMethod, gotPath string, in, out any, _ agentwire.DaemonOpts) error {
 		method, path = gotMethod, gotPath
 		assert.Nil(t, in)
 		response := struct {
@@ -383,7 +384,7 @@ func TestRuntimeEventsUsesBoundedDaemonPageAndRendersPayload(t *testing.T) {
 		}
 		return json.Unmarshal(encoded, out)
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	var stdout, stderr bytes.Buffer
 	err := runProcessEvents(&processEventsParams{
@@ -409,7 +410,7 @@ func TestRuntimeShowJSONEmitsCompleteRunSnapshot(t *testing.T) {
 		CreatedAt: time.Date(2026, 7, 23, 10, 0, 0, 0, time.UTC),
 		UpdatedAt: time.Date(2026, 7, 23, 10, 5, 0, 0, time.UTC),
 	}
-	stubProcessRuntime(t, func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodGet, method)
 		assert.Equal(t, "/v1/process/runs/run_json", path)
 		assert.Nil(t, in)
@@ -447,7 +448,7 @@ func TestRuntimeEventsJSONAndJSONLinesPreserveEventsAndCursors(t *testing.T) {
 	}
 	next := int64(6)
 	var paths []string
-	stubProcessRuntime(t, func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodGet, method)
 		assert.Nil(t, in)
 		paths = append(paths, path)
@@ -504,7 +505,7 @@ func TestRuntimeEventsJSONAndJSONLinesPreserveEventsAndCursors(t *testing.T) {
 
 func TestRuntimeEventsPayloadPreviewModes(t *testing.T) {
 	payload := json.RawMessage(`{"text":"` + strings.Repeat("é", 100) + `"}`)
-	stubProcessRuntime(t, func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		return copyProcessJSON(struct {
 			Events []processRunEventJSON `json:"events"`
 			Next   int64                 `json:"next"`
@@ -545,13 +546,13 @@ func TestRuntimeEventsEmptyAndInvalidInputs(t *testing.T) {
 	previousAvailable := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
-	previousRequest := agent.DaemonRequestImpl
+	previousRequest := agentwire.DaemonRequestImpl
 	var calls int
-	agent.DaemonRequestImpl = func(_, _ string, _, _ any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _, _ any, _ agentwire.DaemonOpts) error {
 		calls++
 		return nil
 	}
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 
 	var stdout bytes.Buffer
 	require.NoError(t, runProcessEvents(&processEventsParams{RunID: "run_empty", Limit: 16}, &stdout, &bytes.Buffer{}))
@@ -612,7 +613,7 @@ func TestProcessEventPayloadRenderingIsUTF8AndByteBounded(t *testing.T) {
 }
 
 func TestRuntimeJSONOutputReturnsWriteErrors(t *testing.T) {
-	stubProcessRuntime(t, func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		return copyProcessJSON(struct {
 			Events []processRunEventJSON `json:"events"`
 			Next   int64                 `json:"next"`
@@ -637,7 +638,7 @@ func (processFailingWriter) Write([]byte) (int, error) {
 
 func TestRuntimeDecideValidatesInputAndPrintsAwaitedFollowUpDecision(t *testing.T) {
 	requested := false
-	stubProcessRuntime(t, func(_ string, _ string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(_ string, _ string, in, out any, _ agentwire.DaemonOpts) error {
 		requested = true
 		encoded, err := json.Marshal(in)
 		require.NoError(t, err)
@@ -679,7 +680,7 @@ func TestRuntimeDecideValidatesInputAndPrintsAwaitedFollowUpDecision(t *testing.
 // printed follow-up carries it so the suggested command is one the daemon would
 // accept rather than refuse as stale.
 func TestRuntimeDecideCarriesTheApprovalWindow(t *testing.T) {
-	stubProcessRuntime(t, func(_ string, _ string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(_ string, _ string, in, out any, _ agentwire.DaemonOpts) error {
 		encoded, err := json.Marshal(in)
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"nodeId":"build.plan.approval","verdict":"rework","attempt":1}`, string(encoded))
@@ -731,7 +732,7 @@ func TestProcessRunJSONRoundTripOmitsTheAuthoredDecisionWindow(t *testing.T) {
 // daemon would actually accept rather than refuse as stale.
 func TestRuntimeResolveBlockedValidatesInputAndPrintsTheParkedBranch(t *testing.T) {
 	requested := false
-	stubProcessRuntime(t, func(method string, path string, in, out any, _ agent.DaemonOpts) error {
+	stubProcessRuntime(t, func(method string, path string, in, out any, _ agentwire.DaemonOpts) error {
 		requested = true
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/process/runs/run_1/resolve-blocked", path)
@@ -781,16 +782,16 @@ func TestRuntimeResolveBlockedValidatesInputAndPrintsTheParkedBranch(t *testing.
 
 func stubProcessRuntime(
 	t *testing.T,
-	request func(method, path string, in, out any, opts agent.DaemonOpts) error,
+	request func(method, path string, in, out any, opts agentwire.DaemonOpts) error,
 ) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	previousAvailable := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() { agent.DaemonAvailableImpl = previousAvailable })
-	previousRequest := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = request
-	t.Cleanup(func() { agent.DaemonRequestImpl = previousRequest })
+	previousRequest := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = request
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previousRequest })
 }
 
 // TestTemplatesLsReadsTheStoreWithoutTheDaemon proves `templates ls` reads
@@ -856,7 +857,7 @@ func TestRuntimeDecideSendsAnExplicitWindowZero(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []byte
-			stubProcessRuntime(t, func(_ string, _ string, body any, _ any, _ agent.DaemonOpts) error {
+			stubProcessRuntime(t, func(_ string, _ string, body any, _ any, _ agentwire.DaemonOpts) error {
 				var err error
 				got, err = json.Marshal(body)
 				return err

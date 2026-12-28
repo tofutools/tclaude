@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -187,10 +188,10 @@ func runTagsShow(p *tagsShowParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if len(resp.Tags) == 0 {
-		fmt.Fprintf(stdout, "%s: no tags set\n", short(resp.ConvID))
+		fmt.Fprintf(stdout, "%s: no tags set\n", agentwire.ShortID(resp.ConvID))
 		return rcOK
 	}
-	fmt.Fprintf(stdout, "%s: %s\n", short(resp.ConvID), strings.Join(resp.Tags, ", "))
+	fmt.Fprintf(stdout, "%s: %s\n", agentwire.ShortID(resp.ConvID), strings.Join(resp.Tags, ", "))
 	return rcOK
 }
 
@@ -241,7 +242,7 @@ func tagsWrite(target, askHuman string, tags []string, stdout, stderr io.Writer)
 		tags = []string{}
 	}
 	var resp tagsResp
-	if err := DaemonRequest(http.MethodPut, tagsPath(target), map[string]any{"tags": tags}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPut, tagsPath(target), map[string]any{"tags": tags}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -252,13 +253,13 @@ func tagsWrite(target, askHuman string, tags []string, stdout, stderr io.Writer)
 func printTagsResult(stdout io.Writer, resp *tagsResp) {
 	by := ""
 	if resp.CallerConv != "" {
-		by = " (by " + shortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
+		by = " (by " + agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
 	}
 	if len(resp.Tags) == 0 {
-		fmt.Fprintf(stdout, "Cleared tags for %s%s\n", short(resp.ConvID), by)
+		fmt.Fprintf(stdout, "Cleared tags for %s%s\n", agentwire.ShortID(resp.ConvID), by)
 		return
 	}
-	fmt.Fprintf(stdout, "Tags for %s: %s%s\n", short(resp.ConvID), strings.Join(resp.Tags, ", "), by)
+	fmt.Fprintf(stdout, "Tags for %s: %s%s\n", agentwire.ShortID(resp.ConvID), strings.Join(resp.Tags, ", "), by)
 }
 
 // cleanTagList trims each tag and drops the empties, preserving order.

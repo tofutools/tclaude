@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -392,7 +392,7 @@ func TestPeerAgentCloneFollowUpIsAttributed(t *testing.T) {
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"source"}}
 
-	long := strings.Repeat("a", agent.MaxInitialMessageBytes-100)
+	long := strings.Repeat("a", agentwire.MaxInitialMessageBytes-100)
 	reply := agentPeerViewExchange(t, p, worker, "POST", "/api/agents/"+aid+"/clone", map[string]any{"no_copy_conv": true, "follow_up": long})
 	require.Equal(t, 400, reply.Status, string(reply.Body))
 	require.Contains(t, string(reply.Body), "untrusted-content banner")

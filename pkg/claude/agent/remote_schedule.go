@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -25,23 +26,23 @@ func remotePath(remote, path string) string {
 	return "/v1/federation/peer/" + url.PathEscape(remote) + path
 }
 
-// remoteRequest is DaemonRequest for path on this node or, with remote, on
+// remoteRequest is agentwire.DaemonRequest for path on this node or, with remote, on
 // that peer. A peer's answer has its control characters stripped from its
 // values, and put on one line before it is decoded into out; its errors
 // are stripped too.
 func remoteRequest(remote, method, path string, body, out any) error {
-	return remoteRequestOpts(remote, method, path, body, out, DaemonOpts{})
+	return remoteRequestOpts(remote, method, path, body, out, agentwire.DaemonOpts{})
 }
 
 // remoteRequestOpts is remoteRequest with daemon options (--ask-human, a
 // longer timeout).
-func remoteRequestOpts(remote, method, path string, body, out any, opts DaemonOpts) error {
+func remoteRequestOpts(remote, method, path string, body, out any, opts agentwire.DaemonOpts) error {
 	remote = strings.TrimSpace(remote)
 	if remote == "" {
-		return DaemonRequest(method, path, body, out, opts)
+		return agentwire.DaemonRequest(method, path, body, out, opts)
 	}
 	var raw any
-	if err := DaemonRequest(method, remotePath(remote, path), body, &raw, opts); err != nil {
+	if err := agentwire.DaemonRequest(method, remotePath(remote, path), body, &raw, opts); err != nil {
 		if clean := proto.StripControls(err.Error()); clean != err.Error() {
 			return fmt.Errorf("%s", clean)
 		}

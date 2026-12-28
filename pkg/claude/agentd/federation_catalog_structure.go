@@ -3,7 +3,7 @@ package agentd
 import (
 	"encoding/json"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 )
@@ -59,7 +59,7 @@ func (rt *fedRuntime) pushCatalogStructureChanges() {
 			if a == nil || !a.Active() {
 				continue
 			}
-			row.Members = append(row.Members, member{Agent: aid, Conv: m.ConvID, Name: agent.TitleFor(m.ConvID), Role: m.Role})
+			row.Members = append(row.Members, member{Agent: aid, Conv: m.ConvID, Name: agentwire.TitleFor(m.ConvID), Role: m.Role})
 		}
 		rows = append(rows, row)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
@@ -29,14 +30,14 @@ func assertTerminalSafe(t *testing.T, out string) {
 // terminal; here the remote operator's inbox, whose sender, subject and body
 // a peer wrote.
 func TestFederationInboxIsTerminalSafeOnATerminal(t *testing.T) {
-	available, request := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
+	available, request := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
 	prevOut, prevErr := cliStdout, cliStderr
 	t.Cleanup(func() {
-		agent.DaemonAvailableImpl, agent.DaemonRequestImpl = available, request
+		agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = available, request
 		cliStdout, cliStderr = prevOut, prevErr
 	})
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(_, _ string, _, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _, out any, _ agentwire.DaemonOpts) error {
 		type msg struct {
 			ID        int64     `json:"id"`
 			From      string    `json:"from"`

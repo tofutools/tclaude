@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -187,7 +188,7 @@ func fetchDrawingBoardExport(id, node string, req map[string]any) (data []byte, 
 		Elements int    `json:"elements"`
 	}
 	path := "/v1/federation/peer/" + url.PathEscape(node) + "/drawing-boards/" + url.PathEscape(id) + "/export?format=json"
-	if err := DaemonRequest(http.MethodPost, path, req, &out, DaemonOpts{Timeout: 30 * time.Second, NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, req, &out, agentwire.DaemonOpts{Timeout: 30 * time.Second, NoRetry: true}); err != nil {
 		return nil, "", "", err
 	}
 	if len(out.Data) == 0 {
@@ -235,7 +236,7 @@ func attachDrawingBoardExport(board, task string, p *drawingBoardExportParams, r
 		} `json:"attachment"`
 	}
 	path := "/v1/taskboard/tasks/" + url.PathEscape(task) + "/drawings"
-	if err := DaemonRequest(http.MethodPost, path, req, &out, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, req, &out, drawingBoardOpts()); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	version := int64(0)

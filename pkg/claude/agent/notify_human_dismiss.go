@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -72,7 +73,7 @@ func runNotifyHumanDismiss(p *notifyHumanDismissParams, stdout, stderr io.Writer
 		Dismissed int                 `json:"dismissed"`
 		Results   []dismissResultJSON `json:"results"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/notify-human/dismiss", payload, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/notify-human/dismiss", payload, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

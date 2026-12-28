@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 )
 
@@ -121,7 +122,7 @@ func runBoardItemCommand(p *boardCommandParams, stdout, stderr io.Writer) int {
 		return 0
 	}
 	var out any
-	if e := agent.DaemonRequest(method, path, body, &out, agent.DaemonOpts{NoRetry: true, Timeout: 5 * time.Minute}); e != nil {
+	if e := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{NoRetry: true, Timeout: 5 * time.Minute}); e != nil {
 		return fail(stderr, e)
 	}
 	if p.Action == "items" && !p.JSON {

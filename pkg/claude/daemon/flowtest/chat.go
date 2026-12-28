@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -1625,9 +1626,9 @@ type StartPost struct {
 type StartAnswer struct {
 	Code    int
 	Raw     string
-	ConvID  string           `json:"conv_id"`
-	AgentID string           `json:"agent_id"`
-	Chat    *agent.SpawnChat `json:"chat"`
+	ConvID  string               `json:"conv_id"`
+	AgentID string               `json:"agent_id"`
+	Chat    *agentwire.SpawnChat `json:"chat"`
 }
 
 // Spawn starts an agent in alpha as conv, "" for the operator.

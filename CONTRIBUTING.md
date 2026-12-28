@@ -994,8 +994,12 @@ High-level:
   notify, etc.).
 - `pkg/testharness/` — flow-test DSL (CCSim + TmuxSim + Given/When/Then).
 - `pkg/common/` — generic utilities (dirs, locking, size parsing).
-- `pkg/claude/daemon/` — the thin top of the daemon. It hands `agentd` the page
-  and the docs, so that an edit of them doesn't compile `agentd` again.
+- `pkg/claude/daemon/` — the thin top of the daemon. It hands `agentd` the page,
+  the docs and the chat's skill, so that an edit of them doesn't compile `agentd`
+  again.
+- `pkg/claude/agentwire/` — what the CLI (`agent`) and the daemon (`agentd`) share:
+  the requests and answers, the client, and how names and ids are found and shown.
+  Neither of the two imports the other.
 
 Go compiles a package again after each change in anything it imports, so the
 order matters: `TestImports_PackagesUseOnlyWhatIsBelowThem` in `pkg/treeguards`

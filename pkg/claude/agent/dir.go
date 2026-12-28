@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -94,7 +95,7 @@ func runDir(p *dirParams, stdout, stderr io.Writer) int {
 			Dir      string `json:"dir"`
 			Repaired bool   `json:"repaired"`
 		}
-		if err := DaemonRequest(http.MethodPost, "/v1/whoami/dir/repair", struct{}{}, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/whoami/dir/repair", struct{}{}, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -123,7 +124,7 @@ func runDir(p *dirParams, stdout, stderr io.Writer) int {
 			return MapDaemonErrorToRC(err)
 		}
 		if resp.CallerConv != "" {
-			fmt.Fprintf(stdout, "Opened a terminal in %s for %s\n", resp.Dir, shortAgentID(resp.AgentID, resp.ConvID))
+			fmt.Fprintf(stdout, "Opened a terminal in %s for %s\n", resp.Dir, agentwire.ShortAgentID(resp.AgentID, resp.ConvID))
 		} else {
 			fmt.Fprintf(stdout, "Opened a terminal in %s\n", resp.Dir)
 		}

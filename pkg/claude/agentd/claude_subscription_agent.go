@@ -3,7 +3,7 @@ package agentd
 import (
 	"net/http"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -21,7 +21,7 @@ func dashboardAgentClaudeSubscription(w http.ResponseWriter, r *http.Request, se
 		writeError(w, http.StatusMethodNotAllowed, "method", "DELETE only: send the token again from its owner's node")
 		return
 	}
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || res.AgentID == "" {
 		writeError(w, 404, "not_found", "no such agent")
 		return

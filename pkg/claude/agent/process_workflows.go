@@ -6,16 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/legacy"
@@ -193,7 +191,7 @@ func reportAssigneeRoles(path string, q url.Values, stderr io.Writer) {
 	}
 	for _, a := range view.Assignees {
 		if a.Role != "" && !slices.ContainsFunc(q["assignee"], func(m string) bool { return strings.HasPrefix(m, a.Name+"=") }) {
-			fmt.Fprintf(stderr, "Agent %s is no longer named: its steps ask for role %s, or for the profile they already have.\n", shown(a.Name), shown(a.Role))
+			fmt.Fprintf(stderr, "Agent %s is no longer named: its steps ask for role %s, or for the profile they already have.\n", agentwire.Shown(a.Name), agentwire.Shown(a.Role))
 		}
 	}
 }
@@ -205,7 +203,7 @@ func warnWorkflowProblems(stderr io.Writer, archive *pwf.Archive) {
 		return
 	}
 	fmt.Fprintln(stderr, "Warning: the workflow fails validation. It was exported as it is, but it cannot run until these are fixed:")
-	renderProblems(stderr, archive.Problems)
+	agentwire.RenderProblems(stderr, archive.Problems)
 }
 
 // warnWorkflowPaths warns about paths in an export. Like a validation problem
@@ -215,28 +213,7 @@ func warnWorkflowPaths(stderr io.Writer, paths []pwf.PathFinding) {
 		return
 	}
 	fmt.Fprintln(stderr, "Warning: the workflow carries paths from this machine. It was exported with them; replace them with a param or a relative path before sharing:")
-	renderPaths(stderr, paths)
-}
-
-// renderPaths lists machine-specific paths. They come from the file, so each
-// goes through shown.
-func renderPaths(out io.Writer, paths []pwf.PathFinding) {
-	for _, p := range paths {
-		why := "may not exist elsewhere"
-		if p.Kind == pwf.PathHome {
-			why = "reveals a username"
-		}
-		fmt.Fprintf(out, "  %s: %s (%s)\n", shown(p.Where), shown(p.Path), why)
-	}
-}
-
-// renderProblems lists what keeps a workflow from running as carried. Every
-// string comes from the file (template ids, node paths), so each goes through
-// shown.
-func renderProblems(out io.Writer, problems []string) {
-	for _, p := range problems {
-		fmt.Fprintf(out, "  %s\n", shown(p))
-	}
+	agentwire.RenderPaths(stderr, paths)
 }
 
 func signedNote(a *pwf.Archive) string {
@@ -300,70 +277,25 @@ func runProcessTemplatesInspect(p *processTemplatesInspectParams, stdin io.Reade
 		_ = enc.Encode(map[string]any{"workflow": a.Workflow, "signatures": sigs, "problems": problems, "paths": paths})
 		return rcOK
 	}
-	renderWorkflow(stdout, a.Workflow, len(a.Workflow.Templates))
+	agentwire.RenderWorkflow(stdout, a.Workflow, len(a.Workflow.Templates))
 	if env != nil {
 		fmt.Fprintf(stdout, "In a .paf with %d agent(s) and %d workflow(s); `tclaude paf inspect` shows the agents.\n", len(env.Manifest.Agents), len(env.Manifest.Workflows))
 	}
 	if len(a.Problems) > 0 {
 		fmt.Fprintln(stdout, "Fails validation (it imports, but cannot run until fixed):")
-		renderProblems(stdout, a.Problems)
+		agentwire.RenderProblems(stdout, a.Problems)
 	}
 	if len(a.Paths) > 0 {
 		fmt.Fprintln(stdout, "Paths from the machine it was exported on:")
-		renderPaths(stdout, a.Paths)
+		agentwire.RenderPaths(stdout, a.Paths)
 	}
 	if len(a.Signatures) == 0 {
 		fmt.Fprintln(stdout, "Signature: none (valid but unverified)")
 	}
 	for _, s := range a.Signatures {
-		fmt.Fprintf(stdout, "Signature: %s by key %s (this offline check does not say whose key it is; import shows that)\n", s.Status, shown(s.Signature.KeyID))
+		fmt.Fprintf(stdout, "Signature: %s by key %s (this offline check does not say whose key it is; import shows that)\n", s.Status, agentwire.Shown(s.Signature.KeyID))
 	}
 	return rcOK
-}
-
-// workflowImportJSON mirrors the daemon's import preview (pwfImportView).
-type workflowImportJSON struct {
-	pwf.Workflow
-	RootID     string            `json:"rootId"`
-	Problems   []string          `json:"problems"`
-	Paths      []pwf.PathFinding `json:"paths"`
-	Signatures []importSignature `json:"signatures"`
-	Templates  []struct {
-		Ref        string `json:"ref"`
-		ID         string `json:"id"`
-		ImportRef  string `json:"importRef"`
-		ImportID   string `json:"importId"`
-		Head       bool   `json:"head"`
-		Status     string `json:"status"`
-		CurrentRef string `json:"currentRef"`
-	} `json:"templates"`
-	RoleMap []struct {
-		Name   string   `json:"name"`
-		Steps  []string `json:"steps"`
-		Target string   `json:"target"`
-		Mapped bool     `json:"mapped"`
-		Known  bool     `json:"known"`
-	} `json:"roleMap"`
-	Group        string `json:"group"`
-	Pinned       bool   `json:"pinned"`
-	Refused      string `json:"refused"`
-	Updates      int    `json:"updates"`
-	Applied      bool   `json:"applied"`
-	ReviewDigest string `json:"reviewDigest"`
-	Envelope     *struct {
-		Workflow  string `json:"workflow"`
-		Workflows []struct {
-			Key  string `json:"key"`
-			Root string `json:"root"`
-		} `json:"workflows"`
-		Performers []struct {
-			Target   string `json:"target"`
-			AgentKey string `json:"agentKey"`
-			Name     string `json:"name"`
-			Harness  string `json:"harness"`
-			History  bool   `json:"history"`
-		} `json:"performers"`
-	} `json:"envelope"`
 }
 
 type processTemplatesImportParams struct {
@@ -412,16 +344,16 @@ func runProcessTemplatesImport(p *processTemplatesImportParams, stdin io.Reader,
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	var view workflowImportJSON
+	var view agentwire.WorkflowImportJSON
 	path := "/v1/process/import"
 	if len(choices) > 0 {
 		path += "?" + choices.Encode()
 	}
-	if err := DaemonPostRawWithOptions(path, pwf.MediaType, data, nil, &view, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := DaemonPostRawWithOptions(path, pwf.MediaType, data, nil, &view, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
-	renderImportReview(stdout, p.File, &view)
+	agentwire.RenderImportReview(stdout, p.File, &view)
 	if view.Refused != "" {
 		if p.Yes {
 			fmt.Fprintf(stderr, "Error: %s\n", view.Refused)
@@ -444,13 +376,13 @@ func runProcessTemplatesImport(p *processTemplatesImportParams, stdin io.Reader,
 		choices.Set("replace", "1")
 	}
 	path = "/v1/process/import?" + choices.Encode()
-	if err := DaemonPostRawWithOptions(path, pwf.MediaType, data, nil, &view, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := DaemonPostRawWithOptions(path, pwf.MediaType, data, nil, &view, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
-	fmt.Fprintf(stdout, "Imported %q. Start it with: tclaude process run %s\n", view.Title, shown(view.RootID))
+	fmt.Fprintf(stdout, "Imported %q. Start it with: tclaude process run %s\n", view.Title, agentwire.Shown(view.RootID))
 	if view.Pinned {
-		fmt.Fprintf(stdout, "Pinned to group %s.\n", shown(view.Group))
+		fmt.Fprintf(stdout, "Pinned to group %s.\n", agentwire.Shown(view.Group))
 	}
 	return rcOK
 }
@@ -477,202 +409,4 @@ func workflowImportChoices(p *processTemplatesImportParams) (url.Values, error) 
 		q.Set("workflow", key)
 	}
 	return q, nil
-}
-
-// renderImportChanges prints the role mapping and what importing stores
-// here, renamed and rewritten templates included.
-func renderImportChanges(out io.Writer, view *workflowImportJSON) {
-	if len(view.RoleMap) > 0 {
-		fmt.Fprintln(out, "Roles here:")
-		for _, r := range view.RoleMap {
-			line := "  " + shown(r.Name)
-			if r.Mapped {
-				line += " -> " + shown(r.Target)
-			}
-			if !r.Known {
-				line += " (nothing here has this role or profile yet; map it with --map-role " + shown(r.Name) + "=<local>)"
-			}
-			fmt.Fprintln(out, line)
-		}
-	}
-	fmt.Fprintln(out, "Templates:")
-	for _, t := range view.Templates {
-		line := fmt.Sprintf("  %-10s %s", shown(t.Status), shown(t.Ref))
-		switch {
-		case t.ImportID != "" && t.ImportID != t.ID:
-			line += " as " + shown(t.ImportRef) + " (renamed)"
-		case t.ImportRef != "":
-			line += " as " + shown(t.ImportRef) + " (roles mapped)"
-		}
-		if t.CurrentRef != "" {
-			line += " (here now: " + shown(t.CurrentRef) + "; --rename imports it under a new id instead)"
-		}
-		fmt.Fprintln(out, line)
-	}
-	if view.Group != "" {
-		fmt.Fprintf(out, "Pins the process to group %s.\n", shown(view.Group))
-	}
-}
-
-// renderImportReview prints what a person reviews before importing: who signed
-// the workflow, what it needs and every command it would run, and what
-// importing changes here.
-func renderImportReview(out io.Writer, file string, view *workflowImportJSON) {
-	renderWorkflow(out, view.Workflow, len(view.Templates))
-	if len(view.Signatures) == 0 {
-		fmt.Fprintln(out, "Signature: none (unverified)")
-	}
-	for _, s := range view.Signatures {
-		fmt.Fprintf(out, "Signature: %s, key %s (%s)\n", shown(s.Status), shown(s.KeyID), shown(s.Trust))
-	}
-	if len(view.Problems) > 0 {
-		fmt.Fprintln(out, "Fails validation (it imports, but cannot run until fixed here):")
-		renderProblems(out, view.Problems)
-	}
-	if len(view.Paths) > 0 {
-		fmt.Fprintln(out, "Paths from the machine it was exported on (steps using them may need changing here):")
-		renderPaths(out, view.Paths)
-	}
-	renderImportChanges(out, view)
-	renderWorkflowEnvelope(out, file, view)
-}
-
-// ImportReview is a workflow import's review for an approval popup.
-type ImportReview struct {
-	// Summary is what a person must not miss, for the top of the popup, where
-	// no cut can reach it: the signer, how many commands, what changes here.
-	Summary string
-	// Full is the review the CLI prints.
-	Full string
-	// Refused says why this node would refuse the file.
-	Refused string
-}
-
-// WorkflowImportReview renders the daemon's import preview as the CLI does, so
-// the human approving an import sees what the agent asking for it sees.
-func WorkflowImportReview(preview []byte) (ImportReview, error) {
-	var view workflowImportJSON
-	if err := json.Unmarshal(preview, &view); err != nil {
-		return ImportReview{}, err
-	}
-	var full, summary strings.Builder
-	renderImportReview(&full, "<file>", &view)
-	summarizeSignatures(&summary, view.Signatures)
-	fmt.Fprintf(&summary, "Commands it can run: %d\n", len(view.Programs))
-	changes := map[string]int{}
-	for _, t := range view.Templates {
-		changes[t.Status]++
-	}
-	var counts []string
-	for _, status := range slices.Sorted(maps.Keys(changes)) {
-		counts = append(counts, fmt.Sprintf("%d %s", changes[status], shown(status)))
-	}
-	fmt.Fprintf(&summary, "Templates: %s\n", strings.Join(counts, ", "))
-	if view.Envelope != nil && len(view.Envelope.Performers) > 0 {
-		fmt.Fprintf(&summary, "The file also ships %d agent(s); importing the workflow lands none of them.\n", len(view.Envelope.Performers))
-	}
-	if view.Group != "" {
-		fmt.Fprintf(&summary, "Pins the process to group %s.\n", shown(view.Group))
-	}
-	return ImportReview{Summary: summary.String(), Full: full.String(), Refused: shown(view.Refused)}, nil
-}
-
-// renderWorkflowEnvelope says what else a .paf holds. Importing the workflow
-// lands none of it, so it names the command that would.
-func renderWorkflowEnvelope(out io.Writer, file string, view *workflowImportJSON) {
-	env := view.Envelope
-	if env == nil {
-		return
-	}
-	for _, wf := range env.Workflows {
-		if wf.Key != env.Workflow {
-			fmt.Fprintf(out, "Also in this file: workflow %s (--workflow %s)\n", shown(wf.Root), shown(wf.Key))
-		}
-	}
-	if len(env.Performers) == 0 {
-		return
-	}
-	fmt.Fprintln(out, "Agents shipped for its roles (importing the workflow lands none of them):")
-	for _, p := range env.Performers {
-		briefed := "no conversation"
-		if p.History {
-			briefed = "with its conversation"
-		}
-		fmt.Fprintf(out, "  %s: %s on %s, %s\n", shown(p.Target), shown(p.Name), shown(p.Harness), briefed)
-		fmt.Fprintf(out, "    land it, with its own review: tclaude paf import --file %s --agent %s --role %s --group <group> --cwd <dir>\n",
-			strconv.Quote(file), shown(p.AgentKey), strconv.Quote(p.Target))
-	}
-}
-
-// shown makes a file-controlled string safe to print in a review: anything
-// with control characters (which could redraw the terminal and fake what the
-// review says) or format characters (bidi overrides, which make a browser show
-// a command other than the one that runs) is shown quoted, escapes visible.
-func shown(v string) string {
-	for _, r := range v {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
-			return strconv.Quote(v)
-		}
-	}
-	return v
-}
-
-func shownAll(vs []string) string {
-	out := make([]string, len(vs))
-	for i, v := range vs {
-		out[i] = shown(v)
-	}
-	return strings.Join(out, ", ")
-}
-
-// renderWorkflow prints the review a person needs before trusting a
-// workflow: what it is, its inputs, the roles it asks for, every command it
-// would run, and the steps that are not portable. Every string comes from
-// the file, so each goes through shown.
-func renderWorkflow(out io.Writer, wf pwf.Workflow, templates int) {
-	fmt.Fprintf(out, "Workflow: %s\n", shown(wf.Title))
-	if wf.Summary != "" {
-		fmt.Fprintf(out, "  %s\n", shown(wf.Summary))
-	}
-	if wf.Author != "" {
-		fmt.Fprintf(out, "Author: %s (as the file says)\n", shown(wf.Author))
-	}
-	if wf.Licence != "" {
-		fmt.Fprintf(out, "Licence: %s\n", shown(wf.Licence))
-	}
-	fmt.Fprintf(out, "Root: %s (%d template(s))\n", shown(wf.Root), templates)
-	if len(wf.Params) > 0 {
-		fmt.Fprintln(out, "Inputs:")
-		for _, p := range wf.Params {
-			req := ""
-			if p.Required {
-				req = ", required"
-			}
-			fmt.Fprintf(out, "  %s (%s%s)\n", shown(p.Name), shown(p.Type), req)
-		}
-	}
-	if len(wf.Roles) > 0 {
-		fmt.Fprintln(out, "Agent roles:")
-		for _, r := range wf.Roles {
-			fmt.Fprintf(out, "  %s: %s\n", shown(r.Name), shownAll(r.Steps))
-		}
-	}
-	if len(wf.Humans) > 0 {
-		fmt.Fprintf(out, "Asks you: %s\n", shownAll(wf.Humans))
-	}
-	if len(wf.Programs) == 0 {
-		fmt.Fprintln(out, "Commands: none")
-	} else {
-		fmt.Fprintln(out, "Commands it would run (each needs its profile authorized when a run starts):")
-		for _, p := range wf.Programs {
-			args := make([]string, len(p.Args))
-			for i, a := range p.Args {
-				args[i] = shown(a)
-			}
-			fmt.Fprintf(out, "  %s [%s]: %s\n", shown(p.Step), shown(p.Profile), strings.TrimSpace(shown(p.Run)+" "+strings.Join(args, " ")))
-		}
-	}
-	for _, a := range wf.Assignees {
-		fmt.Fprintf(out, "Not portable: %s name agent %s\n", shownAll(a.Steps), strconv.Quote(a.Name))
-	}
 }

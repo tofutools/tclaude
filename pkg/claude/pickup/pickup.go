@@ -22,6 +22,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -140,7 +141,7 @@ func runReset(p *resetParams, stdout, stderr io.Writer) int {
 	return agent.RCOK
 }
 
-func resetSummary(resp agent.AWBPickupResetResponse) string {
+func resetSummary(resp agentwire.AWBPickupResetResponse) string {
 	if !resp.Reset || resp.Dispatch == nil {
 		return fmt.Sprintf("Process %s has no dispatch in flight; nothing to reset.", resp.Process)
 	}
@@ -151,16 +152,16 @@ func resetSummary(resp agent.AWBPickupResetResponse) string {
 	return msg
 }
 
-func fetchStatus() (agent.AWBPickupList, error) {
-	var out agent.AWBPickupList
-	err := agent.DaemonRequest(http.MethodGet, "/v1/pickup", nil, &out, agent.DaemonOpts{Timeout: daemonTimeout})
+func fetchStatus() (agentwire.AWBPickupList, error) {
+	var out agentwire.AWBPickupList
+	err := agentwire.DaemonRequest(http.MethodGet, "/v1/pickup", nil, &out, agentwire.DaemonOpts{Timeout: daemonTimeout})
 	return out, err
 }
 
-func resetProcess(process, issueID string) (agent.AWBPickupResetResponse, error) {
-	var out agent.AWBPickupResetResponse
-	err := agent.DaemonRequest(http.MethodPost, "/v1/pickup/"+url.PathEscape(process)+"/reset",
-		agent.AWBPickupResetRequest{IssueID: issueID}, &out, agent.DaemonOpts{Timeout: daemonTimeout})
+func resetProcess(process, issueID string) (agentwire.AWBPickupResetResponse, error) {
+	var out agentwire.AWBPickupResetResponse
+	err := agentwire.DaemonRequest(http.MethodPost, "/v1/pickup/"+url.PathEscape(process)+"/reset",
+		agentwire.AWBPickupResetRequest{IssueID: issueID}, &out, agentwire.DaemonOpts{Timeout: daemonTimeout})
 	return out, err
 }
 
@@ -169,7 +170,7 @@ type row struct {
 	process, workspace, state, issue, issueStatus, phase, agent, session, since, note string
 }
 
-func rowFor(p agent.AWBPickupProcess, now time.Time) row {
+func rowFor(p agentwire.AWBPickupProcess, now time.Time) row {
 	r := row{process: p.Process, workspace: dash(p.Workspace), state: p.State,
 		issue: "-", issueStatus: "-", phase: "-", agent: "-", session: "-", since: "-", note: p.Hint}
 	if !p.Configured {

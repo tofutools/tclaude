@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -355,8 +355,8 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		handleMulticast(w, fromID, req)
 		return
 	}
-	target, matches, err := agent.ResolveSelector(req.To)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	target, matches, err := agentwire.ResolveSelector(req.To)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      "target matches multiple conversations",
 			"code":       "ambiguous",
@@ -519,8 +519,8 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		if sel == "" {
 			continue
 		}
-		t, matches, err := agent.ResolveSelector(sel)
-		if errors.Is(err, agent.ErrAmbiguous) {
+		t, matches, err := agentwire.ResolveSelector(sel)
+		if errors.Is(err, agentwire.ErrAmbiguous) {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error":      fmt.Sprintf("CC selector %q matches multiple conversations", sel),
 				"code":       "ambiguous",
@@ -560,7 +560,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			// send before any rows are written.
 			return
 		}
-		title := agent.TitleFor(ccConv)
+		title := agentwire.TitleFor(ccConv)
 		resolved = append(resolved, resolvedCC{ConvID: ccConv, OriginalToConv: ccOriginal, Title: title, GroupID: ccGroupID})
 	}
 
@@ -584,7 +584,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 
 	// Insert + nudge primary first so the response order matches the
 	// "To:, CC: ..." header order in inbox read.
-	primaryTitle := agent.TitleFor(primaryConv)
+	primaryTitle := agentwire.TitleFor(primaryConv)
 	primaryID, primaryPending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        primaryGroupID,
 		FromConv:       fromID,
@@ -986,7 +986,7 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 			out = append(out, recipient{
 				ConvID:         finalConv,
 				AgentID:        peerAgentID(finalConv),
-				Title:          agent.TitleFor(finalConv),
+				Title:          agentwire.TitleFor(finalConv),
 				Error:          err.Error(),
 				RedirectedFrom: originalTo,
 			})
@@ -1019,7 +1019,7 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 		if err != nil {
 			if full, ok := agentMessageQueueFull(err); ok {
 				out = append(out, recipient{
-					ConvID: finalConv, AgentID: peerAgentID(finalConv), Title: agent.TitleFor(finalConv),
+					ConvID: finalConv, AgentID: peerAgentID(finalConv), Title: agentwire.TitleFor(finalConv),
 					Pending: full.Pending, QueueFull: true, Limit: full.Limit,
 					Error: queueFullHint(full.Pending, full.Limit), RedirectedFrom: originalTo,
 				})
@@ -1033,7 +1033,7 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 			out = append(out, recipient{
 				ConvID:         finalConv,
 				AgentID:        peerAgentID(finalConv),
-				Title:          agent.TitleFor(finalConv),
+				Title:          agentwire.TitleFor(finalConv),
 				MessageID:      0,
 				Delivered:      false,
 				Error:          "failed to queue message: " + err.Error(),
@@ -1044,7 +1044,7 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 		out = append(out, recipient{
 			ConvID:         finalConv,
 			AgentID:        peerAgentID(finalConv),
-			Title:          agent.TitleFor(finalConv),
+			Title:          agentwire.TitleFor(finalConv),
 			MessageID:      id,
 			Queued:         true,
 			Pending:        pending,

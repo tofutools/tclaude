@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
@@ -531,7 +531,7 @@ func buildSnapshotSudo(grants []*db.SudoGrant, rc *snapshotRowCache) ([]dashboar
 		// grantee before its first index event; "(unknown)" means
 		// nothing resolved, which this surface renders as blank.
 		title := rc.titleFor(g.ConvID)
-		if title == agent.UnknownTitle {
+		if title == agentwire.UnknownTitle {
 			title = ""
 		}
 		remaining := int64(0)

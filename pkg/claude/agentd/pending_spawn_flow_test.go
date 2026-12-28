@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -95,7 +96,7 @@ func TestCodexAgent_PendingSpawnBackfillEnrollment(t *testing.T) {
 	})
 	require.Empty(t, resp.ConvID, "pending spawn returns an empty conv_id")
 	require.True(t, strings.HasPrefix(resp.AgentID, db.AgentIDPrefix), "pending spawn returns a stable agent_id")
-	assert.Contains(t, stdout, "Spawned "+agent.ShortAgentID(resp.AgentID, "")+" in group \"codex-crew\"")
+	assert.Contains(t, stdout, "Spawned "+agentwire.ShortAgentID(resp.AgentID, "")+" in group \"codex-crew\"")
 	assert.NotContains(t, stdout, "Spawned  in group", "operator output must never have a blank identity")
 	require.NotEmpty(t, resp.Label, "pending spawn returns its label")
 	require.NotEmpty(t, resp.TmuxSession, "pending spawn returns its tmux session")
@@ -110,7 +111,7 @@ func TestCodexAgent_PendingSpawnBackfillEnrollment(t *testing.T) {
 	assert.Equal(t, "codex-worker", ps.Name, "pending row carries the requested name")
 	require.NotNil(t, ps.CodexAppServer, "a new Codex pending row freezes even the default-off drive")
 	assert.False(t, *ps.CodexAppServer)
-	assert.Equal(t, agent.ProvHarnessDefault, ps.CodexAppServerSource)
+	assert.Equal(t, agentwire.ProvHarnessDefault, ps.CodexAppServerSource)
 
 	// Not enrolled yet — there is no conv-id to enroll.
 	assert.Empty(t, f.ListGroupMembers("codex-crew"), "no member before the conv-id materialises")
@@ -159,8 +160,8 @@ func TestCodexPendingSweeperPreservesResolvedDriveAndProvenance(t *testing.T) {
 		selected bool
 		source   string
 	}{
-		{name: "explicit-app-server", selected: true, source: agent.ProvExplicit},
-		{name: "explicit-send-keys", selected: false, source: agent.ProvExplicit},
+		{name: "explicit-app-server", selected: true, source: agentwire.ProvExplicit},
+		{name: "explicit-send-keys", selected: false, source: agentwire.ProvExplicit},
 		{name: "profile-app-server", selected: true, source: `spawn profile "ab-opted-in"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -192,9 +193,9 @@ func TestMessageFiles_WhereLessIsTaken(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "group messages")
 
 	h.Cli(chatAnn, "message", "bob", "hello") // sets the bridge
-	bridged := agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonRequestImpl = bridged })
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	bridged := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = bridged })
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		if path == "/v1/info" {
 			return json.Unmarshal([]byte(`{"idempotency":"v1"}`), out)
 		}

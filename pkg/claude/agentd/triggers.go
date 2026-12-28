@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -784,11 +784,11 @@ func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, 
 	// group's default and the global default, with the owner's authority
 	// checked exactly as a direct spawn checks its caller's
 	// (resolveLaunchIdentity). The rule's own roles are the explicit tier.
-	var request agent.SpawnRequest
+	var request agentwire.SpawnRequest
 	if len(roleRefs) > 0 {
 		request.StateRoleRefs(roleRefs)
 	}
-	tiers := defaultLaunchTiers(g, profile, profileSource(profile, agent.ProvCLIProfileSource))
+	tiers := defaultLaunchTiers(g, profile, profileSource(profile, agentwire.ProvCLIProfileSource))
 	identity, fail := resolveLaunchIdentity(launchIdentityRequest{body: request, group: g,
 		harness: harnessOrDefault(profile.Harness), spawner: ownerConv, tiers: tiers})
 	if fail != nil {

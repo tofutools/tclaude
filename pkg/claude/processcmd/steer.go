@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -55,8 +56,8 @@ func runProcessCancel(p *processCancelParams, stdout, stderr io.Writer) error {
 		Run processRunJSON `json:"run"`
 	}
 	request := map[string]string{"note": p.Note}
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/cancel", request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/cancel", request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Canceled process run %s.\n", response.Run.ID)
@@ -125,8 +126,8 @@ func runProcessBlock(p *processBlockParams, stdout, stderr io.Writer) error {
 	var response struct {
 		Run processRunJSON `json:"run"`
 	}
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/block", request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/block", request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Parked %s attempt %d of process run %s. Resolve it with: tclaude process resolve-blocked %s --node %s --attempt %d --action retry|skip|cancel\n",
@@ -177,8 +178,8 @@ func runProcessSendBack(p *processSendBackParams, stdout, stderr io.Writer) erro
 		Run processRunJSON `json:"run"`
 	}
 	request := map[string]string{"nodeId": node, "note": p.Note}
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/send-back", request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/process/runs/"+url.PathEscape(runID)+"/send-back", request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Sent process run %s back to %s.\n", runID, node)

@@ -1,10 +1,6 @@
 package agentd
 
-import (
-	"net/http"
-
-	"github.com/tofutools/tclaude/pkg/claude/agent"
-)
+import "net/http"
 
 // chatSkillJSON is the answer of /api/chat/skill: whether the agents have the chat's skill
 // of this tclaude (agent.ChatSkillState), and after an install where it was written.
@@ -22,16 +18,14 @@ func handleDashboardChatSkill(w http.ResponseWriter, r *http.Request) {
 	}
 	var out chatSkillJSON
 	if r.Method == http.MethodPost {
-		installed, err := agent.InstallChatSkills()
+		paths, err := chatSkill.Install()
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", "the chat's skill could not be installed: "+err.Error())
 			return
 		}
-		for _, s := range installed {
-			out.Paths = append(out.Paths, s.Path)
-		}
+		out.Paths = paths
 	}
-	state, err := agent.ChatSkillState()
+	state, err := chatSkill.State()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "the chat's skill could not be read: "+err.Error())
 		return

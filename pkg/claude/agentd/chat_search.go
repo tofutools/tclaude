@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -289,7 +289,7 @@ func chatAuthorsElsewhere(ctx context.Context, ref, channel string) ([]string, e
 			called[e.Machine] = chatMachineCalled(e.Machine)
 		}
 		// The name costs a look at all machines: first whether it can be of this one.
-		if strings.HasSuffix(chatFold(ref), chatFold("@"+called[e.Machine])) && chatFold(agent.ElsewhereName(e, a.Name)) == chatFold(ref) {
+		if strings.HasSuffix(chatFold(ref), chatFold("@"+called[e.Machine])) && chatFold(agentwire.ElsewhereName(e, a.Name)) == chatFold(ref) {
 			ids = append(ids, a.ID)
 		}
 	}
@@ -298,7 +298,7 @@ func chatAuthorsElsewhere(ctx context.Context, ref, channel string) ([]string, e
 
 // chatMachineCalled is what stands behind the "@" in the names of a machine's people here.
 func chatMachineCalled(machine string) string {
-	return strings.TrimPrefix(agent.ElsewhereName(db.ChatElsewhere{Machine: machine}, ""), db.ChatOperator+"@")
+	return strings.TrimPrefix(agentwire.ElsewhereName(db.ChatElsewhere{Machine: machine}, ""), db.ChatOperator+"@")
 }
 
 // chatSearchChannels lists the channels that the agent can open, its direct ones and
@@ -400,7 +400,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 		with = append(with, db.ChatOperator)
 	}
 	for _, a := range names {
-		if a.Name == "" || agent.PassesForOperator(a.Name) {
+		if a.Name == "" || agentwire.PassesForOperator(a.Name) {
 			a.Name = a.AgentID
 		}
 		in := groups[a.ConvID]

@@ -11,10 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// BridgeAgentClientToMux routes agent.DaemonRequest through h (with
+// BridgeAgentClientToMux routes agentwire.DaemonRequest through h (with
 // AsHumanPeer auth) so a CLI invocation runs end-to-end against the
 // real daemon mux. Restores via t.Cleanup.
 //
@@ -43,8 +44,8 @@ func BridgeAgentClientToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*htt
 	prevAvail := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
 
-	prevReq := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	prevReq := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		var body []byte
 		if in != nil {
 			b, err := json.Marshal(in)
@@ -66,7 +67,7 @@ func BridgeAgentClientToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*htt
 				Code  string `json:"code"`
 			}
 			_ = json.Unmarshal(rr.Body.Bytes(), &envelope)
-			return &agent.DaemonError{
+			return &agentwire.DaemonError{
 				Status: rr.Code, Code: envelope.Code, Msg: envelope.Error, Raw: rr.Body.Bytes(),
 			}
 		}
@@ -78,7 +79,7 @@ func BridgeAgentClientToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*htt
 
 	t.Cleanup(func() {
 		agent.DaemonAvailableImpl = prevAvail
-		agent.DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 }
 
@@ -91,7 +92,7 @@ func BridgeRawPostToMux(t *testing.T, h http.Handler) {
 func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Request) *http.Request) {
 	t.Helper()
 	prev := agent.DaemonPostRawWithOptionsImpl
-	agent.DaemonPostRawWithOptionsImpl = func(path, contentType string, body []byte, _ http.Header, out any, _ agent.DaemonOpts) error {
+	agent.DaemonPostRawWithOptionsImpl = func(path, contentType string, body []byte, _ http.Header, out any, _ agentwire.DaemonOpts) error {
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 		req.Header.Set("Content-Type", contentType)
 		rec := testharness.Serve(h, wrap(req))
@@ -101,7 +102,7 @@ func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Re
 				Code  string `json:"code"`
 			}
 			_ = json.Unmarshal(rec.Body.Bytes(), &e)
-			return &agent.DaemonError{Status: rec.Code, Code: e.Code, Msg: e.Error, Raw: rec.Body.Bytes()}
+			return &agentwire.DaemonError{Status: rec.Code, Code: e.Code, Msg: e.Error, Raw: rec.Body.Bytes()}
 		}
 		if out != nil && rec.Body.Len() > 0 {
 			return json.Unmarshal(rec.Body.Bytes(), out)
@@ -109,7 +110,7 @@ func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Re
 		return nil
 	}
 	prevUpload := agent.DaemonPostUploadImpl
-	agent.DaemonPostUploadImpl = func(path string, u *agent.FileUpload, out any, opts agent.DaemonOpts) error {
+	agent.DaemonPostUploadImpl = func(path string, u *agent.FileUpload, out any, opts agentwire.DaemonOpts) error {
 		r, err := u.Open()
 		if err != nil {
 			return err

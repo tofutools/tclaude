@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -24,7 +25,7 @@ import (
 
 var wheelsAskHuman askHumanValue
 
-func wheelsOpts() DaemonOpts { return DaemonOpts{AskHuman: wheelsAskHuman.d} }
+func wheelsOpts() agentwire.DaemonOpts { return agentwire.DaemonOpts{AskHuman: wheelsAskHuman.d} }
 
 func wheelsCmd() *cobra.Command {
 	cmd := boa.CmdT[struct{}]{
@@ -128,7 +129,7 @@ func listWheels(query string) ([]wheelWire, error) {
 	if query != "" {
 		path += "?" + query
 	}
-	err := DaemonRequest(http.MethodGet, path, nil, &resp, wheelsOpts())
+	err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, wheelsOpts())
 	return resp.Wheels, err
 }
 
@@ -141,7 +142,7 @@ func resolveWheel(ref string) (*wheelWire, error) {
 	}
 	if strings.HasPrefix(ref, "whl_") {
 		var w wheelWire
-		if err := DaemonRequest(http.MethodGet, wheelPath(ref), nil, &w, wheelsOpts()); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, wheelPath(ref), nil, &w, wheelsOpts()); err != nil {
 			return nil, err
 		}
 		return &w, nil
@@ -358,7 +359,7 @@ func runWheelsShow(p *wheelsShowParams, ref string, stdout, stderr io.Writer) in
 		Draws []wheelDrawWire `json:"draws"`
 	}
 	if p.Draws > 0 {
-		if err := DaemonRequest(http.MethodGet, wheelPath(w.ID, "draws")+"?limit="+strconv.Itoa(p.Draws), nil, &draws, wheelsOpts()); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, wheelPath(w.ID, "draws")+"?limit="+strconv.Itoa(p.Draws), nil, &draws, wheelsOpts()); err != nil {
 			return wheelsErr(stderr, err)
 		}
 	}
@@ -461,7 +462,7 @@ func runWheelsAdd(p *wheelsAddParams, name string, stdin io.Reader, stdout, stde
 		body["entries"] = entries
 	}
 	var w wheelWire
-	if err := DaemonRequest(http.MethodPost, "/v1/wheels", body, &w, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/wheels", body, &w, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	if p.JSON {
@@ -563,7 +564,7 @@ func runWheelsEdit(p *wheelsEditParams, ref string, stdout, stderr io.Writer) in
 		return rcInvalidArg
 	}
 	var out wheelWire
-	if err := DaemonRequest(http.MethodPatch, wheelPath(w.ID), body, &out, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, wheelPath(w.ID), body, &out, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Wheel %s %q is at revision %d.\n", out.ID, out.Name, out.Revision)
@@ -589,7 +590,7 @@ func runWheelsRm(ref string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return wheelsErr(stderr, err)
 	}
-	if err := DaemonRequest(http.MethodDelete, wheelPath(w.ID)+"?revision="+strconv.FormatInt(w.Revision, 10), nil, nil, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, wheelPath(w.ID)+"?revision="+strconv.FormatInt(w.Revision, 10), nil, nil, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Deleted wheel %s %q.\n", w.ID, w.Name)
@@ -648,7 +649,7 @@ func runWheelsEntryAdd(p *wheelsEntryAddParams, stdin io.Reader, stdout, stderr 
 		EntryID int64 `json:"entry_id"`
 	}
 	body := map[string]any{"text": text, "subject": p.Subject, "weight": p.Weight}
-	if err := DaemonRequest(http.MethodPost, wheelPath(w.ID, "entries"), body, &resp, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, wheelPath(w.ID, "entries"), body, &resp, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Added entry #%d to wheel %s %q.\n", resp.EntryID, w.ID, w.Name)
@@ -677,7 +678,7 @@ func runWheelsEntryRm(ref, entry string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return wheelsErr(stderr, err)
 	}
-	if err := DaemonRequest(http.MethodDelete, wheelPath(w.ID, "entries", entry), nil, nil, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, wheelPath(w.ID, "entries", entry), nil, nil, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Removed entry #%s from wheel %s %q.\n", entry, w.ID, w.Name)
@@ -717,7 +718,7 @@ func runWheelsDraw(p *wheelsDrawParams, ref string, stdout, stderr io.Writer) in
 		} `json:"draws"`
 	}
 	body := map[string]any{"n": p.N, "dry_run": p.DryRun, "recipient": p.For}
-	if err := DaemonRequest(http.MethodPost, wheelPath(w.ID, "draw"), body, &resp, wheelsOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, wheelPath(w.ID, "draw"), body, &resp, wheelsOpts()); err != nil {
 		return wheelsErr(stderr, err)
 	}
 	var entries []wheelEntryWire

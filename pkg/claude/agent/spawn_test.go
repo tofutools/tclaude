@@ -12,18 +12,19 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 func TestRunSpawn_AskHumanDoesNotClaimPendingPopupBeforeLineageDenial(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, _ string, _, _ any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _, _ any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, time.Minute, opts.AskHuman)
-		return &DaemonError{
+		return &agentwire.DaemonError{
 			Status: http.StatusForbidden, Code: "approval_restricted",
 			Msg: "approval lineage cannot be overridden by an authorization popup",
 		}
@@ -41,8 +42,8 @@ func TestRunSpawn_AskHumanDoesNotClaimPendingPopupBeforeLineageDenial(t *testing
 }
 
 func TestImplicitSpawnGroup(t *testing.T) {
-	previous := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = previous })
+	previous := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = previous })
 	for _, tc := range []struct {
 		name, convID string
 		human        bool
@@ -57,7 +58,7 @@ func TestImplicitSpawnGroup(t *testing.T) {
 		{name: "multiple active groups", convID: "caller", groups: []string{"alpha", "beta"}, wantError: "ambiguous (alpha, beta)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			DaemonRequestImpl = func(method, path string, _ any, out any, _ DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(method, path string, _ any, out any, _ agentwire.DaemonOpts) error {
 				assert.Equal(t, http.MethodGet, method)
 				assert.Equal(t, "/v1/whoami", path)
 				// Decode through JSON so this test exercises the response's wire fields.
@@ -86,13 +87,13 @@ func TestSpawnCommandAcceptsOmittedGroup(t *testing.T) {
 }
 
 func TestRunSpawn_ExplicitFastModeInheritStaysOnWire(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	var captured SpawnRequest
-	DaemonRequestImpl = func(_, _ string, body, out any, _ DaemonOpts) error {
-		captured = body.(SpawnRequest)
-		*out.(*SpawnResponse) = SpawnResponse{Group: "alpha", ConvID: "conv-fast-inherit"}
+	var captured agentwire.SpawnRequest
+	agentwire.DaemonRequestImpl = func(_, _ string, body, out any, _ agentwire.DaemonOpts) error {
+		captured = body.(agentwire.SpawnRequest)
+		*out.(*agentwire.SpawnResponse) = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-fast-inherit"}
 		return nil
 	}
 
@@ -106,13 +107,13 @@ func TestRunSpawn_ExplicitFastModeInheritStaysOnWire(t *testing.T) {
 }
 
 func TestRunSpawn_ExplicitCodexSendKeysStaysOnWire(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	var captured SpawnRequest
-	DaemonRequestImpl = func(_, _ string, body, out any, _ DaemonOpts) error {
-		captured = body.(SpawnRequest)
-		*out.(*SpawnResponse) = SpawnResponse{Group: "alpha", ConvID: "conv-sendkeys"}
+	var captured agentwire.SpawnRequest
+	agentwire.DaemonRequestImpl = func(_, _ string, body, out any, _ agentwire.DaemonOpts) error {
+		captured = body.(agentwire.SpawnRequest)
+		*out.(*agentwire.SpawnResponse) = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-sendkeys"}
 		return nil
 	}
 
@@ -128,13 +129,13 @@ func TestRunSpawn_ExplicitCodexSendKeysStaysOnWire(t *testing.T) {
 }
 
 func TestRunSpawnExplicitOwnerStaysOnWire(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	var captured SpawnRequest
-	DaemonRequestImpl = func(_, _ string, body, out any, _ DaemonOpts) error {
-		captured = body.(SpawnRequest)
-		*out.(*SpawnResponse) = SpawnResponse{Group: "alpha", ConvID: "conv-owner"}
+	var captured agentwire.SpawnRequest
+	agentwire.DaemonRequestImpl = func(_, _ string, body, out any, _ agentwire.DaemonOpts) error {
+		captured = body.(agentwire.SpawnRequest)
+		*out.(*agentwire.SpawnResponse) = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-owner"}
 		return nil
 	}
 
@@ -179,19 +180,19 @@ func TestSpawnCommandRecordsCodexAppServerFlagPresenceAfterParsing(t *testing.T)
 }
 
 func TestRunSpawn_ExplicitFalseOverridesOptedInNamedProfile(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	var captured SpawnRequest
-	DaemonRequestImpl = func(method, path string, body, out any, _ DaemonOpts) error {
+	var captured agentwire.SpawnRequest
+	agentwire.DaemonRequestImpl = func(method, path string, body, out any, _ agentwire.DaemonOpts) error {
 		if method == http.MethodGet {
 			profile := out.(*profileJSON)
 			selected := true
 			*profile = profileJSON{Name: "ab-opted-in", Harness: harness.CodexName, CodexAppServer: &selected}
 			return nil
 		}
-		captured = body.(SpawnRequest)
-		*out.(*SpawnResponse) = SpawnResponse{Group: "alpha", ConvID: "conv-sendkeys-profile"}
+		captured = body.(agentwire.SpawnRequest)
+		*out.(*agentwire.SpawnResponse) = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-sendkeys-profile"}
 		return nil
 	}
 
@@ -213,7 +214,7 @@ func TestRunSpawn_ExplicitFalseOverridesOptedInNamedProfile(t *testing.T) {
 // running agentd.
 func TestRunSpawn_FileBriefRejectedOverCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "huge.txt")
-	oversize := strings.Repeat("a", MaxInitialMessageBytes+1)
+	oversize := strings.Repeat("a", agentwire.MaxInitialMessageBytes+1)
 	require.NoError(t, os.WriteFile(path, []byte(oversize), 0o600))
 
 	stderr := new(bytes.Buffer)
@@ -319,18 +320,18 @@ func TestSpawnHelp_ProfileFirstDocumented(t *testing.T) {
 // "(harness default)" for an unpinned one.
 func TestFormatResolvedField(t *testing.T) {
 	assert.Equal(t, `codex (global default profile "x")`,
-		formatResolvedField(ResolvedField{Value: "codex", Source: `global default profile "x"`}))
+		formatResolvedField(agentwire.ResolvedField{Value: "codex", Source: `global default profile "x"`}))
 	assert.Equal(t, "(harness default)",
-		formatResolvedField(ResolvedField{Value: "", Source: ProvHarnessDefault}))
+		formatResolvedField(agentwire.ResolvedField{Value: "", Source: agentwire.ProvHarnessDefault}))
 	// A whitespace-only value is still treated as unpinned.
 	assert.Equal(t, "(harness default)",
-		formatResolvedField(ResolvedField{Value: "  ", Source: "explicit"}))
+		formatResolvedField(agentwire.ResolvedField{Value: "  ", Source: "explicit"}))
 }
 
 func TestPrintResolvedLaunchSeparatesInfoFromWarnings(t *testing.T) {
 	stdout := new(bytes.Buffer)
-	printResolvedLaunch(stdout, &ResolvedLaunch{
-		Harness:  ResolvedField{Value: "opencode", Source: "explicit"},
+	printResolvedLaunch(stdout, &agentwire.ResolvedLaunch{
+		Harness:  agentwire.ResolvedField{Value: "opencode", Source: "explicit"},
 		Info:     []string{"server is confined"},
 		Warnings: []string{"action needed"},
 	})

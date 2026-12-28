@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -88,7 +89,7 @@ func TestCopilotDrive_ExplicitFlagThreadsThrough(t *testing.T) {
 	got, ok := f.World.SpawnCopilotAPI(resp.ConvID)
 	require.True(t, ok, "no spawn recorded for conv %s", resp.ConvID)
 	assert.True(t, got, "--copilot-api must thread through to the spawner")
-	assert.Equal(t, agent.ResolvedField{Value: "api", Source: agent.ProvExplicit},
+	assert.Equal(t, agentwire.ResolvedField{Value: "api", Source: agentwire.ProvExplicit},
 		resp.Resolved.CopilotAPI)
 	assert.Contains(t, out, "Copilot drive:",
 		"an operator debugging two drives must see which one this spawn got")
@@ -116,8 +117,8 @@ func TestCopilotDrive_ProfileSelectsTheDrive(t *testing.T) {
 	got, ok := f.World.SpawnCopilotAPI(resp.ConvID)
 	require.True(t, ok, "no spawn recorded for conv %s", resp.ConvID)
 	assert.True(t, got, "a profile's copilot_api must fill an unpassed flag")
-	assert.Equal(t, agent.ResolvedField{
-		Value: "api", Source: agent.ProvCLIProfileSource("copilot-api"),
+	assert.Equal(t, agentwire.ResolvedField{
+		Value: "api", Source: agentwire.ProvCLIProfileSource("copilot-api"),
 	}, resp.Resolved.CopilotAPI, "the echo must name the tier that chose the drive")
 }
 
@@ -141,7 +142,7 @@ func TestCopilotDrive_GlobalDefaultProfileSelectsTheDrive(t *testing.T) {
 	got, ok := f.World.SpawnCopilotAPI(resp.ConvID)
 	require.True(t, ok, "no spawn recorded for conv %s", resp.ConvID)
 	assert.True(t, got, "a global default Copilot profile must select the drive")
-	assert.Equal(t, agent.ProvGlobalProfileSource("copilot-global"),
+	assert.Equal(t, agentwire.ProvGlobalProfileSource("copilot-global"),
 		resp.Resolved.CopilotAPI.Source)
 }
 

@@ -7,13 +7,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestFederationLinksCLIExactFilterAndOutput(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Equal(t, "/v1/federation/links?group=builders+%26+tools", path)
 		return json.Unmarshal([]byte(`{"groups":[{"group_id":42,"name":"builders & tools","federation_links":[{"peer":"inst_a","label":"bob\u001b]52;attack\u0007","kind":"grant","direction":"in","level":"restricted","pool":"rigs","slugs":["routes.consume"],"online":true,"last_seen":"2026-10-10T00:00:00Z"},{"peer":"inst_b","label":"carol","kind":"route","direction":"out","level":"restricted","remote":"api","online":false}]},{"group_id":43,"name":"quiet","federation_links":[]}]}`), out)

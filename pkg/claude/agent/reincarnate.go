@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -99,7 +100,7 @@ func runReincarnate(p *reincarnateParams, stdin io.Reader, stdout, stderr io.Wri
 	// daemon's call; this is just a fast local error for the always-bad
 	// cases (oversize / NUL / escape).
 	if !isValidInitialMessage(followUp) {
-		fmt.Fprintf(stderr, "Error: REJECTED. Follow-up must be at most %d characters; newlines and\n", MaxInitialMessageBytes)
+		fmt.Fprintf(stderr, "Error: REJECTED. Follow-up must be at most %d characters; newlines and\n", agentwire.MaxInitialMessageBytes)
 		fmt.Fprintln(stderr, "tabs are allowed (a grouped agent's handoff rides its inbox, like a spawn")
 		fmt.Fprintln(stderr, "brief), but NUL / escape / other control characters are not. A solo agent")
 		fmt.Fprintln(stderr, "(in no group) keeps a stricter 4096-char, single-line limit — the daemon")
@@ -146,21 +147,21 @@ func runReincarnate(p *reincarnateParams, stdin io.Reader, stdout, stderr io.Wri
 		ConvID string `json:"conv_id,omitempty"`
 		remoteReply
 	}
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	resp.printRemoteBanner(stdout)
 	defer resp.printRemoteNote(stdout)
 	if resp.Mode == "self" {
-		fmt.Fprintf(stdout, "Asked %s to reincarnate itself (inbox message #%d); it writes its own handoff at a clean point\n", short(resp.ConvID), resp.MessageID)
+		fmt.Fprintf(stdout, "Asked %s to reincarnate itself (inbox message #%d); it writes its own handoff at a clean point\n", agentwire.ShortID(resp.ConvID), resp.MessageID)
 		return rcOK
 	}
 	if resp.CallerConv != "" {
 		fmt.Fprintf(stdout, "Reincarnated %s -> %s (called by %s)\n",
-			short(resp.OldConv), short(resp.NewConv), shortAgentID(resp.CallerAgentID, resp.CallerConv))
+			agentwire.ShortID(resp.OldConv), agentwire.ShortID(resp.NewConv), agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	} else {
-		fmt.Fprintf(stdout, "Reincarnated %s -> %s\n", short(resp.OldConv), short(resp.NewConv))
+		fmt.Fprintf(stdout, "Reincarnated %s -> %s\n", agentwire.ShortID(resp.OldConv), agentwire.ShortID(resp.NewConv))
 	}
 	if resp.AttachCmd != "" {
 		fmt.Fprintf(stdout, "  attach: %s\n", resp.AttachCmd)

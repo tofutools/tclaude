@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -431,7 +431,7 @@ func cleanupAgentDirectoriesAfterRetire(convID string, shutdownRequested bool) {
 		if cleanupErr != nil {
 			slog.Warn("retire: agent-owned directory cleanup failed",
 				"conv", convID, "removed_roots", removed, "error", cleanupErr)
-			postRetireWorktreeNotice(agent.FreshTitle(convID),
+			postRetireWorktreeNotice(agentwire.FreshTitle(convID),
 				"Retire agent-owned directory cleanup failed",
 				"agent-owned cache directories were kept: "+cleanupErr.Error())
 		}
@@ -453,7 +453,7 @@ func cleanupAgentDirectoriesAfterRetire(convID string, shutdownRequested bool) {
 		}
 		slog.Warn("retire: agent-owned directories kept because agent did not exit within grace",
 			"conv", convID, "grace", retireWorktreeExitGrace)
-		postRetireWorktreeNotice(agent.FreshTitle(convID),
+		postRetireWorktreeNotice(agentwire.FreshTitle(convID),
 			"Retire agent-owned directories kept",
 			"agent-owned cache directories were kept because the agent did not exit within "+retireWorktreeExitGrace.String())
 	})

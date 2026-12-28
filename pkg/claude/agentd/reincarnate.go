@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -326,7 +326,7 @@ func decodeReincarnateBody(w http.ResponseWriter, r *http.Request) (reincarnateB
 	// grouped or solo — rides the inbox as an agent_messages row (the
 	// universal-inbox transport), so it tolerates the same ≤16384-byte,
 	// newline-friendly charset as a spawn --initial-message.
-	limit := agent.MaxInitialMessageBytes
+	limit := agentwire.MaxInitialMessageBytes
 	if warning, own := r.Context().Value(ownFollowUpKey{}).(string); own {
 		body.warning = warning
 		limit = ownFollowUpMaxBytes
@@ -1272,8 +1272,8 @@ func reincarnationTitles(target, cwd string) (successorTitle, retiredTitle strin
 	prevTitle := ""
 	if t, ok := harnessNativeTitle(target); ok {
 		prevTitle = t
-	} else if row := agent.FreshConvRowAt(target, cwd); row != nil {
-		prevTitle = agent.DisplayTitle(row)
+	} else if row := agentwire.FreshConvRowAt(target, cwd); row != nil {
+		prevTitle = agentwire.DisplayTitle(row)
 	}
 	// successorTitle is the stable base name the living generation keeps
 	// (any legacy `-r-<N>` on prevTitle is stripped); retiredTitle /
@@ -1345,7 +1345,7 @@ func reincarnationHandoffAuthor(caller, target string) string {
 // claims a message that doesn't exist, and it inlines the handoff REGARDLESS of
 // length: a reincarnation whose successor gets no handoff comes up idle, which
 // is the whole failure this path exists to prevent, and the follow-up is capped
-// at agent.MaxInitialMessageBytes so it always fits in argv.
+// at agentwire.MaxInitialMessageBytes so it always fits in argv.
 func buildReincarnationLaunchPrompt(title, handoffAuthor string, msgID int64, followUp string, inlineMaxChars int) string {
 	body := strings.TrimSpace(followUp)
 	welcome := "you are a fresh reincarnation"

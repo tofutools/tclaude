@@ -28,8 +28,8 @@ export const FAST_MODE_TRI_OPTIONS = { unset: 'Harness default (config.toml)' };
 // The two provenance tiers that need no announcement: an explicit request was
 // typed by whoever is reading the result, and a harness default names no tier
 // anyone can go and change. Everything else is a profile deciding something on
-// the operator's behalf. Kept byte-identical to agent.ProvExplicit /
-// agent.ProvHarnessDefault — they arrive on the wire as these exact strings.
+// the operator's behalf. Kept byte-identical to agentwire.ProvExplicit /
+// agentwire.ProvHarnessDefault — they arrive on the wire as these exact strings.
 const PROV_EXPLICIT = 'explicit';
 const PROV_HARNESS_DEFAULT = 'harness default';
 

@@ -6,16 +6,17 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // A member@peer verb's reply says it is the peer's untrusted account, and
 // what the remote verb left out.
 func TestMemberVerbCLIShowsRemoteMarker(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	reply := `{"conv_id":"remote-conv","action":"stopped","remote":{"target":"builder@bob","untrusted":true},"remote_note":"the agent's worktree was kept"}`
-	DaemonRequestImpl = func(_, _ string, _ any, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _ any, out any, _ agentwire.DaemonOpts) error {
 		return json.Unmarshal([]byte(reply), out)
 	}
 
@@ -38,10 +39,10 @@ func TestMemberVerbCLIShowsRemoteMarker(t *testing.T) {
 // A remote reincarnate asks the peer's agent to reincarnate itself: the CLI
 // says so, not that a successor exists.
 func TestRemoteReincarnateCLISaysItAsked(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, _ string, _ any, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, _ string, _ any, out any, _ agentwire.DaemonOpts) error {
 		return json.Unmarshal([]byte(`{"mode":"self","conv_id":"remote-conv","message_id":3,"remote":{"target":"builder@bob","untrusted":true},"remote_note":"your follow-up was not sent"}`), out)
 	}
 	var stdout, stderr bytes.Buffer

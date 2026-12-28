@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -436,14 +436,14 @@ func TestExternalSteward_CredentialIsNeverRecorded(t *testing.T) {
 
 	// What the CLI sends: the replay table must not keep the response either.
 	req := testharness.JSONRequest(t, http.MethodPost, "/v1/external-stewards", map[string]any{"name": "second"})
-	req.Header.Set(agent.IdempotencyKeyHeader, "3f2b8c1e-5a44-4e7e-9a55-0d6f7f3a1c21")
-	req.Header.Set(agent.RequestDigestHeader, "digest")
+	req.Header.Set(agentwire.IdempotencyKeyHeader, "3f2b8c1e-5a44-4e7e-9a55-0d6f7f3a1c21")
+	req.Header.Set(agentwire.RequestDigestHeader, "digest")
 	rec := testharness.Serve(s.f.Mux, agentd.AsHumanPeer(req))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "tcls_")
 	req = testharness.JSONRequest(t, http.MethodPost, "/v1/external-stewards/assistant/renew", map[string]any{})
-	req.Header.Set(agent.IdempotencyKeyHeader, "7a1d2e3f-6b55-4f8f-8b66-1e7a8f4b2d32")
-	req.Header.Set(agent.RequestDigestHeader, "digest")
+	req.Header.Set(agentwire.IdempotencyKeyHeader, "7a1d2e3f-6b55-4f8f-8b66-1e7a8f4b2d32")
+	req.Header.Set(agentwire.RequestDigestHeader, "digest")
 	rec = testharness.Serve(s.f.Mux, agentd.AsHumanPeer(req))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	d, err := db.Open()

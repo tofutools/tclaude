@@ -31,8 +31,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -563,7 +563,7 @@ func seedDocAgent(t *testing.T, f *testharness.Flow, groupID int64, group string
 	}
 	// Title the conversation without clobbering the branch the .jsonl scan
 	// just indexed (HaveConvWithTitle upserts a bare row).
-	conv := agent.FreshConvRowResolved(a.conv)
+	conv := agentwire.FreshConvRowResolved(a.conv)
 	if conv == nil {
 		t.Fatalf("conv_index scan for %s", a.title)
 	}
@@ -873,7 +873,7 @@ func seedLearnOfflineConv(t *testing.T, f *testharness.Flow, conv, title string)
 	if err := cc.Start(); err != nil {
 		t.Fatalf("transcript %s: %v", title, err)
 	}
-	row := agent.FreshConvRowAt(conv, learnProject)
+	row := agentwire.FreshConvRowAt(conv, learnProject)
 	if row == nil {
 		t.Fatalf("conv_index scan for %s", title)
 	}
@@ -891,7 +891,7 @@ func seedLearnSession(t *testing.T, f *testharness.Flow, a learnAgent) {
 		cwd, branch = learnProject+"-"+a.branch, a.branch
 	}
 	f.HaveAliveSessionOnBranch(a.conv, label, "tmux-"+a.title, cwd, branch)
-	conv := agent.FreshConvRowResolved(a.conv)
+	conv := agentwire.FreshConvRowResolved(a.conv)
 	if conv == nil {
 		t.Fatalf("conv_index scan for %s", a.title)
 	}

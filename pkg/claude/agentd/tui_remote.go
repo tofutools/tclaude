@@ -22,7 +22,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"golang.org/x/term"
 )
@@ -99,12 +99,12 @@ func resolveTUIOperatorToken(p *tuiDashboardParams, directSet, remoteSet bool) (
 		}
 		return readRemoteTUIOperatorToken(source)
 	}
-	if token := agent.OperatorToken(); token != "" {
+	if token := agentwire.OperatorToken(); token != "" {
 		return token, nil
 	}
 	return "", fmt.Errorf(
 		"no operator token available; use --operator-token, --remote-operator-token, or export %s",
-		agent.HumanTokenEnvVar,
+		agentwire.HumanTokenEnvVar,
 	)
 }
 
@@ -521,9 +521,9 @@ func (a *remoteTUIAPI) do(method, path string, in, out any) error {
 	// session. Origin lets subsequent cookie-authenticated requests pass the
 	// dashboard's same-origin check; it is derived from the target, never
 	// caller-supplied independently.
-	req.Header.Set(agent.HumanTokenHeader, a.token)
+	req.Header.Set(agentwire.HumanTokenHeader, a.token)
 	req.Header.Set("Origin", a.origin)
-	if err := agent.PrepareIdempotentRequest(req); err != nil {
+	if err := agentwire.PrepareIdempotentRequest(req); err != nil {
 		return fmt.Errorf("prepare %s %s for retry: %w", method, path, err)
 	}
 

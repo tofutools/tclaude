@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -503,7 +503,7 @@ func taskboardAgentName(agentID string) string {
 	if err != nil || conv == "" {
 		return ""
 	}
-	if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle && !agent.PassesForOperator(t) {
+	if t := agentwire.CachedTitle(conv); t != "" && t != agentwire.UnknownTitle && !agentwire.PassesForOperator(t) {
 		return t
 	}
 	return ""

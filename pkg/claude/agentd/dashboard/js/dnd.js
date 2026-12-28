@@ -233,7 +233,7 @@ function bindDnd() {
     // The rotation-immune stable agent_id (falls back to the conv-id for a
     // pre-identity / plain-conversation row). Carried alongside `conv` in
     // the payload: the runDnd* endpoint calls route by `agent` (resolved
-    // server-side via agent.ResolveSelector), while the optimistic
+    // server-side via agentwire.ResolveSelector), while the optimistic
     // lastSnapshot splice in runDndMove still correlates on `conv` (member
     // rows are keyed by conv_id there) — so neither path breaks (JOH-322).
     const agent = row.getAttribute('data-dnd-agent') || conv;

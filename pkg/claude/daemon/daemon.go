@@ -13,14 +13,26 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tofutools/tclaude/docs"
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentd/dashboard"
 )
 
-// HandIn gives agentd the page and the docs. The commands below do it; a test
+// HandIn gives agentd the page, the docs and the chat's skill. The commands below do it; a test
 // that starts the daemon's routes by itself calls it first.
 func HandIn() {
-	agentd.SetFiles(agentd.Files{Page: dashboard.FS, Docs: docs.FS})
+	agentd.SetFiles(agentd.Files{Page: dashboard.FS, Docs: docs.FS, ChatSkill: agentd.ChatSkill{
+		Hint: agent.ChatSkillHint, State: agent.ChatSkillState, Install: installChatSkill,
+	}})
+}
+
+func installChatSkill() ([]string, error) {
+	installed, err := agent.InstallChatSkills()
+	var paths []string
+	for _, s := range installed {
+		paths = append(paths, s.Path)
+	}
+	return paths, err
 }
 
 // Cmd is `tclaude agentd`.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -23,7 +24,7 @@ import (
 
 func briefNoteOf(t *testing.T, raw []byte) string {
 	t.Helper()
-	var out agent.SpawnResponse
+	var out agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(raw, &out))
 	return out.BriefNote
 }
@@ -67,7 +68,7 @@ func TestSpawn_AnAgentThatCannotRunTclaudeGetsItsWholeBriefing(t *testing.T) {
 func TestSpawn_ABriefingTooLongForTheStartLineIsSaid(t *testing.T) {
 	f := newFlow(t)
 	f.HaveGroup("crew")
-	brief := strings.Repeat("'", agent.MaxInitialMessageBytes)
+	brief := strings.Repeat("'", agentwire.MaxInitialMessageBytes)
 	spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "one", "harness": "codex", "sandbox": harness.SandboxReadOnly, "initial_message": brief})
 	require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
 	assert.Contains(t, briefNoteOf(t, spawn.Raw), "has not got its startup briefing")
@@ -77,7 +78,7 @@ func TestSpawn_ABriefingTooLongForTheStartLineIsSaid(t *testing.T) {
 	spawn = f.AsHuman().SpawnWith("crew", map[string]any{"name": "three", "approval": "dontAsk", "sandbox": "off", "initial_message": brief})
 	require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
 	assert.Contains(t, briefNoteOf(t, spawn.Raw), "only if your settings allow")
-	var out agent.SpawnResponse
+	var out agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(spawn.Raw, &out))
 	assert.Contains(t, out.Resolved.Warnings, out.BriefNote, "where the CLI and the console show it")
 }

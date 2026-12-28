@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -208,7 +209,7 @@ func runSandboxImplShow(p *sandboxImplShowParams, stdout, stderr io.Writer) int 
 	}
 	var resp sandboxImplResp
 	if err := sandboxDaemonRequest(http.MethodGet,
-		target, nil, &resp, DaemonOpts{}); err != nil {
+		target, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -274,9 +275,9 @@ func runSandboxImplSet(p *sandboxImplSetParams, stdout, stderr io.Writer) int {
 	}
 	var resp sandboxImplResp
 	if err := sandboxDaemonRequest(http.MethodPost,
-		target, body, &resp, DaemonOpts{AskHuman: ask, Timeout: sandboxImplSetTimeout}); err != nil {
+		target, body, &resp, agentwire.DaemonOpts{AskHuman: ask, Timeout: sandboxImplSetTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		var daemonErr *DaemonError
+		var daemonErr *agentwire.DaemonError
 		if errors.As(err, &daemonErr) && daemonErr.Code == sandboxMoveOutConfirmCode {
 			fmt.Fprintln(stderr, "Run again with --yes to move them.")
 		}
@@ -299,12 +300,12 @@ func sandboxLegacyPath(target string) string {
 // /sandbox-impl one when the daemon is too old to know the new verb (a CLI
 // upgraded before its daemon was restarted). An unknown verb is refused before
 // any work, so the retry cannot repeat an assignment.
-func sandboxDaemonRequest(method, target string, body any, out any, opts DaemonOpts) error {
-	err := DaemonRequest(method, sandboxPath(target), body, out, opts)
-	var daemonErr *DaemonError
+func sandboxDaemonRequest(method, target string, body any, out any, opts agentwire.DaemonOpts) error {
+	err := agentwire.DaemonRequest(method, sandboxPath(target), body, out, opts)
+	var daemonErr *agentwire.DaemonError
 	if errors.As(err, &daemonErr) && daemonErr.Status == http.StatusNotFound &&
 		strings.Contains(daemonErr.Msg, "unknown verb sandbox ") {
-		return DaemonRequest(method, sandboxLegacyPath(target), body, out, opts)
+		return agentwire.DaemonRequest(method, sandboxLegacyPath(target), body, out, opts)
 	}
 	return err
 }
@@ -321,7 +322,7 @@ func printSandboxImpl(resp *sandboxImplResp, asJSON bool, stdout, stderr io.Writ
 		}
 		return rcOK
 	}
-	label := short(resp.ConvID)
+	label := agentwire.ShortID(resp.ConvID)
 	if resp.Previous != "" && resp.Previous != resp.Implementation {
 		fmt.Fprintf(stdout, "%s: sandbox implementation %s → %s\n",
 			label, sandboxImplementationDisplayName(resp.Previous), sandboxImplementationDisplayName(resp.Implementation))

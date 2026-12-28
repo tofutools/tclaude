@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 )
 
 func TestCredentialsCLIConfirmationAndChosenSet(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	calls := []string{}
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls = append(calls, path)
 		require.Equal(t, "POST", method)
 		require.True(t, opts.NoRetry)
@@ -30,11 +31,11 @@ func TestCredentialsCLIConfirmationAndChosenSet(t *testing.T) {
 	require.Contains(t, stdout.String(), "peer_view")
 }
 func TestCredentialsCLILocalRestoreAndListing(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	calls := []string{}
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls = append(calls, method+" "+path)
 		return json.Unmarshal([]byte(`{"receipt":{"backup_id":"abc","backup_location":"/private"},"backups":[]}`), out)
 	}

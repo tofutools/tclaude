@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -129,7 +129,7 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		route.summary.from = group
 		return route
 	case "POST /v1/groups/{name}/spawn":
-		route := routeOf(group, func(s *rightsSummary, body *agent.SpawnRequest) error { return s.spawn(r, body) })
+		route := routeOf(group, func(s *rightsSummary, body *agentwire.SpawnRequest) error { return s.spawn(r, body) })
 		route.noBody = "{}"
 		return route
 	case "POST /v1/scribe":
@@ -201,9 +201,9 @@ func (e errUnclearRequest) Error() string {
 	return "the operator cannot be asked about this request as it is: " + e.why
 }
 
-// plainSpawnRequest is agent.SpawnRequest without its own way of being decoded, which takes
+// plainSpawnRequest is agentwire.SpawnRequest without its own way of being decoded, which takes
 // fields that nobody knows.
-type plainSpawnRequest agent.SpawnRequest
+type plainSpawnRequest agentwire.SpawnRequest
 
 // decodeClearly decodes raw as the handlers do, but refuses what a reader could take for
 // something else: a field that is there twice or that the handler doesn't know, and more
@@ -217,7 +217,7 @@ func decodeClearly(raw []byte, body any) error {
 		return errUnclearRequest{"it has the field " + quoted(key) + " twice"}
 	}
 	strict := []any{body}
-	if _, ok := body.(*agent.SpawnRequest); ok {
+	if _, ok := body.(*agentwire.SpawnRequest); ok {
 		strict = append(strict, &plainSpawnRequest{})
 	}
 	for _, into := range strict {

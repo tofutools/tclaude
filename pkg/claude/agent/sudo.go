@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -114,7 +115,7 @@ func runSudoRequest(p *sudoRequestParams, stdout, stderr io.Writer) int {
 		"duration": p.Duration,
 		"reason":   p.Reason,
 	}
-	opts := DaemonOpts{}
+	opts := agentwire.DaemonOpts{}
 	if t := strings.TrimSpace(p.Target); t != "" {
 		body["target"] = t
 	} else {
@@ -128,7 +129,7 @@ func runSudoRequest(p *sudoRequestParams, stdout, stderr io.Writer) int {
 			return rcInvalidArg
 		}
 		body["wait"] = wait.String()
-		opts.Timeout = approvalClientTimeout(wait)
+		opts.Timeout = agentwire.ApprovalClientTimeout(wait)
 		if !p.JSON {
 			fmt.Fprintf(stderr, "Asking the human to approve sudo (waiting up to %s)...\n", wait)
 		}
@@ -139,7 +140,7 @@ func runSudoRequest(p *sudoRequestParams, stdout, stderr io.Writer) int {
 		ConvID    string          `json:"conv_id"`
 		AgentID   string          `json:"agent_id"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/sudo", body, &resp, opts); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/sudo", body, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -154,7 +155,7 @@ func runSudoRequest(p *sudoRequestParams, stdout, stderr io.Writer) int {
 	verb := "Sudo approved"
 	if strings.TrimSpace(p.Target) != "" {
 		// Lead with the stable agent_id (conv-id is the snapshot behind it).
-		verb = "Sudo granted to " + shortAgentID(resp.AgentID, resp.ConvID)
+		verb = "Sudo granted to " + agentwire.ShortAgentID(resp.AgentID, resp.ConvID)
 	}
 	if exp.IsZero() {
 		fmt.Fprintln(stdout, verb+".")
@@ -301,7 +302,7 @@ func runSudoRevoke(p *sudoRevokeParams, stdin io.Reader, stdout, stderr io.Write
 			Revoked int64 `json:"revoked"`
 			ID      int64 `json:"id"`
 		}
-		if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -314,12 +315,12 @@ func runSudoRevoke(p *sudoRevokeParams, stdin io.Reader, stdout, stderr io.Write
 			ConvID  string `json:"conv_id"`
 			AgentID string `json:"agent_id"`
 		}
-		if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
 		// Lead with the stable agent_id (conv-id is the snapshot behind it).
-		fmt.Fprintf(stdout, "Revoked %d grant(s) for %s.\n", resp.Revoked, shortAgentID(resp.AgentID, resp.ConvID))
+		fmt.Fprintf(stdout, "Revoked %d grant(s) for %s.\n", resp.Revoked, agentwire.ShortAgentID(resp.AgentID, resp.ConvID))
 		return rcOK
 	case p.All:
 		// Confirm before nuking unless --force. The bulk path is the
@@ -339,7 +340,7 @@ func runSudoRevoke(p *sudoRevokeParams, stdin io.Reader, stdout, stderr io.Write
 			Revoked int64  `json:"revoked"`
 			Scope   string `json:"scope"`
 		}
-		if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}

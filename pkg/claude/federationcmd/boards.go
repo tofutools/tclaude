@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 type boardCommandParams struct {
@@ -249,7 +250,7 @@ func runBoardCommand(p *boardCommandParams, stdout, stderr io.Writer) int {
 	if p.Action == "updates" {
 		timeout = 150 * time.Second // longer than the daemon's two-minute board check
 	}
-	if err := agent.DaemonRequest(method, path, body, &out, agent.DaemonOpts{NoRetry: true, Timeout: timeout}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{NoRetry: true, Timeout: timeout}); err != nil {
 		return fail(stderr, err)
 	}
 	if m, ok := out.(map[string]any); ok && !p.JSON && p.Action == "updates" && method == "GET" {

@@ -9,6 +9,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -59,7 +60,7 @@ func humanInboxRequest(peer, method, tail string, body any, stdout, stderr io.Wr
 		return rc
 	}
 	var result any
-	if err := agent.DaemonRequest(method, "/v1/federation/peer/"+url.PathEscape(peer)+"/"+tail, body, &result, agent.DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/federation/peer/"+url.PathEscape(peer)+"/"+tail, body, &result, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		return fail(stderr, err)
 	}
 	return printJSON(stdout, result)

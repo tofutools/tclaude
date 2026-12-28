@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
 	"github.com/tofutools/tclaude/pkg/federation/jobstream"
@@ -66,7 +67,7 @@ func runFederationJobs(p *jobRunParams) int {
 	} else {
 		body["nodes"] = p.Node
 	}
-	if e := agent.DaemonRequest(http.MethodPost, "/v1/federation/jobs", body, &submitted, agent.DaemonOpts{}); e != nil {
+	if e := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/jobs", body, &submitted, agentwire.DaemonOpts{}); e != nil {
 		return fail(cliStderr, e)
 	}
 	summaries := make([]jobSummary, max(1, len(submitted.Results)))

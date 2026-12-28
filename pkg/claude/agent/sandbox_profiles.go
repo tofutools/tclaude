@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -140,7 +141,7 @@ func runSandboxProfilesPlan(p *sandboxProfilesPlanParams, stdout, stderr io.Writ
 		For:            strings.TrimSpace(p.For),
 	}
 	var result sandboxProfilePlanJSON
-	if err := DaemonRequest(http.MethodPost, "/v1/sandbox-profile-plan", request, &result, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/sandbox-profile-plan", request, &result, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -240,7 +241,7 @@ func runSandboxProfilesLs(p *sandboxProfilesLsParams, stdout, stderr io.Writer) 
 		return rc
 	}
 	var profiles []sandboxProfileJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/sandbox-profiles", nil, &profiles, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/sandbox-profiles", nil, &profiles, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
@@ -257,7 +258,7 @@ func runSandboxProfilesLs(p *sandboxProfilesLsParams, stdout, stderr io.Writer) 
 	for _, profile := range profiles {
 		network, sockets := sandboxProfileAxisLabels(profile)
 		fmt.Fprintf(stdout, "%-24s  %10d  %11d  %10d  %8d  %10s  %10s\n",
-			truncate(profile.Name, 24), len(profile.Filesystem), len(profile.Environment),
+			agentwire.Truncate(profile.Name, 24), len(profile.Filesystem), len(profile.Environment),
 			len(profile.AgentDirectories), len(profile.Includes), network, sockets)
 	}
 	return rcOK
@@ -293,9 +294,9 @@ func runSandboxProfilesShow(p *sandboxProfilesShowParams, stdout, stderr io.Writ
 			query.Add("for", target)
 		}
 		var predicted sandboxProfileEnforcementJSON
-		if err := DaemonRequest(http.MethodGet,
+		if err := agentwire.DaemonRequest(http.MethodGet,
 			"/v1/sandbox-profiles/"+url.PathEscape(name)+"/enforcement?"+query.Encode(),
-			nil, &predicted, DaemonOpts{}); err != nil {
+			nil, &predicted, agentwire.DaemonOpts{}); err != nil {
 			return printSandboxProfileDaemonError(stderr, err)
 		}
 		enforcement = &predicted
@@ -307,7 +308,7 @@ func runSandboxProfilesShow(p *sandboxProfilesShowParams, stdout, stderr io.Writ
 		}
 	}
 	var profile sandboxProfileJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/sandbox-profiles/"+url.PathEscape(name), nil, &profile, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/sandbox-profiles/"+url.PathEscape(name), nil, &profile, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -575,7 +576,7 @@ func runSandboxProfilesDraft(p *sandboxProfilesDraftParams, stdin io.Reader, std
 		Message       string                       `json:"message"`
 		AccessNotices []sandboxpolicy.AccessNotice `json:"notices,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/sandbox-profile-drafts/"+url.PathEscape(token), body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/sandbox-profile-drafts/"+url.PathEscape(token), body, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	fmt.Fprintln(stdout, "Draft validated and sent to the dashboard. It has not been saved; the human must preview and explicitly save it.")
@@ -607,7 +608,7 @@ func runSandboxProfilesCreate(p *sandboxProfilesFileParams, stdin io.Reader, std
 		Name          string                       `json:"name"`
 		AccessNotices []sandboxpolicy.AccessNotice `json:"notices,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/sandbox-profiles", profile, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/sandbox-profiles", profile, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Created sandbox profile %q (#%d)\n", resp.Name, resp.ID)
@@ -647,7 +648,7 @@ func runSandboxProfilesEdit(p *sandboxProfilesEditParams, stdin io.Reader, stdou
 		Name          string                       `json:"name"`
 		AccessNotices []sandboxpolicy.AccessNotice `json:"notices,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/sandbox-profiles/"+url.PathEscape(name), profile, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/sandbox-profiles/"+url.PathEscape(name), profile, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	printLibraryUpdated(stdout, "sandbox profile", name, resp.Name)
@@ -672,7 +673,7 @@ func runSandboxProfilesRm(p *sandboxProfilesRmParams, stdout, stderr io.Writer) 
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/sandbox-profiles/"+url.PathEscape(name), nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/sandbox-profiles/"+url.PathEscape(name), nil, nil, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Deleted sandbox profile %q\n", name)
@@ -697,7 +698,7 @@ func runSandboxProfilesDefaultShow(p *sandboxProfilesJSONParams, stdout, stderr 
 		return rc
 	}
 	var resp sandboxProfileAssignmentJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/sandbox-profile-default", nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/sandbox-profile-default", nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -761,7 +762,7 @@ func runSandboxProfilesGroupShow(p *sandboxProfilesGroupShowParams, stdout, stde
 		return rc
 	}
 	var resp sandboxProfileAssignmentJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/sandbox-profile", nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/sandbox-profile", nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -826,7 +827,7 @@ func mutateSandboxProfileAssignment(method, path, group, name string, stdout, st
 	if method == http.MethodPut {
 		body = map[string]any{"name": name}
 	}
-	if err := DaemonRequest(method, path, body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if group == "" {
@@ -957,7 +958,7 @@ func runSandboxProfilesImport(p *sandboxProfilesImportParams, stdin io.Reader, s
 		Skipped  []string `json:"skipped"`
 		Warnings []string `json:"warnings"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/sandbox-profiles/import", env, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/sandbox-profiles/import", env, &resp, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -1091,7 +1092,7 @@ func runHarnessConfigRepairs(p *harnessConfigRepairsParams, stdout, stderr io.Wr
 	if p.IncludeRetired {
 		path += "?include_retired=1"
 	}
-	if err := DaemonRequest(http.MethodGet, path, nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &out, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -1118,7 +1119,7 @@ func runHarnessConfigRepairs(p *harnessConfigRepairsParams, stdout, stderr io.Wr
 				source = "-"
 			}
 			fmt.Fprintf(stdout, "%-28s  %-9s  %-9s  %-18s  %-9s  %s\n",
-				truncate(name, 28), a.Requested, a.Current, truncate(source, 18), a.Change, online)
+				agentwire.Truncate(name, 28), a.Requested, a.Current, agentwire.Truncate(source, 18), a.Change, online)
 		}
 	}
 	for _, limit := range out.Limits {

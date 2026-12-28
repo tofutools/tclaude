@@ -359,7 +359,7 @@ func RenderTable(stdout io.Writer, entries []SessionEntry, showProject, long boo
 // convDisplayTitle renders a conv's canonical "[title]: prompt" string,
 // falling back to the agent's spawn-time pending name when the conv has no
 // real custom title. This mirrors the dashboard's title resolution
-// (agent.FreshTitle: custom title → pending name → summary → first prompt),
+// (agentwire.FreshTitle: custom title → pending name → summary → first prompt),
 // so a not-yet-renamed agent — e.g. a Codex agent whose out-of-band title
 // write hasn't landed (JOH-216) — shows its designated name instead of its
 // raw first prompt. pendingByConv may be nil; a conv absent from it falls

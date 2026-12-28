@@ -22,6 +22,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -165,7 +166,7 @@ func del(stderr io.Writer, path string, in any) int {
 	if rc := agent.RequireDaemonOrExit(stderr); rc != 0 {
 		return rc
 	}
-	if err := agent.DaemonRequest(http.MethodDelete, path, in, nil, agent.DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, in, nil, agentwire.DaemonOpts{}); err != nil {
 		return fail(stderr, err)
 	}
 	return 0
@@ -669,7 +670,7 @@ func runExtend(p *extendParams, stdout, stderr io.Writer) int {
 	var resp struct {
 		Links []linkAgain `json:"links_again"`
 	}
-	if err := agent.DaemonRequest(http.MethodPatch, "/v1/federation/grants", body, &resp, agent.DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/federation/grants", body, &resp, agentwire.DaemonOpts{}); err != nil {
 		return fail(stderr, err)
 	}
 	defer printLinksWork(stdout, resp.Links)

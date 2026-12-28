@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -205,7 +205,7 @@ func parseWorkflowPerformers(q url.Values, bundle pwf.Bundle) ([]workflowPerform
 		if slices.ContainsFunc(out, func(p workflowPerformer) bool { return p.Role == role }) {
 			return nil, fmt.Errorf("role %q is given two performers", role)
 		}
-		res, _, err := agent.ResolveSelector(selector)
+		res, _, err := agentwire.ResolveSelector(selector)
 		if err != nil {
 			return nil, err
 		}

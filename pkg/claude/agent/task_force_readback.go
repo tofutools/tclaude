@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -102,7 +103,7 @@ func forceLivenessGlyph(live string) string {
 // process-less template).
 func fetchForceProcess(group string) (*processStateView, error) {
 	var st processStateView
-	err := DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/process", nil, &st, DaemonOpts{})
+	err := agentwire.DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/process", nil, &st, agentwire.DaemonOpts{})
 	if err != nil {
 		if isDaemonStatus(err, http.StatusNotFound) {
 			return nil, nil
@@ -116,7 +117,7 @@ func fetchForceProcess(group string) (*processStateView, error) {
 // (nil, nil) when there is no pending choreography (the waves GET 404s).
 func fetchForceWaves(group string) (*waveStatusView, error) {
 	var wv waveStatusView
-	err := DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/waves", nil, &wv, DaemonOpts{})
+	err := agentwire.DaemonRequest(http.MethodGet, "/v1/groups/"+url.PathEscape(group)+"/waves", nil, &wv, agentwire.DaemonOpts{})
 	if err != nil {
 		if isDaemonStatus(err, http.StatusNotFound) {
 			return nil, nil
@@ -126,11 +127,11 @@ func fetchForceWaves(group string) (*waveStatusView, error) {
 	return &wv, nil
 }
 
-// isDaemonStatus reports whether err is a DaemonError carrying the given HTTP
+// isDaemonStatus reports whether err is an agentwire.DaemonError carrying the given HTTP
 // status — used to treat an endpoint's documented 404 (no process / no waves) as
 // a clean "absent" rather than a hard failure.
 func isDaemonStatus(err error, status int) bool {
-	de, ok := err.(*DaemonError)
+	de, ok := err.(*agentwire.DaemonError)
 	return ok && de.Status == status
 }
 
@@ -413,7 +414,7 @@ func runTaskForceStatus(p *taskForceStatusParams, stdout, stderr io.Writer) int 
 	// gracefully (MembersAccessible=false), still seeing mission / phase / waves
 	// / rhythms.
 	var members []forceMemberView
-	cerr := DaemonRequest(http.MethodGet, FreshReadPath("/v1/groups/"+url.PathEscape(group)+"/context", p.NoCache), nil, &members, DaemonOpts{})
+	cerr := agentwire.DaemonRequest(http.MethodGet, FreshReadPath("/v1/groups/"+url.PathEscape(group)+"/context", p.NoCache), nil, &members, agentwire.DaemonOpts{})
 	switch {
 	case cerr == nil:
 		view.MembersAccessible = true
@@ -432,7 +433,7 @@ func runTaskForceStatus(p *taskForceStatusParams, stdout, stderr io.Writer) int 
 	var cronResp struct {
 		Jobs []cronJobJSON `json:"jobs"`
 	}
-	if err := DaemonRequest(http.MethodGet, "/v1/cron", nil, &cronResp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/cron", nil, &cronResp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: reading rhythms: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -531,7 +532,7 @@ func printTaskForceStatus(stdout io.Writer, v *taskForceStatusView) {
 		for _, j := range v.Rhythms {
 			name := j.Name
 			if name == "" {
-				name = truncate(j.Body, 32)
+				name = agentwire.Truncate(j.Body, 32)
 			}
 			role := ""
 			if j.TargetRole != "" && j.TargetRole != "all" {
@@ -570,7 +571,7 @@ func printForceRolesRollup(stdout io.Writer, members []forceMemberView) {
 			live := forceMemberLiveness(m.Online, m.Status)
 			name := m.Title
 			if name == "" {
-				name = short(m.ConvID)
+				name = agentwire.ShortID(m.ConvID)
 			}
 			pill := forceLivenessGlyph(live) + " " + name
 			if m.HasSnapshot && m.ContextPct > 0 {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -457,7 +457,7 @@ func runPowerOn(targets []string) []powerAgentOutcome {
 func runPowerOnWithResume(targets []string, resume func(string) memberOpResult) []powerAgentOutcome {
 	outcomes := make([]powerAgentOutcome, len(targets))
 	forEachAgentConcurrently(targets, powerOnConcurrency, func(i int, convID string) {
-		out := powerAgentOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agent.FreshTitle(convID)}
+		out := powerAgentOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID)}
 		res := resume(convID)
 		switch res.Action {
 		case "resumed":
@@ -525,7 +525,7 @@ func escalateShutdown(convID string, grace time.Duration) powerAgentOutcome {
 // power buttons now run the SAME ladder every other stop runs, with the
 // per-request grace as its deadline, so there is one definition of "stopped".
 func escalateShutdownUnderLaunchLock(convID string, grace time.Duration) powerAgentOutcome {
-	out := powerAgentOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agent.FreshTitle(convID)}
+	out := powerAgentOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID)}
 
 	stopped, outcome := stopOneConvUnderLaunchLock(
 		convID, false, db.AgentExitActionStop, "", stopWaitForExit(grace),

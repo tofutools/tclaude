@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -154,7 +155,7 @@ func runConfigImport(p *configImportParams, stdin io.Reader, out, stderr io.Writ
 		SecurityChanges int                        `json:"security_changes"`
 		NeedsHuman      string                     `json:"needs_human,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/config-bundle/import", in, &response, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/config-bundle/import", in, &response, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		printConfigBundleError(stderr, err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -193,7 +194,7 @@ func runConfigImport(p *configImportParams, stdin io.Reader, out, stderr io.Writ
 
 func printConfigBundleError(out io.Writer, err error) {
 	fmt.Fprintln(out, err)
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if errors.As(err, &de) {
 		var detail struct {
 			Flags   []configbundle.Flag `json:"flags"`

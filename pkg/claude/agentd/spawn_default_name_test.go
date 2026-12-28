@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestDerivedGroupSpawnName(t *testing.T) {
@@ -17,6 +17,6 @@ func TestDerivedGroupSpawnName(t *testing.T) {
 	assert.True(t, isValidSpawnName(got))
 
 	long := derivedGroupSpawnName(strings.Repeat("x", 100), now, "abcdef")
-	require.LessOrEqual(t, len(long), agent.MaxSpawnNameLen)
+	require.LessOrEqual(t, len(long), agentwire.MaxSpawnNameLen)
 	assert.True(t, isValidSpawnName(long))
 }

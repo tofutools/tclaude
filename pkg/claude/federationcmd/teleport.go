@@ -8,7 +8,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -38,7 +38,7 @@ func runTeleportControl(mode string, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Errorf("unknown teleport mode %q", mode))
 	}
 	var out any
-	if err := agent.DaemonRequest(method, "/v1/federation/teleport", body, &out, agent.DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/federation/teleport", body, &out, agentwire.DaemonOpts{}); err != nil {
 		return fail(stderr, err)
 	}
 	return printJSON(stdout, out)

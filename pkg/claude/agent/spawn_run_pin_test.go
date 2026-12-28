@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -26,19 +27,19 @@ type spawnDaemon struct {
 
 func useSpawnDaemon(t *testing.T, d *spawnDaemon) {
 	t.Helper()
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool {
 		d.calls = append(d.calls, "available")
 		return true
 	}
-	DaemonRequestImpl = func(_, path string, body, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, body, out any, _ agentwire.DaemonOpts) error {
 		d.calls = append(d.calls, path)
 		if d.reply != nil {
 			return d.reply(path, body, out)
 		}
-		if resp, ok := out.(*SpawnResponse); ok {
-			*resp = SpawnResponse{Group: "alpha", ConvID: "conv-pin"}
+		if resp, ok := out.(*agentwire.SpawnResponse); ok {
+			*resp = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-pin"}
 		}
 		return nil
 	}
@@ -100,12 +101,12 @@ func worktreeSpawnDaemon(spawnErr error) *spawnDaemon {
 	return &spawnDaemon{reply: func(path string, _, out any) error {
 		switch path {
 		case "/v1/worktrees/prepare":
-			*out.(*WorktreePrepareResponse) = WorktreePrepareResponse{
+			*out.(*agentwire.WorktreePrepareResponse) = agentwire.WorktreePrepareResponse{
 				Path: "/repo/.worktrees/feat", Branch: "feat", Created: true, DiscardToken: "discard-pin", LaunchDir: "/repo/.worktrees/feat",
 			}
 			return nil
 		case "/v1/worktrees/discard":
-			*out.(*WorktreeDiscardResponse) = WorktreeDiscardResponse{Removed: true}
+			*out.(*agentwire.WorktreeDiscardResponse) = agentwire.WorktreeDiscardResponse{Removed: true}
 			return nil
 		}
 		return spawnErr
@@ -118,7 +119,7 @@ func TestRunSpawn_AFailedSpawnTearsDownTheWorktreeItMade(t *testing.T) {
 		nonInteractive bool
 	}{{"interactive", false}, {"non-interactive", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := worktreeSpawnDaemon(&DaemonError{Status: http.StatusBadRequest, Code: "invalid_arg", Msg: "pinned refusal"})
+			d := worktreeSpawnDaemon(&agentwire.DaemonError{Status: http.StatusBadRequest, Code: "invalid_arg", Msg: "pinned refusal"})
 			useSpawnDaemon(t, d)
 			stderr := new(bytes.Buffer)
 
@@ -135,7 +136,7 @@ func TestRunSpawn_AFailedSpawnTearsDownTheWorktreeItMade(t *testing.T) {
 }
 
 func TestRunSpawn_ASpawnThatTimesOutKeepsItsWorktree(t *testing.T) {
-	d := worktreeSpawnDaemon(&DaemonError{Status: http.StatusGatewayTimeout, Code: "timeout", Msg: "conv id poll timed out"})
+	d := worktreeSpawnDaemon(&agentwire.DaemonError{Status: http.StatusGatewayTimeout, Code: "timeout", Msg: "conv id poll timed out"})
 	useSpawnDaemon(t, d)
 	stderr := new(bytes.Buffer)
 
@@ -155,10 +156,10 @@ func TestRunSpawn_ASpawnThatTimesOutKeepsItsWorktree(t *testing.T) {
 func TestRunSpawn_AHarnessGateDecidesWhatIsSent(t *testing.T) {
 	d := &spawnDaemon{}
 	useSpawnDaemon(t, d)
-	var sent SpawnRequest
+	var sent agentwire.SpawnRequest
 	d.reply = func(_ string, body, out any) error {
-		sent = body.(SpawnRequest)
-		*out.(*SpawnResponse) = SpawnResponse{Group: "alpha", ConvID: "conv-pin"}
+		sent = body.(agentwire.SpawnRequest)
+		*out.(*agentwire.SpawnResponse) = agentwire.SpawnResponse{Group: "alpha", ConvID: "conv-pin"}
 		return nil
 	}
 	_, rc := RunSpawn(&SpawnParams{Group: "alpha", Harness: harness.DefaultName, RemoteControl: true}, new(bytes.Buffer), new(bytes.Buffer), new(bytes.Buffer))

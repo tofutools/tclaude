@@ -14,6 +14,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -109,7 +110,7 @@ func runNodeRuns(p *nodeRunParams, args []string, stdout, stderr io.Writer) int 
 				Online     bool   `json:"online"`
 			} `json:"peers"`
 		}
-		if err := agent.DaemonRequest("GET", "/v1/federation/status?summary=1", nil, &status, agent.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
+		if err := agentwire.DaemonRequest("GET", "/v1/federation/status?summary=1", nil, &status, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
 			return fail(stderr, err)
 		}
 		for _, peer := range status.Peers {
@@ -143,7 +144,7 @@ func runNodeRuns(p *nodeRunParams, args []string, stdout, stderr io.Writer) int 
 			result := nodeRunOutcome{Node: node, State: "failed"}
 			var job noderun.Job
 			request := func(method, tail string, in any) error {
-				if err := agent.DaemonRequest(method, nodeRunPath(node, tail), in, &job, agent.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
+				if err := agentwire.DaemonRequest(method, nodeRunPath(node, tail), in, &job, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
 					return err
 				}
 				if !noderun.ValidID(job.ID) || job.TimeoutSeconds < 1 || job.TimeoutSeconds > 86400 {
@@ -164,7 +165,7 @@ func runNodeRuns(p *nodeRunParams, args []string, stdout, stderr io.Writer) int 
 				in = nil
 			}
 			if err := request(method, tail, in); err != nil {
-				var de *agent.DaemonError
+				var de *agentwire.DaemonError
 				if errors.As(err, &de) && nodeRunOffline(de) {
 					result.State = "skipped"
 				}
@@ -186,7 +187,7 @@ func runNodeRuns(p *nodeRunParams, args []string, stdout, stderr io.Writer) int 
 				offset := int64(0)
 				for {
 					var chunk noderun.LogChunk
-					err := agent.DaemonRequest("GET", nodeRunPath(node, "/jobs/"+job.ID+"/logs?stream="+p.Log+"&offset="+fmt.Sprint(offset)), nil, &chunk, agent.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
+					err := agentwire.DaemonRequest("GET", nodeRunPath(node, "/jobs/"+job.ID+"/logs?stream="+p.Log+"&offset="+fmt.Sprint(offset)), nil, &chunk, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
 					if err != nil {
 						result.Error = err.Error()
 						result.Job = &job
@@ -278,7 +279,7 @@ func runNodeScriptSettings(p *nodeScriptSettingsParams, stdout, stderr io.Writer
 		var current struct {
 			Limits map[string]any `json:"resource_limits"`
 		}
-		if err := agent.DaemonRequest("GET", "/v1/node/run/settings", nil, &current, agent.DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest("GET", "/v1/node/run/settings", nil, &current, agentwire.DaemonOpts{}); err != nil {
 			return fail(stderr, err)
 		}
 		if current.Limits == nil {
@@ -301,7 +302,7 @@ func runNodeScriptSettings(p *nodeScriptSettingsParams, stdout, stderr io.Writer
 		in = body
 	}
 	var raw json.RawMessage
-	if err := agent.DaemonRequest(method, "/v1/node/run/settings", in, &raw, agent.DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/node/run/settings", in, &raw, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		return fail(stderr, err)
 	}
 	if json.NewEncoder(stdout).Encode(raw) != nil {
@@ -310,7 +311,7 @@ func runNodeScriptSettings(p *nodeScriptSettingsParams, stdout, stderr io.Writer
 	return 0
 }
 
-func nodeRunOffline(err *agent.DaemonError) bool {
+func nodeRunOffline(err *agentwire.DaemonError) bool {
 	if err.Code == "peer_offline" {
 		return true
 	}

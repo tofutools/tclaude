@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -205,7 +205,7 @@ func codexFastModeProbeBoundary(
 // /fast command, so a manual toggle in the tiny interval between this proof
 // and pane delivery can still race; callers explicitly accept that limitation.
 func dashboardSetCodexFastModeAgent(w http.ResponseWriter, _ *http.Request, convSelector string, desired bool) {
-	resolved, _, err := agent.ResolveSelector(convSelector)
+	resolved, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return

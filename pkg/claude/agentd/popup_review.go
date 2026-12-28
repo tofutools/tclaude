@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // An archive import has nothing a person can read in its body, so its popup shows
@@ -78,7 +78,7 @@ func previewForApproval(r *http.Request, body []byte, preview http.HandlerFunc) 
 // approvalReviewText leads with what approving does and what must not be missed,
 // because the file decides how long the rest is. A review past the preview limit
 // says so before anything else.
-func approvalReviewText(lead string, review agent.ImportReview) string {
+func approvalReviewText(lead string, review agentwire.ImportReview) string {
 	full := review.Full
 	if len(full) > maxApprovalBodyPreview {
 		lead = "This review is too long to show in full, so what comes past the cut is not listed. Decline unless you have read all of it.\n" + lead
@@ -92,7 +92,7 @@ func agentImportApprovalFacts(r *http.Request, body []byte) string {
 	if refused != "" {
 		return "This agent file cannot be reviewed: " + guideText(refused, 300)
 	}
-	review, err := agent.AgentImportReview(preview)
+	review, err := agentwire.AgentImportReview(preview)
 	if err != nil {
 		return "This agent file cannot be reviewed: " + guideText(err.Error(), 300)
 	}
@@ -111,7 +111,7 @@ func groupImportApprovalFacts(r *http.Request, body []byte) string {
 	if refused != "" {
 		return "This group file cannot be reviewed: " + guideText(refused, 300)
 	}
-	review, err := agent.GroupImportReview(preview)
+	review, err := agentwire.GroupImportReview(preview)
 	if err != nil {
 		return "This group file cannot be reviewed: " + guideText(err.Error(), 300)
 	}

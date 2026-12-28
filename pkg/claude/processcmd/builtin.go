@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/builtin"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -64,7 +65,7 @@ func runBuiltinLs(p *builtinLsParams, stdout, stderr io.Writer) error {
 		Builtins []builtinSummaryJSON `json:"builtins"`
 	}
 	if err := processRequest("", http.MethodGet, "/v1/process/builtins", nil, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	for _, b := range response.Builtins {
@@ -113,7 +114,7 @@ func runBuiltinUse(p *builtinUseParams, stdout, stderr io.Writer) error {
 	}
 	body := map[string]string{"group": p.Group, "name": p.Name}
 	if err := processRequest("", http.MethodPost, "/v1/process/builtins/"+url.PathEscape(p.ID)+"/use", body, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Copied %s into %s as template %s.\nRun it: tclaude process run %s --group %s --param task='<what to do>'\n", p.ID, p.Group, response.ID, response.ID, p.Group)

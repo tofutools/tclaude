@@ -72,7 +72,7 @@ type Field struct {
 	// first. Empty means re-resolve (default) or reuse.
 	Modes []RelaunchMode
 	// ProfileFields, GroupFields and RequestFields name the Go struct fields
-	// of db.SpawnProfile, db.AgentGroup and agent.SpawnRequest that feed this
+	// of db.SpawnProfile, db.AgentGroup and agentwire.SpawnRequest that feed this
 	// row. A non-empty RequestFields means the value can be set explicitly
 	// on a spawn.
 	ProfileFields []string
@@ -270,7 +270,7 @@ var Fields = []Field{
 }
 
 // NotLaunchInputs lists the struct fields of db.SpawnProfile, db.AgentGroup
-// and agent.SpawnRequest that are deliberately outside the registry, with the
+// and agentwire.SpawnRequest that are deliberately outside the registry, with the
 // reason. The registry test fails on a struct field that is in neither.
 var NotLaunchInputs = map[string]string{
 	"SpawnProfile.ID":             "row identity",

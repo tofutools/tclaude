@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -96,19 +96,19 @@ func idempotencyRequestsWithOwner(h http.Handler, ownerID string) http.Handler {
 
 func idempotencyRequestsWithOwnerAndWaitHook(h http.Handler, ownerID string, waitHook func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := strings.TrimSpace(r.Header.Get(agent.IdempotencyKeyHeader))
+		key := strings.TrimSpace(r.Header.Get(agentwire.IdempotencyKeyHeader))
 		if key == "" || !isMutatingMethod(r.Method) || isBulkReadRoute(r.URL.Path) || isEnrollmentCredentialRoute(r.URL.Path) || isExternalStewardCredentialRoute(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/v1/http/proxy/") || strings.HasPrefix(r.URL.Path, "/v1/models/") {
 			h.ServeHTTP(w, r)
 			return
 		}
 		if parsed, err := uuid.Parse(key); err != nil || parsed.String() != strings.ToLower(key) {
-			writeError(w, http.StatusBadRequest, "invalid_arg", "invalid "+agent.IdempotencyKeyHeader)
+			writeError(w, http.StatusBadRequest, "invalid_arg", "invalid "+agentwire.IdempotencyKeyHeader)
 			return
 		}
 
-		digest := strings.TrimSpace(r.Header.Get(agent.RequestDigestHeader))
+		digest := strings.TrimSpace(r.Header.Get(agentwire.RequestDigestHeader))
 		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size {
-			writeError(w, http.StatusBadRequest, "invalid_arg", "invalid "+agent.RequestDigestHeader)
+			writeError(w, http.StatusBadRequest, "invalid_arg", "invalid "+agentwire.RequestDigestHeader)
 			return
 		}
 		fingerprint := idempotencyFingerprint(r, digest)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gorilla/websocket"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // DialDaemonWebSocket uses the same Unix socket and caller identity as daemon
@@ -15,15 +16,15 @@ func DialDaemonWebSocket(ctx context.Context, path string) (*websocket.Conn, err
 	if err != nil {
 		return nil, err
 	}
-	attachCallerIdentity(req)
-	dial := websocket.Dialer{NetDialContext: httpClient().Transport.(*http.Transport).DialContext}
+	agentwire.AttachCallerIdentity(req)
+	dial := websocket.Dialer{NetDialContext: agentwire.HttpClient().Transport.(*http.Transport).DialContext}
 	conn, response, err := dial.DialContext(ctx, "ws://agentd"+path, req.Header)
 	if response != nil && response.Body != nil {
 		defer response.Body.Close()
 	}
 	if err != nil && response != nil {
 		raw, _ := io.ReadAll(io.LimitReader(response.Body, 8192))
-		return nil, decodeDaemonError(response.StatusCode, raw)
+		return nil, agentwire.DecodeDaemonError(response.StatusCode, raw)
 	}
 	return conn, err
 }

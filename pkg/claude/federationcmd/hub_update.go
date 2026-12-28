@@ -10,6 +10,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
 )
@@ -45,7 +46,7 @@ func runHubUpdate(p *hubUpdateParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var job selfupdate.Job
-	if err := agent.DaemonRequest("POST", "/v1/federation/hub/update", req, &job, agent.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest("POST", "/v1/federation/hub/update", req, &job, agentwire.DaemonOpts{NoRetry: true, Timeout: 35 * time.Second}); err != nil {
 		return fail(stderr, err)
 	}
 	if p.NoWait {
@@ -61,7 +62,7 @@ func runHubUpdate(p *hubUpdateParams, stdout, stderr io.Writer) int {
 		// A serving child restart temporarily drops the authenticated connection.
 		// Only reads are retried; the apply mutation is never replayed.
 		var next selfupdate.Job
-		if err := agent.DaemonRequest("GET", "/v1/federation/hub/update/jobs/"+url.PathEscape(job.ID), nil, &next, agent.DaemonOpts{NoRetry: true, Timeout: 10 * time.Second}); err == nil {
+		if err := agentwire.DaemonRequest("GET", "/v1/federation/hub/update/jobs/"+url.PathEscape(job.ID), nil, &next, agentwire.DaemonOpts{NoRetry: true, Timeout: 10 * time.Second}); err == nil {
 			job = next
 		}
 	}

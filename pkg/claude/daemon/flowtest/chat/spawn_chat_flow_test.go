@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
@@ -202,7 +202,7 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	posts := h.StartPosts("", "channel=ch:alpha")
 	require.Len(t, posts, 1)
 	root := posts[0]
-	var refusal agent.SpawnRefusal
+	var refusal agentwire.SpawnRefusal
 	require.NoError(t, json.Unmarshal([]byte(out.Raw), &refusal))
 	require.NotNil(t, refusal.Chat)
 	assert.Equal(t, root.ID, refusal.Chat.Thread)

@@ -15,6 +15,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -212,8 +213,8 @@ func awbProxyCall(path string, body map[string]any, askHuman string, stdout, std
 		return rc
 	}
 	var resp awbProxyOutcome
-	if err := agent.DaemonRequest(http.MethodPost, path, body, &resp,
-		agent.DaemonOpts{AskHuman: ask, Timeout: awbProxyTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp,
+		agentwire.DaemonOpts{AskHuman: ask, Timeout: awbProxyTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

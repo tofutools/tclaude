@@ -18,6 +18,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -127,7 +128,7 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 			fmt.Fprintln(stderr, "Error: --name requires at least one --attach path")
 			return rcInvalidArg
 		}
-		if err := DaemonRequest(http.MethodPost, "/v1/notify-human", payload, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/notify-human", payload, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -170,7 +171,7 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 	}
 	headers := make(http.Header)
 	headers.Set("X-Tclaude-Notify-Metadata", base64.RawURLEncoding.EncodeToString(metadata))
-	if err := DaemonPostRawWithOptions("/v1/notify-human/attachment", contentType, data, headers, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := DaemonPostRawWithOptions("/v1/notify-human/attachment", contentType, data, headers, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

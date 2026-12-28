@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
@@ -166,7 +166,7 @@ func TestSpawnChatThere_AFailedStart(t *testing.T) {
 	rec.Fail = errors.New("cannot run /home/me/secret")
 	out := h.start(map[string]any{"name": "worker", "initial_message": "Paint the shed"})
 	require.GreaterOrEqual(t, out.Code, 400)
-	var refusal agent.SpawnRefusal
+	var refusal agentwire.SpawnRefusal
 	require.NoError(t, json.Unmarshal([]byte(out.Raw), &refusal))
 	require.NotNil(t, refusal.Chat)
 	got := h.got(1)

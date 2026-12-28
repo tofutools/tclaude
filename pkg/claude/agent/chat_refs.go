@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"net/url"
 	"regexp"
@@ -44,7 +45,7 @@ func (r chatRef) String() string {
 	case r.Kind == "post":
 		out := "post by "
 		if r.Name != "" {
-			out = "thread “" + chatLine(r.Name) + "”, by "
+			out = "thread “" + agentwire.ChatLine(r.Name) + "”, by "
 		}
 		out += chatOnePost(chatAuthorMarked(r.AuthorName, r.Author, r.Outside), r.Text, false, 0)
 		if r.Done {
@@ -52,20 +53,20 @@ func (r chatRef) String() string {
 		}
 		return out
 	case r.Kind == "task":
-		out := "task: " + chatLine(r.Title) + " (" + chatLine(r.StageName)
+		out := "task: " + agentwire.ChatLine(r.Title) + " (" + agentwire.ChatLine(r.StageName)
 		if r.Blocked != "" {
 			out += ", blocked"
 		}
 		if r.Assignee != nil && r.Assignee.Name != "" {
-			out += ", " + chatLine(r.Assignee.Name)
+			out += ", " + agentwire.ChatLine(r.Assignee.Name)
 		}
 		return out + ")"
 	case r.Kind == "channel":
-		return "channel " + chatLine(r.Address)
+		return "channel " + agentwire.ChatLine(r.Address)
 	case r.Kind == "agent" && r.Retired:
-		return "agent " + chatLine(r.Name) + ", retired"
+		return "agent " + agentwire.ChatLine(r.Name) + ", retired"
 	case r.Kind == "agent":
-		return "agent " + chatLine(r.Name)
+		return "agent " + agentwire.ChatLine(r.Name)
 	}
 	return ""
 }
@@ -78,7 +79,7 @@ func printChatRefs(stdout io.Writer, posts []chatPost) {
 		if p.DeletedAt != "" {
 			continue
 		}
-		for _, id := range chatRefPattern.FindAllString(ChatWithoutCode(p.Body), -1) {
+		for _, id := range chatRefPattern.FindAllString(agentwire.ChatWithoutCode(p.Body), -1) {
 			if len(ids) < chatRefsMax && !slices.Contains(ids, id) && !slices.ContainsFunc(posts, func(p chatPost) bool { return p.ID == id }) {
 				ids = append(ids, id)
 			}

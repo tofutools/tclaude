@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -18,7 +19,7 @@ import (
 // runSpawnCLI drives the production `tclaude agent spawn` path through the flow
 // mux and returns the response (with its resolved-shape echo) plus captured
 // stdout, so a test can assert both the wire shape and what the operator sees.
-func runSpawnCLI(t *testing.T, f *testharness.Flow, p *agent.SpawnParams) (*agent.SpawnResponse, string) {
+func runSpawnCLI(t *testing.T, f *testharness.Flow, p *agent.SpawnParams) (*agentwire.SpawnResponse, string) {
 	t.Helper()
 	bridgeAgentClientToMux(t, f.Mux)
 	chdirTo(t, resolveSym(t, t.TempDir()))
@@ -31,7 +32,7 @@ func runSpawnCLI(t *testing.T, f *testharness.Flow, p *agent.SpawnParams) (*agen
 	return resp, stdout.String()
 }
 
-func runSpawnCLIAsAgent(t *testing.T, f *testharness.Flow, caller string, p *agent.SpawnParams) (*agent.SpawnResponse, string) {
+func runSpawnCLIAsAgent(t *testing.T, f *testharness.Flow, caller string, p *agent.SpawnParams) (*agentwire.SpawnResponse, string) {
 	t.Helper()
 	bridgeAgentClientToMuxAsAgent(t, f.Mux, caller)
 	chdirTo(t, resolveSym(t, t.TempDir()))
@@ -59,9 +60,9 @@ func TestSpawnResolvedEcho_GlobalDefaultProfileProvenance(t *testing.T) {
 	resp, out := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker"})
 
 	src := `global default profile "gpt-high"`
-	assert.Equal(t, agent.ResolvedField{Value: "codex", Source: src}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "gpt-5.6-sol", Source: src}, resp.Resolved.Model)
-	assert.Equal(t, agent.ResolvedField{Value: "high", Source: src}, resp.Resolved.Effort)
+	assert.Equal(t, agentwire.ResolvedField{Value: "codex", Source: src}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "gpt-5.6-sol", Source: src}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "high", Source: src}, resp.Resolved.Effort)
 
 	// The operator-facing print surfaces the same thing at a glance.
 	assert.Contains(t, out, `Harness: codex (global default profile "gpt-high")`)
@@ -82,8 +83,8 @@ func TestSpawnResolvedEcho_ExplicitProvenance(t *testing.T) {
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{
 		Group: "alpha", Name: "worker", Harness: "codex", Model: "gpt-5.6-terra",
 	})
-	assert.Equal(t, agent.ResolvedField{Value: "codex", Source: agent.ProvExplicit}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "gpt-5.6-terra", Source: agent.ProvExplicit}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "codex", Source: agentwire.ProvExplicit}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "gpt-5.6-terra", Source: agentwire.ProvExplicit}, resp.Resolved.Model)
 }
 
 // A group default profile outranks the global default profile — per field.
@@ -100,7 +101,7 @@ func TestSpawnResolvedEcho_GroupBeatsGlobal(t *testing.T) {
 	require.Equal(t, http.StatusOK, setGlobalProfile(t, f, "global").Code)
 
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker"})
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "gpt-5.6-terra", Source: `group default profile "group"`,
 	}, resp.Resolved.Model)
 }
@@ -123,8 +124,8 @@ func TestSpawnResolvedEcho_CLIProfileRelabel(t *testing.T) {
 		Group: "alpha", Name: "worker", Profile: "explicit",
 	})
 	src := `profile "explicit"`
-	assert.Equal(t, agent.ResolvedField{Value: "codex", Source: src}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "gpt-5.6-sol", Source: src}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "codex", Source: src}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "gpt-5.6-sol", Source: src}, resp.Resolved.Model)
 	assert.Contains(t, out, `Model:   gpt-5.6-sol (profile "explicit")`)
 }
 
@@ -135,8 +136,8 @@ func TestSpawnResolvedEcho_HarnessDefault(t *testing.T) {
 	f.HaveGroup("alpha")
 
 	resp, out := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker"})
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: agent.ProvHarnessDefault}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "", Source: agent.ProvHarnessDefault}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: agentwire.ProvHarnessDefault}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "", Source: agentwire.ProvHarnessDefault}, resp.Resolved.Model)
 	assert.Contains(t, out, "Harness: claude (harness default)")
 	assert.Contains(t, out, "Model:   (harness default)")
 }
@@ -183,10 +184,10 @@ func TestSpawnResolvedEcho_ModelDoesNotPinHarness(t *testing.T) {
 	require.Equal(t, http.StatusOK, setGlobalProfile(t, f, "claude-prof").Code)
 
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker", Model: "sonnet"})
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: `global default profile "claude-prof"`}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "sonnet", Source: agent.ProvExplicit}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: `global default profile "claude-prof"`}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "sonnet", Source: agentwire.ProvExplicit}, resp.Resolved.Model)
 	// The profile's effort still fills the blank --effort.
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "high", Source: `global default profile "claude-prof"`,
 	}, resp.Resolved.Effort)
 }
@@ -204,7 +205,7 @@ func TestSpawnResolvedEcho_OnTheWire(t *testing.T) {
 	spawn := f.AsHuman().SpawnWith("alpha", map[string]any{"name": "worker"})
 	require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
 
-	var decoded agent.SpawnResponse
+	var decoded agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(spawn.Raw, &decoded))
 	require.NotNil(t, decoded.Resolved)
 	assert.Equal(t, "codex", decoded.Resolved.Harness.Value)
@@ -221,8 +222,8 @@ func TestSpawnResolution_ExplicitEffortDoesNotPinCodexDefault(t *testing.T) {
 	require.Equal(t, http.StatusOK, setGlobalProfile(t, f, "codex-default").Code)
 
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker", Effort: "high"})
-	assert.Equal(t, agent.ResolvedField{Value: "codex", Source: `global default profile "codex-default"`}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "high", Source: agent.ProvExplicit}, resp.Resolved.Effort)
+	assert.Equal(t, agentwire.ResolvedField{Value: "codex", Source: `global default profile "codex-default"`}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "high", Source: agentwire.ProvExplicit}, resp.Resolved.Effort)
 }
 
 func TestSpawnResolution_ExplicitForeignModelFailsWithoutSpawning(t *testing.T) {
@@ -289,7 +290,7 @@ func TestSpawnResolution_ExplicitHarnessIgnoresForeignNamedProfileFields(t *test
 	assert.Equal(t, "claude", resp.Resolved.Harness.Value)
 	assert.Empty(t, resp.Resolved.Model.Value)
 	assert.Contains(t, resp.Resolved.Model.Note, `profile "codex-kit" model ignored`)
-	assert.Equal(t, agent.ResolvedField{Value: "high", Source: `profile "codex-kit"`}, resp.Resolved.Effort)
+	assert.Equal(t, agentwire.ResolvedField{Value: "high", Source: `profile "codex-kit"`}, resp.Resolved.Effort)
 	assert.Contains(t, resp.Resolved.Notes, `profile "codex-kit" sandbox ignored (not valid for claude)`)
 	assert.Contains(t, out, `Note:    profile "codex-kit" sandbox ignored (not valid for claude)`)
 }
@@ -308,7 +309,7 @@ func TestSpawnResolution_IgnoredProfileFieldFallsThroughToCompatibleTier(t *test
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{
 		Group: "alpha", Name: "worker", Harness: "claude", Profile: "named-codex",
 	})
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "sonnet", Source: `global default profile "global-claude"`,
 		Note: `profile "named-codex" model ignored (not valid for claude)`,
 	}, resp.Resolved.Model)
@@ -361,10 +362,10 @@ func TestSpawnResolvedEcho_TracksValueAppliedAtLaunch(t *testing.T) {
 	// it. `default profile (applied at launch)` said only that something happened
 	// at launch, which is the half they cannot act on. Cold review on TCL-1097
 	// caught the same anonymity on the fast_mode path.
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value:  "sonnet",
-		Source: agent.ProvGlobalProfileSource("late"),
-		Note:   agent.ProvLaunchFillNote,
+		Source: agentwire.ProvGlobalProfileSource("late"),
+		Note:   agentwire.ProvLaunchFillNote,
 	}, resp.Resolved.Model,
 		"a late fill must name the tier AND say it landed after the request resolved")
 	launched, ok := f.World.SpawnModel(resp.ConvID)
@@ -384,10 +385,10 @@ func TestSpawnResolution_DashboardExplicitClaudeBeatsCodexDefault(t *testing.T) 
 		"name": "worker", "harness": "claude", "sandbox": "inherit", "remote_control": false,
 	})
 	require.Equalf(t, http.StatusOK, spawn.Code, "modal-shaped spawn body=%s", spawn.Raw)
-	var decoded agent.SpawnResponse
+	var decoded agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(spawn.Raw, &decoded))
 	require.NotNil(t, decoded.Resolved)
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: agent.ProvExplicit}, decoded.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: agentwire.ProvExplicit}, decoded.Resolved.Harness)
 }
 
 func TestSpawnResolution_LegacyBlankHarnessProfileMeansClaude(t *testing.T) {
@@ -404,8 +405,8 @@ func TestSpawnResolution_LegacyBlankHarnessProfileMeansClaude(t *testing.T) {
 
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "alpha", Name: "worker"})
 	source := `group default profile "legacy"`
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: source}, resp.Resolved.Harness)
-	assert.Equal(t, agent.ResolvedField{Value: "sonnet", Source: source}, resp.Resolved.Model)
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: source}, resp.Resolved.Harness)
+	assert.Equal(t, agentwire.ResolvedField{Value: "sonnet", Source: source}, resp.Resolved.Model)
 }
 
 func TestSpawnResolution_ForeignFalseBoolDoesNotShadowMatchingLowerTier(t *testing.T) {

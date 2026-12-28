@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -30,7 +30,7 @@ func isSpawnPreview(r *http.Request) bool {
 
 // spawnPreviewResponse is what a spawn preview answers.
 type spawnPreviewResponse struct {
-	Resolved *agent.ResolvedLaunch `json:"resolved"`
+	Resolved *agentwire.ResolvedLaunch `json:"resolved"`
 }
 
 // dashboardSpawnPreview is POST /api/groups/{name}/spawn-preview, taking the
@@ -40,9 +40,9 @@ func dashboardSpawnPreview(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 }
 
 // resolvedToggle is a resolved launch toggle as the echo carries it.
-func resolvedToggle(value bool, source string) *agent.ResolvedField {
+func resolvedToggle(value bool, source string) *agentwire.ResolvedField {
 	if source == "" {
-		source = agent.ProvHarnessDefault
+		source = agentwire.ProvHarnessDefault
 	}
-	return &agent.ResolvedField{Value: strconv.FormatBool(value), Source: source}
+	return &agentwire.ResolvedField{Value: strconv.FormatBool(value), Source: source}
 }

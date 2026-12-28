@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -325,7 +326,7 @@ func runTaskboardAskOperator(p *taskboardAskOperatorParams, stdin io.Reader, std
 	if len(p.Attach) > 0 {
 		err = taskboardUploadFiles(p.Peer, path, req, p.Attach, &t, ask)
 	} else {
-		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &t, DaemonOpts{AskHuman: ask})
+		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &t, agentwire.DaemonOpts{AskHuman: ask})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -409,7 +410,7 @@ func askOperatorOnTask(p *taskboardAskOperatorParams, q map[string]any, body str
 	if path := taskboardPath(p.Target, "/questions"); len(p.Attach) > 0 {
 		err = taskboardUploadFiles(p.Peer, path, q, p.Attach, &out, ask)
 	} else {
-		err = remoteRequestOpts(p.Peer, http.MethodPost, path, q, &out, DaemonOpts{AskHuman: ask})
+		err = remoteRequestOpts(p.Peer, http.MethodPost, path, q, &out, agentwire.DaemonOpts{AskHuman: ask})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -481,7 +482,7 @@ func waitTaskboardAnswer(peer, id string, n int, wait time.Duration, asJSON bool
 		var st taskboardAnswerState
 		// The daemon holds the request for up to step: the client budget
 		// is step plus headroom, not the default 10s.
-		opts := DaemonOpts{Timeout: step + 15*time.Second}
+		opts := agentwire.DaemonOpts{Timeout: step + 15*time.Second}
 		if err := remoteRequestOpts(peer, http.MethodGet, questionPath(id, n)+"?wait="+step.String(), nil, &st, opts); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)

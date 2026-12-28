@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -575,7 +575,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// Record the requested name as the actor's pending display name. Until
 	// the title materialises (a tick later on the legacy path; at launch on
 	// the launch-enrollment path) the dashboard would otherwise show
-	// "(unknown)". agent.FreshTitle reads pending_name as a fallback; the
+	// "(unknown)". agentwire.FreshTitle reads pending_name as a fallback; the
 	// real custom title supersedes it. Keyed on the actor so the name survives
 	// conv rotations.
 	if name := strings.TrimSpace(p.Name); name != "" {
@@ -1244,7 +1244,7 @@ func buildSpawnStandbySeed(name, role, descr, groupName, worktreePath, worktreeB
 //
 //   - "" (a human-initiated spawn) stays "" — the welcome then keeps
 //     its "spawned by the human" framing.
-//   - an agent conv-id resolves through agent.FreshTitle, the same
+//   - an agent conv-id resolves through agentwire.FreshTitle, the same
 //     name listing surfaces show.
 //   - anything that isn't a clean agent name — FreshTitle's
 //     "(unknown)" placeholder, or a title that fails isValidRenameTitle
@@ -1266,8 +1266,8 @@ func resolveSpawnerTitle(spawnedByConv, spawnedByAgent string) string {
 	if spawnedByConv == "" {
 		return ""
 	}
-	title := agent.FreshTitle(spawnedByConv)
-	if title == "" || title == agent.UnknownTitle || !isValidRenameTitle(title) || agent.PassesForOperator(title) {
+	title := agentwire.FreshTitle(spawnedByConv)
+	if title == "" || title == agentwire.UnknownTitle || !isValidRenameTitle(title) || agentwire.PassesForOperator(title) {
 		return "another agent"
 	}
 	return title

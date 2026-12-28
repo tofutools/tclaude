@@ -14,8 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -82,7 +82,7 @@ func TestScribeSummon_HumanCreatesGrantedScribe(t *testing.T) {
 	resp := decodeScribeResp(t, rec)
 	require.NotEmpty(t, resp.ConvID, "summon returned a conv-id")
 	assert.Regexp(t, `^circle-scribe-[0-9a-f]{8}$`, resp.Name, "summon returns the unique agent name")
-	assert.Equal(t, resp.Name, agent.FreshTitle(resp.ConvID), "the generated name is persisted on the agent")
+	assert.Equal(t, resp.Name, agentwire.FreshTitle(resp.ConvID), "the generated name is persisted on the agent")
 	assert.False(t, resp.Reused, "a first summon is a fresh spawn, not a reuse")
 
 	// The shared scribe-kind group exists and initially holds one member — the
@@ -119,7 +119,7 @@ func TestScribeSummon_UniqueNameClearsAgentNameGate(t *testing.T) {
 		base       string
 		wantPrefix string
 	}{
-		{name: "max length base", base: strings.Repeat("a", agent.MaxSpawnNameLen), wantPrefix: strings.Repeat("a", 55) + "-"},
+		{name: "max length base", base: strings.Repeat("a", agentwire.MaxSpawnNameLen), wantPrefix: strings.Repeat("a", 55) + "-"},
 		{name: "unicode and spaces", base: "scribe café", wantPrefix: "scribe-caf-"},
 		{name: "no safe characters", base: "🎉", wantPrefix: "scribe-"},
 	}
@@ -137,8 +137,8 @@ func TestScribeSummon_UniqueNameClearsAgentNameGate(t *testing.T) {
 			resp := decodeScribeResp(t, rec)
 			assert.Len(t, resp.Name, len(tc.wantPrefix)+8)
 			assert.True(t, strings.HasPrefix(resp.Name, tc.wantPrefix), resp.Name)
-			assert.LessOrEqual(t, len(resp.Name), agent.MaxSpawnNameLen)
-			assert.Equal(t, resp.Name, agent.FreshTitle(resp.ConvID), "generated name persisted")
+			assert.LessOrEqual(t, len(resp.Name), agentwire.MaxSpawnNameLen)
+			assert.Equal(t, resp.Name, agentwire.FreshTitle(resp.ConvID), "generated name persisted")
 		})
 	}
 }
@@ -167,8 +167,8 @@ func TestScribeSummon_RepeatSummonKeepsPriorScribeAlive(t *testing.T) {
 	assert.False(t, second.Reused, "every summon is a fresh spawn")
 	assert.NotEqual(t, first.ConvID, second.ConvID, "repeat summon creates a new conversation")
 	assert.NotEqual(t, first.Name, second.Name, "each scribe has a unique display name")
-	assert.Equal(t, first.Name, agent.FreshTitle(first.ConvID))
-	assert.Equal(t, second.Name, agent.FreshTitle(second.ConvID))
+	assert.Equal(t, first.Name, agentwire.FreshTitle(first.ConvID))
+	assert.Equal(t, second.Name, agentwire.FreshTitle(second.ConvID))
 
 	// Both scribes remain in their shared kind-group and can work concurrently.
 	g, err := db.GetAgentGroupByName("circle-scribe")

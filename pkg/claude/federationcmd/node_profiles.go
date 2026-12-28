@@ -10,6 +10,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -53,7 +54,7 @@ func nodeProfileWrite(method string, p *nodeProfileFileParams) {
 		path += "/" + url.PathEscape(p.Name)
 	}
 	var out any
-	if e := agent.DaemonRequest(method, path, body, &out, agent.DaemonOpts{}); e != nil {
+	if e := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{}); e != nil {
 		os.Exit(fail(cliStderr, e))
 	}
 	os.Exit(printJSON(cliStdout, out))
@@ -141,7 +142,7 @@ func runNodeProfileApply(p *nodeProfileApplyParams) int {
 	for _, peer := range peers {
 		in := map[string]any{"peer": peer}
 		var plan db.FederationNodeProfilePlan
-		if e := agent.DaemonRequest(http.MethodPost, path, in, &plan, agent.DaemonOpts{}); e != nil {
+		if e := agentwire.DaemonRequest(http.MethodPost, path, in, &plan, agentwire.DaemonOpts{}); e != nil {
 			return fail(cliStderr, e)
 		}
 		if rc := printJSON(cliStdout, plan); rc != 0 {
@@ -175,7 +176,7 @@ func runNodeProfileApply(p *nodeProfileApplyParams) int {
 		in["apply"] = true
 		in["preview_token"] = plan.Token
 		var applied json.RawMessage
-		if e := agent.DaemonRequest(http.MethodPost, path, in, &applied, agent.DaemonOpts{}); e != nil {
+		if e := agentwire.DaemonRequest(http.MethodPost, path, in, &applied, agentwire.DaemonOpts{}); e != nil {
 			return fail(cliStderr, e)
 		}
 		if rc := printJSON(cliStdout, applied); rc != 0 {

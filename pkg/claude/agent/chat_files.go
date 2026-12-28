@@ -15,6 +15,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -28,7 +29,7 @@ type chatFile struct {
 }
 
 func (f chatFile) String() string {
-	return fmt.Sprintf("  [file] %s  %s  %s", chatLine(f.Filename), chatLine(f.ContentType), humanSize(f.SizeBytes))
+	return fmt.Sprintf("  [file] %s  %s  %s", agentwire.ChatLine(f.Filename), agentwire.ChatLine(f.ContentType), humanSize(f.SizeBytes))
 }
 
 // chatPostWithFiles is the request body of a post with files.
@@ -127,7 +128,7 @@ func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
 			return rcIOFailure
 		}
 		if err := saveDaemonFile(fmt.Sprintf("%s/%d", base, f.ID), dest); err != nil {
-			return chatFail(stderr, fmt.Errorf("%s: %w", chatLine(f.Filename), err))
+			return chatFail(stderr, fmt.Errorf("%s: %w", agentwire.ChatLine(f.Filename), err))
 		}
 		fmt.Fprintln(stdout, dest)
 	}
@@ -155,7 +156,7 @@ func waitForChatFiles(raw json.RawMessage, stderr io.Writer) (json.RawMessage, e
 			Sent               int64 `json:"sent_bytes"`
 			Size               int64 `json:"size_bytes"`
 		}
-		err := DaemonRequest(http.MethodGet, "/v1/chat/sending?key="+url.QueryEscape(way.Key), nil, &is, DaemonOpts{})
+		err := agentwire.DaemonRequest(http.MethodGet, "/v1/chat/sending?key="+url.QueryEscape(way.Key), nil, &is, agentwire.DaemonOpts{})
 		if err != nil {
 			return nil, fmt.Errorf("%w (the post may still arrive; send it again with --key %s, and it is there once)", err, way.Key)
 		}
@@ -163,7 +164,7 @@ func waitForChatFiles(raw json.RawMessage, stderr io.Writer) (json.RawMessage, e
 		case "sent":
 			return is.Post, nil
 		case "failed":
-			return nil, &DaemonError{Status: http.StatusConflict, Code: is.Code, Msg: is.Error + ". Send it again: what has arrived of the files is kept there for an hour (with --key " + way.Key + " in the chat, it is there once)"}
+			return nil, &agentwire.DaemonError{Status: http.StatusConflict, Code: is.Code, Msg: is.Error + ". Send it again: what has arrived of the files is kept there for an hour (with --key " + way.Key + " in the chat, it is there once)"}
 		}
 		if time.Since(told) > 10*time.Second {
 			told = time.Now()

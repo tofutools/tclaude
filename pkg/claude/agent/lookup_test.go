@@ -3,7 +3,6 @@ package agent
 import (
 	"bytes"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	commonTable "github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -23,11 +23,11 @@ func setupTestDB(t *testing.T) {
 	t.Setenv("HOME", dir)
 	// Hide any inherited env that would resolve `.` to a real conv-id.
 	t.Setenv("TCLAUDE_SESSION_ID", "")
-	// currentConvID now prefers agentd over the environment fallback. Unit
+	// agentwire.CurrentConvID now prefers agentd over the environment fallback. Unit
 	// tests must never identify themselves through the operator's live daemon.
-	prevWhoami := whoamiViaDaemon
-	whoamiViaDaemon = func() string { return "" }
-	t.Cleanup(func() { whoamiViaDaemon = prevWhoami })
+	prevWhoami := agentwire.WhoamiViaDaemon
+	agentwire.WhoamiViaDaemon = func() string { return "" }
+	t.Cleanup(func() { agentwire.WhoamiViaDaemon = prevWhoami })
 	db.ResetForTest()
 	t.Cleanup(db.ResetForTest)
 }
@@ -40,12 +40,12 @@ func TestCurrentConvID_PrefersDaemonOverEnvironment(t *testing.T) {
 	)
 	t.Setenv("TCLAUDE_SESSION_ID", plantedEnv)
 	calls := 0
-	whoamiViaDaemon = func() string {
+	agentwire.WhoamiViaDaemon = func() string {
 		calls++
 		return peerDerived
 	}
 
-	got, err := currentConvID()
+	got, err := agentwire.CurrentConvID()
 	require.NoError(t, err)
 	assert.Equal(t, peerDerived, got)
 	assert.Equal(t, 1, calls)
@@ -56,34 +56,9 @@ func TestCurrentConvID_FallsBackToEnvironment(t *testing.T) {
 	const fallback = "cccccccc-1111-2222-3333-444444444444"
 	t.Setenv("TCLAUDE_SESSION_ID", fallback)
 
-	got, err := currentConvID()
+	got, err := agentwire.CurrentConvID()
 	require.NoError(t, err)
 	assert.Equal(t, fallback, got)
-}
-
-func TestCurrentConvIDViaDaemonUsesBoundedNoRetryProbe(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	previous := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = previous })
-
-	const peerDerived = "dddddddd-1111-2222-3333-444444444444"
-	calls := 0
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
-		calls++
-		assert.Equal(t, http.MethodGet, method)
-		assert.Equal(t, "/v1/whoami", path)
-		assert.Nil(t, in)
-		assert.Equal(t, whoamiLookupTimeout, opts.Timeout)
-		assert.True(t, opts.NoRetry)
-		assert.NotNil(t, opts.RetryOutput)
-		resp, ok := out.(*daemonWhoamiResp)
-		require.True(t, ok)
-		resp.ConvID = peerDerived
-		return nil
-	}
-
-	assert.Equal(t, peerDerived, currentConvIDViaDaemon())
-	assert.Equal(t, 1, calls)
 }
 
 func upsertConvIndex(t *testing.T, convID, customTitle, summary, firstPrompt string) {
@@ -115,7 +90,7 @@ func TestResolveSelector_ByID(t *testing.T) {
 	setupTestDB(t)
 	upsertConvIndex(t, "11111111-2222-3333-4444-555555555555", "planner", "", "")
 
-	r, _, err := resolveSelector("11111111-2222-3333-4444-555555555555")
+	r, _, err := agentwire.ResolveSelector("11111111-2222-3333-4444-555555555555")
 	require.NoError(t, err, "resolveSelector")
 	assert.Equal(t, "11111111-2222-3333-4444-555555555555", r.ConvID)
 }
@@ -124,7 +99,7 @@ func TestResolveSelector_ByPrefix(t *testing.T) {
 	setupTestDB(t)
 	upsertConvIndex(t, "abcd1234-2222-3333-4444-555555555555", "planner", "", "")
 
-	r, _, err := resolveSelector("abcd1234")
+	r, _, err := agentwire.ResolveSelector("abcd1234")
 	require.NoError(t, err, "resolveSelector")
 	assert.True(t, strings.HasPrefix(r.ConvID, "abcd1234"), "convID = %q", r.ConvID)
 }
@@ -134,7 +109,7 @@ func TestResolveSelector_ByTitle(t *testing.T) {
 	upsertConvIndex(t, "11111111-2222-3333-4444-555555555555", "planner", "", "")
 	upsertConvIndex(t, "22222222-2222-3333-4444-555555555555", "reviewer", "", "")
 
-	r, _, err := resolveSelector("planner")
+	r, _, err := agentwire.ResolveSelector("planner")
 	require.NoError(t, err, "resolveSelector")
 	assert.True(t, strings.HasPrefix(r.ConvID, "11111111"), "convID = %q", r.ConvID)
 }
@@ -152,15 +127,15 @@ func TestResolveSelector_ByPendingName(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.SetAgentPendingName(agentID, "codex-worker"))
 
-	assert.Equal(t, "codex-worker", CachedTitle(convID), "listing title precondition")
-	assert.Equal(t, "codex-worker", TitleFor(convID), "receipt title uses the same fallback")
+	assert.Equal(t, "codex-worker", agentwire.CachedTitle(convID), "listing title precondition")
+	assert.Equal(t, "codex-worker", agentwire.TitleFor(convID), "receipt title uses the same fallback")
 
-	r, _, err := tryResolve("codex-worker")
+	r, _, err := agentwire.TryResolve("codex-worker")
 	require.NoError(t, err)
 	require.NotNil(t, r)
 	assert.Equal(t, convID, r.ConvID)
 
-	_, _, err = tryResolve("[system: spawned Codex welcome]")
+	_, _, err = agentwire.TryResolve("[system: spawned Codex welcome]")
 	require.Error(t, err, "the invisible first prompt must not remain a selector alias")
 }
 
@@ -174,7 +149,7 @@ func TestResolveSelector_ByPendingNameWithoutConvIndex(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.SetAgentPendingName(agentID, "pending-only-worker"))
 
-	r, _, err := tryResolve("pending-only-worker")
+	r, _, err := agentwire.TryResolve("pending-only-worker")
 	require.NoError(t, err)
 	require.NotNil(t, r)
 	assert.Equal(t, convID, r.ConvID)
@@ -192,12 +167,12 @@ func TestResolveSelector_CustomTitleSupersedesPendingName(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.SetAgentPendingName(agentID, "original-worker"))
 
-	r, _, err := tryResolve("renamed-worker")
+	r, _, err := agentwire.TryResolve("renamed-worker")
 	require.NoError(t, err)
 	require.NotNil(t, r)
 	assert.Equal(t, convID, r.ConvID)
 
-	_, _, err = tryResolve("original-worker")
+	_, _, err = agentwire.TryResolve("original-worker")
 	require.Error(t, err, "superseded pending name must not remain a hidden alias")
 }
 
@@ -215,8 +190,8 @@ func TestResolveSelector_AmbiguousByPendingName(t *testing.T) {
 		require.NoError(t, db.SetAgentPendingName(agentID, "shared-pending"))
 	}
 
-	_, matches, err := tryResolve("shared-pending")
-	require.True(t, errors.Is(err, errAmbiguous), "expected errAmbiguous, got %v", err)
+	_, matches, err := agentwire.TryResolve("shared-pending")
+	require.True(t, errors.Is(err, agentwire.ErrAmbiguous), "expected errAmbiguous, got %v", err)
 	require.Len(t, matches, 2)
 	assert.Equal(t, "44444444-2222-3333-4444-555555555555", matches[0].ConvID,
 		"pending-only ambiguity order is deterministic")
@@ -235,8 +210,8 @@ func TestResolveSelector_AmbiguousByTitle(t *testing.T) {
 	upsertConvIndex(t, "11111111-2222-3333-4444-555555555555", "", "", "shared")
 	upsertConvIndex(t, "22222222-2222-3333-4444-555555555555", "", "", "shared")
 
-	_, matches, err := resolveSelector("shared")
-	require.True(t, errors.Is(err, errAmbiguous), "expected errAmbiguous, got %v", err)
+	_, matches, err := agentwire.ResolveSelector("shared")
+	require.True(t, errors.Is(err, agentwire.ErrAmbiguous), "expected errAmbiguous, got %v", err)
 	require.Len(t, matches, 2)
 }
 
@@ -257,21 +232,21 @@ func TestResolveSelector_NameReusedAfterRetire(t *testing.T) {
 	_, _, err = db.EnsureAgentForConv(newConv, "spawn")
 	require.NoError(t, err)
 
-	r, _, err := resolveSelector("codec")
+	r, _, err := agentwire.ResolveSelector("codec")
 	require.NoError(t, err, "the live agent wins over a retired namesake")
 	assert.Equal(t, newConv, r.ConvID)
 
 	// A plain conversation with the same title is history too.
 	upsertConvIndex(t, "70000000-2222-3333-4444-555555555555", "codec", "", "")
-	r, _, err = resolveSelector("codec")
+	r, _, err = agentwire.ResolveSelector("codec")
 	require.NoError(t, err)
 	assert.Equal(t, newConv, r.ConvID)
 
 	// Only retired namesakes left: still ambiguous, no live one to prefer.
 	_, err = db.RetireAgent(newConv, "operator", "done")
 	require.NoError(t, err)
-	_, matches, err := resolveSelector("codec")
-	require.True(t, errors.Is(err, errAmbiguous), "expected errAmbiguous, got %v", err)
+	_, matches, err := agentwire.ResolveSelector("codec")
+	require.True(t, errors.Is(err, agentwire.ErrAmbiguous), "expected errAmbiguous, got %v", err)
 	assert.Len(t, matches, 3)
 }
 
@@ -290,7 +265,7 @@ func TestResolveSelector_TitleKeptAcrossGenerations(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, moved)
 
-	r, _, err := resolveSelector("keeper")
+	r, _, err := agentwire.ResolveSelector("keeper")
 	require.NoError(t, err)
 	assert.Equal(t, convNew, r.ConvID)
 
@@ -303,24 +278,24 @@ func TestResolveSelector_TitleKeptAcrossGenerations(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.RetireAgentByID(retiredID, "operator", "done")
 	require.NoError(t, err)
-	_, _, err = resolveSelector("keeper")
-	require.True(t, errors.Is(err, errAmbiguous), "a renamed agent no longer answers to its old name: %v", err)
+	_, _, err = agentwire.ResolveSelector("keeper")
+	require.True(t, errors.Is(err, agentwire.ErrAmbiguous), "a renamed agent no longer answers to its old name: %v", err)
 }
 
 func TestResolveSelector_NotFound(t *testing.T) {
 	setupTestDB(t)
-	_, _, err := resolveSelector("nope-no-such-conv")
+	_, _, err := agentwire.ResolveSelector("nope-no-such-conv")
 	require.Error(t, err, "expected error for missing selector")
 }
 
 func TestResolveSelectorCached_MissDoesNotRefreshProjects(t *testing.T) {
 	setupTestDB(t)
 	refreshes := 0
-	previous := refreshAllProjects
-	refreshAllProjects = func() { refreshes++ }
-	t.Cleanup(func() { refreshAllProjects = previous })
+	previous := agentwire.RefreshAllProjects
+	agentwire.RefreshAllProjects = func() { refreshes++ }
+	t.Cleanup(func() { agentwire.RefreshAllProjects = previous })
 
-	resolved, matches, err := ResolveSelectorCached("missing-sensitive-owner")
+	resolved, matches, err := agentwire.ResolveSelectorCached("missing-sensitive-owner")
 	require.Error(t, err)
 	assert.Nil(t, resolved)
 	assert.Empty(t, matches)
@@ -330,11 +305,11 @@ func TestResolveSelectorCached_MissDoesNotRefreshProjects(t *testing.T) {
 func TestResolveSelectorCached_PreservesValidationAndRelativeSelectors(t *testing.T) {
 	setupTestDB(t)
 	refreshes := 0
-	previous := refreshAllProjects
-	refreshAllProjects = func() { refreshes++ }
-	t.Cleanup(func() { refreshAllProjects = previous })
+	previous := agentwire.RefreshAllProjects
+	agentwire.RefreshAllProjects = func() { refreshes++ }
+	t.Cleanup(func() { agentwire.RefreshAllProjects = previous })
 
-	resolved, matches, err := ResolveSelectorCached("")
+	resolved, matches, err := agentwire.ResolveSelectorCached("")
 	require.EqualError(t, err, "selector is required")
 	assert.Nil(t, resolved)
 	assert.Empty(t, matches)
@@ -343,7 +318,7 @@ func TestResolveSelectorCached_PreservesValidationAndRelativeSelectors(t *testin
 	upsertConvIndex(t, conv, "cached-self", "", "")
 	t.Setenv("TCLAUDE_SESSION_ID", conv)
 	for _, selector := range []string{".", "-"} {
-		resolved, matches, err = ResolveSelectorCached(selector)
+		resolved, matches, err = agentwire.ResolveSelectorCached(selector)
 		require.NoError(t, err, selector)
 		require.NotNil(t, resolved, selector)
 		assert.Equal(t, conv, resolved.ConvID, selector)
@@ -364,7 +339,7 @@ func TestResolveSelector_ByGroupConvID(t *testing.T) {
 		Role: "builder",
 	}), "AddAgentGroupMember")
 
-	r, _, err := resolveSelector("f6c6e261-deaf-bead-cafe-feedfacefeed")
+	r, _, err := agentwire.ResolveSelector("f6c6e261-deaf-bead-cafe-feedfacefeed")
 	require.NoError(t, err, "resolveSelector")
 	assert.Equal(t, "f6c6e261-deaf-bead-cafe-feedfacefeed", r.ConvID, "conv_id, want freshly-spawned uuid")
 	assert.Nil(t, r.Row, "Row should be nil for non-indexed conv")
@@ -380,7 +355,7 @@ func TestResolveSelector_ByGroupConvPrefix(t *testing.T) {
 		GroupID: g, ConvID: "f6c6e261-deaf-bead-cafe-feedfacefeed",
 	}), "AddAgentGroupMember")
 
-	r, _, err := resolveSelector("f6c6e261")
+	r, _, err := agentwire.ResolveSelector("f6c6e261")
 	require.NoError(t, err, "resolveSelector")
 	assert.Equal(t, "f6c6e261-deaf-bead-cafe-feedfacefeed", r.ConvID, "conv_id, want freshly-spawned uuid")
 }
@@ -400,7 +375,7 @@ func TestResolveSelector_PrefersConvIndexOverMembers(t *testing.T) {
 
 	// A conv-index hit on the prefix returns the Row; we don't fall
 	// through to the agent_group_members step.
-	r, _, err := resolveSelector("abcd1234")
+	r, _, err := agentwire.ResolveSelector("abcd1234")
 	require.NoError(t, err, "resolveSelector")
 	assert.NotNil(t, r.Row, "expected conv_index row on prefix hit, got nil")
 }
@@ -408,7 +383,7 @@ func TestResolveSelector_PrefersConvIndexOverMembers(t *testing.T) {
 // TestFreshConvRowAt_ScansJSONLOnMissingRow covers the reincarnate
 // fast-path: a freshly-spawned conv has no conv_index row yet, but the
 // .jsonl on disk already has the custom-title written by `/rename`.
-// FreshConvRow alone returns nil; FreshConvRowAt with the cwd derives
+// agentwire.FreshConvRow alone returns nil; agentwire.FreshConvRowAt with the cwd derives
 // the project path, scans the .jsonl, and produces the row.
 //
 // Regression: without this path, back-to-back reincarnations produced
@@ -429,21 +404,21 @@ func TestFreshConvRowAt_ScansJSONLOnMissingRow(t *testing.T) {
 	}, "\n") + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(projectDir, convID+".jsonl"), []byte(fixture), 0o600), "write jsonl")
 
-	row := FreshConvRowAt(convID, cwd)
+	row := agentwire.FreshConvRowAt(convID, cwd)
 	require.NotNil(t, row, "FreshConvRowAt returned nil; expected row from .jsonl scan")
 	assert.Equal(t, "my-agent", row.CustomTitle)
 }
 
 // TestFreshConvRowAt_CacheHitWinsOverDiskWalk: once the row is in the
 // cache, the cwd-derived disk walk is short-circuited entirely. We can
-// verify by passing a bogus cwd — if FreshConvRowAt walked the disk it
+// verify by passing a bogus cwd — if agentwire.FreshConvRowAt walked the disk it
 // would scan nothing and overwrite our cached row.
 func TestFreshConvRowAt_CacheHitWinsOverDiskWalk(t *testing.T) {
 	setupTestDB(t)
 	convID := "abcd1234-2222-3333-4444-555555555555"
 	upsertConvIndex(t, convID, "cached", "", "")
 
-	row := FreshConvRowAt(convID, "/no/such/dir")
+	row := agentwire.FreshConvRowAt(convID, "/no/such/dir")
 	require.NotNil(t, row, "FreshConvRowAt returned nil for cached row")
 	assert.Equal(t, "cached", row.CustomTitle, "disk walk should not have fired")
 }
@@ -453,7 +428,7 @@ func TestFreshConvRowAt_CacheHitWinsOverDiskWalk(t *testing.T) {
 // reincarnate caller will fall back to the prefix-less title.
 func TestFreshConvRowAt_EmptyCwdReturnsNil(t *testing.T) {
 	setupTestDB(t)
-	row := FreshConvRowAt("11111111-1111-1111-1111-111111111111", "")
+	row := agentwire.FreshConvRowAt("11111111-1111-1111-1111-111111111111", "")
 	assert.Nil(t, row, "expected nil with empty cwd + no cache")
 }
 
@@ -461,14 +436,14 @@ func TestFreshConvRowAt_EmptyCwdReturnsNil(t *testing.T) {
 // exist there → ScanAndUpsertFile is a no-op and we return nil.
 func TestFreshConvRowAt_NoFileNoRow(t *testing.T) {
 	setupTestDB(t)
-	row := FreshConvRowAt("99999999-9999-9999-9999-999999999999", "/home/u/empty")
+	row := agentwire.FreshConvRowAt("99999999-9999-9999-9999-999999999999", "/home/u/empty")
 	assert.Nil(t, row, "expected nil for missing conv + missing file")
 }
 
 // TestFreshConvRowResolved_UsesSessionRowCwd covers the dashboard
 // "(unknown)" bug: a freshly-spawned conv has no conv_index row yet,
 // the caller doesn't know cwd directly, but a session row exists with
-// the right cwd. FreshConvRowResolved looks up the session row and
+// the right cwd. agentwire.FreshConvRowResolved looks up the session row and
 // uses its cwd to find the .jsonl.
 //
 // Regression: without this resolver, the dashboard showed
@@ -498,44 +473,44 @@ func TestFreshConvRowResolved_UsesSessionRowCwd(t *testing.T) {
 		CreatedAt: time.Now(),
 	}), "SaveSession")
 
-	row := FreshConvRowResolved(convID)
+	row := agentwire.FreshConvRowResolved(convID)
 	require.NotNil(t, row, "FreshConvRowResolved returned nil; expected row via session-row cwd fallback")
 	assert.Equal(t, "my-resolved-agent", row.CustomTitle)
 }
 
 // TestFreshConvRowResolved_NoSessionRow: conv has no session row → no
-// way to know cwd → returns nil. Same shape as the empty-cwd FreshConvRowAt
+// way to know cwd → returns nil. Same shape as the empty-cwd agentwire.FreshConvRowAt
 // case, just routed through the resolver.
 func TestFreshConvRowResolved_NoSessionRow(t *testing.T) {
 	setupTestDB(t)
-	row := FreshConvRowResolved("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
+	row := agentwire.FreshConvRowResolved("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
 	assert.Nil(t, row, "expected nil with no session row + no cache")
 }
 
-// TestCachedTitle_CustomTitleFromCache: CachedTitle reads the custom
-// title straight from the conv_index cache — FreshTitle's cache-only
+// TestCachedTitle_CustomTitleFromCache: agentwire.CachedTitle reads the custom
+// title straight from the conv_index cache — agentwire.FreshTitle's cache-only
 // twin, no .jsonl rescan.
 func TestCachedTitle_CustomTitleFromCache(t *testing.T) {
 	setupTestDB(t)
 	const convID = "11111111-2222-3333-4444-555555555555"
 	upsertConvIndex(t, convID, "renamed-agent", "", "")
-	assert.Equal(t, "renamed-agent", CachedTitle(convID))
+	assert.Equal(t, "renamed-agent", agentwire.CachedTitle(convID))
 }
 
 // TestCachedTitle_SummaryFallback: with no custom title and no pending
-// name, CachedTitle falls through to the cached summary — same priority
-// chain as FreshTitle (custom title > pending name > summary > first
+// name, agentwire.CachedTitle falls through to the cached summary — same priority
+// chain as agentwire.FreshTitle (custom title > pending name > summary > first
 // prompt).
 func TestCachedTitle_SummaryFallback(t *testing.T) {
 	setupTestDB(t)
 	const convID = "11111111-2222-3333-4444-555555555555"
 	upsertConvIndex(t, convID, "", "a summary line", "")
-	assert.Equal(t, "a summary line", CachedTitle(convID))
+	assert.Equal(t, "a summary line", agentwire.CachedTitle(convID))
 }
 
 // TestCachedTitle_PendingNameWhenNotIndexed covers the freshly-spawned
 // agent: registered with its intended --name, but its .jsonl is not yet
-// in conv_index. CachedTitle has no row to read, so it must fall back
+// in conv_index. agentwire.CachedTitle has no row to read, so it must fall back
 // to the actor's pending name rather than returning "(unknown)".
 // This is the path that keeps the dashboard from blanking a just-
 // spawned agent in the gap before its first index event lands.
@@ -546,15 +521,15 @@ func TestCachedTitle_PendingNameWhenNotIndexed(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.SetAgentPendingName(agentID, "spawned-worker"))
 
-	assert.Equal(t, "spawned-worker", CachedTitle(convID),
+	assert.Equal(t, "spawned-worker", agentwire.CachedTitle(convID),
 		"with no conv_index row, CachedTitle must fall back to the actor's pending name")
 }
 
 // TestCachedTitle_UnknownWhenUnresolvable: no cached row and no
-// actor → the UnknownTitle placeholder, exactly as FreshTitle.
+// actor → the agentwire.UnknownTitle placeholder, exactly as agentwire.FreshTitle.
 func TestCachedTitle_UnknownWhenUnresolvable(t *testing.T) {
 	setupTestDB(t)
-	assert.Equal(t, UnknownTitle, CachedTitle("00000000-0000-0000-0000-000000000000"))
+	assert.Equal(t, agentwire.UnknownTitle, agentwire.CachedTitle("00000000-0000-0000-0000-000000000000"))
 }
 
 // TestResolveSelector_FollowsSuccession: typing the original conv-id
@@ -573,7 +548,7 @@ func TestResolveSelector_FollowsSuccession(t *testing.T) {
 
 	// Resolving the old ID should redirect to the new one + carry the
 	// new conv-index row (so display titles reflect the live conv).
-	r, _, err := resolveSelector(oldID)
+	r, _, err := agentwire.ResolveSelector(oldID)
 	require.NoError(t, err, "resolveSelector")
 	require.NotNil(t, r, "expected a resolved match, got nil")
 	assert.Equal(t, newID, r.ConvID, "succession redirect missed")
@@ -584,12 +559,12 @@ func TestResolveSelector_FollowsSuccession(t *testing.T) {
 
 // TestResolveSelector_NoSuccession_LeavesAsIs: with no succession row
 // the resolver returns the conv unchanged. Sanity check that
-// redirectResolvedToLatest doesn't molest "current" convs.
+// agentwire.redirectResolvedToLatest doesn't molest "current" convs.
 func TestResolveSelector_NoSuccession_LeavesAsIs(t *testing.T) {
 	setupTestDB(t)
 	const id = "33333333-aaaa-bbbb-cccc-333333333333"
 	upsertConvIndex(t, id, "self", "", "")
-	r, _, err := resolveSelector(id)
+	r, _, err := agentwire.ResolveSelector(id)
 	require.NoError(t, err, "resolveSelector")
 	require.NotNil(t, r)
 	assert.Equal(t, id, r.ConvID)
@@ -605,7 +580,7 @@ func TestResolveSelector_ByAgentID(t *testing.T) {
 	agentID, _, err := db.EnsureAgentForConv(conv, "spawn")
 	require.NoError(t, err, "EnsureAgentForConv")
 
-	r, _, err := resolveSelector(agentID)
+	r, _, err := agentwire.ResolveSelector(agentID)
 	require.NoError(t, err, "resolveSelector by agent_id")
 	require.NotNil(t, r)
 	assert.Equal(t, conv, r.ConvID, "agent_id should resolve to current_conv_id")
@@ -621,7 +596,7 @@ func TestResolveSelector_ByAgentIDPrefix(t *testing.T) {
 	require.NoError(t, err, "EnsureAgentForConv")
 
 	// agent_id is "agt_" + 32 hex; a short unique prefix must still resolve.
-	r, _, err := resolveSelector(agentID[:12])
+	r, _, err := agentwire.ResolveSelector(agentID[:12])
 	require.NoError(t, err, "resolveSelector by agent_id prefix")
 	require.NotNil(t, r)
 	assert.Equal(t, conv, r.ConvID)
@@ -639,26 +614,26 @@ func TestResolveSelector_AgentIDAmbiguous(t *testing.T) {
 	_, _, errB := db.EnsureAgentForConv("bbbb2222-2222-3333-4444-555555555555", "spawn")
 	require.NoError(t, errB)
 
-	_, matches, err := resolveSelector(db.AgentIDPrefix)
-	require.True(t, errors.Is(err, errAmbiguous), "expected errAmbiguous, got %v", err)
+	_, matches, err := agentwire.ResolveSelector(db.AgentIDPrefix)
+	require.True(t, errors.Is(err, agentwire.ErrAmbiguous), "expected errAmbiguous, got %v", err)
 	require.Len(t, matches, 2)
 }
 
 // TestResolveSelector_AgentIDNotFound: an `agt_`-tagged selector with no
 // matching actor is reported against the agent layer (terminal
-// errNoAgentMatch), not silently passed through to the conv/title steps —
+// agentwire.ErrNoAgentMatch), not silently passed through to the conv/title steps —
 // and it must NOT pay for the ~/.claude/projects rescan, since a rescan
 // can never make a missing agent appear.
 func TestResolveSelector_AgentIDNotFound(t *testing.T) {
 	setupTestDB(t)
-	prev := refreshAllProjects
+	prev := agentwire.RefreshAllProjects
 	refreshed := 0
-	refreshAllProjects = func() { refreshed++ }
-	t.Cleanup(func() { refreshAllProjects = prev })
+	agentwire.RefreshAllProjects = func() { refreshed++ }
+	t.Cleanup(func() { agentwire.RefreshAllProjects = prev })
 
-	_, _, err := resolveSelector("agt_0000000000000000000000000000beef")
+	_, _, err := agentwire.ResolveSelector("agt_0000000000000000000000000000beef")
 	require.Error(t, err, "expected error for missing agent_id")
-	assert.True(t, errors.Is(err, errNoAgentMatch), "want errNoAgentMatch, got %v", err)
+	assert.True(t, errors.Is(err, agentwire.ErrNoAgentMatch), "want errNoAgentMatch, got %v", err)
 	assert.Equal(t, 0, refreshed, "an agent miss must skip the project rescan")
 }
 
@@ -667,12 +642,12 @@ func TestResolveSelector_AgentIDNotFound(t *testing.T) {
 // still rescans-and-retries before giving up.
 func TestResolveSelector_ConvMissRefreshes(t *testing.T) {
 	setupTestDB(t)
-	prev := refreshAllProjects
+	prev := agentwire.RefreshAllProjects
 	refreshed := 0
-	refreshAllProjects = func() { refreshed++ }
-	t.Cleanup(func() { refreshAllProjects = prev })
+	agentwire.RefreshAllProjects = func() { refreshed++ }
+	t.Cleanup(func() { agentwire.RefreshAllProjects = prev })
 
-	_, _, err := resolveSelector("nope-no-such-conv")
+	_, _, err := agentwire.ResolveSelector("nope-no-such-conv")
 	require.Error(t, err, "expected error for missing conv")
 	assert.Equal(t, 1, refreshed, "a conv/title miss must trigger the project rescan")
 }
@@ -697,7 +672,7 @@ func TestResolveSelector_AgentIDSurvivesRotation(t *testing.T) {
 	require.NoError(t, err, "SetAgentCurrentConv")
 	require.True(t, moved, "live pointer should have advanced")
 
-	r, _, err := resolveSelector(agentID)
+	r, _, err := agentwire.ResolveSelector(agentID)
 	require.NoError(t, err, "resolveSelector by agent_id after rotation")
 	require.NotNil(t, r)
 	assert.Equal(t, convNew, r.ConvID, "agent_id must follow the rotation to the live head")
@@ -718,7 +693,7 @@ func TestResolveSelector_ByAgentID_Retired(t *testing.T) {
 	require.NoError(t, err, "RetireAgentByID")
 	require.True(t, retired, "agent should have been retired")
 
-	r, _, err := resolveSelector(agentID)
+	r, _, err := agentwire.ResolveSelector(agentID)
 	require.NoError(t, err, "a retired agent must still resolve by its stable id")
 	require.NotNil(t, r)
 	assert.Equal(t, conv, r.ConvID)
@@ -813,16 +788,6 @@ func TestPeerStatus_UsesDashboardLivenessLabels(t *testing.T) {
 	}))
 }
 
-// TestShortAgentID covers the narrow-table form and the conv-id fallback.
-func TestShortAgentID(t *testing.T) {
-	assert.Equal(t, "agt_01234567", shortAgentID("agt_0123456789abcdef0123456789abcdef", "convconv"),
-		"agt_ + first 8 hex")
-	assert.Equal(t, "convconv", shortAgentID("", "convconv0000"),
-		"no agent_id → conv-id prefix fallback")
-	assert.Equal(t, "agt_short", shortAgentID("agt_short", "conv"),
-		"an agent_id shorter than 12 chars is returned as-is")
-}
-
 // TestLookupID: lookup prints the agent_id for an agent, the conv-id for a
 // plain conversation.
 func TestLookupID(t *testing.T) {
@@ -845,9 +810,9 @@ func TestRunWhoami_HumanFallback(t *testing.T) {
 	// The test runner may itself be a tclaude agent with a live daemon socket.
 	// Stub the final peer-credential fallback so this direct-path unit test can
 	// never reach (or identify itself through) the operator's real daemon.
-	prevWhoami := whoamiViaDaemon
-	whoamiViaDaemon = func() string { return "" }
-	t.Cleanup(func() { whoamiViaDaemon = prevWhoami })
+	prevWhoami := agentwire.WhoamiViaDaemon
+	agentwire.WhoamiViaDaemon = func() string { return "" }
+	t.Cleanup(func() { agentwire.WhoamiViaDaemon = prevWhoami })
 	// Force findClaudePID to report no CC ancestor — the actual process tree
 	// may include one (e.g. when `go test` is run from inside Claude Code),
 	// but the test premise is "human shell, no ancestor".
@@ -968,7 +933,7 @@ func TestResolveAgentForResume(t *testing.T) {
 	})
 	t.Run("an unknown agent id is an error", func(t *testing.T) {
 		_, err := resolveAgentForResume("agt_00000000")
-		require.ErrorIs(t, err, errNoAgentMatch)
+		require.ErrorIs(t, err, agentwire.ErrNoAgentMatch)
 	})
 	t.Run("a conversation id is never forwarded to an agent", func(t *testing.T) {
 		for _, selector := range []string{agentConv, agentConv[:8]} {

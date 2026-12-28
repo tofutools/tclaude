@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
@@ -204,7 +204,7 @@ func processAgreementFeedback(runID, nodeID, tallyID string, round, rounds int) 
 func processAgentName(agentID string) string {
 	if performer, _ := db.GetAgent(agentID); performer.Active() {
 		if conv, _ := db.CurrentConvForAgent(agentID); conv != "" {
-			if title := agent.FreshTitle(conv); title != "" {
+			if title := agentwire.FreshTitle(conv); title != "" {
 				return title
 			}
 		}

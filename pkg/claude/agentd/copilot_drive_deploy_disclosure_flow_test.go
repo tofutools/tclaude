@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -78,7 +78,7 @@ func TestTemplateDeploy_GroupDefaultCopilotAPI_IsDisclosedAndNamesTheTier(t *tes
 	require.Equal(t, `group default profile "copilot-api-on"`, *profile.CopilotAPISource)
 
 	require.NotNil(t, got.Resolved, "the deploy result must carry a launch echo at all")
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "api", Source: `group default profile "copilot-api-on"`,
 	}, got.Resolved.CopilotAPI,
 		"an agent acquiring the UNVERIFIED API drive from a tier nobody typed at this deploy "+
@@ -137,7 +137,7 @@ func TestTemplateDeploy_TemplatePinnedCopilotAPI_IsDisclosedAndNamesTheProfile(t
 			"attribution nobody can act on is the same as no attribution")
 
 	require.NotNil(t, got.Resolved)
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "api", Source: `profile "copilot-api-pin"`,
 	}, got.Resolved.CopilotAPI,
 		"a template-pinned drive is still an acquisition the deploying operator did not "+
@@ -190,11 +190,11 @@ func TestTemplateDeploy_EchoNamesTheTemplateTierForEveryField(t *testing.T) {
 	require.NotNil(t, profile.ModelID)
 	require.Equal(t, "sonnet", *profile.ModelID, "control: the profile's model is the launch's")
 
-	assert.Equal(t, agent.ResolvedField{Value: "sonnet", Source: `profile "sonnet-high"`},
+	assert.Equal(t, agentwire.ResolvedField{Value: "sonnet", Source: `profile "sonnet-high"`},
 		got.Resolved.Model, "the tier that chose the model is the one the operator can edit")
-	assert.Equal(t, agent.ResolvedField{Value: "high", Source: `profile "sonnet-high"`},
+	assert.Equal(t, agentwire.ResolvedField{Value: "high", Source: `profile "sonnet-high"`},
 		got.Resolved.Effort)
-	assert.Equal(t, agent.ResolvedField{Value: "claude", Source: `profile "sonnet-high"`},
+	assert.Equal(t, agentwire.ResolvedField{Value: "claude", Source: `profile "sonnet-high"`},
 		got.Resolved.Harness, "the harness resolves on its own chain and must be attributed too")
 }
 
@@ -237,19 +237,19 @@ func TestTemplateDeploy_EveryEchoedFieldNamesATier(t *testing.T) {
 	// no default profile at all; the arm where one exists is
 	// TestTemplateDeploy_HarnessComesFromTheGroupDefaultProfile below, and the two
 	// have to be read together or this one looks like it is still blessing the bug.
-	assert.Equal(t, agent.ProvHarnessDefault, res.Agents[0].Resolved.Harness.Source,
+	assert.Equal(t, agentwire.ProvHarnessDefault, res.Agents[0].Resolved.Harness.Source,
 		"an attribution that names no tier the operator can change is worse than useless "+
 			"— it is a false statement about who decided")
 
 	echo := reflect.ValueOf(*res.Agents[0].Resolved)
-	fieldType := reflect.TypeOf(agent.ResolvedField{})
+	fieldType := reflect.TypeOf(agentwire.ResolvedField{})
 	checked := 0
 	for i := range echo.NumField() {
 		if echo.Type().Field(i).Type != fieldType {
 			continue
 		}
 		checked++
-		field := echo.Field(i).Interface().(agent.ResolvedField)
+		field := echo.Field(i).Interface().(agentwire.ResolvedField)
 		assert.NotEmptyf(t, field.Source,
 			"%s is echoed with no tier: resolveLaunchProvenance has no attribution for it",
 			echo.Type().Field(i).Name)

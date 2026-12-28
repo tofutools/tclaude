@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -132,7 +132,7 @@ func setHeadAlias(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	res, _, err := agent.ResolveSelector(body.Conv)
+	res, _, err := agentwire.ResolveSelector(body.Conv)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			"resolve conv: "+err.Error())
@@ -166,8 +166,8 @@ func headAliasRowToJSON(h *db.HeadAlias) headAliasJSON {
 	if !h.CreatedAt.IsZero() {
 		out.CreatedAt = h.CreatedAt.Format(time.RFC3339)
 	}
-	if row := agent.FreshConvRowResolved(out.Head); row != nil {
-		out.HeadTitle = agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRowResolved(out.Head); row != nil {
+		out.HeadTitle = agentwire.DisplayTitle(row)
 	}
 	return out
 }

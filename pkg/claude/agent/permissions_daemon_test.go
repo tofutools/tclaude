@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -24,13 +25,13 @@ func permLsHarness(t *testing.T, serve func(path string) (int, any)) *bool {
 	db.ResetForTest()
 
 	rescanned := false
-	prevRefresh := refreshAllProjects
-	refreshAllProjects = func() { rescanned = true }
+	prevRefresh := agentwire.RefreshAllProjects
+	agentwire.RefreshAllProjects = func() { rescanned = true }
 
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		status, body := serve(path)
 		raw, err := json.Marshal(body)
 		require.NoError(t, err, "marshal stub response")
@@ -40,15 +41,15 @@ func permLsHarness(t *testing.T, serve func(path string) (int, any)) *bool {
 				Code  string `json:"code"`
 			}
 			_ = json.Unmarshal(raw, &envelope)
-			return &DaemonError{Status: status, Code: envelope.Code, Msg: envelope.Error, Raw: raw}
+			return &agentwire.DaemonError{Status: status, Code: envelope.Code, Msg: envelope.Error, Raw: raw}
 		}
 		return json.Unmarshal(raw, out)
 	}
 
 	t.Cleanup(func() {
-		refreshAllProjects = prevRefresh
+		agentwire.RefreshAllProjects = prevRefresh
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 	return &rescanned
 }

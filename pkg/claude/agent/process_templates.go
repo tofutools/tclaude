@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -134,7 +135,7 @@ func runProcessTemplatesLs(p *processTemplatesLsParams, stdout, stderr io.Writer
 	if p.Library && !p.All {
 		path = "/v1/process/templates"
 	}
-	if err := DaemonRequest(http.MethodGet, path, nil, &response, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &response, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -217,7 +218,7 @@ func runProcessTemplatesShow(p *processTemplatesShowParams, stdout, stderr io.Wr
 		return rc
 	}
 	var response processTemplateShowJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/process/templates/"+url.PathEscape(id), nil, &response, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/process/templates/"+url.PathEscape(id), nil, &response, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -267,7 +268,7 @@ func runProcessTemplatesValidate(p *processTemplatesValidateParams, stdin io.Rea
 		return rc
 	}
 	var response processTemplateValidateJSON
-	if err := DaemonRequest(http.MethodPost, "/v1/process/validate", processTemplateSourceRequest{Source: source}, &response, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/process/validate", processTemplateSourceRequest{Source: source}, &response, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -340,7 +341,7 @@ func runProcessTemplatesSave(p *processTemplatesSaveParams, stdin io.Reader, std
 		Actor        string                    `json:"actor"`
 		Diagnostics  []processTemplateDiagJSON `json:"diagnostics"`
 	}
-	err = DaemonRequest(http.MethodPost, "/v1/process/templates/"+url.PathEscape(id), request, &response, DaemonOpts{AskHuman: ask})
+	err = agentwire.DaemonRequest(http.MethodPost, "/v1/process/templates/"+url.PathEscape(id), request, &response, agentwire.DaemonOpts{AskHuman: ask})
 	if err != nil {
 		if renderProcessTemplateConflict(err, id, stderr) {
 			return rcIOFailure
@@ -372,7 +373,7 @@ func renderLocalGraphCardinalityDiagnostics(diagnostics model.Diagnostics, out i
 }
 
 func renderProcessTemplateConflict(err error, id string, stderr io.Writer) bool {
-	var daemonErr *DaemonError
+	var daemonErr *agentwire.DaemonError
 	if !errors.As(err, &daemonErr) || daemonErr.Status != http.StatusConflict || daemonErr.Code != "process_template_conflict" {
 		return false
 	}

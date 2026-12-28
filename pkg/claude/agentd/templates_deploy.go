@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -410,7 +410,7 @@ func validateReinforcement(g *db.AgentGroup, tmpl *db.GroupTemplate) *reinforceH
 	// collision key.
 	present := map[string]bool{}
 	for _, m := range members {
-		if name := agent.CachedTitle(m.ConvID); name != "" {
+		if name := agentwire.CachedTitle(m.ConvID); name != "" {
 			present[name] = true
 		}
 	}

@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"strings"
 	"testing"
 )
 
 func TestRecordingListCommandsTableAndJSON(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agent.DaemonRequestImpl = oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agentwire.DaemonRequestImpl = oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	for _, tc := range []struct{ action, tail, reply, heading string }{
 		{"list", "", `{"boards":[{"id":"board","name":"Recipes\nSafe","role":"owner","epoch":1}],"next_cursor":"next"}`, "ID"},
@@ -19,7 +20,7 @@ func TestRecordingListCommandsTableAndJSON(t *testing.T) {
 		{"invites", "/board/invites", `{"invites":[{"token_id":"hash","role":"reader","expires_at":"soon"}]}`, "TOKEN ID"},
 	} {
 		t.Run(tc.action, func(t *testing.T) {
-			agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 				require.Equal(t, "GET", method)
 				require.Equal(t, "/v1/federation/boards"+tc.tail, path)
 				require.True(t, opts.NoRetry)
@@ -38,7 +39,7 @@ func TestRecordingListCommandsTableAndJSON(t *testing.T) {
 			}
 		})
 	}
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "/v1/federation/hub/status", path)
 		return json.Unmarshal([]byte(`{"hub_id":"hub","hub_version":"v1-dev","connected":true,"admin":true}`), out)
 	}
@@ -52,7 +53,7 @@ func TestRecordingListCommandsTableAndJSON(t *testing.T) {
 			require.Contains(t, out.String(), "v1-dev")
 		}
 	}
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "DELETE", method)
 		require.Equal(t, "/v1/federation/boards/board", path)
 		return json.Unmarshal([]byte(`{"ok":true}`), out)

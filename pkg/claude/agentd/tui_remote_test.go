@@ -17,11 +17,11 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestResolveTUIOperatorTokenOverridesLocalDetection(t *testing.T) {
-	t.Setenv(agent.HumanTokenEnvVar, "local-token")
+	t.Setenv(agentwire.HumanTokenEnvVar, "local-token")
 
 	direct, err := resolveTUIOperatorToken(
 		&tuiDashboardParams{OperatorToken: " explicit-token "},
@@ -126,7 +126,7 @@ func TestRemoteTUIAPIUsesOperatorTokenThenRetainsSessionCookie(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/api/tui/v1/peers", r.URL.Path)
 		assert.Equal(t, srvOrigin(r), r.Header.Get("Origin"))
-		assert.Equal(t, "tclo_remote-test", r.Header.Get(agent.HumanTokenHeader))
+		assert.Equal(t, "tclo_remote-test", r.Header.Get(agentwire.HumanTokenHeader))
 		switch calls.Add(1) {
 		case 1:
 			assert.Empty(t, r.Cookies())
@@ -159,7 +159,7 @@ func TestRemoteTUIAttachStreamsTheDashboardTerminalWebSocket(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/tui/v1/peers":
-			assert.Equal(t, "tclo_remote-test", r.Header.Get(agent.HumanTokenHeader))
+			assert.Equal(t, "tclo_remote-test", r.Header.Get(agentwire.HumanTokenHeader))
 			http.SetCookie(w, &http.Cookie{Name: "dash", Value: "session", Path: "/"})
 			_, _ = w.Write([]byte(`[]`))
 		case "/api/tui/attach-ws/c1":
@@ -168,7 +168,7 @@ func TestRemoteTUIAttachStreamsTheDashboardTerminalWebSocket(t *testing.T) {
 			cookie, err := r.Cookie("dash")
 			require.NoError(t, err)
 			assert.Equal(t, "session", cookie.Value)
-			assert.Empty(t, r.Header.Get(agent.HumanTokenHeader),
+			assert.Empty(t, r.Header.Get(agentwire.HumanTokenHeader),
 				"the operator token must not be copied into the terminal upgrade")
 			conn, err := upgrader.Upgrade(w, r, nil)
 			require.NoError(t, err)
@@ -315,8 +315,8 @@ func TestRemoteTUIAPIRetriesALostMutationResponseWithTheSameIdentity(t *testing.
 	var committed atomic.Int32
 	var keys, digests []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		keys = append(keys, r.Header.Get(agent.IdempotencyKeyHeader))
-		digests = append(digests, r.Header.Get(agent.RequestDigestHeader))
+		keys = append(keys, r.Header.Get(agentwire.IdempotencyKeyHeader))
+		digests = append(digests, r.Header.Get(agentwire.RequestDigestHeader))
 		if committed.CompareAndSwap(0, 1) {
 			// Model "the spawn committed, then agentd restarted before the
 			// response reached the client." The retried idempotency key would
@@ -336,9 +336,9 @@ func TestRemoteTUIAPIRetriesALostMutationResponseWithTheSameIdentity(t *testing.
 	api, err := newRemoteTUIAPI(srv.URL, "tclo_remote-test")
 	require.NoError(t, err)
 	api.mutationRetryBackoff = []time.Duration{0}
-	var resp agent.SpawnResponse
+	var resp agentwire.SpawnResponse
 	require.NoError(t, api.post("/v1/groups/dev/spawn",
-		agent.SpawnRequest{Name: "once"}, &resp))
+		agentwire.SpawnRequest{Name: "once"}, &resp))
 
 	assert.Equal(t, int32(1), committed.Load())
 	assert.Equal(t, "agt_once", resp.AgentID)
@@ -354,7 +354,7 @@ func TestRemoteTUIAPIRetriesAPartialMutationResponseWithTheSameIdentity(t *testi
 	var committed atomic.Int32
 	var keys []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		keys = append(keys, r.Header.Get(agent.IdempotencyKeyHeader))
+		keys = append(keys, r.Header.Get(agentwire.IdempotencyKeyHeader))
 		if committed.CompareAndSwap(0, 1) {
 			conn, rw, err := w.(http.Hijacker).Hijack()
 			if err != nil {
@@ -375,9 +375,9 @@ func TestRemoteTUIAPIRetriesAPartialMutationResponseWithTheSameIdentity(t *testi
 	api, err := newRemoteTUIAPI(srv.URL, "tclo_remote-test")
 	require.NoError(t, err)
 	api.mutationRetryBackoff = []time.Duration{0}
-	var resp agent.SpawnResponse
+	var resp agentwire.SpawnResponse
 	require.NoError(t, api.post("/v1/groups/dev/spawn",
-		agent.SpawnRequest{Name: "once"}, &resp))
+		agentwire.SpawnRequest{Name: "once"}, &resp))
 	assert.Equal(t, "agt_once", resp.AgentID)
 	require.Len(t, keys, 2)
 	assert.Equal(t, keys[0], keys[1])
@@ -393,7 +393,7 @@ func TestRemoteTUIAPIMarksIdempotencyUnknownForReconciliation(t *testing.T) {
 
 	api, err := newRemoteTUIAPI(srv.URL, "tclo_remote-test")
 	require.NoError(t, err)
-	err = api.post("/v1/groups/dev/spawn", agent.SpawnRequest{Name: "once"}, &agent.SpawnResponse{})
+	err = api.post("/v1/groups/dev/spawn", agentwire.SpawnRequest{Name: "once"}, &agentwire.SpawnResponse{})
 	require.Error(t, err)
 	var ambiguous *tuiAmbiguousMutationError
 	assert.True(t, errors.As(err, &ambiguous), err)
@@ -408,7 +408,7 @@ func TestRemoteTUIAPIMarksMalformedMutationResponseForReconciliation(t *testing.
 
 	api, err := newRemoteTUIAPI(srv.URL, "tclo_remote-test")
 	require.NoError(t, err)
-	err = api.post("/v1/groups/dev/spawn", agent.SpawnRequest{Name: "once"}, &agent.SpawnResponse{})
+	err = api.post("/v1/groups/dev/spawn", agentwire.SpawnRequest{Name: "once"}, &agentwire.SpawnResponse{})
 	require.Error(t, err)
 	var ambiguous *tuiAmbiguousMutationError
 	assert.True(t, errors.As(err, &ambiguous), err)
@@ -555,7 +555,7 @@ func TestRemoteTUIAPINeverForwardsTheOperatorTokenThroughARedirect(t *testing.T)
 	var redirected atomic.Bool
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		redirected.Store(true)
-		assert.Empty(t, r.Header.Get(agent.HumanTokenHeader))
+		assert.Empty(t, r.Header.Get(agentwire.HumanTokenHeader))
 	}))
 	defer target.Close()
 

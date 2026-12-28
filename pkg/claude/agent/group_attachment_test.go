@@ -9,16 +9,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestRunGroupAttachmentSetForwardsURLLabelAndApproval(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
 	var gotBody map[string]any
-	var gotOpts DaemonOpts
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	var gotOpts agentwire.DaemonOpts
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/groups/platform%20team/attachment", path)
 		gotBody, _ = in.(map[string]any)
@@ -45,11 +46,11 @@ func TestRunGroupAttachmentSetForwardsURLLabelAndApproval(t *testing.T) {
 }
 
 func TestRunGroupAttachmentClearForwardsClear(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/groups/team/attachment", path)
 		assert.Equal(t, map[string]any{"clear": true}, in)

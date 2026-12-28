@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -309,7 +309,7 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 	ownerGroupsPer := make([][]int64, len(members))
 
 	forEachAgentConcurrently(members, bulkRetireGroupConcurrency, func(i int, m *db.AgentGroupMember) {
-		res := memberOpResult{AgentID: peerAgentID(m.ConvID), ConvID: m.ConvID, Title: agent.FreshTitle(m.ConvID)}
+		res := memberOpResult{AgentID: peerAgentID(m.ConvID), ConvID: m.ConvID, Title: agentwire.FreshTitle(m.ConvID)}
 		switch {
 		case m.ConvID == "":
 			res.Action = "skipped:no_conv_id"

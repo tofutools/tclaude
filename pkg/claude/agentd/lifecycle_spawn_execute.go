@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
@@ -566,11 +566,11 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 // The time keeps the operator's requested <group>-<date>-<HHmm> shape; a short
 // random tail prevents a wave of same-minute spawns from becoming ambiguous.
 func derivedGroupSpawnName(group string, now time.Time, token string) string {
-	base := agent.NormalizeSpawnName(group)
+	base := agentwire.NormalizeSpawnName(group)
 	if base == "" {
 		base = "agent"
 	}
-	token = agent.NormalizeSpawnName(token)
+	token = agentwire.NormalizeSpawnName(token)
 	if len(token) > 4 {
 		token = token[:4]
 	}
@@ -578,7 +578,7 @@ func derivedGroupSpawnName(group string, now time.Time, token string) string {
 		token = "spawn"
 	}
 	suffix := now.Format("20060102-1504") + "-" + token
-	budget := agent.MaxSpawnNameLen - len(suffix) - 1
+	budget := agentwire.MaxSpawnNameLen - len(suffix) - 1
 	if len(base) > budget {
 		base = strings.TrimRight(base[:budget], "-")
 	}

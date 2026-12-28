@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestConfigBundleCLIImportsPreviewAndBindings(t *testing.T) {
@@ -28,7 +29,7 @@ func TestConfigBundleCLIImportsPreviewAndBindings(t *testing.T) {
 
 func TestConfigBundleCLIFlagDetailsAreRedacted(t *testing.T) {
 	var out bytes.Buffer
-	printConfigBundleError(&out, &DaemonError{Msg: "flagged export", Raw: []byte(`{"flags":[{"item":"roles/worker","field":"value.brief","hint":"suspected credential (value redacted)"}]}`)})
+	printConfigBundleError(&out, &agentwire.DaemonError{Msg: "flagged export", Raw: []byte(`{"flags":[{"item":"roles/worker","field":"value.brief","hint":"suspected credential (value redacted)"}]}`)})
 	assert.Contains(t, out.String(), "roles/worker value.brief")
 	assert.Contains(t, out.String(), "redacted")
 }

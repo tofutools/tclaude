@@ -1,4 +1,4 @@
-package agent
+package agentwire
 
 import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"

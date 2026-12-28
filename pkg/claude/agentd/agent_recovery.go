@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -242,7 +242,7 @@ func publishRecoveryTransition(r db.AgentRecovery, now time.Time) {
 	}
 	if row, _ := db.FindSessionByConvID(r.ConvID); row != nil {
 		notify.OnAgentRecoveryTransition(row.ID, r.ConvID, session.StatusExited, status,
-			row.Cwd, agent.FreshTitle(r.ConvID), row.Harness)
+			row.Cwd, agentwire.FreshTitle(r.ConvID), row.Harness)
 	}
 }
 
