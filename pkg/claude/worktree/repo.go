@@ -638,8 +638,9 @@ func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
 
 // AddWorktreeAt is AddWorktreeIn for a repository that the caller has been found
 // to own: root is its root, a path without links. When it leads to another
-// repository by now, that is an error.
-func AddWorktreeAt(root, branch, fromBranch, path string) (Added, error) {
+// repository by now, that is an error. So is it when the repository borrows
+// objects from a folder that isn't in borrow, unless that is nil.
+func AddWorktreeAt(root, branch, fromBranch, path string, borrow []string) (Added, error) {
 	found, err := RepoRootForPath(root)
 	if err != nil {
 		return Added{}, err
@@ -647,7 +648,7 @@ func AddWorktreeAt(root, branch, fromBranch, path string) (Added, error) {
 	if found != filepath.Clean(root) {
 		return Added{}, fmt.Errorf("%s isn't the root of the repository any more", root)
 	}
-	return addWorktreeAt(root, branch, fromBranch, path, nil)
+	return addWorktreeAt(root, branch, fromBranch, path, borrow, nil)
 }
 
 // addWorktree is AddWorktreeIn; with a terminal, for the user's own command line.
@@ -659,10 +660,10 @@ func addWorktree(repoPath, branch, fromBranch, path string, terminal io.Writer) 
 	if err != nil {
 		return Added{}, err
 	}
-	return addWorktreeAt(repoRoot, branch, fromBranch, path, terminal)
+	return addWorktreeAt(repoRoot, branch, fromBranch, path, nil, terminal)
 }
 
-func addWorktreeAt(repoRoot, branch, fromBranch, path string, terminal io.Writer) (_ Added, err error) {
+func addWorktreeAt(repoRoot, branch, fromBranch, path string, borrow []string, terminal io.Writer) (_ Added, err error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
 		return Added{}, fmt.Errorf("branch name is required")
@@ -701,7 +702,7 @@ func addWorktreeAt(repoRoot, branch, fromBranch, path string, terminal io.Writer
 		return Added{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
 
-	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: terminal != nil, Terminal: terminal}
+	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, Borrow: borrow, UsersHooks: terminal != nil, Terminal: terminal}
 	if w.New && hasCommits {
 		w.Base = baseBranch
 	}

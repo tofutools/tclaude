@@ -106,6 +106,15 @@ logs or objects are links that lead out of the git directory, as
 `git-new-workdir` makes them. For objects on another disk use
 `objects/info/alternates`, or keep the whole repository there.
 
+When a repository borrows objects from others that way (`git clone --shared` or
+`--reference`), a fetch and a push use the ones that the agent can read itself.
+Its `tclaude` shows that without anybody noticing: the daemon sends a random
+number, and the command in the sandbox answers with a checksum over the other
+repository's objects. If the sandbox doesn't let it read there, the answer names
+the folder. Then either the sandbox profile allows reading it, or the repository
+gets objects of its own: `git repack -a -d`, then remove
+`.git/objects/info/alternates`. An agent without a sandbox isn't asked.
+
 After a fetch the daemon updates the refs in the agent's repository, and git
 writes nowhere else then. The dashboard's **Diagnostics › Doctor** says when a
 system can't see to that.

@@ -169,7 +169,7 @@ func (s *gitProxySession) lfsServer(ctx context.Context, remote resolvedRemote, 
 // same pins, same helpers, and a folder of the daemon's, so no configuration of
 // the agent's repository.
 func (s *gitProxySession) gitCredential(ctx context.Context, host, path, user string) (name, password string, ok bool) {
-	xfer, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
+	xfer, fault := newGitProxyXfer(ctx, s, xferNoObjects)
 	if fault != nil {
 		return "", "", false
 	}

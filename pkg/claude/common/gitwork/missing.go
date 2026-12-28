@@ -422,7 +422,7 @@ func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.S
 			return err
 		}
 	}
-	borrowed := filepath.Join(t.own.Common(), "objects")
+	borrowed := t.own.Objects()
 	if strings.ContainsAny(borrowed, "\n\"") {
 		return fmt.Errorf("git can't borrow from %q", borrowed)
 	}

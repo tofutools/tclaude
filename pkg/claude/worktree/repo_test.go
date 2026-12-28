@@ -480,11 +480,11 @@ func TestAddWorktreeAt(t *testing.T) {
 	below := filepath.Join(repo, "below")
 	require.NoError(t, os.Mkdir(below, 0o755))
 	for _, elsewhere := range []string{link, below} {
-		_, err := AddWorktreeAt(elsewhere, "new", "main", "")
+		_, err := AddWorktreeAt(elsewhere, "new", "main", "", nil)
 		require.Error(t, err, elsewhere)
 	}
 	assert.False(t, BranchExistsIn(repo, "new"))
-	added, err := AddWorktreeAt(repo, "new", "main", "")
+	added, err := AddWorktreeAt(repo, "new", "main", "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, repo+"-new", added.Path)
 }

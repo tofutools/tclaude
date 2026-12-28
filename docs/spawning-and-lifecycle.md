@@ -314,7 +314,8 @@ the folder that holds it: for a repo at `~/src/project`, a child gets
 `~/src/project` and `~/src/project/.git`, not `~/src`. So an agent cannot
 create a sibling `../project-<branch>` worktree with plain `git worktree add`.
 `--worktree <branch>` has the daemon create it instead, after the caller
-proves it can write the repository. A later spawn into a worktree the daemon
+proves it can write the repository, and read those that it
+[borrows objects from](proxies.md#git-proxy). A later spawn into a worktree the daemon
 created for that caller needs no proof for the worktree directory itself; the
 daemon vouches for it. A worktree the daemon did not create for the caller
 still needs a proof like any other directory.
