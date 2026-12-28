@@ -111,8 +111,9 @@ clock). Widening a margin is not a flake fix. See "Deterministic timing in
 tests" in `CONTRIBUTING.md`.
 
 Unit tests live next to the code they cover. Flow tests live under
-`pkg/claude/agentd/*_flow_test.go`, chat's under
-`pkg/claude/daemon/flowtest/chat/`, and run under plain `go test ./...`.
+`pkg/claude/agentd/*_flow_test.go`, those of the chat, the
+processes and the task board under `pkg/claude/daemon/flowtest/` (`chat`,
+`processes`, `taskboard`). All run under plain `go test ./...`.
 
 Flow tests exercise production paths through the daemon HTTP mux. Only the
 external subprocess boundaries are swapped:
