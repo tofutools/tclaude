@@ -65,6 +65,35 @@ func TestGitOutcome_WhoSeesWhat(t *testing.T) {
 	}
 }
 
+// A pull's answer goes to the dashboard, and to one of a linked machine.
+func TestDashboardGit_WhoSeesWhat(t *testing.T) {
+	result := dashboardGitResult{Path: "/x", Status: "updated"}
+	result.done.LeftOut = []gitallow.Note{{ID: "1", Repo: "/home/ada/src/shop/.git", Kind: gitallow.Hook, Name: "post-merge"}}
+	result.done.NotFetched = errors.New("https://u:p@host.invalid")
+	result.done.Failed = []gitwork.ProgramFailed{{Kind: gitallow.Hook, Name: "post-checkout", ExitCode: 3, Output: "a secret"}}
+	r := httptest.NewRequest(http.MethodPost, "/api/git-repositories/batch", nil)
+	remote := func(value any) *http.Request {
+		return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, value))
+	}
+	for name, c := range map[string]struct {
+		r   *http.Request
+		all bool
+	}{
+		"dashboard":                     {r, true},
+		"signed-in phone":               {remote(remoteAuthSession{}), true},
+		"linked machine, fully trusted": {remote(true), false},
+		"linked machine, known by node": {withPeerNode(r, "node", false), false},
+	} {
+		wire, err := json.Marshal(result.forCaller(c.r))
+		require.NoError(t, err)
+		for _, private := range []string{"a secret", "host.invalid", "/home/ada", "post-merge"} {
+			assert.Equal(t, c.all, strings.Contains(string(wire), private), "%s: %s", name, private)
+		}
+		assert.Equal(t, !c.all, strings.Contains(string(wire), `"git_left_out_count":1`), name)
+		assert.Contains(t, string(wire), `"status":"updated"`, name)
+	}
+}
+
 func TestTellOperatorOfGit(t *testing.T) {
 	setupTestDB(t)
 	left := gitallow.Note{ID: "told-1", Repo: "/work/told/.git", Kind: gitallow.Hook, Name: "post-checkout"}

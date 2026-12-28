@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 type dashboardGitRepo struct {
@@ -46,6 +48,8 @@ type dashboardGitResult struct {
 	Path   string `json:"path"`
 	Status string `json:"status"`
 	Detail string `json:"detail"`
+
+	agentwire.GitOutcome
 
 	done gitwork.Updated
 }
@@ -353,6 +357,12 @@ func dashboardGitPreviewCheckout(ctx context.Context, path string) bool {
 	return branch == "main" || branch == "master"
 }
 
+// forCaller adds what r may know of the repository's hooks and filters.
+func (result dashboardGitResult) forCaller(r *http.Request) dashboardGitResult {
+	result.GitOutcome = gitOutcomeFor(asDashboardHumanPeer(r), worktree.Added{LeftOut: result.done.LeftOut, Failed: result.done.Failed, NotFetched: result.done.NotFetched})
+	return result
+}
+
 var dashboardGitActive = struct {
 	sync.Mutex
 	paths map[string]bool
@@ -613,7 +623,7 @@ func handleDashboardGit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "repository is no longer within this group directory scan; rescan", http.StatusConflict)
 		return
 	}
-	result := runDashboardGit(ctx, request)
+	result := runDashboardGit(ctx, request).forCaller(r)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(result)
 }

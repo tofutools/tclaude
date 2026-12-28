@@ -53,9 +53,7 @@ const worktreeTime = 40 * time.Minute
 // AddWorktree makes a worktree as git worktree add does. Git gets the settings as
 // they were read before, and writes only in the repository and the worktree.
 func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
-	if plain, err := gitallow.WithoutAsking(); err != nil {
-		slog.Warn("git: could not read whether repositories may run what they name; asking", "error", err)
-	} else if plain {
+	if plain() {
 		return addPlain(ctx, w)
 	}
 	ctx, cancel := context.WithTimeout(ctx, worktreeTime)

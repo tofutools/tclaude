@@ -48,7 +48,7 @@ export function visibleParts(value) {
   return parts;
 }
 
-const visibleText = (value) => visibleParts(value).map((part) => part.text ?? `[${part.mark}]`).join('');
+export const visibleText = (value) => visibleParts(value).map((part) => part.text ?? `[${part.mark}]`).join('');
 
 // The order on screen is the order in the text, also with letters that are
 // written from right to left: they would move what stands beside them.

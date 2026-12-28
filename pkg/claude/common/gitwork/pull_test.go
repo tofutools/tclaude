@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
@@ -179,6 +181,35 @@ func TestUpdate_programs(t *testing.T) {
 		all = append(all, p.Name)
 	}
 	assert.Equal(t, []string{"post-merge", "post-checkout", "filter.f.smudge", "filter.f.clean"}, all)
+}
+
+func TestUpdate_withoutAsking(t *testing.T) {
+	from, w := pulls(t)
+	seen := filepath.Join(w.repo, ".git", "seen")
+	w.write("clone/.git/hooks/post-merge", "#!/bin/sh\necho \"$0\" > '"+seen+"'\n", 0o755)
+	from.pushes("two\n")
+	require.NoError(t, db.SetGitProgramsWithoutAsking(true, time.Now()))
+	done, err := w.pull(Update{})
+	require.NoError(t, err)
+	assert.True(t, done.Begun)
+	assert.Empty(t, done.LeftOut)
+	assert.Equal(t, "two\n", w.read("clone/f"))
+	assert.Equal(t, ".git/hooks/post-merge\n", w.read("clone/.git/seen"), "from its own place")
+
+	w.git("switch", "-q", "-c", "other")
+	w.write("clone/.git/hooks/post-checkout", "#!/bin/sh\necho secret\nexit 4\n", 0o755)
+	from.pushes("three\n")
+	done, err = w.pull(Update{Switch: true})
+	require.NoError(t, err, "only its hook failed")
+	require.Len(t, done.Failed, 1)
+	assert.Equal(t, 1, done.Failed[0].ExitCode)
+	assert.Contains(t, done.Failed[0].Output, "secret")
+	assert.Equal(t, "three\n", w.read("clone/f"))
+	w.write("clone/f", "edited\n", 0o644)
+	from.pushes("four\n")
+	_, err = w.pull(Update{})
+	require.ErrorContains(t, err, "Your local changes")
+	assert.Equal(t, "edited\n", w.read("clone/f"))
 }
 
 func TestUpdate_LFS(t *testing.T) {

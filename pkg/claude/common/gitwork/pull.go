@@ -59,6 +59,9 @@ func DefaultBranch(ctx context.Context, root, name string) (branch string, err e
 // Fetch gets what is new at a remote, as git fetch does with the repository's
 // own remote.<name>.fetch.
 func Fetch(ctx context.Context, root, name string, prune bool) error {
+	if plain() {
+		return fetchPlain(ctx, root, name, prune)
+	}
 	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune) })
 }
 
@@ -216,8 +219,26 @@ type Updated struct {
 	NoUpstream error
 }
 
+// steps are git's commands for it.
+func (u Update) steps() [][]string {
+	var steps [][]string
+	if u.Discard {
+		steps = append(steps, []string{"reset", "--quiet", "--hard", "HEAD"}, []string{"clean", "--quiet", "-fd"})
+	}
+	if u.Switch && u.Create {
+		steps = append(steps, []string{"switch", "--quiet", "--no-overwrite-ignore", "--create", u.Branch, "--track", u.Upstream})
+	} else if u.Switch {
+		steps = append(steps, []string{"switch", "--quiet", "--no-overwrite-ignore", "--no-guess", "--", u.Branch})
+	}
+	steps = append(steps, []string{"merge", "--quiet", "--no-stat", "--no-overwrite-ignore", "--ff-only", "--no-edit", "--", u.Upstream})
+	return steps
+}
+
 // Do does it, with git's own commands and all that they refuse.
 func (u Update) Do(ctx context.Context) (done Updated, err error) {
+	if plain() {
+		return u.plain(ctx)
+	}
 	ctx, cancel := context.WithTimeout(ctx, worktreeTime)
 	defer cancel()
 	own, repository, err := repogit.OwnFor(ctx, u.Root, repogit.Options{
@@ -345,17 +366,7 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 	defer cancel()
 	options := repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true,
 		GitDir: repogit.WorktreeDir(u.Root, own.Common()), Env: []string{"GIT_WORK_TREE=" + u.Root}}
-	var steps [][]string
-	if u.Discard {
-		steps = append(steps, []string{"reset", "--quiet", "--hard", "HEAD"}, []string{"clean", "--quiet", "-fd"})
-	}
-	if u.Switch && u.Create {
-		steps = append(steps, []string{"switch", "--quiet", "--no-overwrite-ignore", "--create", u.Branch, "--track", u.Upstream})
-	} else if u.Switch {
-		steps = append(steps, []string{"switch", "--quiet", "--no-overwrite-ignore", "--no-guess", "--", u.Branch})
-	}
-	steps = append(steps, []string{"merge", "--quiet", "--no-stat", "--no-overwrite-ignore", "--ff-only", "--no-edit", "--", u.Upstream})
-	for _, step := range steps {
+	for _, step := range u.steps() {
 		if _, err := own.RunWith(ctx, options, step...); err != nil {
 			done.Failed = l.failedFilters()
 			return done, err
