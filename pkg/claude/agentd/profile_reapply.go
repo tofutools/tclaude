@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
 )
@@ -72,7 +72,7 @@ var profileReapplyGrantKeys = map[string]bool{"permission_overrides": true, "is_
 // name, which is what launchspec rows name (ProfileFields).
 var spawnProfileJSONGoNames = func() map[string]string {
 	out := map[string]string{}
-	t := reflect.TypeOf(agent.SpawnProfileJSON{})
+	t := reflect.TypeOf(agentwire.SpawnProfileJSON{})
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -286,7 +286,7 @@ func profileReapplyGrants(agentID string, copied, prof *db.SpawnProfile) ([]prof
 // without the save-time validation that would refuse a copy naming a role or
 // saved prompt deleted since.
 func copiedGrantInputs(raw json.RawMessage) (*db.SpawnProfile, error) {
-	var copied agent.SpawnProfileJSON
+	var copied agentwire.SpawnProfileJSON
 	if err := json.Unmarshal(raw, &copied); err != nil {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func profileReapplyPreview(prof *db.SpawnProfile) (out []profileReapplyAgent, un
 			row.ConvID = conv
 			row.Online = isConvOnline(conv)
 			if idx, _ := db.GetConvIndex(conv); idx != nil {
-				row.Title = agent.DisplayTitle(idx)
+				row.Title = agentwire.DisplayTitle(idx)
 			}
 		}
 		row.Fields = profileReapplyFields(profileJSONMap(tier.Profile), current, layers, higher)

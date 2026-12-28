@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -24,7 +24,7 @@ type memberJSON struct {
 	Title   string `json:"title"`
 	// CreatedAt is the earliest known existence timestamp: actor birth
 	// (agents.created_at) or, for a late-enrolled legacy actor, the older
-	// conv_index.Created — see agent.MemberCreated. Emitted as UTC RFC3339Nano,
+	// conv_index.Created — see agentwire.MemberCreated. Emitted as UTC RFC3339Nano,
 	// empty when unknown. The dashboard renders it as a relative
 	// "Age", and it is the default sort key (newest first).
 	CreatedAt string `json:"created_at,omitempty"`
@@ -39,7 +39,7 @@ type memberJSON struct {
 
 // sortMembersByAge orders a group-member listing newest-first by the Age
 // timestamp (earliest known actor/conversation existence — see
-// agent.MemberCreated).
+// agentwire.MemberCreated).
 // Values are parsed as RFC3339 instants before comparison; their textual
 // precision or zone never controls ordering. It is the default ordering for
 // every group listing, shared by the CLI (`tclaude agent groups members`, which
@@ -97,8 +97,8 @@ func groupMembersView(g *db.AgentGroup) ([]memberJSON, error) {
 		out = append(out, memberJSON{
 			AgentID:           peerAgentID(m.ConvID),
 			ConvID:            m.ConvID,
-			Title:             agent.FreshTitle(m.ConvID),
-			CreatedAt:         agent.MemberCreated(m.ConvID),
+			Title:             agentwire.FreshTitle(m.ConvID),
+			CreatedAt:         agentwire.MemberCreated(m.ConvID),
 			Role:              m.Role,
 			Descr:             db.ShownMemberDescr(m.Descr),
 			agentLocationView: locationView(m.ConvID),
@@ -116,8 +116,8 @@ func groupMembersView(g *db.AgentGroup) ([]memberJSON, error) {
 		out = append(out, memberJSON{
 			AgentID:           peerAgentID(ownerConv),
 			ConvID:            ownerConv,
-			Title:             agent.FreshTitle(ownerConv),
-			CreatedAt:         agent.MemberCreated(ownerConv),
+			Title:             agentwire.FreshTitle(ownerConv),
+			CreatedAt:         agentwire.MemberCreated(ownerConv),
 			Role:              "owner",
 			agentLocationView: locationView(ownerConv),
 			Online:            isConvOnlineIn(ownerConv, aliveSessions),
@@ -205,7 +205,7 @@ func handleGroupContext(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		out = append(out, groupContextEntry{
 			AgentID:             peerAgentID(m.ConvID),
 			ConvID:              m.ConvID,
-			Title:               agent.FreshTitle(m.ConvID),
+			Title:               agentwire.FreshTitle(m.ConvID),
 			Role:                m.Role,
 			Online:              isConvOnlineIn(m.ConvID, aliveSessions),
 			Status:              st.Status,
@@ -309,7 +309,7 @@ func groupOwnersView(g *db.AgentGroup) ([]ownerJSON, error) {
 		entry := ownerJSON{
 			AgentID: o.AgentID,
 			ConvID:  o.ConvID,
-			Title:   agent.FreshTitle(o.ConvID),
+			Title:   agentwire.FreshTitle(o.ConvID),
 			Online:  isConvOnlineIn(o.ConvID, aliveSessions),
 		}
 		if !o.GrantedAt.IsZero() {
@@ -484,7 +484,7 @@ func handleGroupMembersMove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	if !requireGroupActive(w, target) || !routeMembershipMutationAllowed(w, target) {
 		return
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
@@ -578,7 +578,7 @@ func handleGroupKeptPermissionsList(w http.ResponseWriter, _ *http.Request, g *d
 	}
 	out := make([]holder, 0, len(convs))
 	for _, conv := range convs {
-		out = append(out, holder{AgentID: peerAgentID(conv), ConvID: conv, Title: agent.FreshTitle(conv)})
+		out = append(out, holder{AgentID: peerAgentID(conv), ConvID: conv, Title: agentwire.FreshTitle(conv)})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -590,7 +590,7 @@ func handleGroupKeptPermissionsDrop(w http.ResponseWriter, r *http.Request, g *d
 	if _, ok := requireGroupPermission(w, r, PermGroupsMembersRemove, g); !ok {
 		return
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return

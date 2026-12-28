@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -25,16 +25,16 @@ func processRemotePath(remote, path string) string {
 	return "/v1/federation/peer/" + url.PathEscape(remote) + path
 }
 
-// processRequest is agent.DaemonRequest for path on this node or, with
+// processRequest is agentwire.DaemonRequest for path on this node or, with
 // remote, on that peer. A peer's answer has its control characters stripped,
 // keys and values, before it is decoded into out; its errors too.
-func processRequest(remote, method, path string, body, out any, opts agent.DaemonOpts) error {
+func processRequest(remote, method, path string, body, out any, opts agentwire.DaemonOpts) error {
 	remote = strings.TrimSpace(remote)
 	if remote == "" {
-		return agent.DaemonRequest(method, path, body, out, opts)
+		return agentwire.DaemonRequest(method, path, body, out, opts)
 	}
 	var raw any
-	if err := agent.DaemonRequest(method, processRemotePath(remote, path), body, &raw, opts); err != nil {
+	if err := agentwire.DaemonRequest(method, processRemotePath(remote, path), body, &raw, opts); err != nil {
 		if clean := proto.StripControls(err.Error()); clean != err.Error() {
 			return fmt.Errorf("%s", clean)
 		}

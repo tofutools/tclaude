@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -73,11 +73,11 @@ func handleGroupStop(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 		func(_ int, m *db.AgentGroupMember) (memberOpResult, bool) {
 			if m.ConvID != "" && !selected[m.ConvID] {
 				return memberOpResult{ConvID: m.ConvID, AgentID: peerAgentID(m.ConvID),
-					Title: agent.FreshTitle(m.ConvID), Action: "skipped:already_offline"}, true
+					Title: agentwire.FreshTitle(m.ConvID), Action: "skipped:already_offline"}, true
 			}
 			res, _ := stopOneConvAndWait(m.ConvID, force, action, requestEventID, 0)
 			res.AgentID = peerAgentID(m.ConvID)
-			res.Title = agent.FreshTitle(m.ConvID)
+			res.Title = agentwire.FreshTitle(m.ConvID)
 			return res, true
 		})
 	if out.Members == nil {

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -34,7 +34,7 @@ func unclear(fail *spawnFailure) error { return errUnclearRequest{clipRunes(fail
 
 // spawn works out the new agent by the steps of the handler (handleGroupSpawn), without
 // anything that asks, writes or starts.
-func (s *rightsSummary) spawn(r *http.Request, body *agent.SpawnRequest) error {
+func (s *rightsSummary) spawn(r *http.Request, body *agentwire.SpawnRequest) error {
 	g, err := db.GetAgentGroupByName(s.named)
 	if err != nil || g == nil {
 		return errUnclearRequest{"the group cannot be read"}

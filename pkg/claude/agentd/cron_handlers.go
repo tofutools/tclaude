@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/cronexpr"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -833,7 +833,7 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 // resolveCronTarget turns a cron `target` selector into a concrete
 // target. A "group:" prefix — the multicast grammar shared with
 // `tclaude agent message` — resolves to a group; anything else resolves
-// to a single conv via agent.ResolveSelector.
+// to a single conv via agentwire.ResolveSelector.
 func resolveCronTarget(selector string) (cronTarget, error) {
 	if strings.HasPrefix(selector, multicastPrefix) {
 		token := strings.TrimPrefix(selector, multicastPrefix)
@@ -843,7 +843,7 @@ func resolveCronTarget(selector string) (cronTarget, error) {
 		}
 		return cronTarget{Kind: db.CronTargetGroup, Group: g}, nil
 	}
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		return cronTarget{}, err
 	}
@@ -906,7 +906,7 @@ func resolveGroupToken(token string) (*db.AgentGroup, error) {
 // expandCronSelfSelector expands the relative "." / "-" selectors — which
 // mean "the conversation invoking this command" — from the AUTHENTICATED
 // PEER. The selector travels from the CLI to the shared daemon, so letting
-// agent.ResolveSelector see "." / "-" here would inspect the daemon's own
+// agentwire.ResolveSelector see "." / "-" here would inspect the daemon's own
 // process identity (or an ambient TCLAUDE_SESSION_ID) and answer for the
 // wrong conversation — the exact leak behind a cron `--target .` /
 // `--owner .` mis-resolving under an agent-run environment. Non-relative
@@ -934,7 +934,7 @@ func expandCronSelfSelector(w http.ResponseWriter, r *http.Request, selector str
 // id. On a resolution failure the 404 response is already written and
 // ok is false.
 func resolveCronOwner(w http.ResponseWriter, selector string) (string, bool) {
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve owner: "+err.Error())
 		return "", false
@@ -1158,11 +1158,11 @@ func patchCronJob(w http.ResponseWriter, r *http.Request, id int64) (refused *un
 		if !ok {
 			return
 		}
-		resolveOwner := agent.ResolveSelectorCached
+		resolveOwner := agentwire.ResolveSelectorCached
 		if classify(peerFromContext(r.Context())) == classHuman {
 			// The operator is entitled to discovery and precise diagnostics;
 			// retain the compatibility refresh for a newly indexed conversation.
-			resolveOwner = agent.ResolveSelector
+			resolveOwner = agentwire.ResolveSelector
 		}
 		res, _, err := resolveOwner(ownerSelector)
 		if err != nil {
@@ -1239,7 +1239,7 @@ func patchCronJob(w http.ResponseWriter, r *http.Request, id int64) (refused *un
 				// empty replacement owner fires as the operator, a real sender
 				// agent does not. In practice only a group job reaches this with
 				// an empty owner — a conv job's owner can never resolve to ""
-				// (agent.ResolveSelector rejects an empty selector), so a conv
+				// (agentwire.ResolveSelector rejects an empty selector), so a conv
 				// job stays operator_authored=false and its fire path (which does
 				// pass the flag through) simply never delivers as the operator.
 				operatorAuthored := strings.TrimSpace(resolvedOwner.Conv) == ""

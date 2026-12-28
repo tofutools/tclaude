@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -31,7 +31,7 @@ type spawnRequest struct {
 	// body is the request as it is resolved: steps trim, default and fill it
 	// in. requestedSpawnConfigJSON and explicitLaunch keep what the caller
 	// actually sent, taken before any step changed it.
-	body                     agent.SpawnRequest
+	body                     agentwire.SpawnRequest
 	requestedSpawnConfigJSON string
 	explicitLaunch           map[string]db.ExplicitLaunchValue
 
@@ -104,7 +104,7 @@ type spawnRequest struct {
 	contextFeaturesNote string
 
 	// Set by buildLaunchEcho.
-	resolvedLaunch *agent.ResolvedLaunch
+	resolvedLaunch *agentwire.ResolvedLaunch
 
 	// Set by resolveHarnessModes.
 	effort             string
@@ -152,7 +152,7 @@ type spawnRequest struct {
 // spawn guardrails below still bind them (member cap, rate limit) and
 // already treat an owner as allowed for the group restriction.
 //
-// agent.SpawnRequest is the single shared request shape — the same
+// agentwire.SpawnRequest is the single shared request shape — the same
 // type `tclaude agent spawn`, `tclaude --join-group`, and the
 // dashboard's spawn modal marshal — so the wire contract can't drift
 // between the CLI and the dashboard. See its doc comment for the
@@ -345,7 +345,7 @@ func (req *spawnRequest) normalizeInitialMessage() *spawnFailure {
 		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
 			fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
 				"are allowed (it is delivered to the agent's inbox, not typed into "+
-				"its pane), but other control characters are not", agent.MaxInitialMessageBytes)}
+				"its pane), but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 	req.requestedTask = body.InitialMessage
 	if body.NonInteractive && body.InitialMessage == "" && len(cleanRoleRefs(body.PromptRefs)) == 0 {
@@ -361,7 +361,7 @@ func (req *spawnRequest) normalizeInitialMessage() *spawnFailure {
 // dropping it downstream (executeSpawn only applies a name that clears
 // isValidRenameTitle). An empty name stays valid — the agent gets an
 // auto-generated label; a non-empty one must be a safe token. The CLI
-// (agent.IsValidSpawnName) and dashboard mirror this, but this is the
+// (agentwire.IsValidSpawnName) and dashboard mirror this, but this is the
 // authoritative gate for the user-facing spawn surfaces: `tclaude agent
 // spawn`, `--join-group`, and the dashboard modal all POST through here.
 // (The group-template instantiator builds names as group+template and
@@ -380,7 +380,7 @@ func (req *spawnRequest) normalizeName() *spawnFailure {
 	// false) keeps the strict reject below.
 	if !isValidSpawnName(body.Name) {
 		if cfg, _ := config.Load(); cfg.SpawnNameNormalizeEnabled() {
-			body.Name = agent.NormalizeSpawnName(body.Name)
+			body.Name = agentwire.NormalizeSpawnName(body.Name)
 		}
 	}
 	if !isValidSpawnName(body.Name) {
@@ -388,7 +388,7 @@ func (req *spawnRequest) normalizeName() *spawnFailure {
 			fmt.Sprintf("name must be 1-%d characters from [A-Za-z0-9_-] (letters, "+
 				"digits, underscore, dash); spaces, punctuation, and unicode are not "+
 				"allowed (the name doubles as a git worktree branch name and becomes "+
-				"the conversation title)", agent.MaxSpawnNameLen)}
+				"the conversation title)", agentwire.MaxSpawnNameLen)}
 	}
 	// A one-shot's only use for a name is its tmux session, and only an
 	// explicit one: profile agent_name and the derived group label below
@@ -449,7 +449,7 @@ func (req *spawnRequest) resolveReplyTo(w http.ResponseWriter, r *http.Request) 
 	spawnerConvID := req.spawnerConvID
 	req.replyToConv = spawnerConvID
 	if rt := strings.TrimSpace(req.body.ReplyTo); rt != "" {
-		res, _, rtErr := agent.ResolveSelector(rt)
+		res, _, rtErr := agentwire.ResolveSelector(rt)
 		if rtErr != nil {
 			return &spawnFailure{http.StatusBadRequest, "invalid_reply_to",
 				fmt.Sprintf("reply_to %q: %v", rt, rtErr)}
@@ -537,21 +537,21 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 			return fail
 		}
 	}
-	namedProfileSource := profileSource(namedProfile, agent.ProvCLIProfileSource)
+	namedProfileSource := profileSource(namedProfile, agentwire.ProvCLIProfileSource)
 	if namedProfile != nil && namedProfileHandle != namedProfile.Name {
 		namedProfileSource = fmt.Sprintf(`profile %q via alias %q`, namedProfile.Name, namedProfileHandle)
 	}
 	relaunchTiers := []*db.SpawnProfile{namedProfile, groupProfile, globalProfile}
 	profileTiers := []launchProfileTier{
 		{profile: namedProfile, source: namedProfileSource},
-		{profile: groupProfile, source: profileSource(groupProfile, agent.ProvGroupProfileSource),
+		{profile: groupProfile, source: profileSource(groupProfile, agentwire.ProvGroupProfileSource),
 			defaultTier: true},
-		{profile: globalProfile, source: profileSource(globalProfile, agent.ProvGlobalProfileSource),
+		{profile: globalProfile, source: profileSource(globalProfile, agentwire.ProvGlobalProfileSource),
 			defaultTier: true},
 	}
-	harnessSource := agent.ProvExplicit
+	harnessSource := agentwire.ProvExplicit
 	if strings.TrimSpace(body.Harness) == "" {
-		harnessSource = agent.ProvHarnessDefault
+		harnessSource = agentwire.ProvHarnessDefault
 		for _, tier := range profileTiers {
 			if tier.profile != nil {
 				body.Harness = harnessOrDefault(tier.profile.Harness)
@@ -847,7 +847,7 @@ func (req *spawnRequest) resolveLaunchBools() *spawnFailure {
 	// note channel stays silent for this field — it only speaks on the harness
 	// mismatch this field skips — so the disclosure is built here.
 	includeGroupContextNote := ""
-	if includeGroupContextSet && includeGroupContextSource != agent.ProvExplicit {
+	if includeGroupContextSet && includeGroupContextSource != agentwire.ProvExplicit {
 		includeGroupContextNote = fmt.Sprintf("%s include_group_context = %v",
 			includeGroupContextSource, includeGroupContext)
 	}
@@ -874,7 +874,7 @@ func (req *spawnRequest) resolveName() (note string) {
 			// than failing a launch nobody typed it into.
 			if !isValidSpawnName(raw) {
 				if cfg, _ := config.Load(); cfg.SpawnNameNormalizeEnabled() {
-					raw = agent.NormalizeSpawnName(raw)
+					raw = agentwire.NormalizeSpawnName(raw)
 				}
 			}
 			return raw, raw != "" && isValidSpawnName(raw)
@@ -1101,24 +1101,24 @@ func (req *spawnRequest) buildLaunchEcho() {
 			fastModeValue = harness.FastModeOn
 		}
 	}
-	resolvedLaunch := &agent.ResolvedLaunch{
-		Harness: agent.ResolvedField{Value: h.Name, Source: harnessSource},
-		Model:   agent.ResolvedField{Value: body.Model, Source: modelSource, Note: modelNote},
-		Effort:  agent.ResolvedField{Value: body.Effort, Source: effortSource, Note: effortNote},
-		ContextWindowMax: agent.ResolvedField{
+	resolvedLaunch := &agentwire.ResolvedLaunch{
+		Harness: agentwire.ResolvedField{Value: h.Name, Source: harnessSource},
+		Model:   agentwire.ResolvedField{Value: body.Model, Source: modelSource, Note: modelNote},
+		Effort:  agentwire.ResolvedField{Value: body.Effort, Source: effortSource, Note: effortNote},
+		ContextWindowMax: agentwire.ResolvedField{
 			Value: contextWindowMaxValue, Source: contextWindowMaxSource,
 		},
 		// Named for what it selects, not for the flag that selects it: "api" reads
 		// correctly whether or not send-keys is still the other option.
-		CopilotAPI:     agent.ResolvedField{Value: copilotAPIValue, Source: copilotAPISource},
-		CodexAppServer: agent.ResolvedField{Value: codexAppServerValue, Source: codexAppServerSource},
-		FastMode:       agent.ResolvedField{Value: fastModeValue, Source: fastModeSource},
+		CopilotAPI:     agentwire.ResolvedField{Value: copilotAPIValue, Source: copilotAPISource},
+		CodexAppServer: agentwire.ResolvedField{Value: codexAppServerValue, Source: codexAppServerSource},
+		FastMode:       agentwire.ResolvedField{Value: fastModeValue, Source: fastModeSource},
 	}
 	// A one-shot is never resumed and records no rows, so it shows none.
 	if !body.NonInteractive {
 		resolvedLaunch.RelaunchPolicy = resolveSpawnRelaunchRows(relaunchExplicit, relaunchTiers)
 	}
-	resolvedLaunch.SandboxImpl = agent.ResolvedField{
+	resolvedLaunch.SandboxImpl = agentwire.ResolvedField{
 		Value: body.SandboxImplementation, Source: sandboxImplSource, Note: sandboxImplNote}
 	// The note rides the echoed field, like Harness/Model/Effort. It ALSO enters
 	// Notes only when the value is blank, because the echo suppresses the
@@ -1399,7 +1399,7 @@ func (req *spawnRequest) resolveSandboxPolicy() *spawnFailure {
 		resolvedLaunch.Notes = append(resolvedLaunch.Notes,
 			"SSH workaround disabled because sandbox profiles were explicitly omitted")
 	}
-	resolvedLaunch.SandboxPolicy = agent.SummarizeSandboxPolicy(effectiveSandbox)
+	resolvedLaunch.SandboxPolicy = agentwire.SummarizeSandboxPolicy(effectiveSandbox)
 	req.effectiveSandbox = effectiveSandbox
 	req.sshWorkaroundIntent = sshWorkaroundIntent
 	return nil
@@ -2041,9 +2041,9 @@ func (req *spawnRequest) reconcileLaunchEcho(r *http.Request, p *spawnParams, ou
 	// is kept only for a final source that names nothing usable either.
 	launched := outcome.Resolved
 	if launched == nil {
-		launched = &agent.ResolvedLaunch{}
+		launched = &agentwire.ResolvedLaunch{}
 	}
-	for field, final := range map[*agent.ResolvedField]agent.ResolvedField{
+	for field, final := range map[*agentwire.ResolvedField]agentwire.ResolvedField{
 		&resolvedLaunch.Harness:          launched.Harness,
 		&resolvedLaunch.Model:            launched.Model,
 		&resolvedLaunch.Effort:           launched.Effort,
@@ -2055,14 +2055,14 @@ func (req *spawnRequest) reconcileLaunchEcho(r *http.Request, p *spawnParams, ou
 	} {
 		if field.Value != final.Value {
 			field.Value = final.Value
-			field.Source = agent.ProvLaunchDefault
-			if named := strings.TrimSpace(final.Source); named != "" && named != agent.ProvExplicit {
+			field.Source = agentwire.ProvLaunchDefault
+			if named := strings.TrimSpace(final.Source); named != "" && named != agentwire.ProvExplicit {
 				// Both halves, in the two places built to carry them: the tier goes in
 				// Source because that is what an operator acts on, and the fact that it
 				// landed late goes in Note because that is what explains the response
 				// differing from what the request looked like it would produce.
 				field.Source = final.Source
-				field.Note = agent.ProvLaunchFillNote
+				field.Note = agentwire.ProvLaunchFillNote
 			}
 		}
 	}

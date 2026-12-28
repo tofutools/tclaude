@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -115,15 +116,15 @@ func TestRunReplyBodySources(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			prevAvail := DaemonAvailableImpl
-			prevReq := DaemonRequestImpl
+			prevReq := agentwire.DaemonRequestImpl
 			t.Cleanup(func() {
 				DaemonAvailableImpl = prevAvail
-				DaemonRequestImpl = prevReq
+				agentwire.DaemonRequestImpl = prevReq
 			})
 			DaemonAvailableImpl = func() bool { return true }
 
 			var gotBody, gotSubject string
-			DaemonRequestImpl = func(_, _ string, in, _ any, _ DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(_, _ string, in, _ any, _ agentwire.DaemonOpts) error {
 				payload, ok := in.(map[string]any)
 				require.True(t, ok, "reply payload should be map[string]any, got %T", in)
 				gotBody, _ = payload["body"].(string)
@@ -145,14 +146,14 @@ func TestRunReplyBodySources(t *testing.T) {
 
 func TestRunReplySendsOnlyFilesTheCallerCanRead(t *testing.T) {
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 	DaemonAvailableImpl = func() bool { return true }
 	var sent []proto.AttachmentPayload
-	DaemonRequestImpl = func(method, _ string, in, _ any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, _ string, in, _ any, _ agentwire.DaemonOpts) error {
 		if method == http.MethodGet {
 			return nil // a daemon from before large files, which says nothing of them
 		}

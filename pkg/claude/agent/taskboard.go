@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -406,7 +407,7 @@ func taskboardWrite(peer, method, path string, body any, askHuman string, asJSON
 		return rc
 	}
 	var t taskboardTask
-	if err := remoteRequestOpts(peer, method, path, body, &t, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(peer, method, path, body, &t, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -590,7 +591,7 @@ func runTaskboardLs(p *taskboardLsParams, stdout, stderr io.Writer) int {
 		// read, briefly. Only a plain `ls` falls back: with --stage, --all or
 		// --json the caller asked for one board's rows, and with no filter the
 		// own-group route's only invalid_arg is "no single group".
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if strings.TrimSpace(p.Group) == "" && strings.TrimSpace(p.Peer) == "" &&
 			p.Stage == "" && !p.All && !p.Archived && !p.JSON && !p.Backlog && p.Epic == "" && p.kind == "" &&
 			errors.As(err, &de) && de.Code == "invalid_arg" {
@@ -998,9 +999,9 @@ func runTaskboardShow(p *taskboardShowParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  link:    %s\n", t.URL)
 	}
 	for _, thread := range t.Threads {
-		line := thread.ID + " in " + chatLine(thread.ChannelName) + ": " + chatLine(thread.Title)
+		line := thread.ID + " in " + agentwire.ChatLine(thread.ChannelName) + ": " + agentwire.ChatLine(thread.Title)
 		if thread.Outside {
-			line += ChatOutsideMark
+			line += agentwire.ChatOutsideMark
 		}
 		if thread.Gone != "" {
 			line = thread.ID + ", " + thread.Gone
@@ -1344,7 +1345,7 @@ func runTaskboardAsk(p *taskboardAskParams, stdin io.Reader, stdout, stderr io.W
 	if len(p.Attach) > 0 {
 		err = taskboardUploadFiles(p.Peer, path, req, p.Attach, &out, ask)
 	} else {
-		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, DaemonOpts{AskHuman: ask})
+		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, agentwire.DaemonOpts{AskHuman: ask})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -1460,7 +1461,7 @@ func runTaskboardImport(p *taskboardAddParams, stdin io.Reader, stdout, stderr i
 	}
 	path := "/v1/groups/" + url.PathEscape(strings.TrimSpace(p.Group)) + "/taskboard/tasks"
 	// The daemon spends up to a minute on title lookups; wait past that.
-	opts := DaemonOpts{AskHuman: ask, Timeout: 90 * time.Second}
+	opts := agentwire.DaemonOpts{AskHuman: ask, Timeout: 90 * time.Second}
 	if err := remoteRequestOpts(p.Peer, http.MethodPost, path, req, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
@@ -1746,7 +1747,7 @@ func runTaskboardMoveToGroup(p *taskboardMoveToGroupParams, stdout, stderr io.Wr
 	}
 	req := map[string]any{"group": p.Group, "clone": p.Clone, "stage": p.Stage}
 	var out taskboardTransfer
-	if err := remoteRequestOpts("", http.MethodPost, taskboardPath(p.Task, "/move-to-group"), req, &out, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts("", http.MethodPost, taskboardPath(p.Task, "/move-to-group"), req, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1809,7 +1810,7 @@ func runTaskboardMoveToPeer(p *taskboardMoveToGroupParams, group, peer string, a
 	if !p.Clone {
 		// Ask the drop's gates here first, so a refusal is known before the
 		// task exists on the peer.
-		if err := remoteRequestOpts("", http.MethodPost, awayPath, map[string]any{"check": true}, nil, DaemonOpts{AskHuman: ask}); err != nil {
+		if err := remoteRequestOpts("", http.MethodPost, awayPath, map[string]any{"check": true}, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 			fmt.Fprintf(stderr, "Error: %s cannot be dropped here, so it is not moved (nothing changed): %v\n", t.ID, err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -1830,11 +1831,11 @@ func runTaskboardMoveToPeer(p *taskboardMoveToGroupParams, group, peer string, a
 	if len(files) > 0 {
 		err = taskboardUpload(peer, path, in, files, &created, ask)
 	} else {
-		err = remoteRequestOpts(peer, http.MethodPost, path, in, &created, DaemonOpts{AskHuman: ask})
+		err = remoteRequestOpts(peer, http.MethodPost, path, in, &created, agentwire.DaemonOpts{AskHuman: ask})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %s on %s did not take it: %v\n", group, peer, err)
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if !errors.As(err, &de) || de.Status >= 500 {
 			fmt.Fprintf(stderr, "If the request timed out, %s may have the task already: check it (taskboard ls %s --peer %s) before retrying.\n", peer, group, peer)
 		} else {
@@ -1859,8 +1860,8 @@ func runTaskboardMoveToPeer(p *taskboardMoveToGroupParams, group, peer string, a
 	}
 	away := map[string]any{"to": map[string]any{"node": peer, "group": group, "task": created.ID}}
 	for attempt := 0; attempt < 2; attempt++ {
-		err = remoteRequestOpts("", http.MethodPost, awayPath, away, nil, DaemonOpts{AskHuman: ask})
-		var de *DaemonError
+		err = remoteRequestOpts("", http.MethodPost, awayPath, away, nil, agentwire.DaemonOpts{AskHuman: ask})
+		var de *agentwire.DaemonError
 		if err == nil {
 			break
 		}
@@ -2354,8 +2355,8 @@ func runTaskboardReport(p *taskboardReportParams, stdout, stderr io.Writer) int 
 		Repeated bool          `json:"repeated"`
 		Blocked  bool          `json:"blocked"`
 	}
-	if err := DaemonRequest(http.MethodPost, taskboardPath(task, "/report"),
-		map[string]any{"outcome": outcome, "note": p.Note}, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, taskboardPath(task, "/report"),
+		map[string]any{"outcome": outcome, "note": p.Note}, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -2433,7 +2434,7 @@ func runGroupsSetTaskboardWriters(p *groupsTaskboardWritersParams, stdout, stder
 			return rc
 		}
 		body := map[string]any{"members": p.Members, "agents": p.Agents}
-		if err := remoteRequestOpts(p.Peer, http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+		if err := remoteRequestOpts(p.Peer, http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -2574,7 +2575,7 @@ func runTaskboardArchiveClosed(p *taskboardArchiveParams, stdout, stderr io.Writ
 		req["statuses"] = statuses
 	}
 	path := "/v1/groups/" + url.PathEscape(strings.TrimSpace(p.Target)) + route
-	if err := remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

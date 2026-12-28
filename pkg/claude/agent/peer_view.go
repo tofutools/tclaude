@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
@@ -29,8 +30,8 @@ func ReadPeerView(node, endpoint string, out any) error {
 			return fmt.Errorf("endpoint must not contain empty or dot path segments")
 		}
 	}
-	return DaemonRequest(http.MethodGet, "/v1/federation/peer/"+url.PathEscape(node)+"/"+u.RequestURI(), nil, out,
-		DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
+	return agentwire.DaemonRequest(http.MethodGet, "/v1/federation/peer/"+url.PathEscape(node)+"/"+u.RequestURI(), nil, out,
+		agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
 }
 
 // Keep the remote projection and its omission metadata together. Zeroed
@@ -42,7 +43,7 @@ func runPeerListing(node, kind, group string, asJSON bool, stdout, stderr io.Wri
 		endpoint = "groups/" + url.PathEscape(group)
 	}
 	if err := ReadPeerView(node, endpoint, &payload); err != nil {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && json.Valid(de.Raw) {
 			fmt.Fprintln(stderr, string(de.Raw))
 		} else {

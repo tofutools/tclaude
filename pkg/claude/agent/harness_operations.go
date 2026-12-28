@@ -13,8 +13,9 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/common/termtext"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/harnessops"
 )
 
@@ -72,7 +73,7 @@ func runHarnessOperation(action string, p *harnessOperationParams, stdout, stder
 		return rc
 	}
 	fail := func(err error) int {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && json.Valid(de.Raw) {
 			fmt.Fprintln(stderr, string(de.Raw))
 		} else {
@@ -81,7 +82,7 @@ func runHarnessOperation(action string, p *harnessOperationParams, stdout, stder
 		return MapDaemonErrorToRC(err)
 	}
 	request := func(method, path string, in, out any) error {
-		return DaemonRequest(method, path, in, out, DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
+		return agentwire.DaemonRequest(method, path, in, out, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true})
 	}
 	nodes := []string{p.Node}
 	if p.AllNodes {

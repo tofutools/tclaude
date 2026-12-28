@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -146,7 +147,7 @@ func runRoutesPublish(p *routesPublishParams, stdout, stderr io.Writer) int {
 		payload["transport"] = transport
 	}
 	var route routeCLI
-	if err := DaemonRequest(http.MethodPost, "/v1/routes/publish", payload, &route, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/routes/publish", payload, &route, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -250,7 +251,7 @@ func runRoutesOpen(p *routesOpenParams, stdout, stderr io.Writer) int {
 		}
 		route.Reference = ref
 		payload := map[string]any{"group": group, "peer": ref[at+1:], "route": ref[:at]}
-		if err := DaemonRequest(http.MethodPost, "/v1/federation/routes/open", payload, &lease, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/routes/open", payload, &lease, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -261,7 +262,7 @@ func runRoutesOpen(p *routesOpenParams, stdout, stderr io.Writer) int {
 		}
 		route = resolved
 		payload := map[string]any{"route_id": routeID, "group": group}
-		if err := DaemonRequest(http.MethodPost, "/v1/routes/open", payload, &lease, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/routes/open", payload, &lease, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -280,7 +281,7 @@ func runRoutesOpen(p *routesOpenParams, stdout, stderr io.Writer) int {
 		message := err.Error()
 		if cleanupID != "" {
 			var closed routeLeaseCLI
-			if closeErr := DaemonRequest(http.MethodDelete, "/v1/routes/leases/"+url.PathEscape(cleanupID), nil, &closed, DaemonOpts{}); closeErr != nil {
+			if closeErr := agentwire.DaemonRequest(http.MethodDelete, "/v1/routes/leases/"+url.PathEscape(cleanupID), nil, &closed, agentwire.DaemonOpts{}); closeErr != nil {
 				message += fmt.Sprintf("; lease cleanup failed: %v", closeErr)
 			}
 		}
@@ -335,7 +336,7 @@ func waitForRouteEndpoint(initial routeLeaseCLI, group string) (routeLeaseCLI, e
 		var payload struct {
 			Leases []routeLeaseCLI `json:"leases"`
 		}
-		if err := DaemonRequest(http.MethodGet, routeLeasesPath(group), nil, &payload, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, routeLeasesPath(group), nil, &payload, agentwire.DaemonOpts{}); err != nil {
 			return routeLeaseCLI{}, err
 		}
 		for _, lease := range payload.Leases {
@@ -435,7 +436,7 @@ func runRoutesLs(p *routesLsParams, stdout, stderr io.Writer) int {
 	if p.Host {
 		path = "/v1/routes?host=true"
 	}
-	if err := DaemonRequest(http.MethodGet, path, nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -531,7 +532,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 			return rc
 		}
 		var withdrawn routeCLI
-		if err := DaemonRequest(http.MethodDelete, "/v1/routes/"+url.PathEscape(route.ID), nil, &withdrawn, DaemonOpts{}); err == nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/routes/"+url.PathEscape(route.ID), nil, &withdrawn, agentwire.DaemonOpts{}); err == nil {
 			if p.JSON {
 				return writeJSONTo(stdout, withdrawn)
 			}
@@ -551,7 +552,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 		var leases struct {
 			Leases []routeLeaseCLI `json:"leases"`
 		}
-		if err := DaemonRequest(http.MethodGet, routeLeasesPath(group), nil, &leases, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, routeLeasesPath(group), nil, &leases, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -572,7 +573,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 		leaseID = matches[0].ID
 	}
 	var lease routeLeaseCLI
-	if err := DaemonRequest(http.MethodDelete, "/v1/routes/leases/"+url.PathEscape(leaseID), nil, &lease, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/routes/leases/"+url.PathEscape(leaseID), nil, &lease, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -584,7 +585,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 }
 
 func routeCloseMayFallBackToLease(err error) bool {
-	de, ok := err.(*DaemonError)
+	de, ok := err.(*agentwire.DaemonError)
 	if !ok {
 		return false
 	}
@@ -606,7 +607,7 @@ func resolveRouteCLIReference(ref, group string, stderr io.Writer) (string, rout
 	if strings.HasPrefix(ref, "rte_") {
 		var route routeCLI
 		path := "/v1/routes/" + url.PathEscape(ref)
-		if err := DaemonRequest(http.MethodGet, path, nil, &route, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &route, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return "", routeCLI{}, MapDaemonErrorToRC(err)
 		}
@@ -617,7 +618,7 @@ func resolveRouteCLIReference(ref, group string, stderr io.Writer) (string, rout
 		return route.ID, route, rcOK
 	}
 	var list routeListCLI
-	if err := DaemonRequest(http.MethodGet, routeListPath(group), nil, &list, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, routeListPath(group), nil, &list, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return "", routeCLI{}, MapDaemonErrorToRC(err)
 	}

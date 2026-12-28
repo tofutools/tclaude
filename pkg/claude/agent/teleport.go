@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 )
@@ -72,8 +73,8 @@ func runTeleport(p *teleportParams, stdout, stderr io.Writer) int {
 	}
 	request := map[string]any{"peer": peer, "node": node, "group": p.Group, "require": p.Require, "prefer": p.Prefer, "keep_paused_backup": p.KeepPausedBackup, "clone": p.Clone, "home": p.Home, "note": p.Note, "credentials": p.Credentials, "git_ref": p.GitRef, "omit_managed_instructions": p.OmitManagedInstructions, "carry_permissions": p.CarryPermissions}
 	var response map[string]any
-	if err := DaemonRequest(http.MethodPost, "/v1/whoami/teleport", request, &response, DaemonOpts{Timeout: bundletransfer.DefaultTTL}); err != nil {
-		var de *DaemonError
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/whoami/teleport", request, &response, agentwire.DaemonOpts{Timeout: bundletransfer.DefaultTTL}); err != nil {
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && p.JSON && len(de.Raw) > 0 {
 			fmt.Fprintln(stdout, string(de.Raw))
 		} else {

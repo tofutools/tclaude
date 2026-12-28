@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -14,14 +14,14 @@ import (
 // (TCL-368/TCL-367). Building one member/agent/owner row used to fire ~13
 // SQLite point queries, and the snapshot rebuilds the same conv 2-3× per poll
 // (member loop, agents.add, owners pass) every 2s. On top of that,
-// agent.ResolveLocation FULLY REPARSED a busy agent's .jsonl on nearly every
+// agentwire.ResolveLocation FULLY REPARSED a busy agent's .jsonl on nearly every
 // poll (the fsnotify 500ms debounce keeps conv_index stale while an agent
 // streams).
 //
 // The cache fixes both: the caller collects the whole conv set up front, then
 // newSnapshotRowCache bulk-loads conv_index, sessions, agent_workdir,
 // agent_workspace and the actor identities in one chunked IN-query each,
-// precomputes every conv's location through the pure agent.ResolveLocationFromParts
+// precomputes every conv's location through the pure agentwire.ResolveLocationFromParts
 // (no DB, no .jsonl, no git — this is the TCL-367 fix), collects the branch-link
 // cache keys those locations need and loads git_cache in one more batch. viewFor
 // then assembles a conv's full row bundle from memory and memoizes it, so the
@@ -172,14 +172,14 @@ func (rc *snapshotRowCache) computeLoc(convID string) agentLocationView {
 	return locationViewFrom(rc.location(convID))
 }
 
-// location is the full agent.Location (including the edit dir the wire view
+// location is the full agentwire.Location (including the edit dir the wire view
 // drops) resolved purely from the batch: no query, .jsonl rescan or git.
-func (rc *snapshotRowCache) location(convID string) agent.Location {
+func (rc *snapshotRowCache) location(convID string) agentwire.Location {
 	startupDir := ""
 	if rows := rc.sessions[convID]; len(rows) > 0 {
 		startupDir = rows[0].Cwd
 	}
-	return agent.ResolveLocationFromParts(startupDir, rc.convIndex[convID], rc.workdirs[convID], rc.workspaces[convID])
+	return agentwire.ResolveLocationFromParts(startupDir, rc.convIndex[convID], rc.workdirs[convID], rc.workspaces[convID])
 }
 
 // agentID returns the stable actor id for a conv from the batch, or "" for a
@@ -201,7 +201,7 @@ func (rc *snapshotRowCache) inactiveActor(convID string) bool {
 // pending name > summary > first prompt > UnknownTitle) with zero queries. It is what every
 // view of the snapshot shows, so that no agent is read as the operator in one of them.
 func (rc *snapshotRowCache) titleFor(convID string) string {
-	return agent.ShownTitle(rc.ownTitleFor(convID), rc.agents[convID].AgentID)
+	return agentwire.ShownTitle(rc.ownTitleFor(convID), rc.agents[convID].AgentID)
 }
 
 // createdFor returns a conv's Age timestamp from the batch, or "" when unknown.
@@ -211,7 +211,7 @@ func (rc *snapshotRowCache) titleFor(convID string) string {
 // available before the harness writes its first .jsonl event, and remains stable
 // across /clear and reincarnation. Conversation creation wins only for
 // legacy/backfilled actors whose row was stamped after the conversation already
-// existed. The UTC RFC3339Nano result mirrors agent.MemberCreated; sorters parse
+// existed. The UTC RFC3339Nano result mirrors agentwire.MemberCreated; sorters parse
 // it and compare instants.
 func (rc *snapshotRowCache) createdFor(convID string) string {
 	convCreated := ""
@@ -283,5 +283,5 @@ func (rc *snapshotRowCache) flushCodexContextWrites() error {
 
 // ownTitleFor is the title that the conv has, for renaming only; views show titleFor.
 func (rc *snapshotRowCache) ownTitleFor(convID string) string {
-	return agent.CachedTitleFromParts(rc.convIndex[convID], rc.agents[convID].PendingName)
+	return agentwire.CachedTitleFromParts(rc.convIndex[convID], rc.agents[convID].PendingName)
 }

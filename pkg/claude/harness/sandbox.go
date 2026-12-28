@@ -376,7 +376,7 @@ func ResolveLaunchOSSandbox(h *Harness, harnessBuiltinMode, chosenBy, cwd string
 // SandboxChosenExplicitly is the attribution for a mode the caller typed
 // themselves — `tclaude session new --sandbox on`, or a spawn request that
 // carried an explicit field. It matches the daemon's own provenance vocabulary
-// (agent.ProvExplicit) without importing it: the agent package depends on
+// (agentwire.ProvExplicit) without importing it: the agent package depends on
 // session, which depends on this one.
 const SandboxChosenExplicitly = "explicit"
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -78,8 +79,8 @@ func runClipboard(p *clipboardParams, stdin io.Reader, stdout, stderr io.Writer)
 	var resp struct {
 		Bytes int `json:"bytes"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/clipboard",
-		map[string]any{"text": text}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/clipboard",
+		map[string]any{"text": text}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

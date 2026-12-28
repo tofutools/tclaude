@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -108,7 +109,7 @@ func runJoin(p *joinParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		in["name"] = p.Name
 	}
 	var preview joinPreview
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/federation/join", in, &preview, agent.DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/join", in, &preview, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		return fail(stderr, err)
 	}
 	describeJoin(stderr, &preview, p.Name)
@@ -120,7 +121,7 @@ func runJoin(p *joinParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	in["preview"] = false
 	var joined joinPreview
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/federation/join", in, &joined, agent.DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/join", in, &joined, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		return fail(stderr, err)
 	}
 	fmt.Fprintf(stdout, "joining %s; check with: tclaude federation status\n", joined.HubURL)

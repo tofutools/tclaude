@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/client"
@@ -68,7 +68,7 @@ func fedCatalogSessions(gid int64) []proto.CatalogSession {
 			if _, ok := alive[row.TmuxSession]; !ok || row.Status == session.StatusExited {
 				continue
 			}
-			s := proto.CatalogSession{Agent: aid, Session: row.ID, Incarnation: fedSessionIncarnation(row), Name: agent.TitleFor(m.ConvID), Harness: row.Harness, State: row.Status, WaitingReason: fedWaitingReason(row.Status)}
+			s := proto.CatalogSession{Agent: aid, Session: row.ID, Incarnation: fedSessionIncarnation(row), Name: agentwire.TitleFor(m.ConvID), Harness: row.Harness, State: row.Status, WaitingReason: fedWaitingReason(row.Status)}
 			if rt != nil {
 				rt.sessionsMu.Lock()
 				if rt.sessionObservations == nil {

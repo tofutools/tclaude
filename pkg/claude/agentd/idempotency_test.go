@@ -16,16 +16,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 func idempotencyRequest(t *testing.T, key, body string) *http.Request {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/v1/test?mode=one", strings.NewReader(body))
-	req.Header.Set(agent.IdempotencyKeyHeader, key)
+	req.Header.Set(agentwire.IdempotencyKeyHeader, key)
 	digest := sha256.Sum256([]byte(req.Method + "\x00" + req.URL.RequestURI() + "\x00" + body))
-	req.Header.Set(agent.RequestDigestHeader, fmt.Sprintf("%x", digest))
+	req.Header.Set(agentwire.RequestDigestHeader, fmt.Sprintf("%x", digest))
 	p := &peer{PID: 123, ConvID: "conv-idempotency", HasClaudeAncestor: true}
 	return req.WithContext(context.WithValue(req.Context(), peerKey{}, p))
 }
@@ -110,7 +110,7 @@ func TestIdempotencyPendingFromReplacedDaemonReportsUnknown(t *testing.T) {
 	key := uuid.NewString()
 	req := idempotencyRequest(t, key, "payload")
 	now := time.Now()
-	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agent.RequestDigestHeader)),
+	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agentwire.RequestDigestHeader)),
 		"old-daemon", now, now.Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, claimed)
@@ -181,7 +181,7 @@ func TestIdempotencyWaitFailureReportsUnknownWhileOriginalIsPending(t *testing.T
 	key := uuid.NewString()
 	req := idempotencyRequest(t, key, "payload")
 	now := time.Now()
-	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agent.RequestDigestHeader)),
+	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agentwire.RequestDigestHeader)),
 		"daemon-a", now, now.Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, claimed)
@@ -210,7 +210,7 @@ func TestIdempotencyReplayDecodeFailureReportsUnknown(t *testing.T) {
 	key := uuid.NewString()
 	req := idempotencyRequest(t, key, "payload")
 	now := time.Now()
-	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agent.RequestDigestHeader)),
+	_, claimed, err := db.ClaimAgentdRequest(key, idempotencyFingerprint(req, req.Header.Get(agentwire.RequestDigestHeader)),
 		"daemon-a", now, now.Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, claimed)
@@ -334,13 +334,13 @@ func TestIdempotencyHTTPGatewayKeysBelongToUpstream(t *testing.T) {
 	calls := 0
 	handler := idempotencyRequestsWithOwner(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		assert.Equal(t, key, r.Header.Get(agent.IdempotencyKeyHeader))
+		assert.Equal(t, key, r.Header.Get(agentwire.IdempotencyKeyHeader))
 		w.WriteHeader(http.StatusCreated)
 	}), "daemon-test")
 	for range 2 {
 		req := idempotencyRequest(t, key, "binary payload")
 		req.URL.Path = "/v1/http/proxy/inventory/items"
-		req.Header.Del(agent.RequestDigestHeader)
+		req.Header.Del(agentwire.RequestDigestHeader)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		require.Equal(t, http.StatusCreated, rec.Code)

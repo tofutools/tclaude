@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -48,7 +48,7 @@ const (
 	spawnLabelRandomAttempts = 8
 	// spawnLabelSuffixBudget reserves room for the longest suffix the tiers
 	// above can append ("-" + 6 hex chars) so the final label still clears the
-	// same agent.MaxSpawnNameLen gate the name itself passed.
+	// same agentwire.MaxSpawnNameLen gate the name itself passed.
 	spawnLabelSuffixBudget = 7
 )
 
@@ -118,8 +118,8 @@ func spawnLabelBase(name string) string {
 	if !cfg.SpawnLabelFromNameEnabled() {
 		return ""
 	}
-	base := agent.NormalizeSpawnName(strings.TrimSpace(name))
-	if budget := agent.MaxSpawnNameLen - spawnLabelSuffixBudget; len(base) > budget {
+	base := agentwire.NormalizeSpawnName(strings.TrimSpace(name))
+	if budget := agentwire.MaxSpawnNameLen - spawnLabelSuffixBudget; len(base) > budget {
 		base = strings.TrimRight(base[:budget], "-")
 	}
 	return base

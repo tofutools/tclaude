@@ -6,19 +6,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestRunDirRepairUsesSelfOnlyEndpoint(t *testing.T) {
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 	DaemonAvailableImpl = func() bool { return true }
 
 	var method, path string
-	DaemonRequestImpl = func(gotMethod, gotPath string, _ /*in*/, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(gotMethod, gotPath string, _ /*in*/, out any, _ agentwire.DaemonOpts) error {
 		method, path = gotMethod, gotPath
 		resp := out.(*struct {
 			Dir      string `json:"dir"`

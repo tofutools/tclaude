@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -74,7 +74,7 @@ func TestSpawnProfiles_CodexAppServerTriStateAndHarnessGate(t *testing.T) {
 		"name": "sendkeys-worker", "profile": "codex-drive-2",
 	})
 	require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
-	var spawnWire agent.SpawnResponse
+	var spawnWire agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(spawn.Raw, &spawnWire))
 	assert.Equal(t, "send-keys", spawnWire.Resolved.CodexAppServer.Value)
 	assert.Contains(t, spawnWire.Resolved.CodexAppServer.Source, "codex-drive-2")
@@ -86,7 +86,7 @@ func TestSpawnProfiles_CodexAppServerTriStateAndHarnessGate(t *testing.T) {
 	require.Equalf(t, http.StatusOK, spawn.Code, "explicit false spawn body=%s", spawn.Raw)
 	require.NoError(t, json.Unmarshal(spawn.Raw, &spawnWire))
 	assert.Equal(t, "send-keys", spawnWire.Resolved.CodexAppServer.Value)
-	assert.Equal(t, agent.ProvExplicit, spawnWire.Resolved.CodexAppServer.Source,
+	assert.Equal(t, agentwire.ProvExplicit, spawnWire.Resolved.CodexAppServer.Source,
 		"an explicit false must outrank an opted-in named profile")
 
 	rec := profileReq(t, f, http.MethodPost, "/v1/spawn-profiles", map[string]any{
@@ -121,7 +121,7 @@ func TestSpawnProfiles_CodexFastModeTriStateAndHarnessGate(t *testing.T) {
 		"name": "fast-worker", "profile": "codex-fast-1",
 	})
 	require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
-	var spawnWire agent.SpawnResponse
+	var spawnWire agentwire.SpawnResponse
 	require.NoError(t, json.Unmarshal(spawn.Raw, &spawnWire))
 	assert.Equal(t, "on", spawnWire.Resolved.FastMode.Value)
 	assert.Contains(t, spawnWire.Resolved.FastMode.Source, "codex-fast-1")

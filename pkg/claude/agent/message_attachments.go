@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -52,7 +53,7 @@ func ReadAttachments(paths []string) ([]proto.AttachmentPayload, error) {
 // when nothing was sent.
 func sendMessageWithFiles(path string, payload map[string]any, attach, to []string, out any, stderr io.Writer) (rc int, err error) {
 	if len(attach) == 0 {
-		return rcOK, DaemonRequest(http.MethodPost, path, payload, out, DaemonOpts{})
+		return rcOK, agentwire.DaemonRequest(http.MethodPost, path, payload, out, agentwire.DaemonOpts{})
 	}
 	group := slices.ContainsFunc(to, func(t string) bool { return strings.HasPrefix(t, "group:") })
 	maybeAway := slices.ContainsFunc(to, func(t string) bool { return strings.Contains(t, "@") })
@@ -73,7 +74,7 @@ func sendMessageWithFiles(path string, payload map[string]any, attach, to []stri
 			if rc != rcOK {
 				return rc, nil
 			}
-			return rcOK, DaemonPostUpload(path, upload, out, DaemonOpts{})
+			return rcOK, DaemonPostUpload(path, upload, out, agentwire.DaemonOpts{})
 		}
 	}
 	if unfit != nil {
@@ -84,5 +85,5 @@ func sendMessageWithFiles(path string, payload map[string]any, attach, to []stri
 		return rcInvalidArg, nil
 	}
 	payload["attachments"] = atts
-	return rcOK, DaemonRequest(http.MethodPost, path, payload, out, DaemonOpts{})
+	return rcOK, agentwire.DaemonRequest(http.MethodPost, path, payload, out, agentwire.DaemonOpts{})
 }

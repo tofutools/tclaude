@@ -51,7 +51,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -327,7 +327,7 @@ func pageStartPathOK(p string) bool {
 // directory the agent's hooks report: an agent steers that with any file path
 // it touches, even one its sandbox refused.
 var pageRoots = func(convID string) []string {
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	var roots []string
 	for _, d := range []string{loc.StartupDir} {
 		if d = strings.TrimSpace(d); d != "" && filepath.IsAbs(d) && !slices.Contains(roots, filepath.Clean(d)) {

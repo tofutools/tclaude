@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -149,7 +149,7 @@ func handleSendWithRemoteCC(w http.ResponseWriter, r *http.Request, fromID strin
 	}
 	// Cheap failures first, so nobody is asked to approve a send that
 	// cannot happen.
-	primary, _, err := agent.ResolveSelector(req.To)
+	primary, _, err := agentwire.ResolveSelector(req.To)
 	if err != nil || primary == nil || strings.TrimSpace(req.Body) == "" {
 		req.Cc = localCC
 		dispatchSend(w, r, fromID, req) // writes the ordinary error
@@ -188,7 +188,7 @@ func handleSendWithRemoteCC(w http.ResponseWriter, r *http.Request, fromID strin
 		// as the first recipient of the multi-recipient result.
 		conv := primary.ConvID
 		resp.Recipients = []recipient{{
-			ConvID: conv, AgentID: peerAgentID(conv), Title: agent.TitleFor(conv),
+			ConvID: conv, AgentID: peerAgentID(conv), Title: agentwire.TitleFor(conv),
 			MessageID: resp.ID, Queued: resp.Queued, Pending: resp.Pending, Held: resp.Held,
 			RedirectedFrom: resp.RedirectedFrom,
 		}}

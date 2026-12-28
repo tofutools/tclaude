@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -91,7 +92,7 @@ func runResourcesLs(p *resourcesLsParams, stdout, stderr io.Writer) int {
 	}
 	var resp groupResourcesResp
 	path := "/v1/groups/" + url.PathEscape(strings.TrimSpace(p.Group)) + "/resources"
-	if err := DaemonRequest(http.MethodGet, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -184,7 +185,7 @@ func runResourcesLock(p *resourcesLockParams, lock bool, stdout, stderr io.Write
 		return rcInvalidArg
 	}
 	body := map[string]any{"kind": kind, "id": strings.TrimSpace(p.ID), "locked": lock}
-	if err := DaemonRequest(http.MethodPost, "/v1/resource-locks", body, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/resource-locks", body, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if lock {
@@ -232,7 +233,7 @@ func runResourcesRm(p *resourcesRmParams, stdout, stderr io.Writer) int {
 		Kind string `json:"kind"`
 	}
 	path := "/v1/groups/" + url.PathEscape(group) + "/resources/" + url.PathEscape(id)
-	if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Deleted %s %s from group %s.\n", strings.ReplaceAll(resp.Kind, "_", " "), id, group)

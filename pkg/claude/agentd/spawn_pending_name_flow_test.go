@@ -34,7 +34,7 @@ func dashGroupMemberTitle(t *testing.T, snap dashSnapshot, group, convID string)
 // post-spawn `/rename` injection lands — a couple of seconds later. In
 // that gap the dashboard used to show "(unknown)". The spawn now records
 // the `--name` value as the agent's pending name (agent_enrollment.
-// pending_name), and agent.FreshTitle uses it as a display fallback, so
+// pending_name), and agentwire.FreshTitle uses it as a display fallback, so
 // the intended name shows immediately.
 //
 // This pins the two guarantees:

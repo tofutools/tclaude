@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // GET /api/companion/{agent}/peek — the dashboard companion's hover preview
@@ -43,7 +43,7 @@ func handleDashboardCompanionPeek(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "agent must be an agent id")
 		return
 	}
-	res, _, err := agent.ResolveSelector(agentID)
+	res, _, err := agentwire.ResolveSelector(agentID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "no such agent")
 		return

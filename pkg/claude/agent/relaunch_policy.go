@@ -9,6 +9,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -70,7 +71,7 @@ func runRelaunchPolicyShow(p *relaunchPolicyShowParams, stdout, stderr io.Writer
 		return rc
 	}
 	var out relaunchPolicyJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/relaunch-policy", nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/relaunch-policy", nil, &out, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	if p.JSON {
@@ -124,7 +125,7 @@ func runRelaunchPolicySet(p *relaunchPolicySetParams, stdout, stderr io.Writer) 
 	}
 	var out relaunchPolicyJSON
 	body := map[string]string{"field": strings.TrimSpace(p.Field), "mode": strings.TrimSpace(p.Mode)}
-	if err := DaemonRequest(http.MethodPut, "/v1/relaunch-policy", body, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPut, "/v1/relaunch-policy", body, &out, agentwire.DaemonOpts{}); err != nil {
 		return printSandboxProfileDaemonError(stderr, err)
 	}
 	for _, r := range out.Rows {

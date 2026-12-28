@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
@@ -117,7 +117,7 @@ func convSearchRows(results []conv.IndexedSearchMatch) []dashboardConvSearchRow 
 			ConvID:   row.ConvID,
 			AgentID:  owner.AgentID,
 			Retired:  retired,
-			Title:    agent.ShownTitle(convindex.FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt), owner.AgentID),
+			Title:    agentwire.ShownTitle(convindex.FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt), owner.AgentID),
 			Online:   isConvOnlineInSessions(sessions[row.ConvID], alive),
 			Modified: row.Modified,
 			Matches:  matches,

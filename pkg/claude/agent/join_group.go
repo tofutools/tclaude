@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"golang.org/x/term"
@@ -261,10 +262,10 @@ func automaticGroupForDir(params *session.NewParams) (string, error) {
 	var created struct {
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/groups", map[string]any{
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/groups", map[string]any{
 		"name":        name,
 		"default_cwd": cwd,
-	}, &created, DaemonOpts{AskHuman: ask}); err != nil {
+	}, &created, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		return "", fmt.Errorf("create group %q for %q: %w", name, cwd, err)
 	}
 	fmt.Fprintf(cliStdout, "Created group %q for %s\n", created.Name, cwd)
@@ -304,7 +305,7 @@ func canonicalGroupDir(raw string) (string, error) {
 }
 
 func availableDirectoryGroupName(cwd string, groups []*db.AgentGroup) string {
-	base := NormalizeSpawnName(filepath.Base(cwd))
+	base := agentwire.NormalizeSpawnName(filepath.Base(cwd))
 	if base == "" {
 		base = "group"
 	}
@@ -318,8 +319,8 @@ func availableDirectoryGroupName(cwd string, groups []*db.AgentGroup) string {
 	for suffix := 2; ; suffix++ {
 		tail := "-" + strconv.Itoa(suffix)
 		stem := base
-		if len(stem)+len(tail) > MaxSpawnNameLen {
-			stem = strings.TrimRight(stem[:MaxSpawnNameLen-len(tail)], "-")
+		if len(stem)+len(tail) > agentwire.MaxSpawnNameLen {
+			stem = strings.TrimRight(stem[:agentwire.MaxSpawnNameLen-len(tail)], "-")
 		}
 		candidate := stem + tail
 		if !taken[candidate] {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -87,12 +88,12 @@ func runStop(p *stopParams, stdout, stderr io.Writer) int {
 		TmuxSession   string `json:"tmux_session,omitempty"`
 		remoteReply
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	resp.printRemoteBanner(stdout)
-	fmt.Fprintf(stdout, "%s: %s\n", short(resp.ConvID), resp.Action)
+	fmt.Fprintf(stdout, "%s: %s\n", agentwire.ShortID(resp.ConvID), resp.Action)
 	resp.printRemoteNote(stdout)
 	if resp.TmuxSession != "" {
 		fmt.Fprintf(stdout, "  tmux: %s\n", resp.TmuxSession)
@@ -101,7 +102,7 @@ func runStop(p *stopParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  detail: %s\n", resp.Detail)
 	}
 	if resp.CallerConv != "" {
-		fmt.Fprintf(stdout, "  called by: %s\n", shortAgentID(resp.CallerAgentID, resp.CallerConv))
+		fmt.Fprintf(stdout, "  called by: %s\n", agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	}
 	return rcOK
 }
@@ -181,12 +182,12 @@ func runResume(p *resumeParams, stdout, stderr io.Writer) int {
 		Changes       []string `json:"changes,omitempty"`
 		remoteReply
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	resp.printRemoteBanner(stdout)
-	fmt.Fprintf(stdout, "%s: %s\n", short(resp.ConvID), resp.Action)
+	fmt.Fprintf(stdout, "%s: %s\n", agentwire.ShortID(resp.ConvID), resp.Action)
 	resp.printRemoteNote(stdout)
 	if resp.Detail != "" {
 		fmt.Fprintf(stdout, "  detail: %s\n", resp.Detail)
@@ -203,7 +204,7 @@ func runResume(p *resumeParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  launch directory no longer exists; re-run with --recreate-dir to recreate it empty and start the agent\n")
 	}
 	if resp.CallerConv != "" {
-		fmt.Fprintf(stdout, "  called by: %s\n", shortAgentID(resp.CallerAgentID, resp.CallerConv))
+		fmt.Fprintf(stdout, "  called by: %s\n", agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	}
 	return rcOK
 }
@@ -291,12 +292,12 @@ func runDelete(p *deleteParams, stdout, stderr io.Writer, stdin io.Reader) int {
 		if len(targets) == 1 {
 			t := targets[0]
 			fmt.Fprintf(stdout, "About to permanently delete agent %s (%s).\n",
-				short(t.ConvID), describeTarget(t))
+				agentwire.ShortID(t.ConvID), describeTarget(t))
 		} else {
 			fmt.Fprintf(stdout, "Selector %q matches %d conversations — ALL will be deleted:\n",
 				selector, len(targets))
 			for _, t := range targets {
-				fmt.Fprintf(stdout, "  • %s — %s\n", short(t.ConvID), describeTarget(t))
+				fmt.Fprintf(stdout, "  • %s — %s\n", agentwire.ShortID(t.ConvID), describeTarget(t))
 			}
 		}
 		if p.Force {
@@ -337,7 +338,7 @@ func resolveDeleteTargets(selector string) ([]*peerEntry, error) {
 	if err == nil {
 		return []*peerEntry{{ConvID: single.ConvID}}, nil
 	}
-	if de, ok := err.(*DaemonError); ok && de.Code == "ambiguous" {
+	if de, ok := err.(*agentwire.DaemonError); ok && de.Code == "ambiguous" {
 		var body struct {
 			Candidates []*peerEntry `json:"candidates"`
 		}
@@ -386,11 +387,11 @@ func deleteOne(convID string, force, keepDependents bool, stdout, stderr io.Writ
 		DBCounts          map[string]int   `json:"db_counts"`
 		Dependents        *dependentsReply `json:"dependents"`
 	}
-	if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{}); err != nil {
-		fmt.Fprintf(stderr, "Error deleting %s: %v\n", short(convID), err)
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
+		fmt.Fprintf(stderr, "Error deleting %s: %v\n", agentwire.ShortID(convID), err)
 		return MapDaemonErrorToRC(err)
 	}
-	fmt.Fprintf(stdout, "%s: %s\n", short(resp.ConvID), resp.Action)
+	fmt.Fprintf(stdout, "%s: %s\n", agentwire.ShortID(resp.ConvID), resp.Action)
 	if resp.PreStop != "" {
 		fmt.Fprintf(stdout, "  pre-stop: %s\n", resp.PreStop)
 	}
@@ -413,7 +414,7 @@ func deleteOne(convID string, force, keepDependents bool, stdout, stderr io.Writ
 	}
 	resp.Dependents.print(stdout)
 	if resp.CallerConv != "" {
-		fmt.Fprintf(stdout, "  called by: %s\n", shortAgentID(resp.CallerAgentID, resp.CallerConv))
+		fmt.Fprintf(stdout, "  called by: %s\n", agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	}
 	return rcOK
 }

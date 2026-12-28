@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -47,7 +47,7 @@ func resolveSandboxImplementationLaunchField(
 		sandboxImplementationField, explicitValue, h.Name, tiers,
 		func(p *db.SpawnProfile) string { return p.SandboxImplementation },
 		func(raw string) (string, error) { return session.ValidateSandboxImplementation(h, raw) })
-	if fail != nil || source != agent.ProvHarnessDefault {
+	if fail != nil || source != agentwire.ProvHarnessDefault {
 		return value, source, note, fail
 	}
 	if sandboxDefaultImplementation() != db.SandboxDefaultTclaudeLayer {
@@ -64,13 +64,13 @@ func resolveSandboxImplementationLaunchField(
 	}
 	if err != nil {
 		skip := fmt.Sprintf("%s %s ignored for %s: %v",
-			agent.ProvInstallDefault, sandboxImplementationField, h.Name, err)
+			agentwire.ProvInstallDefault, sandboxImplementationField, h.Name, err)
 		if note != "" {
 			skip = note + "; " + skip
 		}
 		return value, source, skip, nil
 	}
-	return string(sandboxpolicy.ImplementationTclaudeLayer), agent.ProvInstallDefault, note, nil
+	return string(sandboxpolicy.ImplementationTclaudeLayer), agentwire.ProvInstallDefault, note, nil
 }
 
 // withInstallDefaultRemedy names the two ways out when the install default is
@@ -79,7 +79,7 @@ func resolveSandboxImplementationLaunchField(
 // but nobody typed this value at this launch, so the message must say where it
 // came from.
 func withInstallDefaultRemedy(fail *spawnFailure, source string) *spawnFailure {
-	if fail == nil || source != agent.ProvInstallDefault {
+	if fail == nil || source != agentwire.ProvInstallDefault {
 		return fail
 	}
 	out := *fail

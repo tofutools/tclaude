@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -35,7 +35,7 @@ var peerStageGates = map[string]peerStageGate{
 // it and it is staged.
 var peerStageRewrites = map[string]func(v *peerView, sub *http.Request){
 	"GET /api/config-bundle/export": peerConfigExportSkips,
-	"GET /api/groups/{name}/export":  peerGroupExportBoard,
+	"GET /api/groups/{name}/export": peerGroupExportBoard,
 }
 
 // peerGroupExportBoard leaves the board's setup (its options and custom
@@ -200,7 +200,7 @@ func peerGroupExportGate(v *peerView, r *http.Request) (int, string, string) {
 // agent.bundle.export in every group it is in; its private transcript
 // (history) also takes sessions.files.read in each.
 func peerAgentBundleExportGate(v *peerView, r *http.Request) (int, string, string) {
-	res, _, err := agent.ResolveSelector(r.URL.Query().Get("agent"))
+	res, _, err := agentwire.ResolveSelector(r.URL.Query().Get("agent"))
 	if err != nil || res == nil || !peerAgentActionAllowed(v.peer.InstanceID, res.ConvID, "") {
 		return http.StatusNotFound, "not_found", "object not found"
 	}

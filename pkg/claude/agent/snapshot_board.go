@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/privacy"
@@ -162,7 +163,7 @@ func runSnapshotBoard(p *snapshotBoardParams, stdout, stderr io.Writer) int {
 	}
 	var out map[string]any
 	var err error
-	opts := DaemonOpts{Timeout: boardSnapshotTimeout}
+	opts := agentwire.DaemonOpts{Timeout: boardSnapshotTimeout}
 	switch p.Action {
 	case "ls":
 		path := base
@@ -225,7 +226,7 @@ func runSnapshotBoard(p *snapshotBoardParams, stdout, stderr io.Writer) int {
 		if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 			return rc
 		}
-		err = DaemonRequest(http.MethodPost, ref+"/fetch", map[string]any{}, &out, opts)
+		err = agentwire.DaemonRequest(http.MethodPost, ref+"/fetch", map[string]any{}, &out, opts)
 	case "preview", "import":
 		if !needRef() {
 			return rcInvalidArg
@@ -247,7 +248,7 @@ func runSnapshotBoard(p *snapshotBoardParams, stdout, stderr io.Writer) int {
 		if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 			return rc
 		}
-		err = DaemonRequest(http.MethodPost, ref+"/"+p.Action, body, &out, opts)
+		err = agentwire.DaemonRequest(http.MethodPost, ref+"/"+p.Action, body, &out, opts)
 	case "rm":
 		if !needRef() {
 			return rcInvalidArg
@@ -259,7 +260,7 @@ func runSnapshotBoard(p *snapshotBoardParams, stdout, stderr io.Writer) int {
 		if p.Local {
 			path += "?local=true"
 		}
-		err = DaemonRequest(http.MethodDelete, path, nil, &out, opts)
+		err = agentwire.DaemonRequest(http.MethodDelete, path, nil, &out, opts)
 	default:
 		fmt.Fprintln(stderr, "Error: action must be ls, fetch, preview, import or rm")
 		return rcInvalidArg

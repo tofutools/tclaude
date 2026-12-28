@@ -10,12 +10,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestDrawingBoardExportWritesBoardNamedFileByDefault(t *testing.T) {
 	prev := DaemonPostRawBytesImpl
 	t.Cleanup(func() { DaemonPostRawBytesImpl = prev })
-	DaemonPostRawBytesImpl = func(string, string, []byte, http.Header, DaemonOpts) ([]byte, http.Header, error) {
+	DaemonPostRawBytesImpl = func(string, string, []byte, http.Header, agentwire.DaemonOpts) ([]byte, http.Header, error) {
 		return []byte("img"), http.Header{}, nil
 	}
 	t.Chdir(t.TempDir())
@@ -45,7 +46,7 @@ func TestDrawingBoardExportSendsThePartAndWritesTheImage(t *testing.T) {
 	var gotBody map[string]any
 	prev := DaemonPostRawBytesImpl
 	t.Cleanup(func() { DaemonPostRawBytesImpl = prev })
-	DaemonPostRawBytesImpl = func(path, _ string, body []byte, _ http.Header, _ DaemonOpts) ([]byte, http.Header, error) {
+	DaemonPostRawBytesImpl = func(path, _ string, body []byte, _ http.Header, _ agentwire.DaemonOpts) ([]byte, http.Header, error) {
 		gotPath = path
 		gotBody = nil
 		require.NoError(t, json.Unmarshal(body, &gotBody))
@@ -81,9 +82,9 @@ func TestDrawingBoardExportSendsThePartAndWritesTheImage(t *testing.T) {
 func TestDrawingBoardExportAttachesToATask(t *testing.T) {
 	var gotPath string
 	var gotBody map[string]any
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		gotPath = method + " " + path
 		raw, _ := json.Marshal(in)
 		gotBody = nil
@@ -129,9 +130,9 @@ func TestDrawingBoardExportAttachesToATask(t *testing.T) {
 func TestDrawingBoardExportFromALinkedNode(t *testing.T) {
 	var gotPath string
 	var gotBody map[string]any
-	prev := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = prev })
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = prev })
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		gotPath = method + " " + path
 		raw, _ := json.Marshal(in)
 		require.NoError(t, json.Unmarshal(raw, &gotBody))

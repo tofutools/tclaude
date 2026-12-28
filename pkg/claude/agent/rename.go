@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/renametitle"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -102,7 +103,7 @@ func runRename(p *renameParams, stdout, stderr io.Writer) int {
 	} else {
 		body["title"] = title
 	}
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -111,14 +112,14 @@ func runRename(p *renameParams, stdout, stderr io.Writer) int {
 	if resp.Auto {
 		if resp.CallerConv != "" {
 			fmt.Fprintf(stdout, "Auto-rename nudge sent to %s (by %s); the agent will pick its own title.\n",
-				short(resp.ConvID), shortAgentID(resp.CallerAgentID, resp.CallerConv))
+				agentwire.ShortID(resp.ConvID), agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 		} else {
 			fmt.Fprintf(stdout, "Auto-rename nudge sent; the agent will pick its own title.\n")
 		}
 	} else if resp.CallerConv != "" {
-		fmt.Fprintf(stdout, "Renamed %s to %q (called by %s)\n", short(resp.ConvID), resp.Title, shortAgentID(resp.CallerAgentID, resp.CallerConv))
+		fmt.Fprintf(stdout, "Renamed %s to %q (called by %s)\n", agentwire.ShortID(resp.ConvID), resp.Title, agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	} else {
-		fmt.Fprintf(stdout, "Renamed %s to %q\n", short(resp.ConvID), resp.Title)
+		fmt.Fprintf(stdout, "Renamed %s to %q\n", agentwire.ShortID(resp.ConvID), resp.Title)
 	}
 	if resp.Note != "" {
 		fmt.Fprintf(stdout, "Note: %s\n", resp.Note)

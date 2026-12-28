@@ -7,10 +7,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func challengeErr(raw string) error {
-	return &DaemonError{Status: 403, Code: WriteProofRequiredCode, Raw: []byte(raw)}
+	return &agentwire.DaemonError{Status: 403, Code: WriteProofRequiredCode, Raw: []byte(raw)}
 }
 
 func TestWriteProofChallengeFromError(t *testing.T) {
@@ -29,7 +30,7 @@ func TestWriteProofChallengeFromError(t *testing.T) {
 
 	// Not a challenge error at all.
 	assert.Nil(t, writeProofChallengeFromError(os.ErrPermission))
-	assert.Nil(t, writeProofChallengeFromError(&DaemonError{Status: 403, Code: "forbidden", Raw: []byte(`{}`)}))
+	assert.Nil(t, writeProofChallengeFromError(&agentwire.DaemonError{Status: 403, Code: "forbidden", Raw: []byte(`{}`)}))
 
 	// Malformed filenames must be rejected — the CLI never writes outside
 	// the challenged dirs, even on a corrupt response.

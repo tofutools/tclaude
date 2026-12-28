@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -61,8 +61,8 @@ func TestDashboardBranchLinks_SurfacedInSnapshot(t *testing.T) {
 
 	// Stand in for the watch model: scan each conv's .jsonl into
 	// conv_index so ResolveLocation reads the branch off the cached row.
-	require.NotNil(t, agent.FreshConvRowResolved(aliceConv), "alice conv_index scan")
-	require.NotNil(t, agent.FreshConvRowResolved(bobConv), "bob conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(aliceConv), "alice conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(bobConv), "bob conv_index scan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
 
@@ -134,7 +134,7 @@ func TestDashboardBranchLinks_DuplicateUsesFreshestPresentedState(t *testing.T) 
 	f.HaveAliveSessionOnBranch(conv, "spwn-freshpr", "tmux-freshpr", repo, branch)
 	f.HaveMember("squad", conv)
 	require.NoError(t, db.SetAgentPermissionOverride(conv, agentd.PermSelfPR, db.PermEffectGrant, "test"))
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
 	_ = fetchDashSnapshot(t, mux)
@@ -198,7 +198,7 @@ func TestDashboardBranchLinks_BranchOnlyPRCoveredByMergedPoll(t *testing.T) {
 	f.HaveGroup("squad")
 	f.HaveAliveSessionOnBranch(conv, "spwn-blonly", "tmux-blonly", f.TestCwd("wt/blonly"), branch)
 	f.HaveMember("squad", conv)
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
 	_ = fetchDashSnapshot(t, mux)

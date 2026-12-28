@@ -15,7 +15,7 @@ import (
 // A "dangling" agent entry is an enrollment whose conversation data is
 // gone: no conv_index row, no group membership, no succession chain. The
 // dashboard still surfaces it (db.ListActiveAgents walks the enrollment
-// table), but agent.ResolveSelector — which retire runs first — dead-ends
+// table), but agentwire.ResolveSelector — which retire runs first — dead-ends
 // on "no conversation matches", so retire used to 404 and the entry got
 // stuck on the roster with no way to remove it.
 //

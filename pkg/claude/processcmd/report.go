@@ -9,7 +9,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -73,8 +73,8 @@ func runProcessReport(p *processReportParams, stdout, stderr io.Writer) error {
 		NodeID  string `json:"nodeId"`
 		Attempt int    `json:"attempt"`
 	}
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/process/report", request, &response,
-		agent.DaemonOpts{RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/process/report", request, &response,
+		agentwire.DaemonOpts{RetryOutput: stderr}); err != nil {
 		return err
 	}
 	switch response.Status {

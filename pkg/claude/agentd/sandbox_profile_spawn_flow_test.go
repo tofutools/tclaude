@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -43,7 +43,7 @@ func TestSandboxProfileSpawnRefreshesExplicitValuesOnResumeAndAgentSelectionPres
 	assert.Equal(t, "LITERAL", snapshot.Effective.Environment[0].Name)
 	assert.Contains(t, snapshot.Effective.Environment[0].Value, "$(touch nope)")
 	var wire struct {
-		Resolved *agent.ResolvedLaunch `json:"resolved"`
+		Resolved *agentwire.ResolvedLaunch `json:"resolved"`
 	}
 	require.NoError(t, json.Unmarshal(spawn.Raw, &wire))
 	require.NotNil(t, wire.Resolved)

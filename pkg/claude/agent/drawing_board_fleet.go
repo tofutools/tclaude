@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -50,17 +51,17 @@ func runDrawingBoardFromFleet(p *drawingBoardFromFleetParams, drawingBoardID str
 		path += "?group=" + url.QueryEscape(g)
 	}
 	var fleet fleetResp
-	if err := DaemonRequest(http.MethodGet, path, nil, &fleet, drawingBoardOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &fleet, drawingBoardOpts()); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	doc, err := fetchDrawingBoard(drawingBoardID, drawingBoardWithTombstones)
 	if err != nil {
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if !errors.As(err, &de) || de.Status != http.StatusNotFound {
 			return drawingBoardErr(stderr, err)
 		}
-		if err := DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": drawingBoardID, "title": "Fleet"}, &drawingBoardDoc{}, drawingBoardOpts()); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, "/v1/drawing-boards", map[string]string{"id": drawingBoardID, "title": "Fleet"}, &drawingBoardDoc{}, drawingBoardOpts()); err != nil {
 			return drawingBoardErr(stderr, err)
 		}
 		doc = &drawingBoardDoc{ID: drawingBoardID}

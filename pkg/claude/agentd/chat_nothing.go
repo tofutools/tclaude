@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // A post says something: names alone are not a message. dashboard/js/chat-tab-nothing.js
@@ -35,7 +35,7 @@ func chatSaysNothing(text string, names []string) (nothing bool, named []string)
 			after := text[n:]
 			length := len(chatAnyName.FindString(after))
 			for _, name := range names {
-				if len(name) > length && len(after) >= len(name) && strings.EqualFold(after[:len(name)], name) && agent.ChatNameEnds(after[len(name):]) {
+				if len(name) > length && len(after) >= len(name) && strings.EqualFold(after[:len(name)], name) && agentwire.ChatNameEnds(after[len(name):]) {
 					length = len(name)
 				}
 			}

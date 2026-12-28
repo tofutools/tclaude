@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -73,7 +73,7 @@ func (b *chatPostBody) pick(by chatCaller, root string, retry bool) (*db.ChatPic
 func chatOptionLines(p *db.ChatPost, reader, target string) (out string) {
 	var b strings.Builder
 	if p.EndsToExplain() && p.Author != reader {
-		return "\n(" + agent.ChatWaitToHear + ")"
+		return "\n(" + agentwire.ChatWaitToHear + ")"
 	}
 	if p.IsEnded() {
 		defer func() { out += chatEndedLine(p) }()

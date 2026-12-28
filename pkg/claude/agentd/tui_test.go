@@ -16,7 +16,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // stubTUIAPI builds a console API client whose "daemon" is h, so a test can
@@ -181,11 +181,11 @@ func TestTUIRefreshFailureIsReportedThenClearedByASuccess(t *testing.T) {
 // typed must reach POST /v1/groups/{group}/spawn unchanged.
 func TestTUISpawnFormPostsWhatTheOperatorTyped(t *testing.T) {
 	var gotPath string
-	var gotReq agent.SpawnRequest
+	var gotReq agentwire.SpawnRequest
 	api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotReq))
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{
 			Group: "dev", AgentID: "agt_1", TmuxSession: "cc-dev-1",
 		})
 	})
@@ -233,7 +233,7 @@ func TestTUISpawnGoesToTheNewAgentsPane(t *testing.T) {
 
 	updated, cmd := m.Update(tuiSpawnedMsg{
 		group: "dev",
-		resp:  agent.SpawnResponse{AgentID: "agt_1", TmuxSession: "cc-dev-1"},
+		resp:  agentwire.SpawnResponse{AgentID: "agt_1", TmuxSession: "cc-dev-1"},
 	})
 	got := updated.(tuiModel)
 	require.NotNil(t, cmd)
@@ -256,9 +256,9 @@ func TestTUISpawnWarningsSurviveAutomaticPaneAttach(t *testing.T) {
 
 	updated, cmd := m.Update(tuiSpawnedMsg{
 		group: "dev",
-		resp: agent.SpawnResponse{
+		resp: agentwire.SpawnResponse{
 			AgentID: "agt_1", TmuxSession: "cc-dev-1",
-			Resolved: &agent.ResolvedLaunch{Warnings: []string{
+			Resolved: &agentwire.ResolvedLaunch{Warnings: []string{
 				"Filtering engine: Packet filter.",
 				"Required model destination verified: api.anthropic.com:443",
 			}},
@@ -280,9 +280,9 @@ func TestTUISpawnWarningsSurviveAutomaticPaneAttach(t *testing.T) {
 }
 
 func TestTUISpawnWithoutResolvedWarningsAddsNoNote(t *testing.T) {
-	assert.Empty(t, tuiSpawnWarningNote(agent.SpawnResponse{}))
-	assert.Empty(t, tuiSpawnWarningNote(agent.SpawnResponse{
-		Resolved: &agent.ResolvedLaunch{Warnings: []string{" ", "\t"}},
+	assert.Empty(t, tuiSpawnWarningNote(agentwire.SpawnResponse{}))
+	assert.Empty(t, tuiSpawnWarningNote(agentwire.SpawnResponse{
+		Resolved: &agentwire.ResolvedLaunch{Warnings: []string{" ", "\t"}},
 	}))
 }
 
@@ -296,9 +296,9 @@ func TestTUISpawnWithoutAPaneJustRefreshes(t *testing.T) {
 	})
 	m.operator = true
 
-	updated, cmd := m.Update(tuiSpawnedMsg{group: "dev", resp: agent.SpawnResponse{
+	updated, cmd := m.Update(tuiSpawnedMsg{group: "dev", resp: agentwire.SpawnResponse{
 		AgentID: "agt_1",
-		Resolved: &agent.ResolvedLaunch{Warnings: []string{
+		Resolved: &agentwire.ResolvedLaunch{Warnings: []string{
 			"Filtered network launch is gated",
 		}},
 	}})
@@ -336,7 +336,7 @@ func TestTUISpawnDoesNotFocusForANonOperatorConsole(t *testing.T) {
 
 	updated, _ := m.Update(tuiSpawnedMsg{
 		group: "dev",
-		resp:  agent.SpawnResponse{AgentID: "agt_1", TmuxSession: "cc-dev-1"},
+		resp:  agentwire.SpawnResponse{AgentID: "agt_1", TmuxSession: "cc-dev-1"},
 	})
 	assert.False(t, rec.called)
 	assert.True(t, updated.(tuiModel).refreshing)
@@ -358,10 +358,10 @@ func TestTUIFailedSpawnDoesNotFocusAnything(t *testing.T) {
 // The profile picker is the console's way of saying "one of these kinds of
 // agent" — the name has to reach the request the daemon resolves against.
 func TestTUISpawnFormPostsTheChosenProfile(t *testing.T) {
-	var gotReq agent.SpawnRequest
+	var gotReq agentwire.SpawnRequest
 	api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotReq))
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 
 	m := newTUIModel(api)
@@ -488,10 +488,10 @@ func TestTUISpawnProfilePickerSkipsDisabledProfiles(t *testing.T) {
 // profile that selects a harness is not overruled by a field the operator
 // never touched.
 func TestTUISpawnDefaultHarnessIsLeftUnpinned(t *testing.T) {
-	var gotReq agent.SpawnRequest
+	var gotReq agentwire.SpawnRequest
 	api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotReq))
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 	m := newTUIModel(api)
 	m.groups = []tuiGroupRow{{Name: "dev"}}
@@ -1406,10 +1406,10 @@ func TestTUISpawnPrefillDoesNotOverwriteATypedDirectory(t *testing.T) {
 // The prefilled path is what the spawn posts — the same directory a blank
 // field would have fallen back to, said out loud.
 func TestTUISpawnPostsThePrefilledDirectory(t *testing.T) {
-	var gotReq agent.SpawnRequest
+	var gotReq agentwire.SpawnRequest
 	api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotReq))
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 	m := newTUIModel(api)
 	m.groups = []tuiGroupRow{{Name: "dev", DefaultCwd: "/work/dev"}}

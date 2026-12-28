@@ -25,7 +25,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
@@ -845,11 +845,11 @@ func notifyHumanCallerTitle(callerConv string) string {
 	if callerConv == "" {
 		return ""
 	}
-	title := agent.FreshTitle(callerConv)
-	if title == agent.UnknownTitle {
+	title := agentwire.FreshTitle(callerConv)
+	if title == agentwire.UnknownTitle {
 		return ""
 	}
-	return agent.ShownTitle(title, cmp.Or(peerAgentID(callerConv), callerConv))
+	return agentwire.ShownTitle(title, cmp.Or(peerAgentID(callerConv), callerConv))
 }
 
 // notifyHumanCallerGroup returns one group name the caller belongs to,
@@ -1909,7 +1909,7 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 	if selector == "" {
 		return nil, replyFail(http.StatusConflict, "no_sender", "this notification has no sender to reply to")
 	}
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || res == nil || res.ConvID == "" {
 		return nil, replyFail(http.StatusConflict, "unresolved", "cannot resolve the sending agent — it may have been deleted")
 	}

@@ -19,8 +19,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -362,8 +362,8 @@ func TestDashboardProcessTemplateCreateReplaysGeneratedIDForSameBrowserAttempt(t
 		require.NoError(t, err)
 		req.Body = io.NopCloser(bytes.NewReader(encoded))
 		digest := sha256.Sum256([]byte(http.MethodPost + "\x00" + path + "\x00" + string(encoded)))
-		req.Header.Set(agent.IdempotencyKeyHeader, attemptID)
-		req.Header.Set(agent.RequestDigestHeader, fmt.Sprintf("%x", digest))
+		req.Header.Set(agentwire.IdempotencyKeyHeader, attemptID)
+		req.Header.Set(agentwire.RequestDigestHeader, fmt.Sprintf("%x", digest))
 		return req
 	}
 

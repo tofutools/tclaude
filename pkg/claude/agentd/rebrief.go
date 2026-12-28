@@ -3,7 +3,7 @@ package agentd
 import (
 	"net/http"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -111,7 +111,7 @@ func handleGroupRebrief(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 //
 //   - spawnedConvs maps each template-agent name to its conv, matched by the
 //     member's effective title ("<group>-<agent>", the same restart-idempotency
-//     key the wave runner dedupes against via agent.CachedTitle). A member the
+//     key the wave runner dedupes against via agentwire.CachedTitle). A member the
 //     human has RENAMED away from that title won't match — its targeted steps
 //     then report "did not spawn" rather than mis-routing. That is an accepted,
 //     honest degradation: the agent NAME is the work pattern's routing key, so a
@@ -131,7 +131,7 @@ func rebriefRoster(g *db.AgentGroup, tmpl *db.GroupTemplate) (map[string]string,
 	spawnedOrder := make([]string, 0, len(members))
 	for _, m := range members {
 		spawnedOrder = append(spawnedOrder, m.ConvID)
-		if title := agent.CachedTitle(m.ConvID); title != "" {
+		if title := agentwire.CachedTitle(m.ConvID); title != "" {
 			byTitle[title] = m.ConvID
 		}
 	}

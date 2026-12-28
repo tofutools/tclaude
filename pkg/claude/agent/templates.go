@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -226,7 +227,7 @@ func runTemplatesLs(stdout, stderr io.Writer) int {
 		return rc
 	}
 	var templates []templateJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/templates", nil, &templates, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/templates", nil, &templates, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -242,7 +243,7 @@ func runTemplatesLs(stdout, stderr io.Writer) int {
 			owners = "—"
 		}
 		fmt.Fprintf(stdout, "%-24s  %-7d  %-16s  %s\n",
-			t.Name, len(t.Agents), truncate(owners, 16), truncate(t.Descr, 32))
+			t.Name, len(t.Agents), agentwire.Truncate(owners, 16), agentwire.Truncate(t.Descr, 32))
 	}
 	return rcOK
 }
@@ -282,7 +283,7 @@ func runTemplatesShow(p *templatesShowParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var t templateJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/templates/"+url.PathEscape(name), nil, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/templates/"+url.PathEscape(name), nil, &t, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -538,7 +539,7 @@ func runTemplatesCreate(p *templatesCreateParams, stdin io.Reader, stdout, stder
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/templates", tmpl, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/templates", tmpl, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -591,7 +592,7 @@ func runTemplatesEdit(p *templatesEditParams, stdin io.Reader, stdout, stderr io
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/templates/"+url.PathEscape(name), tmpl, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/templates/"+url.PathEscape(name), tmpl, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -626,7 +627,7 @@ func runTemplatesRm(p *templatesRmParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/templates/"+url.PathEscape(name), nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/templates/"+url.PathEscape(name), nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -685,9 +686,9 @@ type instantiateAgentResult struct {
 	// so the JSON decoder dropped them and no human running a deploy ever saw one
 	// (TCL-1097). A disclosure the CLI does not declare is a disclosure that does
 	// not exist.
-	Resolved  *ResolvedLaunch `json:"resolved"`
-	ErrorKind string          `json:"error_kind"`
-	Error     string          `json:"error"`
+	Resolved  *agentwire.ResolvedLaunch `json:"resolved"`
+	ErrorKind string                    `json:"error_kind"`
+	Error     string                    `json:"error"`
 }
 
 // printAgentLaunchProvenance prints, indented under one deployed agent's line,
@@ -699,7 +700,7 @@ type instantiateAgentResult struct {
 // left in is what an operator has to be able to see without asking — a member
 // whose harness, model, containment or Copilot drive was chosen by a profile
 // rather than by them.
-func printAgentLaunchProvenance(w io.Writer, resolved *ResolvedLaunch) {
+func printAgentLaunchProvenance(w io.Writer, resolved *agentwire.ResolvedLaunch) {
 	if resolved == nil {
 		return
 	}
@@ -815,7 +816,7 @@ func runTemplatesInstantiate(p *templatesInstantiateParams, stdin io.Reader, std
 		return withWriteProofToken(body, writeProofToken)
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/instantiate",
-		instBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
+		instBody, &resp, agentwire.DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -829,7 +830,7 @@ func runTemplatesInstantiate(p *templatesInstantiateParams, stdin io.Reader, std
 			printAgentLaunchProvenance(stdout, a.Resolved)
 			continue
 		}
-		tags := []string{"conv " + short(a.ConvID)}
+		tags := []string{"conv " + agentwire.ShortID(a.ConvID)}
 		if a.Owner {
 			tags = append(tags, "owner")
 		}
@@ -930,7 +931,7 @@ func runTemplatesReinforce(p *templatesReinforceParams, stdin io.Reader, stdout,
 		return withWriteProofToken(body, writeProofToken)
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/reinforce",
-		reinforceBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
+		reinforceBody, &resp, agentwire.DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -944,7 +945,7 @@ func runTemplatesReinforce(p *templatesReinforceParams, stdin io.Reader, stdout,
 			printAgentLaunchProvenance(stdout, a.Resolved)
 			continue
 		}
-		tags := []string{"conv " + short(a.ConvID)}
+		tags := []string{"conv " + agentwire.ShortID(a.ConvID)}
 		if a.OwnerDropped {
 			tags = append(tags, "owner flag dropped")
 		}
@@ -1039,7 +1040,7 @@ func runTemplatesFromGroup(p *templatesFromGroupParams, stdout, stderr io.Writer
 			Reason string   `json:"reason"`
 		} `json:"dropped"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/templates/from-group", body, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/templates/from-group", body, &t, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1230,7 +1231,7 @@ func runTemplatesImport(p *templatesImportParams, stdin io.Reader, stdout, stder
 		Updated  bool     `json:"updated"`
 		Warnings []string `json:"warnings"`
 	}
-	if err := DaemonPostRawWithOptions(path, "application/json", []byte(raw), nil, &res, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := DaemonPostRawWithOptions(path, "application/json", []byte(raw), nil, &res, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1326,7 +1327,7 @@ func runTemplatesStartersLs(stdout, stderr io.Writer) int {
 		return rc
 	}
 	var starters []starterSummaryJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/starters", nil, &starters, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/starters", nil, &starters, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1337,7 +1338,7 @@ func runTemplatesStartersLs(stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "%-16s  %-7s  %s\n", "NAME", "AGENTS", "DESCR")
 	fmt.Fprintln(stdout, strings.Repeat("─", 80))
 	for _, s := range starters {
-		fmt.Fprintf(stdout, "%-16s  %-7d  %s\n", s.Name, s.Agents, truncate(s.Descr, 52))
+		fmt.Fprintf(stdout, "%-16s  %-7d  %s\n", s.Name, s.Agents, agentwire.Truncate(s.Descr, 52))
 	}
 	fmt.Fprintln(stdout, "\nInstall one with: tclaude agent templates starters install <name>")
 	return rcOK
@@ -1370,7 +1371,7 @@ func runTemplatesStartersShow(p *templatesStartersShowParams, stdout, stderr io.
 		return rc
 	}
 	var t templateJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/starters/"+url.PathEscape(name), nil, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/starters/"+url.PathEscape(name), nil, &t, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1431,7 +1432,7 @@ func runTemplatesStartersInstall(p *templatesStartersInstallParams, stdout, stde
 		path += "?" + q.Encode()
 	}
 	var res starterInstallResultJSON
-	if err := DaemonRequest(http.MethodPost, path, nil, &res, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &res, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

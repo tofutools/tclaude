@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
@@ -161,7 +161,7 @@ type dashboardExportJob struct {
 // handleDashboardAgentsAPI for `POST /api/agents/{conv}/export`. It resolves
 // the selector to a conv-id and delegates to createExportJob.
 func dashboardCreateExport(w http.ResponseWriter, r *http.Request, convSelector string) {
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return
@@ -384,8 +384,8 @@ func exportCloneTitle(originalConv string) string {
 	base := ""
 	if t, ok := harnessNativeTitle(originalConv); ok {
 		base = t
-	} else if row := agent.FreshConvRowResolved(originalConv); row != nil {
-		base = agent.DisplayTitle(row)
+	} else if row := agentwire.FreshConvRowResolved(originalConv); row != nil {
+		base = agentwire.DisplayTitle(row)
 	}
 	base = strings.TrimSpace(base)
 	if base == "" {
@@ -678,7 +678,7 @@ func handleDashboardExportJobsAPI(w http.ResponseWriter, r *http.Request) {
 // dashboardListExports serves `GET /api/agents/{conv}/exports` — the modal's
 // "Previous exports" history for one agent, newest first.
 func dashboardListExports(w http.ResponseWriter, convSelector string) {
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return
@@ -698,7 +698,7 @@ func dashboardListExports(w http.ResponseWriter, convSelector string) {
 // dashboardClearExports serves `DELETE /api/agents/{conv}/exports` — the
 // "clear all" control: removes every export job + artifact for the agent.
 func dashboardClearExports(w http.ResponseWriter, convSelector string) {
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return

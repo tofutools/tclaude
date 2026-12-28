@@ -13,6 +13,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -77,7 +78,7 @@ func enrollTokenCmd() *cobra.Command {
 				Claims      proto.EnrollmentClaims `json:"claims"`
 				Fingerprint string                 `json:"master_fingerprint"`
 			}
-			if e := agent.DaemonRequest(http.MethodPost, "/v1/federation/enroll-tokens", map[string]any{"profile": p.Profile, "uses": p.Uses, "ttl_seconds": int64(p.TTL / time.Second), "trust_level": requested}, &out, agent.DaemonOpts{NoRetry: true}); e != nil {
+			if e := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/enroll-tokens", map[string]any{"profile": p.Profile, "uses": p.Uses, "ttl_seconds": int64(p.TTL / time.Second), "trust_level": requested}, &out, agentwire.DaemonOpts{NoRetry: true}); e != nil {
 				os.Exit(fail(cliStderr, e))
 			}
 			fmt.Fprintf(cliStderr, "Master %s\nProfile %s (%s), revision %d; requests %s trust of the node (a request only); expires %s; %d distinct keys\n", out.Fingerprint, out.Claims.ProfileName, out.Claims.ProfileID, out.Claims.ProfileRevision, out.Claims.TrustLevel, out.Claims.ExpiresAt.Format(time.RFC3339), p.Uses)
@@ -171,7 +172,7 @@ func runEnroll(p *enrollmentParams, become *becomeNodeParams) int {
 		Requested string                 `json:"requested_trust"`
 		Consent   string                 `json:"consent"`
 	}
-	if e = agent.DaemonRequest(http.MethodPost, "/v1/federation/enroll/preview", in, &preview, agent.DaemonOpts{NoRetry: true}); e != nil {
+	if e = agentwire.DaemonRequest(http.MethodPost, "/v1/federation/enroll/preview", in, &preview, agentwire.DaemonOpts{NoRetry: true}); e != nil {
 		return fail(cliStderr, e)
 	}
 	fmt.Fprintf(cliStderr, "Node fingerprint: %s\nMaster fingerprint: %s\nYou get: profile %s (%s), revision %d: your authority on the master\nThe master asks for: %s trust on this machine (a request; nothing applies unless you give it)\nExpires: %s\n", preview.Node, preview.Master, preview.Claims.ProfileName, preview.Claims.ProfileID, preview.Claims.ProfileRevision, preview.Requested, preview.Claims.ExpiresAt.Format(time.RFC3339))
@@ -189,7 +190,7 @@ func runEnroll(p *enrollmentParams, become *becomeNodeParams) int {
 	}
 	in["preview_token"] = preview.Preview
 	var out json.RawMessage
-	if e = agent.DaemonRequest(http.MethodPost, path, in, &out, agent.DaemonOpts{Timeout: 45 * time.Second, NoRetry: true}); e != nil {
+	if e = agentwire.DaemonRequest(http.MethodPost, path, in, &out, agentwire.DaemonOpts{Timeout: 45 * time.Second, NoRetry: true}); e != nil {
 		return fail(cliStderr, e)
 	}
 	rc := printJSON(cliStdout, out)
@@ -213,7 +214,7 @@ func becomeNodeWarn(in map[string]any, p *enrollmentParams, become *becomeNodePa
 			Sensitive bool   `json:"sensitive"`
 		} `json:"gives"`
 	}
-	e := agent.DaemonRequest(http.MethodPost, "/v1/federation/become-node", in, &check, agent.DaemonOpts{NoRetry: true})
+	e := agentwire.DaemonRequest(http.MethodPost, "/v1/federation/become-node", in, &check, agentwire.DaemonOpts{NoRetry: true})
 	delete(in, "check_only")
 	if e != nil {
 		return fail(cliStderr, e)

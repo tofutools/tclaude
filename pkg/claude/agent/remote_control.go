@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -108,7 +109,7 @@ func runRemoteControl(p *remoteControlParams, stdout, stderr io.Writer) int {
 		Source        string `json:"source,omitempty"`
 		SessionURL    string `json:"session_url,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -118,7 +119,7 @@ func runRemoteControl(p *remoteControlParams, stdout, stderr io.Writer) int {
 	}
 	suffix := ""
 	if resp.CallerConv != "" {
-		suffix = fmt.Sprintf(" (called by %s)", shortAgentID(resp.CallerAgentID, resp.CallerConv))
+		suffix = fmt.Sprintf(" (called by %s)", agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv))
 	}
 	if resp.Action == "status" {
 		// On a status call the daemon reads the live pane footer when it can
@@ -126,21 +127,21 @@ func runRemoteControl(p *remoteControlParams, stdout, stderr io.Writer) int {
 		// back to the tracked best-known flag otherwise.
 		switch resp.Observed {
 		case "on":
-			fmt.Fprintf(stdout, "Remote control is on for %s%s — observed live, reachable\n", short(resp.ConvID), suffix)
+			fmt.Fprintf(stdout, "Remote control is on for %s%s — observed live, reachable\n", agentwire.ShortID(resp.ConvID), suffix)
 		case "failed":
-			fmt.Fprintf(stdout, "Remote control is ARMED but FAILED for %s%s — observed live, NOT currently reachable\n", short(resp.ConvID), suffix)
+			fmt.Fprintf(stdout, "Remote control is ARMED but FAILED for %s%s — observed live, NOT currently reachable\n", agentwire.ShortID(resp.ConvID), suffix)
 		case "off":
-			fmt.Fprintf(stdout, "Remote control is off for %s%s — observed live\n", short(resp.ConvID), suffix)
+			fmt.Fprintf(stdout, "Remote control is off for %s%s — observed live\n", agentwire.ShortID(resp.ConvID), suffix)
 		case "unknown":
-			fmt.Fprintf(stdout, "Remote control is %s for %s%s — best-known; couldn't confirm from the live pane\n", state, short(resp.ConvID), suffix)
+			fmt.Fprintf(stdout, "Remote control is %s for %s%s — best-known; couldn't confirm from the live pane\n", state, agentwire.ShortID(resp.ConvID), suffix)
 		default: // "" — no live pane to read
-			fmt.Fprintf(stdout, "Remote control is %s for %s%s — best-known (no live pane to read)\n", state, short(resp.ConvID), suffix)
+			fmt.Fprintf(stdout, "Remote control is %s for %s%s — best-known (no live pane to read)\n", state, agentwire.ShortID(resp.ConvID), suffix)
 		}
 		if resp.SessionURL != "" {
 			fmt.Fprintf(stdout, "Connect at: %s\n", resp.SessionURL)
 		}
 	} else {
-		fmt.Fprintf(stdout, "Remote control %s for %s (now %s)%s\n", resp.Action, short(resp.ConvID), state, suffix)
+		fmt.Fprintf(stdout, "Remote control %s for %s (now %s)%s\n", resp.Action, agentwire.ShortID(resp.ConvID), state, suffix)
 	}
 	if resp.Note != "" {
 		fmt.Fprintf(stdout, "Note: %s\n", resp.Note)

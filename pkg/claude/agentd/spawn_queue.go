@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -63,7 +63,7 @@ func handleGroupSpawnAPI(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 // spawnQueueCandidate is what the spawn handler knows when it decides between
 // launching, queueing and refusing.
 type spawnQueueCandidate struct {
-	body         *agent.SpawnRequest
+	body         *agentwire.SpawnRequest
 	rawBody      string
 	spawnerConv  string
 	sudoGrant    int64

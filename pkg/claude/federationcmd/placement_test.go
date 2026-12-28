@@ -8,14 +8,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestSpawnPlacementCLIRequestAndExplanation(t *testing.T) {
-	available, request := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = available, request })
+	available, request := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = available, request })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var sent map[string]any
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		require.Equal(t, http.MethodPost, method)
 		require.Equal(t, "/v1/federation/spawn-requests", path)
 		sent = in.(map[string]any)
@@ -32,8 +33,8 @@ func TestSpawnPlacementCLIRequestAndExplanation(t *testing.T) {
 	require.Contains(t, stdout.String(), "carol: node metadata stale or warming")
 	stdout.Reset()
 	stderr.Reset()
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
-		return &agent.DaemonError{Status: 409, Code: "no_candidate", Msg: "no node", Raw: []byte(`{"code":"no_candidate","error":"no node","placement":{"prefer":"least-loaded","candidates":[{"peer":"bob","instance":"inst-bob","eligible":false,"reason":"CPU load unavailable"}]}}`)}
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
+		return &agentwire.DaemonError{Status: 409, Code: "no_candidate", Msg: "no node", Raw: []byte(`{"code":"no_candidate","error":"no node","placement":{"prefer":"least-loaded","candidates":[{"peer":"bob","instance":"inst-bob","eligible":false,"reason":"CPU load unavailable"}]}}`)}
 	}
 	require.NotZero(t, runSpawnRequest(&spawnRequestParams{Node: "auto", Brief: "work"}, &stdout, &stderr))
 	require.Contains(t, stdout.String(), "CPU load unavailable")

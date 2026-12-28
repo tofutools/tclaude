@@ -72,7 +72,7 @@ func resolveSpawnHarness(name string) (*harness.Harness, error) {
 // harness's NATIVE title store, for harnesses that keep titles outside the
 // Claude-Code conv_index / `.jsonl` (Codex's threads.title). The bool is
 // false for the default (Claude Code) harness — whose title the callers
-// already read through agent.FreshConvRow* / DisplayTitle — so a CC caller
+// already read through agentwire.FreshConvRow* / DisplayTitle — so a CC caller
 // keeps its existing path byte-for-byte unchanged. An unreadable / empty
 // native title also folds to ("", false), degrading to the caller's
 // fallback rather than failing the lifecycle op.

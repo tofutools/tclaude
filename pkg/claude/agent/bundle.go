@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/paf/legacy"
@@ -127,7 +128,7 @@ func printBundleFindings(out io.Writer, findings []agentbundle.Finding) {
 }
 func printBundleError(out io.Writer, err error) {
 	fmt.Fprintln(out, err)
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if errors.As(err, &de) {
 		var detail struct {
 			Findings []agentbundle.Finding `json:"findings"`
@@ -310,7 +311,7 @@ func runBundleImport(p *bundleImportParams, stdin io.Reader, out, stderr io.Writ
 	if p.JSON {
 		fmt.Fprintln(out, string(result))
 	} else {
-		renderAgentImport(out, result, p.Apply)
+		agentwire.RenderAgentImport(out, result, p.Apply)
 		if !p.Apply {
 			fmt.Fprintln(out, "Preview only. Use --apply --group NAME to create an agent.")
 		}

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -74,7 +74,7 @@ func handleFederationShareAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	source := caller
 	if in.Agent != "" && in.Agent != "self" {
-		res, _, err := agent.ResolveSelector(in.Agent)
+		res, _, err := agentwire.ResolveSelector(in.Agent)
 		if err != nil {
 			writeError(w, 404, "agent", err.Error())
 			return

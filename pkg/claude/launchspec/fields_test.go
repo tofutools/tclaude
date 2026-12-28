@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
 )
@@ -27,7 +27,7 @@ func TestRegistryCoversEveryLaunchInput(t *testing.T) {
 	}{
 		{"SpawnProfile", reflect.TypeOf(db.SpawnProfile{}), func(f launchspec.Field) []string { return f.ProfileFields }},
 		{"AgentGroup", reflect.TypeOf(db.AgentGroup{}), func(f launchspec.Field) []string { return f.GroupFields }},
-		{"SpawnRequest", reflect.TypeOf(agent.SpawnRequest{}), func(f launchspec.Field) []string { return f.RequestFields }},
+		{"SpawnRequest", reflect.TypeOf(agentwire.SpawnRequest{}), func(f launchspec.Field) []string { return f.RequestFields }},
 	}
 	for _, s := range structs {
 		owner := map[string]string{}

@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/claude/common/tuistyle"
@@ -63,15 +64,15 @@ type (
 	// never leaves a second timer chain running.
 	tickMsg   struct{ gen int }
 	statusMsg struct {
-		list agent.AWBPickupList
+		list agentwire.AWBPickupList
 		err  error
 	}
 	resetMsg struct {
-		resp agent.AWBPickupResetResponse
+		resp agentwire.AWBPickupResetResponse
 		err  error
 	}
-	fetchFunc func() (agent.AWBPickupList, error)
-	resetFunc func(process, issueID string) (agent.AWBPickupResetResponse, error)
+	fetchFunc func() (agentwire.AWBPickupList, error)
+	resetFunc func(process, issueID string) (agentwire.AWBPickupResetResponse, error)
 )
 
 // resetTarget pins the process AND issue the confirmation was opened for, so
@@ -84,7 +85,7 @@ type watchModel struct {
 	reset      resetFunc
 	interval   time.Duration
 	styles     watchStyles
-	procs      []agent.AWBPickupProcess
+	procs      []agentwire.AWBPickupProcess
 	cursor     int
 	width      int
 	height     int
@@ -223,13 +224,13 @@ func (m watchModel) handleKey(key string) (tea.Model, tea.Cmd) {
 
 func (m watchModel) stateStyle(state string) lipgloss.Style {
 	switch state {
-	case agent.AWBPickupStateStuck, agent.AWBPickupStateError, agent.AWBPickupStateOrphaned:
+	case agentwire.AWBPickupStateStuck, agentwire.AWBPickupStateError, agentwire.AWBPickupStateOrphaned:
 		return m.styles.danger
-	case agent.AWBPickupStateWorking:
+	case agentwire.AWBPickupStateWorking:
 		return m.styles.good
-	case agent.AWBPickupStateAgentIdle, agent.AWBPickupStateHeld, agent.AWBPickupStateAwaiting:
+	case agentwire.AWBPickupStateAgentIdle, agentwire.AWBPickupStateHeld, agentwire.AWBPickupStateAwaiting:
 		return m.styles.warn
-	case agent.AWBPickupStatePolling:
+	case agentwire.AWBPickupStatePolling:
 		return m.styles.dim
 	}
 	return m.styles.info
@@ -301,7 +302,7 @@ func (m watchModel) View() tea.View {
 
 // detail renders everything about the selected process that does not fit a
 // table cell: the hint, the issue title and link, and any recorded errors.
-func (m watchModel) detail(p agent.AWBPickupProcess) string {
+func (m watchModel) detail(p agentwire.AWBPickupProcess) string {
 	var lines []string
 	add := func(label, value string) {
 		if strings.TrimSpace(value) != "" {

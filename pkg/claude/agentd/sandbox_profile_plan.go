@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -80,7 +80,7 @@ func writeSandboxProfilePlanResult(w http.ResponseWriter, response sandboxProfil
 	}
 	status := http.StatusBadRequest
 	code := "invalid_arg"
-	if errors.Is(err, agent.ErrAmbiguous) {
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		status = http.StatusConflict
 		code = "ambiguous"
 	}
@@ -90,7 +90,7 @@ func writeSandboxProfilePlanResult(w http.ResponseWriter, response sandboxProfil
 func recordedSandboxProfilePlan(selector string) (sandboxProfilePlanResponse, error) {
 	// Inspection must not trigger ResolveSelector's miss-time project rescan
 	// and index writes. Known agents/session rows are already SQLite-backed.
-	resolved, _, err := agent.ResolveSelectorCached(selector)
+	resolved, _, err := agentwire.ResolveSelectorCached(selector)
 	if err != nil {
 		return sandboxProfilePlanResponse{}, err
 	}

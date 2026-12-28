@@ -5,16 +5,17 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"testing"
 )
 
 func TestPeerAccessCLIPathsAndTTL(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var paths []string
 	var bodies []any
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.True(t, opts.NoRetry)
 		paths = append(paths, method+" "+path)
 		bodies = append(bodies, in)

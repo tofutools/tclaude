@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -101,7 +102,7 @@ func printPeerReach(resp peerReachResp, asJSON bool, stdout io.Writer) int {
 	for _, r := range resp.Rows {
 		holder := "group " + r.Group
 		if r.Kind == "agent" {
-			holder = shortAgentID(r.AgentID, r.Conv)
+			holder = agentwire.ShortAgentID(r.AgentID, r.Conv)
 			if r.Title != "" {
 				holder = r.Title + " (" + holder + ")"
 			}
@@ -159,7 +160,7 @@ func runPeerReachEdit(p *peerReachEditParams, remove bool, stdout, stderr io.Wri
 		body["target"] = p.Target
 	}
 	var resp peerReachResp
-	if err := DaemonRequest(http.MethodPost, "/v1/permissions/peer-reach", body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/permissions/peer-reach", body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

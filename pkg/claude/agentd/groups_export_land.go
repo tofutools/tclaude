@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
@@ -240,7 +240,7 @@ func saveCutMemberHistories(ls []*groupMemberLanding, exp *groupexport.Export, c
 	}
 	for i, l := range ls {
 		if l.full != nil {
-			saveLandedHistory(agent.SpawnResponse{ConvID: convRemap[exp.Convs[i].ConvID]}, l.historyLanding, g)
+			saveLandedHistory(agentwire.SpawnResponse{ConvID: convRemap[exp.Convs[i].ConvID]}, l.historyLanding, g)
 		}
 	}
 }

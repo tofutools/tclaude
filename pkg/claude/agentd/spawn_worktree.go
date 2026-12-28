@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -244,7 +244,7 @@ func purgeExpiredPreparedWorktreesLocked() {
 // ownership source as the spawn itself. It must not accept the old, overbroad
 // "owns any group" shortcut.
 func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
-	var body agent.WorktreePrepareRequest
+	var body agentwire.WorktreePrepareRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return
@@ -296,7 +296,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, wt := range wts {
 		if wt.Branch == branch {
-			writeJSON(w, http.StatusOK, agent.WorktreePrepareResponse{Path: wt.Path, Branch: branch, LaunchDir: launchDir})
+			writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{Path: wt.Path, Branch: branch, LaunchDir: launchDir})
 			return
 		}
 	}
@@ -372,7 +372,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath,
 		resolvedGitDir: resolvedGitDir, branch: branch, branchCreated: !branchExisted,
 	})
-	writeJSON(w, http.StatusOK, agent.WorktreePrepareResponse{
+	writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,
 	})
 }
@@ -385,7 +385,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 // the endpoint removes a directory, so it deliberately cannot be pointed
 // at an arbitrary path.
 func handleWorktreeDiscard(w http.ResponseWriter, r *http.Request) {
-	var body agent.WorktreeDiscardRequest
+	var body agentwire.WorktreeDiscardRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return
@@ -422,7 +422,7 @@ func handleWorktreeDiscard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "worktree", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, agent.WorktreeDiscardResponse{Removed: removed, BranchDeleted: branchDeleted})
+	writeJSON(w, http.StatusOK, agentwire.WorktreeDiscardResponse{Removed: removed, BranchDeleted: branchDeleted})
 }
 
 // blankSpawnLaunchDir is where a spawn with a blank cwd lands, the group's

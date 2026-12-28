@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -51,7 +51,7 @@ func TestDashboardSnapshot_BranchFlipsViaStatusbarWithoutTurn(t *testing.T) {
 
 	// Force a conv_index scan via the same surface ResolveLocation reads
 	// (the dashboard refreshes through this).
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
 

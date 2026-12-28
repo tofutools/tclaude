@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -97,10 +97,10 @@ func resolveLandingPosture(
 	implementation, source := string(defaults.implementation), defaults.implementationSource
 	mode, modeSource, resolvedBy := defaults.sandbox, defaults.sandboxSource, defaults.resolvedBy
 	if requestedImplementation != "" {
-		implementation, source = requestedImplementation, agent.ProvExplicit
+		implementation, source = requestedImplementation, agentwire.ProvExplicit
 	}
 	if requestedMode != "" {
-		mode, modeSource = requestedMode, agent.ProvExplicit
+		mode, modeSource = requestedMode, agentwire.ProvExplicit
 	}
 	if requestedImplementation != "" || requestedMode != "" {
 		resolvedBy = joinProvenanceSources("the agent file", modeSource)

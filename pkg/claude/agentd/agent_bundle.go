@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
@@ -89,7 +89,7 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 	if err != nil {
 		return nil, err
 	}
-	var requested agent.SpawnRequest
+	var requested agentwire.SpawnRequest
 	if source != "" {
 		if err := json.Unmarshal([]byte(source), &requested); err != nil {
 			return nil, err
@@ -151,7 +151,7 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 			seed.CopilotAPI = &relaunch.CopilotAPI
 		}
 	}
-	name := agent.FreshTitle(convID)
+	name := agentwire.FreshTitle(convID)
 	if name == "" {
 		name = requested.Name
 	}
@@ -384,7 +384,7 @@ func flaggedCredentials(fs []agentbundle.Finding) bool {
 
 func handleAgentBundleExport(w http.ResponseWriter, r *http.Request) {
 	selector := r.URL.Query().Get("agent")
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		writeError(w, 404, "agent", err.Error())
 		return
@@ -523,8 +523,8 @@ type agentBundlePreview struct {
 	Applied          bool               `json:"applied"`
 	// Offline reports an applied import that landed without starting
 	// (start=false); resume starts it.
-	Offline bool                 `json:"offline,omitempty"`
-	Spawn   *agent.SpawnResponse `json:"spawn,omitempty"`
+	Offline bool                     `json:"offline,omitempty"`
+	Spawn   *agentwire.SpawnResponse `json:"spawn,omitempty"`
 }
 
 func handleAgentBundleImport(w http.ResponseWriter, r *http.Request) {
@@ -1796,7 +1796,7 @@ func landSpawnOffline(p spawnParams, h *harness.Harness, convID string) (*spawnO
 // beside the landed agent, where morph keeps its artifacts, and tells the
 // agent where it is. Best effort: the full history also stays in the file
 // that was imported.
-func saveLandedHistory(spawned agent.SpawnResponse, l *historyLanding, g *db.AgentGroup) {
+func saveLandedHistory(spawned agentwire.SpawnResponse, l *historyLanding, g *db.AgentGroup) {
 	agentID := spawned.AgentID
 	if agentID == "" {
 		agentID, _ = db.AgentIDForConv(spawned.ConvID)

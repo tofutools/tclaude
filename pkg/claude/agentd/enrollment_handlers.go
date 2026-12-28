@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -202,7 +202,7 @@ func retireAgentConvWithTransition(convID, by, reason string, requireOffline boo
 }
 
 // isDanglingAgentEntry reports whether convID names a known agent
-// enrollment (active or retired) that agent.ResolveSelector can no
+// enrollment (active or retired) that agentwire.ResolveSelector can no
 // longer resolve — its conversation data is gone (no conv_index row,
 // no group membership, no succession chain), yet the enrollment table
 // still lists it as an agent. This is the "dangling agent" case: the
@@ -298,7 +298,7 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 	// Gate on the LIVE generation, not just "active": retiring acts on the
 	// actor, so accepting a superseded predecessor handle would demote the live
 	// agent. Every normal caller already resolves to the current generation
-	// (agent.ResolveSelector redirects a predecessor to the chain head); this is
+	// (agentwire.ResolveSelector redirects a predecessor to the chain head); this is
 	// the explicit guard for that invariant.
 	live, err := db.IsLiveAgentConv(convID)
 	if err != nil {
@@ -507,7 +507,7 @@ func dashboardEnrollmentVerb(w http.ResponseWriter, r *http.Request, selector, v
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		// A retire whose target can't be resolved but looks like a raw
 		// conv-id may be a DANGLING agent entry — an enrollment whose

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -40,9 +40,9 @@ type snapshotSpawnRequest struct {
 }
 
 type snapshotSpawnResult struct {
-	Snapshot string                `json:"snapshot"`
-	Spawned  []agent.SpawnResponse `json:"spawned"`
-	Warnings []string              `json:"warnings,omitempty"`
+	Snapshot string                    `json:"snapshot"`
+	Spawned  []agentwire.SpawnResponse `json:"spawned"`
+	Warnings []string                  `json:"warnings,omitempty"`
 }
 
 // historyLossFacts is what confirming a landing's history cut accepts. How much
@@ -116,7 +116,7 @@ func handleSnapshotSpawn(w http.ResponseWriter, r *http.Request) {
 	_ = b.Close()
 	caller, human, _ := authedCaller(w, r)
 
-	res := snapshotSpawnResult{Snapshot: name, Spawned: []agent.SpawnResponse{}}
+	res := snapshotSpawnResult{Snapshot: name, Spawned: []agentwire.SpawnResponse{}}
 	for i := 1; i <= req.Count; i++ {
 		agentName := base
 		if req.Count > 1 {
@@ -149,8 +149,8 @@ func handleSnapshotSpawn(w http.ResponseWriter, r *http.Request) {
 }
 
 type snapshotSpawned struct {
-	Spawn    agent.SpawnResponse `json:"spawn"`
-	Warnings []string            `json:"warnings"`
+	Spawn    agentwire.SpawnResponse `json:"spawn"`
+	Warnings []string                `json:"warnings"`
 }
 
 // spawnOneFromSnapshot lands one agent through the bundle import path.

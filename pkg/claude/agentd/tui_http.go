@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -69,7 +69,7 @@ func handleTUIAttachWS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "expected /api/tui/attach-ws/{agent}", http.StatusNotFound)
 		return
 	}
-	resolved, _, err := agent.ResolveSelector(selector)
+	resolved, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -110,7 +110,7 @@ func authenticateTUIHTTPRequest(w http.ResponseWriter, r *http.Request) bool {
 	if dashboardPreAuthed(r) {
 		return true
 	}
-	if operatorTokenMatches(r.Header.Get(agent.HumanTokenHeader)) {
+	if operatorTokenMatches(r.Header.Get(agentwire.HumanTokenHeader)) {
 		if dashboardSessionToken == "" {
 			http.Error(w, "dashboard not initialised", http.StatusServiceUnavailable)
 			return false

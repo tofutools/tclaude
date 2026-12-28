@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -70,7 +70,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 		if back, err := chatLinkToMachine(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID); err != nil {
 			return nil, err
 		} else if back != nil {
-			out = append(out, chatCalledElsewhere(op.String(), agent.ElsewhereName(op, ""))...)
+			out = append(out, chatCalledElsewhere(op.String(), agentwire.ElsewhereName(op, ""))...)
 		}
 		if l.Mode != db.LinkModeMembersToMembers {
 			continue // see chatReachesThere
@@ -101,7 +101,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 			for _, m := range fedAddressableMembers(g) {
 				e := db.ChatElsewhere{Machine: l.Peer, Agent: m.Agent}
 				if _, ok := db.ParseChatElsewhere(e.String()); ok && m.Agent != "" {
-					out = append(out, chatCalledElsewhere(e.String(), agent.ElsewhereName(e, m.Name))...)
+					out = append(out, chatCalledElsewhere(e.String(), agentwire.ElsewhereName(e, m.Name))...)
 				}
 			}
 		}

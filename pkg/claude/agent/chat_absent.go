@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"net/http"
 	"slices"
@@ -45,7 +46,7 @@ func (p chatPosted) printAbsent(stdout io.Writer, how string) {
 		if p.ID == "" {
 			tells = "would not be told"
 		}
-		fmt.Fprintf(stdout, "%s (%s) is not in %s and %s.\n", chatLine(a.Name), a.ID, p.where(), tells)
+		fmt.Fprintf(stdout, "%s (%s) is not in %s and %s.\n", agentwire.ChatLine(a.Name), a.ID, p.where(), tells)
 		if p.ID == "" {
 			switch {
 			case how == "":
@@ -69,7 +70,7 @@ func (p chatPosted) printAbsent(stdout io.Writer, how string) {
 				fmt.Fprintf(stdout, "  %-7s tclaude agent chat channels %s %s %s --post %s\n", may+":", may, chatArg(p.Address), a.ID, p.ID)
 			case chatAbsentDirect:
 				fmt.Fprintf(stdout, "  %-7s tclaude agent chat post dm:%s \"I named you in %s, post %s, where you are not a member: ...\"\n", "dm:", a.ID,
-					strings.NewReplacer(`"`, "", "`", "", "$", "", `\`, "").Replace(chatLine(p.absentPlace())), p.ID)
+					strings.NewReplacer(`"`, "", "`", "", "$", "", `\`, "").Replace(agentwire.ChatLine(p.absentPlace())), p.ID)
 			}
 		}
 	}
@@ -89,19 +90,19 @@ func (p chatPosted) tellAbsent(how, text string, stdout, stderr io.Writer) map[s
 			err = fmt.Errorf("you cannot do that for it here")
 		case how == chatAbsentDirect:
 			// The key makes it one message, also with the dashboard's button.
-			err = DaemonRequest(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "dm:" + a.ID, "key": "absent-" + p.ID + "-" + a.ID,
-				"body": "I named you in " + p.absentPlace() + ", where you are not a member:\n\n> " + strings.ReplaceAll(text, "\n", "\n> ")}, nil, DaemonOpts{})
+			err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "dm:" + a.ID, "key": "absent-" + p.ID + "-" + a.ID,
+				"body": "I named you in " + p.absentPlace() + ", where you are not a member:\n\n> " + strings.ReplaceAll(text, "\n", "\n> ")}, nil, agentwire.DaemonOpts{})
 		default:
 			path := map[string]string{"add": "/v1/chat/members", "invite": "/v1/chat/invitations"}[how]
-			err = DaemonRequest(http.MethodPost, path, map[string]any{"channel": p.ChannelID, "agent": a.ID, "post": p.ID}, nil, DaemonOpts{})
+			err = agentwire.DaemonRequest(http.MethodPost, path, map[string]any{"channel": p.ChannelID, "agent": a.ID, "post": p.ID}, nil, agentwire.DaemonOpts{})
 		}
 		if err != nil {
 			out[a.ID] = err.Error()
-			fmt.Fprintf(stderr, "The post is there, but --absent %s failed for %s: %v\n", how, chatLine(a.Name), err)
+			fmt.Fprintf(stderr, "The post is there, but --absent %s failed for %s: %v\n", how, agentwire.ChatLine(a.Name), err)
 			continue
 		}
 		out[a.ID] = ""
-		fmt.Fprintf(stdout, "%s %s.\n", chatLine(a.Name), did)
+		fmt.Fprintf(stdout, "%s %s.\n", agentwire.ChatLine(a.Name), did)
 	}
 	return out
 }

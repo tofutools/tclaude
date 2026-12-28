@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
@@ -874,8 +874,8 @@ func processPerformerSpawnName(command engine.Command) string {
 		}
 	}, command.NodeID)
 	name = fmt.Sprintf("proc-%s-%d", name, command.Attempt)
-	if len(name) > agent.MaxSpawnNameLen {
-		name = name[:agent.MaxSpawnNameLen]
+	if len(name) > agentwire.MaxSpawnNameLen {
+		name = name[:agentwire.MaxSpawnNameLen]
 	}
 	return name
 }
@@ -933,7 +933,7 @@ func processCandidateFor(agentID, convID string, alive map[string]struct{}) proc
 	default:
 		rank = 1
 	}
-	return processPerformerCandidate{AgentID: agentID, ConvID: convID, Name: agent.FreshTitle(convID), rank: rank}
+	return processPerformerCandidate{AgentID: agentID, ConvID: convID, Name: agentwire.FreshTitle(convID), rank: rank}
 }
 
 func findProcessCandidate(candidates []processPerformerCandidate, agentID string) *processPerformerCandidate {
@@ -966,7 +966,7 @@ func processBoundCandidate(agentID string) (*processPerformerCandidate, string) 
 // processAgentBySelector resolves an assignee (name, agent id, or conv id) to
 // an active agent anywhere.
 func processAgentBySelector(selector string) *processPerformerCandidate {
-	resolved, _, err := agent.ResolveSelector(selector)
+	resolved, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || resolved.AgentID == "" {
 		return nil
 	}
@@ -978,9 +978,9 @@ func processAgentBySelector(selector string) *processPerformerCandidate {
 // active agent: nothing matches it, it names a plain conversation, or the
 // agent it names is retired.
 func processAssigneeGone(selector string) bool {
-	resolved, _, err := agent.ResolveSelector(selector)
+	resolved, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
-		return agent.IsNoMatch(err)
+		return agentwire.IsNoMatch(err)
 	}
 	if resolved.AgentID == "" {
 		return true
@@ -1676,7 +1676,7 @@ func processRunPerformerViews(runID string, live processLiveness) (map[string]pr
 				conv, _ := db.CurrentConvForAgent(row.AgentID)
 				online, status := convLiveStatus(conv, live())
 				view.Status = normalizeMemberStatus(online, status)
-				view.Name = agent.FreshTitle(conv)
+				view.Name = agentwire.FreshTitle(conv)
 			}
 		}
 		byCommand[row.CommandID] = view

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -103,8 +103,8 @@ func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv st
 	notMember := func() error {
 		return fmt.Errorf("%s is not an active member of %s; an assignee must be", guideText(selector, 60), g.Name)
 	}
-	res, matches, rerr := agent.ResolveSelector(selector)
-	if errors.Is(rerr, agent.ErrAmbiguous) {
+	res, matches, rerr := agentwire.ResolveSelector(selector)
+	if errors.Is(rerr, agentwire.ErrAmbiguous) {
 		// A name shared beyond the group: the group's own active member
 		// that answers to it is the assignee, when there is exactly one.
 		// Only a current generation answers to its title: an earlier one
@@ -148,7 +148,7 @@ func taskboardCallerName(r *http.Request) string {
 		return author
 	}
 	if id, conv := callerAgentID(r); id != "" {
-		if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle && !agent.PassesForOperator(t) {
+		if t := agentwire.CachedTitle(conv); t != "" && t != agentwire.UnknownTitle && !agentwire.PassesForOperator(t) {
 			return t
 		}
 		return id

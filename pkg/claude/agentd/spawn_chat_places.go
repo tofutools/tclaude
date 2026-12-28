@@ -3,7 +3,7 @@ package agentd
 import (
 	"net/http"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -75,7 +75,7 @@ func chatPlacesOf(r *http.Request, by chatCaller, g *db.AgentGroup, may func(*ht
 		}
 		for _, c := range channels {
 			// What cannot be had is left out: the request would be refused.
-			at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: c.ID}, false)
+			at, err := chatStartPlaceOf(r, by, g, &agentwire.SpawnRequest{ChatChannel: c.ID}, false)
 			if err != nil {
 				continue
 			}
@@ -85,7 +85,7 @@ func chatPlacesOf(r *http.Request, by chatCaller, g *db.AgentGroup, may func(*ht
 			out.Places = append(out.Places, chatPlaceJSON{ID: c.ID, Address: chatAddress(c), Name: c.Name, Group: c.GroupName, Kind: c.Kind, Private: c.Private, Linked: i > 0})
 		}
 	}
-	if at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{}, false); err != nil {
+	if at, err := chatStartPlaceOf(r, by, g, &agentwire.SpawnRequest{}, false); err != nil {
 		out.Default = ""
 	} else if at.Channel != nil {
 		out.Default = ""

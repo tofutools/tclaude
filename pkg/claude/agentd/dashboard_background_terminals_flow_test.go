@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -83,7 +83,7 @@ func TestBackgroundTerminals_ListsUnattachedSessions(t *testing.T) {
 	f.HaveConvWithTitle(newConv, "rotated")
 	_, err = db.RotateAgentConv(oldConv, newConv, "reincarnate")
 	require.NoError(t, err)
-	resolved, _, err := agent.ResolveSelector(oldConv)
+	resolved, _, err := agentwire.ResolveSelector(oldConv)
 	require.NoError(t, err)
 	require.Equal(t, newConv, resolved.ConvID, "attach selectors follow the succession chain")
 	oldSum := sha256.Sum256([]byte(oldConv))

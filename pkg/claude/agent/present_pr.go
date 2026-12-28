@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -55,7 +56,7 @@ func runPresentPR(p *presentPRParams, stdout, stderr io.Writer) int {
 	}
 	thread := strings.TrimSpace(p.Thread)
 	if thread != "" && (p.Handled || strings.EqualFold(strings.TrimSpace(p.State), "handled")) {
-		fmt.Fprintf(stderr, "Error: --handled takes it off the agent's row only; off a thread: tclaude agent chat pr rm %s <url>\n", chatLine(thread))
+		fmt.Fprintf(stderr, "Error: --handled takes it off the agent's row only; off a thread: tclaude agent chat pr rm %s <url>\n", agentwire.ChatLine(thread))
 		return rcInvalidArg
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
@@ -79,7 +80,7 @@ func runPresentPR(p *presentPRParams, stdout, stderr io.Writer) int {
 		body["repo_dir"] = cwd
 	}
 	var resp presentPRResp
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		rc = MapDaemonErrorToRC(err)
 		if thread == "" {
@@ -99,7 +100,7 @@ func runPresentPR(p *presentPRParams, stdout, stderr io.Writer) int {
 		body["pr_of"] = resp.ConvID
 	}
 	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, agentwire.DaemonOpts{}); err != nil {
 		if presented {
 			fmt.Fprintln(stderr, "It is presented, but not on the thread:")
 		}
@@ -140,15 +141,15 @@ func printPresentPRResult(stdout io.Writer, resp *presentPRResp) {
 	defer resp.printRemoteNote(stdout)
 	by := ""
 	if resp.CallerConv != "" {
-		by = " (by " + shortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
+		by = " (by " + agentwire.ShortAgentID(resp.CallerAgentID, resp.CallerConv) + ")"
 	}
 	label := resp.PR.URL
 	if resp.PR.Number > 0 {
 		label = fmt.Sprintf("#%d %s", resp.PR.Number, resp.PR.URL)
 	}
 	if resp.Handled {
-		fmt.Fprintf(stdout, "Marked PR handled for %s: %s%s\n", short(resp.ConvID), label, by)
+		fmt.Fprintf(stdout, "Marked PR handled for %s: %s%s\n", agentwire.ShortID(resp.ConvID), label, by)
 		return
 	}
-	fmt.Fprintf(stdout, "Presented PR for %s: %s%s\n", short(resp.ConvID), label, by)
+	fmt.Fprintf(stdout, "Presented PR for %s: %s%s\n", agentwire.ShortID(resp.ConvID), label, by)
 }

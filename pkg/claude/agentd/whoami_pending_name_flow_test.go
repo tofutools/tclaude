@@ -41,7 +41,7 @@ func whoamiTitle(t *testing.T, f *testharness.Flow, convID string) string {
 // of reporting "(unnamed)" — otherwise the agent reads itself as unnamed and
 // self-describes that way despite the welcome having named it.
 //
-// Pins the resolution: /v1/whoami goes through agent.FreshTitle (custom →
+// Pins the resolution: /v1/whoami goes through agentwire.FreshTitle (custom →
 // pending → summary → first prompt), the same priority the dashboard and
 // conv-listing use, rather than a bare DisplayTitle that skips the pending
 // name. Harness-agnostic — the gap bit Codex but the fix is one code path.

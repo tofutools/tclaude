@@ -578,7 +578,7 @@ func applyProfileLaunchPosture(params *NewParams, explicit explicitLaunchFields,
 		if params.Sandbox != "" && strings.TrimSpace(params.SandboxChosenBy) == "" {
 			// Attribute the containment to the profile, as the daemon does,
 			// rather than letting runNew record a flag the human never typed.
-			// Same shape as agent.ProvGlobalProfileSource (an import cycle away).
+			// Same shape as agentwire.ProvGlobalProfileSource (an import cycle away).
 			params.SandboxChosenBy = `global default profile "` + prof.Name + `"`
 		}
 		if impl := strings.TrimSpace(prof.SandboxImplementation); impl != "" {

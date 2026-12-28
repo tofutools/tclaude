@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -496,7 +496,7 @@ func templateLaunchSpawnParams(launch templateAgentLaunch) spawnParams {
 // (templateEchoFallback), since a disclosure about the tiers that produced the
 // attempted launch is exactly what explains a failure like "that profile's
 // model is not valid here".
-func mergeWaveSpawnEcho(echo *agent.ResolvedLaunch, launch templateAgentLaunch) *agent.ResolvedLaunch {
+func mergeWaveSpawnEcho(echo *agentwire.ResolvedLaunch, launch templateAgentLaunch) *agentwire.ResolvedLaunch {
 	if echo == nil {
 		return templateEchoFallback(launch.Notes, launch.Info, launch.Warnings)
 	}
@@ -595,12 +595,12 @@ func (wr *waveSpawnResult) failMember(res instantiateAgentResult) {
 // vanished, a profile the caller may not use). Those failures name their own
 // cause already, and an echo attributing a harness nobody had chosen yet would
 // be worse than none.
-func templateResolverFailureEcho(partial templateAgentLaunch) *agent.ResolvedLaunch {
+func templateResolverFailureEcho(partial templateAgentLaunch) *agentwire.ResolvedLaunch {
 	if strings.TrimSpace(partial.Harness) == "" {
 		return templateEchoFallback(partial.Notes, partial.Info, partial.Warnings)
 	}
-	return &agent.ResolvedLaunch{
-		Harness: agent.ResolvedField{
+	return &agentwire.ResolvedLaunch{
+		Harness: agentwire.ResolvedField{
 			Value: partial.Harness, Source: partial.HarnessSource,
 		},
 		Notes: partial.Notes, Info: partial.Info, Warnings: partial.Warnings,
@@ -611,11 +611,11 @@ func templateResolverFailureEcho(partial templateAgentLaunch) *agent.ResolvedLau
 // there is no spawn echo to hang them on — a member whose spawn was REFUSED, or
 // (defensively) an outcome from a path that produced none. A refusal is exactly
 // when the tiers that produced the refused value are worth reading.
-func templateEchoFallback(notes, info, warnings []string) *agent.ResolvedLaunch {
+func templateEchoFallback(notes, info, warnings []string) *agentwire.ResolvedLaunch {
 	if len(notes) == 0 && len(info) == 0 && len(warnings) == 0 {
 		return nil
 	}
-	return &agent.ResolvedLaunch{Notes: notes, Info: info, Warnings: warnings}
+	return &agentwire.ResolvedLaunch{Notes: notes, Info: info, Warnings: warnings}
 }
 
 // preparePerAgentWorktreeWriteProof marks a per-agent worktree the daemon has
@@ -703,9 +703,9 @@ func perAgentBranchName(prefix, agentName, finalName string) string {
 	} else {
 		base = finalName
 	}
-	name := agent.NormalizeSpawnName(base)
+	name := agentwire.NormalizeSpawnName(base)
 	if name == "" {
-		name = agent.NormalizeSpawnName(finalName)
+		name = agentwire.NormalizeSpawnName(finalName)
 	}
 	if name == "" {
 		name = "agent-worktree"
@@ -753,7 +753,7 @@ func stampTaskForceTag(conv, templateName string) {
 
 // groupMemberNames maps a group's live members by their effective name
 // ("<group>-<agent>", the spawn's rename title / pending name) to their conv —
-// the restart-idempotency key spawnWaveAgents dedupes against. agent.CachedTitle
+// the restart-idempotency key spawnWaveAgents dedupes against. agentwire.CachedTitle
 // resolves a member's custom title, falling back to the pending name set at
 // enrollment (before the fork), so a just-spawned-but-not-yet-titled member is
 // still matched.
@@ -765,7 +765,7 @@ func groupMemberNames(g *db.AgentGroup) map[string]string {
 		return out
 	}
 	for _, m := range members {
-		if name := agent.CachedTitle(m.ConvID); name != "" {
+		if name := agentwire.CachedTitle(m.ConvID); name != "" {
 			out[name] = m.ConvID
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -53,24 +54,24 @@ func uploadAgentArchive(path string, f *os.File, out any) error {
 	}
 	req.ContentLength = st.Size()
 	req.GetBody = func() (io.ReadCloser, error) { return os.Open(f.Name()) }
-	attachCallerIdentity(req)
+	agentwire.AttachCallerIdentity(req)
 	req.Header.Set("Content-Type", "application/zip")
-	client := httpClientWithTimeout(bundletransfer.DefaultTTL)
-	policy, err := retryPolicyForRequest(client, req, cliStderr)
+	client := agentwire.HttpClientWithTimeout(bundletransfer.DefaultTTL)
+	policy, err := agentwire.RetryPolicyForRequest(client, req, cliStderr)
 	if err != nil {
 		return err
 	}
-	resp, err := doDaemonRequest(client, req, cliStderr, policy)
+	resp, err := agentwire.DoDaemonRequest(client, req, cliStderr, policy)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	raw, err := daemonResponseBytes(resp)
+	raw, err := agentwire.DaemonResponseBytes(resp)
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode >= 400 {
-		return decodeDaemonError(resp.StatusCode, raw)
+		return agentwire.DecodeDaemonError(resp.StatusCode, raw)
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -88,7 +88,7 @@ func resolveLaunchDefaults(
 	// Same order as handleGroupSpawn's profileTiers, including the alias form of
 	// the named tier's provenance, so resolved_by reads identically to the
 	// provenance a real spawn records.
-	namedProfileSource := profileSource(namedProfile, agent.ProvCLIProfileSource)
+	namedProfileSource := profileSource(namedProfile, agentwire.ProvCLIProfileSource)
 	if namedProfile != nil && strings.TrimSpace(profileHandle) != namedProfile.Name {
 		namedProfileSource = fmt.Sprintf(`profile %q via alias %q`,
 			namedProfile.Name, strings.TrimSpace(profileHandle))
@@ -100,17 +100,17 @@ func resolveLaunchDefaults(
 	// joins the preview.
 	tiers := []launchProfileTier{
 		{profile: namedProfile, source: namedProfileSource},
-		{profile: groupProfile, source: profileSource(groupProfile, agent.ProvGroupProfileSource),
+		{profile: groupProfile, source: profileSource(groupProfile, agentwire.ProvGroupProfileSource),
 			defaultTier: true},
-		{profile: globalProfile, source: profileSource(globalProfile, agent.ProvGlobalProfileSource),
+		{profile: globalProfile, source: profileSource(globalProfile, agentwire.ProvGlobalProfileSource),
 			defaultTier: true},
 	}
 
 	harnessName := harness.DefaultName
-	harnessSource := agent.ProvHarnessDefault
+	harnessSource := agentwire.ProvHarnessDefault
 	if explicit := strings.TrimSpace(requestedHarness); explicit != "" {
 		harnessName = harnessOrDefault(explicit)
-		harnessSource = agent.ProvExplicit
+		harnessSource = agentwire.ProvExplicit
 	} else {
 		for _, tier := range tiers {
 			if tier.profile != nil {

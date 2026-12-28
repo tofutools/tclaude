@@ -9,15 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestHTTPProxyCLI(t *testing.T) {
 	oldAvail := agent.DaemonAvailableImpl
 	agent.DaemonAvailableImpl = func() bool { return true }
-	old := agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonRequestImpl = old; agent.DaemonAvailableImpl = oldAvail })
+	old := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = old; agent.DaemonAvailableImpl = oldAvail })
 	calls := 0
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls++
 		require.Equal(t, http.MethodPost, method)
 		require.Equal(t, "/v1/http/request", path)

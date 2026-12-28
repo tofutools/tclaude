@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -438,7 +438,7 @@ func resolveRemoteControlLaunchSource(h *harness.Harness, tiers []launchProfileT
 	var source string
 	switch {
 	case explicit != nil:
-		source = agent.ProvExplicit
+		source = agentwire.ProvExplicit
 	case groupPolicy != nil:
 		source = provRemoteControlGroupPolicy
 	case profileSet:

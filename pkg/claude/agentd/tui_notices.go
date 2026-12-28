@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func tuiMutationOutcomeUnknown(err error) bool {
@@ -74,7 +74,7 @@ func tuiSpawnSummary(msg tuiSpawnedMsg) string {
 // console's status line. These are launch-gate and degradation disclosures,
 // not debug detail; dropping them here made the TUI disagree with the CLI and
 // with the frozen launch plan.
-func tuiSpawnWarningNote(resp agent.SpawnResponse) string {
+func tuiSpawnWarningNote(resp agentwire.SpawnResponse) string {
 	if resp.Resolved == nil {
 		return ""
 	}

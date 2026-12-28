@@ -1,6 +1,8 @@
 package agentd
 
-import "github.com/tofutools/tclaude/pkg/claude/agent"
+import (
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+)
 
 // agentLocationView is the directory/branch block embedded in every
 // agent-listing wire shape — /v1/peers, group members, the dashboard
@@ -22,16 +24,16 @@ type agentLocationView struct {
 }
 
 // locationView resolves convID into the embedded location block via
-// agent.ResolveLocation — the one resolver every surface routes
+// agentwire.ResolveLocation — the one resolver every surface routes
 // through so directory/branch changes propagate uniformly.
 func locationView(convID string) agentLocationView {
-	return locationViewFrom(agent.ResolveLocation(convID))
+	return locationViewFrom(agentwire.ResolveLocation(convID))
 }
 
-// locationViewFrom maps a resolved agent.Location onto the embedded wire block.
+// locationViewFrom maps a resolved agentwire.Location onto the embedded wire block.
 // Split out so the dashboard snapshot's per-request batch loader can build the
-// view from agent.ResolveLocationFromParts (TCL-368) without re-fetching.
-func locationViewFrom(loc agent.Location) agentLocationView {
+// view from agentwire.ResolveLocationFromParts (TCL-368) without re-fetching.
+func locationViewFrom(loc agentwire.Location) agentLocationView {
 	return agentLocationView{
 		Branch:        loc.CurrentBranch,
 		StartupDir:    loc.StartupDir,

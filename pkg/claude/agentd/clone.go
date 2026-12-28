@@ -19,7 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -1810,7 +1810,7 @@ func decodeCloneBody(w http.ResponseWriter, r *http.Request) (cloneBody, bool) {
 			fmt.Sprintf("REJECTED. follow_up must be at most %d characters; newlines "+
 				"and tabs are allowed (a grouped clone receives the handoff in its "+
 				"inbox, like a spawn brief), but NUL / escape / other control "+
-				"characters are not.", agent.MaxInitialMessageBytes))
+				"characters are not.", agentwire.MaxInitialMessageBytes))
 		return cloneBody{}, false
 	}
 	body.Cwd = strings.TrimSpace(body.Cwd)
@@ -2262,8 +2262,8 @@ func (co *cloneOrchestration) planIdentity(w http.ResponseWriter) bool {
 	originalTitle := ""
 	if t, ok := harnessNativeTitle(co.target); ok {
 		originalTitle = t
-	} else if row := agent.FreshConvRowResolved(co.target); row != nil {
-		originalTitle = agent.DisplayTitle(row)
+	} else if row := agentwire.FreshConvRowResolved(co.target); row != nil {
+		originalTitle = agentwire.DisplayTitle(row)
 	}
 	co.newTitle = uniqueCloneTitle(originalTitle)
 	// Route the handoff through the first group the source belongs to; the

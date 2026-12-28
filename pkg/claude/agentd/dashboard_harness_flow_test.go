@@ -229,7 +229,7 @@ func TestDashboardSnapshot_PerAgentHarnessAndSandbox(t *testing.T) {
 // that body contract end-to-end: a spawn with those exact keys resolves
 // against the named harness and threads the chosen sandbox to the spawner —
 // guarding against a key-name drift between the dialog and the daemon's
-// agent.SpawnRequest. The default-sandbox path is covered by JOH-192's
+// agentwire.SpawnRequest. The default-sandbox path is covered by JOH-192's
 // codex_sandbox_spawn_flow_test; this exercises an EXPLICIT non-default
 // mode, the dialog's other case.
 func TestDashboardSpawn_HarnessAndSandboxBodyContract(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -69,12 +69,12 @@ func handleGroupResume(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 					action = "skipped:external_steward"
 				}
 				return memberOpResult{ConvID: m.ConvID, AgentID: peerAgentID(m.ConvID),
-					Title: agent.FreshTitle(m.ConvID), Action: action}, true
+					Title: agentwire.FreshTitle(m.ConvID), Action: action}, true
 			}
 			res := resumeOneConvLocked(m.ConvID, false)
 			confirmResumedConvOnline(m.ConvID, &res)
 			res.AgentID = peerAgentID(m.ConvID)
-			res.Title = agent.FreshTitle(m.ConvID)
+			res.Title = agentwire.FreshTitle(m.ConvID)
 			return res, true
 		})
 	if out.Members == nil {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -196,7 +196,7 @@ func attachSnapshotLiveState(out *snapshotPayload, cfg *config.Config, aliveSess
 	liveStewards := liveStewardConvsWith(isAlive)
 	out.StewardElevated = stewardElevations(cfg, stewardState, liveStewards)
 	out.StewardAccess = stewardAccessView(cfg, stewardState, liveStewards)
-	out.StewardRoster = stewardRosterViewWith(isAlive, agent.CachedTitle)
+	out.StewardRoster = stewardRosterViewWith(isAlive, agentwire.CachedTitle)
 	if len(out.StewardRoster) > 0 && out.StewardRoster[0].Seat == db.StewardSeatActive {
 		out.StewardActive = out.StewardRoster[0].AgentID
 	}

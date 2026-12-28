@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 )
@@ -94,7 +94,7 @@ func settleImportChat(exp *groupexport.Export, keep importKeep) (warnings []stri
 // to somebody else. They are shown by their id.
 func dropOperatorNames(chat *groupexport.Chat) {
 	drop := func(id string, name *string) {
-		if id != db.ChatOperator && id != db.ChatImportedOperator && agent.PassesForOperator(*name) {
+		if id != db.ChatOperator && id != db.ChatImportedOperator && agentwire.PassesForOperator(*name) {
 			*name = ""
 		}
 	}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -123,7 +123,7 @@ func agentAssigneeMatcher(agentID string) func(string) bool {
 		ids[conv] = true
 	}
 	if head, _ := db.CurrentConvForAgent(agentID); head != "" {
-		name = strings.TrimSpace(agent.FreshTitle(head))
+		name = strings.TrimSpace(agentwire.FreshTitle(head))
 	}
 	return func(assignee string) bool {
 		assignee = strings.TrimSpace(assignee)
@@ -139,7 +139,7 @@ func agentAssigneeMatcher(agentID string) func(string) bool {
 		// The name is this agent's only while it still resolves to it alone:
 		// a name another agent also answers to (ambiguous), or one that cannot
 		// be looked up right now, is left as written.
-		resolved, _, err := agent.ResolveSelector(assignee)
+		resolved, _, err := agentwire.ResolveSelector(assignee)
 		return err == nil && resolved.AgentID == agentID
 	}
 }
@@ -326,7 +326,7 @@ func finishAgentCascade(ctx context.Context, agentID, by, verb string, keep bool
 	}
 	label := agentID
 	if head, _ := db.CurrentConvForAgent(agentID); head != "" {
-		if title := strings.TrimSpace(agent.FreshTitle(head)); title != "" {
+		if title := strings.TrimSpace(agentwire.FreshTitle(head)); title != "" {
 			label = title
 		}
 	}
@@ -443,7 +443,7 @@ func cascadeAgentDelete(convID, by string, keep bool) (*agentCascade, error) {
 // confirmation dialogs' "also remove/repair these" row.
 func dashboardAgentDependents(w http.ResponseWriter, r *http.Request, convSelector string) {
 	convID := convSelector
-	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
+	if res, _, err := agentwire.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
 	} else if !clcommon.IsValidUUID(convSelector) {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)

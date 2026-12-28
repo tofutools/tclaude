@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
@@ -181,7 +181,7 @@ func (v *peerView) groups() ([]dashboardGroup, []dashboardAgent, error) {
 				if a == nil || !a.Active() && !db.AgentAway(aid) || a.CurrentConvID != m.ConvID {
 					continue
 				}
-				ar := dashboardMember{AgentID: aid, ConvID: m.ConvID, Title: agent.ShownTitle(agent.TitleFor(m.ConvID), aid)}
+				ar := dashboardMember{AgentID: aid, ConvID: m.ConvID, Title: agentwire.ShownTitle(agentwire.TitleFor(m.ConvID), aid)}
 				// A viewer learns only of agents running on its own subscription.
 				if sub := subscriptions.forAgent(aid); sub != nil && v != nil && sub.Peer == v.peer.InstanceID {
 					ar.ClaudeSubscription = sub

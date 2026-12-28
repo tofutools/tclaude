@@ -64,7 +64,7 @@ type Agent struct {
 	RetiredByAgent string
 	RetireReason   string
 	// PendingName is the actor's intended display name (the spawn-time
-	// `--name`), the rescan-immune fallback agent.FreshTitle consults before
+	// `--name`), the rescan-immune fallback agentwire.FreshTitle consults before
 	// a real /rename has landed. Actor-level: it survives every rotation.
 	PendingName string
 }
@@ -942,7 +942,7 @@ func AgentState(convID string) (string, error) {
 // current_conv) and a retired actor both return false. The retire path gates on
 // this so a stale / predecessor handle can never demote the live actor; in
 // normal operation every caller already resolves to the current generation
-// (agent.ResolveSelector redirects a predecessor forward to the chain head), so
+// (agentwire.ResolveSelector redirects a predecessor forward to the chain head), so
 // this is the explicit, defensive twin of that invariant.
 func IsLiveAgentConv(convID string) (bool, error) {
 	a, err := GetAgentByConv(convID)

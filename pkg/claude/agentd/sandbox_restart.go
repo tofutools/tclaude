@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -23,7 +23,7 @@ const (
 // relaunch posture. The durable override survives the stop→resume gap and a
 // daemon restart, but never replaces the stable normal mode.
 func dashboardSandboxRestartAgent(w http.ResponseWriter, r *http.Request, convSelector string) {
-	resolved, _, err := agent.ResolveSelector(convSelector)
+	resolved, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 		return

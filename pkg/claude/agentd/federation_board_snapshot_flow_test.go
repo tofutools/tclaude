@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -188,8 +188,8 @@ func TestBoardSnapshotShareFetchImportDelete(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code, "a token is bound to the previewed options")
 	decode(human("POST", base+"/"+ours+"/preview", map[string]any{"group": "receiver", "keep_paths": true, "name": "forked"}), &previewed)
 	var imported struct {
-		Applied bool                `json:"applied"`
-		Spawn   agent.SpawnResponse `json:"spawn"`
+		Applied bool                    `json:"applied"`
+		Spawn   agentwire.SpawnResponse `json:"spawn"`
 	}
 	decode(human("POST", base+"/"+ours+"/import", map[string]any{"group": "receiver", "keep_paths": true, "name": "forked", "preview_token": previewed.Token}), &imported)
 	require.True(t, imported.Applied)

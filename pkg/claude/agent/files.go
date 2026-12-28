@@ -8,6 +8,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -94,7 +95,7 @@ func runFilesLs(p *filesLsParams, stdout, stderr io.Writer) int {
 		if f.Alike > 0 {
 			where += fmt.Sprintf("  stored once with %d more", f.Alike)
 		}
-		fmt.Fprintf(stdout, "\n%s  %s  from %s  %s%s\n  %s\n", humanBytes(int(f.SizeBytes)), chatLine(f.Name), chatLine(f.AgentName), chatTime(f.SentAt), where, chatLine(f.ID))
+		fmt.Fprintf(stdout, "\n%s  %s  from %s  %s%s\n  %s\n", humanBytes(int(f.SizeBytes)), agentwire.ChatLine(f.Name), agentwire.ChatLine(f.AgentName), agentwire.ChatTime(f.SentAt), where, agentwire.ChatLine(f.ID))
 	}
 	if rest := len(out.Files) - len(shown); rest > 0 {
 		fmt.Fprintf(stdout, "\n%d more: tclaude agent files ls -n 0\n", rest)
@@ -115,10 +116,10 @@ func runFilesRm(p *filesRmParams, stdout, stderr io.Writer) int {
 			SizeBytes int64  `json:"size_bytes"`
 			Shared    bool   `json:"shared"`
 		}
-		if err := DaemonRequest(http.MethodDelete, "/v1/message-files?"+url.Values{"file": {id}}.Encode(), nil, &out, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/message-files?"+url.Values{"file": {id}}.Encode(), nil, &out, agentwire.DaemonOpts{}); err != nil {
 			return chatFail(stderr, fmt.Errorf("%s: %w", id, err))
 		}
-		fmt.Fprintf(stdout, "Removed %s (%s).\n", chatLine(out.Name), humanBytes(int(out.SizeBytes)))
+		fmt.Fprintf(stdout, "Removed %s (%s).\n", agentwire.ChatLine(out.Name), humanBytes(int(out.SizeBytes)))
 		if out.Shared {
 			fmt.Fprintln(stdout, "  The same bytes are on another message, post or notification; the disk has the space back when that file goes too.")
 		}

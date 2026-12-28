@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -79,39 +80,39 @@ func TestMessageSenderLabel(t *testing.T) {
 
 	// Title + agent_id → "name (agt_xxxxxxxx)".
 	assert.Equal(t, "po-coordinator ("+agentID[:12]+")",
-		MessageSenderLabel(senderConv, agentID),
+		agentwire.MessageSenderLabel(senderConv, agentID),
 		"names the sender with its title and stable short id")
 
 	// No durable agent_id (e.g. a non-actor conv) → title plus the conv prefix.
 	assert.Equal(t, "po-coordinator ("+senderConv[:8]+")",
-		MessageSenderLabel(senderConv, ""),
+		agentwire.MessageSenderLabel(senderConv, ""),
 		"falls back to the conv prefix when no agent_id")
 
 	// Agent with no indexed title → the bare short id (never empty).
 	const namelessConv = "bbbbbbbb-1111-2222-3333-444444444444"
 	namelessAgent, _, err := db.EnsureAgentForConv(namelessConv, "spawn")
 	require.NoError(t, err)
-	assert.Equal(t, namelessAgent[:12], MessageSenderLabel(namelessConv, namelessAgent),
+	assert.Equal(t, namelessAgent[:12], agentwire.MessageSenderLabel(namelessConv, namelessAgent),
 		"bare short id when the sender has no title")
 }
 
 // TestMessageSenderLabel_TruncatesLongName pins that a pathologically long
 // /rename title can't blow up the bracketed nudge line: the name is capped at
-// nudgeSenderNameMax (with an ellipsis), while the stable short id is untouched.
+// agentwire.NudgeSenderNameMax (with an ellipsis), while the stable short id is untouched.
 func TestMessageSenderLabel_TruncatesLongName(t *testing.T) {
 	setupTestDB(t)
 
 	const senderConv = "cccccccc-1111-2222-3333-444444444444"
 	longName := "this-is-an-absurdly-long-agent-name-that-should-be-truncated"
-	require.Greater(t, len(longName), nudgeSenderNameMax, "precondition: name exceeds the cap")
+	require.Greater(t, len(longName), agentwire.NudgeSenderNameMax, "precondition: name exceeds the cap")
 	upsertConvIndex(t, senderConv, longName, "", "")
 	agentID, _, err := db.EnsureAgentForConv(senderConv, "spawn")
 	require.NoError(t, err)
 
-	label := MessageSenderLabel(senderConv, agentID)
+	label := agentwire.MessageSenderLabel(senderConv, agentID)
 	// Name segment is the part before " (".
 	name := label[:len(label)-len(" ("+agentID[:12]+")")]
-	assert.LessOrEqual(t, len(name), nudgeSenderNameMax, "name capped at nudgeSenderNameMax")
+	assert.LessOrEqual(t, len(name), agentwire.NudgeSenderNameMax, "name capped at nudgeSenderNameMax")
 	assert.Contains(t, name, "...", "truncated name carries an ellipsis")
 	assert.Contains(t, label, "("+agentID[:12]+")", "stable short id survives intact")
 }
@@ -124,13 +125,13 @@ func TestMessageSenderLabel_TruncatesOnARuneBoundary(t *testing.T) {
 	upsertConvIndex(t, senderConv, "コードレビュー担当エージェント", "", "")
 	agentID, _, err := db.EnsureAgentForConv(senderConv, "spawn")
 	require.NoError(t, err)
-	label := MessageSenderLabel(senderConv, agentID)
+	label := agentwire.MessageSenderLabel(senderConv, agentID)
 	assert.True(t, utf8.ValidString(label), "label %q is valid UTF-8", label)
 	assert.Contains(t, label, "...")
 	for _, s := range []string{"åäöåäö", "🙂🙂x", "abé"} {
 		for n := 0; n <= len(s)+1; n++ {
-			assert.True(t, utf8.ValidString(truncate(s, n)), "truncate(%q, %d)", s, n)
-			assert.LessOrEqual(t, len(truncate(s, n)), n, "truncate(%q, %d) stays within n bytes", s, n)
+			assert.True(t, utf8.ValidString(agentwire.Truncate(s, n)), "truncate(%q, %d)", s, n)
+			assert.LessOrEqual(t, len(agentwire.Truncate(s, n)), n, "truncate(%q, %d) stays within n bytes", s, n)
 		}
 	}
 }
@@ -148,7 +149,7 @@ func TestMessageSenderLabel_SanitizesControlChars(t *testing.T) {
 	agentID, _, err := db.EnsureAgentForConv(senderConv, "spawn")
 	require.NoError(t, err)
 
-	label := MessageSenderLabel(senderConv, agentID)
+	label := agentwire.MessageSenderLabel(senderConv, agentID)
 	for _, r := range label {
 		require.Falsef(t, unicode.IsControl(r), "control rune %q survived into label %q", r, label)
 	}

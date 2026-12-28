@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -106,7 +107,7 @@ func TestSpawnHarnessPinned_ForeignGroupDefaultFallsThroughToCopilotGlobal(t *te
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{
 		Group: "crew", Name: "copilot-worker", Harness: harness.CopilotName,
 	})
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "claude-sonnet-4.5", Source: `global default profile "copilot-global"`,
 		Note: `group default profile "claude-group" model ignored ` +
 			`(profile targets claude, launch is copilot)`,
@@ -127,10 +128,10 @@ func TestSpawnHarnessPinned_SameHarnessDefaultStillFillsModelAndEffort(t *testin
 
 	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "crew", Name: "copilot-worker"})
 	assert.Equal(t, harness.CopilotName, resp.Resolved.Harness.Value)
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "claude-sonnet-4.5", Source: `global default profile "copilot-default"`,
 	}, resp.Resolved.Model)
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "high", Source: `global default profile "copilot-default"`,
 	}, resp.Resolved.Effort)
 
@@ -154,7 +155,7 @@ func TestSpawnHarnessPinned_ExplicitNamedProfileStillParticipates(t *testing.T) 
 		Group: "crew", Name: "copilot-worker",
 		Harness: harness.CopilotName, Profile: "claude-kit",
 	})
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "opus", Source: `profile "claude-kit"`,
 	}, resp.Resolved.Model)
 	assert.Equal(t, "opus", copilotLaunchOf(t, f, resp.ConvID).Model)
@@ -178,7 +179,7 @@ func TestSpawnHarnessPinned_ForeignDefaultStillSuppliesGenericFields(t *testing.
 	assert.Empty(t, resp.Resolved.Model.Value, "the pinned field is skipped")
 	// The resolved echo carries the SOURCE, so this pins which tier answered —
 	// the foreign global default, i.e. the participation that stays.
-	assert.Equal(t, agent.ResolvedField{
+	assert.Equal(t, agentwire.ResolvedField{
 		Value: "harness-builtin", Source: `global default profile "claude-default"`,
 	}, resp.Resolved.SandboxImpl,
 		"a containment choice valid for both vendors still crosses tiers")

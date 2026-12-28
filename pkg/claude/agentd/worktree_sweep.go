@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
@@ -158,7 +158,7 @@ func groupWorktreeDirs(g *db.AgentGroup) []string {
 	}
 	members, _ := db.ListAgentGroupMembers(g.ID)
 	for _, m := range members {
-		if d := agent.ResolveLocation(m.ConvID).CurrentDir; d != "" {
+		if d := agentwire.ResolveLocation(m.ConvID).CurrentDir; d != "" {
 			dirs = append(dirs, d)
 		}
 	}
@@ -276,7 +276,7 @@ func registeredWorktreesForCleanup() map[string]registeredSweepWorktree {
 			continue
 		}
 		seenConv[sess.ConvID] = true
-		loc := agent.ResolveLocation(sess.ConvID)
+		loc := agentwire.ResolveLocation(sess.ConvID)
 		dirs = append(dirs, loc.StartupDir, loc.CurrentDir)
 	}
 	_, registered := scanSweepWorktrees(dirs)
@@ -504,7 +504,7 @@ func worktreeRootConvs(registered map[string]registeredSweepWorktree) map[string
 			continue
 		}
 		seenConv[s.ConvID] = true
-		loc := agent.ResolveLocation(s.ConvID)
+		loc := agentwire.ResolveLocation(s.ConvID)
 		for _, dir := range []string{loc.StartupDir, loc.CurrentDir} {
 			addClaim(s.ConvID, dir)
 		}
@@ -584,7 +584,7 @@ func liveAgentWorktreeRoots() map[string]bool {
 		}
 		if !seenLocation[s.ConvID] {
 			seenLocation[s.ConvID] = true
-			loc := agent.ResolveLocation(s.ConvID)
+			loc := agentwire.ResolveLocation(s.ConvID)
 			addRoot(loc.StartupDir)
 			addRoot(loc.CurrentDir)
 		}
@@ -625,14 +625,14 @@ func resolveSweepAgent(convID string) sweepAgent {
 		return sweepAgent{
 			AgentID: a.AgentID,
 			ConvID:  current,
-			Title:   agent.FreshTitle(current),
+			Title:   agentwire.FreshTitle(current),
 			Online:  isConvOnline(convID) || (current != convID && isConvOnline(current)),
 			Retired: !a.Active() && !db.AgentAway(a.AgentID),
 		}
 	}
 	return sweepAgent{
 		ConvID: convID,
-		Title:  agent.FreshTitle(convID),
+		Title:  agentwire.FreshTitle(convID),
 		Online: isConvOnline(convID),
 	}
 }
@@ -661,7 +661,7 @@ func agentNames(agents []sweepAgent) string {
 	names := make([]string, 0, len(agents))
 	for _, a := range agents {
 		switch {
-		case a.Title != "" && a.Title != agent.UnknownTitle:
+		case a.Title != "" && a.Title != agentwire.UnknownTitle:
 			names = append(names, a.Title)
 		case len(a.ConvID) >= 8:
 			names = append(names, a.ConvID[:8])

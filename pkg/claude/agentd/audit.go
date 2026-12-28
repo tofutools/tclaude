@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -1506,7 +1506,7 @@ func auditActor(r *http.Request, source string) (kind, conv, label string) {
 		return db.AuditActorHuman, "", "operator"
 	case classAgent:
 		if p.ExternalSteward {
-			return db.AuditActorAgent, p.ConvID, "external:" + agent.TitleFor(p.ConvID)
+			return db.AuditActorAgent, p.ConvID, "external:" + agentwire.TitleFor(p.ConvID)
 		}
 		return db.AuditActorAgent, p.ConvID, auditConvLabel(p.ConvID)
 	default:
@@ -1518,11 +1518,11 @@ func auditActor(r *http.Request, source string) (kind, conv, label string) {
 // into a (conv-id, label) pair, falling back to the raw selector when it
 // can't be resolved — e.g. a just-deleted conv whose index row is gone.
 func resolveAuditTarget(selector string) (conv, label string) {
-	if res, _, err := agent.ResolveSelector(selector); err == nil && res.ConvID != "" {
+	if res, _, err := agentwire.ResolveSelector(selector); err == nil && res.ConvID != "" {
 		// CachedTitle also consults the actor's spawn-time pending name. That
 		// fallback is the only human-readable identity available for harnesses
 		// whose native conversation title has not populated conv_index yet.
-		if t := agent.CachedTitle(res.ConvID); t != "" && t != agent.UnknownTitle {
+		if t := agentwire.CachedTitle(res.ConvID); t != "" && t != agentwire.UnknownTitle {
 			return res.ConvID, t
 		}
 		return res.ConvID, short8(res.ConvID)
@@ -1530,7 +1530,7 @@ func resolveAuditTarget(selector string) (conv, label string) {
 	// A freshly launched actor may have no conv_index or group membership yet,
 	// so ResolveSelector cannot necessarily find its raw conv-id. The actor row
 	// is already durable at that point and carries the requested spawn name.
-	if t := agent.CachedTitle(selector); t != "" && t != agent.UnknownTitle {
+	if t := agentwire.CachedTitle(selector); t != "" && t != agentwire.UnknownTitle {
 		return selector, t
 	}
 	return selector, selector
@@ -1539,8 +1539,8 @@ func resolveAuditTarget(selector string) (conv, label string) {
 // auditConvLabel is the readable display title for a conv-id, falling
 // back to its short form when no conv_index row resolves.
 func auditConvLabel(convID string) string {
-	if row := agent.FreshConvRowResolved(convID); row != nil {
-		if t := agent.DisplayTitle(row); t != "" {
+	if row := agentwire.FreshConvRowResolved(convID); row != nil {
+		if t := agentwire.DisplayTitle(row); t != "" {
 			return t
 		}
 	}

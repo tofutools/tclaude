@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/doctor"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -63,7 +63,7 @@ func listOrphanedAgentDependents(ctx context.Context, withSteps bool) ([]orphane
 	for _, a := range agents {
 		o := orphanedAgentDependents{OrphanedAgent: a}
 		if a.ConvID != "" && withSteps {
-			if title := strings.TrimSpace(agent.CachedTitle(a.ConvID)); title != agent.UnknownTitle {
+			if title := strings.TrimSpace(agentwire.CachedTitle(a.ConvID)); title != agentwire.UnknownTitle {
 				o.Title = title
 			}
 		}

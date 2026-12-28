@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -85,7 +86,7 @@ func runSandboxImplDefault(method, value string, asJSON bool, stdout, stderr io.
 		return rc
 	}
 	var resp sandboxImplDefaultResp
-	if err := DaemonRequest(method, "/v1/sandbox-impl-default", body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, "/v1/sandbox-impl-default", body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

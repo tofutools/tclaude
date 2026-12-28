@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -480,15 +480,15 @@ func agentMailboxEntries(convs []string, counts map[string]db.MailboxCount,
 		_, retired := retiredSet[conv]
 		_, prev := prevGens[conv]
 		c := counts[conv]
-		title := agent.ShownTitle(agent.CachedTitleFromParts(convIndex[conv], convAgents[conv].PendingName), cmp.Or(convAgents[conv].AgentID, conv))
-		if title == agent.UnknownTitle {
+		title := agentwire.ShownTitle(agentwire.CachedTitleFromParts(convIndex[conv], convAgents[conv].PendingName), cmp.Or(convAgents[conv].AgentID, conv))
+		if title == agentwire.UnknownTitle {
 			title = ""
 		}
 		mb := dashboardMailbox{
 			ID:      conv,
 			Kind:    "agent",
 			Title:   title,
-			Short:   agent.ShortID(conv),
+			Short:   agentwire.ShortID(conv),
 			AgentID: convAgents[conv].AgentID,
 			Online:  isConvOnlineInSessions(sessions[conv], aliveSessions),
 			Retired: retired,
@@ -736,14 +736,14 @@ func handleDashboardMailbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := shownTitleOf(id)
-	if title == agent.UnknownTitle {
+	if title == agentwire.UnknownTitle {
 		title = ""
 	}
 	writeMailboxPage(w, map[string]any{
 		"id":       id,
 		"kind":     "agent",
 		"title":    title,
-		"short":    agent.ShortID(id),
+		"short":    agentwire.ShortID(id),
 		"agent_id": peerAgentID(id),
 	}, p)
 }
@@ -875,7 +875,7 @@ func mailboxDisplayTitle(id string) string {
 		}
 	}
 	t := shownTitleOf(conv)
-	if t == agent.UnknownTitle {
+	if t == agentwire.UnknownTitle {
 		return ""
 	}
 	return t
@@ -1318,18 +1318,18 @@ func handleDashboardMailboxMarkRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"marked": n})
 }
 
-// shownTitleOf is a conversation's cached title as people read it (agent.ShownTitle).
+// shownTitleOf is a conversation's cached title as people read it (agentwire.ShownTitle).
 func shownTitleOf(conv string) string {
 	if db.ImportedSender(conv) {
 		return conv
 	}
-	return shownTitle(conv, agent.CachedTitle(conv))
+	return shownTitle(conv, agentwire.CachedTitle(conv))
 }
 
-// shownTitle is agent.ShownTitle for a conversation's title that is read already. It looks
+// shownTitle is agentwire.ShownTitle for a conversation's title that is read already. It looks
 // the id up only when it is needed.
 func shownTitle(conv, title string) string {
-	if agent.PassesForOperator(title) {
+	if agentwire.PassesForOperator(title) {
 		return cmp.Or(peerAgentID(conv), conv)
 	}
 	return title

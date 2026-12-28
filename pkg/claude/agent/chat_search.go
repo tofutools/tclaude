@@ -10,6 +10,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -101,12 +102,12 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "Agents:")
 	}
 	for _, a := range out.Agents {
-		line := fmt.Sprintf("  %s  %s", chatLine(a.Name), a.AgentID)
+		line := fmt.Sprintf("  %s  %s", agentwire.ChatLine(a.Name), a.AgentID)
 		if len(a.Roles) > 0 {
-			line += "  " + chatLine(strings.Join(a.Roles, ", "))
+			line += "  " + agentwire.ChatLine(strings.Join(a.Roles, ", "))
 		}
 		if len(a.Groups) > 0 {
-			line += "  in " + chatLine(strings.Join(a.Groups, ", "))
+			line += "  in " + agentwire.ChatLine(strings.Join(a.Groups, ", "))
 		}
 		if a.Retired {
 			line += "  (retired)"
@@ -121,15 +122,15 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, list.title)
 		}
 		for _, c := range list.channels {
-			line := "  " + chatLine(c.Address)
-			if name := c.fullName(); chatLine(c.Address) != "ch:"+name {
+			line := "  " + agentwire.ChatLine(c.Address)
+			if name := c.fullName(); agentwire.ChatLine(c.Address) != "ch:"+name {
 				line += "  " + name
 			}
 			if state := c.state(); state != "open" && state != "direct" {
 				line += "  (" + state + ")"
 			}
 			if c.Descr != "" {
-				line += "  " + chatLine(c.Descr)
+				line += "  " + agentwire.ChatLine(c.Descr)
 			}
 			fmt.Fprintln(stdout, line)
 		}
@@ -159,24 +160,24 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 }
 
 func (h chatHit) print(stdout io.Writer) {
-	who := chatLine(h.Post.AuthorName)
+	who := agentwire.ChatLine(h.Post.AuthorName)
 	if who == "" {
 		who = h.Post.Author
 	} else if who != h.Post.Author && !strings.HasSuffix(who, "("+h.Post.Author+")") {
 		who += " (" + h.Post.Author + ")"
 	}
 	if h.Post.Outside {
-		who += ChatOutsideMark
+		who += agentwire.ChatOutsideMark
 	}
-	where := chatLine(h.Channel.Address)
+	where := agentwire.ChatLine(h.Channel.Address)
 	if state := h.Channel.state(); state != "open" && state != "direct" {
 		where += " (" + state + ")"
 	}
-	line := fmt.Sprintf("  %s  %s  %s  %s", where, chatTime(h.Post.CreatedAt), who, h.Post.ID)
+	line := fmt.Sprintf("  %s  %s  %s  %s", where, agentwire.ChatTime(h.Post.CreatedAt), who, h.Post.ID)
 	if h.Post.Thread != "" {
 		line += "  in thread " + h.Post.Thread
 	} else if h.Post.State != nil && h.Post.State.Name != "" {
-		line += "  “" + chatLine(h.Post.State.Name) + "”"
+		line += "  “" + agentwire.ChatLine(h.Post.State.Name) + "”"
 	}
 	fmt.Fprintln(stdout, line)
 	var text strings.Builder
@@ -188,7 +189,7 @@ func (h chatHit) print(stdout io.Writer) {
 		}
 	}
 	if text.Len() > 0 {
-		fmt.Fprintln(stdout, "    "+chatLine(text.String()))
+		fmt.Fprintln(stdout, "    "+agentwire.ChatLine(text.String()))
 	}
 	fmt.Fprintln(stdout, "    → tclaude agent chat thread "+h.Post.ID)
 }

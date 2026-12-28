@@ -14,6 +14,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -221,8 +222,8 @@ func offerPost(stderr io.Writer, path string, in, out any) int {
 	if rc := agent.RequireDaemonOrExit(stderr); rc != 0 {
 		return rc
 	}
-	if err := agent.DaemonRequest(http.MethodPost, path, in, out, agent.DaemonOpts{Timeout: bundletransfer.DefaultTTL}); err != nil {
-		var de *agent.DaemonError
+	if err := agentwire.DaemonRequest(http.MethodPost, path, in, out, agentwire.DaemonOpts{Timeout: bundletransfer.DefaultTTL}); err != nil {
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) {
 			var detail map[string]any
 			if json.Unmarshal(de.Raw, &detail) == nil {

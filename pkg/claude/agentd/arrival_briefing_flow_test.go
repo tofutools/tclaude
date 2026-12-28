@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testutil"
@@ -56,7 +56,7 @@ func TestAgentBundleArrivalBriefing(t *testing.T) {
 	rec := postAgentBundle(t, f, b, "apply=true&group=receiver&cwd="+url.QueryEscape(cwd), "")
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var out struct {
-		Spawn agent.SpawnResponse `json:"spawn"`
+		Spawn agentwire.SpawnResponse `json:"spawn"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	require.NotEmpty(t, out.Spawn.ConvID)

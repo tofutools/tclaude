@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"io"
 	"slices"
 	"strconv"
@@ -42,9 +43,9 @@ func printChoices(stdout io.Writer, p chatPost) {
 		if slices.Contains(c.Picked, i+1) {
 			mark = "*"
 		}
-		line := fmt.Sprintf("  %s %d. %s", mark, i+1, chatLine(o.Label))
+		line := fmt.Sprintf("  %s %d. %s", mark, i+1, agentwire.ChatLine(o.Label))
 		if o.Descr != "" {
-			line += ": " + chatLine(o.Descr)
+			line += ": " + agentwire.ChatLine(o.Descr)
 		}
 		if c.Recommend == i+1 {
 			line += " (recommended)"

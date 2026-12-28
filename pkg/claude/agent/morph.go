@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
@@ -250,7 +251,7 @@ func runMorph(p *morphParams, stdout, stderr io.Writer) int {
 			label = target
 		}
 		res := morphResult{Agent: label}
-		if err := DaemonRequest(http.MethodPost, path, body, &res, DaemonOpts{Timeout: 3 * time.Minute}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, path, body, &res, agentwire.DaemonOpts{Timeout: 3 * time.Minute}); err != nil {
 			res.Result, res.Error = "refused", err.Error()
 			rc = MapDaemonErrorToRC(err)
 		}
@@ -270,7 +271,7 @@ func runMorph(p *morphParams, stdout, stderr io.Writer) int {
 	for _, res := range results {
 		name := res.Agent
 		if res.AgentID != "" {
-			name = shortAgentID(res.AgentID, res.ConvID)
+			name = agentwire.ShortAgentID(res.AgentID, res.ConvID)
 		}
 		if res.Error != "" {
 			fmt.Fprintf(stderr, "%s: refused: %s\n", name, res.Error)
@@ -297,7 +298,7 @@ func runMorph(p *morphParams, stdout, stderr io.Writer) int {
 			}
 		}
 		if b := res.Backup; b != nil {
-			fmt.Fprintf(stdout, "  backup: %s (%s), stopped\n", b.Name, shortAgentID(b.AgentID, b.ConvID))
+			fmt.Fprintf(stdout, "  backup: %s (%s), stopped\n", b.Name, agentwire.ShortAgentID(b.AgentID, b.ConvID))
 			if b.Warning != "" {
 				fmt.Fprintf(stdout, "  backup warning: %s\n", b.Warning)
 			}
@@ -451,8 +452,8 @@ func runMorphHandoff(p *morphHandoffParams, stdin io.Reader, stdout, stderr io.W
 	var resp struct {
 		Detail string `json:"detail"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/whoami/morph/handoff", map[string]any{"body": body}, &resp,
-		DaemonOpts{Timeout: 30 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/whoami/morph/handoff", map[string]any{"body": body}, &resp,
+		agentwire.DaemonOpts{Timeout: 30 * time.Second}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

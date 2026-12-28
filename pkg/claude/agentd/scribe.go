@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -295,7 +295,7 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 		writeError(w, http.StatusBadRequest, "brief",
 			fmt.Sprintf("brief must be at most %d characters; newlines and tabs are allowed "+
 				"(it is delivered to the scribe's inbox, not typed into its pane), but other "+
-				"control characters are not", agent.MaxInitialMessageBytes))
+				"control characters are not", agentwire.MaxInitialMessageBytes))
 		return
 	}
 	scopeKey, scopeErr := canonicalScribeScope(body.Scope)
@@ -644,7 +644,7 @@ func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]d
 		if err != nil {
 			return nil, &spawnFailure{http.StatusInternalServerError, "brief", "refresh reusable scribe context: " + err.Error()}
 		}
-		out := &scribeOutcome{Name: agent.FreshTitle(member.ConvID), ConvID: member.ConvID}
+		out := &scribeOutcome{Name: agentwire.FreshTitle(member.ConvID), ConvID: member.ConvID}
 		focusScribe(member.ConvID, out, focus)
 		return out, nil
 	}
@@ -877,9 +877,9 @@ func isScribeGroup(g *db.AgentGroup) bool {
 // because this name is cosmetic and the conversation ID remains authoritative.
 func uniqueScribeName(base string) string {
 	const suffixLen = 9 // '-' + eight hex characters
-	prefix := agent.NormalizeSpawnName(base)
-	if len(prefix) > agent.MaxSpawnNameLen-suffixLen {
-		prefix = strings.TrimRight(prefix[:agent.MaxSpawnNameLen-suffixLen], "-")
+	prefix := agentwire.NormalizeSpawnName(base)
+	if len(prefix) > agentwire.MaxSpawnNameLen-suffixLen {
+		prefix = strings.TrimRight(prefix[:agentwire.MaxSpawnNameLen-suffixLen], "-")
 	}
 	if prefix == "" {
 		prefix = "scribe"

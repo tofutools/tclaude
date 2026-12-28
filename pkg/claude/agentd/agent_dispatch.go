@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // handleAgentByConv dispatches POST /v1/agent/{selector}/{verb} to a
-// per-verb handler. The {selector} is resolved via agent.ResolveSelector
+// per-verb handler. The {selector} is resolved via agentwire.ResolveSelector
 // (title, full conv-id, or 8+-char prefix); the {verb} routes to one
 // of the cross-agent operations (rename, compact, interrupt, lifecycle,
 // scheduling, and metadata verbs).
@@ -35,11 +35,11 @@ func handleAgentByConv(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(selector); err == nil {
 		selector = u
 	}
-	res, _, err := agent.ResolveSelector(selector)
+	res, _, err := agentwire.ResolveSelector(selector)
 	// member@peer: a selector that names no local agent but a trusted peer
 	// runs the verb on that peer's agent (federation_member_verbs.go). An
 	// ambiguous local match stays a local error: it never reaches the peer.
-	if err != nil && !errors.Is(err, agent.ErrAmbiguous) && serveRemoteMemberVerb(w, r, selector, verb) {
+	if err != nil && !errors.Is(err, agentwire.ErrAmbiguous) && serveRemoteMemberVerb(w, r, selector, verb) {
 		return
 	}
 	var convID string
@@ -364,7 +364,7 @@ func activeGroupNamesForConvs(targets ...string) ([]string, error) {
 // is set, behaves like requireAgent — returns the caller's own conv.
 // When the header IS set:
 //
-//   - The target is resolved via agent.ResolveSelector (title / prefix /
+//   - The target is resolved via agentwire.ResolveSelector (title / prefix /
 //     full conv-id), same convention as the manager-pattern verbs.
 //   - The caller must hold the agent.inbox-watch slug, or own a group
 //     containing the target. Humans (no claude ancestor) bypass.
@@ -387,7 +387,7 @@ func requireInboxAccess(w http.ResponseWriter, r *http.Request) (effectiveConv s
 	}
 	// Resolve titles / prefixes the same way the lifecycle dispatcher
 	// does, so callers can pass `--target some-name`.
-	res, _, err := agent.ResolveSelector(target)
+	res, _, err := agentwire.ResolveSelector(target)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			"could not resolve --target "+target+": "+err.Error())

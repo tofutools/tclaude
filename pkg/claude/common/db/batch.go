@@ -403,7 +403,7 @@ type ConvAgent struct {
 	// agent row exists, so a freshly-spawned agent shows a real Age immediately
 	// rather than blank until the .jsonl is parsed into conv_index. Canonicalised
 	// to UTC RFC3339Nano so it agrees byte-for-byte with the CLI listing's
-	// agent.MemberCreated. Consumers compare Age values as instants, not strings.
+	// agentwire.MemberCreated. Consumers compare Age values as instants, not strings.
 	CreatedAt string
 }
 
@@ -597,7 +597,7 @@ func AgentsByConv(convIDs []string) (map[string]ConvAgent, error) {
 			ca.Retired = retiredAt.valid
 			// Canonicalise to UTC RFC3339Nano (keeping full sub-second precision)
 			// so the value agrees byte-for-byte with the CLI path
-			// (agent.MemberCreated). Age consumers compare parsed instants.
+			// (agentwire.MemberCreated). Age consumers compare parsed instants.
 			ca.CreatedAt = CanonicalAgeTimestampFromTime(createdAt.Time())
 			out[convID] = ca
 		}

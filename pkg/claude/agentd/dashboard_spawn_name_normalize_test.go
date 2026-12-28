@@ -21,7 +21,7 @@ func TestDashboardHTML_SpawnNameNormalizeWired(t *testing.T) {
 		}
 	}
 
-	// The normalizer + its helpers (mirror of agent.NormalizeSpawnName).
+	// The normalizer + its helpers (mirror of agentwire.NormalizeSpawnName).
 	must("function normalizeSpawnName(", "client-side normalizer")
 	must("export function spawnNameHint(", "controlled live preview of the normalized name")
 	must("export function prepareSpawnDraft(", "applies the normalized name on blur/submit")

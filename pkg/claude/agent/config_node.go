@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
@@ -50,14 +51,16 @@ type nodeConfigView struct {
 	} `json:"access"`
 }
 
-func nodeConfigOpts() DaemonOpts { return DaemonOpts{Timeout: 20 * time.Second, NoRetry: true} }
+func nodeConfigOpts() agentwire.DaemonOpts {
+	return agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}
+}
 
 func fetchNodeConfig(node string, stderr io.Writer) (json.RawMessage, *nodeConfigView, int) {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return nil, nil, rc
 	}
 	var raw json.RawMessage
-	if err := DaemonRequest(http.MethodGet, nodeConfigPath(node), nil, &raw, nodeConfigOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, nodeConfigPath(node), nil, &raw, nodeConfigOpts()); err != nil {
 		return nil, nil, nodeConfigFail(node, err, stderr)
 	}
 	var view nodeConfigView
@@ -71,7 +74,7 @@ func fetchNodeConfig(node string, stderr io.Writer) (json.RawMessage, *nodeConfi
 // nodeConfigFail explains a refused read or change: drift says re-read, a
 // refusal names each key and the grant it needs.
 func nodeConfigFail(node string, err error, stderr io.Writer) int {
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if !errors.As(err, &de) {
 		fmt.Fprintln(stderr, "Error:", err)
 		return MapDaemonErrorToRC(err)
@@ -291,7 +294,7 @@ func runNodeConfigChange(node, key string, value *string, stdout, stderr io.Writ
 	var resp struct {
 		Changed []string `json:"changed"`
 	}
-	if err := DaemonRequest(http.MethodPatch, nodeConfigPath(node), body, &resp, nodeConfigOpts()); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, nodeConfigPath(node), body, &resp, nodeConfigOpts()); err != nil {
 		return nodeConfigFail(node, err, stderr)
 	}
 	if len(resp.Changed) == 0 {

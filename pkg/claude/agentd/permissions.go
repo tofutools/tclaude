@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -1337,13 +1337,13 @@ func resolveTarget(target string) (*resolvedTarget, error) {
 
 // resolveAgentTarget resolves a selector that can only name an agent.
 func resolveAgentTarget(target string) (*resolvedTarget, error) {
-	res, _, err := agent.ResolveSelector(strings.TrimSpace(target))
+	res, _, err := agentwire.ResolveSelector(strings.TrimSpace(target))
 	if err != nil {
 		return nil, err
 	}
 	rt := &resolvedTarget{Key: res.ConvID, AgentID: res.AgentID}
 	if res.Row != nil {
-		rt.ConvTitle = agent.DisplayTitle(res.Row)
+		rt.ConvTitle = agentwire.DisplayTitle(res.Row)
 	}
 	return rt, nil
 }
@@ -1469,13 +1469,13 @@ func addTitleProjection(dst map[string]string, conv string) {
 		return
 	}
 	if row, err := db.GetConvIndex(conv); err == nil && row != nil {
-		if title := agent.DisplayTitle(row); title != "" {
+		if title := agentwire.DisplayTitle(row); title != "" {
 			dst[conv] = title
 		}
 		return
 	}
 	if row, err := db.FindConvIndexByPrefix(conv); err == nil && row != nil {
-		if title := agent.DisplayTitle(row); title != "" {
+		if title := agentwire.DisplayTitle(row); title != "" {
 			dst[conv] = title
 		}
 	}
@@ -1587,7 +1587,7 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 	// `.` / `-` mean "the conversation invoking this command". The CLI used
 	// to expand them from its own process before resolving; now that the
 	// selector travels to the daemon, they must be resolved from the
-	// AUTHENTICATED PEER instead — letting agent.ResolveSelector see them
+	// AUTHENTICATED PEER instead — letting agentwire.ResolveSelector see them
 	// here would inspect the daemon's own process identity and answer for
 	// the wrong conversation (or nothing at all).
 	selector := target
@@ -1604,8 +1604,8 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 		}
 		selector = callerConv
 	}
-	res, matches, err := agent.ResolveSelector(selector)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	res, matches, err := agentwire.ResolveSelector(selector)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      fmt.Sprintf("selector %q matches multiple conversations", target),
 			"code":       "ambiguous",
@@ -1628,7 +1628,7 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 		AgentID:   res.AgentID,
 	}
 	if res.Row != nil {
-		resp.Title = agent.DisplayTitle(res.Row)
+		resp.Title = agentwire.DisplayTitle(res.Row)
 	}
 	owner := ownerImpliedSlugsFor(res.ConvID)
 	effective, ownerAdded, provenance, source := effectivePermsFor(state, res.ConvID, owner)

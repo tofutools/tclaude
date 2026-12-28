@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -49,7 +50,7 @@ func runInboxAttachment(p *inboxAttachmentParams, stdout, stderr io.Writer) int 
 		Attachments []inboxAttachment `json:"attachments"`
 	}
 	path := fmt.Sprintf("/v1/messages/%d/attachments", id)
-	if err := DaemonRequest(http.MethodGet, path, nil, &m, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &m, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

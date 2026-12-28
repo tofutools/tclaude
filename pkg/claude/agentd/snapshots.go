@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/snapshotlib"
@@ -86,7 +86,7 @@ func handleSnapshotCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "body", err.Error())
 		return
 	}
-	res, _, err := agent.ResolveSelector(req.Agent)
+	res, _, err := agentwire.ResolveSelector(req.Agent)
 	if err != nil {
 		writeError(w, 404, "agent", err.Error())
 		return

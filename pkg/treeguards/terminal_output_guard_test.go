@@ -24,6 +24,7 @@ import (
 // a terminal check, or a child process handed the terminal.
 var terminalOutputPackages = []string{
 	"pkg/claude/agent",
+	"pkg/claude/agentwire",
 	"pkg/claude/conv",
 	"pkg/claude/federationcmd",
 	"pkg/claude/session",

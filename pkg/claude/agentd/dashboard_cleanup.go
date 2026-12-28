@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
@@ -661,7 +661,7 @@ func warnOwnerlessGroups(groupIDs map[int64]bool) []string {
 
 // resolveCleanupConv normalises a cleanup target into a canonical
 // conv-id. The dashboard sends snapshot conv-ids, which normally
-// resolve cleanly through agent.ResolveSelector; an orphan whose
+// resolve cleanly through agentwire.ResolveSelector; an orphan whose
 // conv_index row is already gone falls back to the UUID-shape check
 // — the same defence-in-depth handleDashboardAgentsAPI uses for its
 // raw-conv-id delete path. ok=false means the input matched nothing
@@ -671,7 +671,7 @@ func resolveCleanupConv(raw string) (string, bool) {
 	if s == "" {
 		return "", false
 	}
-	if res, _, err := agent.ResolveSelector(s); err == nil {
+	if res, _, err := agentwire.ResolveSelector(s); err == nil {
 		return res.ConvID, true
 	}
 	if clcommon.IsValidUUID(s) {
@@ -685,8 +685,8 @@ func resolveCleanupConv(raw string) (string, bool) {
 // is already gone comes back as "" and the dashboard falls back to the
 // short conv-id.
 func cleanupTitle(convID string) string {
-	if row := agent.FreshConvRowResolved(convID); row != nil {
-		return agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRowResolved(convID); row != nil {
+		return agentwire.DisplayTitle(row)
 	}
 	return ""
 }

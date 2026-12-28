@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -103,7 +104,7 @@ func runProposals(p *proposalsParams, stdin io.Reader, stdout, stderr io.Writer)
 		return rc
 	}
 	var out json.RawMessage
-	if err := agent.DaemonRequest(method, path, body, &out, agent.DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		return failPeerView(stderr, err)
 	}
 	return printJSON(stdout, out)

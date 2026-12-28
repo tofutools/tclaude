@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -140,7 +140,7 @@ func runCronLs(p *cronLsParams, stdout, stderr io.Writer) int {
 		}
 		desc := j.Name
 		if desc == "" {
-			desc = truncate(j.Body, 40)
+			desc = agentwire.Truncate(j.Body, 40)
 		}
 		action := j.ActionKind
 		if action == "" {
@@ -178,7 +178,7 @@ func cronTargetLabel(j cronJobJSON) string {
 		}
 		return label
 	}
-	return shortAgentID(j.TargetAgent, j.TargetConv)
+	return agentwire.ShortAgentID(j.TargetAgent, j.TargetConv)
 }
 
 // ---- add ----
@@ -340,7 +340,7 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 		body["role"] = role
 	}
 	var resp cronJobJSON
-	if err := remoteRequestOpts(remote, http.MethodPost, "/v1/cron", body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(remote, http.MethodPost, "/v1/cron", body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -510,7 +510,7 @@ func runCronSetEnabled(rawID, remote string, enabled bool, ask time.Duration, st
 	var resp struct {
 		Warnings []string `json:"warnings"`
 	}
-	if err := remoteRequestOpts(remote, http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(remote, http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -610,39 +610,18 @@ func runCronLogs(p *cronLogsParams, stdout, stderr io.Writer) int {
 		if t, err := time.Parse(time.RFC3339, run.FiredAt); err == nil {
 			fired = t.Local().Format("2006-01-02 15:04:05")
 		}
-		worker := shortAgentID(run.WorkerAgent, "")
+		worker := agentwire.ShortAgentID(run.WorkerAgent, "")
 		if worker == "" {
 			worker = "-"
 		}
 		fmt.Fprintf(stdout, "%-20s  %-20s  %-14s  %s\n", fired, run.Status, worker, run.ErrorMsg)
 		for _, d := range run.Draws {
-			to := shortAgentID(d.Recipient, "")
+			to := agentwire.ShortAgentID(d.Recipient, "")
 			if to == "" {
 				to = "-"
 			}
-			fmt.Fprintf(stdout, "    drew #%d for %s: %s\n", d.EntryID, to, truncate(strings.ReplaceAll(d.EntryText, "\n", " "), 60))
+			fmt.Fprintf(stdout, "    drew #%d for %s: %s\n", d.EntryID, to, agentwire.Truncate(strings.ReplaceAll(d.EntryText, "\n", " "), 60))
 		}
 	}
 	return rcOK
-}
-
-// truncate shortens s to at most n bytes, ending in "..." when it cuts. It
-// cuts on a rune boundary, so a multi-byte character at the cut is dropped
-// whole rather than split into invalid UTF-8.
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	if n <= 3 {
-		return s[:runeBoundary(s, n)]
-	}
-	return s[:runeBoundary(s, n-3)] + "..."
-}
-
-// runeBoundary is the largest index at most i that starts a rune in s.
-func runeBoundary(s string, i int) int {
-	for i > 0 && !utf8.RuneStart(s[i]) {
-		i--
-	}
-	return i
 }

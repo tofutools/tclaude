@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"strings"
 	"testing"
 )
@@ -45,11 +46,11 @@ func TestBoardsActionSpecificFlags(t *testing.T) {
 }
 
 func TestBoardsUpdatesRoutesAndTable(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agent.DaemonRequestImpl = oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agentwire.DaemonRequestImpl = oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var calls []string
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		body, _ := json.Marshal(in)
 		calls = append(calls, method+" "+path+" "+string(body))
 		return json.Unmarshal([]byte(`{"updates":[{"board":"b1","board_name":"library","item":"it","name":"review pack","pinned_version":"v1","latest_version":"v2"}],"notify":false}`), out)
@@ -66,10 +67,10 @@ func TestBoardsUpdatesRoutesAndTable(t *testing.T) {
 }
 
 func TestMovesListTableAndJSON(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agent.DaemonRequestImpl = oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl = oldAvail; agentwire.DaemonRequestImpl = oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Equal(t, "/v1/federation/moves", path)
 		return json.Unmarshal([]byte(`{"moves":[{"id":"move-1","direction":"out","peer":"b","state":"awaiting_confirmation","source_agent":"agt_source","group":"team"}]}`), out)

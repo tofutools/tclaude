@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -189,7 +189,7 @@ func callerIdentity(convID string) (agentID, name string) {
 	if db.IsExternalStewardConv(convID) {
 		return externalStewardIdentity(convID)
 	}
-	if res, _, err := agent.ResolveSelector(convID); err == nil {
+	if res, _, err := agentwire.ResolveSelector(convID); err == nil {
 		agentID = res.AgentID
 		if res.Row != nil {
 			name = guideText(res.Row.CustomTitle, 80)
@@ -434,7 +434,7 @@ func handleDashboardMarkReply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_agent", "this mark was drawn from the CLI, so nobody is there to answer")
 		return
 	}
-	res, _, err := agent.ResolveSelector(mark.AgentID)
+	res, _, err := agentwire.ResolveSelector(mark.AgentID)
 	if err != nil || res == nil {
 		writeError(w, http.StatusNotFound, "not_found", "the agent that drew this mark is gone")
 		return

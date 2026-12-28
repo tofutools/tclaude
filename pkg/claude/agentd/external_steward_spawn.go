@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -31,7 +31,7 @@ import (
 //   - Denies on the child, so a child can't do what its parent never may.
 //   - A cap on how many run at once.
 
-// externalStewardSpawnFields classifies every field of agent.SpawnRequest. A field
+// externalStewardSpawnFields classifies every field of agentwire.SpawnRequest. A field
 // marked false, or missing here, is refused when set: everything else about a
 // launch comes from what the operator pinned. A test fails until a new field is
 // classified.
@@ -246,7 +246,7 @@ func externalStewardSpawnPinOf(convID string) (*externalStewardSpawnPin, error) 
 }
 
 // refuseExternalStewardSpawnFields names the first field the request may not set.
-func refuseExternalStewardSpawnFields(body *agent.SpawnRequest) string {
+func refuseExternalStewardSpawnFields(body *agentwire.SpawnRequest) string {
 	value, kind := reflect.ValueOf(*body), reflect.TypeOf(*body)
 	for i := range kind.NumField() {
 		if field := kind.Field(i); !externalStewardSpawnFields[field.Name] && !value.Field(i).IsZero() {
@@ -262,7 +262,7 @@ func refuseExternalStewardSpawnFields(body *agent.SpawnRequest) string {
 // prepareExternalStewardSpawn runs before the spawn gate. It refuses anything but
 // the short request and fills in the pinned profiles, so the gate judges the launch
 // that will happen. It writes the response itself when it returns false.
-func prepareExternalStewardSpawn(w http.ResponseWriter, r *http.Request, body *agent.SpawnRequest) bool {
+func prepareExternalStewardSpawn(w http.ResponseWriter, r *http.Request, body *agentwire.SpawnRequest) bool {
 	if field := refuseExternalStewardSpawnFields(body); field != "" {
 		writeError(w, http.StatusForbidden, externalStewardCeilingCode,
 			"an external steward can only choose the group, spawn profile, name, initial message and task link; "+field+" comes from what the operator pinned")
@@ -308,7 +308,7 @@ func externalStewardChildren(agentID string) ([]externalStewardSpawnChild, error
 			continue
 		}
 		children = append(children, externalStewardSpawnChild{
-			AgentID: id, ConvID: conv, Title: guideText(agent.CachedTitle(conv), 80), Online: pickAliveSession(conv) != nil,
+			AgentID: id, ConvID: conv, Title: guideText(agentwire.CachedTitle(conv), 80), Online: pickAliveSession(conv) != nil,
 		})
 	}
 	return children, nil

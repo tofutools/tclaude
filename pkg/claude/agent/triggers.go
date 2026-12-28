@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -57,7 +58,7 @@ func runTriggersLs(stdout, stderr io.Writer, remote string) int {
 		if len(view.Firings) > 0 {
 			last = view.Firings[0].Outcome
 		}
-		fmt.Fprintf(stdout, "%-4d  %-20s  %-7v  %-12s  %-18s  %-8d  %s\n", r.ID, truncate(r.Name, 20), r.Enabled, r.Source, triggerScopeLabel(r, view.Group), len(r.Actions), last)
+		fmt.Fprintf(stdout, "%-4d  %-20s  %-7v  %-12s  %-18s  %-8d  %s\n", r.ID, agentwire.Truncate(r.Name, 20), r.Enabled, r.Source, triggerScopeLabel(r, view.Group), len(r.Actions), last)
 	}
 	return rcOK
 }
@@ -150,7 +151,7 @@ func runTriggersExplain(stdout, stderr io.Writer, p *triggersExplainParams) int 
 		} `json:"results"`
 	}
 	body := map[string]any{"source": strings.TrimSpace(p.Source), "pr_url": strings.TrimSpace(p.URL), "pr_number": p.Number, "pr_branch": p.Branch, "author_agent": strings.TrimSpace(p.Author), "agent_id": strings.TrimSpace(p.Agent), "group": strings.TrimSpace(p.Group), "draft": p.Draft}
-	if err := DaemonRequest(http.MethodPost, "/v1/triggers/explain", body, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/triggers/explain", body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

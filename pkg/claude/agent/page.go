@@ -17,6 +17,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -307,7 +308,7 @@ func pageTargetForDaemon(target string) string {
 func runPageShow(p *pageShowParams, target string, stdout, stderr io.Writer) int {
 	body := map[string]any{"target": pageTargetForDaemon(target), "title": p.Title, "name": p.Name, "group": p.Group, "private": p.Private, "adopt": p.Adopt}
 	var resp pageWire
-	if err := DaemonRequest(http.MethodPost, "/v1/pages", body, &resp, DaemonOpts{Timeout: 30 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/pages", body, &resp, agentwire.DaemonOpts{Timeout: 30 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -372,7 +373,7 @@ func runPageLs(p *pageLsParams, stdout, stderr io.Writer) int {
 	if p.All {
 		path += "?all=1"
 	}
-	if err := DaemonRequest(http.MethodGet, path, nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -428,7 +429,7 @@ func runPageClose(p *pageCloseParams, name string, stdout, stderr io.Writer) int
 		}
 		return runPageRm(&pageRmParams{}, []string{name}, stdout, stderr)
 	}
-	if err := DaemonRequest(http.MethodDelete, pageAPIPath(name, "", nil), nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, pageAPIPath(name, "", nil), nil, nil, agentwire.DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Closed page %q. It stays in its group's Resources until deleted (`page rm %s`).\n", name, name)
@@ -456,7 +457,7 @@ func runPageRm(p *pageRmParams, names []string, stdout, stderr io.Writer) int {
 		var resp struct {
 			Closed []closedPageWire `json:"closed"`
 		}
-		if err := DaemonRequest(http.MethodGet, "/v1/pages?all=1", nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, "/v1/pages?all=1", nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			return drawingBoardErr(stderr, err)
 		}
 		for _, c := range resp.Closed {
@@ -483,7 +484,7 @@ func runPageRm(p *pageRmParams, names []string, stdout, stderr io.Writer) int {
 			Group   string `json:"group"`
 			WasOpen bool   `json:"was_open"`
 		}
-		if err := DaemonRequest(http.MethodPost, pageAPIPath(t.name, "/delete", q), map[string]any{}, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, pageAPIPath(t.name, "/delete", q), map[string]any{}, &resp, agentwire.DaemonOpts{}); err != nil {
 			fmt.Fprintf(stderr, "%s: ", t.name)
 			rc = drawingBoardErr(stderr, err)
 			continue
@@ -579,7 +580,7 @@ func runPageMarks(p *pageMarksParams, name string, stdout, stderr io.Writer) int
 		q.Set("since", fmt.Sprint(p.Since))
 	}
 	path := pageAPIPath(name, "/marks", q)
-	if err := DaemonRequest(http.MethodGet, path, nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -667,7 +668,7 @@ func runPageSnapshot(p *pageSnapshotParams, name string, stdin io.Reader, stdout
 	}
 	var resp pageSnapshotWire
 	body := map[string]any{"seq": p.Seq, "no_marks": p.NoMarks}
-	if err := DaemonRequest(http.MethodPost, pageAPIPath(name, "/snapshot", nil), body, &resp, DaemonOpts{Timeout: 60 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, pageAPIPath(name, "/snapshot", nil), body, &resp, agentwire.DaemonOpts{Timeout: 60 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	png, err := base64.StdEncoding.DecodeString(resp.PNG)
@@ -757,7 +758,7 @@ func runPageDOM(p *pageDOMParams, name, selector string, stdout, stderr io.Write
 		Error     string `json:"error,omitempty"`
 	}
 	body := map[string]any{"selector": selector, "mode": mode}
-	if err := DaemonRequest(http.MethodPost, pageAPIPath(name, "/dom", nil), body, &resp, DaemonOpts{Timeout: 20 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, pageAPIPath(name, "/dom", nil), body, &resp, agentwire.DaemonOpts{Timeout: 20 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -803,7 +804,7 @@ func runPagePatch(p *pagePatchParams, name string, body map[string]any, stdout, 
 		Results  []pagePatchResultWire `json:"results,omitempty"`
 		Withheld bool                  `json:"withheld,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, pageAPIPath(name, "/patches", nil), body, &resp, DaemonOpts{Timeout: 20 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, pageAPIPath(name, "/patches", nil), body, &resp, agentwire.DaemonOpts{Timeout: 20 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -863,7 +864,7 @@ func runPageEval(p *pagePatchParams, name, js string, stdin io.Reader, stdout, s
 		JSON  json.RawMessage `json:"json"`
 		Error string          `json:"error,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodPost, pageAPIPath(name, "/eval", nil), map[string]any{"js": js}, &resp, DaemonOpts{Timeout: 20 * time.Second}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, pageAPIPath(name, "/eval", nil), map[string]any{"js": js}, &resp, agentwire.DaemonOpts{Timeout: 20 * time.Second}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
@@ -915,7 +916,7 @@ func runPagePatches(p *pagePatchesParams, args []string, stdout, stderr io.Write
 			Dropped []int64 `json:"dropped"`
 			Left    int     `json:"left"`
 		}
-		if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{}); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 			return drawingBoardErr(stderr, err)
 		}
 		if p.JSON {
@@ -934,7 +935,7 @@ func runPagePatches(p *pagePatchesParams, args []string, stdout, stderr io.Write
 		Views   int             `json:"views"`
 		Patches []pagePatchWire `json:"patches"`
 	}
-	if err := DaemonRequest(http.MethodGet, pageAPIPath(name, "/patches", nil), nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, pageAPIPath(name, "/patches", nil), nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {

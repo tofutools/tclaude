@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -71,18 +72,18 @@ func runPromote(p *promoteParams, stdout, stderr io.Writer) int {
 		State      string   `json:"state"`
 		Denied     []string `json:"denied"`
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	switch resp.PriorState {
 	case "active":
-		fmt.Fprintf(stdout, "%s: already an active agent — no change\n", short(resp.ConvID))
+		fmt.Fprintf(stdout, "%s: already an active agent — no change\n", agentwire.ShortID(resp.ConvID))
 	case "retired":
-		fmt.Fprintf(stdout, "%s: reinstated (was retired) → active agent\n", short(resp.ConvID))
+		fmt.Fprintf(stdout, "%s: reinstated (was retired) → active agent\n", agentwire.ShortID(resp.ConvID))
 		sayStillDenied(stdout, resp.Denied)
 	default:
-		fmt.Fprintf(stdout, "%s: promoted → active agent\n", short(resp.ConvID))
+		fmt.Fprintf(stdout, "%s: promoted → active agent\n", agentwire.ShortID(resp.ConvID))
 	}
 	return rcOK
 }
@@ -206,13 +207,13 @@ func runRetire(p *retireParams, stdout, stderr io.Writer) int {
 		} `json:"worktree"`
 		remoteReply
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		// A dangling agent entry — an enrollment whose conversation data
 		// is gone — can't be retired (there's no conversation to demote).
 		// Point the human at the only meaningful cleanup instead of the
 		// raw resolver error.
-		if de, ok := err.(*DaemonError); ok && de.IsDangling() {
-			fmt.Fprintf(stderr, "Error: %s has no conversation data — it's a dangling agent entry.\n", short(selector))
+		if de, ok := err.(*agentwire.DaemonError); ok && de.IsDangling() {
+			fmt.Fprintf(stderr, "Error: %s has no conversation data — it's a dangling agent entry.\n", agentwire.ShortID(selector))
 			fmt.Fprintln(stderr, "Retire can't demote a missing conversation. To remove the dangling entry, run:")
 			fmt.Fprintf(stderr, "  tclaude agent delete %s\n", selector)
 			return rcNotFound
@@ -221,7 +222,7 @@ func runRetire(p *retireParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	resp.printRemoteBanner(stdout)
-	fmt.Fprintf(stdout, "%s: retired → plain conversation (data kept, reinstatable)\n", short(resp.ConvID))
+	fmt.Fprintf(stdout, "%s: retired → plain conversation (data kept, reinstatable)\n", agentwire.ShortID(resp.ConvID))
 	resp.printRemoteNote(stdout)
 	if len(resp.Outcome.GroupsLeft) > 0 {
 		fmt.Fprintf(stdout, "  left groups: %s\n", strings.Join(resp.Outcome.GroupsLeft, ", "))
@@ -291,11 +292,11 @@ func runReinstate(p *reinstateParams, stdout, stderr io.Writer) int {
 		State  string   `json:"state"`
 		Denied []string `json:"denied"`
 	}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
-	fmt.Fprintf(stdout, "%s: reinstated → active agent\n", short(resp.ConvID))
+	fmt.Fprintf(stdout, "%s: reinstated → active agent\n", agentwire.ShortID(resp.ConvID))
 	sayStillDenied(stdout, resp.Denied)
 	return rcOK
 }

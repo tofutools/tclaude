@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -104,14 +105,14 @@ func runProcessAmend(p *processAmendParams, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	opts := agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}
+	opts := agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}
 	base := "/v1/process/runs/" + url.PathEscape(runID)
 	switch {
 	case p.Print:
 		var response struct {
 			Template json.RawMessage `json:"template"`
 		}
-		if err := agent.DaemonRequest(http.MethodGet, base+"/template", nil, &response, opts); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, base+"/template", nil, &response, opts); err != nil {
 			return err
 		}
 		var tmpl model.Template
@@ -128,7 +129,7 @@ func runProcessAmend(p *processAmendParams, stdout, stderr io.Writer) error {
 		var response struct {
 			Ref string `json:"ref"`
 		}
-		if err := agent.DaemonRequest(http.MethodPost, fmt.Sprintf("%s/amendments/%d/save-back", base, p.SaveBack), map[string]any{}, &response, opts); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodPost, fmt.Sprintf("%s/amendments/%d/save-back", base, p.SaveBack), map[string]any{}, &response, opts); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "Saved amendment #%d of %s back to its template as %s. Runs started from now on follow it.\n", p.SaveBack, runID, response.Ref)
@@ -137,7 +138,7 @@ func runProcessAmend(p *processAmendParams, stdout, stderr io.Writer) error {
 		var response struct {
 			Amendments []processAmendmentJSON `json:"amendments"`
 		}
-		if err := agent.DaemonRequest(http.MethodGet, base+"/amendments", nil, &response, opts); err != nil {
+		if err := agentwire.DaemonRequest(http.MethodGet, base+"/amendments", nil, &response, opts); err != nil {
 			return err
 		}
 		if len(response.Amendments) == 0 {
@@ -177,7 +178,7 @@ func runProcessAmend(p *processAmendParams, stdout, stderr io.Writer) error {
 		Run       processRunJSON       `json:"run"`
 	}
 	request := map[string]any{"template": json.RawMessage(template), "note": p.Note}
-	if err := agent.DaemonRequest(http.MethodPost, base+"/amendments", request, &response, opts); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, base+"/amendments", request, &response, opts); err != nil {
 		return err
 	}
 	a := response.Amendment

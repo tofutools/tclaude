@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -270,7 +270,7 @@ func TestReplacedGenerations_DeleteMiddleBridgesSuccession(t *testing.T) {
 	assert.Empty(t, bAgent, "the middle generation is unlinked")
 	assert.Equal(t, convC, db.ResolveLatestConv(convA),
 		"the genesis still forwards to the live head after the middle delete")
-	res, _, err := agent.ResolveSelector(convA)
+	res, _, err := agentwire.ResolveSelector(convA)
 	require.NoError(t, err)
 	assert.Equal(t, convC, res.ConvID, "ResolveSelector(genesis) resolves to the live head")
 

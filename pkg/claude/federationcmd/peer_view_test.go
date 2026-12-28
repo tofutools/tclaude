@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,11 +14,11 @@ import (
 )
 
 func TestNodeSummaryCLIFanoutAndErrors(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var active, peak atomic.Int32
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		if path == "/v1/federation/status?summary=1" {
 			peers := []map[string]any{}
 			for i := 0; i < 6; i++ {
@@ -40,7 +41,7 @@ func TestNodeSummaryCLIFanoutAndErrors(t *testing.T) {
 			return fmt.Errorf("summary must not retry")
 		}
 		if strings.Contains(path, "inst_2/") {
-			return &agent.DaemonError{Status: 504, Code: "peer_unreachable", Msg: "unreachable", Raw: []byte(`{"code":"peer_unreachable","reason":"peer_timeout\u001b]52;c;attack\u0007","last_seen":"2026-10-09T00:00:00Z"}`)}
+			return &agentwire.DaemonError{Status: 504, Code: "peer_unreachable", Msg: "unreachable", Raw: []byte(`{"code":"peer_unreachable","reason":"peer_timeout\u001b]52;c;attack\u0007","last_seen":"2026-10-09T00:00:00Z"}`)}
 		}
 		return json.Unmarshal([]byte(`{"shared_groups":"1\u001b]52;c;attack\u0007", "health":"bad\u001b[31m\nline","shared_agents":2,"waiting_for_input":1,"peer_view":{"omitted":[{"feature":"health"}]}}`), out)
 	}
@@ -70,12 +71,12 @@ func TestNodeSummaryCLIFanoutAndErrors(t *testing.T) {
 	require.NotContains(t, stdout.String(), "outbox")
 }
 func TestPeerViewCLIErrorContract(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "/v1/federation/peer/bob/snapshot?scope=visible", path)
-		return &agent.DaemonError{Status: 403, Code: "not_trusted", Raw: []byte(`{"code":"not_trusted"}`)}
+		return &agentwire.DaemonError{Status: 403, Code: "not_trusted", Raw: []byte(`{"code":"not_trusted"}`)}
 	}
 	var stdout, stderr bytes.Buffer
 	require.NotZero(t, runPeerView(&viewParams{Node: "bob"}, "snapshot?scope=visible", &stdout, &stderr))

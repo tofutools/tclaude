@@ -8,6 +8,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -36,7 +37,7 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var raw json.RawMessage
-	if err := DaemonRequest("GET", "/v1/inbox/status", nil, &raw, DaemonOpts{TargetConv: p.Target}); err != nil {
+	if err := agentwire.DaemonRequest("GET", "/v1/inbox/status", nil, &raw, agentwire.DaemonOpts{TargetConv: p.Target}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -58,10 +59,10 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 	}
 	defer out.Operator.print(stdout)
 	if out.Reactions != "" {
-		defer fmt.Fprintln(stdout, chatLine(out.Reactions))
+		defer fmt.Fprintln(stdout, agentwire.ChatLine(out.Reactions))
 	}
 	for _, line := range out.PRsOver {
-		defer fmt.Fprintln(stdout, chatLine(line))
+		defer fmt.Fprintln(stdout, agentwire.ChatLine(line))
 	}
 	if len(out.Lines)+len(out.Channels) == 0 {
 		fmt.Fprintln(stdout, "Nothing waits for you.")
@@ -138,7 +139,7 @@ func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
 		}
 		c.Threads = c.Threads[:min(len(c.Threads), inboxStatusThreads)]
 	}
-	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
+	line := fmt.Sprintf("  %s  %s new", agentwire.ChatLine(c.Channel), chatNewCount(c.Posts))
 	more := c.ThreadCount - len(c.Threads)
 	switch {
 	case !withThreads && c.ThreadCount == 1 && c.ThreadsWithYou == 1:
@@ -159,15 +160,15 @@ func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
 			line += "  you wrote there"
 		}
 		if t.Task != "" {
-			line += "  your task " + chatLine(t.Task)
+			line += "  your task " + agentwire.ChatLine(t.Task)
 		}
-		if title := []rune(chatLine(t.Title)); len(title) > 0 {
+		if title := []rune(agentwire.ChatLine(t.Title)); len(title) > 0 {
 			if len(title) > 80 {
 				title = append(title[:79], '…')
 			}
 			line += "  “" + string(title) + "”"
 			if t.Outside {
-				line += ChatOutsideMark
+				line += agentwire.ChatOutsideMark
 			}
 		}
 		fmt.Fprintln(stdout, line)

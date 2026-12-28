@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -121,7 +121,7 @@ func handleOperatorAgentTeleport(w http.ResponseWriter, r *http.Request) {
 	if !requireHuman(w, r, "teleport a local agent") {
 		return
 	}
-	selected, _, err := agent.ResolveSelector(r.PathValue("id"))
+	selected, _, err := agentwire.ResolveSelector(r.PathValue("id"))
 	if err != nil || selected == nil {
 		writeError(w, 404, "source", "no active local agent matches the target")
 		return

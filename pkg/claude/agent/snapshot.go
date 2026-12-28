@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/snapshotlib"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -328,7 +329,7 @@ func runSpawnFromSnapshot(p *SpawnParams, cmd *cobra.Command, stdout, stderr io.
 	if err := DaemonPost("/v1/snapshots/"+url.PathEscape(p.FromSnapshot)+"/spawn", body, &res); err != nil {
 		// A partial failure still created agents; list them so a retry
 		// does not duplicate them unknowingly.
-		var de *DaemonError
+		var de *agentwire.DaemonError
 		if errors.As(err, &de) && de.Code == "partial" {
 			var partial struct {
 				Result snapshotSpawnResult `json:"result"`
@@ -345,9 +346,9 @@ func runSpawnFromSnapshot(p *SpawnParams, cmd *cobra.Command, stdout, stderr io.
 }
 
 type snapshotSpawnResult struct {
-	Snapshot string          `json:"snapshot"`
-	Spawned  []SpawnResponse `json:"spawned"`
-	Warnings []string        `json:"warnings"`
+	Snapshot string                    `json:"snapshot"`
+	Spawned  []agentwire.SpawnResponse `json:"spawned"`
+	Warnings []string                  `json:"warnings"`
 }
 
 func printSnapshotSpawned(stdout, stderr io.Writer, res snapshotSpawnResult) {

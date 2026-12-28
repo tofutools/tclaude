@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -227,7 +227,7 @@ func composeSavedPrompts(refs []string, brief string) (string, *spawnFailure) {
 	msg := strings.Join(parts, "\n\n")
 	if !isValidInitialMessage(msg) {
 		return "", &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
-			fmt.Sprintf("the selected saved prompts and initial message together exceed %d bytes", agent.MaxInitialMessageBytes)}
+			fmt.Sprintf("the selected saved prompts and initial message together exceed %d bytes", agentwire.MaxInitialMessageBytes)}
 	}
 	return msg, nil
 }

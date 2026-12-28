@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -252,7 +252,7 @@ type chatMachineCall struct {
 func (g chatGroupThere) call(by chatCaller, method, route string, q url.Values, body any) (chatMachineCall, error) {
 	c := chatMachineCall{peer: g.peer, ref: chatMachineRef(g.peer), req: fedPeerViewRequest{Method: method, URI: g.path(route, q), Header: http.Header{}}}
 	if by.agent() {
-		c.as = &proto.PeerViewAgent{ID: by.ID, Name: proto.SafeName(agent.TitleFor(by.Conv), false), Groups: []string{g.id}}
+		c.as = &proto.PeerViewAgent{ID: by.ID, Name: proto.SafeName(agentwire.TitleFor(by.Conv), false), Groups: []string{g.id}}
 	}
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -813,7 +813,7 @@ var chatWordBeforeAt = regexp.MustCompile("(?:^|[^\\pL\\pN_/.@`])@[^\\s@]+$")
 // chatNamesThere writes "@ann@laptop" as "@ann", which is what names her on her machine. A name with
 // spaces stays, as nothing says where it begins: her id does it (@agt_…@laptop).
 func chatNamesThere(body, ref string) string {
-	plain, at := agent.ChatWithoutCode(body), "@"+ref
+	plain, at := agentwire.ChatWithoutCode(body), "@"+ref
 	var out strings.Builder
 	from := 0
 	for i := 0; ; {
@@ -823,7 +823,7 @@ func chatNamesThere(body, ref string) string {
 		}
 		start := i + next
 		i = start + len(at)
-		if agent.ChatNameEnds(plain[i:]) && chatWordBeforeAt.MatchString(plain[:start]) {
+		if agentwire.ChatNameEnds(plain[i:]) && chatWordBeforeAt.MatchString(plain[:start]) {
 			out.WriteString(body[from:start])
 			from = i
 		}

@@ -4,16 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/harnessops"
 	"testing"
 )
 
 func TestHarnessOperationsCLIValidationAndRemoteCopy(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	calls := 0
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls++
 		require.Equal(t, "POST", method)
 		require.Equal(t, "/v1/federation/peer/bob%20node/harnesses/operations", path)
@@ -31,11 +32,11 @@ func TestHarnessOperationsCLIValidationAndRemoteCopy(t *testing.T) {
 	require.Contains(t, stderr.String(), "Target agents act as you")
 }
 func TestHarnessOperationsCLIBulkNodes(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	paths := []string{}
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		paths = append(paths, path)
 		if method == "GET" {
 			return json.Unmarshal([]byte(`{"peers":[{"instance_id":"trusted","trusted":true},{"instance_id":"untrusted","trusted":false}]}`), out)

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -462,7 +462,7 @@ type spawnParams struct {
 	// OpenCode state into executeSpawn, which removes it if the spawn fails
 	// before a pane exists. Nil when this spawn did not create the state.
 	privateOpenCodeStateDiscard func()
-	// SpawnConfigJSON is the JSON of the agent.SpawnRequest this spawn came
+	// SpawnConfigJSON is the JSON of the agentwire.SpawnRequest this spawn came
 	// from, captured at the HTTP boundary (handleGroupSpawn) AFTER its profile
 	// tier stack resolves — so it states what the launch actually used, not what
 	// the caller happened to type. enrollSpawnedConv records it onto the new
@@ -504,7 +504,7 @@ type spawnOutcome struct {
 	// remembering to ask, which is the only version of this property that stays
 	// true. It replaces the narrow copilot_api-only Notes channel TCL-1090 landed
 	// as a stopgap; that field's one disclosure is now the CopilotAPI field here.
-	Resolved *agent.ResolvedLaunch
+	Resolved *agentwire.ResolvedLaunch
 	// BriefNote says that the agent cannot get at its briefing (spawnParams.briefNote).
 	BriefNote string
 }
@@ -526,7 +526,7 @@ type spawnOutcome struct {
 // attribution stands — and when neither says anything, the artifact is still
 // better than nothing, because ProvHarnessDefault is itself a fact worth keeping.
 func preferResolvedSource(existing, resolved string) string {
-	if resolved != "" && resolved != agent.ProvExplicit {
+	if resolved != "" && resolved != agentwire.ProvExplicit {
 		return resolved
 	}
 	if existing != "" {
@@ -550,7 +550,7 @@ func preferResolvedSource(existing, resolved string) string {
 // the spawn echo would be a second shape by another name — and the fields the
 // echo does NOT cover are a hole in BOTH paths, tracked as TCL-1106 rather than
 // papered over on one of them.
-func resolveLaunchProvenance(p spawnParams) *agent.ResolvedLaunch {
+func resolveLaunchProvenance(p spawnParams) *agentwire.ResolvedLaunch {
 	contextWindowMax := ""
 	if p.ContextWindowMax > 0 {
 		contextWindowMax = strconv.FormatInt(p.ContextWindowMax, 10)
@@ -576,18 +576,18 @@ func resolveLaunchProvenance(p spawnParams) *agent.ResolvedLaunch {
 			fastMode = harness.FastModeOn
 		}
 	}
-	return &agent.ResolvedLaunch{
+	return &agentwire.ResolvedLaunch{
 		// harnessOrDefault, not p.Harness: a launch that named no harness reaches
 		// the spawner on the default one, and echoing "" would report a blank for a
 		// field that always has an answer.
-		Harness:          agent.ResolvedField{Value: harnessOrDefault(p.Harness), Source: p.HarnessSource},
-		Model:            agent.ResolvedField{Value: p.Model, Source: p.ModelSource},
-		Effort:           agent.ResolvedField{Value: p.Effort, Source: p.EffortSource},
-		ContextWindowMax: agent.ResolvedField{Value: contextWindowMax, Source: p.ContextWindowMaxSource},
-		CopilotAPI:       agent.ResolvedField{Value: copilotAPI, Source: p.CopilotAPISource},
-		CodexAppServer:   agent.ResolvedField{Value: codexAppServer, Source: p.CodexAppServerSource},
-		FastMode:         agent.ResolvedField{Value: fastMode, Source: p.FastModeSource},
-		SandboxImpl: agent.ResolvedField{
+		Harness:          agentwire.ResolvedField{Value: harnessOrDefault(p.Harness), Source: p.HarnessSource},
+		Model:            agentwire.ResolvedField{Value: p.Model, Source: p.ModelSource},
+		Effort:           agentwire.ResolvedField{Value: p.Effort, Source: p.EffortSource},
+		ContextWindowMax: agentwire.ResolvedField{Value: contextWindowMax, Source: p.ContextWindowMaxSource},
+		CopilotAPI:       agentwire.ResolvedField{Value: copilotAPI, Source: p.CopilotAPISource},
+		CodexAppServer:   agentwire.ResolvedField{Value: codexAppServer, Source: p.CodexAppServerSource},
+		FastMode:         agentwire.ResolvedField{Value: fastMode, Source: p.FastModeSource},
+		SandboxImpl: agentwire.ResolvedField{
 			Value: p.SandboxImplementation, Source: p.SandboxImplementationSource},
 		// The disclosures the safety-net overlay produced. Without them the echo
 		// reports "harness default" for a field whose group default profile value
@@ -608,9 +608,9 @@ func resolveLaunchProvenance(p spawnParams) *agent.ResolvedLaunch {
 // Only an acquisition is reported. A launch that stays on send-keys has nothing
 // to warn about: send-keys is the known-good path, and a line on every ordinary
 // spawn would train the operator to skip the one that matters.
-func copilotDriveAcquisitionLog(rl *agent.ResolvedLaunch) string {
+func copilotDriveAcquisitionLog(rl *agentwire.ResolvedLaunch) string {
 	if rl == nil || rl.CopilotAPI.Value == "" ||
-		rl.CopilotAPI.Source == agent.ProvExplicit || rl.CopilotAPI.Source == "" {
+		rl.CopilotAPI.Source == agentwire.ProvExplicit || rl.CopilotAPI.Source == "" {
 		return ""
 	}
 	return fmt.Sprintf("copilot_api: %s (%s)", rl.CopilotAPI.Value, rl.CopilotAPI.Source)
@@ -954,7 +954,7 @@ func resolveIdentityLaunchField(
 	normalize func(string) (string, bool),
 ) (value, source, note string) {
 	if explicitSet {
-		return strings.TrimSpace(explicitValue), agent.ProvExplicit, ""
+		return strings.TrimSpace(explicitValue), agentwire.ProvExplicit, ""
 	}
 	var notes []string
 	for _, tier := range tiers {
@@ -983,13 +983,13 @@ func resolveIdentityLaunchField(
 // resolveIdentityLaunchField. A role set is one intentional composition: the
 // highest tier that specifies any roles wins as a whole rather than merging
 // ambient profile roles into an explicit selection.
-func resolveRoleRefsLaunchField(body agent.SpawnRequest, tiers []launchProfileTier) ([]string, string) {
+func resolveRoleRefsLaunchField(body agentwire.SpawnRequest, tiers []launchProfileTier) ([]string, string) {
 	if body.RoleRefsSpecified() || body.RoleRefSpecified() {
 		refs := body.RoleRefs
 		if !body.RoleRefsSpecified() && strings.TrimSpace(body.RoleRef) != "" {
 			refs = []string{body.RoleRef}
 		}
-		return cleanRoleRefs(refs), agent.ProvExplicit
+		return cleanRoleRefs(refs), agentwire.ProvExplicit
 	}
 	for _, tier := range tiers {
 		if tier.profile == nil {
@@ -1011,7 +1011,7 @@ func resolveRoleRefsLaunchField(body agent.SpawnRequest, tiers []launchProfileTi
 // group's own default prompts apply when neither the named profile nor the
 // group's default profile names any, ahead of the global default profile —
 // the same order the dashboard's spawn dialog pre-fills them in.
-func resolvePromptRefsLaunchField(body agent.SpawnRequest, g *db.AgentGroup, tiers []launchProfileTier) []string {
+func resolvePromptRefsLaunchField(body agentwire.SpawnRequest, g *db.AgentGroup, tiers []launchProfileTier) []string {
 	if body.PromptRefsSpecified() {
 		return cleanRoleRefs(body.PromptRefs)
 	}
@@ -1061,7 +1061,7 @@ func resolveOverridesLaunchField(
 	tiers []launchProfileTier,
 ) (value map[string]db.PermissionOverride, source string) {
 	if explicitSet {
-		return explicitValue, agent.ProvExplicit
+		return explicitValue, agentwire.ProvExplicit
 	}
 	for _, tier := range tiers {
 		if tier.profile == nil || len(tier.profile.PermissionOverrides) == 0 {
@@ -1134,7 +1134,7 @@ func resolveStringLaunchField(
 			}
 			return "", "", "", &spawnFailure{status, "invalid_" + field, err.Error()}
 		}
-		return value, agent.ProvExplicit, "", nil
+		return value, agentwire.ProvExplicit, "", nil
 	}
 	var notes []string
 	for _, tier := range tiers {
@@ -1166,7 +1166,7 @@ func resolveStringLaunchField(
 		notes = append(notes, stringLaunchFieldSkipNote(
 			tier.source, field, harnessName, err))
 	}
-	return "", agent.ProvHarnessDefault, strings.Join(notes, "; "), nil
+	return "", agentwire.ProvHarnessDefault, strings.Join(notes, "; "), nil
 }
 
 // resolveIntLaunchField is the integer counterpart to
@@ -1185,7 +1185,7 @@ func resolveIntLaunchField(
 		if err != nil {
 			return 0, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field, err.Error()}
 		}
-		return value, agent.ProvExplicit, "", nil
+		return value, agentwire.ProvExplicit, "", nil
 	}
 	var notes []string
 	for _, tier := range tiers {
@@ -1213,7 +1213,7 @@ func resolveIntLaunchField(
 		notes = append(notes, stringLaunchFieldSkipNote(
 			tier.source, field, harnessName, err))
 	}
-	return 0, agent.ProvHarnessDefault, strings.Join(notes, "; "), nil
+	return 0, agentwire.ProvHarnessDefault, strings.Join(notes, "; "), nil
 }
 
 func stringLaunchFieldSkipNote(source, field, harnessName string, validationErr error) string {
@@ -1238,7 +1238,7 @@ func resolveBoolLaunchField(
 		if err != nil {
 			return false, false, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field, err.Error()}
 		}
-		return value, true, agent.ProvExplicit, "", nil
+		return value, true, agentwire.ProvExplicit, "", nil
 	}
 	for _, tier := range tiers {
 		if tier.profile == nil || profileValue(tier.profile) == nil {
@@ -1259,7 +1259,7 @@ func resolveBoolLaunchField(
 		return false, false, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field,
 			fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
 	}
-	return false, false, agent.ProvHarnessDefault, note, nil
+	return false, false, agentwire.ProvHarnessDefault, note, nil
 }
 
 // resolveContextFeaturesLaunchField resolves the startup-context trim map down
@@ -1350,9 +1350,9 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 		source      func(string) string
 		defaultTier bool
 	}{
-		{p.managedProfile, agent.ProvCLIProfileSource, false},
-		{groupProfile, agent.ProvGroupProfileSource, true},
-		{globalProfile, agent.ProvGlobalProfileSource, true},
+		{p.managedProfile, agentwire.ProvCLIProfileSource, false},
+		{groupProfile, agentwire.ProvGroupProfileSource, true},
+		{globalProfile, agentwire.ProvGlobalProfileSource, true},
 	}
 	// Captured BEFORE the tier loop can fill it: afterwards there is no way to
 	// tell a harness the caller pinned from one a default profile supplied.
@@ -1415,9 +1415,9 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	// launch nobody steered gets the harness default — never a blank, which reads
 	// as "unknown" on a field that is always decided by somebody.
 	if strings.TrimSpace(p.HarnessSource) == "" {
-		p.HarnessSource = agent.ProvHarnessDefault
+		p.HarnessSource = agentwire.ProvHarnessDefault
 		if harnessWasPinned {
-			p.HarnessSource = agent.ProvExplicit
+			p.HarnessSource = agentwire.ProvExplicit
 		}
 	}
 	h, err := resolveSpawnHarness(p.Harness)

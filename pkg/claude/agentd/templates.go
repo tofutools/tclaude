@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/cronexpr"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
@@ -414,7 +414,7 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 		if !isValidInitialMessage(im) {
 			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
 				fmt.Sprintf("agent %q: initial_message must be at most %d characters; newlines and tabs "+
-					"are allowed but other control characters are not", an, agent.MaxInitialMessageBytes)}
+					"are allowed but other control characters are not", an, agentwire.MaxInitialMessageBytes)}
 		}
 
 		perms, permFail := normalizeBlueprintGrants(a.Permissions)
@@ -526,7 +526,7 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 		if !isValidInitialMessage(val) {
 			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
 				fmt.Sprintf("work_pattern step #%d: value must be at most %d characters; newlines and tabs "+
-					"are allowed but other control characters are not", i+1, agent.MaxInitialMessageBytes)}
+					"are allowed but other control characters are not", i+1, agentwire.MaxInitialMessageBytes)}
 		}
 		t.WorkPattern = append(t.WorkPattern, db.WorkPatternEntry{SendTo: sendTo, Value: val})
 	}

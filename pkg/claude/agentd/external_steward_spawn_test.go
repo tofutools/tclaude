@@ -6,14 +6,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // A new field in the spawn request fails here until someone decides whether an
 // external steward may set it.
 func TestExternalStewardSpawnFields_EveryRequestFieldIsClassified(t *testing.T) {
-	kind := reflect.TypeFor[agent.SpawnRequest]()
+	kind := reflect.TypeFor[agentwire.SpawnRequest]()
 	fields := map[string]bool{}
 	for i := range kind.NumField() {
 		field := kind.Field(i).Name
@@ -29,11 +29,11 @@ func TestExternalStewardSpawnFields_EveryRequestFieldIsClassified(t *testing.T) 
 // Every field outside the short list is refused, by reflection rather than a
 // hand-kept list of attacks.
 func TestExternalStewardSpawnFields_DefaultDeny(t *testing.T) {
-	kind := reflect.TypeFor[agent.SpawnRequest]()
+	kind := reflect.TypeFor[agentwire.SpawnRequest]()
 	allowed := 0
 	for i := range kind.NumField() {
 		field := kind.Field(i)
-		var body agent.SpawnRequest
+		var body agentwire.SpawnRequest
 		value := reflect.ValueOf(&body).Elem().Field(i)
 		if !value.CanSet() {
 			continue // Set by the decoder, alongside the exported field it marks.

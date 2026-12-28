@@ -11,6 +11,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -77,7 +78,7 @@ func httpProxyCall(p *httpParams, stdin io.Reader, stdout, stderr io.Writer) int
 		Body    []byte      `json:"body"`
 	}
 	body := map[string]any{"name": p.Name, "path": p.Path, "method": p.Method, "headers": headers, "body": data}
-	if err := agent.DaemonRequest(http.MethodPost, "/v1/http/request", body, &resp, agent.DaemonOpts{AskHuman: ask, Timeout: 75 * time.Second, NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/http/request", body, &resp, agentwire.DaemonOpts{AskHuman: ask, Timeout: 75 * time.Second, NoRetry: true}); err != nil {
 		fmt.Fprintln(stderr, "Error:", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

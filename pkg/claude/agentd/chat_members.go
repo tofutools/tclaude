@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -44,7 +44,7 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 		}
 	}
 	if !isOperatorsName(name) {
-		found, matches, err := agent.ResolveSelectorCached(name)
+		found, matches, err := agentwire.ResolveSelectorCached(name)
 		if err != nil {
 			e := &chatRefError{status: http.StatusNotFound, code: "not_found", message: err.Error()}
 			if len(matches) > 0 {
@@ -591,7 +591,7 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	case chatFold(who) == "me" || by.operator() && chatFold(who) == db.ChatOperator:
 		return c, by.ID, true
 	}
-	found, _, err := agent.ResolveSelectorCached(who)
+	found, _, err := agentwire.ResolveSelectorCached(who)
 	if err == nil {
 		id, err = db.AgentIDForConv(found.ConvID)
 	}

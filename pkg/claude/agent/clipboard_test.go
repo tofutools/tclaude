@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // TestRunClipboard_EmptyRejected: a body that is empty or whitespace-only
@@ -35,16 +36,16 @@ func TestRunClipboard_TooLongRejected(t *testing.T) {
 // the empty-check trims. Stubs the daemon so no socket is needed.
 func TestRunClipboard_SendsVerbatim(t *testing.T) {
 	prevAvail := DaemonAvailableImpl
-	prevReq := DaemonRequestImpl
+	prevReq := agentwire.DaemonRequestImpl
 	t.Cleanup(func() {
 		DaemonAvailableImpl = prevAvail
-		DaemonRequestImpl = prevReq
+		agentwire.DaemonRequestImpl = prevReq
 	})
 	DaemonAvailableImpl = func() bool { return true }
 
 	var capturedBody map[string]any
 	var capturedPath string
-	DaemonRequestImpl = func(_ /*method*/, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_ /*method*/, path string, in, out any, _ agentwire.DaemonOpts) error {
 		capturedPath = path
 		if m, ok := in.(map[string]any); ok {
 			capturedBody = m

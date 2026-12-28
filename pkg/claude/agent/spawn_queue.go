@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -192,7 +193,7 @@ func runQueueRm(p *queueRmParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	path := "/v1/spawn-queue/" + strconv.FormatInt(p.ID, 10)
-	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

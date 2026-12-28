@@ -291,7 +291,7 @@ func TestRefreshBranchLink_DoesNotWipePROnResolverMiss(t *testing.T) {
 // branch string becomes argv.
 //
 // The branch reaching this file is NOT daemon-derived, despite arriving through
-// agent.ResolveLocation: it comes from `agent_workspace` (written verbatim by
+// agentwire.ResolveLocation: it comes from `agent_workspace` (written verbatim by
 // the agent's own statusline broker) or from `conv_index.git_branch` (a
 // free-form transcript string). So it is attacker-chosen text handed to a
 // subprocess run with the operator's GitHub credentials.

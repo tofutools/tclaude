@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -163,7 +163,7 @@ func peerStructureBody(body []byte, out any, keys ...string) *peerStructureFailu
 
 // peerAgentConv resolves an agent selector to a conversation the peer sees.
 func peerAgentConv(v *peerView, selector string) (string, *peerStructureFailure) {
-	res, _, err := agent.ResolveSelector(strings.TrimSpace(selector))
+	res, _, err := agentwire.ResolveSelector(strings.TrimSpace(selector))
 	if err != nil || res == nil || !peerAgentActionAllowed(v.peer.InstanceID, res.ConvID, "") {
 		return "", peerStructureRefusal(http.StatusNotFound, "not_found", "object not found")
 	}

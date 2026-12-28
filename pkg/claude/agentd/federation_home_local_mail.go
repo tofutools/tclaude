@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -103,7 +103,7 @@ func queueLocalHomeMail(m *db.AgentMessage, attachments []db.AgentMessageAttachm
 		return 0, 0, true, e
 	}
 	sender, _ := db.AgentIDForConv(m.FromConv)
-	name := agent.TitleFor(m.FromConv)
+	name := agentwire.TitleFor(m.FromConv)
 	if m.OperatorAuthored {
 		name = "human operator"
 	}

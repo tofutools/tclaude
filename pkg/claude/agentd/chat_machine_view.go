@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -66,7 +66,7 @@ type chatPostedFromThere struct {
 	DeletedAt  string                             `json:"deleted_at"`
 	Mentioned  []chatParticipant                  `json:"mentioned"`
 	Unresolved []string                           `json:"unresolved"`
-	Channels   []agent.ChatLink                   `json:"channels"`
+	Channels   []agentwire.ChatLink               `json:"channels"`
 	Files      []*dashboardHumanMessageAttachment `json:"files"`
 	Told       []struct {
 		chatParticipant
@@ -360,13 +360,13 @@ func (v *chatMachineView) task(one any) any {
 
 // links are the channels that a post names with "#". Their address is the id: the machine calls
 // their groups as it does now, which need not be a name that is known here.
-func (v *chatMachineView) links(in []agent.ChatLink) []agent.ChatLink {
-	var out []agent.ChatLink
+func (v *chatMachineView) links(in []agentwire.ChatLink) []agentwire.ChatLink {
+	var out []agentwire.ChatLink
 	for _, l := range in {
 		if !db.IsChatChannelID(l.ID) || l.Kind != db.ChatMain && l.Kind != db.ChatTopic {
 			continue
 		}
-		out = append(out, agent.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.at(l.ID),
+		out = append(out, agentwire.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.at(l.ID),
 			Name: v.channelName(l.Name), Group: chatOutsideLine(l.Group, 200), Kind: l.Kind})
 	}
 	return out
@@ -391,13 +391,13 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	case id == db.ChatEveryone:
 		return chatParticipant{ID: id, Name: id}
 	case id == db.ChatOperator:
-		return chatParticipant{ID: v.at(db.ChatOperator), Name: agent.ElsewhereName(db.ChatElsewhere{Machine: v.machine}, "")}
+		return chatParticipant{ID: v.at(db.ChatOperator), Name: agentwire.ElsewhereName(db.ChatElsewhere{Machine: v.machine}, "")}
 	case strings.HasPrefix(id, db.AgentIDPrefix):
 		e, ok := db.ParseChatElsewhere(db.ChatElsewhere{Machine: v.machine, Agent: id}.String())
 		if !ok {
 			return somebody
 		}
-		return chatParticipant{ID: v.at(id), Name: agent.ElsewhereName(e, name)}
+		return chatParticipant{ID: v.at(id), Name: agentwire.ElsewhereName(e, name)}
 	}
 	e, ok := db.ParseChatElsewhere(id)
 	switch {
@@ -410,11 +410,11 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	case e.Machine == v.ours:
 		return chatParticipant{ID: id, Name: "the operator of this machine, says " + v.ref}
 	case e.Agent == "":
-		return chatParticipant{ID: db.ChatOperator + "@" + e.Machine, Name: agent.ElsewhereName(e, "")}
+		return chatParticipant{ID: db.ChatOperator + "@" + e.Machine, Name: agentwire.ElsewhereName(e, "")}
 	}
 	// One of a third machine comes with the name that this one has for it.
 	name, _, _ = strings.Cut(name, "@")
-	return chatParticipant{ID: e.Agent + "@" + e.Machine, Name: agent.ElsewhereName(e, name)}
+	return chatParticipant{ID: e.Agent + "@" + e.Machine, Name: agentwire.ElsewhereName(e, name)}
 }
 
 // chatOutsideText is a text from another machine without what moves a cursor or turns the reading

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/noderun"
 	"github.com/tofutools/tclaude/pkg/testutil"
 	"os"
@@ -14,8 +15,8 @@ import (
 )
 
 func TestHubRunCLIGatesAndNoRetries(t *testing.T) {
-	oldAvailable, oldRequest := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvailable, oldRequest })
+	oldAvailable, oldRequest := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvailable, oldRequest })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	file := filepath.Join(testutil.CanonicalTempDir(t), "script")
 	require.NoError(t, os.WriteFile(file, []byte("printf operator-script"), 0600))
@@ -25,7 +26,7 @@ func TestHubRunCLIGatesAndNoRetries(t *testing.T) {
 		method, tail string
 	}{{hubRunParams{}, "GET", "run"}, {hubRunParams{File: file, Timeout: time.Minute, NoWait: true}, "POST", "run"}, {hubRunParams{Job: id}, "GET", "run/jobs/" + id}, {hubRunParams{Job: id, Log: "stdout", Offset: 3}, "GET", "run/jobs/" + id + "/logs?stream=stdout&offset=3"}} {
 		called := false
-		agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 			called = true
 			require.Equal(t, tc.method, method)
 			require.Equal(t, "/v1/federation/hub/"+tc.tail, path)

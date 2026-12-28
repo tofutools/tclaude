@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -49,7 +49,7 @@ import (
 
 // spawnProfileJSON is the wire shape for a spawn profile; the one definition
 // lives in the agent package so the CLI and the daemon cannot drift.
-type spawnProfileJSON = agent.SpawnProfileJSON
+type spawnProfileJSON = agentwire.SpawnProfileJSON
 
 // profileToJSON projects a db.SpawnProfile onto the wire shape.
 func profileToJSON(p *db.SpawnProfile) spawnProfileJSON {
@@ -329,13 +329,13 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	if !isValidInitialMessage(im) {
 		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
 			fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
-				"are allowed but other control characters are not", agent.MaxInitialMessageBytes)}
+				"are allowed but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 	startupContext := strings.TrimSpace(body.StartupContext)
 	if !isValidInitialMessage(startupContext) {
 		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
 			fmt.Sprintf("startup_context must be at most %d characters; newlines and tabs "+
-				"are allowed but other control characters are not", agent.MaxInitialMessageBytes)}
+				"are allowed but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 
 	// Birth-time permission overrides: same registry + effect validation the
@@ -684,7 +684,7 @@ func handleGlobalDefaultSpawnProfile(w http.ResponseWriter, r *http.Request) {
 // config, and this reads a conv's launch fields + granted permissions, the same
 // human-level capture the group→template snapshot does per member.
 //
-// The {agent} selector resolves via agent.ResolveSelector (agent_id, conv-id,
+// The {agent} selector resolves via agentwire.ResolveSelector (agent_id, conv-id,
 // title / prefix). This is the profile twin of handleTemplateFromGroup's
 // preview mode.
 func handleSpawnProfileFromAgent(w http.ResponseWriter, r *http.Request) {
@@ -703,8 +703,8 @@ func handleSpawnProfileFromAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "agent is required")
 		return
 	}
-	res, matches, err := agent.ResolveSelector(body.Agent)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	res, matches, err := agentwire.ResolveSelector(body.Agent)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      "selector matches multiple conversations",
 			"code":       "ambiguous",

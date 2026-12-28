@@ -85,7 +85,7 @@ func TestSandboxProfileDraftForwardsRetiredFieldsToTheDaemon(t *testing.T) {
 	assertForwardedVerbatim(t, wrapper.Profile)
 }
 
-// assertForwardedVerbatim re-marshals what the CLI handed DaemonRequest and
+// assertForwardedVerbatim re-marshals what the CLI handed agentwire.DaemonRequest and
 // checks the retired field survived. Marshalling is the point: a struct that
 // merely holds the field would still drop it on the way out.
 func assertForwardedVerbatim(t *testing.T, body any) {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -74,7 +74,7 @@ func TestFedSpawnLaunchSettingsApplyPerField(t *testing.T) {
 
 	// An explicit empty survives into the launch body: the profile tiers
 	// must not refill a prompt set or permission map sent empty.
-	raw, err := fedSpawnLaunchBody(agent.SpawnRequest{Name: "w", Descr: "spawned for x"}, got.Launch)
+	raw, err := fedSpawnLaunchBody(agentwire.SpawnRequest{Name: "w", Descr: "spawned for x"}, got.Launch)
 	require.NoError(t, err)
 	var body map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(raw, &body))

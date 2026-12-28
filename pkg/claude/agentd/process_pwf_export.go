@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/pwf"
@@ -94,7 +94,7 @@ func pwfAgentRoles(r *http.Request) (func(string) string, error) {
 				if performer, err := db.GetAgent(agentID); strings.TrimSpace(row.Role) == "" || err != nil || !performer.Active() {
 					continue
 				}
-				members = append(members, processPerformerCandidate{AgentID: agentID, ConvID: row.ConvID, Name: agent.FreshTitle(row.ConvID), Role: strings.TrimSpace(row.Role)})
+				members = append(members, processPerformerCandidate{AgentID: agentID, ConvID: row.ConvID, Name: agentwire.FreshTitle(row.ConvID), Role: strings.TrimSpace(row.Role)})
 			}
 		}
 	}

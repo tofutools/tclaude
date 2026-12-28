@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/tmuxctl"
@@ -351,7 +351,7 @@ func agentGenerationForConv(convID string) (agentID string, superseded bool) {
 
 func backgroundConvTitle(convID string) string {
 	title := shownTitleOf(convID)
-	if title == "" || title == agent.UnknownTitle {
+	if title == "" || title == agentwire.UnknownTitle {
 		return short8(convID)
 	}
 	return title

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,12 +31,12 @@ type writeProofChallenge struct {
 	Dirs     []string `json:"dirs"`
 }
 
-// writeProofChallengeFromError extracts a challenge from a DaemonError, or
+// writeProofChallengeFromError extracts a challenge from an agentwire.DaemonError, or
 // nil when err is anything else. The daemon runs as the human and is
 // trusted, but the filename is still shape-checked so a malformed response
 // can never make the CLI write outside the challenged directories.
 func writeProofChallengeFromError(err error) *writeProofChallenge {
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if !errors.As(err, &de) || de.Code != WriteProofRequiredCode || len(de.Raw) == 0 {
 		return nil
 	}
@@ -105,7 +106,7 @@ func withWriteProofToken(body map[string]any, token string) map[string]any {
 	return out
 }
 
-// DaemonRequestWithWriteProof is DaemonRequest plus transparent handling of
+// DaemonRequestWithWriteProof is agentwire.DaemonRequest plus transparent handling of
 // the daemon's dir write-proof challenge. mkBody builds the request body for
 // a given write_proof_token — it is called with "" for the first attempt
 // and, if the daemon answers with a challenge the CLI can satisfy (create
@@ -113,8 +114,8 @@ func withWriteProofToken(body map[string]any, token string) map[string]any {
 // challenge's token. Any other error — including a challenge whose proof
 // file cannot be created because the caller's sandbox forbids the write —
 // is returned as-is for the caller to print.
-func DaemonRequestWithWriteProof(method, path string, mkBody func(writeProofToken string) any, out any, opts DaemonOpts) error {
-	err := DaemonRequest(method, path, mkBody(""), out, opts)
+func DaemonRequestWithWriteProof(method, path string, mkBody func(writeProofToken string) any, out any, opts agentwire.DaemonOpts) error {
+	err := agentwire.DaemonRequest(method, path, mkBody(""), out, opts)
 	ch := writeProofChallengeFromError(err)
 	if ch == nil {
 		return err
@@ -123,7 +124,7 @@ func DaemonRequestWithWriteProof(method, path string, mkBody func(writeProofToke
 	if ansErr != nil {
 		return ansErr
 	}
-	retryErr := DaemonRequest(method, path, mkBody(ch.Token), out, opts)
+	retryErr := agentwire.DaemonRequest(method, path, mkBody(ch.Token), out, opts)
 	if retryErr != nil {
 		cleanup()
 	}

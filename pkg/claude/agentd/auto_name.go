@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -218,7 +218,7 @@ func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {
 
 // autoNameAvailable keeps generated display names usable as selectors.
 // Existing custom, pending, summary, and first-prompt titles all participate
-// because agent.CachedTitle applies the same precedence as selector matching.
+// because agentwire.CachedTitle applies the same precedence as selector matching.
 func autoNameAvailable(agentID, name string) bool {
 	rows, err := db.ListAllConvIndex()
 	if err != nil {
@@ -229,7 +229,7 @@ func autoNameAvailable(agentID, name string) bool {
 		return false
 	}
 	for _, row := range rows {
-		if agent.CachedTitleFromParts(row, pendingByConv[row.ConvID]) == name {
+		if agentwire.CachedTitleFromParts(row, pendingByConv[row.ConvID]) == name {
 			return false
 		}
 	}
@@ -246,7 +246,7 @@ func autoNameAvailable(agentID, name string) bool {
 		if actorRow.AgentID == agentID {
 			continue
 		}
-		if agent.CachedTitle(actorRow.CurrentConvID) == name {
+		if agentwire.CachedTitle(actorRow.CurrentConvID) == name {
 			return false
 		}
 	}

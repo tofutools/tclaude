@@ -7,14 +7,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 func TestCronCLI_AddSpawnContract(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
 	var sent map[string]any
-	DaemonRequestImpl = func(method, path string, body, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, body, out any, _ agentwire.DaemonOpts) error {
 		require.Equal(t, http.MethodPost, method)
 		require.Equal(t, "/v1/cron", path)
 		sent = body.(map[string]any)
@@ -48,13 +49,13 @@ func TestCronCLI_SpawnRejectsSubsecondDeadline(t *testing.T) {
 }
 
 func TestCronCLI_RetiredOwnerDenialIsAnError(t *testing.T) {
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, _, _ any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, _, _ any, _ agentwire.DaemonOpts) error {
 		require.Equal(t, http.MethodPost, method)
 		assert.Contains(t, []string{"/v1/cron/7/enable", "/v1/cron/7/run-now"}, path)
-		return &DaemonError{
+		return &agentwire.DaemonError{
 			Status: http.StatusConflict,
 			Code:   "not_runnable",
 			Msg:    "cron job owner is retired; the requested action was not applied",

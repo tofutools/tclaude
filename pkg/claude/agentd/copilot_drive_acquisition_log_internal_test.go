@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // The Copilot drive acquisition LOG is the last line of defence for a spawn
@@ -22,18 +22,18 @@ import (
 // to a global logger swap. If you are here because you are removing the call,
 // the condition to satisfy first is TCL-1104: every surface renders the echo.
 func TestCopilotDriveAcquisitionLog(t *testing.T) {
-	ambient := &agent.ResolvedLaunch{CopilotAPI: agent.ResolvedField{
+	ambient := &agentwire.ResolvedLaunch{CopilotAPI: agentwire.ResolvedField{
 		Value: "api", Source: `group default profile "copilot-api-on"`}}
 	assert.Equal(t, `copilot_api: api (group default profile "copilot-api-on")`,
 		copilotDriveAcquisitionLog(ambient),
 		"an acquisition from a tier nobody typed must be logged, naming the tier")
 
 	// The three silences, each for its own reason.
-	assert.Empty(t, copilotDriveAcquisitionLog(&agent.ResolvedLaunch{
-		CopilotAPI: agent.ResolvedField{Value: "api", Source: agent.ProvExplicit}}),
+	assert.Empty(t, copilotDriveAcquisitionLog(&agentwire.ResolvedLaunch{
+		CopilotAPI: agentwire.ResolvedField{Value: "api", Source: agentwire.ProvExplicit}}),
 		"the caller asked for the drive; telling them they asked is noise")
-	assert.Empty(t, copilotDriveAcquisitionLog(&agent.ResolvedLaunch{
-		CopilotAPI: agent.ResolvedField{Value: "", Source: agent.ProvHarnessDefault}}),
+	assert.Empty(t, copilotDriveAcquisitionLog(&agentwire.ResolvedLaunch{
+		CopilotAPI: agentwire.ResolvedField{Value: "", Source: agentwire.ProvHarnessDefault}}),
 		"send-keys is the known-good default and has nothing to disclose")
 	assert.Empty(t, copilotDriveAcquisitionLog(nil),
 		"a caller with no echo at all must not panic on the way to saying nothing")

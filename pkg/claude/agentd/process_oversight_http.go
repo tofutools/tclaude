@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -455,7 +455,7 @@ func processOverseerRefOf(selector string) (string, error) {
 	case "operator", "human", processOwnerOperator:
 		return processOwnerOperator, nil
 	}
-	resolved, _, err := agent.ResolveSelector(selector)
+	resolved, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || resolved == nil || resolved.AgentID == "" || !activeProcessAgent(resolved.AgentID) {
 		return "", fmt.Errorf("overseer %q is not an active agent", selector)
 	}

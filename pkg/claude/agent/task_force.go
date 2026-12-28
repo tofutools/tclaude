@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -169,7 +170,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 		return withWriteProofToken(body, writeProofToken)
 	}
 	err = DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/deploy",
-		deployBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask})
+		deployBody, &resp, agentwire.DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask})
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		// The deploy failed after we created a worktree for it. Remove the
@@ -179,7 +180,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 		// cut for the worktree goes with it, so a retry cuts a fresh one from
 		// --worktree-base; a pre-existing branch survives.
 		if createdWorktree != "" {
-			if de, ok := err.(*DaemonError); ok && de.Status == http.StatusGatewayTimeout {
+			if de, ok := err.(*agentwire.DaemonError); ok && de.Status == http.StatusGatewayTimeout {
 				fmt.Fprintf(stderr, "Note: kept the worktree %s — the force may still be coming up.\n", createdWorktree)
 			} else {
 				undoSpawnWorktree(stderr, createdWorktree, discardWorktree, "deploy", 0)
@@ -206,7 +207,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 			printAgentLaunchProvenance(stdout, a.Resolved)
 			continue
 		}
-		tags := []string{"conv " + short(a.ConvID)}
+		tags := []string{"conv " + agentwire.ShortID(a.ConvID)}
 		if a.Owner {
 			tags = append(tags, "owner")
 		}
@@ -301,8 +302,8 @@ func runTaskForceStandDown(p *taskForceStandDownParams, stdout, stderr io.Writer
 		WavesCancelled int                 `json:"waves_cancelled"`
 		Warnings       []string            `json:"warnings,omitempty"`
 	}
-	opts := DaemonOpts{AskHuman: ask}
-	if err := DaemonRequest(http.MethodPost, path, nil, &resp, opts); err != nil {
+	opts := agentwire.DaemonOpts{AskHuman: ask}
+	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -333,5 +334,5 @@ func oneLine(s string) string {
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
 		s = strings.TrimSpace(s[:i]) + " …"
 	}
-	return truncate(s, 100)
+	return agentwire.Truncate(s, 100)
 }

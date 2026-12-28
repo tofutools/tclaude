@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // A refusal exits 5 (rcAuth), apart from an I/O failure (4), whatever code
@@ -18,13 +19,13 @@ func TestMapDaemonErrorToRCExitsFiveOnARefusal(t *testing.T) {
 		err  error
 		want int
 	}{
-		{"permission", &DaemonError{Status: http.StatusForbidden, Code: "permission"}, rcAuth},
-		{"auth", &DaemonError{Status: http.StatusUnauthorized, Code: "auth"}, rcAuth},
-		{"specific 403", &DaemonError{Status: http.StatusForbidden, Code: "operator_only"}, rcAuth},
-		{"federation 403", &DaemonError{Status: http.StatusForbidden, Code: "permission_denied"}, rcAuth},
-		{"not found", &DaemonError{Status: http.StatusNotFound, Code: "not_found"}, rcNotFound},
-		{"invalid arg", &DaemonError{Status: http.StatusBadRequest, Code: "invalid_arg"}, rcInvalidArg},
-		{"daemon failure", &DaemonError{Status: http.StatusInternalServerError, Code: "io"}, rcIOFailure},
+		{"permission", &agentwire.DaemonError{Status: http.StatusForbidden, Code: "permission"}, rcAuth},
+		{"auth", &agentwire.DaemonError{Status: http.StatusUnauthorized, Code: "auth"}, rcAuth},
+		{"specific 403", &agentwire.DaemonError{Status: http.StatusForbidden, Code: "operator_only"}, rcAuth},
+		{"federation 403", &agentwire.DaemonError{Status: http.StatusForbidden, Code: "permission_denied"}, rcAuth},
+		{"not found", &agentwire.DaemonError{Status: http.StatusNotFound, Code: "not_found"}, rcNotFound},
+		{"invalid arg", &agentwire.DaemonError{Status: http.StatusBadRequest, Code: "invalid_arg"}, rcInvalidArg},
+		{"daemon failure", &agentwire.DaemonError{Status: http.StatusInternalServerError, Code: "io"}, rcIOFailure},
 		{"unreachable", errors.New("dial unix: connection refused"), rcIOFailure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,6 +33,6 @@ func TestMapDaemonErrorToRCExitsFiveOnARefusal(t *testing.T) {
 		})
 	}
 	// The séance command agrees for the shared codes, and keeps its own.
-	assert.Equal(t, rcAuth, mapSeanceDaemonErrorToRC(&DaemonError{Status: http.StatusForbidden, Code: "permission"}))
-	assert.Equal(t, rcInvalidArg, mapSeanceDaemonErrorToRC(&DaemonError{Status: http.StatusBadRequest, Code: "unsupported_harness"}))
+	assert.Equal(t, rcAuth, mapSeanceDaemonErrorToRC(&agentwire.DaemonError{Status: http.StatusForbidden, Code: "permission"}))
+	assert.Equal(t, rcInvalidArg, mapSeanceDaemonErrorToRC(&agentwire.DaemonError{Status: http.StatusBadRequest, Code: "unsupported_harness"}))
 }

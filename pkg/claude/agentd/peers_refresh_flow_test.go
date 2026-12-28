@@ -16,7 +16,7 @@ import (
 // The paper-cut this guards: handlePeers used to read titles straight
 // from db.GetConvIndex, so a never-indexed agent rendered as the bare
 // "(unknown)" placeholder. handlePeers now resolves names through
-// agent.FreshTitle, which refreshes the conv_index row from the
+// agentwire.FreshTitle, which refreshes the conv_index row from the
 // underlying .jsonl first — the same source-of-truth refresh the
 // dashboard already did. The name surfaces with no manual `conv ls`.
 func TestPeers_RefreshesNeverIndexedMemberFromSource(t *testing.T) {

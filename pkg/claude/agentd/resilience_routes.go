@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -173,7 +173,7 @@ func resolveAgentSelectorForResilience(sel string) (string, string, error) {
 			return a.AgentID, a.CurrentConvID, nil
 		}
 	}
-	res, _, err := agent.ResolveSelector(sel)
+	res, _, err := agentwire.ResolveSelector(sel)
 	if err != nil {
 		return "", "", err
 	}

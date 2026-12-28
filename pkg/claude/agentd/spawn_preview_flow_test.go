@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
@@ -21,13 +21,13 @@ import (
 // handler itself and answers with each field's value and source, without
 // spawning anything.
 
-func spawnPreview(t *testing.T, h http.Handler, group string, body map[string]any) (int, agent.ResolvedLaunch, string) {
+func spawnPreview(t *testing.T, h http.Handler, group string, body map[string]any) (int, agentwire.ResolvedLaunch, string) {
 	t.Helper()
 	req := testharness.JSONRequest(t, http.MethodPost, "/api/groups/"+group+"/spawn-preview", body)
 	req.Header.Set("Origin", "http://127.0.0.1:0")
 	rec := testharness.Serve(h, agentd.AsHumanPeer(req))
 	var out struct {
-		Resolved agent.ResolvedLaunch `json:"resolved"`
+		Resolved agentwire.ResolvedLaunch `json:"resolved"`
 	}
 	if rec.Code == http.StatusOK {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
@@ -50,20 +50,20 @@ func TestSpawnPreview_ResolvesWithoutSpawning(t *testing.T) {
 	code, got, raw := spawnPreview(t, h, "crew", map[string]any{"name": "w", "profile": "worker"})
 	require.Equal(t, http.StatusOK, code, raw)
 	require.NotNil(t, got.RemoteControl)
-	assert.Equal(t, agent.ResolvedField{Value: "true", Source: "group remote-control policy"}, *got.RemoteControl)
+	assert.Equal(t, agentwire.ResolvedField{Value: "true", Source: "group remote-control policy"}, *got.RemoteControl)
 	require.NotNil(t, got.AutoMemory)
 	assert.Equal(t, "true", got.AutoMemory.Value)
 	assert.Contains(t, got.AutoMemory.Source, "worker")
 	require.NotNil(t, got.PeerMessaging)
-	assert.Equal(t, agent.ResolvedField{Value: "false", Source: agent.ProvHarnessDefault}, *got.PeerMessaging)
+	assert.Equal(t, agentwire.ResolvedField{Value: "false", Source: agentwire.ProvHarnessDefault}, *got.PeerMessaging)
 	assert.Equal(t, "opus", got.Model.Value)
 	assert.Equal(t, "claude", got.Harness.Value)
 
 	code, got, raw = spawnPreview(t, h, "crew", map[string]any{"name": "w", "profile": "worker",
 		"remote_control": false, "peer_messaging": true})
 	require.Equal(t, http.StatusOK, code, raw)
-	assert.Equal(t, agent.ResolvedField{Value: "false", Source: agent.ProvExplicit}, *got.RemoteControl)
-	assert.Equal(t, agent.ResolvedField{Value: "true", Source: agent.ProvExplicit}, *got.PeerMessaging)
+	assert.Equal(t, agentwire.ResolvedField{Value: "false", Source: agentwire.ProvExplicit}, *got.RemoteControl)
+	assert.Equal(t, agentwire.ResolvedField{Value: "true", Source: agentwire.ProvExplicit}, *got.PeerMessaging)
 
 	code, _, raw = spawnPreview(t, h, "crew", map[string]any{"name": "w", "profile": "nope"})
 	assert.Equal(t, http.StatusBadRequest, code, "the preview refuses what the spawn would: %s", raw)
@@ -191,7 +191,7 @@ func TestSpawnPreview_RelaunchRowsMatchTheLiveRead(t *testing.T) {
 	for key, row := range got.RelaunchPolicy {
 		assert.Equal(t, map[string]string{"value": row.Value, "source": row.Source, "kind": row.Kind}, live[key], key)
 	}
-	assert.Equal(t, agent.ResolvedField{Value: "reuse", Source: "this spawn", Kind: "explicit"}, got.RelaunchPolicy["sandbox_profile_contents"])
+	assert.Equal(t, agentwire.ResolvedField{Value: "reuse", Source: "this spawn", Kind: "explicit"}, got.RelaunchPolicy["sandbox_profile_contents"])
 	assert.Equal(t, "profile", got.RelaunchPolicy["group_env"].Kind)
 	assert.Equal(t, "profile crew-default", got.RelaunchPolicy["harness_config"].Source)
 }

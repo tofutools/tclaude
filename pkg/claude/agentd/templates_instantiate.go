@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -329,9 +329,9 @@ type instantiateAgentResult struct {
 	// that disclosure is now the CopilotAPI field of this echo. Two disclosure
 	// mechanisms for one fact is the failure being avoided, so the old one is
 	// gone rather than deprecated.
-	Resolved  *agent.ResolvedLaunch `json:"resolved,omitempty"`
-	ErrorKind string                `json:"error_kind,omitempty"`
-	Error     string                `json:"error,omitempty"`
+	Resolved  *agentwire.ResolvedLaunch `json:"resolved,omitempty"`
+	ErrorKind string                    `json:"error_kind,omitempty"`
+	Error     string                    `json:"error,omitempty"`
 }
 
 // handleTemplateInstantiate creates a fresh group from a template and

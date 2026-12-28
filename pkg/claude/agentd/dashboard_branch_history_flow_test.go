@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -14,7 +14,7 @@ import (
 // branch-history feature has two halves and this pins both end to end:
 //
 //  1. A conversation re-scan records the branch in conv_branch_history
-//     (agent.FreshConvRowResolved → convops.ScanAndUpsertFile →
+//     (agentwire.FreshConvRowResolved → convops.ScanAndUpsertFile →
 //     RebuildConvBranchHistoryScan).
 //  2. The dashboard's branch-link resolver — which already shells out
 //     to gh for the agent's branch — stamps the PR snapshot onto that
@@ -55,7 +55,7 @@ func TestConvBranchHistory_ScanThenPRStamp(t *testing.T) {
 
 	// Phase 1: the conv re-scan populates conv_branch_history off the
 	// .jsonl turns — one 'scan' row, no PR resolved yet.
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 
 	rows, err := db.ListConvBranchHistory(conv)
 	require.NoError(t, err)

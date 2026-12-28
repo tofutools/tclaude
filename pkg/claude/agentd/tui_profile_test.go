@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // The console posts a profile NAME and lets the daemon resolve what that
@@ -137,7 +137,7 @@ func TestTUISpawnEmptiedNameBoxIsStatedNotSilent(t *testing.T) {
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(body, &gotFields))
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 
 	m := newTUIModel(api)

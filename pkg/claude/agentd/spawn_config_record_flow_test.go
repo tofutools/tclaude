@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -43,9 +43,9 @@ func TestSpawn_RecordsInitialSpawnConfigVerbatim(t *testing.T) {
 		`SELECT initial_spawn_config FROM agents WHERE agent_id = ?`, agentID).Scan(&cfg))
 	require.NotEmpty(t, cfg, "spawn config must be recorded")
 
-	// The column holds the agent.SpawnRequest JSON verbatim — the request as
+	// The column holds the agentwire.SpawnRequest JSON verbatim — the request as
 	// sent, NOT the server-resolved params (so the [1m] alias survives intact).
-	var req agent.SpawnRequest
+	var req agentwire.SpawnRequest
 	require.NoErrorf(t, json.Unmarshal([]byte(cfg), &req),
 		"stored config must be SpawnRequest JSON; got %s", cfg)
 	assert.Equal(t, "opus[1m]", req.Model, "verbatim model selection incl. the 1M variant")
@@ -68,7 +68,7 @@ func TestSpawn_RecordsOmittedNameInInitialSpawnConfig(t *testing.T) {
 	var cfg string
 	require.NoError(t, d.QueryRow(
 		`SELECT initial_spawn_config FROM agents WHERE agent_id = ?`, agentID).Scan(&cfg))
-	var req agent.SpawnRequest
+	var req agentwire.SpawnRequest
 	require.NoError(t, json.Unmarshal([]byte(cfg), &req))
 	assert.Empty(t, req.Name,
 		"requested config preserves the omitted field; resolved state owns the generated name")
@@ -95,7 +95,7 @@ func TestSpawn_RequestedConfigDoesNotFoldInProfileDefaults(t *testing.T) {
 	var raw string
 	require.NoError(t, d.QueryRow(
 		`SELECT initial_spawn_config FROM agents WHERE agent_id = ?`, agentID).Scan(&raw))
-	var req agent.SpawnRequest
+	var req agentwire.SpawnRequest
 	require.NoError(t, json.Unmarshal([]byte(raw), &req))
 	assert.Equal(t, "profile-debug-defaults", req.Profile)
 	assert.Empty(t, req.Harness, "profile-supplied harness was not requested explicitly")

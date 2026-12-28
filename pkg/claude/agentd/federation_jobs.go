@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
@@ -545,7 +545,7 @@ func (rt *fedRuntime) runJob(parent context.Context, j *db.FederationJob) {
 		result.Code = "harness_policy"
 		return
 	}
-	body := agent.SpawnRequest{Profile: policy.Profile, Model: policy.Model, Cwd: checkout.Path, Harness: fedFirst(policy.Harness, q.Harness), InitialMessage: q.Command, NonInteractive: true, RunTimeoutSeconds: q.Timeout}
+	body := agentwire.SpawnRequest{Profile: policy.Profile, Model: policy.Model, Cwd: checkout.Path, Harness: fedFirst(policy.Harness, q.Harness), InitialMessage: q.Command, NonInteractive: true, RunTimeoutSeconds: q.Timeout}
 	raw, _ := json.Marshal(body)
 	res := serveInternalGroupSpawn(newInternalSpawnRequest(internalSpawnRequest{
 		Ctx:             context.WithValue(ctx, federationJobContextKey{}, launch),

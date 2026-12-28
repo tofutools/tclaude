@@ -14,6 +14,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -76,7 +77,7 @@ func (t chatThread) untold() string {
 func (t chatThread) String() string {
 	out := ""
 	if t.Name != "" {
-		out = "  “" + chatLine(t.Name) + "”"
+		out = "  “" + agentwire.ChatLine(t.Name) + "”"
 	}
 	switch {
 	case t.Replies == 1:
@@ -88,13 +89,13 @@ func (t chatThread) String() string {
 		out += "  done"
 	}
 	if t.WaitsFor != nil {
-		out += "  waits for " + chatLine(t.WaitsFor.Name) + t.untold()
+		out += "  waits for " + agentwire.ChatLine(t.WaitsFor.Name) + t.untold()
 	}
 	if t.Proposed != nil {
-		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
+		out += fmt.Sprintf("  done? %s thinks so, %s confirms", agentwire.ChatLine(t.Proposed.By.Name), agentwire.ChatLine(t.Proposed.To.Name))
 	}
 	if t.Start != nil && t.Start.State == "failed" {
-		out += "  @" + chatLine(t.Start.Name) + " couldn't be started"
+		out += "  @" + agentwire.ChatLine(t.Start.Name) + " couldn't be started"
 	}
 	out += t.taskWords() + t.prWords()
 	return out
@@ -102,19 +103,19 @@ func (t chatThread) String() string {
 
 // chatPosted is the daemon's answer to a post or an edit.
 type chatPosted struct {
-	ID         string      `json:"id"`
-	Seq        int64       `json:"seq"`
-	Thread     string      `json:"thread"`
-	ChannelID  string      `json:"channel_id"`
-	Kind       string      `json:"kind"`
-	Channel    string      `json:"channel_name"`
-	Address    string      `json:"address"`
-	Created    bool        `json:"created"`
-	Mentioned  []chatNamed `json:"mentioned"`
-	Unresolved []string    `json:"unresolved,omitempty"`
-	Files      []chatFile  `json:"files,omitempty"`
-	Channels   []ChatLink  `json:"channels,omitempty"`
-	URL        string      `json:"url,omitempty"`
+	ID         string               `json:"id"`
+	Seq        int64                `json:"seq"`
+	Thread     string               `json:"thread"`
+	ChannelID  string               `json:"channel_id"`
+	Kind       string               `json:"kind"`
+	Channel    string               `json:"channel_name"`
+	Address    string               `json:"address"`
+	Created    bool                 `json:"created"`
+	Mentioned  []chatNamed          `json:"mentioned"`
+	Unresolved []string             `json:"unresolved,omitempty"`
+	Files      []chatFile           `json:"files,omitempty"`
+	Channels   []agentwire.ChatLink `json:"channels,omitempty"`
+	URL        string               `json:"url,omitempty"`
 	// FileLinks asks for proofs of the files that the text names.
 	FileLinks *notifyHumanFileOffer `json:"file_links,omitempty"`
 	// Wakes are the agents that are told of the post.
@@ -142,7 +143,7 @@ type chatToldThere struct {
 func (p chatPosted) printToldThere(stdout io.Writer) {
 	for _, t := range p.ToldThere {
 		if t.Untold != "" {
-			fmt.Fprintf(stdout, "%s is not told of this: %s.\n", chatLine(t.Name), chatLine(t.Untold))
+			fmt.Fprintf(stdout, "%s is not told of this: %s.\n", agentwire.ChatLine(t.Name), agentwire.ChatLine(t.Untold))
 		}
 	}
 }
@@ -162,7 +163,7 @@ func (p chatPosted) printOffline(stdout io.Writer) {
 	names := []string{}
 	for _, w := range p.Wakes {
 		if !w.Online {
-			names = append(names, chatLine(w.Name))
+			names = append(names, agentwire.ChatLine(w.Name))
 		}
 	}
 	switch n := len(names); {
@@ -182,9 +183,9 @@ func (p chatPosted) printMute(stdout io.Writer) {
 		switch w.Mute {
 		case "":
 		case "read":
-			fmt.Fprintf(stdout, "%s cannot run tclaude, and this post cannot be given to it whole.\n", chatLine(w.Name))
+			fmt.Fprintf(stdout, "%s cannot run tclaude, and this post cannot be given to it whole.\n", agentwire.ChatLine(w.Name))
 		default:
-			fmt.Fprintf(stdout, "%s gets this but cannot answer in the chat: it cannot run tclaude.\n", chatLine(w.Name))
+			fmt.Fprintf(stdout, "%s gets this but cannot answer in the chat: it cannot run tclaude.\n", agentwire.ChatLine(w.Name))
 		}
 	}
 }
@@ -199,9 +200,9 @@ func (p chatPosted) printLink(stdout io.Writer) {
 // where is the channel for the eye.
 func (p chatPosted) where() string {
 	if p.Kind == "direct" {
-		return "the direct messages with " + chatLine(p.Channel)
+		return "the direct messages with " + agentwire.ChatLine(p.Channel)
 	}
-	return chatLine(p.Address)
+	return agentwire.ChatLine(p.Address)
 }
 
 // printNames says whom the post names, and which @words name nobody.
@@ -211,7 +212,7 @@ func (p chatPosted) printNames(stdout io.Writer) {
 		if m.ID == "channel" {
 			m.Name = "everybody in the channel"
 		}
-		names = append(names, chatLine(m.Name))
+		names = append(names, agentwire.ChatLine(m.Name))
 	}
 	if len(names) > 0 {
 		fmt.Fprintf(stdout, "It names %s.\n", strings.Join(names, ", "))
@@ -221,7 +222,7 @@ func (p chatPosted) printNames(stdout io.Writer) {
 		return
 	}
 	for _, l := range p.Channels {
-		fmt.Fprintf(stdout, "#%s leads to %s.\n", chatLine(l.Text), chatLine(l.Address))
+		fmt.Fprintf(stdout, "#%s leads to %s.\n", agentwire.ChatLine(l.Text), agentwire.ChatLine(l.Address))
 	}
 	for _, word := range p.Unresolved {
 		if word == "@channel" {
@@ -233,10 +234,10 @@ func (p chatPosted) printNames(stdout io.Writer) {
 			continue
 		}
 		if strings.Contains(strings.TrimPrefix(word, "@"), "@") {
-			fmt.Fprintf(stdout, "%s is not told: nobody of that name on another machine can be named in this channel. Write to them in a channel of theirs, or a message.\n", chatLine(word))
+			fmt.Fprintf(stdout, "%s is not told: nobody of that name on another machine can be named in this channel. Write to them in a channel of theirs, or a message.\n", agentwire.ChatLine(word))
 			continue
 		}
-		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
+		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", agentwire.ChatLine(word))
 	}
 }
 
@@ -244,7 +245,7 @@ func (p chatPosted) printNames(stdout io.Writer) {
 func (p chatPosted) printThere(stdout io.Writer) {
 	names := []string{}
 	for _, t := range p.Told {
-		names = append(names, chatLine(t.Name))
+		names = append(names, agentwire.ChatLine(t.Name))
 	}
 	if len(names) > 0 {
 		fmt.Fprintf(stdout, "It reaches %s.\n", strings.Join(names, ", "))
@@ -252,7 +253,7 @@ func (p chatPosted) printThere(stdout io.Writer) {
 		fmt.Fprintln(stdout, "It reaches nobody there at once.")
 	}
 	for _, word := range p.Unresolved {
-		fmt.Fprintf(stdout, "%s names nobody on %s.\n", chatLine(word), chatLine(p.Machine))
+		fmt.Fprintf(stdout, "%s names nobody on %s.\n", agentwire.ChatLine(word), agentwire.ChatLine(p.Machine))
 	}
 }
 
@@ -467,7 +468,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		if t.Question != nil {
 			asks = *t.Question
 		}
-		text := []rune(chatLine(asks.Body))
+		text := []rune(agentwire.ChatLine(asks.Body))
 		if len(text) > 100 {
 			text = append(text[:99], '…')
 		}
@@ -476,12 +477,12 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		}
 		waits := ""
 		if t.WaitsFor != nil {
-			waits = chatLine(t.WaitsFor.Name) + t.untold()
+			waits = agentwire.ChatLine(t.WaitsFor.Name) + t.untold()
 		}
 		if t.First.TaskFor != nil {
 			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
 		}
-		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
+		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, agentwire.ChatTime(t.UpdatedAt), string(text))
 	}
 	if moreAsked > 0 {
 		fmt.Fprintf(stdout, "… and %d more: --all\n", moreAsked)
@@ -538,10 +539,10 @@ func printChatWaitsThere(stdout io.Writer, there []chatWaitsThere, more int) {
 		if t.Muted {
 			why += ", muted"
 		}
-		fmt.Fprintf(stdout, "%s  %s  %s, %s\n", chatLine(t.Post), chatArg(t.Channel), cmp.Or(why, chatLine(t.Why)), chatTime(t.CreatedAt))
+		fmt.Fprintf(stdout, "%s  %s  %s, %s\n", agentwire.ChatLine(t.Post), chatArg(t.Channel), cmp.Or(why, agentwire.ChatLine(t.Why)), agentwire.ChatTime(t.CreatedAt))
 		switch {
 		case t.Problem != "":
-			fmt.Fprintln(stdout, "  (not read: "+chatLine(t.Problem)+")")
+			fmt.Fprintln(stdout, "  (not read: "+agentwire.ChatLine(t.Problem)+")")
 		case t.AuthorName != "" || t.Body != "":
 			fmt.Fprintln(stdout, "  "+chatOnePost(chatAuthorMarked(t.AuthorName, "", true), t.Body, false, 0))
 		}
@@ -575,7 +576,7 @@ func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var out chatPosted
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.Post, "body": p.Text}, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.Post, "body": p.Text}, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
@@ -609,7 +610,7 @@ func runChatPostDelete(p *chatPostDeleteParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var out chatPosted
-	if err := DaemonRequest(http.MethodDelete, "/v1/chat/posts?"+url.Values{"post": {p.Post}}.Encode(), nil, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/chat/posts?"+url.Values{"post": {p.Post}}.Encode(), nil, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Deleted #%d (%s).\n", out.Seq, out.ID)
@@ -625,12 +626,12 @@ type chatStarted struct {
 }
 
 func (s *chatStarted) String() string {
-	out := "Task for @" + chatLine(s.Name) + " (" + s.ID + ")"
+	out := "Task for @" + agentwire.ChatLine(s.Name) + " (" + s.ID + ")"
 	switch s.State {
 	case "starting":
 		return out + ", which is starting"
 	case "failed":
-		return out + ", which couldn't be started: " + chatLine(s.Why)
+		return out + ", which couldn't be started: " + agentwire.ChatLine(s.Why)
 	}
 	return out
 }

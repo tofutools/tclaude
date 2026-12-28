@@ -8,6 +8,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -27,7 +28,7 @@ func repoRequest(method, path string, body any) {
 		os.Exit(rc)
 	}
 	var out any
-	if e := agent.DaemonRequest(method, path, body, &out, agent.DaemonOpts{}); e != nil {
+	if e := agentwire.DaemonRequest(method, path, body, &out, agentwire.DaemonOpts{}); e != nil {
 		os.Exit(fail(cliStderr, e))
 	}
 	os.Exit(printJSON(cliStdout, out))

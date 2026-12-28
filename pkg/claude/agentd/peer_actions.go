@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -227,7 +227,7 @@ func servePeerAgentAction(w http.ResponseWriter, r *http.Request, v *peerView, r
 			// own orientation names the author too (peerFollowUpAuthorFrom).
 			author := peerFollowUpAuthor(v, a.peer)
 			banner := peerFollowUpBanner(author)
-			if room := agent.MaxInitialMessageBytes - len(banner); len(body.FollowUp) > room {
+			if room := agentwire.MaxInitialMessageBytes - len(banner); len(body.FollowUp) > room {
 				writeError(w, 400, "invalid_follow_up", fmt.Sprintf("a peer's follow-up may be at most %d bytes: the untrusted-content banner takes the rest", room))
 				return
 			}

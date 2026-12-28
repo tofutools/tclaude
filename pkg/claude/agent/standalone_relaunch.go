@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
 )
 
@@ -22,12 +23,12 @@ type standaloneRelaunchResponse struct {
 func init() {
 	conv.StandaloneRelaunchPrepare = func(convID string) (*conv.StandaloneRelaunchPrepared, error) {
 		var out standaloneRelaunchResponse
-		err := DaemonRequestImpl(http.MethodPost, "/v1/relaunch-sandbox/prepare",
-			map[string]any{"conv_id": convID}, &out, DaemonOpts{NoRetry: true})
+		err := agentwire.DaemonRequestImpl(http.MethodPost, "/v1/relaunch-sandbox/prepare",
+			map[string]any{"conv_id": convID}, &out, agentwire.DaemonOpts{NoRetry: true})
 		if err == nil {
 			return &conv.StandaloneRelaunchPrepared{Changes: out.Changes, Warnings: out.Warnings, RemoteControl: out.RemoteControl}, nil
 		}
-		var refused *DaemonError
+		var refused *agentwire.DaemonError
 		switch {
 		case !errors.As(err, &refused):
 			return nil, &conv.StandaloneRelaunchUnavailable{Warning: conv.AgentdNotRunning}
@@ -43,8 +44,8 @@ func init() {
 	}
 	conv.StandaloneRelaunchSettle = func(convID string, launched bool) []string {
 		var out standaloneRelaunchResponse
-		if err := DaemonRequestImpl(http.MethodPost, "/v1/relaunch-sandbox/settle",
-			map[string]any{"conv_id": convID, "launched": launched}, &out, DaemonOpts{NoRetry: true}); err != nil {
+		if err := agentwire.DaemonRequestImpl(http.MethodPost, "/v1/relaunch-sandbox/settle",
+			map[string]any{"conv_id": convID, "launched": launched}, &out, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 			return []string{"could not tell agentd how the relaunch ended: " + err.Error()}
 		}
 		return out.Warnings

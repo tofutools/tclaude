@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -191,9 +192,9 @@ func runGuideCapture(p *guideCaptureParams, stdout, stderr io.Writer) int {
 		FormText string               `json:"form_text"`
 		SavedID  int64                `json:"saved_id"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/dashboard/capture", map[string]any{"save": p.Save, "label": p.Label, "form": p.Form}, &resp, DaemonOpts{Timeout: guideCaptureTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/dashboard/capture", map[string]any{"save": p.Save, "label": p.Label, "form": p.Form}, &resp, agentwire.DaemonOpts{Timeout: guideCaptureTimeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		if de, ok := err.(*DaemonError); ok && de.Code == "permission" {
+		if de, ok := err.(*agentwire.DaemonError); ok && de.Code == "permission" {
 			slug := "dashboard.capture"
 			if strings.Contains(de.Msg, "dashboard.forms.capture") {
 				slug = "dashboard.forms.capture"

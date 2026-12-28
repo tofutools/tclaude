@@ -1,4 +1,4 @@
-package agent
+package agentwire
 
 import (
 	"encoding/json"
@@ -50,12 +50,12 @@ type agentImportView struct {
 		Decision string `json:"decision"`
 	} `json:"permissions"`
 	ManagedScripts bool `json:"managed_script_approval_required"`
-	importOutcome
+	ImportOutcome
 }
 
-// renderAgentImport prints what a person reviews of an agent import: the whole
+// RenderAgentImport prints what a person reviews of an agent import: the whole
 // resolved definition, then what it leaves for them to settle.
-func renderAgentImport(out io.Writer, result []byte, applied bool) {
+func RenderAgentImport(out io.Writer, result []byte, applied bool) {
 	var value any
 	_ = json.Unmarshal(result, &value)
 	pretty, _ := json.MarshalIndent(value, "", "  ")
@@ -63,15 +63,15 @@ func renderAgentImport(out io.Writer, result []byte, applied bool) {
 	var view agentImportView
 	_ = json.Unmarshal(result, &view)
 	if applied {
-		view.print(out)
+		view.Print(out)
 	} else {
 		view.Confirm.print(out)
 	}
 	for _, p := range view.Unresolved {
-		fmt.Fprintf(out, "Unresolved %s %s (original: %q): --set %s=value or --keep-paths\n", shown(p.Item), shown(p.Field), p.Original, shown(p.Name))
+		fmt.Fprintf(out, "Unresolved %s %s (original: %q): --set %s=value or --keep-paths\n", Shown(p.Item), Shown(p.Field), p.Original, Shown(p.Name))
 	}
 	for _, w := range view.CarriedWorkflows {
-		fmt.Fprintf(out, "Also carries workflow %s, not imported here: review it with process-templates import --workflow %s\n", shown(w.Root), shown(w.Key))
+		fmt.Fprintf(out, "Also carries workflow %s, not imported here: review it with process-templates import --workflow %s\n", Shown(w.Root), Shown(w.Key))
 	}
 }
 
@@ -83,7 +83,7 @@ func AgentImportReview(preview []byte) (ImportReview, error) {
 		return ImportReview{}, err
 	}
 	var full, summary strings.Builder
-	renderAgentImport(&full, preview, false)
+	RenderAgentImport(&full, preview, false)
 	fmt.Fprintf(&summary, "Agent: %s, on %s\n", clipped(view.Agent.Name), clipped(view.Agent.Harness))
 	if view.Agent.Role != "" {
 		fmt.Fprintf(&summary, "Role: %s\n", clipped(view.Agent.Role))
@@ -118,7 +118,7 @@ func summarizeSignatures(out io.Writer, signatures []importSignature) {
 		fmt.Fprintln(out, "Signature: none (unverified)")
 	case 1:
 		s := signatures[0]
-		fmt.Fprintf(out, "Signature: %s, key %s (%s)\n", shown(s.Status), shown(s.KeyID), shown(s.Trust))
+		fmt.Fprintf(out, "Signature: %s, key %s (%s)\n", Shown(s.Status), Shown(s.KeyID), Shown(s.Trust))
 	default:
 		fmt.Fprintf(out, "Signatures: %d, see below\n", len(signatures))
 	}
@@ -166,7 +166,7 @@ func clipped(v string) string {
 	if r := []rune(v); len(r) > reviewSummaryChars {
 		v = string(r[:reviewSummaryChars]) + "…"
 	}
-	return shown(v)
+	return Shown(v)
 }
 
 // escapeInvisible writes the format characters JSON encoding lets through as

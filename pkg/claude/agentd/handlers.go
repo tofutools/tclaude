@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/renametitle"
 )
@@ -98,8 +98,8 @@ func handleWhoami(w http.ResponseWriter, r *http.Request) {
 	// Claude Code is unaffected (its /rename writes the .jsonl before the
 	// welcome). UnknownTitle maps back to the "(unnamed)" placeholder
 	// whoami has always shown.
-	title := agent.FreshTitle(p.ConvID)
-	if title == agent.UnknownTitle {
+	title := agentwire.FreshTitle(p.ConvID)
+	if title == agentwire.UnknownTitle {
 		title = "(unnamed)"
 	}
 	groups, _ := db.ListGroupsForConv(p.ConvID)
@@ -142,8 +142,8 @@ func handleLookup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "missing selector")
 		return
 	}
-	res, matches, err := agent.ResolveSelector(selector)
-	if errors.Is(err, agent.ErrAmbiguous) {
+	res, matches, err := agentwire.ResolveSelector(selector)
+	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      "selector matches multiple conversations",
 			"code":       "ambiguous",
@@ -295,7 +295,7 @@ func handlePeers(w http.ResponseWriter, r *http.Request) {
 				pe = &peerEntry{
 					AgentID:           peerAgentID(m.ConvID),
 					ConvID:            m.ConvID,
-					Title:             agent.FreshTitle(m.ConvID),
+					Title:             agentwire.FreshTitle(m.ConvID),
 					Role:              m.Role,
 					Descr:             db.ShownMemberDescr(m.Descr),
 					agentLocationView: locationView(m.ConvID),
@@ -336,7 +336,7 @@ func handlePeers(w http.ResponseWriter, r *http.Request) {
 			byConv[conv] = &peerEntry{
 				AgentID:           e.AgentID,
 				ConvID:            conv,
-				Title:             agent.FreshTitle(conv),
+				Title:             agentwire.FreshTitle(conv),
 				agentLocationView: locationView(conv),
 				Online:            isConvOnlineIn(conv, aliveSessions),
 			}
@@ -398,11 +398,11 @@ func matchVisibleGroup(groups []*db.AgentGroup, sel string) *db.AgentGroup {
 	return nil
 }
 
-func peerEntriesFromResolved(rs []*agent.Resolved) []*peerEntry {
+func peerEntriesFromResolved(rs []*agentwire.Resolved) []*peerEntry {
 	out := make([]*peerEntry, 0, len(rs))
 	for _, r := range rs {
 		out = append(out, &peerEntry{
-			// agent.ResolveSelector already stamped the stable agent_id on
+			// agentwire.ResolveSelector already stamped the stable agent_id on
 			// every candidate, so read it off the resolved handle instead of
 			// a second db.AgentIDForConv lookup.
 			AgentID: r.AgentID,
@@ -411,7 +411,7 @@ func peerEntriesFromResolved(rs []*agent.Resolved) []*peerEntry {
 			// precedence that selected the candidate. In particular, an
 			// ambiguity response for pending-only Codex agents must not render
 			// the very name they matched as blank.
-			Title:             agent.TitleFor(r.ConvID),
+			Title:             agentwire.TitleFor(r.ConvID),
 			agentLocationView: locationView(r.ConvID),
 		})
 	}
@@ -477,10 +477,10 @@ func stampCallerAgentID(resp map[string]any, caller string) {
 // tabs are allowed (and wanted: a multi-line brief keeps its
 // paragraph structure). We still reject other control characters
 // (NUL, escape, carriage return, …) that would corrupt a terminal
-// render, and cap the length at agent.MaxInitialMessageBytes.
+// render, and cap the length at agentwire.MaxInitialMessageBytes.
 //
 // An empty string is valid — it simply means "no initial message".
-func isValidInitialMessage(s string) bool { return validFollowUp(s, agent.MaxInitialMessageBytes) }
+func isValidInitialMessage(s string) bool { return validFollowUp(s, agentwire.MaxInitialMessageBytes) }
 
 // validFollowUp is the same rule with another limit in bytes.
 func validFollowUp(s string, limit int) bool {
@@ -499,9 +499,9 @@ func validFollowUp(s string, limit int) bool {
 }
 
 // isValidSpawnName is the daemon's name for the one spawn-name gate,
-// agent.IsValidSpawnName; the CLI calls the same function, and the dashboard
+// agentwire.IsValidSpawnName; the CLI calls the same function, and the dashboard
 // JS mirror is pinned to the same fixture (agentd/jstest/spawn-name-fixture.json).
-func isValidSpawnName(name string) bool { return agent.IsValidSpawnName(name) }
+func isValidSpawnName(name string) bool { return agentwire.IsValidSpawnName(name) }
 
 // maxSpawnAttachments caps how many attachment paths a single spawn may carry.
 // The dashboard upload endpoint enforces its own per-batch caps; this is the

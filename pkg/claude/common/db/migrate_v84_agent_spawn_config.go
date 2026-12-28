@@ -6,7 +6,7 @@ import (
 )
 
 // migrateV83toV84 adds `agents.initial_spawn_config` — a verbatim JSON snapshot
-// of the spawn request the agent was born from (agent.SpawnRequest: name, role,
+// of the spawn request the agent was born from (agentwire.SpawnRequest: name, role,
 // model, effort, harness, sandbox, approval, remote-control, worktree, …). It is
 // the durable, agent-level record of "what this agent was spawned with" that the
 // schema previously lacked: model/effort live only on the per-generation session
@@ -17,7 +17,7 @@ import (
 // Additive + idempotent (the v76–v83 convention): the table is probed so a
 // partial-schema heal DB without `agents` is a clean skip; the ADD COLUMN is
 // guarded by a pragma_table_info probe so a half-applied run converges on re-run
-// instead of wedging on "duplicate column". NOT NULL DEFAULT '' back-fills every
+// instead of wedging on "duplicate column". NOT NULL DEFAULT ” back-fills every
 // existing row to "no recorded config" with no data pass. One transaction with
 // the version bump; nothing is dropped or rewritten.
 func migrateV83toV84(db *sql.DB) error {

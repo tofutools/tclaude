@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -48,7 +48,7 @@ func (l *taskboardLabeler) learn(id string) string {
 // label is how agent id reads.
 func (l *taskboardLabeler) label(id string) string {
 	name := l.learn(id)
-	short := agent.ShortAgentID(id, "")
+	short := agentwire.ShortAgentID(id, "")
 	switch {
 	case name == "":
 		return short

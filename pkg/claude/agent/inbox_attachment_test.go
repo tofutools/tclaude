@@ -12,17 +12,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func stubAttachments(t *testing.T) {
 	t.Helper()
-	prevAvail, prevReq, prevStream := DaemonAvailableImpl, DaemonRequestImpl, daemonAttachmentStream
+	prevAvail, prevReq, prevStream := DaemonAvailableImpl, agentwire.DaemonRequestImpl, daemonAttachmentStream
 	t.Cleanup(func() {
-		DaemonAvailableImpl, DaemonRequestImpl, daemonAttachmentStream = prevAvail, prevReq, prevStream
+		DaemonAvailableImpl, agentwire.DaemonRequestImpl, daemonAttachmentStream = prevAvail, prevReq, prevStream
 	})
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(_, path string, _, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(_, path string, _, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, "/v1/messages/7/attachments", path)
 		return json.Unmarshal([]byte(`{"attachments":[{"id":1,"name":"a.png"},{"id":2,"name":"b.md"}]}`), out)
 	}

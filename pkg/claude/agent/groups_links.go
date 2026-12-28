@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -293,9 +294,9 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	opts := DaemonOpts{AskHuman: dur}
+	opts := agentwire.DaemonOpts{AskHuman: dur}
 	path := "/v1/groups/" + url.PathEscape(p.From) + "/links"
-	if err := DaemonRequest("POST", path, body, &resp, opts); err != nil {
+	if err := agentwire.DaemonRequest("POST", path, body, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -375,11 +376,11 @@ func runGroupsLinkSetMode(p *groupsLinkSetModeParams, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	opts := DaemonOpts{AskHuman: dur}
+	opts := agentwire.DaemonOpts{AskHuman: dur}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + strconv.FormatInt(id, 10)
 	body := map[string]any{"mode": p.Mode}
 	var resp map[string]any
-	if err := DaemonRequest("PATCH", path, body, &resp, opts); err != nil {
+	if err := agentwire.DaemonRequest("PATCH", path, body, &resp, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -475,7 +476,7 @@ func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 					Messaging        *bool `json:"messaging"`
 				}
 				path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(id)
-				if derr := DaemonRequest("PATCH", path, body, &resp, DaemonOpts{}); derr != nil {
+				if derr := agentwire.DaemonRequest("PATCH", path, body, &resp, agentwire.DaemonOpts{}); derr != nil {
 					fmt.Fprintf(stderr, "Error: %v\n", derr)
 					return MapDaemonErrorToRC(derr)
 				}
@@ -501,7 +502,7 @@ func runGroupsLinkSetChannels(p *groupsLinkSetParams, on bool, stdout, stderr io
 		return rcInvalidArg
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(id)
-	if err := DaemonRequest("PATCH", path, map[string]any{"channels": on}, nil, DaemonOpts{AskHuman: dur}); err != nil {
+	if err := agentwire.DaemonRequest("PATCH", path, map[string]any{"channels": on}, nil, agentwire.DaemonOpts{AskHuman: dur}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -574,9 +575,9 @@ func runGroupsLinkRm(p *groupsLinkRmParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	opts := DaemonOpts{AskHuman: dur}
+	opts := agentwire.DaemonOpts{AskHuman: dur}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(idString)
-	if err := DaemonRequest("DELETE", path, nil, nil, opts); err != nil {
+	if err := agentwire.DaemonRequest("DELETE", path, nil, nil, opts); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

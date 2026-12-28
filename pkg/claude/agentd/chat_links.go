@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -21,7 +21,7 @@ var chatLinkPattern = regexp.MustCompile(`#/?[\p{L}\p{N}]`)
 // chatLinksIn finds the channels that the caller's post names. before are those of an
 // edited post: such a name still means the same one.
 func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel, before []db.ChatLink) ([]db.ChatLink, error) {
-	if !chatLinkPattern.MatchString(body) || !chatLinkPattern.MatchString(agent.ChatWithoutCode(body)) {
+	if !chatLinkPattern.MatchString(body) || !chatLinkPattern.MatchString(agentwire.ChatWithoutCode(body)) {
 		return nil, nil
 	}
 	var channels []*db.ChatChannel
@@ -42,7 +42,7 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 	}
 	names := map[string]meant{}
 	add := func(name string, c *db.ChatChannel, rank int) {
-		name = agent.ChatFold(name)
+		name = agentwire.ChatFold(name)
 		if had, ok := names[name]; ok && had.id != c.ID {
 			if had.rank < rank {
 				return
@@ -91,7 +91,7 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 	}
 	var out []db.ChatLink
 	seen := map[string]bool{}
-	for _, at := range agent.FindChatLinks(body, known) {
+	for _, at := range agentwire.FindChatLinks(body, known) {
 		if id := names[at.Text].id; id != "" && !seen[at.Text] {
 			seen[at.Text] = true
 			out = append(out, db.ChatLink{Text: at.Text, Channel: id})
@@ -102,13 +102,13 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 
 // chatLinkViews are the channels that each of the posts names, as far as the reader, an
 // agent id or operator, can read them.
-func chatLinkViews(reads func(*db.ChatChannel) (bool, error), posts []*db.ChatPost) (map[string][]agent.ChatLink, error) {
+func chatLinkViews(reads func(*db.ChatChannel) (bool, error), posts []*db.ChatPost) (map[string][]agentwire.ChatLink, error) {
 	links, err := db.ChatLinksOf(posts)
 	if err != nil {
 		return nil, err
 	}
 	channels := map[string]*db.ChatChannel{}
-	out := map[string][]agent.ChatLink{}
+	out := map[string][]agentwire.ChatLink{}
 	for post, list := range links {
 		for _, l := range list {
 			c, asked := channels[l.Channel]
@@ -127,7 +127,7 @@ func chatLinkViews(reads func(*db.ChatChannel) (bool, error), posts []*db.ChatPo
 				channels[l.Channel] = c
 			}
 			if c != nil {
-				out[post] = append(out[post], agent.ChatLink{Text: l.Text, ID: c.ID, Address: chatAddress(c), Name: c.Name, Group: c.GroupName, NoGroup: c.Ungrouped, Kind: c.Kind,
+				out[post] = append(out[post], agentwire.ChatLink{Text: l.Text, ID: c.ID, Address: chatAddress(c), Name: c.Name, Group: c.GroupName, NoGroup: c.Ungrouped, Kind: c.Kind,
 					Private: c.Private, ArchivedAt: rfc3339(c.ArchivedAt)})
 			}
 		}

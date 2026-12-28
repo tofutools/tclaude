@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -42,7 +42,7 @@ func TestSpawnEcho_LateFillNamesTheTierRatherThanAnonymousLaunchDefault(t *testi
 	require.Equalf(t, http.StatusOK, resp.Code, "spawn body=%s", resp.Raw)
 
 	var wire struct {
-		Resolved agent.ResolvedLaunch `json:"resolved"`
+		Resolved agentwire.ResolvedLaunch `json:"resolved"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Raw, &wire))
 
@@ -57,9 +57,9 @@ func TestSpawnEcho_LateFillNamesTheTierRatherThanAnonymousLaunchDefault(t *testi
 
 	assert.Equal(t, "on", wire.Resolved.FastMode.Value,
 		"the echo must report the value that actually reached the spawner")
-	assert.NotEqual(t, agent.ProvLaunchDefault, wire.Resolved.FastMode.Source,
+	assert.NotEqual(t, agentwire.ProvLaunchDefault, wire.Resolved.FastMode.Source,
 		"an anonymous 'applied at launch' names no tier the operator can edit")
-	assert.Equal(t, agent.ProvGroupProfileSource("codex-fast"), wire.Resolved.FastMode.Source,
+	assert.Equal(t, agentwire.ProvGroupProfileSource("codex-fast"), wire.Resolved.FastMode.Source,
 		"it must name the profile that decided")
 }
 

@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -76,13 +76,13 @@ func haveDispatch(t *testing.T, process, workspace, issue, convID string) {
 	require.NoError(t, err)
 }
 
-func pickupList(t *testing.T, f *testharness.Flow) map[string]agent.AWBPickupProcess {
+func pickupList(t *testing.T, f *testharness.Flow) map[string]agentwire.AWBPickupProcess {
 	t.Helper()
 	res := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/pickup", nil)))
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
-	var list agent.AWBPickupList
+	var list agentwire.AWBPickupList
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
-	out := map[string]agent.AWBPickupProcess{}
+	out := map[string]agentwire.AWBPickupProcess{}
 	for _, p := range list.Processes {
 		out[p.Process] = p
 	}
@@ -92,7 +92,7 @@ func pickupList(t *testing.T, f *testharness.Flow) map[string]agent.AWBPickupPro
 func pickupReset(t *testing.T, f *testharness.Flow, process, issue string) *httptest.ResponseRecorder {
 	t.Helper()
 	return testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost,
-		"/v1/pickup/"+process+"/reset", agent.AWBPickupResetRequest{IssueID: issue})))
+		"/v1/pickup/"+process+"/reset", agentwire.AWBPickupResetRequest{IssueID: issue})))
 }
 
 func TestAWBPickup_ListJoinsDispatchWithLiveIssueAndAgent(t *testing.T) {
@@ -122,7 +122,7 @@ func TestAWBPickup_ListJoinsDispatchWithLiveIssueAndAgent(t *testing.T) {
 	require.Len(t, procs, 5)
 
 	alpha := procs["alpha"]
-	assert.Equal(t, agent.AWBPickupStateWorking, alpha.State)
+	assert.Equal(t, agentwire.AWBPickupStateWorking, alpha.State)
 	require.NotNil(t, alpha.Dispatch)
 	require.NotNil(t, alpha.Dispatch.Issue)
 	assert.Equal(t, "in_progress", alpha.Dispatch.Issue.Status)
@@ -134,20 +134,20 @@ func TestAWBPickup_ListJoinsDispatchWithLiveIssueAndAgent(t *testing.T) {
 	assert.Equal(t, session.StatusWorking, alpha.Dispatch.Agent.SessionStatus)
 
 	beta := procs["beta"]
-	assert.Equal(t, agent.AWBPickupStateStuck, beta.State)
+	assert.Equal(t, agentwire.AWBPickupStateStuck, beta.State)
 	assert.Contains(t, beta.Hint, "retired")
 	assert.True(t, beta.Dispatch.Agent.Retired)
 
-	assert.Equal(t, agent.AWBPickupStateError, procs["gamma"].State)
+	assert.Equal(t, agentwire.AWBPickupStateError, procs["gamma"].State)
 	assert.Contains(t, procs["gamma"].Hint, "does not exist")
 	assert.Nil(t, procs["gamma"].Dispatch)
 
-	assert.Equal(t, agent.AWBPickupStateAwaiting, procs["delta"].State,
+	assert.Equal(t, agentwire.AWBPickupStateAwaiting, procs["delta"].State,
 		"an idle agent with a recorded PR is waiting for the merge, not stuck")
 
 	orphan := procs["retired-proc"]
 	assert.False(t, orphan.Configured)
-	assert.Equal(t, agent.AWBPickupStateOrphaned, orphan.State)
+	assert.Equal(t, agentwire.AWBPickupStateOrphaned, orphan.State)
 	assert.Nil(t, orphan.Dispatch.Issue, "an unconfigured process has no AWB session to read the issue with")
 }
 
@@ -162,7 +162,7 @@ func TestAWBPickup_ResetReleasesOnlyTheNamedProcess(t *testing.T) {
 
 	res = pickupReset(t, f, "beta", "web-2")
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
-	var out agent.AWBPickupResetResponse
+	var out agentwire.AWBPickupResetResponse
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &out))
 	assert.True(t, out.Reset)
 	require.NotNil(t, out.Dispatch)
@@ -174,7 +174,7 @@ func TestAWBPickup_ResetReleasesOnlyTheNamedProcess(t *testing.T) {
 	assert.Contains(t, audits[0].Detail, "issue=web-2")
 
 	procs := pickupList(t, f)
-	assert.Equal(t, agent.AWBPickupStatePolling, procs["beta"].State)
+	assert.Equal(t, agentwire.AWBPickupStatePolling, procs["beta"].State)
 	assert.Nil(t, procs["beta"].Dispatch)
 	require.NotNil(t, procs["alpha"].Dispatch, "other processes keep their dispatch")
 
@@ -237,11 +237,11 @@ func TestAWBPickup_DeadTmuxSessionIsStuckWhateverTheStoredStatus(t *testing.T) {
 	f.HaveAliveSession("conv-alpha", "alpha", "tmux-alpha", f.TestCwd("alpha"))
 	f.SetSessionStatus("conv-alpha", session.StatusWorking)
 	haveDispatch(t, "alpha", "tcl", "tcl-1", "conv-alpha")
-	require.Equal(t, agent.AWBPickupStateWorking, pickupList(t, f)["alpha"].State)
+	require.Equal(t, agentwire.AWBPickupStateWorking, pickupList(t, f)["alpha"].State)
 
 	f.MarkOffline("tmux-alpha")
 	alpha := pickupList(t, f)["alpha"]
-	assert.Equal(t, agent.AWBPickupStateStuck, alpha.State,
+	assert.Equal(t, agentwire.AWBPickupStateStuck, alpha.State,
 		"a pane that died without a final hook must not look healthy")
 	assert.Equal(t, session.StatusExited, alpha.Dispatch.Agent.SessionStatus)
 }
@@ -253,7 +253,7 @@ func TestAWBPickup_ClosedIssueHintFollowsCloseMonitoring(t *testing.T) {
 	}
 	haveDispatch(t, "alpha", "tcl", "tcl-1", "")
 	alpha := pickupList(t, f)["alpha"]
-	assert.Equal(t, agent.AWBPickupStateReleasing, alpha.State)
+	assert.Equal(t, agentwire.AWBPickupStateReleasing, alpha.State)
 	assert.Contains(t, alpha.Hint, "next poll", "without monitor_close the worker releases a closed issue immediately")
 }
 

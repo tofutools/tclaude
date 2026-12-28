@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -307,7 +307,7 @@ func processActorName(ref string) string {
 	}
 	if id, ok := strings.CutPrefix(ref, "agent:"); ok {
 		if conv, _ := db.CurrentConvForAgent(id); conv != "" {
-			if title := agent.FreshTitle(conv); title != "" {
+			if title := agentwire.FreshTitle(conv); title != "" {
 				return title
 			}
 		}

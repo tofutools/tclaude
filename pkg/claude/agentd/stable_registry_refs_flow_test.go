@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -94,8 +94,8 @@ func TestStableRegistryRefs_TemplateLaunchResolutionAndNotesSurviveProfileRename
 		Spawned int `json:"spawned"`
 		Failed  int `json:"failed"`
 		Agents  []struct {
-			ConvID   string                `json:"conv_id"`
-			Resolved *agent.ResolvedLaunch `json:"resolved"`
+			ConvID   string                    `json:"conv_id"`
+			Resolved *agentwire.ResolvedLaunch `json:"resolved"`
 		} `json:"agents"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))

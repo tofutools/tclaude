@@ -14,11 +14,12 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
-	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/claude/common/tuistyle"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 // `tclaude agent inbox watch` — interactive auto-refreshing inbox view.
@@ -242,7 +243,7 @@ func (m *inboxWatchModel) loadCmd() tea.Cmd {
 			q += "&unread=1"
 		}
 		var out []inboxEntry
-		if err := DaemonRequest("GET", q, nil, &out, DaemonOpts{TargetConv: target}); err != nil {
+		if err := agentwire.DaemonRequest("GET", q, nil, &out, agentwire.DaemonOpts{TargetConv: target}); err != nil {
 			return inboxLoadedMsg{err: err}
 		}
 		return inboxLoadedMsg{entries: out}
@@ -292,7 +293,7 @@ func (m *inboxWatchModel) loadMessageCmd(id int64) tea.Cmd {
 			Subject string `json:"subject"`
 			Body    string `json:"body"`
 		}
-		if err := DaemonRequest("GET", path, nil, &msg, DaemonOpts{TargetConv: target}); err != nil {
+		if err := agentwire.DaemonRequest("GET", path, nil, &msg, agentwire.DaemonOpts{TargetConv: target}); err != nil {
 			return inboxMessageLoadedMsg{id: id, err: err}
 		}
 		// The TUI writes straight to the terminal, past cliStdout, so the
@@ -301,7 +302,7 @@ func (m *inboxWatchModel) loadMessageCmd(id int64) tea.Cmd {
 		// Header line so the read pane carries enough context to
 		// understand the body without flipping back.
 		meta := fmt.Sprintf("From: %s · Subject: %s",
-			termtext.Line(short(msg.From)), termtext.Line(strings.TrimSpace(msg.Subject)))
+			termtext.Line(agentwire.ShortID(msg.From)), termtext.Line(strings.TrimSpace(msg.Subject)))
 		return inboxMessageLoadedMsg{id: id, body: meta + "\n\n" + body}
 	}
 }
@@ -658,7 +659,7 @@ func (m *inboxWatchModel) renderListView() string {
 
 	if m.params.Target != "" {
 		b.WriteString(inboxHeaderStyle.Render(
-			fmt.Sprintf("  Inbox of %s (read-only)", short(m.params.Target))))
+			fmt.Sprintf("  Inbox of %s (read-only)", agentwire.ShortID(m.params.Target))))
 	} else {
 		b.WriteString(inboxHeaderStyle.Render("  Inbox"))
 	}

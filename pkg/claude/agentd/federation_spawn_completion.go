@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -90,7 +90,7 @@ func reconcileFederationSpawns() {
 			if !req.ResultSent {
 				name := req.Name
 				if actor, _ := db.GetAgent(req.ResultAgent); actor != nil && actor.CurrentConvID != "" {
-					name = agent.TitleFor(actor.CurrentConvID)
+					name = agentwire.TitleFor(actor.CurrentConvID)
 				}
 				// It may have been written after the list was read.
 				chat := req.ChatResult

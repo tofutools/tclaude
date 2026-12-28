@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -78,7 +79,7 @@ func runCronEdit(p *cronEditParams, bodySet, subjectSet bool, stdout, stderr io.
 		body["subject"] = p.Subject
 	}
 	var resp cronJobJSON
-	if err := remoteRequestOpts("", http.MethodPatch, "/v1/cron/"+strconv.FormatInt(id, 10), body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts("", http.MethodPatch, "/v1/cron/"+strconv.FormatInt(id, 10), body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

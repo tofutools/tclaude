@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -206,7 +206,7 @@ func TestApplyHook_CodexPublishesWorkspaceBranch(t *testing.T) {
 	assert.Equal(t, "feature-x", ws.Branch,
 		"Codex current branch refreshes from git even when the rollout did not grow")
 
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	assert.Equal(t, "feature-x", loc.CurrentBranch, "dashboard resolver sees Codex current branch")
 	assert.Equal(t, "main", loc.StartupBranch, "dashboard resolver keeps Codex init branch stable")
 }
@@ -260,7 +260,7 @@ func TestApplyHook_CopilotPublishesWorkspaceBranch(t *testing.T) {
 		Cwd:           repo,
 	}, sessionID))
 
-	loc := agent.ResolveLocation(convID)
+	loc := agentwire.ResolveLocation(convID)
 	assert.Equal(t, "feature-copilot", loc.CurrentBranch,
 		"dashboard resolver sees Copilot's current branch")
 	assert.Equal(t, "main", loc.StartupBranch,
@@ -301,7 +301,7 @@ func TestApplyHook_OpenCodePublishesWorkspaceBranch(t *testing.T) {
 	assert.Equal(t, "opencode", row.Harness)
 	assert.Equal(t, "feature-opencode", row.GitBranch)
 	assert.Equal(t, "feature-opencode", row.GitBranchStartup)
-	assert.Equal(t, "feature-opencode", agent.ResolveLocation(convID).CurrentBranch,
+	assert.Equal(t, "feature-opencode", agentwire.ResolveLocation(convID).CurrentBranch,
 		"dashboard resolver sees OpenCode's managed-runtime cwd branch")
 }
 
@@ -383,6 +383,6 @@ func TestApplyHook_PiPublishesWorkspaceBranch(t *testing.T) {
 	ws, err := db.GetAgentWorkspace(convID)
 	require.NoError(t, err)
 	assert.Equal(t, "feature-pi", ws.Branch)
-	assert.Equal(t, "feature-pi", agent.ResolveLocation(convID).CurrentBranch,
+	assert.Equal(t, "feature-pi", agentwire.ResolveLocation(convID).CurrentBranch,
 		"dashboard resolver sees pi's branch")
 }

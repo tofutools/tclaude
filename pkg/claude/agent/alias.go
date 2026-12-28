@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -92,10 +93,10 @@ func runAliasSet(p *aliasSetParams, stdout, stderr io.Writer) int {
 	}
 	if resp.Head != resp.Anchor {
 		fmt.Fprintf(stdout, "Set head alias %q → anchor %s (current head %s, %q via succession chain)\n",
-			resp.Handle, short(resp.Anchor), short(resp.Head), headLabel)
+			resp.Handle, agentwire.ShortID(resp.Anchor), agentwire.ShortID(resp.Head), headLabel)
 	} else {
 		fmt.Fprintf(stdout, "Set head alias %q → %s (%q)\n",
-			resp.Handle, short(resp.Anchor), headLabel)
+			resp.Handle, agentwire.ShortID(resp.Anchor), headLabel)
 	}
 	return rcOK
 }
@@ -122,7 +123,7 @@ func runAliasRm(p *aliasRmParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	path := "/v1/agent/aliases/" + url.PathEscape(strings.ToLower(strings.TrimSpace(p.Handle)))
-	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -170,9 +171,9 @@ func runAliasLs(p *aliasLsParams, stdout, stderr io.Writer) int {
 		}
 		if h.Head != h.Anchor {
 			fmt.Fprintf(stdout, "  %-20s anchor:%s  →  head:%s  %q\n",
-				h.Handle, short(h.Anchor), short(h.Head), title)
+				h.Handle, agentwire.ShortID(h.Anchor), agentwire.ShortID(h.Head), title)
 		} else {
-			fmt.Fprintf(stdout, "  %-20s %s  %q\n", h.Handle, short(h.Anchor), title)
+			fmt.Fprintf(stdout, "  %-20s %s  %q\n", h.Handle, agentwire.ShortID(h.Anchor), title)
 		}
 	}
 	return rcOK

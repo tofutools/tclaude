@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -191,7 +191,7 @@ func adoptSummonedSteward(conv string) {
 		if err := db.SetStewardStandby(agentID, granterLabel("")); err != nil {
 			slog.Warn("steward: put offline Steward on the roster failed", "conv", short8(offline), "error", err)
 		}
-		tellStoodDown(offline, agent.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID))
+		tellStoodDown(offline, agentwire.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID))
 	}
 	pruneDeadScribes(g, conv)
 	agentID, err := db.AgentIDForConv(conv)
@@ -265,7 +265,7 @@ type stewardRosterEntry struct {
 
 // stewardRosterView lists the active Steward, then the others, in seat order.
 func stewardRosterView() []stewardRosterEntry {
-	return stewardRosterViewWith(probeConvAlive, agent.FreshTitle)
+	return stewardRosterViewWith(probeConvAlive, agentwire.FreshTitle)
 }
 
 // stewardRosterViewWith is stewardRosterView with liveness and naming
@@ -282,7 +282,7 @@ func stewardRosterViewWith(isAlive convAliveFn, title func(conv string) string) 
 		if err != nil || agentID == "" {
 			return stewardRosterEntry{}, false
 		}
-		out := stewardRosterEntry{AgentID: agentID, Name: agent.ShownTitle(title(conv), agentID), Seat: seat, Online: isAlive(conv)}
+		out := stewardRosterEntry{AgentID: agentID, Name: agentwire.ShownTitle(title(conv), agentID), Seat: seat, Online: isAlive(conv)}
 		if h := harnessForConv(conv); h != nil {
 			out.Harness = h.Name
 		}
@@ -360,13 +360,13 @@ type stewardHandoverPreview struct {
 	GrantsPower []string         `json:"grants_power,omitempty"`
 }
 
-func resolveStewardTarget(w http.ResponseWriter, selector string) (*agent.Resolved, bool) {
+func resolveStewardTarget(w http.ResponseWriter, selector string) (*agentwire.Resolved, bool) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
 		writeError(w, http.StatusBadRequest, "agent", "agent is required")
 		return nil, false
 	}
-	res, candidates, err := agent.ResolveSelector(selector)
+	res, candidates, err := agentwire.ResolveSelector(selector)
 	if err != nil || res == nil {
 		if len(candidates) > 1 {
 			writeError(w, http.StatusConflict, "ambiguous", "that matches more than one agent; use its id")
@@ -382,7 +382,7 @@ func resolveStewardTarget(w http.ResponseWriter, selector string) (*agent.Resolv
 	return res, true
 }
 
-func stewardPreview(cfg *config.Config, res *agent.Resolved) (*stewardHandoverPreview, error) {
+func stewardPreview(cfg *config.Config, res *agentwire.Resolved) (*stewardHandoverPreview, error) {
 	conv, agentID := res.ConvID, res.AgentID
 	h := harnessForConv(conv)
 	state, err := snapshotPermissions()
@@ -398,7 +398,7 @@ func stewardPreview(cfg *config.Config, res *agent.Resolved) (*stewardHandoverPr
 		return nil, err
 	}
 	out := &stewardHandoverPreview{
-		AgentID: agentID, Name: shownTitle(conv, agent.FreshTitle(conv)), Online: pickAliveSession(conv) != nil,
+		AgentID: agentID, Name: shownTitle(conv, agentwire.FreshTitle(conv)), Online: pickAliveSession(conv) != nil,
 		Refused: stewardRefusal(conv, agentID, h), AlreadyActive: seat == agentID && slices.Contains(stewardConvs(), conv),
 		Gains: append([]string{}, plan.Gains...), Denied: plan.Denied, Withheld: plan.Withheld,
 		Notes: stewardHarnessNotes(h), Extra: stewardElevationOf(cfg, state, conv),
@@ -436,7 +436,7 @@ func stewardDisplayName(cfg *config.Config, conv string) string {
 	if name := cfg.StewardName(); name != "" {
 		return name
 	}
-	return shownTitle(conv, agent.FreshTitle(conv))
+	return shownTitle(conv, agentwire.FreshTitle(conv))
 }
 
 // grantStewardRole gives an agent the role: its access, the group everything that
@@ -492,7 +492,7 @@ type stewardHandoverOutcome struct {
 // handOverSteward moves the seat to an agent. then says what becomes of the agent
 // leaving it. Its retirement waits for the session to stop, so it runs last and
 // outside the lock.
-func handOverSteward(cfg *config.Config, res *agent.Resolved, then, by, auditEventID string) (*stewardHandoverOutcome, *spawnFailure) {
+func handOverSteward(cfg *config.Config, res *agentwire.Resolved, then, by, auditEventID string) (*stewardHandoverOutcome, *spawnFailure) {
 	scribeSummonMu.Lock()
 	out, retiring, fail := seatSteward(cfg, res, then, by)
 	scribeSummonMu.Unlock()
@@ -515,7 +515,7 @@ func handOverSteward(cfg *config.Config, res *agent.Resolved, then, by, auditEve
 	return out, nil
 }
 
-func seatSteward(cfg *config.Config, res *agent.Resolved, then, by string) (*stewardHandoverOutcome, string, *spawnFailure) {
+func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (*stewardHandoverOutcome, string, *spawnFailure) {
 	conv, agentID := res.ConvID, res.AgentID
 	if refusal := stewardRefusal(conv, agentID, harnessForConv(conv)); refusal != "" {
 		return nil, "", &spawnFailure{http.StatusConflict, "conflict", refusal}
@@ -545,7 +545,7 @@ func seatSteward(cfg *config.Config, res *agent.Resolved, then, by string) (*ste
 		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", "take the seat: " + err.Error()}
 	}
 	resumed := resumeStandbyJobs(agentID)
-	name := shownTitle(conv, agent.FreshTitle(conv))
+	name := shownTitle(conv, agentwire.FreshTitle(conv))
 	out := &stewardHandoverOutcome{AgentID: agentID, Name: name}
 	note := "The operator made you their Steward. You keep this conversation, your working directory, your groups and what you already held. " +
 		"Finish or park what you were doing as they prefer. From now on this is your role:\n\n"
@@ -561,7 +561,7 @@ func seatSteward(cfg *config.Config, res *agent.Resolved, then, by string) (*ste
 		return out, "", nil
 	}
 	retiring, err := leaveStewardSeat(g, previous, name, then, by)
-	out.Previous, out.Then = shownTitle(previous, agent.FreshTitle(previous)), then
+	out.Previous, out.Then = shownTitle(previous, agentwire.FreshTitle(previous)), then
 	if err != nil {
 		out.Warning = "the old Steward kept its access: " + err.Error()
 		return out, "", nil
@@ -830,7 +830,7 @@ func handleStewardStepDown(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": shownTitle(conv, agent.FreshTitle(conv)), "then": then})
+	writeJSON(w, http.StatusOK, map[string]any{"name": shownTitle(conv, agentwire.FreshTitle(conv)), "then": then})
 }
 
 // POST /v1/steward/roster/remove: take a standby off the roster. It stays a

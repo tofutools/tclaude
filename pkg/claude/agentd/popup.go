@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -375,9 +375,9 @@ func loadApprovalCallerDisplays(agentIDs []string) map[string]approvalCallerDisp
 	}
 	for id, actor := range actors {
 		display := displays[id]
-		title := agent.CachedTitleFromParts(indexRows[actor.CurrentConvID], actor.PendingName)
-		if title != agent.UnknownTitle && strings.TrimSpace(title) != "" {
-			display.Title = agent.ShownTitle(title, id)
+		title := agentwire.CachedTitleFromParts(indexRows[actor.CurrentConvID], actor.PendingName)
+		if title != agentwire.UnknownTitle && strings.TrimSpace(title) != "" {
+			display.Title = agentwire.ShownTitle(title, id)
 			display.TitleStatus = approvalTitleCurrent
 		}
 		displays[id] = display
@@ -637,8 +637,8 @@ func newAgentApprovalRequest(r *http.Request, perm, callerConv, callerTitle stri
 // convDisplayTitle is a conversation's display title for a popup, "" when it
 // has no fresh row.
 func convDisplayTitle(convID string) string {
-	if row := agent.FreshConvRowResolved(convID); row != nil {
-		return shownTitle(convID, agent.DisplayTitle(row))
+	if row := agentwire.FreshConvRowResolved(convID); row != nil {
+		return shownTitle(convID, agentwire.DisplayTitle(row))
 	}
 	return ""
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // The daemon's spawn-name gate agrees with the shared fixture the CLI and the
@@ -25,6 +25,6 @@ func TestSpawnName_DaemonMatchesSharedFixture(t *testing.T) {
 	require.NotEmpty(t, rows)
 	for _, r := range rows {
 		assert.Equal(t, r.Valid, isValidSpawnName(r.In), "isValidSpawnName(%q)", r.In)
-		assert.Equal(t, r.Normalized, agent.NormalizeSpawnName(r.In), "agent.NormalizeSpawnName(%q)", r.In)
+		assert.Equal(t, r.Normalized, agentwire.NormalizeSpawnName(r.In), "agent.NormalizeSpawnName(%q)", r.In)
 	}
 }

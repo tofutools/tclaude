@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -167,7 +167,7 @@ func TestDashboardPRDetails_BranchLookupTitleReachesSnapshot(t *testing.T) {
 	f.HaveGroup("squad")
 	f.HaveAliveSessionOnBranch(conv, "spwn-prtitle", "tmux-prtitle", f.TestCwd("wt/title"), branch)
 	f.HaveMember("squad", conv)
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 	mux := agentd.BuildDashboardHandlerForTest()
 
 	_ = fetchDashSnapshot(t, mux)
@@ -208,7 +208,7 @@ func TestDashboardPRDetails_HoverStateReachesBranchBadge(t *testing.T) {
 	f.HaveGroup("squad")
 	f.HaveAliveSessionOnBranch(conv, "spwn-prhover", "tmux-prhover", f.TestCwd("wt/hover"), branch)
 	f.HaveMember("squad", conv)
-	require.NotNil(t, agent.FreshConvRowResolved(conv), "conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(conv), "conv_index scan")
 	savePresentedPRPolicy(t, "github.com/acme")
 	mux := agentd.BuildDashboardHandlerForTest()
 

@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -473,7 +473,7 @@ func servePeerViewForAgent(w http.ResponseWriter, r *http.Request, caller, node 
 		writeError(w, http.StatusForbidden, "auth", "a peer view needs a registered agent")
 		return
 	}
-	principal := &proto.PeerViewAgent{ID: agentID, Name: proto.SafeName(agent.TitleFor(caller), false)}
+	principal := &proto.PeerViewAgent{ID: agentID, Name: proto.SafeName(agentwire.TitleFor(caller), false)}
 	route := ""
 	status := 0
 	audit := true

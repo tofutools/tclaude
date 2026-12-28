@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -123,7 +123,7 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	if remote, _ := remoteSenderLabel(m.ID); remote != "" && pasteSafeLine(remote) {
 		return fmt.Sprintf("[system: new agent message #%d from %s for you. fetch with: tclaude agent inbox read %d]", m.ID, remote, m.ID), false
 	}
-	if sender := agent.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
+	if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
 		return fmt.Sprintf("[system: new agent message #%d from %s for you. fetch with: tclaude agent inbox read %d]", m.ID, sender, m.ID), false
 	}
 	if m.Subject == "Morph handoff requested" {
@@ -205,7 +205,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	}
 	var b strings.Builder
 	operatorAuthored := db.IsOperatorAgentMessage(m.ID)
-	sender := agent.MessageSenderLabel(m.FromConv, m.FromAgent)
+	sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent)
 	if remote, _ := remoteSenderLabel(m.ID); remote != "" {
 		sender = remote
 	}
@@ -564,7 +564,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		"id":         m.ID,
 		"from":       m.FromConv,
 		"from_agent": m.FromAgent,
-		"from_title": agent.SenderTitle(m.FromConv),
+		"from_title": agentwire.SenderTitle(m.FromConv),
 		"to":         m.ToConv,
 		"to_agent":   m.ToAgent,
 		"group":      groupName,
@@ -760,14 +760,14 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 		if outbox {
 			item.ForwardedTo, item.ForwardState = localHomeMailStatus(m.ID)
 			item.To = m.ToConv
-			item.ToShort = agent.ShortAgentID(m.ToAgent, m.ToConv)
+			item.ToShort = agentwire.ShortAgentID(m.ToAgent, m.ToConv)
 			item.Delivered = !m.DeliveredAt.IsZero() && m.NudgeDiscardedAt.IsZero()
 			if !m.NudgeDiscardedAt.IsZero() {
 				item.NudgeDiscardedAt = m.NudgeDiscardedAt.Format(time.RFC3339)
 			}
 		} else {
 			item.From = m.FromConv
-			item.FromShort = agent.ShortAgentID(m.FromAgent, m.FromConv)
+			item.FromShort = agentwire.ShortAgentID(m.FromAgent, m.FromConv)
 			if db.IsOperatorAgentMessage(m.ID) {
 				item.FromShort = "human"
 			} else if there != nil {
@@ -858,7 +858,7 @@ func decorateRecipients(convs, agents []string) []recipientLine {
 		out = append(out, recipientLine{
 			ConvID:  id,
 			AgentID: storedAgentOrResolve(agents, i, id),
-			Title:   agent.TitleFor(id),
+			Title:   agentwire.TitleFor(id),
 		})
 	}
 	return out

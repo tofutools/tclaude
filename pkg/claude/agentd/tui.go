@@ -32,7 +32,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -393,14 +393,14 @@ type (
 	tuiWorktreeResolvedMsg struct {
 		group   string
 		formGen uint64
-		req     agent.SpawnRequest
+		req     agentwire.SpawnRequest
 		wt      tuiWorktreeResponse
 		err     error
 	}
 	// tuiSpawnedMsg carries the outcome of one spawn request.
 	tuiSpawnedMsg struct {
 		group string
-		resp  agent.SpawnResponse
+		resp  agentwire.SpawnResponse
 		err   error
 	}
 	// tuiShellStartedMsg carries the outcome of one shell-session launch.

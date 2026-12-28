@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -34,7 +34,7 @@ func TestDashboardSnapshot_BatchRowBundleConsistent(t *testing.T) {
 	// Stand in for the watch model: scan the branch into conv_index so the
 	// cache-only resolver reads it off the cached row (TCL-367), the same way
 	// the branch-links flow test seeds it.
-	require.NotNil(t, agent.FreshConvRowResolved(leadConv), "lead conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(leadConv), "lead conv_index scan")
 
 	g := f.HaveGroup("crew")
 	f.HaveMember("crew", leadConv)

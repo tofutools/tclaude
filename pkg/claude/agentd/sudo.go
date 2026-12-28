@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -312,8 +312,8 @@ func handleSudoRequest(w http.ResponseWriter, r *http.Request) {
 	// override lookup (Sudo.Overrides[<key>]) and the popup payload
 	// (a familiar name helps the human recognise who's asking).
 	title := ""
-	if row := agent.FreshConvRow(p.ConvID); row != nil {
-		title = agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRow(p.ConvID); row != nil {
+		title = agentwire.DisplayTitle(row)
 	}
 	// Resolve the caller's stable actor at the boundary so both policy and
 	// grant insertion key on the rotation-immune identity. The ensure keeps
@@ -410,7 +410,7 @@ func handleSudoProactiveGrant(w http.ResponseWriter, p *peer, body sudoRequestBo
 			"only the human operator may proactively grant sudo to other convs (manager-pattern approval is deferred; seed proactive grants from the dashboard, or `tclaude agent sudo request --target <conv>` with the operator token set)")
 		return
 	}
-	res, _, err := agent.ResolveSelector(strings.TrimSpace(body.Target))
+	res, _, err := agentwire.ResolveSelector(strings.TrimSpace(body.Target))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			"resolve target: "+err.Error())
@@ -426,8 +426,8 @@ func handleSudoProactiveGrant(w http.ResponseWriter, p *peer, body sudoRequestBo
 		}
 	}
 	title := ""
-	if row := agent.FreshConvRowResolved(targetConv); row != nil {
-		title = agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRowResolved(targetConv); row != nil {
+		title = agentwire.DisplayTitle(row)
 	}
 	cfg, _ := config.Load()
 	policy := resolveSudoConfig(cfg, targetConv, targetAgentID, title)
@@ -764,7 +764,7 @@ func handleSudoRevokeBulk(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.QueryUnescape(convSel); err == nil {
 		convSel = u
 	}
-	res, _, err := agent.ResolveSelector(convSel)
+	res, _, err := agentwire.ResolveSelector(convSel)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found",
 			"resolve conv: "+err.Error())
@@ -786,8 +786,8 @@ func sudoGrantsToJSON(rows []*db.SudoGrant, now time.Time) []sudoGrantJSON {
 	out := make([]sudoGrantJSON, 0, len(rows))
 	for _, g := range rows {
 		title := ""
-		if row := agent.FreshConvRowResolved(g.ConvID); row != nil {
-			title = shownTitle(g.ConvID, agent.DisplayTitle(row))
+		if row := agentwire.FreshConvRowResolved(g.ConvID); row != nil {
+			title = shownTitle(g.ConvID, agentwire.DisplayTitle(row))
 		}
 		entry := sudoGrantJSON{
 			ID:        g.ID,

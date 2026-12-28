@@ -13,6 +13,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -163,8 +164,8 @@ func runProcessConcern(p *processConcernParams, stdout, stderr io.Writer) error 
 		Concern processRunConcernJSON `json:"concern"`
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/concerns"
-	if err := agent.DaemonRequest(http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	c := response.Concern
@@ -226,8 +227,8 @@ func runProcessAnswerConcern(p *processAnswerConcernParams, stdout, stderr io.Wr
 		Concern processRunConcernJSON `json:"concern"`
 	}
 	path := fmt.Sprintf("/v1/process/runs/%s/concerns/%d/answer", url.PathEscape(strings.TrimSpace(p.RunID)), id)
-	if err := agent.DaemonRequest(http.MethodPost, path, request, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, request, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	c := response.Concern
@@ -329,8 +330,8 @@ func runProcessOversee(p *processOverseeParams, stdout, stderr io.Writer) error 
 		Overseer *processRunOverseerJSON `json:"overseer"`
 	}
 	path := "/v1/process/runs/" + url.PathEscape(strings.TrimSpace(p.RunID)) + "/overseer"
-	if err := agent.DaemonRequest(http.MethodPost, path, map[string]any{"overseer": strings.TrimSpace(p.Overseer)}, &response,
-		agent.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, map[string]any{"overseer": strings.TrimSpace(p.Overseer)}, &response,
+		agentwire.DaemonOpts{AskHuman: ask, RetryOutput: stderr}); err != nil {
 		return err
 	}
 	label := "-"

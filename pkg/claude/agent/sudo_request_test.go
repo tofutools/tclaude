@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // The client must outlast the daemon's approval wait: the CLI declares its
@@ -24,15 +25,15 @@ func TestSudoRequest_ClientBudgetFollowsDeclaredWait(t *testing.T) {
 		t.Run(c.wait, func(t *testing.T) {
 			_, opts, _, stdout := askHumanStub(t)
 			var body map[string]any
-			prev := DaemonRequestImpl
-			DaemonRequestImpl = func(m, path string, in, out any, o DaemonOpts) error {
+			prev := agentwire.DaemonRequestImpl
+			agentwire.DaemonRequestImpl = func(m, path string, in, out any, o agentwire.DaemonOpts) error {
 				body = in.(map[string]any)
 				return prev(m, path, in, out, o)
 			}
 			var stderr bytes.Buffer
 			runSudoRequest(&sudoRequestParams{Slugs: []string{"groups.create"}, Wait: c.wait}, stdout, &stderr)
 			assert.Equal(t, c.wantWait.String(), body["wait"], "the daemon is told the wait")
-			assert.Equal(t, c.wantWait+approvalClientMargin, opts.Timeout, "client budget = wait + margin")
+			assert.Equal(t, c.wantWait+agentwire.ApprovalClientMargin, opts.Timeout, "client budget = wait + margin")
 			assert.Contains(t, stderr.String(), "waiting up to "+c.wantWait.String())
 		})
 	}
@@ -50,8 +51,8 @@ func TestSudoRequest_MalformedWaitRefusedBeforeTheDaemon(t *testing.T) {
 func TestSudoRequest_TargetSendsNoWait(t *testing.T) {
 	_, opts, _, stdout := askHumanStub(t)
 	var body map[string]any
-	prev := DaemonRequestImpl
-	DaemonRequestImpl = func(m, path string, in, out any, o DaemonOpts) error {
+	prev := agentwire.DaemonRequestImpl
+	agentwire.DaemonRequestImpl = func(m, path string, in, out any, o agentwire.DaemonOpts) error {
 		body = in.(map[string]any)
 		return prev(m, path, in, out, o)
 	}

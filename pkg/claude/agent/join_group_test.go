@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -145,14 +146,14 @@ func TestAutomaticGroupForDirCreatesMissingGroup(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	previousAvailable := DaemonAvailableImpl
-	previousRequest := DaemonRequestImpl
+	previousRequest := agentwire.DaemonRequestImpl
 	DaemonAvailableImpl = func() bool { return true }
 	t.Cleanup(func() {
 		DaemonAvailableImpl = previousAvailable
-		DaemonRequestImpl = previousRequest
+		agentwire.DaemonRequestImpl = previousRequest
 	})
 
-	DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/v1/groups", path)
 		body, ok := in.(map[string]any)

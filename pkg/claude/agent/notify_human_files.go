@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/filelink"
 )
 
@@ -107,8 +108,8 @@ wait:
 		}
 	}
 	if len(proofs) > 0 {
-		err := DaemonRequest(http.MethodPost, "/v1/notify-human/file-proofs",
-			map[string]any{"id": id, "post": offer.Post, "nonce": offer.Nonce, "proofs": proofs}, nil, DaemonOpts{})
+		err := agentwire.DaemonRequest(http.MethodPost, "/v1/notify-human/file-proofs",
+			map[string]any{"id": id, "post": offer.Post, "nonce": offer.Nonce, "proofs": proofs}, nil, agentwire.DaemonOpts{})
 		if err != nil {
 			fmt.Fprintf(stderr, "Warning: the message was sent, but its file paths stay plain text: %v\n", err)
 			return nil, nil, false

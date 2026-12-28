@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
@@ -333,7 +333,7 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 		// `<base>-c-<N>` — exactly the per-conv `agent clone` naming scheme.
 		// Membership rows carry no name of their own. Computed BEFORE the spawn
 		// so it can ride the launch argv when the clone is launch-enrolled.
-		newTitle := uniqueCloneTitle(agent.FreshTitle(m.ConvID))
+		newTitle := uniqueCloneTitle(agentwire.FreshTitle(m.ConvID))
 		spawned, spawnErr := cloneSpawnOnce(cloneSpawnParams{
 			ManagedGroups: []*db.AgentGroup{newGroup},
 			Arrival:       true,

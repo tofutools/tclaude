@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
@@ -205,11 +205,11 @@ func newSessionReaper() *sessionReaper {
 // SessionEnd hook landing after the reaper already stamped exited) is
 // suppressed by OnStateTransition's self-transition guard.
 func defaultReaperNotify(st *session.SessionState, prevStatus string) {
-	notify.OnStateTransition(st.ID, st.ConvID, prevStatus, session.StatusExited, st.Cwd, agent.FreshTitle(st.ConvID), st.Harness)
+	notify.OnStateTransition(st.ID, st.ConvID, prevStatus, session.StatusExited, st.Cwd, agentwire.FreshTitle(st.ConvID), st.Harness)
 }
 
 func defaultReaperIdleNotify(st *session.SessionState, prevStatus string) {
-	notify.OnStateTransition(st.ID, st.ConvID, prevStatus, session.StatusIdle, st.Cwd, agent.FreshTitle(st.ConvID), st.Harness)
+	notify.OnStateTransition(st.ID, st.ConvID, prevStatus, session.StatusIdle, st.Cwd, agentwire.FreshTitle(st.ConvID), st.Harness)
 }
 
 // reconcileBackgroundIdle projects the live activity ledgers onto the stored

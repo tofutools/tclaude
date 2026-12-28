@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -32,7 +32,7 @@ type chatParticipant struct {
 // chatAgentName is the name that an agent has everywhere in tclaude, "" for
 // none and for one that would pass for the operator.
 func chatAgentName(conv string) string {
-	if name := agent.CachedTitle(conv); name != agent.UnknownTitle && !agent.PassesForOperator(name) {
+	if name := agentwire.CachedTitle(conv); name != agentwire.UnknownTitle && !agentwire.PassesForOperator(name) {
 		return name
 	}
 	return ""
@@ -56,7 +56,7 @@ func chatParticipantName(id string) string {
 			// Named here, and never wrote.
 			name = chatNameInCatalog(e)
 		}
-		return agent.ElsewhereName(e, name)
+		return agentwire.ElsewhereName(e, name)
 	}
 	if !strings.HasPrefix(id, "agt_") {
 		return id
@@ -174,7 +174,7 @@ func chatStewardShort(text string) (chatRosterName, error) {
 	}
 	whole := chatAgentName(conv)
 	short := chatStewardSuffix.ReplaceAllString(whole, "")
-	if short == "" || short == whole || agent.PassesForOperator(short) {
+	if short == "" || short == whole || agentwire.PassesForOperator(short) {
 		return chatRosterName{}, nil
 	}
 	steward := chatRosterName{chatParticipant{ID: id, Name: short}, chatFold(short)}
@@ -189,7 +189,7 @@ func chatStewardShort(text string) (chatRosterName, error) {
 		if a.AgentID == id || a.CurrentConvID == "" {
 			continue
 		}
-		if rest, is := strings.CutPrefix(chatFold(chatAgentName(a.CurrentConvID)), steward.folded); is && agent.ChatNameEnds(rest) {
+		if rest, is := strings.CutPrefix(chatFold(chatAgentName(a.CurrentConvID)), steward.folded); is && agentwire.ChatNameEnds(rest) {
 			return chatRosterName{}, nil
 		}
 	}
@@ -410,16 +410,16 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	if who, length := n.findElsewhere(text); length > 0 {
 		return who, length
 	}
-	if m := chatAgentIDPattern.FindString(text); m != "" && agent.ChatNameEnds(text[len(m):]) {
+	if m := chatAgentIDPattern.FindString(text); m != "" && agentwire.ChatNameEnds(text[len(m):]) {
 		if n.canRead(m) {
 			return chatParticipant{ID: m, Name: chatParticipantName(m)}, len(m)
 		}
 		return who, len(m)
 	}
 	for _, name := range n.operator {
-		if strings.HasPrefix(text, name) && agent.ChatNameEnds(text[len(name):]) && (!n.whole || text == name) {
+		if strings.HasPrefix(text, name) && agentwire.ChatNameEnds(text[len(name):]) && (!n.whole || text == name) {
 			for _, p := range n.before {
-				if p.ID != db.ChatOperator && len(p.folded) >= len(name) && strings.HasPrefix(text, p.folded) && agent.ChatNameEnds(text[len(p.folded):]) {
+				if p.ID != db.ChatOperator && len(p.folded) >= len(name) && strings.HasPrefix(text, p.folded) && agentwire.ChatNameEnds(text[len(p.folded):]) {
 					return p.chatParticipant, len(p.folded)
 				}
 			}
@@ -431,7 +431,7 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	}
 	for _, p := range n.roster {
 		name := p.folded
-		if len(name) < length || !strings.HasPrefix(text, name) || !agent.ChatNameEnds(text[len(name):]) {
+		if len(name) < length || !strings.HasPrefix(text, name) || !agentwire.ChatNameEnds(text[len(name):]) {
 			continue
 		}
 		switch {
@@ -459,7 +459,7 @@ func (n *chatNames) findElsewhere(text string) (who chatParticipant, length int)
 	}
 	for _, p := range n.elsewhere {
 		name := p.folded
-		if len(name) < length || !strings.HasPrefix(text, name) || !agent.ChatNameEnds(text[len(name):]) || n.whole && text != name {
+		if len(name) < length || !strings.HasPrefix(text, name) || !agentwire.ChatNameEnds(text[len(name):]) || n.whole && text != name {
 			continue
 		}
 		if len(name) > length {
@@ -523,7 +523,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		names.reads[db.ChatOperator] = chatAlong(c, in) == ""
 	}
 	everyone = sync.OnceValue(everyone)
-	text := chatFold(agent.ChatWithoutCode(body))
+	text := chatFold(agentwire.ChatWithoutCode(body))
 	prev := ' '
 	whole, elsewhere := text, (*chatNames)(nil)
 	for len(text) > 0 {
@@ -537,7 +537,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		var who chatParticipant
 		length := 0
 		word := chatWordPattern.FindString(text)
-		if !agent.ChatNameEnds(text[len(word):]) {
+		if !agentwire.ChatNameEnds(text[len(word):]) {
 			word = ""
 		}
 		if word == db.ChatEveryone {

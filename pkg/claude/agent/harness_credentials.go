@@ -13,8 +13,9 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/common/termtext"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/harnesscredentials"
 )
 
@@ -78,8 +79,8 @@ func runCredentialOperation(action string, p *credentialParams, stdout, stderr i
 			path = "/v1/federation/peer/" + url.PathEscape(p.Node) + "/" + tail
 		}
 		var raw json.RawMessage
-		if err := DaemonRequest(method, path, in, &raw, DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
-			var de *DaemonError
+		if err := agentwire.DaemonRequest(method, path, in, &raw, agentwire.DaemonOpts{Timeout: 20 * time.Second, NoRetry: true}); err != nil {
+			var de *agentwire.DaemonError
 			if errors.As(err, &de) && json.Valid(de.Raw) {
 				fmt.Fprintln(stderr, string(de.Raw))
 			} else {

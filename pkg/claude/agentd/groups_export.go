@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
@@ -184,7 +184,7 @@ func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, wo
 	for i := range exp.Convs {
 		c := &exp.Convs[i]
 		if c.Title == "" {
-			c.Title = agent.FreshTitle(c.ConvID)
+			c.Title = agentwire.FreshTitle(c.ConvID)
 		}
 		path, ok := findConvJSONL(c.ConvID)
 		if !ok && format == groupArchivePAF {
@@ -684,7 +684,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 		if convExistsLocally(c.ConvID) {
 			title := c.Title
 			if title == "" {
-				title = agent.FreshTitle(c.ConvID)
+				title = agentwire.FreshTitle(c.ConvID)
 			}
 			insp.ConvCollisions = append(insp.ConvCollisions, convCollision{
 				ConvID: c.ConvID,
@@ -699,7 +699,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 		seenImportIDs[convID] = true
 		insp.ConvCollisions = append(insp.ConvCollisions, convCollision{
 			ConvID: convID,
-			Title:  agent.FreshTitle(convID),
+			Title:  agentwire.FreshTitle(convID),
 		})
 	}
 	return insp, http.StatusOK, nil

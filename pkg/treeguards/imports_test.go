@@ -57,10 +57,9 @@ var importRules = []importRule{
 	},
 	{
 		pkg: "pkg/claude/agent",
-		users: []string{"pkg/claude", "pkg/claude/ask", "pkg/claude/daemon/flowtest", "pkg/claude/federationcmd", "pkg/claude/host", "pkg/claude/instructionscmd", "pkg/claude/pafcmd",
+		users: []string{"pkg/claude", "pkg/claude/ask", "pkg/claude/daemon", "pkg/claude/daemon/flowtest", "pkg/claude/federationcmd", "pkg/claude/host", "pkg/claude/instructionscmd", "pkg/claude/pafcmd",
 			"pkg/claude/pickup", "pkg/claude/processcmd", "pkg/claude/proxy", "pkg/claude/setup", "pkg/claude/usage"},
-		why:  "it's the CLI: other commands may use it, and the helpers of the flow tests; the daemon and what lies below may not",
-		debt: []string{"pkg/claude/agentd"},
+		why: "it's the CLI: other commands may use it, and the daemon's top and the flow tests' helpers; agentd and what lies below may not. What both sides need is in pkg/claude/agentwire",
 	},
 	{
 		pkg:   "pkg/claude/statusbar",

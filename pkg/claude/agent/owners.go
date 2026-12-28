@@ -10,6 +10,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -82,7 +83,7 @@ func runGroupsOwners(p *groupsOwnersParams, stdout, stderr io.Writer) int {
 	for _, o := range owners {
 		tbl.AddRow(table.Row{Cells: []string{
 			onlineMark(o.Online),
-			shortAgentID(o.AgentID, o.ConvID),
+			agentwire.ShortAgentID(o.AgentID, o.ConvID),
 			o.Title,
 			o.GrantedAt,
 		}})
@@ -138,7 +139,7 @@ func runGroupsGrantOwner(p *groupsGrantOwnerParams, stdout, stderr io.Writer) in
 		ConvID  string `json:"conv_id"`
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/owners"
-	if err := DaemonRequest(http.MethodPost, path, body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -184,7 +185,7 @@ func runGroupsRevokeOwner(p *groupsRevokeOwnerParams, stdout, stderr io.Writer) 
 		return rc
 	}
 	path := "/v1/groups/" + url.PathEscape(p.Group) + "/owners/" + url.PathEscape(p.Conv)
-	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, path, nil, nil, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

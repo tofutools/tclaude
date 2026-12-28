@@ -9,6 +9,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -28,7 +29,7 @@ func chatPostCmd() *cobra.Command {
 		}
 		p.toSet, p.recipientSet, p.To, p.Recipient = false, false, "", ""
 		if !isChatTarget(p.Target) {
-			fmt.Fprintf(stderr, "Error: %s is no place in the chat: write ch:<channel>, or dm:<agent> for one agent\n", chatLine(p.Target))
+			fmt.Fprintf(stderr, "Error: %s is no place in the chat: write ch:<channel>, or dm:<agent> for one agent\n", agentwire.ChatLine(p.Target))
 			return rcInvalidArg
 		}
 		p.chatOnly = true
@@ -65,7 +66,7 @@ func runReplyToPost(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) i
 // chatDryRun says whom the post would tell.
 func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writer) (rc int, handled bool) {
 	var raw json.RawMessage
-	if err := DaemonRequest(http.MethodPost, "/v1/chat/wakes", payload, &raw, DaemonOpts{}); chatIsOff(err) {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/chat/wakes", payload, &raw, agentwire.DaemonOpts{}); chatIsOff(err) {
 		return rcOK, false
 	} else if err != nil {
 		return chatFail(stderr, err), true
@@ -79,7 +80,7 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 	}
 	where := out.where()
 	if p.Target != "" {
-		where = chatLine(p.Target)
+		where = agentwire.ChatLine(p.Target)
 	}
 	fmt.Fprintf(stdout, "Nothing is posted. In %s this would tell:\n", where)
 	why := map[string]string{"asked": "it is asked", "named": "it is named", "thread": "it is in the thread", "everyone": "@channel is in it", "admin": "it is an admin of the channel", "steward": "it is in the channel as the Steward", "owner": "it owns the group", "direct": "it is written to"}
@@ -88,7 +89,7 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 		if reason == "" {
 			reason = w.Why
 		}
-		line := "  " + chatLine(w.Name) + "  " + reason
+		line := "  " + agentwire.ChatLine(w.Name) + "  " + reason
 		if !w.Online {
 			line += ", offline"
 		}
@@ -96,7 +97,7 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 	}
 	for _, t := range out.ToldThere {
 		if t.Untold == "" {
-			fmt.Fprintln(stdout, "  "+chatLine(t.Name)+"  "+why[t.Why]+", on another machine")
+			fmt.Fprintln(stdout, "  "+agentwire.ChatLine(t.Name)+"  "+why[t.Why]+", on another machine")
 		}
 	}
 	if len(out.Wakes)+len(out.ToldThere) == 0 {
@@ -134,7 +135,7 @@ func runChatRead(p *chatReadParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	body, done := map[string]any{"channel": p.What, "all": true}, chatLine(p.What)+" is read."
+	body, done := map[string]any{"channel": p.What, "all": true}, agentwire.ChatLine(p.What)+" is read."
 	if p.All {
 		body, done = map[string]any{"everything": true}, "Everything is read."
 	} else if len(p.What) > 3 && p.What[:3] == "po_" {
@@ -148,7 +149,7 @@ func runChatRead(p *chatReadParams, stdout, stderr io.Writer) int {
 			Read    string `json:"read"`
 		} `json:"left"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/chat/read", body, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/chat/read", body, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	posts := 0
@@ -169,7 +170,7 @@ func runChatRead(p *chatReadParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Everything is read but %d %s:\n", posts, noun)
 	for _, l := range out.Left {
-		fmt.Fprintf(stdout, "  %d in %s  → %s\n", l.Posts, chatLine(l.Channel), l.Read)
+		fmt.Fprintf(stdout, "  %d in %s  → %s\n", l.Posts, agentwire.ChatLine(l.Channel), l.Read)
 	}
 	return rcOK
 }
@@ -198,7 +199,7 @@ func runChatFollow(thread string, follow bool, stdout, stderr io.Writer) int {
 	var out struct {
 		Thread string `json:"thread"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": thread, "follow": follow}, &out, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": thread, "follow": follow}, &out, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if follow {

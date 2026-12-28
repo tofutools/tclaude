@@ -13,13 +13,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -101,7 +101,7 @@ type chatOutside struct {
 
 func (o chatOutside) print(stdout io.Writer) {
 	if o.Outside != "" {
-		fmt.Fprintf(stdout, "[%s]\n\n", chatLine(o.Outside))
+		fmt.Fprintf(stdout, "[%s]\n\n", agentwire.ChatLine(o.Outside))
 	}
 }
 
@@ -109,7 +109,7 @@ func (o chatOutside) print(stdout io.Writer) {
 // address is its id.
 func (c chatChannel) fullName() string {
 	if c.Kind == "direct" {
-		return chatLine(c.Name)
+		return agentwire.ChatLine(c.Name)
 	}
 	name := c.Name
 	if c.Kind == "main" {
@@ -118,7 +118,7 @@ func (c chatChannel) fullName() string {
 	if c.Machine != "" {
 		name += "@" + c.Machine
 	}
-	return chatLine(c.Group + "/" + name)
+	return agentwire.ChatLine(c.Group + "/" + name)
 }
 
 // title is what the channel is headed with.
@@ -169,8 +169,8 @@ type chatPost struct {
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
 	// Channels are those it names that the reader can read.
-	Channels []ChatLink  `json:"channels,omitempty"`
-	State    *chatThread `json:"state,omitempty"`
+	Channels []agentwire.ChatLink `json:"channels,omitempty"`
+	State    *chatThread          `json:"state,omitempty"`
 	// TaskFor is the agent that was started with the post as its task.
 	TaskFor *chatStarted `json:"task_for,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
@@ -188,36 +188,13 @@ type chatPost struct {
 	Found *chatFound `json:"found,omitempty"`
 }
 
-// chatText makes stored text safe to print: a post must not move the reader's
-// cursor, recolour their terminal or turn the reading direction around. Emoji
-// and their joiners stay.
-func chatText(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' || unicode.Is(unicode.Bidi_Control, r) && r != '\u200e' && r != '\u200f' {
-			return -1
-		}
-		return r
-	}, s)
-}
-
-// chatLine is chatText on one line.
-func chatLine(s string) string { return strings.Join(strings.Fields(chatText(s)), " ") }
-
-func chatTime(s string) string {
-	at, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return s
-	}
-	return at.Local().Format("2006-01-02 15:04")
-}
-
 // chatArg is an address as it is typed in a shell.
 func chatArg(address string) string {
 	safe := func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(":/_-.@", r)
 	}
 	if strings.ContainsFunc(address, func(r rune) bool { return !safe(r) }) {
-		return "'" + strings.ReplaceAll(chatLine(address), "'", `'\''`) + "'"
+		return "'" + strings.ReplaceAll(agentwire.ChatLine(address), "'", `'\''`) + "'"
 	}
 	return address
 }
@@ -280,14 +257,14 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	}
 	var raw json.RawMessage
 	if len(p.Attach) == 0 {
-		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, DaemonOpts{})
+		err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, agentwire.DaemonOpts{})
 	} else {
 		payload["later"] = true // only matters for a post to another machine
 		upload, rc := chatPostWithFiles(payload, p.Attach, stderr)
 		if rc != rcOK {
 			return rc, true
 		}
-		if err = DaemonPostUpload("/v1/chat/posts", upload, &raw, DaemonOpts{}); err == nil {
+		if err = DaemonPostUpload("/v1/chat/posts", upload, &raw, agentwire.DaemonOpts{}); err == nil {
 			raw, err = waitForChatFiles(raw, stderr)
 		}
 	}
@@ -345,7 +322,7 @@ func chatOffError(stderr io.Writer) int {
 
 // chatIsOff reports whether the daemon answered that it has no chat.
 func chatIsOff(err error) bool {
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	return errors.As(err, &de) && de.Status == http.StatusNotFound && de.Code != "not_found"
 }
 
@@ -455,7 +432,7 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	for _, m := range out.Silent {
-		defer fmt.Fprintf(stdout, "Not listed: the channels on %s: %s.\n", chatLine(m.Machine), chatLine(m.Problem))
+		defer fmt.Fprintf(stdout, "Not listed: the channels on %s: %s.\n", agentwire.ChatLine(m.Machine), agentwire.ChatLine(m.Problem))
 	}
 	if len(out.Channels) == 0 {
 		fmt.Fprintln(stdout, "No channels that you can read.")
@@ -487,10 +464,10 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 			line += ": " + c.fullName()
 		}
 		if len(c.LinksIn) > 0 {
-			line += ", by a link also " + chatLine(strings.Join(c.LinksIn, ", "))
+			line += ", by a link also " + agentwire.ChatLine(strings.Join(c.LinksIn, ", "))
 		}
 		if c.Descr != "" {
-			line += "  " + chatLine(c.Descr)
+			line += "  " + agentwire.ChatLine(c.Descr)
 		}
 		fmt.Fprintln(stdout, line)
 	}
@@ -617,7 +594,7 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 			Reason string `json:"reason"`
 		} `json:"not_added,omitempty"`
 	}
-	if err := DaemonRequest(method, path, body, &c, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(method, path, body, &c, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if asJSON {
@@ -625,14 +602,14 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 	}
 	fmt.Fprintf(stdout, "%s %s (%s).\n", did, chatArg("ch:"+c.fullName()), c.ID)
 	for _, a := range c.Added {
-		fmt.Fprintf(stdout, "Added %s (%s).\n", chatLine(a.Name), a.ID)
+		fmt.Fprintf(stdout, "Added %s (%s).\n", agentwire.ChatLine(a.Name), a.ID)
 	}
 	for _, a := range c.NotAdded {
 		who := cmp.Or(a.Name, a.Agent)
 		if a.Group != "" {
 			who = "the group " + a.Group
 		}
-		fmt.Fprintf(stderr, "Not added: %s: %s.\n", chatLine(who), chatLine(a.Reason))
+		fmt.Fprintf(stderr, "Not added: %s: %s.\n", agentwire.ChatLine(who), agentwire.ChatLine(a.Reason))
 	}
 	return rcOK
 }
@@ -865,18 +842,18 @@ func runChatCatchUp(p *chatHistoryParams, q url.Values, stdout, stderr io.Writer
 }
 
 func printChatPost(stdout io.Writer, p chatPost) {
-	who := chatLine(p.AuthorName)
+	who := agentwire.ChatLine(p.AuthorName)
 	if who == "" {
 		who = p.Author
 	} else if p.Author != who && !strings.HasSuffix(who, "("+p.Author+")") {
 		who += " (" + p.Author + ")"
 	}
 	if p.Outside {
-		who += ChatOutsideMark
+		who += agentwire.ChatOutsideMark
 	}
-	line := fmt.Sprintf("\n#%d  %s  %s  %s", p.Seq, chatTime(p.CreatedAt), who, p.ID)
+	line := fmt.Sprintf("\n#%d  %s  %s  %s", p.Seq, agentwire.ChatTime(p.CreatedAt), who, p.ID)
 	if p.Source != "" {
-		line += "  notice from " + chatLine(p.Source)
+		line += "  notice from " + agentwire.ChatLine(p.Source)
 	}
 	if p.EditedAt != "" {
 		line += "  edited"
@@ -887,7 +864,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if len(p.AlsoTo) > 0 {
 		var names []string
 		for _, n := range p.AlsoTo {
-			names = append(names, chatLine(n.Name))
+			names = append(names, agentwire.ChatLine(n.Name))
 		}
 		line += "  also to " + strings.Join(names, ", ")
 	}
@@ -902,9 +879,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		fmt.Fprintln(stdout, "  "+p.TaskFor.String())
 	}
 	if p.Title != "" {
-		fmt.Fprintln(stdout, "  "+chatLine(p.Title))
+		fmt.Fprintln(stdout, "  "+agentwire.ChatLine(p.Title))
 	}
-	body := chatText(ChatBodyWithAddresses(p.Body, p.Channels))
+	body := agentwire.ChatText(agentwire.ChatBodyWithAddresses(p.Body, p.Channels))
 	if p.DeletedAt != "" {
 		body = "(deleted)"
 	}
@@ -916,7 +893,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	printChoices(stdout, p)
 	printEnded(stdout, p)
 	if p.WillExplain {
-		fmt.Fprintf(stdout, "    Whoever asked: %s\n", ChatWaitToHear)
+		fmt.Fprintf(stdout, "    Whoever asked: %s\n", agentwire.ChatWaitToHear)
 	}
 	if f := p.Found; f != nil {
 		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(chatAuthorMarked(f.AuthorName, f.Author, f.Outside), chatPieceText(f.Piece), false, 0))

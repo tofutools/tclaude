@@ -16,7 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -132,7 +132,7 @@ func TestTUISpawnWorktreeIsOperatorConsolesOnly(t *testing.T) {
 // asked for, resolved before the spawn request goes out.
 func TestTUISpawnResolvesTheWorktreeThenSpawnsIntoIt(t *testing.T) {
 	var wtReq tuiWorktreeRequest
-	var spawnReq agent.SpawnRequest
+	var spawnReq agentwire.SpawnRequest
 	api := stubTUIAPI(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case tuiWorktreePath:
@@ -142,7 +142,7 @@ func TestTUISpawnResolvesTheWorktreeThenSpawnsIntoIt(t *testing.T) {
 			})
 		default:
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&spawnReq))
-			writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+			writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 		}
 	})
 
@@ -189,7 +189,7 @@ func TestTUISpawnReusesAnExistingWorktree(t *testing.T) {
 			})
 			return
 		}
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 
 	m := spawnFormOnWorktree(t, api)
@@ -214,7 +214,7 @@ func TestTUISpawnWorktreeFailureKeepsTheFormOpen(t *testing.T) {
 			return
 		}
 		spawned = true
-		writeJSON(w, http.StatusOK, agent.SpawnResponse{Group: "dev", AgentID: "agt_1"})
+		writeJSON(w, http.StatusOK, agentwire.SpawnResponse{Group: "dev", AgentID: "agt_1"})
 	})
 
 	m := spawnFormOnWorktree(t, api)
@@ -322,7 +322,7 @@ func TestTUISpawnLateWorktreeLeavesAReopenedFormAlone(t *testing.T) {
 	resolved := tuiWorktreeResolvedMsg{
 		group:   "dev",
 		formGen: pending.form.gen,
-		req:     agent.SpawnRequest{Name: "first"},
+		req:     agentwire.SpawnRequest{Name: "first"},
 		wt:      tuiWorktreeResponse{Path: "/repos/proj-feat", Branch: "feat", Created: true},
 	}
 
@@ -477,7 +477,7 @@ func TestTUIWorktreeRouteIsConsoleOnly(t *testing.T) {
 	withDashboardSessionForTUITest(t, "dashboard-session")
 	call := func(h http.Handler) int {
 		r := httptest.NewRequest(http.MethodPost, tuiWorktreePath, strings.NewReader("{}"))
-		r.Header.Set(agent.HumanTokenHeader, "tclo_worktree-route-test")
+		r.Header.Set(agentwire.HumanTokenHeader, "tclo_worktree-route-test")
 		r = r.WithContext(context.WithValue(r.Context(), peerKey{}, operatorConsolePeer()))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

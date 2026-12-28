@@ -62,11 +62,11 @@ func UpsertAgentWorkdir(convID, dir, worktreeRoot, branch string) error {
 // HealAgentWorkdirGit backfills the git worktree root + branch on a
 // row whose hook left them empty — a row written by a pre-v28 hook, or
 // one whose edit-time git resolution failed. A reader that resolves the
-// repo root on demand (see agent.ResolveLocation) calls this so the
+// repo root on demand (see agentwire.ResolveLocation) calls this so the
 // next read is a pure DB lookup again, honouring the v28 design goal of
 // not shelling out to git per dashboard refresh.
 //
-// The `worktree_root = ''` guard makes it a no-op once any writer — an
+// The `worktree_root = ”` guard makes it a no-op once any writer — an
 // earlier heal, or a fresh PostToolUse hook — has populated the row, so
 // a stale heal can never clobber a real edit. updated_at is left
 // untouched: a heal corrects stored data, it is not a new edit.

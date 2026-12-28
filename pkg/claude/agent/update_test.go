@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
 	"net/http"
 	"strings"
@@ -12,11 +13,11 @@ import (
 )
 
 func TestUpdateCLIRoutesValidationAndJobOutput(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	calls := 0
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		calls++
 		require.True(t, opts.NoRetry)
 		require.Equal(t, 20*time.Second, opts.Timeout)
@@ -35,7 +36,7 @@ func TestUpdateCLIRoutesValidationAndJobOutput(t *testing.T) {
 	require.Zero(t, runUpdate(&updateParams{Node: "bob node", Apply: true, Version: "v1.2.3", NoWait: true, JSON: true}, &stdout, &stderr))
 	require.Contains(t, stdout.String(), "peer_view")
 	require.NotContains(t, stderr.String(), "\x1b")
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Equal(t, "/v1/node/update/jobs/0123456789abcdef0123456789abcdef", path)
 		return json.Unmarshal([]byte(`{"id":"0123456789abcdef0123456789abcdef","action":"check","version":"v1.2.3","current_version":"v1.2.2","update_available":true,"state":"succeeded"}`), out)
@@ -47,11 +48,11 @@ func TestUpdateCLIRoutesValidationAndJobOutput(t *testing.T) {
 }
 
 func TestUpdateCLIDryRunPrintsThePlan(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	ready := false
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Equal(t, "/v1/federation/peer/bob/node/update/preflight", path)
 		body, _ := json.Marshal(selfupdate.Plan{Method: "custom", Ready: ready, CurrentVersion: "v1.0.0",
@@ -77,11 +78,11 @@ func TestUpdateCLIDryRunPrintsThePlan(t *testing.T) {
 // An apply says before and after which version it is, and warnings that come
 // up during the update are printed too, once.
 func TestUpdateCLIPrintsBeforeAndAfter(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	apply := func(end selfupdate.Job) (int, string, string) {
-		DaemonRequestImpl = func(method, _ string, _, out any, _ DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(method, _ string, _, out any, _ agentwire.DaemonOpts) error {
 			job := selfupdate.Job{ID: strings.Repeat("a", 32), Action: "apply", CurrentVersion: "v1.0.0", Version: "v1.1.0", State: "running", Phase: "staging", Warnings: []string{"standing"}}
 			if method == http.MethodGet {
 				end.ID, end.Action, end.CurrentVersion, end.Version = job.ID, job.Action, job.CurrentVersion, job.Version
@@ -145,8 +146,8 @@ func TestUpdateCLICheckSaysThatNothingWasInstalled(t *testing.T) {
 // Plain tclaude update at a terminal asks whether to install what it found;
 // only a yes installs.
 func TestUpdateCLIAsksToInstallAtATerminal(t *testing.T) {
-	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	DaemonAvailableImpl = func() bool { return true }
 	for _, tc := range []struct {
 		name        string
@@ -173,7 +174,7 @@ func TestUpdateCLIAsksToInstallAtATerminal(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var actions, paths []string
-			DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(method, path string, in, out any, _ agentwire.DaemonOpts) error {
 				if method == http.MethodGet {
 					raw, err := json.Marshal(tc.status)
 					require.NoError(t, err)

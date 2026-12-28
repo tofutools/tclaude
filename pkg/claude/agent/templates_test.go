@@ -11,32 +11,33 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
-// capturedReq records one DaemonRequest the CLI would have sent.
+// capturedReq records one agentwire.DaemonRequest the CLI would have sent.
 type capturedReq struct {
 	method string
 	path   string
 	body   any
-	opts   DaemonOpts
+	opts   agentwire.DaemonOpts
 }
 
 // stubDaemon makes the daemon look "available" and routes every
-// DaemonRequest through respond, which returns (httpStatus,
+// agentwire.DaemonRequest through respond, which returns (httpStatus,
 // responseJSON). Each call is appended to *calls. A status >= 400
-// surfaces as a *DaemonError carrying code; otherwise responseJSON is
+// surfaces as an *agentwire.DaemonError carrying code; otherwise responseJSON is
 // unmarshalled into the caller's out value. t.Cleanup restores the
 // production indirection vars.
 func stubDaemon(t *testing.T, calls *[]capturedReq, respond func(method, path string) (int, string, string)) {
 	t.Helper()
-	prevAvail, prevReq := DaemonAvailableImpl, DaemonRequestImpl
-	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = prevAvail, prevReq })
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
 	DaemonAvailableImpl = func() bool { return true }
-	DaemonRequestImpl = func(method, path string, in, out any, opts DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		*calls = append(*calls, capturedReq{method: method, path: path, body: in, opts: opts})
 		status, code, respJSON := respond(method, path)
 		if status >= 400 {
-			return &DaemonError{Status: status, Code: code, Msg: "stub error"}
+			return &agentwire.DaemonError{Status: status, Code: code, Msg: "stub error"}
 		}
 		if out != nil && respJSON != "" {
 			return json.Unmarshal([]byte(respJSON), out)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -175,7 +176,7 @@ func runExternalStewardAdd(p *externalStewardAddParams, stdout, stderr io.Writer
 	}
 	var resp externalStewardIssuedResp
 	body := map[string]any{"name": p.Name, "expires_days": p.Days}
-	if err := DaemonRequest(http.MethodPost, "/v1/external-stewards", body, &resp, DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/external-stewards", body, &resp, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -207,7 +208,7 @@ func runExternalStewardRenew(p *externalStewardRenewParams, stdout, stderr io.Wr
 	}
 	var resp externalStewardIssuedResp
 	body := map[string]any{"expires_days": p.Days, "revoke_existing": p.RevokeOld}
-	if err := DaemonRequest(http.MethodPost, "/v1/external-stewards/"+url.PathEscape(p.Name)+"/renew", body, &resp, DaemonOpts{NoRetry: true}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/external-stewards/"+url.PathEscape(p.Name)+"/renew", body, &resp, agentwire.DaemonOpts{NoRetry: true}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

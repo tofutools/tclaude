@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -48,8 +49,8 @@ func TestAgentBranch_SurfacedAcrossListings(t *testing.T) {
 	// Stand in for the watch model: scan each conv's .jsonl into
 	// conv_index so the cached-read surfaces (peers, group members)
 	// resolve the branch. The dashboard refreshes conv_index itself.
-	require.NotNil(t, agent.FreshConvRowResolved(aliceConv), "alice conv_index scan")
-	require.NotNil(t, agent.FreshConvRowResolved(bobConv), "bob conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(aliceConv), "alice conv_index scan")
+	require.NotNil(t, agentwire.FreshConvRowResolved(bobConv), "bob conv_index scan")
 
 	// Surface 1: GET /v1/groups/squad/members.
 	membersSeen := map[string]string{}
@@ -124,7 +125,7 @@ func TestAgentBranch_LastWinsAfterMidSessionSwitch(t *testing.T) {
 
 	// First scan: the agent is still on the branch it started on, so
 	// the current and startup branches agree.
-	row := agent.FreshConvRowResolved(conv)
+	row := agentwire.FreshConvRowResolved(conv)
 	require.NotNil(t, row, "initial conv_index scan")
 	require.Equal(t, "main", row.GitBranch, "agent should start on main")
 	require.Equal(t, "main", row.GitBranchStartup, "startup branch should be main")
@@ -142,7 +143,7 @@ func TestAgentBranch_LastWinsAfterMidSessionSwitch(t *testing.T) {
 
 	// The rescan moved git_branch forward but git_branch_startup — the
 	// branch the first turn was stamped with — must stay put.
-	row = agent.FreshConvRowResolved(conv)
+	row = agentwire.FreshConvRowResolved(conv)
 	require.NotNil(t, row, "conv_index rescan after switch")
 	assert.Equal(t, "feature-x", row.GitBranch, "git_branch follows the switch")
 	assert.Equal(t, "main", row.GitBranchStartup, "git_branch_startup is the immutable launch branch")

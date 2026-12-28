@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -1600,7 +1600,7 @@ func requirePermissionEx(w http.ResponseWriter, r *http.Request, perm string, ac
 	title := ""
 	row, _ := db.GetConvIndex(p.ConvID)
 	if row != nil {
-		title = agent.DisplayTitle(row)
+		title = agentwire.DisplayTitle(row)
 	}
 	slog.Debug("requirePermission: resolved caller",
 		"conv", p.ConvID, "row_present", row != nil, "title", title, "perm", perm)
@@ -1751,10 +1751,10 @@ func extractApprovalTargets(r *http.Request, bodyPreview string) (group, targetC
 			if u, err := url.PathUnescape(selector); err == nil {
 				selector = u
 			}
-			if res, _, err := agent.ResolveSelector(selector); err == nil {
+			if res, _, err := agentwire.ResolveSelector(selector); err == nil {
 				targetConvID = res.ConvID
 				if res.Row != nil {
-					targetConvTitle = shownTitle(res.ConvID, agent.DisplayTitle(res.Row))
+					targetConvTitle = shownTitle(res.ConvID, agentwire.DisplayTitle(res.Row))
 				}
 			}
 		}
@@ -1767,10 +1767,10 @@ func extractApprovalTargets(r *http.Request, bodyPreview string) (group, targetC
 			Conv string `json:"conv"`
 		}
 		if err := json.Unmarshal([]byte(bodyPreview), &body); err == nil && body.Conv != "" {
-			if res, _, err := agent.ResolveSelector(body.Conv); err == nil {
+			if res, _, err := agentwire.ResolveSelector(body.Conv); err == nil {
 				targetConvID = res.ConvID
 				if res.Row != nil {
-					targetConvTitle = shownTitle(res.ConvID, agent.DisplayTitle(res.Row))
+					targetConvTitle = shownTitle(res.ConvID, agentwire.DisplayTitle(res.Row))
 				}
 			}
 		}
@@ -2589,5 +2589,5 @@ func connAcceptedAt(ctx context.Context) time.Time {
 
 // askHumanHint is how a permission denial tells an API caller to ask the
 // human: the request header. The tclaude CLI rewrites it to its own
-// --ask-human flag when it prints the error (agent.DaemonError).
+// --ask-human flag when it prints the error (agentwire.DaemonError).
 const askHumanHint = "X-Tclaude-Ask-Human: <duration>"

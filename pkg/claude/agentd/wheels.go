@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/wheel"
 )
@@ -180,7 +180,7 @@ func wheelEntryToJSON(e db.WheelEntry) wheelEntryJSON {
 
 func agentTitle(agentID string) string {
 	if head, _ := db.CurrentConvForAgent(agentID); head != "" {
-		return strings.TrimSpace(agent.FreshTitle(head))
+		return strings.TrimSpace(agentwire.FreshTitle(head))
 	}
 	return ""
 }

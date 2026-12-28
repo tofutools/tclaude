@@ -14,6 +14,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -291,7 +292,7 @@ func runTaskboardCommentAdd(p *taskboardCommentAddParams, stdout, stderr io.Writ
 	if len(p.Attach) > 0 {
 		err = taskboardUploadFiles(p.Peer, path, req, p.Attach, &out, ask)
 	} else {
-		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, DaemonOpts{AskHuman: ask})
+		err = remoteRequestOpts(p.Peer, http.MethodPost, path, req, &out, agentwire.DaemonOpts{AskHuman: ask})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -359,7 +360,7 @@ func runTaskboardCommentEdit(p *taskboardCommentEditParams, stdout, stderr io.Wr
 		return rc
 	}
 	var out taskboardCommentAnswer
-	if err := remoteRequestOpts(p.Peer, http.MethodPatch, path, map[string]any{"body": body}, &out, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(p.Peer, http.MethodPatch, path, map[string]any{"body": body}, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -403,7 +404,7 @@ func runTaskboardCommentRm(p *taskboardCommentRmParams, stdout, stderr io.Writer
 		return rc
 	}
 	var out taskboardCommentAnswer
-	if err := remoteRequestOpts(p.Peer, http.MethodDelete, path, nil, &out, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := remoteRequestOpts(p.Peer, http.MethodDelete, path, nil, &out, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -455,7 +456,7 @@ func runTaskboardCommentLs(p *taskboardCommentLsParams, stdout, stderr io.Writer
 			saved = append(saved, got...)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
-				var de *DaemonError
+				var de *agentwire.DaemonError
 				if errors.As(err, &de) {
 					return MapDaemonErrorToRC(err)
 				}

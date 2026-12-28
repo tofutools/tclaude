@@ -9,6 +9,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -40,19 +41,19 @@ func (t chatThreadTask) String() string {
 	case t.Hidden:
 		return t.ID + "  a task on another board"
 	case t.Gone != "":
-		return t.ID + "  " + chatLine(t.Gone)
+		return t.ID + "  " + agentwire.ChatLine(t.Gone)
 	}
-	out := t.ID + "  " + chatLine(t.Title) + "  " + chatLine(t.StageName)
+	out := t.ID + "  " + agentwire.ChatLine(t.Title) + "  " + agentwire.ChatLine(t.StageName)
 	if t.Blocked != "" {
-		out += ", blocked: " + chatLine(t.Blocked)
+		out += ", blocked: " + agentwire.ChatLine(t.Blocked)
 	}
 	if t.Assignee != nil && t.Assignee.Name != "" {
-		out += "  " + chatLine(t.Assignee.Name)
+		out += "  " + agentwire.ChatLine(t.Assignee.Name)
 	}
 	if t.PR != nil {
 		out += fmt.Sprintf("  #%d", t.PR.Number)
 		if t.PR.State != "" {
-			out += " " + chatLine(t.PR.State)
+			out += " " + agentwire.ChatLine(t.PR.State)
 		}
 	}
 	return out
@@ -65,7 +66,7 @@ func (t chatThread) taskWords() string {
 		return ""
 	case 1:
 		if one := t.Tasks[0]; one.StageName != "" {
-			return "  task: " + chatLine(one.Title) + " (" + chatLine(one.StageName) + ")"
+			return "  task: " + agentwire.ChatLine(one.Title) + " (" + agentwire.ChatLine(one.StageName) + ")"
 		}
 		return "  1 task"
 	}
@@ -128,7 +129,7 @@ func runChatTask(p *chatTaskParams, field string, stdout, stderr io.Writer) int 
 		return rc
 	}
 	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, field: p.Task}, &t, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, field: p.Task}, &t, agentwire.DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {

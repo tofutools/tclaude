@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -198,7 +198,7 @@ type chatPostJSON struct {
 	// author can read (docs/chat-reference.md).
 	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
 	// Channels are those it names with "#" that the reader can read.
-	Channels []agent.ChatLink `json:"channels,omitempty"`
+	Channels []agentwire.ChatLink `json:"channels,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoicesJSON `json:"choices,omitempty"`
 	Pick    *chatPickJSON    `json:"pick,omitempty"`
@@ -250,7 +250,7 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 		one := chatParticipant{ID: m.Participant, Name: m.Name}
 		operator := one.ID == db.ChatOperator || one.ID == db.ChatImportedOperator
 		if e, ok := db.ParseChatElsewhere(one.ID); ok {
-			one.Name = agent.ElsewhereName(e, m.Name)
+			one.Name = agentwire.ElsewhereName(e, m.Name)
 		} else if one.Name == "" || operator {
 			one.Name = chatParticipantName(one.ID)
 		}
@@ -291,9 +291,9 @@ func chatShownAuthor(p *db.ChatPost) string {
 		return p.Author
 	}
 	if e, ok := db.ParseChatElsewhere(p.Author); ok {
-		return agent.ElsewhereName(e, p.AuthorName)
+		return agentwire.ElsewhereName(e, p.AuthorName)
 	}
-	if agent.PassesForOperator(p.AuthorName) {
+	if agentwire.PassesForOperator(p.AuthorName) {
 		return ""
 	}
 	return p.AuthorName

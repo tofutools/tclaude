@@ -12,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -35,9 +36,9 @@ import (
 // state, so like a role it is supplied as a JSON file (--file) rather than via
 // a flag-per-field; the JSON round-trips `show --json`.
 //
-// profileJSON is the shared spawn-profile wire shape (SpawnProfileJSON), so
+// profileJSON is the shared spawn-profile wire shape (agentwire.SpawnProfileJSON), so
 // `show --json` round-trips exactly what the dashboard editor posts.
-type profileJSON = SpawnProfileJSON
+type profileJSON = agentwire.SpawnProfileJSON
 
 func profilesCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{
@@ -134,7 +135,7 @@ func runProfilesDefaultShow(stdout, stderr io.Writer) int {
 		return rc
 	}
 	var resp profilesDefaultResponse
-	if err := DaemonRequest(http.MethodGet, "/v1/spawn-profile-default", nil, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/spawn-profile-default", nil, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -161,7 +162,7 @@ func runProfilesDefaultSet(p *profilesDefaultSetParams, stdout, stderr io.Writer
 		return rc
 	}
 	var resp profilesDefaultResponse
-	if err := DaemonRequest(http.MethodPut, "/v1/spawn-profile-default", map[string]string{"name": name}, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPut, "/v1/spawn-profile-default", map[string]string{"name": name}, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -173,7 +174,7 @@ func runProfilesDefaultClear(stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/spawn-profile-default", nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/spawn-profile-default", nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -204,7 +205,7 @@ func runProfilesLs(p *profilesLsParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	var profiles []profileJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/spawn-profiles", nil, &profiles, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/spawn-profiles", nil, &profiles, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -241,8 +242,8 @@ func runProfilesLs(p *profilesLsParams, stdout, stderr io.Writer) int {
 			status = "👤 operator only"
 		}
 		fmt.Fprintf(stdout, "%s  %-22s  %-8s  %-12s  %-7s  %-36s  %s\n",
-			table.PadRight(p.Name, nameWidth), truncate(dash(strings.Join(p.Aliases, ", ")), 22), truncate(dash(p.Harness), 8), truncate(dash(p.Model), 12),
-			truncate(dash(p.Effort), 7), truncate(status, 36), truncate(p.Descr, 30))
+			table.PadRight(p.Name, nameWidth), agentwire.Truncate(dash(strings.Join(p.Aliases, ", ")), 22), agentwire.Truncate(dash(p.Harness), 8), agentwire.Truncate(dash(p.Model), 12),
+			agentwire.Truncate(dash(p.Effort), 7), agentwire.Truncate(status, 36), agentwire.Truncate(p.Descr, 30))
 	}
 	return rcOK
 }
@@ -310,7 +311,7 @@ func runProfilesShow(p *profilesShowParams, stdout, stderr io.Writer) int {
 // already ran RequireDaemonOrExit.
 func fetchSpawnProfile(name string, stderr io.Writer) (*profileJSON, int) {
 	var prof profileJSON
-	if err := DaemonRequest(http.MethodGet, "/v1/spawn-profiles/"+url.PathEscape(name), nil, &prof, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodGet, "/v1/spawn-profiles/"+url.PathEscape(name), nil, &prof, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return nil, MapDaemonErrorToRC(err)
 	}
@@ -363,7 +364,7 @@ func runProfilesCreate(p *profilesCreateParams, stdin io.Reader, stdout, stderr 
 		SupportsExplicitDisabled bool         `json:"supports_explicit_disabled"`
 		Profile                  *profileJSON `json:"profile"`
 	}
-	if err := DaemonRequest(http.MethodPost, "/v1/spawn-profiles", prof, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/spawn-profiles", prof, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -425,7 +426,7 @@ func runProfilesEdit(p *profilesEditParams, stdin io.Reader, stdout, stderr io.W
 		SupportsExplicitDisabled bool         `json:"supports_explicit_disabled"`
 		Profile                  *profileJSON `json:"profile"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -531,7 +532,7 @@ func updateProfileDisabledState(name string, disabled bool, reason string, stder
 		SupportsExplicitDisabled bool         `json:"supports_explicit_disabled"`
 		Profile                  *profileJSON `json:"profile"`
 	}
-	if err := DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPatch, "/v1/spawn-profiles/"+url.PathEscape(name), prof, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return nil, MapDaemonErrorToRC(err)
 	}
@@ -614,7 +615,7 @@ func runProfilesRm(p *profilesRmParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/spawn-profiles/"+url.PathEscape(name), nil, nil, DaemonOpts{}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodDelete, "/v1/spawn-profiles/"+url.PathEscape(name), nil, nil, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

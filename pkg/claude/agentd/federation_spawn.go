@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -711,7 +711,7 @@ func executeFederationSpawn(w http.ResponseWriter, r *http.Request, req *db.Fede
 		}
 	}
 	from := req.FromName + "@" + proto.SafeName(peerDisplay(peer), true)
-	spawn := agent.SpawnRequest{
+	spawn := agentwire.SpawnRequest{
 		ModelProxy: modelProxy,
 		Name:       fedFirst(strings.TrimSpace(in.Name), req.Name),
 		Role:       req.Role,

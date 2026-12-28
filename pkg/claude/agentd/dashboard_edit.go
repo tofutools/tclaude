@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -241,7 +241,7 @@ func handleDashboardJumpAPI(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -307,7 +307,7 @@ func handleDashboardHideAPI(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.PathUnescape(convSelector); err == nil {
 		convSelector = u
 	}
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -338,7 +338,7 @@ type dashboardAgentVerb struct {
 // selector, answering 404 "resolve agent: ..." when that fails.
 func dashboardAgentTwin(h func(w http.ResponseWriter, r *http.Request, convID string)) func(http.ResponseWriter, *http.Request, string, string) {
 	return func(w http.ResponseWriter, r *http.Request, convSelector, _ string) {
-		res, _, err := agent.ResolveSelector(convSelector)
+		res, _, err := agentwire.ResolveSelector(convSelector)
 		if err != nil {
 			http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 			return
@@ -384,7 +384,7 @@ var dashboardAgentVerbs = map[string]dashboardAgentVerb{
 	// The operator's morph: the same handler and body as
 	// POST /v1/agent/{sel}/morph, with the dashboard human as actor.
 	"morph": {nil, func(w http.ResponseWriter, r *http.Request, sel, _ string) {
-		res, _, err := agent.ResolveSelector(sel)
+		res, _, err := agentwire.ResolveSelector(sel)
 		if err != nil {
 			writeError(w, http.StatusNotFound, "not_found", "resolve agent: "+err.Error())
 			return
@@ -489,7 +489,7 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 	// dedicated DELETE /api/agent-generations/{conv} endpoint instead, which
 	// never resolves forward and refuses the live head.
 	var convID string
-	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
+	if res, _, err := agentwire.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
 	} else if clcommon.IsValidUUID(convSelector) {
 		convID = convSelector
@@ -609,7 +609,7 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 //	DELETE /api/agent-generations/{convID}
 //
 // Why a dedicated endpoint rather than /api/agents/{selector}: that resource
-// resolves a selector FORWARD to the actor's live head (agent.ResolveSelector →
+// resolves a selector FORWARD to the actor's live head (agentwire.ResolveSelector →
 // ResolveLatestConv), so deleting a predecessor through it would delete the
 // LIVE actor. This endpoint deliberately does NOT resolve forward and REFUSES
 // the live head (409) — so "never delete the live generation here" is a tested
@@ -1142,7 +1142,7 @@ func dashboardUpdateMember(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 // the same `stopOneConv` helper the bulk groups.members.stop path uses, so
 // "soft exit" / "force kill" semantics match exactly.
 func dashboardStopAgent(w http.ResponseWriter, r *http.Request, convSelector string) {
-	res, _, err := agent.ResolveSelector(convSelector)
+	res, _, err := agentwire.ResolveSelector(convSelector)
 	if err != nil {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
@@ -1354,7 +1354,7 @@ func clearContextBrief(conv string) (brief, warning string) {
 		slog.Warn("clear context: compose startup context failed", "conv", short8(conv), "error", err)
 		return note, ""
 	}
-	limit := agent.MaxInitialMessageBytes
+	limit := agentwire.MaxInitialMessageBytes
 	if !convReadsInbox(conv) {
 		whole, err := startupctx.ComposeReinjectionWithBrief(agentID, startupctx.BoundaryReset)
 		if err == nil && validFollowUp(whole.Body, ownFollowUpMaxBytes) {
@@ -1413,7 +1413,7 @@ func dashboardAskSelfReincarnate(w http.ResponseWriter, target, focusHint, reque
 		writeError(w, http.StatusBadRequest, "invalid_focus_hint",
 			fmt.Sprintf("the composed reincarnate instruction is invalid — the focus hint most "+
 				"likely contains control characters, or it is long enough to push the message past "+
-				"%d bytes. Shorten or clean up the focus hint.", agent.MaxInitialMessageBytes))
+				"%d bytes. Shorten or clean up the focus hint.", agentwire.MaxInitialMessageBytes))
 		return
 	}
 	// FromConv is empty: this is a daemon-originated system instruction,
@@ -1909,7 +1909,7 @@ var errNotifConfigMalformed = errors.New("notifications config.json is malformed
 // dashboardAddMember is the cookie-auth twin of POST
 // /v1/groups/{name}/members. Body: `{conv, role?, descr?}`.
 // `conv` accepts a title / prefix / full conv-id selector and is
-// resolved through agent.ResolveSelector — same rules as the CLI.
+// resolved through agentwire.ResolveSelector — same rules as the CLI.
 func dashboardAddMember(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	if fail := groupActiveFailure(g); fail != nil {
 		http.Error(w, fail.Msg, fail.Status)
@@ -2087,8 +2087,8 @@ func sudoPolicyForAgent(w http.ResponseWriter, agentID string) (*db.Agent, strin
 		return nil, "", resolvedSudo{}, false
 	}
 	title := ""
-	if row := agent.FreshConvRowResolved(actor.CurrentConvID); row != nil {
-		title = agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRowResolved(actor.CurrentConvID); row != nil {
+		title = agentwire.DisplayTitle(row)
 	}
 	cfg, _ := config.Load()
 	return actor, title, resolveSudoConfig(cfg, actor.CurrentConvID, actor.AgentID, title), true
@@ -2398,7 +2398,7 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	res, _, err := agent.ResolveSelector(body.Conv)
+	res, _, err := agentwire.ResolveSelector(body.Conv)
 	if err != nil {
 		http.Error(w, "resolve conv: "+err.Error(), http.StatusNotFound)
 		return
@@ -2559,8 +2559,8 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	title := ""
-	if row := agent.FreshConvRowResolved(res.ConvID); row != nil {
-		title = agent.DisplayTitle(row)
+	if row := agentwire.FreshConvRowResolved(res.ConvID); row != nil {
+		title = agentwire.DisplayTitle(row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"conv_id":   res.ConvID,

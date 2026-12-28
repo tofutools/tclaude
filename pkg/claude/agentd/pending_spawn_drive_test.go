@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -19,8 +19,8 @@ func TestPendingSpawnFromParamsFreezesResolvedCodexDrive(t *testing.T) {
 		source   string
 		want     *bool
 	}{
-		{name: "explicit true", harness: harness.CodexName, selected: true, source: agent.ProvExplicit, want: boolPointer(true)},
-		{name: "explicit false", harness: harness.CodexName, selected: false, source: agent.ProvExplicit, want: boolPointer(false)},
+		{name: "explicit true", harness: harness.CodexName, selected: true, source: agentwire.ProvExplicit, want: boolPointer(true)},
+		{name: "explicit false", harness: harness.CodexName, selected: false, source: agentwire.ProvExplicit, want: boolPointer(false)},
 		{name: "profile true", harness: harness.CodexName, selected: true, source: `spawn profile "ab-opted-in"`, want: boolPointer(true)},
 		{name: "non Codex remains unset", harness: harness.DefaultName},
 	} {

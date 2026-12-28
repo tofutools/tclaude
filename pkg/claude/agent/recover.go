@@ -13,6 +13,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -103,7 +104,7 @@ func runRecover(p *recoverParams, stdout, stderr io.Writer) int {
 	if p.RecallID != "" {
 		path = "/v1/resilience/recalls/" + url.PathEscape(p.RecallID) + "/" + op
 	}
-	if err := DaemonRequest(http.MethodPost, path, body, &out, DaemonOpts{Timeout: boardSnapshotTimeout}); err != nil {
+	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &out, agentwire.DaemonOpts{Timeout: boardSnapshotTimeout}); err != nil {
 		if printIdentityConflicts(stdout, err) {
 			return MapDaemonErrorToRC(err)
 		}
@@ -163,7 +164,7 @@ func runRecallRequest(p *recoverParams, stdout, stderr io.Writer) int {
 
 // printIdentityConflicts explains a refused kept id and the two ways on.
 func printIdentityConflicts(out io.Writer, err error) bool {
-	var de *DaemonError
+	var de *agentwire.DaemonError
 	if !errors.As(err, &de) || de.Code != "identity_conflict" {
 		return false
 	}

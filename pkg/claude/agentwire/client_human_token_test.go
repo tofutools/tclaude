@@ -1,4 +1,4 @@
-package agent
+package agentwire
 
 import (
 	"net"
@@ -22,7 +22,7 @@ func TestAttachHumanTokenPrefersEnvironment(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 	require.NoError(t, err)
-	attachCallerIdentity(req)
+	AttachCallerIdentity(req)
 
 	assert.Equal(t, "tclo_explicit", req.Header.Get(HumanTokenHeader))
 }
@@ -35,7 +35,7 @@ func TestAttachHumanTokenFallsBackToPersistentFile(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 	require.NoError(t, err)
-	attachCallerIdentity(req)
+	AttachCallerIdentity(req)
 
 	assert.Equal(t, "tclo_persisted", req.Header.Get(HumanTokenHeader))
 }
@@ -57,7 +57,7 @@ func TestAttachHumanTokenUsesLegacyStatePathWithPreSplitDaemon(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 	require.NoError(t, err)
-	attachCallerIdentity(req)
+	AttachCallerIdentity(req)
 
 	assert.Equal(t, "tclo_legacy", req.Header.Get(HumanTokenHeader))
 }
@@ -71,7 +71,7 @@ func TestAttachCallerIdentityAgentHintSkipsPersistentToken(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 	require.NoError(t, err)
-	attachCallerIdentity(req)
+	AttachCallerIdentity(req)
 
 	assert.Equal(t, "1", req.Header.Get(agentipc.AgentHintHeader))
 	assert.Equal(t, "spwn-managed-agent", req.Header.Get(agentipc.SessionClaimHeader))
@@ -86,7 +86,7 @@ func TestAttachCallerIdentityClaimsDirectSessionWithoutAgentHint(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 	require.NoError(t, err)
-	attachCallerIdentity(req)
+	AttachCallerIdentity(req)
 
 	assert.Empty(t, req.Header.Get(agentipc.AgentHintHeader))
 	assert.Equal(t, "spwn-ambient", req.Header.Get(agentipc.SessionClaimHeader))
@@ -124,7 +124,7 @@ func TestAttachHumanTokenIgnoresUnavailableOrEmptyPersistentFile(t *testing.T) {
 
 			req, err := http.NewRequest(http.MethodGet, "http://_/v1/whoami", nil)
 			require.NoError(t, err)
-			attachCallerIdentity(req)
+			AttachCallerIdentity(req)
 
 			assert.Empty(t, req.Header.Get(HumanTokenHeader))
 		})

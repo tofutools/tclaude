@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -830,7 +830,7 @@ func countBlankBriefs(t *db.GroupTemplate) int {
 // the live conv, the re-snapshot itself is human-initiated, and the
 // roster diff in the response makes a hijacked slot visible.
 func recoverTemplateAgentName(convID, groupName string, used, existingNames map[string]bool) string {
-	title := sanitizeAgentName(agent.FreshTitle(convID))
+	title := sanitizeAgentName(agentwire.FreshTitle(convID))
 	if title == "" {
 		return ""
 	}
@@ -856,7 +856,7 @@ func recoverTemplateAgentName(convID, groupName string, used, existingNames map[
 // template afterwards anyway, so this only needs to be a sensible
 // starting point.
 func deriveTemplateAgentName(convID, role string, ordinal int, used map[string]bool) string {
-	base := sanitizeAgentName(agent.FreshTitle(convID))
+	base := sanitizeAgentName(agentwire.FreshTitle(convID))
 	if base == "" {
 		base = sanitizeAgentName(role)
 	}

@@ -883,7 +883,7 @@ func ghPRListArgs(ownerRepo, branch string, rich bool) []string {
 // it is a SECURITY boundary rather than hygiene.
 //
 // `branch` looks daemon-derived and is not. It arrives from
-// agent.ResolveLocation, which reads it from `agent_workspace` — a row the
+// agentwire.ResolveLocation, which reads it from `agent_workspace` — a row the
 // agent's own status line writes verbatim through the ungated statusline
 // broker — or from `conv_index.git_branch`, which is a free-form string lifted
 // out of the transcript. Both are agent-controlled, so anything this hands to

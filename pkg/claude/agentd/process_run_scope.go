@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -130,7 +130,7 @@ func resolveProcessRunScopeGroup(w http.ResponseWriter, ref string) (*db.AgentGr
 // identity. The cached resolver keeps a miss bounded to SQLite, since the
 // lookup runs before the caller is authorized.
 func resolveProcessRunScopeAgent(w http.ResponseWriter, ref string) (*db.Agent, bool) {
-	resolved, _, err := agent.ResolveSelectorCached(ref)
+	resolved, _, err := agentwire.ResolveSelectorCached(ref)
 	if err != nil || resolved == nil || resolved.AgentID == "" {
 		writeError(w, http.StatusNotFound, "process_run_scope_not_found", fmt.Sprintf("no agent %q", ref))
 		return nil, false
@@ -176,7 +176,7 @@ func processRunListFilter(w http.ResponseWriter, r *http.Request) (db.ProcessRun
 		}
 		// Retired agents stay addressable here: listing an orphaned agent's
 		// runs is exactly how a human finds what to re-scope.
-		resolved, _, err := agent.ResolveSelectorCached(ref)
+		resolved, _, err := agentwire.ResolveSelectorCached(ref)
 		if err != nil || resolved == nil || resolved.AgentID == "" {
 			writeError(w, http.StatusNotFound, "process_run_scope_not_found", fmt.Sprintf("no agent %q", ref))
 			return filter, false

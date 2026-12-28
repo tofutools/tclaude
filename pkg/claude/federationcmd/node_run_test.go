@@ -9,16 +9,17 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/noderun"
 )
 
 func TestNodeRunCLIFanoutSkipsOfflineWithoutRetry(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	var mu sync.Mutex
 	paths := []string{}
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.True(t, opts.NoRetry)
 		if path == "/v1/federation/status?summary=1" {
 			return json.Unmarshal([]byte(`{"peers":[{"instance_id":"online","trusted":true,"online":true},{"instance_id":"offline","trusted":true,"online":false},{"instance_id":"untrusted","trusted":false,"online":true}]}`), out)
@@ -29,7 +30,7 @@ func TestNodeRunCLIFanoutSkipsOfflineWithoutRetry(t *testing.T) {
 		require.Equal(t, "POST", method)
 		require.Equal(t, "printf 'hello; $(literal)'", in.(noderun.Request).Script)
 		if strings.Contains(path, "online/") {
-			return &agent.DaemonError{Status: 502, Code: "peer_unreachable", Raw: []byte(`{"reason":"peer_offline"}`)}
+			return &agentwire.DaemonError{Status: 502, Code: "peer_unreachable", Raw: []byte(`{"reason":"peer_offline"}`)}
 		}
 		raw, _ := json.Marshal(noderun.Job{ID: strings.Repeat("a", 32), State: "running", TimeoutSeconds: 30, ExitCode: -1})
 		return json.Unmarshal(raw, out)
@@ -46,12 +47,12 @@ func TestNodeRunCLIFanoutSkipsOfflineWithoutRetry(t *testing.T) {
 }
 
 func TestNodeRunCLIJobAndBoundedLog(t *testing.T) {
-	oldAvail, oldReq := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldReq })
+	oldAvail, oldReq := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldReq })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	id := strings.Repeat("a", 32)
 	badChunk := false
-	agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+	agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 		require.Equal(t, "GET", method)
 		require.Nil(t, in)
 		if strings.Contains(path, "/logs?") {

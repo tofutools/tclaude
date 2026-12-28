@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/renametitle"
 )
@@ -40,8 +40,8 @@ func morphBackupTitle(sourceConv string) string {
 	base := ""
 	if t, ok := harnessNativeTitle(sourceConv); ok {
 		base = t
-	} else if row := agent.FreshConvRowResolved(sourceConv); row != nil {
-		base = agent.DisplayTitle(row)
+	} else if row := agentwire.FreshConvRowResolved(sourceConv); row != nil {
+		base = agentwire.DisplayTitle(row)
 	}
 	// Runes the rename gate refuses become '-', so the backup can always be
 	// named; double spaces collapse for the same reason.

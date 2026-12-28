@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestHubCLIUsesLocalRoutesWithoutMutationRetry(t *testing.T) {
-	oldAvail, oldRequest := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldRequest })
+	oldAvail, oldRequest := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldRequest })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	tests := []struct {
 		resource     string
@@ -28,7 +29,7 @@ func TestHubCLIUsesLocalRoutesWithoutMutationRetry(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.resource+tt.p.Action, func(t *testing.T) {
 			called := false
-			agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+			agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 				called = true
 				require.Equal(t, tt.method, method)
 				require.Equal(t, "/v1/federation/hub/"+tt.path, path)
@@ -43,12 +44,12 @@ func TestHubCLIUsesLocalRoutesWithoutMutationRetry(t *testing.T) {
 }
 
 func TestHubStaleCLIRequiresConfirmationOfPreview(t *testing.T) {
-	oldAvail, oldRequest := agent.DaemonAvailableImpl, agent.DaemonRequestImpl
-	t.Cleanup(func() { agent.DaemonAvailableImpl, agent.DaemonRequestImpl = oldAvail, oldRequest })
+	oldAvail, oldRequest := agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agent.DaemonAvailableImpl, agentwire.DaemonRequestImpl = oldAvail, oldRequest })
 	agent.DaemonAvailableImpl = func() bool { return true }
 	for _, answer := range []string{"no", "", "yes"} {
 		calls := 0
-		agent.DaemonRequestImpl = func(method, path string, in, out any, opts agent.DaemonOpts) error {
+		agentwire.DaemonRequestImpl = func(method, path string, in, out any, opts agentwire.DaemonOpts) error {
 			calls++
 			require.Equal(t, "POST", method)
 			require.Equal(t, "/v1/federation/hub/admissions/cleanup", path)

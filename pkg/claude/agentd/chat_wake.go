@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -394,9 +394,9 @@ func chatAuthorLabel(p *db.ChatPost) string {
 		return "the human operator" + chatOperatorAt(p)
 	}
 	if chatFromOutside(p) {
-		return chatShownAuthor(p) + agent.ChatOutsideMark
+		return chatShownAuthor(p) + agentwire.ChatOutsideMark
 	}
-	name := agent.NoticeSenderName(p.AuthorName)
+	name := agentwire.NoticeSenderName(p.AuthorName)
 	if name == "" {
 		return p.Author
 	}
@@ -408,7 +408,7 @@ func chatPasteAuthor(p *db.ChatPost) string {
 	from := chatAuthorLabel(p)
 	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
 		if chatFromOutside(p) {
-			return p.Author + agent.ChatOutsideMark
+			return p.Author + agentwire.ChatOutsideMark
 		}
 		return p.Author
 	}
@@ -445,7 +445,7 @@ func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 			continue
 		}
 		var b strings.Builder
-		b.WriteString(agent.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, agentID, p.ChannelID))
+		b.WriteString(agentwire.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, agentID, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {

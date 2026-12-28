@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -73,7 +73,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 			continue
 		}
 		id, reason := "", "no one agent is called that; its agent id works too"
-		if found, _, err := agent.ResolveSelectorCached(who); err == nil {
+		if found, _, err := agentwire.ResolveSelectorCached(who); err == nil {
 			id, _ = db.AgentIDForConv(found.ConvID)
 		}
 		if id == "" {

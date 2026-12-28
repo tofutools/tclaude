@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -102,7 +102,7 @@ func isFederatedAddress(to string) bool {
 	if err != nil || p == nil {
 		return false
 	}
-	if _, _, lerr := agent.ResolveSelector(to); lerr == nil || errors.Is(lerr, agent.ErrAmbiguous) {
+	if _, _, lerr := agentwire.ResolveSelector(to); lerr == nil || errors.Is(lerr, agentwire.ErrAmbiguous) {
 		return false
 	}
 	return true
@@ -281,7 +281,7 @@ func queueFederatedEnvelope(o fedOutgoing) (*db.FederationOutboxRow, error) {
 	fromAgent := ""
 	if o.fromConv != "" {
 		fromAgent, _ = db.AgentIDForConv(o.fromConv)
-		from = proto.Endpoint{Agent: fromAgent, Name: agent.TitleFor(o.fromConv)}
+		from = proto.Endpoint{Agent: fromAgent, Name: agentwire.TitleFor(o.fromConv)}
 	}
 	env, err := proto.NewEnvelope(id, o.kind, from, proto.Endpoint{Instance: o.peer.InstanceID, Agent: o.toAgent}, o.ttl, o.payload)
 	if err != nil {
@@ -1015,7 +1015,7 @@ func handleFederationOutbox(w http.ResponseWriter, r *http.Request) {
 		}
 		from := "human operator"
 		if row.FromConv != "" {
-			from = agent.TitleFor(row.FromConv)
+			from = agentwire.TitleFor(row.FromConv)
 		}
 		out = append(out, fedOutboxJSON{
 			EnvelopeID: row.EnvelopeID, To: row.ToLabel, From: from, Subject: row.Subject, Preview: row.BodyPreview,
@@ -1338,7 +1338,7 @@ func remoteSenderLabel(messageID int64) (label, addr string) {
 	// Stored values were gated on receipt; gate again on render (these
 	// labels go into pane nudges).
 	name := fedFirst(in.FromName, in.FromAgent)
-	if in.FromAgent != "" && agent.PassesForOperator(name) {
+	if in.FromAgent != "" && agentwire.PassesForOperator(name) {
 		name = in.FromAgent
 	}
 	name = proto.SafeName(name, false)
