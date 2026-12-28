@@ -18,6 +18,8 @@ const ChatCrossedShown = 10
 type ChatCrossed struct {
 	// Hold: with anything new the post is not stored (ErrChatCrossed).
 	Hold bool
+	// After is the seq up to which the author has been shown the posts already.
+	After int64
 	// Count is of all, and Posts are the newest of them, the oldest first.
 	Count int
 	Posts []*ChatPost
@@ -25,12 +27,12 @@ type ChatCrossed struct {
 
 var chatCrossedQuery = chatUnseenOwn + `
 	SELECT w.id, COUNT(*) OVER () FROM start m CROSS JOIN own p JOIN chat_posts w ON w.id = p.id
-	WHERE p.author <> ?1 AND p.deleted_at IS NULL AND w.source = '' AND TRIM(w.body) <> '' AND ` + chatNotReadAsMail + `
+	WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > ?5 AND w.source = '' AND TRIM(w.body) <> '' AND ` + chatNotReadAsMail + `
 	ORDER BY p.seq DESC LIMIT ?4`
 
 func (c *ChatCrossed) look(q taskTx, agentID, channelID, root string) error {
 	c.Count, c.Posts = 0, nil
-	rows, err := q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown)
+	rows, err := q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown, c.After)
 	if err != nil {
 		return err
 	}

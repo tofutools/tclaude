@@ -3,6 +3,7 @@ package chat
 import (
 	"cmp"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -523,10 +524,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		chatPushes.add(sent.post)
 	}
 	if sent.created && crossed != nil {
-		chatHeld.done(by.ID, root)
+		chatCrossings.set(by.ID, cmp.Or(root, c.ID), crossed, false)
+		// The post is out: an error here must not have it sent again.
 		if sent.crossed, err = chatCrossedView(by, c, root, crossed); err != nil {
-			writeChatError(w, err)
-			return sent, false
+			slog.Warn("chat: what crossed with a post is not shown", "post", sent.post.ID, "error", err)
 		}
 	}
 	return sent, true

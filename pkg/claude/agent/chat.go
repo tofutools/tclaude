@@ -243,9 +243,6 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcInvalidArg, true
 	}
 	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}
-	if p.Thread != "" || strings.HasPrefix(p.Target, "dm:") {
-		payload["crossed"] = crossedWord(p.Force)
-	}
 	err := p.addChoices(payload)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -257,6 +254,9 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	}
 	if p.DryRun {
 		return chatDryRun(p, payload, stdout, stderr)
+	}
+	if p.Thread != "" || strings.HasPrefix(p.Target, "dm:") {
+		payload["crossed"] = crossedWord(p.Force)
 	}
 	var raw json.RawMessage
 	if len(p.Attach) == 0 {

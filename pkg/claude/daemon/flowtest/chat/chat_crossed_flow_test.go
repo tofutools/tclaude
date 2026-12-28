@@ -92,8 +92,8 @@ func TestAnswersThatCross_ReplyAndAsk(t *testing.T) {
 	assert.NotContains(t, answersIn(t, root), "why?")
 }
 
-// Scenario: more than ten are new, and one is long. Only what was shown in full is read, once
-// there is no gap; the next try goes through for ten minutes.
+// Scenario: more than ten are new, and one is long. They still count as unread in the chat,
+// but Ann is held for them once only; for something newer she is held again.
 func TestAnswersThatCross_Many(t *testing.T) {
 	h, root := crossedThread(t)
 	for i := range 11 {
@@ -110,8 +110,33 @@ func TestAnswersThatCross_Many(t *testing.T) {
 	now := core.NoticeNow
 	t.Cleanup(func() { core.NoticeNow = now })
 	core.NoticeNow = func() time.Time { return now().Add(11 * time.Minute) }
-	_, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root, "mine")
-	assert.NotZero(t, rc, "not all was shown, so it is still new, and the first try is long ago")
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root, "mine")
+	assert.Zero(t, rc, out)
+	assert.NotContains(t, out, "had not read")
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "and more")
+	assert.Zero(t, rc, out)
+	unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root), root, 0)
+	require.NoError(t, err)
+	assert.NotZero(t, unseen.Posts, "the long one is unread")
+
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "one more"})
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "last")
+	assert.NotZero(t, rc)
+	assert.Contains(t, out, "NOT SENT: 1 new post")
+}
+
+func agentOf(t *testing.T, conv string) string {
+	t.Helper()
+	id, err := db.AgentIDForConv(conv)
+	require.NoError(t, err)
+	return id
+}
+
+func channelOf(t *testing.T, post string) string {
+	t.Helper()
+	p, err := db.GetChatPost(post)
+	require.NoError(t, err)
+	return p.ChannelID
 }
 
 // Scenario: what holds nothing back.
@@ -144,6 +169,16 @@ func TestAnswersThatCross_Files(t *testing.T) {
 	assert.Zero(t, h.InStore())
 	assert.Equal(t, http.StatusOK, h.PostFiles(flowtest.ChatAnn, body, file).Code)
 	assert.Equal(t, 1, h.InStore())
+
+	// A file without words holds nobody, and is not taken for read with what comes after it.
+	require.Equal(t, http.StatusOK, h.PostFiles(flowtest.ChatBob, map[string]any{"thread": root.ID}, file).Code)
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "there"})
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root.ID, "thanks")
+	assert.NotZero(t, rc)
+	assert.Contains(t, out, "NOT SENT: 1 new post")
+	unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root.ID), root.ID, 0)
+	require.NoError(t, err)
+	assert.NotZero(t, unseen.Posts, "the file is unread")
 }
 
 // Scenario: two answer at the same moment, after both have looked. The store holds the second.
@@ -151,10 +186,7 @@ func TestAnswersThatCross_AtOnce(t *testing.T) {
 	_, root := crossedThread(t)
 	first, err := db.GetChatPost(root)
 	require.NoError(t, err)
-	ann, err := db.AgentIDForConv(flowtest.ChatAnn)
-	require.NoError(t, err)
-	bob, err := db.AgentIDForConv(flowtest.ChatBob)
-	require.NoError(t, err)
+	ann, bob := agentOf(t, flowtest.ChatAnn), agentOf(t, flowtest.ChatBob)
 	post := func(author, text string) error {
 		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: first.ChannelID, ReplyTo: root, Author: author, AuthorName: "x", Body: text, Crossed: &db.ChatCrossed{Hold: true}})
 		return err
