@@ -46,7 +46,9 @@ func ackLaunchGate(t *testing.T) func() {
 					continue
 				}
 				if state, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(state)) == "go" {
-					_ = os.Rename(path, path+".ack")
+					// Beside it, not by moving it: this may still be the
+					// launcher's temporary file on its way to the gate.
+					_ = os.WriteFile(path+".ack", nil, 0o600)
 				}
 			}
 		}
