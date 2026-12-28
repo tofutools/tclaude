@@ -76,7 +76,9 @@
 :root[data-layout="phone"] .phone-chat :is(.chat-post, .chat-thread-row)[data-held] { background: color-mix(in srgb, var(--phone-accent) 16%, transparent); }
 :root[data-layout="phone"] .phone-chat :is(button, label).chat-choice { min-height: 44px; justify-content: center; }
 :root[data-layout="phone"] .phone-chat label.chat-choice { align-items: center; justify-content: flex-start; }
-:root[data-layout="phone"] .phone-chat .chat-thread-chip { min-height: 36px; font-size: 14px; }
+/* A finger takes the bubble without a gap between the lines. */
+:root[data-layout="phone"] .phone-chat .chat-thread-chip { position: relative; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-thread-chip::before { content: ""; position: absolute; inset: -8px -6px; }
 :root[data-layout="phone"] .phone-chat :is(.chat-folded-line, .chat-folded-replies) { min-height: 44px; font-size: 15px; }
 :root[data-layout="phone"] .phone-chat .chat-folded-line { align-items: center; }
 /* The text is worth more than the time here; unfolded it is there. */
@@ -93,7 +95,7 @@
 :root[data-layout="phone"] .chat-file-opens { min-height: 44px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
-:root[data-layout="phone"] .phone-chat .chat-post-foot:not(:has(.chat-thread-chip)) { min-height: 0; margin: 0; }
+:root[data-layout="phone"] .phone-chat .chat-post-foot { min-height: 0; margin: 0; }
 :root[data-layout="phone"] .phone-chat .chat-post-sending .chat-post-foot { position: absolute; top: 0; right: var(--phone-gutter); min-height: var(--phone-tap); }
 /* Undo reaches into the first line, which leaves room for it. */
 :root[data-layout="phone"] .phone-chat .chat-post-sending .chat-text::before { content: ""; float: right; width: 72px; height: 1em; }
@@ -219,6 +221,7 @@
 :root[data-layout="phone"] .phone-chat .chat-reaction-add { opacity: 1; }
 :root[data-layout="phone"] .chat-react-icon { width: 20px; height: 20px; }
 :root[data-layout="phone"] .chat-post-sign { width: 19px; height: 19px; }
+:root[data-layout="phone"] .chat-thread-count > .chat-post-sign { width: 16px; height: 16px; }
 :root[data-layout="phone"] .phone-chat-react { display: flex; justify-content: space-between; gap: 6px; margin: 4px 0 12px; }
 :root[data-layout="phone"] .phone-chat-react button { flex: 1; display: flex; align-items: center; justify-content: center; height: 48px; border: 1px solid transparent; border-radius: 24px; background: var(--phone-panel2); color: var(--ui-text); font-size: 24px; line-height: 1; }
 :root[data-layout="phone"] .phone-chat-react button[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 22%, transparent); }
@@ -260,6 +263,7 @@
 /* The board tasks of a thread, for a finger: two rows each. */
 :root[data-layout="phone"] .chat-tasks { font-size: 14px; }
 :root[data-layout="phone"] .chat-task-line { flex-wrap: wrap; gap: 0 6px; min-height: 44px; align-content: center; }
+:root[data-layout="phone"] .chat-tasks > .chat-prs { box-sizing: border-box; min-height: 44px; }
 :root[data-layout="phone"] .chat-task-title { flex: 1 1 0; min-width: 40%; }
 :root[data-layout="phone"] .chat-task .chat-task-more { flex: 1 0 100%; }
 :root[data-layout="phone"] .chat-task-off, :root[data-layout="phone"] .chat-task-add { min-width: 40px; min-height: 40px; }

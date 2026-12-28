@@ -1,5 +1,5 @@
-// chat-tab-prs.js -- the pull requests of a thread, with the marks of the Groups tab: a few on
-// the thread's line in a channel, all of them with their titles under its first post, and the
+// chat-tab-prs.js -- the pull requests of a thread, with the marks of the Groups tab: a few beside
+// its tasks in a channel, or on a line of their own, all of them with their titles under its first post, and the
 // dialog that links one. They come with the thread's state; how they stand after that is asked
 // for while they are shown.
 

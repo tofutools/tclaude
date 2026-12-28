@@ -75,6 +75,10 @@ export function threadStatus(thread) {
   return { kind: 'open', text: 'open' };
 }
 
+// isThread: there is a thread to speak of. A post has a state too for its tasks alone, and keeps
+// it when they are taken off.
+export const isThread = (state) => !!state && !(!state.replies && !state.done && !state.waits_for && !state.proposed);
+
 // channelTree lists the channels by group: its main channel, and the others
 // under it by name. A channel whose group's main one is missing still shows.
 // Direct messages, and channels in no group (freeChannels), are not in this list.
@@ -358,7 +362,8 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
     }
     const follows = !!above && above.author === post.author && above.from_machine === post.from_machine && !above.source && !post.source && !above.state
       && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
-    items.push({ kind: 'post', key: post.id, post, follows: follows && !post.state?.done });
+    // What the thread says stands on the line with the name.
+    items.push({ kind: 'post', key: post.id, post, follows: follows && !isThread(post.state) });
     above = post;
   }
   return items;
