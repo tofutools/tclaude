@@ -160,7 +160,7 @@ type stopWaitPolicy struct {
 var stopNoWait = stopWaitPolicy{}
 
 // stopWaitForExit blocks the stop until the pane process is gone or the kill
-// ladder is exhausted. deadline 0 → softExitEscalationDeadline.
+// ladder is exhausted. deadline is taken literally, zero included.
 func stopWaitForExit(deadline time.Duration) stopWaitPolicy {
 	return stopWaitPolicy{wait: true, deadline: deadline}
 }

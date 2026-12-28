@@ -97,7 +97,35 @@ func retireAgentConvCascadingAs(convID, by, reason string, requireOffline bool, 
 	return out, owners, nil
 }
 
-var errRetireRequiresOffline = errors.New("agent is online")
+var (
+	errRetireRequiresOffline = errors.New("agent is online")
+	errRetireOnlineUnknown   = errors.New("cannot tell whether the agent is online")
+)
+
+// requireConvOffline returns nil only when every session of convID is known to
+// have ended: a lookup that failed is no answer, not an offline agent.
+func requireConvOffline(convID string) error {
+	sessions, err := db.FindSessionsByConvID(convID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", errRetireOnlineUnknown, err)
+	}
+	for _, s := range sessions {
+		if s.TmuxSession == "" {
+			continue
+		}
+		probe, _ := probeLifecyclePane(s.TmuxSession)
+		switch probe.state {
+		case paneProbeLive:
+			return errRetireRequiresOffline
+		case paneProbeDead:
+			continue
+		}
+		if listed, known := lifecycleSessionAlive(s.TmuxSession); !known || listed {
+			return fmt.Errorf("%w: tmux did not answer", errRetireOnlineUnknown)
+		}
+	}
+	return nil
+}
 
 // retireAgentConvWithPrecondition optionally requires the target to remain
 // offline until the demotion commits. The check happens under the same launch
@@ -162,8 +190,10 @@ func retireAgentConvWithTransition(convID, by, reason string, requireOffline boo
 	launchLock := resumeLaunchLock(convID)
 	launchLock.Lock()
 	defer launchLock.Unlock()
-	if requireOffline && pickAliveSession(convID) != nil {
-		return retireConvOutcome{}, nil, errRetireRequiresOffline
+	if requireOffline {
+		if err := requireConvOffline(convID); err != nil {
+			return retireConvOutcome{}, nil, err
+		}
 	}
 	if guard != nil {
 		if err := guard(); err != nil {
@@ -379,6 +409,11 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 		if errors.Is(err, errRetireRequiresOffline) {
 			writeError(w, http.StatusConflict, "conflict",
 				"agent is online; take it offline before retiring")
+			return
+		}
+		if errors.Is(err, errRetireOnlineUnknown) {
+			writeError(w, http.StatusServiceUnavailable, "unavailable",
+				err.Error()+"; it was not retired, try again")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
