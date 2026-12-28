@@ -177,9 +177,7 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, g := range groups {
-		place.Groups = append(place.Groups, g)
-	}
+	place.Groups = append(place.Groups, groups...)
 	if len(place.Groups) == 0 {
 		return direct("no link lets you post in a channel on " + ref)
 	}
