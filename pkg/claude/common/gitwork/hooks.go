@@ -1,0 +1,150 @@
+package gitwork
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+)
+
+// hooks are the repository's hooks for an event, as git would run them: those of
+// its configuration (git 2.54 and newer), then the file in the hooks folder. Git
+// runs no file that isn't executable, so it isn't named either. The user's own
+// hooks aren't here; tclaude has never run them for a worktree.
+func (l *looked) hooks(ctx context.Context, event string) ([]gitallow.Program, error) {
+	programs, err := l.configuredHooks(ctx, event)
+	if err != nil {
+		return nil, err
+	}
+	file, err := l.hookFile(ctx, event)
+	if err != nil {
+		return nil, err
+	}
+	if file != nil {
+		programs = append(programs, *file)
+	}
+	return programs, nil
+}
+
+func (l *looked) hookFile(ctx context.Context, event string) (*gitallow.Program, error) {
+	p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: event}
+	named, ok := l.get("core.hookspath")
+	if !ok || named.Value == "" {
+		p.Origin = path.Join(filepath.Base(l.repository.Common), "hooks", event)
+		return readHook(p, filepath.Join(l.repository.Common, "hooks", event))
+	}
+	folder := named.Value
+	if !filepath.IsAbs(folder) && !strings.HasPrefix(folder, "~") {
+		// It's meant in the work tree, and so the new one's.
+		name := path.Join(folder, event)
+		if !filepath.IsLocal(name) {
+			return nil, nil
+		}
+		content, found, tooLong, err := l.file(ctx, name, true)
+		if err != nil || !found {
+			return nil, err
+		}
+		p.Origin, p.Content, p.TooLong = name, content, tooLong
+		return &p, nil
+	}
+	if !named.Theirs {
+		return nil, nil
+	}
+	expanded, err := l.repository.Ask(ctx, "config", "--file", filepath.Join(l.repository.Common, "config"), "--type=path", "--get", "core.hooksPath")
+	if err != nil { // it's in a file that this one includes
+		if strings.HasPrefix(folder, "~") {
+			return nil, errors.New("can't tell which folder core.hooksPath names: " + folder)
+		}
+		expanded = folder
+	}
+	p.Origin = filepath.Join(strings.TrimSuffix(expanded, "\n"), event)
+	return readHook(p, p.Origin)
+}
+
+// readHook reads a hook's file, which may be a link, as git would run it too.
+func readHook(p gitallow.Program, name string) (*gitallow.Program, error) {
+	// Not to wait for a pipe's other end.
+	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return nil, nil
+	}
+	if p.Content, err = io.ReadAll(io.LimitReader(file, gitallow.MaxContent+1)); err != nil {
+		return nil, err
+	}
+	if len(p.Content) > gitallow.MaxContent {
+		p.Content, p.TooLong = p.Content[:gitallow.MaxContent], true
+	}
+	return &p, nil
+}
+
+func (l *looked) configuredHooks(ctx context.Context, event string) ([]gitallow.Program, error) {
+	type hook struct {
+		name, command, origin string
+		theirs, off           bool
+		events                []string
+	}
+	var hooks []*hook
+	for _, s := range l.settings {
+		name, isHook := strings.CutPrefix(s.Key, "hook.")
+		at := strings.LastIndex(name, ".")
+		if !isHook || at < 0 {
+			continue
+		}
+		i := slices.IndexFunc(hooks, func(h *hook) bool { return h.name == name[:at] })
+		if i < 0 {
+			i = len(hooks)
+			hooks = append(hooks, &hook{name: name[:at]})
+		}
+		h := hooks[i]
+		switch name[at:] {
+		case ".command":
+			h.command, h.origin, h.theirs = s.Value, s.Origin, s.Theirs
+		case ".enabled":
+			h.off = !isTrue(s.Value)
+		case ".event":
+			if s.Value == "" {
+				h.events = nil
+			} else {
+				h.events = append(h.events, s.Value)
+			}
+		}
+	}
+	var programs []gitallow.Program
+	for _, h := range hooks {
+		if h.command == "" || h.off || !h.theirs || !slices.Contains(h.events, event) {
+			continue
+		}
+		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: "hook." + h.name + ".command",
+			Origin: l.origin(h.origin), Content: []byte(h.command)}
+		if err := l.addFile(ctx, &p); err != nil {
+			return nil, err
+		}
+		programs = append(programs, p)
+	}
+	if len(programs) == 0 {
+		return nil, nil
+	}
+	// An older git knows no such hooks, and doesn't run them.
+	if _, err := l.repository.Ask(ctx, "hook", "list", event); err != nil && strings.Contains(err.Error(), "exit status 129") {
+		return nil, nil
+	}
+	return programs, nil
+}

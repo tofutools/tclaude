@@ -58,7 +58,11 @@ func Look(ctx context.Context, dir string) (Repository, error) {
 // ask asks git a local question about this very directory, whatever stands in it
 // meanwhile about another one.
 func (r Repository) ask(ctx context.Context, args ...string) (string, error) {
-	return localIn(ctx, r.Common, []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}, "", args...)
+	return localIn(ctx, r.Common, r.env(), "", args...)
+}
+
+func (r Repository) env() []string {
+	return []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}
 }
 
 // setting is "" when there is none, which is an error to git.
