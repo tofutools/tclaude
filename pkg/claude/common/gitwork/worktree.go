@@ -37,7 +37,7 @@ type Added struct {
 	// LeftOut are the repository's programs that didn't run, as the operator
 	// hasn't allowed them. Files of a filter that was left out are as stored.
 	LeftOut []gitallow.Note
-	// Failed are hooks, and filters of the user's own.
+	// Failed are hooks and filters, a filter's files are as stored.
 	Failed []ProgramFailed
 	// NoUpstream is why the branch doesn't say yet which one it follows, though it
 	// should: mostly that somebody holds the lock on the configuration.
@@ -110,7 +110,8 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	}
 	added := Added{Path: w.Path, LeftOut: leftOut}
 
-	programs := &copies{folder: filepath.Join(own.Dir, "programs")}
+	// Beside our git directory, so that no filter can write there.
+	programs := &copies{folder: filepath.Join(filepath.Dir(own.Dir), "programs"), env: l.hookEnv()}
 	if err := l.give(own, programs, allowed[len(hooks):], strings.TrimPrefix(w.Base, "refs/heads/")); err != nil {
 		return Added{}, err
 	}
@@ -147,10 +148,13 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
 		// Git has emptied it, but for one that was stopped.
 		_ = parent.RemoveAll(filepath.Base(w.Path))
+		for _, f := range l.failedFilters() { // a required one; what it said is for the operator
+			err = fmt.Errorf("%w (%s failed)", err, f.Name)
+		}
 		return Added{}, err
 	}
-	added.Failed = l.failedAlone()
-	if err := l.giveWorktreeSettings(ctx, own, w.Path); err != nil {
+	added.Failed = l.failedFilters()
+	if err := l.giveWorktreeSettings(own, w.Path); err != nil {
 		slog.Warn("git: the new worktree doesn't have the settings of the one it's made from", "worktree", w.Path, "error", err)
 	}
 	if !w.NoTrack {
@@ -159,15 +163,14 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 
 	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
-		run := &copies{folder: filepath.Join(own.Dir, "hooks-run"), env: l.hookEnv()}
 		for _, hook := range usersHooks {
-			if failed := hook.run(ctx, w.Path, run.env, args...); failed != nil {
+			if failed := hook.run(ctx, w.Path, programs.env, args...); failed != nil {
 				added.Failed = append(added.Failed, *failed)
 			}
 		}
 		for i, hook := range hooks {
 			if allowed[i] {
-				if failed := run.runHook(ctx, hook, w.Path, args...); failed != nil {
+				if failed := programs.runHook(ctx, hook, w.Path, args...); failed != nil {
 					added.Failed = append(added.Failed, *failed)
 				}
 			}
@@ -279,18 +282,12 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 				continue // git doesn't know it then, and leaves the files as stored
 			}
 		}
-		var line string
-		var err error
-		if f.theirs && !f.lfs {
-			line, err = programs.line(f.program)
-		} else {
-			line, err = l.runAlone(own, f.program.Name, string(f.program.Content))
-		}
+		line, err := l.filterCommand(own, programs, f)
 		if err != nil {
 			return err
 		}
 		settings = append(settings, repogit.Setting{Key: f.program.Name, Value: line})
-		if f.theirs && !f.lfs && f.required { // the others never stop a worktree; see failedAlone
+		if f.theirs && !f.lfs && f.required { // the others never stop a worktree; see failedFilters
 			settings = append(settings, repogit.Setting{Key: "filter." + f.name + ".required", Value: "true"})
 		}
 	}

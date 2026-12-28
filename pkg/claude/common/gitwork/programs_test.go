@@ -44,12 +44,13 @@ func (w world) git(args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func (w world) write(name, content string, mode os.FileMode) {
+func (w world) write(name, content string, mode os.FileMode) (folder string) {
 	w.t.Helper()
 	name = filepath.Join(w.root, name)
 	require.NoError(w.t, os.MkdirAll(filepath.Dir(name), 0o755))
 	require.NoError(w.t, os.WriteFile(name, []byte(content), mode))
 	require.NoError(w.t, os.Chmod(name, mode))
+	return filepath.Dir(name)
 }
 
 func (w world) commit() {

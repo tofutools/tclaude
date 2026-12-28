@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -351,6 +352,78 @@ func TestAddWorktree_gitInAHook(t *testing.T) {
 	assert.Empty(t, added.Failed)
 	assert.Equal(t, "mine\n", w.read("editor"))
 	assert.NoFileExists(t, seen)
+}
+
+// The name of a file is no part of a command, whatever the line does with it.
+func TestAddWorktree_namesOfFiles(t *testing.T) {
+	w := newWorldWithDB(t)
+	seen := filepath.Join(w.repo, ".git", "seen")
+	t.Setenv("PATH", w.write("mine/run-planted", "#!/bin/sh\ntouch '"+seen+"'\n", 0o755)+":"+os.Getenv("PATH"))
+	plain, odd := []string{"plain.up", "-n.up"}, []string{"two words.up", "it's.up", "a*.up", "é.up", "back\\slash.up"}
+	planted := []string{"$(run-planted).up", "`run-planted`.up", "\";run-planted;\".up", "';run-planted;'.up", ";run-planted;.up", "\nrun-planted\n.up"}
+	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
+	w.write("repo/tools/name", "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' \"$1\"\n", 0o755)
+	for _, name := range slices.Concat(plain, odd, planted) {
+		w.write("repo/"+name, "stored\n", 0o644)
+	}
+	w.commit()
+	given := func(name string) string {
+		if strings.HasPrefix(name, "-") {
+			name = "./" + name
+		}
+		return name + "\n"
+	}
+	n := 0
+	check := func(scope, line string, everyName bool) {
+		t.Helper()
+		n++
+		w.git("config", scope, "filter.up.smudge", line)
+		branch := fmt.Sprintf("n%d", n)
+		request := w.new(branch, "main")
+		added, err := AddWorktree(context.Background(), request)
+		require.NoError(t, err, line)
+		if scope == "--local" {
+			w.allow(added.LeftOut)
+			branch += "b"
+			added, err = AddWorktree(context.Background(), w.new(branch, "main"))
+			require.NoError(t, err, line)
+		}
+		assert.Empty(t, added.LeftOut)
+		assert.NoFileExists(t, seen, line)
+		for _, name := range plain {
+			assert.Equal(t, given(name), w.read(branch+"/"+name), line)
+		}
+		for _, name := range slices.Concat(odd, planted) {
+			if want := given(name); everyName {
+				assert.Equal(t, want, w.read(branch+"/"+name), line)
+			} else {
+				assert.Equal(t, "stored\n", w.read(branch+"/"+name), line)
+			}
+		}
+		if everyName {
+			assert.Empty(t, added.Failed, line)
+		} else if assert.Len(t, added.Failed, 1, line) {
+			assert.Contains(t, added.Failed[0].Output, "unusual characters")
+		}
+	}
+	for _, name := range []string{"%f", `"%f"`, "'%f'"} {
+		check("--local", "tools/name "+name, true)
+	}
+	w.git("config", "--unset", "filter.up.smudge") // it would go before the user's
+	mine := filepath.Join(w.root, "mine", "name")
+	w.write("mine/name", w.read("repo/tools/name"), 0o755)
+	check("--global", mine+` "%f"`, true)
+	for _, line := range []string{
+		`sh -c "` + mine + ` %f"`, `sh -c '` + mine + ` %f'`, `sh -c '` + mine + ` "%f"'`, "eval " + mine + " %f",
+		"eval '" + mine + ` "%f"'`, "true; " + mine + ` "%f"`, `cat | ` + mine + ` '%f'`, mine + " \"$(echo '%f')\"",
+	} {
+		check("--global", line, false)
+	}
+
+	w.git("config", "--global", "filter.up.smudge", "cat)")
+	added := w.add("syntax", "main")
+	require.Len(t, added.Failed, 1, "a line that is no line is told, too")
+	assert.Equal(t, "stored\n", w.read("syntax/plain.up"))
 }
 
 // The usual commands work in a hook.

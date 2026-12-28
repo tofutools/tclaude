@@ -56,7 +56,8 @@ type looked struct {
 	settings   []repogit.Setting
 	commit     string   // "" without any
 	filters    []filter // those in use
-	alone      []alone  // see runAlone
+	ran        []ran    // see filterCommand
+	perTree    []byte   // the settings for the new worktree alone; see sparseOf
 	lockable   bool     // the attributes name files that LFS keeps read-only
 }
 
@@ -169,7 +170,7 @@ var (
 	namesFilter   = regexp.MustCompile(`(?:^|\s)filter=(\S+)`)
 	namesLockable = regexp.MustCompile(`\slockable(?:\s|$)`)
 	// simpleLine has nothing by which a shell makes something else of a word.
-	simpleLine = regexp.MustCompile(`^[\w\s./%@:=,+-]+$`)
+	simpleLine = regexp.MustCompile(`^[\w \t./%@:=,+-]+$`)
 	// quotedName is the usual way to give the file's name.
 	quotedName = strings.NewReplacer(`"%f"`, `%f`, `'%f'`, `%f`)
 )

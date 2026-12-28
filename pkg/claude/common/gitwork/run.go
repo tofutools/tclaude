@@ -3,7 +3,6 @@ package gitwork
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,9 +62,8 @@ func (c *copies) add(content []byte) (string, error) {
 	return name, os.WriteFile(name, content, 0o700)
 }
 
-// line is a program's command line, with the copy in place of its file.
-func (c *copies) line(p gitallow.Program) (string, error) {
-	line := string(p.Content)
+// withCopy is a program's command line, with the copy in place of its file.
+func (c *copies) withCopy(line string, p gitallow.Program) (string, error) {
 	if p.File == "" {
 		return line, nil
 	}
@@ -73,7 +71,7 @@ func (c *copies) line(p gitallow.Program) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	words := strings.Fields(line) // of a line without quotes; see addFile
+	words := strings.Fields(line) // plain ones; see addFile
 	words[fileWord(words)] = shellQuoted(name)
 	return strings.Join(words, " "), nil
 }
@@ -82,63 +80,12 @@ func shellQuoted(text string) string {
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
 
-// alone is a filter that runs outside of the work tree, and where it says that it
-// failed, and why.
-type alone struct{ name, exit, said string }
-
-// runAlone makes a line, a filter of the user's own, run in an empty folder of
-// ours. Nobody was asked about it, and in the new worktree a name in it could be
-// a file of the repository's. Git's answers are the same there, as it tells its
-// programs where the repository is.
-func (l *looked) runAlone(own *repogit.Own, name, line string) (string, error) {
-	// Beside our git directory, so that no filter can put something there.
-	parent := filepath.Dir(own.Dir)
-	empty := filepath.Join(parent, "empty")
-	if len(l.alone) == 0 {
-		if err := os.Mkdir(empty, 0o500); err != nil {
-			return "", err
-		}
-	}
-	out := filepath.Join(own.Dir, "alone")
-	if err := os.MkdirAll(out, 0o700); err != nil {
-		return "", err
-	}
-	at := filepath.Join(out, strconv.Itoa(len(l.alone)))
-	a := alone{name: name, exit: at + ".exit", said: at + ".said"}
-	l.alone = append(l.alone, a)
-	return "cd " + shellQuoted(empty) + " && (" + line + "\n) 2>>" + shellQuoted(a.said) +
-		" || { echo $? >" + shellQuoted(a.exit) + "; exit 1; }", nil
-}
-
-// failedAlone are those of them that failed. Their files are as stored.
-func (l *looked) failedAlone() (failed []ProgramFailed) {
-	for _, a := range l.alone {
-		exit, err := os.ReadFile(a.exit)
-		if err != nil {
-			continue
-		}
-		f := ProgramFailed{Kind: gitallow.Filter, Name: a.name, ExitCode: -1,
-			Output: "This filter runs in an empty folder, not in the worktree.\n"}
-		if code, err := strconv.Atoi(strings.TrimSpace(string(exit))); err == nil {
-			f.ExitCode = code
-		}
-		if said, err := os.Open(a.said); err == nil {
-			end := &lastOf{limit: 16 << 10}
-			_, _ = io.Copy(end, said)
-			_ = said.Close()
-			f.Output += string(end.text)
-		}
-		failed = append(failed, f)
-	}
-	return failed
-}
-
 // runHook runs an allowed hook in dir, outside of the sandbox, as git would.
 func (c *copies) runHook(ctx context.Context, p gitallow.Program, dir string, args ...string) *ProgramFailed {
 	failed := &ProgramFailed{Kind: p.Kind, Name: p.Name, ExitCode: -1}
 	var argv []string
 	if strings.Contains(p.Name, " ") { // of the configuration: a command line
-		line, err := c.line(p)
+		line, err := c.withCopy(string(p.Content), p)
 		if err != nil {
 			failed.Output = err.Error()
 			return failed

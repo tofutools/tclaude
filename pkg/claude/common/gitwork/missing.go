@@ -235,6 +235,9 @@ func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) er
 		if err := own.Copy("asked-in", settings...); err != nil {
 			return err
 		}
+		if err := l.readPerTree(ctx, own); err != nil {
+			return err
+		}
 	}
 	if name != "" {
 		from = append([]string{"worktrees", name}, from...)
@@ -259,9 +262,9 @@ func (l *looked) perWorktree() bool {
 	return s.Theirs && isTrue(s.Value)
 }
 
-// giveWorktreeSettings gives the new worktree at path the settings of the one
-// that it's made from, as git does: but for where that one is.
-func (l *looked) giveWorktreeSettings(ctx context.Context, own *repogit.Own, path string) error {
+// readPerTree reads the settings of the work tree that the new one is made from:
+// but for where that one is, and before anything runs.
+func (l *looked) readPerTree(ctx context.Context, own *repogit.Own) error {
 	file := filepath.Join(own.Dir, "asked-in")
 	if _, err := os.Stat(file); err != nil {
 		return nil // it has none
@@ -269,11 +272,17 @@ func (l *looked) giveWorktreeSettings(ctx context.Context, own *repogit.Own, pat
 	for _, key := range []string{"core.bare", "core.worktree"} {
 		_, _ = own.Run(ctx, "config", "--file", file, "--unset-all", key) // an error when it isn't there
 	}
-	content, err := os.ReadFile(file)
-	if err != nil {
-		return err
+	var err error
+	l.perTree, err = os.ReadFile(file)
+	return err
+}
+
+// giveWorktreeSettings gives them to the new worktree at path, as git does.
+func (l *looked) giveWorktreeSettings(own *repogit.Own, path string) error {
+	if len(l.perTree) == 0 {
+		return nil
 	}
-	return own.GiveWorktree(repogit.WorktreeName(path), "config.worktree", content)
+	return own.GiveWorktree(repogit.WorktreeName(path), "config.worktree", l.perTree)
 }
 
 // wantedPaths are those of the list's that a sparse checkout has; nil is all of
