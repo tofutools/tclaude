@@ -746,8 +746,8 @@ func handleMorph(w http.ResponseWriter, r *http.Request, targetConv string, self
 	// approval posture than its own. Unchanged postures need no check; the
 	// cross-harness plan checked its own destination posture. Nor may it
 	// change the approval of an agent its own sandbox could not have spawned:
-	// the posture would act outside the caller's wall (an unconfined Vibe
-	// agent, for one, takes part in no agent lineage yet).
+	// the posture would act outside the caller's wall, as it would for a
+	// sandboxed caller and an unconfined Vibe agent.
 	if !cross && caller != "" && target.Approval != nil && (before.Approval == nil || *before.Approval != *target.Approval) {
 		if failure := morphSandboxLineageFailure(caller, targetConv, h.Name); failure != nil {
 			writeSpawnFailure(w, failure)
