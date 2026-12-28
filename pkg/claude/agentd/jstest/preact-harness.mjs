@@ -1,3 +1,4 @@
+import './no-compile-cache.mjs';
 import assert from 'node:assert/strict';
 import './assert-dom-safe.mjs';
 import { rmSync } from 'node:fs';
