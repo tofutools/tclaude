@@ -2,13 +2,13 @@ package agentd_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -16,14 +16,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-// humanReq issues an HTTP request against the daemon mux as the human
-// (cookie-authed-dashboard-equivalent) and returns the recorder.
-func humanReq(t *testing.T, f *testharness.Flow, method, path string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	r := agentd.AsHumanPeer(testharness.JSONRequest(t, method, path, body))
-	return testharness.Serve(f.Mux, r)
-}
 
 // templateAgentSpec is the wire shape this test posts for one agent in
 // a template body — mirrors templateAgentJSON in templates.go.

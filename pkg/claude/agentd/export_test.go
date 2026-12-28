@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +12,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
-	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
 
 // TestDashboardJS_ExportModalWired guards the end-to-end wiring of the per-agent
@@ -176,20 +173,6 @@ var SweepMirroredApprovalsForTest = sweepMirroredApprovals
 // node with restricted trust gets it.
 var RedactMirroredForTest = redactMirrored
 
-// MiniEditCaseTemplateForTest parses one case of the inline mini editor's
-// fixture (jstest/process-mini-edit-cases.json) as the dashboard's save does,
-// so a flow test runs exactly the template the editor builds.
-func MiniEditCaseTemplateForTest(key string) (*model.Template, error) {
-	return editCaseTemplate("jstest/process-mini-edit-cases.json", key)
-}
-
-// ReferenceRecipeTemplateForTest is one of the operator's reference
-// processes as the inline editor builds it (jstest/process-reference-recipes.json):
-// "simple" or "advanced", validated as the editor saves it.
-func ReferenceRecipeTemplateForTest(key string) (*model.Template, error) {
-	return editCaseTemplate("jstest/process-reference-recipes.json", key)
-}
-
 // FanOutWithContent runs the group fan-out with a per-recipient content func
 // and returns each recipient's message id, keyed by conv (0 when its row was
 // not queued), plus each recipient's error text.
@@ -231,12 +214,4 @@ func MachineLinksNoticeForTest() (subject, body string, err error) {
 // FedPeerAllowsForTest: the peer may use slug on the group here.
 func FedPeerAllowsForTest(peer string, group int64, slug string) bool {
 	return fedPeerAllows(peer, group, slug)
-}
-
-func editCaseTemplate(path, key string) (*model.Template, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return processes.EditCaseForTest(raw, key)
 }

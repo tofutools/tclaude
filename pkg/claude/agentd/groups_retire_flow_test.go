@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -63,19 +64,6 @@ func retireMemberAction(resp groupRetireResp, conv string) string {
 		}
 	}
 	return ""
-}
-
-// setConvStatus overrides a live conv's hook status on its session row.
-// HaveAliveSession defaults the status to "running"; the ?status= filter
-// keys on idle / working / awaiting / error, so the status-filter
-// scenarios stamp the status they mean to select against.
-func setConvStatus(t *testing.T, convID, status string) {
-	t.Helper()
-	row, err := db.FindSessionByConvID(convID)
-	require.NoError(t, err)
-	require.NotNil(t, row, "no session row for %s", convID)
-	row.Status = status
-	require.NoError(t, db.SaveSession(row))
 }
 
 // Scenario: a human bulk-retires a whole group. Every member is demoted

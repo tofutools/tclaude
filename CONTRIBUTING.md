@@ -858,7 +858,7 @@ to the page shown.
 ## Writing flow tests
 
 Flow tests, in `pkg/claude/agentd/*_flow_test.go` and in packages of their
-own under `pkg/claude/daemon/flowtest/` (`chat`), are regular Go tests
+own under `pkg/claude/daemon/flowtest/` (`chat`, `processes`), are regular Go tests
 — they run under bare `go test ./...`. Boundaries (`tmux`, the
 `tclaude session new` subprocess) are mocked by assigning fake
 implementations to package-wide interface vars (`clcommon.Default`,
