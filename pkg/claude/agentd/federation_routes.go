@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/routebroker"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
@@ -812,7 +813,7 @@ func fedResolveRemoteRoute(peer *db.FederationPeer, ref string) (routeID, group,
 		return "", "", "", err
 	}
 	if cat == nil {
-		return "", "", "", newFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet", peerDisplay(peer))
+		return "", "", "", core.NewFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet", peerDisplay(peer))
 	}
 	ref = strings.TrimSpace(ref)
 	for _, g := range cat.Groups {
@@ -823,14 +824,14 @@ func fedResolveRemoteRoute(peer *db.FederationPeer, ref string) (routeID, group,
 			lbl := r.Publisher + "/" + r.Name
 			if r.ID == ref || strings.EqualFold(lbl, ref) {
 				if routeID != "" && routeID != r.ID {
-					return "", "", "", newFedErr(http.StatusConflict, "ambiguous", "%q matches several routes on %s; use the route id", ref, peerDisplay(peer))
+					return "", "", "", core.NewFedErr(http.StatusConflict, "ambiguous", "%q matches several routes on %s; use the route id", ref, peerDisplay(peer))
 				}
 				routeID, group, label = r.ID, g.Name, lbl
 			}
 		}
 	}
 	if routeID == "" {
-		return "", "", "", newFedErr(http.StatusNotFound, "route_not_found", "%s exports no route %q", peerDisplay(peer), ref)
+		return "", "", "", core.NewFedErr(http.StatusNotFound, "route_not_found", "%s exports no route %q", peerDisplay(peer), ref)
 	}
 	return routeID, group, label, nil
 }
@@ -900,7 +901,7 @@ func (rt *fedRuntime) handleRouteOpen(peer *db.FederationPeer, env *proto.Envelo
 		rt.sendControl(peer.InstanceID, proto.KindRouteAnswer, env.ID, a)
 	}
 	rt.mu.Lock()
-	allowed := allowPerMinute(rt.routesLocked().opens, peer.InstanceID, fedRouteOpensPerMinute)
+	allowed := core.AllowPerMinute(rt.routesLocked().opens, peer.InstanceID, fedRouteOpensPerMinute)
 	rt.mu.Unlock()
 	if !allowed {
 		answer(proto.RouteAnswerPayload{Reason: "rate limited"})

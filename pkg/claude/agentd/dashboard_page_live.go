@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Live page reloads: a socket per open page view (a Collab tab, an overlay, a
@@ -60,7 +61,7 @@ func handleDashboardPageLive(w http.ResponseWriter, r *http.Request) {
 	defer pageLiveCount.Add(-1)
 	reload, cancel := stage.subscribeReload()
 	defer cancel()
-	ws, err := upgradeTerminalWebSocket(w, r)
+	ws, err := core.UpgradeTerminalWebSocket(w, r)
 	if err != nil {
 		return
 	}
@@ -74,8 +75,8 @@ func handleDashboardPageLive(w http.ResponseWriter, r *http.Request) {
 	left := make(chan struct{})
 	go func() {
 		defer close(left)
-		_ = ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait))
-		ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait)) })
+		_ = ws.SetReadDeadline(time.Now().Add(core.DrawingBoardLiveReadWait))
+		ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(core.DrawingBoardLiveReadWait)) })
 		for {
 			kind, data, err := ws.ReadMessage()
 			if err != nil {
@@ -88,13 +89,13 @@ func handleDashboardPageLive(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	send := func(kind string) bool {
-		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
+		_ = ws.SetWriteDeadline(time.Now().Add(core.DrawingBoardLiveWriteWait))
 		return ws.WriteMessage(websocket.TextMessage, []byte(`{"type":"`+kind+`"}`)) == nil
 	}
 	if !send(pageReachability(r.Context(), stage, start)) {
 		return
 	}
-	ping := time.NewTicker(drawingBoardLivePingEvery)
+	ping := time.NewTicker(core.DrawingBoardLivePingEvery)
 	defer ping.Stop()
 	for {
 		select {
@@ -104,7 +105,7 @@ func handleDashboardPageLive(w http.ResponseWriter, r *http.Request) {
 			_ = send("gone")
 			return
 		case <-ping.C:
-			if err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(drawingBoardLiveWriteWait)); err != nil {
+			if err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(core.DrawingBoardLiveWriteWait)); err != nil {
 				return
 			}
 		case <-reload:
@@ -112,7 +113,7 @@ func handleDashboardPageLive(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case msg := <-view.out:
-			_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
+			_ = ws.SetWriteDeadline(time.Now().Add(core.DrawingBoardLiveWriteWait))
 			if ws.WriteMessage(websocket.TextMessage, msg) != nil {
 				return
 			}

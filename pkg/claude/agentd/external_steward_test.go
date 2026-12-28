@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Whatever else a request carries, a verified external steward is an agent.
@@ -206,7 +207,7 @@ func TestExternalNoTmuxPanes(t *testing.T) {
 	assert.True(t, externalNoTmuxPanes(errors.New("exit status 1: no current target")), "an idle server")
 	assert.False(t, externalNoTmuxPanes(errors.New("exit status 1: protocol version mismatch (client 8, server 7)")),
 		"a live server this client cannot read")
-	assert.False(t, externalNoTmuxPanes(errTmuxCommandTimeout), "a wedged tmux proves nothing")
+	assert.False(t, externalNoTmuxPanes(core.ErrTmuxCommandTimeout), "a wedged tmux proves nothing")
 }
 
 // A popup opened anywhere else would be a way past the ceiling. These gates either

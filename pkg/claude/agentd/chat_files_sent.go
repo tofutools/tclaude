@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A post with files to another machine (chat_peer_files_taken.go is its side). The files go first,
@@ -154,13 +155,13 @@ func handleChatSending(w http.ResponseWriter, r *http.Request, by chatCaller) {
 func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, done func(sent bool), ok bool) {
 	if f.token != "" {
 		// The second check is in the first already, for CodeQL to see.
-		if !validAttachmentToken(f.token) || strings.Contains(f.token, "..") {
+		if !core.ValidAttachmentToken(f.token) || strings.Contains(f.token, "..") {
 			writeError(w, http.StatusBadRequest, "attachments", "invalid attachment token")
 			return nil, nil, false
 		}
 		dir := filepath.Join(spawnAttachmentsBaseDir(), f.token)
 		entries, err := os.ReadDir(dir)
-		if err != nil || len(entries) == 0 || len(entries) > spawnAttachmentMaxFiles {
+		if err != nil || len(entries) == 0 || len(entries) > core.SpawnAttachmentMaxFiles {
 			writeError(w, http.StatusBadRequest, "attachments", "attachment batch is missing or expired")
 			return nil, nil, false
 		}
@@ -171,7 +172,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 				writeError(w, http.StatusBadRequest, "attachments", "an attachment is not a regular file")
 				return nil, nil, false
 			}
-			files = append(files, chatFileToSend{chatFileOffer{Name: sanitizeAttachmentFilename(e.Name()), Size: size}, filepath.Join(dir, e.Name())})
+			files = append(files, chatFileToSend{chatFileOffer{Name: core.SanitizeAttachmentFilename(e.Name()), Size: size}, filepath.Join(dir, e.Name())})
 		}
 		return files, func(sent bool) {
 			if sent {
@@ -179,7 +180,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 			}
 		}, true
 	}
-	dir := filepath.Join(chatFilesOnTheWayDir("out"), convops.GenerateUUID())
+	dir := filepath.Join(core.ChatFilesOnTheWayDir("out"), convops.GenerateUUID())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return nil, nil, false
@@ -200,12 +201,12 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 	received, err := receiveMultipartNotifyHumanAttachments(f.parts, dir)
 	if err != nil {
 		done(false)
-		writeNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
+		core.WriteNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return nil, nil, false
 	}
 	used := map[string]bool{}
 	for _, a := range received {
-		name := uniqueAttachmentName(a.Filename, used)
+		name := core.UniqueAttachmentName(a.Filename, used)
 		used[name] = true
 		files = append(files, chatFileToSend{chatFileOffer{Name: name, Size: a.SizeBytes}, a.StoragePath})
 	}
@@ -221,7 +222,7 @@ func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, g
 		writeJSON(w, http.StatusOK, out)
 	}
 	// The last check is in the one before already, for CodeQL to see.
-	if files.token != "" && validAttachmentToken(files.token) && !strings.Contains(files.token, "..") {
+	if files.token != "" && core.ValidAttachmentToken(files.token) && !strings.Contains(files.token, "..") {
 		// The upload went with the post, whose answer may not have come through.
 		if _, err := os.Lstat(filepath.Join(spawnAttachmentsBaseDir(), files.token)); err != nil {
 			if out := arrivedChatSending(by, body.Key); out != nil {
@@ -243,7 +244,7 @@ func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, g
 			for _, f := range local {
 				total += f.Size
 			}
-			if ok = len(local) <= maxNotifyHumanAttachmentsPerMessage && total <= chatFileThereMost; !ok {
+			if ok = len(local) <= core.MaxNotifyHumanAttachmentsPerMessage && total <= chatFileThereMost; !ok {
 				clear(false)
 				writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "a post on another machine takes at most 20 files, and 256 MiB together")
 			}
@@ -343,7 +344,7 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 	offer := func() error {
 		offered = chatLineNow()
 		return chatTries(ctx, func() error {
-			ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
+			ctx, cancel := context.WithTimeout(ctx, core.FedPeerViewTimeout)
 			defer cancel()
 			return g.askNow(ctx, by, http.MethodPost, "files", nil, what, &is)
 		})
@@ -358,7 +359,7 @@ func (s *chatSending) sendFiles(ctx context.Context, by chatCaller, g chatGroupT
 	if len(is.Have) != len(files) {
 		return broken
 	}
-	before, size, there := int64(0), int64(chatTakenPiece), slices.Clone(is.Have)
+	before, size, there := int64(0), int64(core.ChatTakenPiece), slices.Clone(is.Have)
 	// The machine keeps for an hour what waits for its post. Offered again, a whole file stays, and
 	// one that has not begun is awaited anew.
 	again := func() error {
@@ -405,7 +406,7 @@ func (g chatGroupThere) takesNoFiles(ctx context.Context, by chatCaller, where m
 	if g.ask(ctx, by, http.MethodGet, route, q, nil, &page) != nil || page.Files != nil && page.Files.MaxFiles > 0 {
 		return nil
 	}
-	return &chatRefError{status: http.StatusConflict, code: "no_files_there", message: chatMachineRef(g.peer) + " takes no files yet: its tclaude is older. Nothing was sent"}
+	return &chatRefError{status: http.StatusConflict, code: "no_files_there", message: core.ChatMachineRef(g.peer) + " takes no files yet: its tclaude is older. Nothing was sent"}
 }
 
 // send sends what is missing there of the file, in pieces of about size. They shrink when one took
@@ -437,7 +438,7 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 			if _, err := io.ReadFull(io.NewSectionReader(in, have, f.Size-have), data); err != nil {
 				return errors.New("a file changed while it was sent; attach it again")
 			}
-			ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout)
+			ctx, cancel := context.WithTimeout(ctx, core.FedPeerViewTimeout)
 			defer cancel()
 			began := chatLineNow()
 			err := g.askNow(ctx, by, http.MethodPost, "files/piece", q, data, &is)
@@ -445,7 +446,7 @@ func (f chatFileToSend) send(ctx context.Context, by chatCaller, g chatGroupTher
 			var ref *chatRefError
 			switch {
 			case err == nil && fast:
-				*size = min(*size*2, chatTakenPiece)
+				*size = min(*size*2, core.ChatTakenPiece)
 			case !fast && errors.As(err, &ref) && ref.code == "peer_unreachable":
 				*size = max(*size/4, chatSmallestSentPiece)
 			}

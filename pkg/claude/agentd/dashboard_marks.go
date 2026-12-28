@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Dashboard marks (tcl-s97jr5, tcl-dp9eqk, tcl-gzie3v): what an agent, the
@@ -444,7 +445,7 @@ func handleDashboardMarkReply(w http.ResponseWriter, r *http.Request) {
 		ToRecipients: []string{res.ConvID}, OperatorAuthored: true,
 	})
 	if full, ok := agentMessageQueueFull(err); ok {
-		writeQueueFull(w, res.ConvID, full)
+		core.WriteQueueFull(w, res.ConvID, full)
 		return
 	}
 	if err != nil {

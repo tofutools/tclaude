@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestProbeAWBCLIBaseReadsTheRemoteServer(t *testing.T) {
@@ -36,7 +37,7 @@ func TestLinearWorkspaceOf(t *testing.T) {
 }
 
 func TestTaskRefLinkerLinksAGitHubLabel(t *testing.T) {
-	ref := &taskboardRef{Kind: "github", Label: "owner/repo#7"}
+	ref := &core.TaskboardRef{Kind: "github", Label: "owner/repo#7"}
 	var l taskRefLinker
 	l.add(ref)
 	l.finish()

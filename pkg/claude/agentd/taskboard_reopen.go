@@ -140,7 +140,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	// Back in line for In progress, its assignee hears it waits, not its
 	// brief.
 	queuedFor := func(conv string) bool {
-		if !note.queued() || out.QueuedFor != db.QueueLaneInProgress {
+		if !note.Queued() || out.QueuedFor != db.QueueLaneInProgress {
 			return false
 		}
 		subject, text := taskboardQueuedNote(g, out, by, note)

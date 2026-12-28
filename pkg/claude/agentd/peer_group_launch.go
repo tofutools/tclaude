@@ -89,7 +89,7 @@ func peerLaunchBodyFailure(v *peerView, body map[string]json.RawMessage) *spawnF
 			// Refused whatever its value: the handler's decode folds key case
 			// (Unicode included), so an unknown key can stand in for a known
 			// one, and an empty value is still a value to it.
-			return &spawnFailure{http.StatusForbidden, "permission", key + " requires unrestricted trust"}
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: key + " requires unrestricted trust"}
 		}
 		if peerLaunchSetsNothing(key, value) {
 			continue
@@ -97,7 +97,7 @@ func peerLaunchBodyFailure(v *peerView, body map[string]json.RawMessage) *spawnF
 		if fields, ok := peerLaunchBodyFields[key]; ok {
 			for _, field := range fields {
 				if !peerFieldGrantedEverywhere(v.peer.InstanceID, field) {
-					return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf(
+					return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf(
 						"%s decides how this node's agents launch: it takes %s and %s for every group", key, PermGroupsMembersSpawn, fedSpawnFieldSlugs[field])}
 				}
 			}
@@ -106,11 +106,11 @@ func peerLaunchBodyFailure(v *peerView, body map[string]json.RawMessage) *spawnF
 	}
 	var parent string
 	if body["parent"] != nil && json.Unmarshal(body["parent"], &parent) != nil || parent != "" && !peerCatalogGroupVisible(parent, v) {
-		return &spawnFailure{http.StatusNotFound, "not_found", "object not found"}
+		return &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: "object not found"}
 	}
 	var profile string
 	if body["default_profile"] != nil && json.Unmarshal(body["default_profile"], &profile) != nil || !peerProfileSelectableEverywhere(v.peer.InstanceID, profile) {
-		return &spawnFailure{http.StatusForbidden, "permission", "default_profile must be a profile it could pick for a spawn into every group"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: "default_profile must be a profile it could pick for a spawn into every group"}
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func servePeerTemplateLaunch(into bool) func(http.ResponseWriter, *http.Request,
 func peerTemplateTeamFailure(peer string, tmpl *db.GroupTemplate, agentProfiles json.RawMessage, reinforce bool) *spawnFailure {
 	var overrides map[string]string
 	if len(agentProfiles) > 0 && !emptyJSONValue(agentProfiles) && json.Unmarshal(agentProfiles, &overrides) != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "agent_profiles must map agent names to profiles"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "agent_profiles must map agent names to profiles"}
 	}
 	team := *tmpl
 	team.Agents = applyAgentProfileOverrides(tmpl.Agents, overrides)
@@ -240,11 +240,11 @@ func peerTemplateTeamFailure(peer string, tmpl *db.GroupTemplate, agentProfiles 
 	}
 	if !reinforce {
 		if len(t.OwnerScopes) > 0 {
-			return &spawnFailure{http.StatusForbidden, "permission", "the template sets owner scopes, which take unrestricted trust"}
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: "the template sets owner scopes, which take unrestricted trust"}
 		}
 		for _, ag := range t.Agents {
 			if ag.IsOwner || ag.EffectiveIsOwner {
-				return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf("template agent %q is a group owner, which takes unrestricted trust", ag.Name)}
+				return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf("template agent %q is a group owner, which takes unrestricted trust", ag.Name)}
 			}
 		}
 	} else {

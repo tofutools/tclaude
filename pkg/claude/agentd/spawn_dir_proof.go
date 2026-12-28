@@ -504,17 +504,17 @@ func reassertDirWriteProof(dirs []string) *spawnFailure {
 	for _, dir := range dirs {
 		real, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			return &spawnFailure{http.StatusForbidden, "write_proof_failed", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "write_proof_failed", Msg: fmt.Sprintf(
 				"launch directory %s changed after its write-proof was verified: %v", dir, err)}
 		}
 		if real != dir {
-			return &spawnFailure{http.StatusForbidden, "write_proof_failed", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "write_proof_failed", Msg: fmt.Sprintf(
 				"launch directory %s was replaced by a symlink to %s after its write-proof "+
 					"was verified; refusing to launch there", dir, real)}
 		}
 		fi, err := os.Lstat(dir)
 		if err != nil || !fi.IsDir() {
-			return &spawnFailure{http.StatusForbidden, "write_proof_failed", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "write_proof_failed", Msg: fmt.Sprintf(
 				"launch directory %s is no longer a directory after its write-proof was verified", dir)}
 		}
 	}
@@ -530,12 +530,12 @@ func canonicalizeRepositoryWriteDirs(dirs, proofDirs []string, proofToken string
 	for _, dir := range dirs {
 		real, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusForbidden, "write_proof_failed",
-				fmt.Sprintf("repository write directory %s changed before launch: %v", dir, err)}
+			return nil, &spawnFailure{Status: http.StatusForbidden, Kind: "write_proof_failed",
+				Msg: fmt.Sprintf("repository write directory %s changed before launch: %v", dir, err)}
 		}
 		if strings.TrimSpace(proofToken) != "" && !proved[real] {
-			return nil, &spawnFailure{http.StatusForbidden, "write_proof_failed",
-				fmt.Sprintf("repository write directory %s resolved to unproved path %s", dir, real)}
+			return nil, &spawnFailure{Status: http.StatusForbidden, Kind: "write_proof_failed",
+				Msg: fmt.Sprintf("repository write directory %s resolved to unproved path %s", dir, real)}
 		}
 		out = appendUniqueDirs(out, real)
 	}

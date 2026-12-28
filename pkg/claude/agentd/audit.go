@@ -18,6 +18,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // audit.go records the persistent trail of daemon-proxied tclaude
@@ -58,52 +59,10 @@ type auditCtx struct {
 	fields *auditFields
 }
 
-// auditResult carries safe handler-produced attribution back to the audit
-// middleware after a command succeeds. It deliberately cannot carry request
-// request bodies.
-type auditResult struct {
-	targetConv    string
-	targetLabel   string
-	groupName     string
-	eventID       string
-	detail        string
-	spawnResolved any
-	// requestBody is the message at the head of a request with files, which is not read
-	// before its handler.
-	requestBody       []byte
-	responseBody      []byte
-	responseTruncated bool
-	// permScope records the grant scope that authorized this command, when
-	// the caller passed the gate on a SCOPED grant. Empty on every unscoped
-	// decision, which is what makes its presence meaningful.
-	permScope string
-	// settled says that the middleware writes no row of its own: the handler
-	// wrote one, or the request turned out to change nothing.
-	settled bool
-	// record writes the middleware's row at once (auditOpened).
-	record func(status int)
-}
-
-type auditResultContextKey struct{}
-
-func setAuditTargetLabel(r *http.Request, label string) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.targetLabel = auditClip(label, 120)
-	}
-}
-
-// setAuditGroup names the group a command acted in, for a route whose path
-// does not carry it (a task board task id names no group).
-func setAuditGroup(r *http.Request, group string) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.groupName = auditClip(group, 120)
-	}
-}
-
 // setAuditBody gives the describer the JSON of a request that has files behind it.
 func setAuditBody(r *http.Request, body []byte) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.requestBody = body
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+		result.RequestBody = body
 	}
 }
 
@@ -123,31 +82,21 @@ func auditOpened(r *http.Request) { auditAtOnce(r, http.StatusOK) }
 // auditAtOnce writes the row now, with a status that the answer itself can't
 // carry, as on a socket.
 func auditAtOnce(r *http.Request, status int) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && !result.settled && result.record != nil {
-		result.record(status)
-		result.settled = true
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok && !result.Settled && result.Record != nil {
+		result.Record(status)
+		result.Settled = true
 	}
 }
 
 func settleAudit(r *http.Request) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.settled = true
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+		result.Settled = true
 	}
 }
 
 func setAuditTargetConv(r *http.Request, conv string) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.targetConv = auditClip(conv, 120)
-	}
-}
-
-// setAuditDetail lets a handler attach a short, privacy-bounded diagnostic to
-// its command row. It is intentionally a string-only, tightly capped channel:
-// handlers must never place pane content, prompts, environment, argv, or
-// subprocess output here.
-func setAuditDetail(r *http.Request, detail string) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.detail = auditClip(detail, 240)
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+		result.TargetConv = auditClip(conv, 120)
 	}
 }
 
@@ -164,8 +113,8 @@ func recordAuditPermissionScope(r *http.Request, perm, scope string) {
 	if scope == "" {
 		return
 	}
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && result.permScope == "" {
-		result.permScope = auditClip(perm+" ["+scope+"]", 200)
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok && result.PermScope == "" {
+		result.PermScope = auditClip(perm+" ["+scope+"]", 200)
 	}
 }
 
@@ -173,8 +122,8 @@ func recordAuditPermissionScope(r *http.Request, perm, scope string) {
 // after request/profile/default resolution. It is kept separate from the
 // short table detail and is only serialized for spawn audit rows.
 func setAuditSpawnResolved(r *http.Request, resolved any) {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		result.spawnResolved = resolved
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+		result.SpawnResolved = resolved
 	}
 }
 
@@ -183,8 +132,8 @@ func setAuditSpawnResolved(r *http.Request, resolved any) {
 // audit row after the handler returns, letting the later exit observation link
 // back to the actual requester without pretending the system observer was it.
 func auditRequestEventID(r *http.Request) string {
-	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
-		return result.eventID
+	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+		return result.EventID
 	}
 	return ""
 }
@@ -1073,16 +1022,16 @@ func auditRequests(h http.Handler) http.Handler {
 	h = refuseWhileHeld(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, vars, source, ok := matchAuditRoute(r.Method, r.URL.Path)
-		var result *auditResult
+		var result *core.AuditResult
 		if ok {
 			source = auditRequestSource(r, source)
-			result = &auditResult{}
+			result = &core.AuditResult{}
 			if eventID, err := db.NewAuditEventID(); err == nil {
-				result.eventID = eventID
+				result.EventID = eventID
 			} else {
 				slog.Warn("audit: correlation id generation failed", "err", err)
 			}
-			r = r.WithContext(context.WithValue(r.Context(), auditResultContextKey{}, result))
+			r = r.WithContext(context.WithValue(r.Context(), core.AuditResultContextKey{}, result))
 		}
 		var body []byte
 		if ok && route.describe != nil && !route.pathOnly {
@@ -1096,18 +1045,18 @@ func auditRequests(h http.Handler) http.Handler {
 			rec.captureLimit = auditSpawnSnapshotMax
 		}
 		if ok {
-			result.record = func(status int) { recordAuditRow(r, route, vars, body, result, status, source) }
+			result.Record = func(status int) { recordAuditRow(r, route, vars, body, result, status, source) }
 		}
 		h.ServeHTTP(rec, r)
 		if ok {
 			if captureResponse {
-				result.responseBody = append([]byte(nil), responseBody.Bytes()...)
-				result.responseTruncated = rec.captureTrunc
+				result.ResponseBody = append([]byte(nil), responseBody.Bytes()...)
+				result.ResponseTruncated = rec.captureTrunc
 			}
-			if result.requestBody != nil {
-				body = result.requestBody
+			if result.RequestBody != nil {
+				body = result.RequestBody
 			}
-			if !result.settled && (!route.refusedOnly || rec.code >= http.StatusBadRequest) {
+			if !result.Settled && (!route.refusedOnly || rec.code >= http.StatusBadRequest) {
 				recordAuditRow(r, route, vars, body, result, rec.code, source)
 			}
 		}
@@ -1379,7 +1328,7 @@ type readCloser struct {
 // recordAuditRow assembles and writes one audit_log row. Best-effort: a
 // logging failure is warned and swallowed — it must never fail the
 // command, which has already completed by the time this runs.
-func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, body []byte, result *auditResult, status int, source string) {
+func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, body []byte, result *core.AuditResult, status int, source string) {
 	fields := auditFields{
 		Verb:      route.verb,
 		GroupName: vars["name"],
@@ -1398,26 +1347,26 @@ func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, 
 	if route.describe != nil {
 		route.describe(&auditCtx{vars: vars, body: body, fields: &fields})
 	}
-	if result != nil && result.detail != "" {
-		fields.Detail = result.detail
+	if result != nil && result.Detail != "" {
+		fields.Detail = result.Detail
 	}
-	if result != nil && result.permScope != "" {
+	if result != nil && result.PermScope != "" {
 		// Ahead of the spawn envelope below, so a spawn row carries the
 		// scope in its human-readable summary like every other verb.
-		fields.Detail = joinAuditDetail(fields.Detail, "scope: "+result.permScope)
+		fields.Detail = joinAuditDetail(fields.Detail, "scope: "+result.PermScope)
 	}
-	if result != nil && result.targetConv != "" {
-		fields.TargetConv = result.targetConv
+	if result != nil && result.TargetConv != "" {
+		fields.TargetConv = result.TargetConv
 	}
-	if result != nil && result.groupName != "" && fields.GroupName == "" {
-		fields.GroupName = result.groupName
+	if result != nil && result.GroupName != "" && fields.GroupName == "" {
+		fields.GroupName = result.GroupName
 	}
-	if status < http.StatusBadRequest && result != nil && result.targetLabel != "" {
-		fields.TargetLabel = result.targetLabel
+	if status < http.StatusBadRequest && result != nil && result.TargetLabel != "" {
+		fields.TargetLabel = result.TargetLabel
 	}
 	if route.verb == "spawn" && result != nil {
-		fields.Detail = encodeSpawnAuditDetail(fields.Detail, body, result.responseBody,
-			result.spawnResolved, result.responseTruncated)
+		fields.Detail = encodeSpawnAuditDetail(fields.Detail, body, result.ResponseBody,
+			result.SpawnResolved, result.ResponseTruncated)
 	}
 	if fields.Verb == "" {
 		return // unclassifiable — nothing useful to record
@@ -1438,7 +1387,7 @@ func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, 
 		Path:        auditPath,
 		Status:      status,
 		Source:      source,
-		EventID:     result.eventID,
+		EventID:     result.EventID,
 	}); err != nil {
 		slog.Warn("audit: failed to record command", "verb", fields.Verb, "err", err)
 	}
@@ -1657,17 +1606,6 @@ func encodeSpawnAuditDetail(summary string, request, response []byte, resolved a
 		return summary
 	}
 	return string(b)
-}
-
-// auditClip trims and length-caps a free-text value for the Detail
-// column / a label, collapsing whitespace so a multi-line message body
-// reads as one symbolic line.
-func auditClip(s string, max int) string {
-	s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
-	if len(s) > max {
-		return s[:max] + "…"
-	}
-	return s
 }
 
 // joinAuditDetail appends a second clause to a detail string, keeping the

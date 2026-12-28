@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -212,7 +213,7 @@ func buildFleetBrief(shared *statusSnapshot, self, group string, now time.Time) 
 			AgentID: e.AgentID,
 			Title:   agentwire.CachedTitle(conv),
 			Groups:  []string{},
-			Online:  isConvOnlineInSessions(rows, shared.alive),
+			Online:  core.IsConvOnlineInSessions(rows, shared.alive),
 			Harness: state.Harness,
 			Model:   state.Model,
 		}
@@ -238,7 +239,7 @@ func buildFleetBrief(shared *statusSnapshot, self, group string, now time.Time) 
 			fa.Task, fa.TaskLabel = t.URL, t.Label
 		}
 		for _, pr := range prs[e.AgentID] {
-			if isTerminalPresentedPRState(pr.State) {
+			if core.IsTerminalPresentedPRState(pr.State) {
 				continue
 			}
 			fa.PRs = append(fa.PRs, fleetPR{URL: pr.PRURL, State: pr.State, Summary: pr.Summary})

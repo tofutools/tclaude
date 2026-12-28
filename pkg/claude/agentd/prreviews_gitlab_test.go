@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // prreviews_gitlab_test.go: a merge request's approvals and reviewer states as
@@ -38,7 +39,7 @@ func TestGLReviewers_ApprovalsAndChangeRequests(t *testing.T) {
 		{Username: "erin"},
 	}
 	got := glReviewers(testMRBase+"/", approvedBy, reviewers)
-	assert.Equal(t, []prReviewer{
+	assert.Equal(t, []core.PrReviewer{
 		{Login: "ann", State: "approved", URL: testMRBase + "/ann"},
 		{Login: "project_12_bot_3f9a", State: "approved", Bot: true, URL: testMRBase + "/project_12_bot_3f9a"},
 		{Login: "martin", State: "changes_requested", URL: testMRBase + "/martin"},
@@ -122,7 +123,7 @@ func TestGitLabMRReviews_AnOldInstanceFallsBackToApprovals(t *testing.T) {
 	obs := gitlabMRReviews(context.Background(), testMRBase, "tok", testMRRef)
 	require.NotNil(t, obs)
 	assert.Equal(t, "review_required", obs.Decision)
-	assert.Equal(t, []prReviewer{{Login: "ann", State: "approved", URL: testMRBase + "/ann"}}, obs.Reviewers)
+	assert.Equal(t, []core.PrReviewer{{Login: "ann", State: "approved", URL: testMRBase + "/ann"}}, obs.Reviewers)
 	assert.Equal(t, []string{"reviewers", "approvals"}, *sent)
 
 	obs = gitlabMRReviews(context.Background(), testMRBase, "tok", testMRRef)

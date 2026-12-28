@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Work-in-progress limits (docs/taskboard.md "Limits"). A board may cap how
@@ -46,40 +47,22 @@ func lockTaskboardLanes(groupID int64) (unlock func()) {
 	return m.Unlock
 }
 
-// taskboardLimitNote is what a write's answer says of a limit it met.
-type taskboardLimitNote struct {
-	// Lane is in_progress or a column slug; Label names it ("In progress").
-	Lane  string `json:"lane"`
-	Label string `json:"label"`
-	Max   int    `json:"max"`
-	// Count is how many tasks were in the lane (the assignee's, per
-	// assignee) before the change.
-	Count int    `json:"count"`
-	Per   string `json:"per"`
-	// Action is queued, warned, or over (the operator went over the limit).
-	Action string `json:"action"`
-	// Position is the task's place in line, from 1, when queued.
-	Position int `json:"position,omitempty"`
-}
-
 // Limit actions in a taskboardLimitNote.
 const (
-	taskboardLimitQueued = "queued"
 	taskboardLimitWarned = "warned"
 	taskboardLimitOver   = "over"
 )
 
 // taskboardLimitHit is a full lane a change met, and what came of it.
 type taskboardLimitHit struct {
-	note taskboardLimitNote
+	note core.TaskboardLimitNote
 }
 
 // queued reports whether the change is to be made short of the lane, the
 // task queued for it.
-func (h *taskboardLimitHit) queued() bool { return h != nil && h.note.Action == taskboardLimitQueued }
-
-// queued reports whether the note is of a task put in line.
-func (n *taskboardLimitNote) queued() bool { return n != nil && n.Action == taskboardLimitQueued }
+func (h *taskboardLimitHit) queued() bool {
+	return h != nil && h.note.Action == core.TaskboardLimitQueued
+}
 
 // laneLabel names a lane for people.
 func taskboardLaneLabel(groupID int64, lane string) string {
@@ -224,7 +207,7 @@ func checkTaskboardLimit(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	if count < l.Max.Value {
 		return nil, true
 	}
-	hit = &taskboardLimitHit{note: taskboardLimitNote{Lane: lane, Label: taskboardLaneLabel(g.ID, lane),
+	hit = &taskboardLimitHit{note: core.TaskboardLimitNote{Lane: lane, Label: taskboardLaneLabel(g.ID, lane),
 		Max: l.Max.Value, Count: count, Per: limits.Per.Value}}
 	full := hit.fullText()
 	switch {
@@ -247,7 +230,7 @@ func checkTaskboardLimit(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		lane != db.QueueLaneInProgress && was != nil && was.GroupID == want.GroupID && was.InGroupTaskLane(lane):
 		hit.note.Action = taskboardLimitWarned
 	default:
-		hit.note.Action = taskboardLimitQueued
+		hit.note.Action = core.TaskboardLimitQueued
 	}
 	return hit, true
 }
@@ -303,7 +286,7 @@ func (h *taskboardLimitHit) fullText() string {
 // task is put in line (the change was made short of the lane), and the
 // board's limit_reached message is sent. It returns the task as it now is and
 // the note for the answer.
-func finishTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimitHit, out *db.GroupTask) (*db.GroupTask, *taskboardLimitNote) {
+func finishTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimitHit, out *db.GroupTask) (*db.GroupTask, *core.TaskboardLimitNote) {
 	out, note := queueTaskboardLimit(r, g, hit, out)
 	announceTaskboardLimit(r, g, out, note, nil)
 	return out, note
@@ -311,12 +294,12 @@ func finishTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimit
 
 // queueTaskboardLimit is finishTaskboardLimit without the message: for a
 // change that sends its own first (announceTaskboardLimit after it).
-func queueTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimitHit, out *db.GroupTask) (*db.GroupTask, *taskboardLimitNote) {
+func queueTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimitHit, out *db.GroupTask) (*db.GroupTask, *core.TaskboardLimitNote) {
 	if hit == nil {
 		return out, nil
 	}
 	note := hit.note
-	if note.Action != taskboardLimitQueued {
+	if note.Action != core.TaskboardLimitQueued {
 		return out, &note
 	}
 	queued, err := db.QueueGroupTask(out.ID, note.Lane, "for "+note.Label+": "+hit.fullText(), taskboardActor(r), out.AssigneeID)
@@ -330,7 +313,7 @@ func queueTaskboardLimit(r *http.Request, g *db.AgentGroup, hit *taskboardLimitH
 
 // announceTaskboardLimit sends the board's limit_reached message for a note,
 // to nobody in told (those the change's own message has told).
-func announceTaskboardLimit(r *http.Request, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, told map[string]bool) {
+func announceTaskboardLimit(r *http.Request, g *db.AgentGroup, t *db.GroupTask, note *core.TaskboardLimitNote, told map[string]bool) {
 	if note == nil {
 		return
 	}
@@ -431,7 +414,7 @@ func taskboardQueuePositions(groupID int64, queue []*db.GroupTask) map[string]in
 
 // taskboardQueuedNote is the mail an agent gets for a task assigned to it
 // that waits in line for a full lane.
-func taskboardQueuedNote(g *db.AgentGroup, t *db.GroupTask, by string, note *taskboardLimitNote) (subject, text string) {
+func taskboardQueuedNote(g *db.AgentGroup, t *db.GroupTask, by string, note *core.TaskboardLimitNote) (subject, text string) {
 	line := fmt.Sprintf("%s in line for %s", clcommon.Ordinal(note.Position), note.Label)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s put task %s %q in %s in your lane. %s is full (%d of %d), so it waits, %s.\n",

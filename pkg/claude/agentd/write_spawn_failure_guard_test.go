@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A spawnFailure is written through writeSpawnFailure, not field by field: the
@@ -38,12 +39,12 @@ func TestSpawnFailuresAreWrittenThroughTheHelper(t *testing.T) {
 
 func TestWriteSpawnFailure(t *testing.T) {
 	rec := httptest.NewRecorder()
-	writeSpawnFailure(rec, &spawnFailure{http.StatusForbidden, "permission", "no"})
+	writeSpawnFailure(rec, &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: "no"})
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"permission"`)
 
 	rec = httptest.NewRecorder()
-	writeSpawnFailure(rec, errSpawnResponseWritten)
+	writeSpawnFailure(rec, core.ErrSpawnResponseWritten)
 	assert.Empty(t, rec.Body.String(), "a failure already answered writes nothing more")
 	assert.False(t, rec.Flushed)
 }

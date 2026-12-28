@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // SpendChatPeerReactionsForTest counts as many reactions of the machine.
@@ -106,9 +107,9 @@ func SetChatFilesThereForTest(bytes int64) func() {
 // test needs longer than that to use it up.
 func HoldPerMinuteForTest() func() {
 	onlyInTests()
-	prev, now := perMinuteNow, time.Now()
-	perMinuteNow = func() time.Time { return now }
-	return func() { perMinuteNow = prev }
+	prev, now := core.PerMinuteNow, time.Now()
+	core.PerMinuteNow = func() time.Time { return now }
+	return func() { core.PerMinuteNow = prev }
 }
 
 // SetAttachmentLimitsForTest limits the bytes of stored files, and returns the

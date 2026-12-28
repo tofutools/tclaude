@@ -64,21 +64,6 @@ func chatQuestionViews(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, *chatAs
 	return choices, asked, nil
 }
 
-// chatEndedLine says to an agent that reads the question how it ended.
-func chatEndedLine(p *db.ChatPost) string {
-	line := "\n(No answer is needed any more"
-	switch p.EndedHow() {
-	case db.ChatEndDismissed:
-		line = "\n(Dismissed, no option was chosen"
-	case db.ChatEndWillExplain:
-		line = "\n(Dismissed, no option was chosen; what to do instead is to be explained in the thread"
-	}
-	if p.Ended.Why != "" {
-		line += ": " + p.Ended.Why
-	}
-	return line + ")"
-}
-
 // chatEndText is the post that ends the question.
 func chatEndText(by chatCaller, p *db.ChatPost, explains bool, why string) string {
 	if by.ID != p.Asks {

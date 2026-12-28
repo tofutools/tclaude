@@ -676,7 +676,7 @@ func offerResilienceSnapshot(peer *db.FederationPeer, d bundletransfer.Descripto
 		cleanup()
 		return err
 	}
-	if _, err := queueFederatedEnvelope(fedOutgoing{envelopeID: d.ID, peer: peer, kind: proto.KindBundleOffer, toLabel: peerDisplay(peer), subject: d.Type + " " + d.ID, preview: d.Summary, ttl: time.Until(d.ExpiresAt), payload: d}); err != nil {
+	if _, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: d.ID, Peer: peer, Kind: proto.KindBundleOffer, ToLabel: peerDisplay(peer), Subject: d.Type + " " + d.ID, Preview: d.Summary, Ttl: time.Until(d.ExpiresAt), Payload: d}); err != nil {
 		cleanup()
 		return err
 	}

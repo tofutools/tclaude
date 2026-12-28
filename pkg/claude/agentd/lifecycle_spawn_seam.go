@@ -7,6 +7,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/launchundo"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -40,10 +41,10 @@ func resolveSpawnLaunchSeam(g *db.AgentGroup, p *spawnParams, spawnHarness *harn
 	if p.AgentID != "" {
 		workerDefaults, err := db.GetFederationWorkerDefaults(p.AgentID)
 		if err != nil {
-			return false, false, &spawnFailure{http.StatusInternalServerError, "worker_defaults", err.Error()}
+			return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "worker_defaults", Msg: err.Error()}
 		}
 		if workerDefaults != nil && len(workerDefaults.Permissions) > 0 && !launchEnroll {
-			return false, false, &spawnFailure{http.StatusBadRequest, "worker_defaults", "node-profile workers require a harness with enrollment before launch"}
+			return false, false, &spawnFailure{Status: http.StatusBadRequest, Kind: "worker_defaults", Msg: "node-profile workers require a harness with enrollment before launch"}
 		}
 	}
 
@@ -54,18 +55,18 @@ func resolveSpawnLaunchSeam(g *db.AgentGroup, p *spawnParams, spawnHarness *harn
 		launchEnroll = true
 	}
 	if p.DarwinRouteCapable && !launchEnroll {
-		return false, false, &spawnFailure{http.StatusUnprocessableEntity, "darwin_route_launch",
-			"Darwin route-capable launches require the preset-conversation launch seam"}
+		return false, false, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "darwin_route_launch",
+			Msg: "Darwin route-capable launches require the preset-conversation launch seam"}
 	}
 	routeEnabled := runtime.GOOS == "darwin" && p.DarwinRouteCapable && g != nil
 	if runtime.GOOS == "linux" && g != nil {
 		var routeErr error
 		routeEnabled, routeErr = db.IsAgentGroupRouteEnabled(g.ID, PermRoutesPublish, PermRoutesConsume)
 		if routeErr != nil {
-			return false, false, &spawnFailure{http.StatusInternalServerError, "route_authority", "could not resolve group route capability: " + routeErr.Error()}
+			return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "route_authority", Msg: "could not resolve group route capability: " + routeErr.Error()}
 		}
 		if routeEnabled && !layeredLaunch {
-			return false, false, &spawnFailure{http.StatusUnprocessableEntity, "unsupported_group_route_launch", "Linux group routes require a pane-authoritative launch with tclaude’s sandbox"}
+			return false, false, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_group_route_launch", Msg: "Linux group routes require a pane-authoritative launch with tclaude’s sandbox"}
 		}
 	}
 	if p.Arrival != nil {
@@ -132,7 +133,7 @@ func enrollOrSeedSpawn(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Spa
 // keeps its Claude subscription marker (and token), records the offline resume
 // profile of a server-authoritative harness, commits the enrollment and lands
 // the conversation without forking a pane.
-func landSpawnWithoutLaunch(p *spawnParams, spawnHarness *harness.Harness, preConvID string, undo *launchundo.Undo) (*spawnOutcome, *spawnFailure) {
+func landSpawnWithoutLaunch(p *spawnParams, spawnHarness *harness.Harness, preConvID string, undo *launchundo.Undo) (*core.SpawnOutcome, *spawnFailure) {
 	// Landing offline keeps the subscription: the marker always, and the
 	// token when it came, so a later start never uses this node's login.
 	if p.ClaudeSubscription.peer != "" {
@@ -141,19 +142,19 @@ func landSpawnWithoutLaunch(p *spawnParams, spawnHarness *harness.Harness, preCo
 			agentID, _ = db.AgentIDForConv(preConvID)
 		}
 		if agentID == "" {
-			return nil, &spawnFailure{http.StatusInternalServerError, "claude_subscription", "could not resolve the agent identity to mark for the Claude subscription"}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "claude_subscription", Msg: "could not resolve the agent identity to mark for the Claude subscription"}
 		}
 		mark := func() error { return db.SetAgentClaudeSubscription(agentID, p.ClaudeSubscription.peer) }
 		if p.ClaudeSubscription.token != "" {
 			mark = func() error { return holdClaudeSubscription(agentID, p.ClaudeSubscription) }
 		}
 		if err := mark(); err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "claude_subscription", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "claude_subscription", Msg: err.Error()}
 		}
 	}
 	if spawnHarness.UsesAuthoritativeServer() {
 		if err := recordOfflineResumeProfile(preConvID, spawnHarness.Name, p.Cwd); err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "history", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "history", Msg: err.Error()}
 		}
 	}
 	// The landed conversation keeps its enrollment.

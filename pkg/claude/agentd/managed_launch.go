@@ -43,7 +43,7 @@ func resolveManagedLaunch(g *db.AgentGroup, p *spawnParams, parentConv string, k
 	if !sandboxProfilesDisabled(p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation) {
 		resolved, err := db.ResolveEffectiveSandboxSnapshot(g.ID, "")
 		if err != nil {
-			return &spawnFailure{http.StatusBadRequest, "spawn_failed", err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "spawn_failed", Msg: err.Error()}
 		}
 		snapshot = resolved
 	}
@@ -155,7 +155,7 @@ func managedProfileRefusal(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv
 	}
 	for _, tier := range tiers {
 		if fail := profileSpawnFailure(tier.profile, ownerConv); fail != nil {
-			return &spawnFailure{fail.Status, fail.Kind, fmt.Sprintf("%s (%s)", fail.Msg, tier.label)}
+			return &spawnFailure{Status: fail.Status, Kind: fail.Kind, Msg: fmt.Sprintf("%s (%s)", fail.Msg, tier.label)}
 		}
 	}
 	return nil
@@ -273,12 +273,12 @@ func decodeSpawnCopyTiers(spawnCopy db.AgentSpawnCopy) (decodedSpawnCopy, *spawn
 		case db.SpawnCopyTierGlobalDefault:
 			slot = &out.slots.global
 		default:
-			return out, &spawnFailure{http.StatusBadRequest, "invalid_spawn_copy",
-				fmt.Sprintf("spawn copy tier %q is not known", tier.Tier)}
+			return out, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_spawn_copy",
+				Msg: fmt.Sprintf("spawn copy tier %q is not known", tier.Tier)}
 		}
 		if *slot != nil {
-			return out, &spawnFailure{http.StatusBadRequest, "invalid_spawn_copy",
-				fmt.Sprintf("spawn copy has two profiles for the %s tier (%q and %q); a relaunch resolves one per tier",
+			return out, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_spawn_copy",
+				Msg: fmt.Sprintf("spawn copy has two profiles for the %s tier (%q and %q); a relaunch resolves one per tier",
 					tier.Tier, (*slot).Name, prof.Name)}
 		}
 		*slot = prof
@@ -301,8 +301,8 @@ func (d decodedSpawnCopy) launchTiers() []launchProfileTier {
 func spawnCopyProfile(tier db.SpawnCopyTier) (*db.SpawnProfile, *spawnFailure) {
 	var body spawnProfileJSON
 	if err := json.Unmarshal(tier.Profile, &body); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_spawn_copy",
-			fmt.Sprintf("spawn copy profile %q cannot be read: %v", tier.ProfileName, err)}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_spawn_copy",
+			Msg: fmt.Sprintf("spawn copy profile %q cannot be read: %v", tier.ProfileName, err)}
 	}
 	build := buildProfileFromJSON
 	if tier.Tier == db.SpawnCopyTierInline {
@@ -494,7 +494,7 @@ func resolveSpawnCopyOutside(agentID string, g *db.AgentGroup, harnessName strin
 	}
 	h, err := harness.Resolve(harnessOrDefault(harnessName))
 	if err != nil {
-		return out, nil, &spawnFailure{http.StatusUnprocessableEntity, "invalid_harness", err.Error()}
+		return out, nil, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	isExplicit := func(key string) bool { return explicit[key].Provenance != "" }
 
@@ -582,8 +582,8 @@ func resolveSpawnCopyOutside(agentID string, g *db.AgentGroup, harnessName strin
 		// An environment reaches the agent's next launch: model endpoints,
 		// proxies, tool hooks. Morphing an agent cannot change it, so neither
 		// can an agent re-applying a profile to another one.
-		return out, nil, &spawnFailure{http.StatusForbidden, "environment_operator_only",
-			"this re-apply would change the agent's environment, which only the operator can re-apply; ask them to apply it"}
+		return out, nil, &spawnFailure{Status: http.StatusForbidden, Kind: "environment_operator_only",
+			Msg: "this re-apply would change the agent's environment, which only the operator can re-apply; ask them to apply it"}
 	case env != nil:
 		out.EffectiveSandbox, out.EffectiveSandboxRaw = env.snapshot, env.raw
 	}
@@ -591,7 +591,7 @@ func resolveSpawnCopyOutside(agentID string, g *db.AgentGroup, harnessName strin
 	if !isExplicit("usage_profile_links") {
 		ids, source, changed, err := spawnCopyUsageLinks(agentID, next)
 		if err != nil {
-			return out, nil, &spawnFailure{http.StatusInternalServerError, "io", "read usage profile links: " + err.Error()}
+			return out, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "read usage profile links: " + err.Error()}
 		}
 		if changed {
 			out.UsageLinkedSet, out.UsageLinkedIDs, out.UsageLinkedSource = true, ids, source
@@ -614,7 +614,7 @@ func resolveReappliedRoleText(tiers []launchProfileTier) (reappliedRoleText, *sp
 	for _, ref := range refs {
 		role, err := db.GetRole(ref)
 		if err != nil {
-			return out, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return out, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if role == nil {
 			// Deleted since: its brief goes, as its grants do.
@@ -685,16 +685,16 @@ func resolveSpawnCopyEnvironment(agentID string, g *db.AgentGroup, tiers, prevTi
 	var explicitEnv []sandboxpolicy.EnvironmentEntry
 	if raw, ok := explicit.Fields["Environment"]; ok {
 		if err := json.Unmarshal(raw, &explicitEnv); err != nil {
-			return nil, "", &spawnFailure{http.StatusConflict, "invalid_launch_layers", "the spawn's explicit environment cannot be read: " + err.Error()}
+			return nil, "", &spawnFailure{Status: http.StatusConflict, Kind: "invalid_launch_layers", Msg: "the spawn's explicit environment cannot be read: " + err.Error()}
 		}
 	}
 	environment, overrides, err := resolveCommonLaunchEnvironmentParts(g, tiers, explicitEnv)
 	if err != nil {
-		return nil, "", &spawnFailure{http.StatusBadRequest, "invalid_environment", err.Error()}
+		return nil, "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: err.Error()}
 	}
 	current, raw, err := db.AgentEffectiveSandboxConfigRaw(agentID)
 	if err != nil {
-		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", "load the agent's launch snapshot: " + err.Error()}
+		return nil, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load the agent's launch snapshot: " + err.Error()}
 	}
 	if current == nil || !current.RefreshGroupEnvironment {
 		// No resolved launch environment to replace. Only a change the copy

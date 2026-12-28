@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A task's comments and activity stream (tcl-jipq70, docs/taskboard.md),
@@ -36,21 +37,21 @@ type taskboardChangeView struct {
 // taskboardCommentView is a comment on the wire. Body is always its current
 // body; a tombstone has none.
 type taskboardCommentView struct {
-	ID          int64                     `json:"id"`
-	Kind        string                    `json:"kind"`
-	Body        string                    `json:"body"`
-	Key         string                    `json:"key,omitempty"`
-	Author      string                    `json:"author"`
-	AuthorName  string                    `json:"author_name,omitempty"`
-	At          string                    `json:"at"`
-	EditedAt    string                    `json:"edited_at,omitempty"`
-	DeletedAt   string                    `json:"deleted_at,omitempty"`
-	Attachments []taskboardAttachmentView `json:"attachments,omitempty"`
+	ID          int64                          `json:"id"`
+	Kind        string                         `json:"kind"`
+	Body        string                         `json:"body"`
+	Key         string                         `json:"key,omitempty"`
+	Author      string                         `json:"author"`
+	AuthorName  string                         `json:"author_name,omitempty"`
+	At          string                         `json:"at"`
+	EditedAt    string                         `json:"edited_at,omitempty"`
+	DeletedAt   string                         `json:"deleted_at,omitempty"`
+	Attachments []core.TaskboardAttachmentView `json:"attachments,omitempty"`
 	// Question is a question entry's question, with its state and answer
 	// (Body is its context); Answers is the number of the question an
 	// answer entry answers (tk_8b2c86f7).
-	Question *taskboardQuestionView `json:"question,omitempty"`
-	Answers  int                    `json:"answers,omitempty"`
+	Question *core.TaskboardQuestionView `json:"question,omitempty"`
+	Answers  int                         `json:"answers,omitempty"`
 }
 
 // taskboardResourceActions are the change kinds that are an action on a

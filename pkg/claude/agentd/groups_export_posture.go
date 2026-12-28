@@ -128,7 +128,7 @@ func resolveLandingPosture(
 	}
 	posture.Sandbox = posture.mode
 	if home, err := os.UserHomeDir(); err == nil && harness.CodexSandboxCwdConflict(nativeMode, cwd, home) {
-		return refuse(&spawnFailure{http.StatusBadRequest, "invalid_cwd", fmt.Sprintf(
+		return refuse(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_cwd", Msg: fmt.Sprintf(
 			"refusing to land a %s agent in %q under sandbox %q: it would expose "+
 				"~/.tclaude / ~/.codex / ~/.claude to the agent's writes; import into a project subdirectory",
 			h.Name, cwd, nativeMode)})
@@ -137,11 +137,11 @@ func resolveLandingPosture(
 	snapshot := sandboxpolicy.DerivedOmittedProfilesSnapshot()
 	if !sandboxProfilesDisabled(h.Name, nativeMode, implementation) {
 		if snapshot, err = db.ResolveEffectiveSandboxSnapshot(groupID, ""); err != nil {
-			return refuse(&spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile", err.Error()})
+			return refuse(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile", Msg: err.Error()})
 		}
 	}
 	if _, err := sandboxpolicy.MergeEnvironment(snapshot.Effective.Environment, environment); err != nil {
-		return refuse(&spawnFailure{http.StatusBadRequest, "invalid_environment", err.Error()})
+		return refuse(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: err.Error()})
 	}
 	snapshot.LaunchEnvironment = append([]sandboxpolicy.EnvironmentEntry(nil), environment...)
 	snapshot.RefreshGroupEnvironment = true

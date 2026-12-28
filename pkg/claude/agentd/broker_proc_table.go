@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -190,7 +191,7 @@ func snapshotProcTable() map[int]procTableEntry {
 	cmd := exec.Command("ps", "-axww", "-o", "pid=,ppid=,comm=")
 	var out bytes.Buffer
 	cmd.Stdout = &out
-	if err := runCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {
+	if err := core.RunCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {
 		slog.Debug("broker: process-table snapshot failed; falling back to per-pid reads", "error", err, "module", "hooks")
 		return nil
 	}
@@ -236,7 +237,7 @@ func readProcEntryDefault(pid int) procTableEntry {
 	cmd := exec.Command("ps", "-ww", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid))
 	var out bytes.Buffer
 	cmd.Stdout = &out
-	if err := runCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {
+	if err := core.RunCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {
 		return procTableEntry{}
 	}
 	fields := strings.Fields(out.String())

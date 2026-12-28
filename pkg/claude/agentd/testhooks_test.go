@@ -25,6 +25,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
@@ -330,9 +331,9 @@ func SetReincarnateSpawnTimeoutForTest(timeout time.Duration) func() {
 // a flow can model a hung tmux client without paying the production five
 // seconds. Returns a restore closure intended for t.Cleanup.
 func SetTmuxCommandTimeoutForTest(d time.Duration) func() {
-	prev := tmuxCommandTimeout
-	tmuxCommandTimeout = d
-	return func() { tmuxCommandTimeout = prev }
+	prev := core.TmuxCommandTimeout
+	core.TmuxCommandTimeout = d
+	return func() { core.TmuxCommandTimeout = prev }
 }
 
 // ControlNextTmuxCommandTimeoutForTest replaces only the next tmux command's
@@ -343,9 +344,9 @@ func SetTmuxCommandTimeoutForTest(d time.Duration) func() {
 func ControlNextTmuxCommandTimeoutForTest() (armed <-chan time.Duration, fire func(), restore func()) {
 	armedCh := make(chan time.Duration, 1)
 	firedCh := make(chan time.Time, 1)
-	previous := startTmuxCommandTimer
+	previous := core.StartTmuxCommandTimer
 	var claimed atomic.Bool
-	startTmuxCommandTimer = func(timeout time.Duration) (<-chan time.Time, func()) {
+	core.StartTmuxCommandTimer = func(timeout time.Duration) (<-chan time.Time, func()) {
 		if claimed.CompareAndSwap(false, true) {
 			armedCh <- timeout
 			return firedCh, func() {}
@@ -360,16 +361,16 @@ func ControlNextTmuxCommandTimeoutForTest() (armed <-chan time.Duration, fire fu
 	}
 	return armedCh, fireTimeout, func() {
 		fireTimeout()
-		startTmuxCommandTimer = previous
+		core.StartTmuxCommandTimer = previous
 	}
 }
 
 // SetNudgeRetryTimingForTest overrides durable retry backoff timings for a
 // flow that drives failure → reaper retry without real 30-second sleeps.
 func SetNudgeRetryTimingForTest(base, max time.Duration) func() {
-	prevBase, prevMax := nudgeRetryBase, nudgeRetryMax
-	nudgeRetryBase, nudgeRetryMax = base, max
-	return func() { nudgeRetryBase, nudgeRetryMax = prevBase, prevMax }
+	prevBase, prevMax := core.NudgeRetryBase, core.NudgeRetryMax
+	core.NudgeRetryBase, core.NudgeRetryMax = base, max
+	return func() { core.NudgeRetryBase, core.NudgeRetryMax = prevBase, prevMax }
 }
 
 // RunStaleNudgeWatchdogForTest runs only the reaper tick's stale-queue
@@ -1465,12 +1466,12 @@ func ResetPerfForTest() { perfReset() }
 // SetQueuedSpawnAttachmentBasesForTest isolates browser attachment staging
 // and the queued-spawn attachment store for flow tests.
 func SetQueuedSpawnAttachmentBasesForTest(staging, queued string) func() {
-	previousStaging := spawnAttachmentsBase
+	previousStaging := core.SpawnAttachmentsBase
 	previousQueued := queuedSpawnAttachmentsBase
-	spawnAttachmentsBase = staging
+	core.SpawnAttachmentsBase = staging
 	queuedSpawnAttachmentsBase = queued
 	return func() {
-		spawnAttachmentsBase = previousStaging
+		core.SpawnAttachmentsBase = previousStaging
 		queuedSpawnAttachmentsBase = previousQueued
 	}
 }
@@ -2144,9 +2145,9 @@ func AddStewardBaseSlugForTest(slug string) func() {
 // SetOperatorMessageAttachmentsBaseForTest repoints durable message attachments
 // and returns the restore.
 func SetOperatorMessageAttachmentsBaseForTest(dir string) func() {
-	previous := operatorMessageAttachmentsBase
-	operatorMessageAttachmentsBase = dir
-	return func() { operatorMessageAttachmentsBase = previous }
+	previous := core.OperatorMessageAttachmentsBase
+	core.OperatorMessageAttachmentsBase = dir
+	return func() { core.OperatorMessageAttachmentsBase = previous }
 }
 
 // SetLegacyMessageAttachmentsBaseForTest repoints the old attachment tree and
@@ -2159,7 +2160,7 @@ func SetLegacyMessageAttachmentsBaseForTest(dir string) func() {
 
 func MigrateLegacyMessageAttachmentsForTest() { migrateLegacyMessageAttachments() }
 
-func MessageAttachmentsBaseForTest() string { return operatorMessageAttachmentsBase }
+func MessageAttachmentsBaseForTest() string { return core.OperatorMessageAttachmentsBase }
 
 // StubApprovalFuncForTest has decide answer each ask-human request by what it shows.
 func StubApprovalFuncForTest(decide func(body string) bool) (restore func()) {
@@ -2208,7 +2209,7 @@ func ExternalCallerManagedForTest(pid int, claimedID string) bool {
 func ExternalStewardNeverForTest() []string { return slices.Clone(externalStewardNever) }
 
 // RegularAgentMessageQueueLimitForTest is the regular-message backlog cap.
-const RegularAgentMessageQueueLimitForTest = regularAgentMessageQueueLimit
+const RegularAgentMessageQueueLimitForTest = core.RegularAgentMessageQueueLimit
 
 // DaemonSocketClientForTest serves the production identity middleware and mux
 // on a real Unix socket in the test's temp dir, and returns a client for it. It
@@ -2452,7 +2453,7 @@ func SeedPRCachesForTest(rawURL, state, title string, passed, total int, decisio
 
 // SeedPRReviewerForTest stores that login approved the PR, on top of SeedPRCachesForTest.
 func SeedPRReviewerForTest(rawURL, login string) {
-	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []prReviewer{{Login: login, State: "approved"}}}, time.Now())
+	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []core.PrReviewer{{Login: login, State: "approved"}}}, time.Now())
 }
 
 // SaveTaskRefTrackerForTest keeps what a lookup of a GitHub ref found, at resolvedURL.

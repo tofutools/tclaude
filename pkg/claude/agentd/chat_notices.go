@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -98,7 +99,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 			if g.ID != l.RemoteGroupID {
 				continue
 			}
-			for _, m := range fedAddressableMembers(g) {
+			for _, m := range core.FedAddressableMembers(g) {
 				e := db.ChatElsewhere{Machine: l.Peer, Agent: m.Agent}
 				if _, ok := db.ParseChatElsewhere(e.String()); ok && m.Agent != "" {
 					out = append(out, chatCalledElsewhere(e.String(), agentwire.ElsewhereName(e, m.Name))...)
@@ -116,7 +117,7 @@ func chatCalledElsewhere(id, name string) []chatRosterName {
 	out := []chatRosterName{{who, chatFold(name)}}
 	e, _ := db.ParseChatElsewhere(id)
 	if peer, err := db.GetFederationPeer(e.Machine); e.Agent != "" && err == nil && peer != nil {
-		out = append(out, chatRosterName{who, chatFold(e.Agent + "@" + chatMachineRef(peer))})
+		out = append(out, chatRosterName{who, chatFold(e.Agent + "@" + core.ChatMachineRef(peer))})
 	}
 	return out
 }
@@ -183,9 +184,9 @@ func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatP
 	for _, p := range named {
 		add(p.ID, db.ChatWakeNamed)
 	}
-	if len(out) > fedInboundMailPerMinute {
+	if len(out) > core.FedInboundMailPerMinute {
 		return nil, &chatRefError{status: http.StatusConflict, code: "too_many_wakes",
-			message: fmt.Sprintf("a post reaches %d on other machines at most, and this one names more; nothing is stored, name fewer", fedInboundMailPerMinute)}
+			message: fmt.Sprintf("a post reaches %d on other machines at most, and this one names more; nothing is stored, name fewer", core.FedInboundMailPerMinute)}
 	}
 	if root != "" {
 		in, err := chatElsewhereIn(c, root)
@@ -193,7 +194,7 @@ func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatP
 			return nil, err
 		}
 		for _, id := range in {
-			if len(out) == fedInboundMailPerMinute {
+			if len(out) == core.FedInboundMailPerMinute {
 				break // a thread that so many are in goes on
 			}
 			add(id, db.ChatWakeThread)
@@ -217,22 +218,6 @@ func chatToldThereViews(notices []db.ChatNotice) []chatToldThere {
 		out = append(out, view)
 	}
 	return out
-}
-
-// chatNameInCatalog is what an agent's machine says that it is called, "" when it doesn't.
-func chatNameInCatalog(e db.ChatElsewhere) string {
-	cat, _, err := fedCatalogFor(e.Machine)
-	if err != nil || cat == nil || e.Agent == "" {
-		return ""
-	}
-	for _, g := range cat.Groups {
-		for _, m := range fedAddressableMembers(g) {
-			if m.Agent == e.Agent {
-				return m.Name
-			}
-		}
-	}
-	return ""
 }
 
 func chatMachineTakesNotices(machine string) bool {
@@ -266,7 +251,7 @@ func (rt *fedRuntime) flushChatNotices(now time.Time) {
 	if after == 0 {
 		return
 	}
-	if err := db.ForgetChatNotices(now.Add(-2 * fedMailTTL)); err != nil {
+	if err := db.ForgetChatNotices(now.Add(-2 * core.FedMailTTL)); err != nil {
 		slog.Warn("chat: old notices could not be dropped", "error", err)
 	}
 }
@@ -277,7 +262,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	ttl := n.CreatedAt.Add(fedMailTTL).Sub(now)
+	ttl := n.CreatedAt.Add(core.FedMailTTL).Sub(now)
 	if peer == nil || !n.Asking && (n.Settled || ttl <= 0) {
 		return db.ChatNoticeOver(n.ID)
 	}
@@ -303,7 +288,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 				return db.ChatNoticeOver(n.ID) // nobody there knows of it
 			}
 		}
-		ttl = fedMailTTL
+		ttl = core.FedMailTTL
 	}
 	if !n.Asking && n.Why != db.ChatWakeAsked {
 		named, newer, err := db.ChatNoticesWaiting(n)
@@ -318,13 +303,13 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 		}
 	}
 	// The same id each time, so that a stop between the two steps doesn't send it twice.
-	id := homeMailID("chat_notice", n.Post, n.Participant, fmt.Sprint(n.Asking))
+	id := core.HomeMailID("chat_notice", n.Post, n.Participant, fmt.Sprint(n.Asking))
 	if row, err := db.GetFederationOutbox(id); err != nil {
 		return err
 	} else if row == nil {
-		if _, err := queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: peer, kind: proto.KindChatNotice, toAgent: to.Agent, toLabel: chatParticipantName(n.Participant),
-			subject: "chat notice", preview: n.Post, ttl: ttl,
-			payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Confirm: n.Confirm, Settled: n.Asking}}); err != nil {
+		if _, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: peer, Kind: proto.KindChatNotice, ToAgent: to.Agent, ToLabel: chatParticipantName(n.Participant),
+			Subject: "chat notice", Preview: n.Post, Ttl: ttl,
+			Payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Confirm: n.Confirm, Settled: n.Asking}}); err != nil {
 			return err
 		}
 	}

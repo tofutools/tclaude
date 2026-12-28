@@ -52,8 +52,8 @@ func mayJoin(w http.ResponseWriter, r *http.Request, caller, convID string, g *d
 	if refusal == nil {
 		return true
 	}
-	if !askToHandOut(w, r, caller, PermPermissionsGrant, &spawnFailure{http.StatusForbidden, "scope_not_attenuated",
-		"the group gives its members more than you have: " + refusal.Error()}, sayJoin(g, grants)) {
+	if !askToHandOut(w, r, caller, PermPermissionsGrant, &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated",
+		Msg: "the group gives its members more than you have: " + refusal.Error()}, sayJoin(g, grants)) {
 		return false
 	}
 	// The popup can have been open for minutes.
@@ -229,7 +229,7 @@ func mayCloneGroup(w http.ResponseWriter, r *http.Request, caller, name string, 
 		return perms, true
 	}
 	if !askToHandOut(w, r, caller, PermPermissionsGrant,
-		&spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, c.String()) {
+		&spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: refusal.Error()}, c.String()) {
 		return nil, false
 	}
 	// The popup can have been open for minutes.

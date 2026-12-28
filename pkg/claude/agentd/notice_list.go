@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // What waits for an agent, oldest first: the list of a summary notice, and of
@@ -15,7 +16,6 @@ import (
 const (
 	noticeListMax    = 10
 	noticeSubjectMax = 60
-	noticeNameMax    = 30
 )
 
 // waitingItem is a message, or the posts of one thread or direct message.
@@ -57,7 +57,7 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 	}
 	out, byPlace := []*waitingItem{}, map[string]*waitingItem{}
 	for _, m := range msgs {
-		if chatIsOffFor(m) {
+		if core.ChatIsOffFor(m) {
 			continue
 		}
 		item, place, err := waitingItemOf(m, groups)
@@ -89,7 +89,7 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	if n := chatThereNoticeOf(m); n != nil {
 		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.address(), n.thread(), n.author(), n.author()
 		item.Outside, item.there, item.Posts = true, true, 1
-		open := n.Why == db.ChatWakeAsked && !n.Settled && !n.text.ended
+		open := n.Why == db.ChatWakeAsked && !n.Settled && !n.text.Ended
 		item.AsksYou, item.Confirm, item.NamesYou, item.Read = open && !n.Confirm, open && n.Confirm, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
 		return item, n.Peer + " " + n.Thread, nil
 	}
@@ -133,9 +133,9 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 		return nil, "", err
 	}
 	item.Group, item.Channel = c.GroupName, chatAddress(c)
-	item.FromID, item.From, item.fromNotice = post.Author, post.AuthorName, chatAuthorLabel(post)
-	if chatFromOutside(post) {
-		item.From, item.Outside = chatShownAuthor(post), true
+	item.FromID, item.From, item.fromNotice = post.Author, post.AuthorName, core.ChatAuthorLabel(post)
+	if core.ChatFromOutside(post) {
+		item.From, item.Outside = core.ChatShownAuthor(post), true
 		item.fromNotice = item.From
 	}
 	item.Operator = post.Author == db.ChatOperator
@@ -155,7 +155,7 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 		item.Kind, item.Thread = "thread", root
 		item.Read = fmt.Sprintf("tclaude agent chat thread %s --after %d", root, seen.After)
 		if item.Whole = seen.Whole; item.Whole > 0 {
-			item.Read = threadFirstRead(root, item.Whole)
+			item.Read = core.ThreadFirstRead(root, item.Whole)
 		}
 	}
 	return item, c.ID + " " + root, nil
@@ -175,37 +175,6 @@ func (i *waitingItem) sender(m *db.AgentMessage) {
 	}
 }
 
-// noticeField makes s safe and short for one field of a line that is pasted: what
-// ends the notice or a quote in it, or cannot be pasted, is left out.
-func noticeField(s string, most int) string {
-	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		switch {
-		case strings.ContainsRune("[]\"", r):
-			return '\''
-		case r == '\n' || r == '\t' || r == '\u2028' || r == '\u2029':
-			return ' '
-		case !pasteSafe(string(r)):
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(s, ""))), " ")
-	if r := []rune(s); len(r) > most {
-		return strings.TrimSpace(string(r[:most-1])) + "…"
-	}
-	return s
-}
-
-// noticeName is a name for a notice. Of one on another machine the agent's part is cut, so that
-// the machine stays.
-func noticeName(name string, most int) string {
-	at := strings.LastIndex(name, "@")
-	if at < 0 || len([]rune(name)) <= most {
-		return noticeField(name, most)
-	}
-	machine := noticeField(name[at:], 40)
-	return noticeField(name[:at], max(12, most-len([]rune(machine)))) + machine
-}
-
 func noticeTime(t, now time.Time) string {
 	t, now = t.Local(), now.Local()
 	if t.Format(time.DateOnly) == now.Format(time.DateOnly) {
@@ -221,20 +190,20 @@ func (i *waitingItem) line(now time.Time) string {
 		// All of it is the name: one may have a bracket in it.
 		name, hasID = i.fromNotice, false
 	}
-	name = noticeName(name, noticeNameMax)
+	name = core.NoticeName(name, core.NoticeNameMax)
 	if i.Outside {
 		name += agentwire.ChatOutsideMark
 	}
 	from := name
 	if hasID {
-		from += " (" + noticeField(id, 40)
+		from += " (" + core.NoticeField(id, 40)
 	}
 	at := noticeTime(i.At, now)
 	if i.Kind == "message" {
 		if i.Group != "" && !i.Operator {
-			from += " in " + noticeField(i.Group, noticeNameMax)
+			from += " in " + core.NoticeField(i.Group, core.NoticeNameMax)
 		}
-		return fmt.Sprintf("#%d  %s  %s: \"%s\"  → %s", i.Messages[0], at, from, noticeField(i.Subject, noticeSubjectMax), i.Read)
+		return fmt.Sprintf("#%d  %s  %s: \"%s\"  → %s", i.Messages[0], at, from, core.NoticeField(i.Subject, noticeSubjectMax), i.Read)
 	}
 	news := fmt.Sprintf("%d new since %s", i.Posts, at)
 	if i.Kind == "direct" {
@@ -257,7 +226,7 @@ func (i *waitingItem) line(now time.Time) string {
 	if i.Whole > 0 {
 		news += fmt.Sprintf(" in %d posts that you have not been in", i.Whole)
 	}
-	return fmt.Sprintf("%s %s  %s  %s, from %s  → %s", noticeField(i.Channel, 2*noticeNameMax), i.Thread, why, news, from, i.Read)
+	return fmt.Sprintf("%s %s  %s  %s, from %s  → %s", core.NoticeField(i.Channel, 2*core.NoticeNameMax), i.Thread, why, news, from, i.Read)
 }
 
 // summaryNotice tells of several at once, in one text without theirs. intro comes
@@ -324,7 +293,7 @@ func olderUnread(convID string) int {
 	}
 	n := 0
 	for _, m := range msgs {
-		if !m.DeliveredAt.IsZero() && !chatIsOffFor(m) {
+		if !m.DeliveredAt.IsZero() && !core.ChatIsOffFor(m) {
 			n++
 		}
 	}

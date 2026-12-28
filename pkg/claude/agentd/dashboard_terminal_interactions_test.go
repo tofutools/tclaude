@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -325,7 +326,7 @@ func TestTerminalFileRoutePreservesLongUnicodeFilename(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	_, params, err := mime.ParseMediaType(w.Header().Get("Content-Disposition"))
 	require.NoError(t, err)
-	assert.Equal(t, sanitizeAttachmentFilename(original), params["filename"])
+	assert.Equal(t, core.SanitizeAttachmentFilename(original), params["filename"])
 	assert.True(t, utf8.ValidString(params["filename"]))
 }
 

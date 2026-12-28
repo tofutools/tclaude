@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -9,67 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The store of files on messages, posts and notifications: one copy of the same bytes, what
 // counts for the limits, and what the operator sees and removes (docs/agents-and-groups.md).
 // Whatever puts a file into the store ends with shareStoredFile.
-
-// Smaller files are not worth a look at others.
-const shareStoredFileFrom = 64 << 10
-
-// shareStoredFile puts a stored file with the same bytes in the place of the new one at path,
-// as another name of it: each goes when its message does. It reports whether it did.
-func shareStoredFile(path string, size int64) bool {
-	if size < shareStoredFileFrom {
-		return false
-	}
-	stored, err := db.MessageFilesOfSize(size)
-	if err != nil {
-		return false
-	}
-	looked := map[fileOnDisk]bool{}
-	for _, other := range stored {
-		on, ok := onDiskAs(other)
-		if !ok || looked[on] {
-			continue // another name of one that was looked at
-		}
-		looked[on] = true
-		if same, err := sameBytes(path, other); err != nil || !same {
-			continue
-		}
-		link := path + ".same"
-		if os.Link(other, link) != nil {
-			return false // this file system may have none, and others of the same bytes are no better
-		}
-		// It is on no message yet, and the cleanup spares only what is new.
-		now := time.Now()
-		if os.Chtimes(link, now, now) == nil && os.Rename(link, path) == nil {
-			return true
-		}
-		_ = os.Remove(link)
-	}
-	return false
-}
-
-// fileOnDisk is the file behind a name: equal for two names of one file.
-type fileOnDisk struct{ dev, ino uint64 }
-
-func onDiskAs(path string) (fileOnDisk, bool) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return fileOnDisk{}, false
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return fileOnDisk{}, false
-	}
-	return fileOnDisk{uint64(st.Dev), uint64(st.Ino)}, true //nolint:unconvert // Dev is an int32 on macOS
-}
 
 // otherNames is how many more messages, posts and notifications have the stored file at path.
 func otherNames(path string) int {
@@ -90,9 +37,9 @@ type storedRoom struct{ all, mine int64 }
 // roomOf counts each file on disk once however many names it has, and once for the sender. add
 // are new files of that sender, whose room is returned apart, as what they add.
 func roomOf(stored []db.SentFile, add []string) (used, more storedRoom) {
-	all, mine := map[fileOnDisk]bool{}, map[fileOnDisk]bool{}
+	all, mine := map[core.FileOnDisk]bool{}, map[core.FileOnDisk]bool{}
 	for _, f := range stored {
-		on, ok := onDiskAs(f.Path)
+		on, ok := core.OnDiskAs(f.Path)
 		if !ok {
 			continue // it takes no room
 		}
@@ -106,7 +53,7 @@ func roomOf(stored []db.SentFile, add []string) (used, more storedRoom) {
 		}
 	}
 	for _, path := range add {
-		on, ok := onDiskAs(path)
+		on, ok := core.OnDiskAs(path)
 		info, err := os.Lstat(path)
 		if !ok || err != nil {
 			continue
@@ -124,7 +71,7 @@ func roomOf(stored []db.SentFile, add []string) (used, more storedRoom) {
 }
 
 // announcedAbout is how far what a request announces can be from the size of its file.
-const announcedAbout = chatBodyMaxBytes + 64<<10
+const announcedAbout = core.ChatBodyMaxBytes + 64<<10
 
 // checkStoredFiles refuses new files of the sender whose files are Mine, past the limits. What is
 // announced may be a file that is there already and takes no room, in all or also of theirs: that
@@ -134,7 +81,7 @@ func checkStoredFiles(sent []db.SentFile, paths []string, announced int64, files
 	mine, toMine, toAll := int64(0), announced, announced
 	for _, f := range sent {
 		off := f.Size - announced
-		again := f.Size >= shareStoredFileFrom && off <= announcedAbout && -off <= announcedAbout
+		again := f.Size >= core.ShareStoredFileFrom && off <= announcedAbout && -off <= announcedAbout
 		if again {
 			toAll = 0
 		}
@@ -156,35 +103,10 @@ func checkStoredFiles(sent []db.SentFile, paths []string, announced int64, files
 		})
 }
 
-func sameBytes(a, b string) (bool, error) {
-	x, err := os.Open(a)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = x.Close() }()
-	y, err := os.Open(b)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = y.Close() }()
-	p, q := make([]byte, 128<<10), make([]byte, 128<<10)
-	for {
-		n, errX := io.ReadFull(x, p)
-		m, errY := io.ReadFull(y, q)
-		if !bytes.Equal(p[:n], q[:m]) {
-			return false, nil
-		}
-		if errX != nil || errY != nil {
-			end := func(err error) bool { return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) }
-			return end(errX) && end(errY), nil
-		}
-	}
-}
-
 // forMessage gives one message its own names of the stored files, in a new folder. The caller
 // removes that when there is no message.
 func (f *chatPostFiles) forMessage() (out []db.AgentMessageAttachment, dir string, err error) {
-	dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	dir = filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, "", err
 	}
@@ -248,7 +170,7 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := func(f db.MessageFile) string {
-		rel, err := filepath.Rel(operatorMessageAttachmentsBase, f.Path)
+		rel, err := filepath.Rel(core.OperatorMessageAttachmentsBase, f.Path)
 		if err != nil || !filepath.IsLocal(rel) {
 			return ""
 		}

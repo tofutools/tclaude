@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // What the popup of a gate says first when the request makes agents, or a role or profile that
@@ -78,7 +79,7 @@ func (s *rightsSummary) spawn(r *http.Request, body *agentwire.SpawnRequest) err
 }
 
 // sayNew is what the agent of the spawn gets.
-func (req *spawnRequest) sayNew(identity launchIdentity) string {
+func (req *spawnRequest) sayNew(identity core.LaunchIdentity) string {
 	who := "A new agent in the group " + req.g.Name
 	if req.body.NonInteractive {
 		who = "A one-shot run in the group " + req.g.Name
@@ -86,7 +87,7 @@ func (req *spawnRequest) sayNew(identity launchIdentity) string {
 	if req.body.Name != "" {
 		who = fmt.Sprintf("%s, named %s", who, strconv.Quote(clipRunes(req.body.Name, 80)))
 	}
-	return sayBirth(who, identity.isOwner, identity.overrides)
+	return sayBirth(who, identity.IsOwner, identity.Overrides)
 }
 
 func (s *rightsSummary) scribe(body *scribeSummonRequest) error {
@@ -177,7 +178,7 @@ func (s *rightsSummary) bundle(r *http.Request, in configBundleRequest) error {
 	return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
 		unresolved, kind, err := in.prepare()
 		if err != nil {
-			return &spawnFailure{http.StatusBadRequest, kind, err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: kind, Msg: err.Error()}
 		}
 		for _, section := range configbundle.Sections {
 			for _, item := range in.Bundle.Sections[section] {
@@ -191,7 +192,7 @@ func (s *rightsSummary) bundle(r *http.Request, in configBundleRequest) error {
 				Error string `json:"error"`
 			}
 			_ = json.Unmarshal(answer.Body.Bytes(), &why)
-			return &spawnFailure{answer.Code, "invalid_item", why.Error}
+			return &spawnFailure{Status: answer.Code, Kind: "invalid_item", Msg: why.Error}
 		}
 		return nil
 	})

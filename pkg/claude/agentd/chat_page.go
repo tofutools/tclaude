@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // chatAsk is which posts of a channel or thread a request asks for.
@@ -231,7 +232,7 @@ func chatShorten(p chatPostJSON, most int) chatPostJSON {
 	if body := []rune(p.Body); most > 0 && len(body) > most {
 		p.Body, p.LeftOut = string(body[:most]), len(body)-most
 		units := len(utf16.Encode(body[:most]))
-		p.FileLinks = slices.DeleteFunc(slices.Clone(p.FileLinks), func(l dashboardFileLink) bool { return l.End > units })
+		p.FileLinks = slices.DeleteFunc(slices.Clone(p.FileLinks), func(l core.DashboardFileLink) bool { return l.End > units })
 	}
 	return p
 }

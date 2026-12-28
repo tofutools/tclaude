@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/cronexpr"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // handleDashboardSnapshot returns one JSON blob covering everything
@@ -431,7 +432,7 @@ func collectLinksSnapshot(names map[int64]string) []dashboardLink {
 			row.RemoteStateAt = l.RemoteStateAt.UTC().Format(time.RFC3339)
 		}
 		visible, messaging := !l.MembersHidden, !l.MessagingOff
-		row.MemberVisibility, row.Messaging, row.Channels = &visible, &messaging, remoteLinkChannelsShown(&l)
+		row.MemberVisibility, row.Messaging, row.Channels = &visible, &messaging, core.RemoteLinkChannelsShown(&l)
 		row.Rests = linkRests(&l, peer, names[l.LocalGroupID], grants)
 		if p, _ := db.GetFederationProposal(l.ProposalID); p != nil {
 			row.Deadline = p.Deadline.UTC().Format(time.RFC3339)

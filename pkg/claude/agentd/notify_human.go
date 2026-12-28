@@ -20,7 +20,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -29,6 +28,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -167,42 +167,13 @@ const (
 // range that is the real concern.
 const maxNotifyHumanRequestBytes = 6*(maxNotifyHumanBodyLen+maxNotifyHumanSubjectLen) + 1024
 
-const maxNotifyHumanAttachmentBytes = 256 << 20
-
 const maxNotifyHumanAttachmentContentTypeBytes = 256
-
-// maxNotifyHumanAttachmentsPerMessage bounds how many separate files one
-// notification may publish. The CLI packages anything larger as a single
-// archive (see notifyHumanAutoZipFileCount), so this is the daemon-side floor
-// under that policy — a message stays a message, not a file browser.
-const maxNotifyHumanAttachmentsPerMessage = 20
 
 var (
 	humanMessageAttachmentsMu             sync.Mutex
 	humanMessageAttachmentCleanupInterval = 10 * time.Minute
-	humanMessageAttachmentUploadTimeout   = 5 * time.Minute
 	humanMessageAttachmentUploadSlot      = make(chan struct{}, 1)
 )
-
-// humanMessageAttachmentStartUploadTimer is a test seam around the upload's
-// real timeout. The returned function preserves time.Timer.Stop semantics at
-// the only level the handler needs: best-effort cancellation after io.Copy.
-var humanMessageAttachmentStartUploadTimer = func(timeout time.Duration, onTimeout func()) func() {
-	timer := time.AfterFunc(timeout, onTimeout)
-	return func() { _ = timer.Stop() }
-}
-
-// limitUploadTime ends the reading of an upload that takes too long. Closing the
-// body is not enough: that waits for a read that waits for a silent sender.
-func limitUploadTime(w http.ResponseWriter, body io.Closer) (stop func(), timedOut *atomic.Bool) {
-	timedOut = &atomic.Bool{}
-	return humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
-		timedOut.Store(true)
-		if http.NewResponseController(w).SetReadDeadline(time.Now()) != nil {
-			_ = body.Close()
-		}
-	}), timedOut
-}
 
 // handleNotifyHuman serves POST /v1/notify-human — the daemon side of
 // `tclaude agent notify-human`. It gates via requireNotifyHumanPermission,
@@ -308,7 +279,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	meta.Body = strings.TrimSpace(meta.Body)
 	meta.Subject = strings.TrimSpace(meta.Subject)
-	meta.Name = sanitizeExportFilename(meta.Name)
+	meta.Name = core.SanitizeExportFilename(meta.Name)
 	if err := meta.normalize(); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
@@ -356,7 +327,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestTimeout, "cancelled", "attachment upload cancelled")
 		return
 	}
-	if r.ContentLength > maxNotifyHumanAttachmentBytes {
+	if r.ContentLength > core.MaxNotifyHumanAttachmentBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "attachment exceeds the 256 MiB limit")
 		return
 	}
@@ -365,7 +336,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	err = checkHumanMessageAttachmentQuota(agentID, callerConv, nil, max(r.ContentLength, 0))
 	humanMessageAttachmentsMu.Unlock()
 	if err != nil {
-		writeHumanMessageAttachmentQuotaError(w, err)
+		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return
 	}
 	incoming := humanMessageAttachmentsIncomingDir()
@@ -375,8 +346,8 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// One deadline and one byte budget for the whole upload, however many parts
 	// it carries: a multipart body must not buy a sender extra time or bytes.
-	stopUploadTimer, timedOut := limitUploadTime(w, r.Body)
-	capped := http.MaxBytesReader(w, r.Body, maxNotifyHumanAttachmentBytes)
+	stopUploadTimer, timedOut := core.LimitUploadTime(w, r.Body)
+	capped := http.MaxBytesReader(w, r.Body, core.MaxNotifyHumanAttachmentBytes)
 	var attachments []*db.HumanMessageAttachment
 	if multipartBoundary == "" {
 		attachments, err = receiveSingleNotifyHumanAttachment(capped, incoming, meta.Name, singleContentType)
@@ -386,14 +357,14 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	stopUploadTimer()
 	if err != nil {
 		removeStoredAttachmentFiles(attachments)
-		writeNotifyHumanAttachmentUploadError(w, err, timedOut.Load())
+		core.WriteNotifyHumanAttachmentUploadError(w, err, timedOut.Load())
 		return
 	}
 	// Best-effort on platforms/filesystems that permit directory fsync. The
 	// per-file sync above is mandatory; reconciliation repairs a missing or
 	// truncated referenced file after a system crash if directory durability
 	// lagged.
-	_ = syncDirectory(incoming)
+	_ = core.SyncDirectory(incoming)
 	var paths []string
 	for _, a := range attachments {
 		paths = append(paths, a.StoragePath)
@@ -402,7 +373,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	defer humanMessageAttachmentsMu.Unlock()
 	if err := checkHumanMessageAttachmentQuota(agentID, callerConv, paths, 0); err != nil {
 		removeStoredAttachmentFiles(attachments)
-		writeHumanMessageAttachmentQuotaError(w, err)
+		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return
 	}
 	message, fromTitle, groupName := newHumanMessageRow(callerConv, meta.Subject, meta.Body, "", "", "")
@@ -428,15 +399,11 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	notifyHumanSent(w, id, callerConv, meta.Body, map[string]any{"attachment": names[0], "attachments": names})
 }
 
-// errBadNotifyHumanUpload marks a malformed upload — the sender's fault, so it
-// answers 400 rather than being reported as a daemon failure.
-var errBadNotifyHumanUpload = errors.New("malformed attachment upload")
-
 // errTooManyNotifyHumanAttachments is the per-message file-count refusal. The
 // CLI zips large sets itself, so hitting this means a sender bypassed that.
 var errTooManyNotifyHumanAttachments = fmt.Errorf("%w: a message carries at most %d files"+
 	" — package a larger set as one archive",
-	errBadNotifyHumanUpload, maxNotifyHumanAttachmentsPerMessage)
+	core.ErrBadNotifyHumanUpload, core.MaxNotifyHumanAttachmentsPerMessage)
 
 func notifyHumanMultipartBoundary(contentType string) (string, error) {
 	if strings.TrimSpace(contentType) == "" {
@@ -474,22 +441,22 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 		if err != nil {
 			// A body the daemon cannot parse is a malformed request; an
 			// over-budget one still unwraps to MaxBytesError and stays a 413.
-			return out, fmt.Errorf("%w: %w", errBadNotifyHumanUpload, err)
+			return out, fmt.Errorf("%w: %w", core.ErrBadNotifyHumanUpload, err)
 		}
 		if part.FileName() == "" {
 			_ = part.Close()
 			continue // non-file form field: no artifact to store
 		}
-		if len(out) >= maxNotifyHumanAttachmentsPerMessage {
+		if len(out) >= core.MaxNotifyHumanAttachmentsPerMessage {
 			_ = part.Close()
 			return out, errTooManyNotifyHumanAttachments
 		}
 		contentType, err := normalizeHumanMessageAttachmentContentType(part.Header.Get("Content-Type"))
 		if err != nil {
 			_ = part.Close()
-			return out, fmt.Errorf("%w: %w", errBadNotifyHumanUpload, err)
+			return out, fmt.Errorf("%w: %w", core.ErrBadNotifyHumanUpload, err)
 		}
-		a, storeErr := storeNotifyHumanAttachment(part, incoming, sanitizeExportFilename(part.FileName()), contentType)
+		a, storeErr := storeNotifyHumanAttachment(part, incoming, core.SanitizeExportFilename(part.FileName()), contentType)
 		_ = part.Close()
 		if a != nil {
 			out = append(out, a)
@@ -499,7 +466,7 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: it carried no files", errBadNotifyHumanUpload)
+		return nil, fmt.Errorf("%w: it carried no files", core.ErrBadNotifyHumanUpload)
 	}
 	return out, nil
 }
@@ -516,7 +483,7 @@ func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType stri
 	a := &db.HumanMessageAttachment{Filename: name, ContentType: declaredType, StoragePath: f.Name()}
 	if err = f.Chmod(0o600); err == nil {
 		a.SizeBytes, err = io.Copy(f, src)
-		if err == nil && !shareStoredFile(f.Name(), a.SizeBytes) {
+		if err == nil && !core.ShareStoredFile(f.Name(), a.SizeBytes) {
 			err = f.Sync()
 		}
 	}
@@ -533,25 +500,6 @@ func removeStoredAttachmentFiles(attachments []*db.HumanMessageAttachment) {
 			_ = os.Remove(a.StoragePath)
 		}
 	}
-}
-
-func writeNotifyHumanAttachmentUploadError(w http.ResponseWriter, err error, timedOut bool) {
-	if timedOut {
-		writeError(w, http.StatusRequestTimeout, "timeout", "attachment upload timed out")
-		return
-	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "attachment exceeds the 256 MiB limit")
-		return
-	}
-	// A malformed body is the sender's error, not the daemon's — the single-body
-	// path already answers 400 for the same mistakes.
-	if errors.Is(err, errBadNotifyHumanUpload) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
-		return
-	}
-	writeError(w, http.StatusInternalServerError, "io", "store attachment: "+err.Error())
 }
 
 func humanMessageAttachmentsBaseDir() string {
@@ -592,26 +540,8 @@ func checkHumanMessageAttachmentQuota(agentID, convID string, paths []string, an
 	return checkStoredFiles(sent, paths, announced, max(1, len(paths)))
 }
 
-func writeHumanMessageAttachmentQuotaError(w http.ResponseWriter, err error) {
-	var quota *attachmentQuotaError
-	if errors.As(err, &quota) {
-		writeError(w, http.StatusRequestEntityTooLarge, "quota", quota.Error())
-		return
-	}
-	writeError(w, http.StatusInternalServerError, "io", err.Error())
-}
-
 func quotaWouldExceed(current, incoming, limit int64) bool {
 	return incoming < 0 || current > limit-incoming
-}
-
-func syncDirectory(path string) error {
-	dir, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	return dir.Sync()
 }
 
 func removeHumanMessageAttachmentPaths(paths []string) {
@@ -697,7 +627,7 @@ func runHumanMessageAttachmentCleanup() {
 			return nil
 		}
 		if filepath.Clean(filepath.Dir(path)) == filepath.Clean(humanMessageAttachmentsIncomingDir()) {
-			if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) < 2*humanMessageAttachmentUploadTimeout {
+			if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) < 2*core.HumanMessageAttachmentUploadTimeout {
 				return nil // an upload may still be streaming; stale crash remnants age out
 			}
 		}
@@ -881,8 +811,8 @@ type dashboardHumanMessage struct {
 	Read      bool   `json:"read"`
 	// Attachment is the first published file, kept for surfaces that show a
 	// single download card; Attachments carries the full set.
-	Attachment  *dashboardHumanMessageAttachment   `json:"attachment,omitempty"`
-	Attachments []*dashboardHumanMessageAttachment `json:"attachments,omitempty"`
+	Attachment  *core.DashboardHumanMessageAttachment   `json:"attachment,omitempty"`
+	Attachments []*core.DashboardHumanMessageAttachment `json:"attachments,omitempty"`
 	// A decision put to the operator: its options, the agent's recommended
 	// one (1-based, 0 none) and, once answered, the pick.
 	Options     []string `json:"options,omitempty"`
@@ -902,7 +832,7 @@ type dashboardHumanMessage struct {
 	Action *dashboardHumanMessageAction `json:"action,omitempty"`
 	// FileLinks are the files on this machine the body links
 	// (human_file_links.go). Never in a peer's view of this node.
-	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
+	FileLinks []core.DashboardFileLink `json:"file_links,omitempty"`
 	// ProcessRun is the run a process decision is about: a run concern's
 	// card has no agent sender, the daemon answers it (process_oversight_card.go).
 	ProcessRun string `json:"process_run,omitempty"`
@@ -919,32 +849,11 @@ type dashboardProcessCard struct {
 	Passing []string `json:"passing,omitempty"`
 }
 
-// dashboardHumanMessageAttachment is one downloadable file on a notification.
-// URL is the download route for this exact file; Previewable is the daemon's
-// verdict (raster image, content-sniff confirmed) on whether the dashboard may
-// render it inline instead of only offering a download. Markdown is the
-// equivalent verdict for the Markdown document viewer, and Video for the
-// in-dashboard video player.
-type dashboardHumanMessageAttachment struct {
-	ID          int64  `json:"id"`
-	Filename    string `json:"filename"`
-	ContentType string `json:"content_type"`
-	SizeBytes   int64  `json:"size_bytes"`
-	URL         string `json:"url"`
-	Previewable bool   `json:"previewable,omitempty"`
-	Markdown    bool   `json:"markdown,omitempty"`
-	Video       bool   `json:"video,omitempty"`
-	Audio       bool   `json:"audio,omitempty"`
-	// Width and Height are a picture's, in a post of the chat, so that its place is there first.
-	Width  int `json:"width,omitempty"`
-	Height int `json:"height,omitempty"`
-}
-
-func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAttachment) *dashboardHumanMessageAttachment {
+func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAttachment) *core.DashboardHumanMessageAttachment {
 	if a == nil {
 		return nil
 	}
-	return &dashboardHumanMessageAttachment{
+	return &core.DashboardHumanMessageAttachment{
 		ID:          a.ID,
 		Filename:    a.Filename,
 		ContentType: a.ContentType,
@@ -952,8 +861,8 @@ func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAtta
 		URL:         humanMessageAttachmentURL(messageID, a.ID),
 		Previewable: humanMessageAttachmentPreviewable(a),
 		Markdown:    humanMessageAttachmentMarkdown(a),
-		Video:       humanMessageAttachmentVideoType(a) != "",
-		Audio:       humanMessageAttachmentAudioType(a) != "",
+		Video:       core.HumanMessageAttachmentVideoType(a) != "",
+		Audio:       core.HumanMessageAttachmentAudioType(a) != "",
 	}
 }
 
@@ -976,7 +885,7 @@ func humanMessageAttachmentPreviewable(a *db.HumanMessageAttachment) bool {
 	if err != nil {
 		return false
 	}
-	if _, ok := previewableHumanImageTypes[mediaType]; !ok {
+	if _, ok := core.PreviewableHumanImageTypes[mediaType]; !ok {
 		return false
 	}
 	cacheKey := humanMessageAttachmentPreviewCacheKey(a.StoragePath, mediaType)
@@ -1004,7 +913,7 @@ func humanMessageAttachmentPreviewable(a *db.HumanMessageAttachment) bool {
 	}
 	previewable = humanImageHeaderMatches(mediaType, header[:n])
 	humanMessageAttachmentPreviewCache.Lock()
-	if len(humanMessageAttachmentPreviewCache.entries) >= maxHumanMessageAttachmentPreviewCacheEntries {
+	if len(humanMessageAttachmentPreviewCache.entries) >= core.MaxHumanMessageAttachmentPreviewCacheEntries {
 		for key := range humanMessageAttachmentPreviewCache.entries {
 			delete(humanMessageAttachmentPreviewCache.entries, key)
 			break
@@ -1013,14 +922,6 @@ func humanMessageAttachmentPreviewable(a *db.HumanMessageAttachment) bool {
 	humanMessageAttachmentPreviewCache.entries[cacheKey] = previewable
 	humanMessageAttachmentPreviewCache.Unlock()
 	return previewable
-}
-
-var previewableHumanImageTypes = map[string]struct{}{
-	"image/avif": {},
-	"image/gif":  {},
-	"image/jpeg": {},
-	"image/png":  {},
-	"image/webp": {},
 }
 
 // humanMessageAttachmentMarkdown is the daemon's verdict on whether the
@@ -1066,7 +967,7 @@ func humanMessageAttachmentMarkdown(a *db.HumanMessageAttachment) bool {
 	}
 	markdown = looksLikeUTF8Text(header[:n], n == len(header))
 	humanMessageAttachmentPreviewCache.Lock()
-	if len(humanMessageAttachmentPreviewCache.entries) >= maxHumanMessageAttachmentPreviewCacheEntries {
+	if len(humanMessageAttachmentPreviewCache.entries) >= core.MaxHumanMessageAttachmentPreviewCacheEntries {
 		for key := range humanMessageAttachmentPreviewCache.entries {
 			delete(humanMessageAttachmentPreviewCache.entries, key)
 			break
@@ -1131,202 +1032,12 @@ var markdownHumanAttachmentExtensions = map[string]struct{}{
 	".mkdn":     {},
 }
 
-// humanMessageAttachmentVideoType is the daemon's verdict on whether the
-// dashboard should offer its video player for this file, returned as the
-// container's media type ("" means no). Like the image verdict it is decided
-// from the bytes, not the agent-supplied Content-Type, which for a .mp4 is
-// often application/octet-stream: Go's built-in extension table has no video
-// entries, so the sender's type depends on the host's MIME database.
-//
-// Only the container is checked. Whether the browser has a decoder for the
-// codec inside is something only the browser knows, so the player falls back
-// to its own "can't play this" state and the download stays either way.
-func humanMessageAttachmentVideoType(a *db.HumanMessageAttachment) string {
-	if a == nil || !declaresVideo(a) {
-		return ""
-	}
-	return sniffHumanMessageAttachmentHeader(a.StoragePath, "#video", sniffVideoContainer)
-}
-
-// sniffHumanMessageAttachmentHeader runs sniff over the first bytes of the
-// stored file and caches the verdict under storagePath and kind, so one
-// completed sniff serves every later dashboard poll (the image probe's
-// caching contract).
-func sniffHumanMessageAttachmentHeader(storagePath, kind string, sniff func([]byte) string) string {
-	cacheKey := storagePath + "\x00" + kind
-	humanMessageAttachmentVideoCache.Lock()
-	verdict, ok := humanMessageAttachmentVideoCache.entries[cacheKey]
-	humanMessageAttachmentVideoCache.Unlock()
-	if ok {
-		return verdict
-	}
-	f, err := os.Open(storagePath)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-	var header [16]byte
-	n, err := io.ReadFull(f, header[:])
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		return ""
-	}
-	verdict = sniff(header[:n])
-	humanMessageAttachmentVideoCache.Lock()
-	if len(humanMessageAttachmentVideoCache.entries) >= maxHumanMessageAttachmentPreviewCacheEntries {
-		for key := range humanMessageAttachmentVideoCache.entries {
-			delete(humanMessageAttachmentVideoCache.entries, key)
-			break
-		}
-	}
-	humanMessageAttachmentVideoCache.entries[cacheKey] = verdict
-	humanMessageAttachmentVideoCache.Unlock()
-	return verdict
-}
-
-// declaresVideo reports whether the attachment presents itself as a video, by
-// media type or by filename extension; either alone is enough, for the reason
-// given on humanMessageAttachmentVideoType.
-func declaresVideo(a *db.HumanMessageAttachment) bool {
-	return declaredMediaKind(a) == "video"
-}
-
-// declaresAudio is declaresVideo for audio.
-func declaresAudio(a *db.HumanMessageAttachment) bool {
-	return declaredMediaKind(a) == "audio"
-}
-
-// declaredMediaKind is "video", "audio" or "": a video/ or audio/ media type
-// decides first, so an audio/webm file is audio although .webm is a video
-// extension, and a video/ogg one video although .ogg is an audio one; any
-// other type (often application/octet-stream) leaves it to the extension.
-func declaredMediaKind(a *db.HumanMessageAttachment) string {
-	if mediaType, _, err := mime.ParseMediaType(a.ContentType); err == nil {
-		switch {
-		case strings.HasPrefix(mediaType, "video/"):
-			return "video"
-		case strings.HasPrefix(mediaType, "audio/"):
-			return "audio"
-		}
-	}
-	ext := strings.ToLower(filepath.Ext(a.Filename))
-	if _, ok := videoHumanAttachmentExtensions[ext]; ok {
-		return "video"
-	}
-	if _, ok := audioHumanAttachmentExtensions[ext]; ok {
-		return "audio"
-	}
-	return ""
-}
-
-// humanMessageAttachmentAudioType is humanMessageAttachmentVideoType for the
-// dashboard's audio player: the media type of the audio format the file's
-// bytes start with, for a file that presents itself as audio ("" means no).
-// The allowlist is the formats browsers play natively; anything else stays a
-// download. As for video, only the container is checked.
-func humanMessageAttachmentAudioType(a *db.HumanMessageAttachment) string {
-	if a == nil || !declaresAudio(a) {
-		return ""
-	}
-	return sniffHumanMessageAttachmentHeader(a.StoragePath, "#audio", sniffAudioContainer)
-}
-
-// humanMessageAttachmentMediaType is the type a confirmed video or audio file
-// is served as, so its player gets a type it knows; "" for anything else.
-func humanMessageAttachmentMediaType(a *db.HumanMessageAttachment) string {
-	if videoType := humanMessageAttachmentVideoType(a); videoType != "" {
-		return videoType
-	}
-	return humanMessageAttachmentAudioType(a)
-}
-
-var audioHumanAttachmentExtensions = map[string]struct{}{
-	".aac":  {},
-	".flac": {},
-	".m4a":  {},
-	".mp3":  {},
-	".oga":  {},
-	".ogg":  {},
-	".opus": {},
-	".wav":  {},
-	".weba": {},
-}
-
-// sniffAudioContainer maps a file header to the media type of the audio
-// format it starts with, or "" when it is not one browsers play natively.
-func sniffAudioContainer(header []byte) string {
-	switch {
-	case len(header) >= 3 && bytes.Equal(header[:3], []byte("ID3")):
-		return "audio/mpeg" // an MP3 opening with its ID3 tag
-	case len(header) >= 2 && header[0] == 0xff && header[1]&0xe0 == 0xe0:
-		// An MPEG audio frame sync. Layer bits 00 mean ADTS, raw AAC.
-		if header[1]&0x06 == 0 {
-			return "audio/aac"
-		}
-		return "audio/mpeg"
-	case len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")):
-		switch string(header[8:12]) {
-		case "avif", "avis", "heic", "heix", "mif1", "msf1":
-			return ""
-		}
-		return "audio/mp4"
-	case len(header) >= 4 && bytes.Equal(header[:4], []byte("OggS")):
-		return "audio/ogg" // Vorbis or Opus
-	case len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WAVE")):
-		return "audio/wav"
-	case len(header) >= 4 && bytes.Equal(header[:4], []byte("fLaC")):
-		return "audio/flac"
-	case len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
-		return "audio/webm"
-	}
-	return ""
-}
-
-var videoHumanAttachmentExtensions = map[string]struct{}{
-	".m4v":  {},
-	".mov":  {},
-	".mp4":  {},
-	".ogv":  {},
-	".webm": {},
-}
-
-// sniffVideoContainer maps a file header to the media type of the HTML5 video
-// container it starts with, or "" when it is not one the dashboard offers.
-func sniffVideoContainer(header []byte) string {
-	switch {
-	case len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")):
-		// ISO-BMFF. The same box opens AVIF and HEIF stills, which are not
-		// videos; QuickTime's own brand gets its own type.
-		switch string(header[8:12]) {
-		case "avif", "avis", "heic", "heix", "mif1", "msf1":
-			return ""
-		case "qt  ":
-			return "video/quicktime"
-		}
-		return "video/mp4"
-	case len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
-		// EBML: WebM, or Matroska, which Chromium plays through the same path.
-		return "video/webm"
-	case len(header) >= 4 && bytes.Equal(header[:4], []byte("OggS")):
-		return "video/ogg"
-	}
-	return ""
-}
-
-// The video verdict is a media type rather than a bool, so it keeps a cache
-// of its own beside the shared boolean preview cache.
-var humanMessageAttachmentVideoCache = struct {
-	sync.Mutex
-	entries map[string]string
-}{entries: make(map[string]string)}
-
 // humanMessageAttachmentMarkdownCacheKey shares the preview cache with the
 // image probe. The discriminator cannot collide with an image key, whose second
 // field is always a parsed media type.
 func humanMessageAttachmentMarkdownCacheKey(storagePath string) string {
 	return storagePath + "\x00#markdown"
 }
-
-const maxHumanMessageAttachmentPreviewCacheEntries = 2048
 
 var humanMessageAttachmentPreviewCache = struct {
 	sync.Mutex
@@ -1558,7 +1269,7 @@ func handleDashboardHumanMessageAttachment(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer func() { _ = f.Close() }()
-	serveMessageAttachmentFile(w, r, f, a)
+	core.ServeMessageAttachmentFile(w, r, f, a)
 }
 
 // parseHumanMessageAttachmentPath returns the message id and, for the explicit
@@ -1818,7 +1529,7 @@ type humanReplyFailure struct {
 
 func (f *humanReplyFailure) write(w http.ResponseWriter) {
 	if f.queueFull != nil {
-		writeQueueFull(w, f.target, f.queueFull)
+		core.WriteQueueFull(w, f.target, f.queueFull)
 		return
 	}
 	writeError(w, f.status, f.code, f.msg)

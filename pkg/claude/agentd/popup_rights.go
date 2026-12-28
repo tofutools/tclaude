@@ -818,8 +818,8 @@ func otherTargetFailure(r *http.Request, target *resolvedTarget) *spawnFailure {
 	if !shown.asked || shown.target == target.identity() {
 		return nil
 	}
-	return &spawnFailure{http.StatusConflict, "changed",
-		"the name in this request stands for another agent than when it was approved; nothing was changed, ask again with the agent's id"}
+	return &spawnFailure{Status: http.StatusConflict, Kind: "changed",
+		Msg: "the name in this request stands for another agent than when it was approved; nothing was changed, ask again with the agent's id"}
 }
 
 // factsLabel is the label of a popup's text that starts with what approving does.

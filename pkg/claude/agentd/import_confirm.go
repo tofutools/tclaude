@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // import_confirm.go lets a human keep what a file import would otherwise drop.
@@ -192,8 +193,8 @@ func parseImportKeep(q url.Values, human bool) importKeep {
 		human: human, all: q.Get("keep_all") == "true", none: q.Get("keep_none") == "true",
 		defaults: q.Get("keep_defaults") == "true",
 		ids:      map[string]bool{}, digest: strings.TrimSpace(q.Get("keep_digest")),
-		noBoard: queryFalse(q.Get("board_options")),
-		noChat:  queryFalse(q.Get("chat")),
+		noBoard: core.QueryFalse(q.Get("board_options")),
+		noChat:  core.QueryFalse(q.Get("chat")),
 	}
 	for _, id := range q["keep"] {
 		k.ids[id] = true

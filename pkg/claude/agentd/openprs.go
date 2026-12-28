@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
@@ -144,7 +145,7 @@ type dashboardAuthoredOpenPR struct {
 	Author string `json:"author,omitempty"`
 	// Reviews is stamped from the per-PR review cache at snapshot time, open
 	// items only (prreviews.go).
-	Reviews *prReviewSummary `json:"reviews,omitempty"`
+	Reviews *core.PrReviewSummary `json:"reviews,omitempty"`
 	// reviewObs is the search's review observation for this PR, handed from
 	// the resolver to the poller, which merges it into that cache.
 	reviewObs *prReviewObservation
@@ -331,7 +332,7 @@ func applyAuthoredStatesToPresentedPRs(view dashboardAuthoredOpenPRs) {
 		observed[prStateKey(pr.URL)] = state
 	}
 	for _, pr := range view.Recent {
-		if isTerminalPresentedPRState(pr.State) {
+		if core.IsTerminalPresentedPRState(pr.State) {
 			observed[prStateKey(pr.URL)] = strings.ToLower(strings.TrimSpace(pr.State))
 		}
 	}
@@ -851,7 +852,7 @@ func reconcileAuthoredOpenPRs(
 			pr.Checks = &copy
 		}
 		observation, known := states[key]
-		if !known || !isTerminalPresentedPRState(observation.state) {
+		if !known || !core.IsTerminalPresentedPRState(observation.state) {
 			if known {
 				pr.Draft = strings.EqualFold(observation.state, "draft")
 			}
@@ -877,7 +878,7 @@ func reconcileAuthoredOpenPRs(
 
 	for i := range view.Recent {
 		key := prStateKey(view.Recent[i].URL)
-		if observation, ok := states[key]; ok && isTerminalPresentedPRState(observation.state) {
+		if observation, ok := states[key]; ok && core.IsTerminalPresentedPRState(observation.state) {
 			view.Recent[i].State = strings.ToLower(observation.state)
 		}
 		if summary := checks[key]; summary != nil {

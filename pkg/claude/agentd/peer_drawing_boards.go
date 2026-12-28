@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Collab drawing boards under peer grants. A drawing board belongs to the group it is linked
@@ -64,7 +65,7 @@ const peerDrawingBoardExportDeadline = 10 * time.Second
 
 // peerDrawingBoardExportMaxBytes is the biggest image a peer's export
 // carries: base64 in its JSON reply, under fedPeerViewResponseBodyLimit.
-const peerDrawingBoardExportMaxBytes = (fedPeerViewResponseBodyLimit - 64<<10) / 4 * 3
+const peerDrawingBoardExportMaxBytes = (core.FedPeerViewResponseBodyLimit - 64<<10) / 4 * 3
 
 // servePeerDrawingBoardExport renders a drawing board the peer reads
 // (drawing-board export --node, the editor's File › Export on a peer's

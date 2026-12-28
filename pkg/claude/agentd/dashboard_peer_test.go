@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestDashboardPeerRequiresCookieBeforePeerLookup(t *testing.T) {
@@ -70,9 +71,9 @@ func TestPeerViewAdmissionQueuesForAFreedSlot(t *testing.T) {
 }
 
 func TestPeerViewReplyGzipRoundTripAndLimit(t *testing.T) {
-	small := fedPeerViewReply{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"ok":true}`)}
+	small := core.FedPeerViewReply{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"ok":true}`)}
 	require.Equal(t, small, gzipPeerViewReply(small), "a small body is sent as is")
-	large := fedPeerViewReply{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: bytes.Repeat([]byte(`{"a":1},`), 1000)}
+	large := core.FedPeerViewReply{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: bytes.Repeat([]byte(`{"a":1},`), 1000)}
 	packed := gzipPeerViewReply(large)
 	require.Equal(t, "gzip", packed.Header.Get("Content-Encoding"))
 	require.Less(t, len(packed.Body), len(large.Body))
@@ -85,9 +86,9 @@ func TestPeerViewReplyGzipRoundTripAndLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, large, plain, "an older peer's plain body passes through")
 
-	huge := gzipPeerViewReply(fedPeerViewReply{Status: 200, Header: http.Header{}, Body: bytes.Repeat([]byte("a"), fedPeerViewResponseBodyLimit+1)})
+	huge := gzipPeerViewReply(core.FedPeerViewReply{Status: 200, Header: http.Header{}, Body: bytes.Repeat([]byte("a"), core.FedPeerViewResponseBodyLimit+1)})
 	_, err = gunzipPeerViewReply(huge)
 	require.Error(t, err, "an unpacked body is held to the body limit")
-	_, err = gunzipPeerViewReply(fedPeerViewReply{Header: http.Header{"Content-Encoding": {"gzip"}}, Body: []byte("not gzip")})
+	_, err = gunzipPeerViewReply(core.FedPeerViewReply{Header: http.Header{"Content-Encoding": {"gzip"}}, Body: []byte("not gzip")})
 	require.Error(t, err)
 }

@@ -91,22 +91,22 @@ func dashboardRestartAgent(w http.ResponseWriter, _ *http.Request, convSelector 
 // not stopped, or stopped and could not be resumed.
 func restartIdleAgentLocked(agentID, convID string, whileStopped func() *spawnFailure) (switchedClients int, stoppedFail, fail *spawnFailure) {
 	if err := requireCurrentAgentGeneration(agentID, convID); err != nil {
-		return 0, nil, &spawnFailure{http.StatusConflict, "stale_generation", err.Error()}
+		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: "stale_generation", Msg: err.Error()}
 	}
 	liveSession := pickAliveSession(convID)
 	if failure := agentRestartIdleFailure(liveSession, time.Now()); failure != "" {
-		return 0, nil, &spawnFailure{http.StatusConflict, "agent_not_idle", failure}
+		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: "agent_not_idle", Msg: failure}
 	}
 	// Fail before stopping when the durable launch anchor is already unusable.
 	// Mutable sandbox-profile validation still belongs to the resume path,
 	// because that is where the current policy is resolved and clamped.
 	if _, err := durableRelaunchConfigForConv(convID); err != nil {
-		return 0, nil, &spawnFailure{http.StatusConflict, "relaunch_profile", err.Error()}
+		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile", Msg: err.Error()}
 	}
 	// Nor stop an agent whose Claude subscription token is gone: it could
 	// not come back until its owner sends the token again.
 	if err := claudeSubscriptionRelaunchBlocked(agentID); err != nil {
-		return 0, nil, &spawnFailure{http.StatusConflict, claudeSubscriptionLostCode, err.Error()}
+		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: claudeSubscriptionLostCode, Msg: err.Error()}
 	}
 
 	// Preserve any attached human terminal across the stop/resume gap. The
@@ -118,12 +118,12 @@ func restartIdleAgentLocked(agentID, convID string, whileStopped func() *spawnFa
 
 	stopped := escalateShutdownUnderLaunchLock(convID, shutdownGrace)
 	if stopped.Outcome == shutdownFailed {
-		return 0, nil, &spawnFailure{http.StatusInternalServerError, "shutdown_failed",
-			"could not stop the idle agent before restarting: " + stopped.Detail}
+		return 0, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "shutdown_failed",
+			Msg: "could not stop the idle agent before restarting: " + stopped.Detail}
 	}
 	if err := requireCurrentAgentGeneration(agentID, convID); err != nil {
-		return 0, nil, &spawnFailure{http.StatusConflict, "stale_generation",
-			"agent generation changed while stopping; it was not restarted: " + err.Error()}
+		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: "stale_generation",
+			Msg: "agent generation changed while stopping; it was not restarted: " + err.Error()}
 	}
 	if whileStopped != nil {
 		stoppedFail = whileStopped()
@@ -132,8 +132,8 @@ func restartIdleAgentLocked(agentID, convID string, whileStopped func() *spawnFa
 	resume := resumeOneConvUnderLaunchLock(convID, false, nil)
 	switchedClients = clientHandoff.finishForConv(convID)
 	if resume.Action != "resumed" {
-		return switchedClients, stoppedFail, &spawnFailure{http.StatusInternalServerError, "restart_failed",
-			"the agent stopped, but could not be restarted: " + resume.Detail +
+		return switchedClients, stoppedFail, &spawnFailure{Status: http.StatusInternalServerError, Kind: "restart_failed",
+			Msg: "the agent stopped, but could not be restarted: " + resume.Detail +
 				"; use the normal wake action to retry"}
 	}
 	return switchedClients, stoppedFail, nil

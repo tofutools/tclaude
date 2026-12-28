@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"net/http"
 	"sync"
 	"time"
@@ -102,7 +103,7 @@ func handleDashboardGitBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	setAuditDetail(r, fmt.Sprintf("%s %d repositories", batch.Requests[0].Mode, len(batch.Requests)))
-	setAuditGroup(r, group)
+	core.SetAuditGroup(r, group)
 	// Revalidate scope once for the entire batch, not once per repository.
 	discovery, stop := context.WithTimeout(r.Context(), 2*time.Minute)
 	repos, _, err := dashboardGitHomes(discovery, group, "")

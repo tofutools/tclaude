@@ -8,6 +8,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
 	"github.com/tofutools/tclaude/pkg/federation/terminal"
@@ -40,7 +41,7 @@ func handleDashboardFederationTerminal(w http.ResponseWriter, r *http.Request) {
 	if refusal.status == 0 {
 		return
 	}
-	ws, err := termWSUpgrader.Upgrade(w, r, nil)
+	ws, err := core.TermWSUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
@@ -96,7 +97,7 @@ func serveDashboardFederationTerminal(w http.ResponseWriter, r *http.Request, rt
 		writeError(w, 502, "upgrade_required", "peer does not report pinned terminal dimensions; upgrade the peer")
 		return
 	}
-	ws, err := termWSUpgrader.Upgrade(w.(*dashboardTerminalResponse).real, r, nil)
+	ws, err := core.TermWSUpgrader.Upgrade(w.(*dashboardTerminalResponse).real, r, nil)
 	if err != nil {
 		return
 	}

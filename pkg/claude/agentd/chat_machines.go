@@ -3,10 +3,10 @@ package agentd
 import (
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // What a link between groups on two machines gives in the chat: the agents that may message over
@@ -14,12 +14,6 @@ import (
 // link on one machine gives (chatLinkVia), and is derived in the same way: asked at each request,
 // never stored, and gone with the link. Each machine decides for its own half, by the link's
 // MessagingOff and ChannelsOff.
-
-// chatMachinesOn: the chat is on. A link opens channels once the operator was told of it as well
-// (tellOfLinkChannels), and until then nothing.
-func chatMachinesOn() bool { return chatEnabled() }
-
-var tellingOfLinkChannels sync.Mutex
 
 // tellOfLinkChannels puts into Messages which links with other machines open chat channels from
 // now on, and with that they do: of each once, and first the message. Those that carry nothing now,
@@ -29,8 +23,8 @@ func tellOfLinkChannels() error {
 	if !chatMachinesOn() {
 		return nil
 	}
-	tellingOfLinkChannels.Lock()
-	defer tellingOfLinkChannels.Unlock()
+	core.TellingOfLinkChannels.Lock()
+	defer core.TellingOfLinkChannels.Unlock()
 	links, err := db.ListFederationGroupLinks(0)
 	if err != nil {
 		return err
@@ -54,16 +48,6 @@ func tellOfLinkChannels() error {
 // that several groups that are unarchived in a row are in one message.
 var linkChannelsGather = func() <-chan time.Time { return time.After(5 * time.Second) }
 
-var linkChannelsChanged = make(chan struct{}, 1)
-
-// tellOfLinkChannelsSoon has the daemon look after something that may have a link open channels.
-func tellOfLinkChannelsSoon() {
-	select {
-	case linkChannelsChanged <- struct{}{}:
-	default: // it will look already
-	}
-}
-
 // runLinkChannelsNotice looks after a change, and each minute: it may have failed, the chat can be
 // switched on, and there are many ways for a link to begin to carry something.
 func runLinkChannelsNotice(stop <-chan struct{}) {
@@ -73,7 +57,7 @@ func runLinkChannelsNotice(stop <-chan struct{}) {
 		select {
 		case <-stop:
 			return
-		case <-linkChannelsChanged:
+		case <-core.LinkChannelsChanged:
 			select {
 			case <-stop:
 				return
@@ -140,7 +124,7 @@ func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGrou
 }
 
 // linkReachChat is for whoever has asked for the rest of what a link needs itself.
-var linkReachChat = linkReach{trusted: true, group: true, shared: true, chat: true}
+var linkReachChat = core.LinkReach{Trusted: true, Group: true, Shared: true, Chat: true}
 
 // chatLinkOpens: the link's half here opens channels to the machine.
 func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
@@ -219,14 +203,4 @@ func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) 
 		return &links[i], nil
 	}
 	return nil, nil
-}
-
-// remoteLinkChannelsShown is a cross-node link's half of the chat channels for a list, nil while
-// the chat is not used across machines, and until the link is decided.
-func remoteLinkChannelsShown(l *db.FederationGroupLink) *bool {
-	if !chatMachinesOn() || l.LocalState == "pending" {
-		return nil
-	}
-	on := !l.ChannelsOff
-	return &on
 }

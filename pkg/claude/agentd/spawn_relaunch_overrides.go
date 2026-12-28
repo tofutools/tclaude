@@ -215,7 +215,7 @@ func profileRelaunchRowsFailure(caller string, before, after *db.SpawnProfile, w
 	if len(added) == 0 || standingPermissionAllows(caller, PermRelaunchPolicyManage, ActionContext{}) {
 		return nil
 	}
-	return &spawnFailure{http.StatusForbidden, "forbidden", fmt.Sprintf(
+	return &spawnFailure{Status: http.StatusForbidden, Kind: "forbidden", Msg: fmt.Sprintf(
 		"profile %q sets relaunch policy rows that keep old settings on its agents' relaunches (%s), which requires %s (%s)",
 		after.Name, strings.Join(added, ", "), PermRelaunchPolicyManage, why)}
 }
@@ -266,29 +266,29 @@ func spawnRelaunchPreview(group, profile, explicitParam string) (map[string]agen
 		}
 		field, mode, ok := strings.Cut(pair, "=")
 		if !ok {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_relaunch_policy", fmt.Sprintf("explicit %q: want field=mode", pair)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_relaunch_policy", Msg: fmt.Sprintf("explicit %q: want field=mode", pair)}
 		}
 		explicit[strings.TrimSpace(field)] = strings.TrimSpace(mode)
 	}
 	if err := launchspec.ValidateOverrides(explicit, true); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_relaunch_policy", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_relaunch_policy", Msg: err.Error()}
 	}
 	var named *db.SpawnProfile
 	var g *db.AgentGroup
 	if handle := strings.TrimSpace(profile); handle != "" {
 		p, err := db.ResolveSpawnProfile(handle)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if p == nil {
-			return nil, &spawnFailure{http.StatusNotFound, "unknown_profile", fmt.Sprintf("no spawn profile %q", handle)}
+			return nil, &spawnFailure{Status: http.StatusNotFound, Kind: "unknown_profile", Msg: fmt.Sprintf("no spawn profile %q", handle)}
 		}
 		named = p
 	}
 	if name := strings.TrimSpace(group); name != "" {
 		found, err := db.GetAgentGroupByName(name)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		g = found
 	}

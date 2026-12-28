@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -59,8 +59,8 @@ func briefingFileID(index int) int64 { return -int64(index + 1) }
 // agentMessageAttachmentViews builds the reader's attachment list for each
 // message on a mailbox page: stored attachments first, then the briefing
 // files its body lists. A lookup failure costs the previews, never the page.
-func agentMessageAttachmentViews(rows []*db.AgentMessage) map[int64][]*dashboardHumanMessageAttachment {
-	out := make(map[int64][]*dashboardHumanMessageAttachment)
+func agentMessageAttachmentViews(rows []*db.AgentMessage) map[int64][]*core.DashboardHumanMessageAttachment {
+	out := make(map[int64][]*core.DashboardHumanMessageAttachment)
 	ids := make([]int64, 0, len(rows))
 	for _, m := range rows {
 		ids = append(ids, m.ID)
@@ -252,21 +252,5 @@ func handleDashboardAgentMessageAttachment(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer func() { _ = f.Close() }()
-	serveMessageAttachmentFile(w, r, f, a)
-}
-
-// serveMessageAttachmentFile writes one attachment as a download, with the
-// same headers as a human notification's file: a confirmed video or audio
-// file goes out as its sniffed container type so the player gets it, and nosniff keeps the
-// browser from second-guessing the declared type.
-func serveMessageAttachmentFile(w http.ResponseWriter, r *http.Request, f *os.File, a *db.HumanMessageAttachment) {
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename}))
-	contentType := a.ContentType
-	if mediaType := humanMessageAttachmentMediaType(a); mediaType != "" {
-		contentType = mediaType
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// ServeContent answers Range requests (and HEAD) for the video player.
-	http.ServeContent(w, r, "", time.Time{}, f)
+	core.ServeMessageAttachmentFile(w, r, f, a)
 }

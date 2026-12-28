@@ -12,16 +12,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
@@ -42,30 +41,12 @@ import (
 // dashboard is the human's surface by definition.
 
 const (
-	// spawnAttachmentMaxFileBytes caps a single uploaded file. Screenshots and
-	// short text/code files are the expected payloads; 25 MiB is generous for
-	// those while still rejecting an accidental giant upload.
-	spawnAttachmentMaxFileBytes = 25 << 20
-	// spawnAttachmentMaxTotalBytes caps one upload batch across all its files.
-	spawnAttachmentMaxTotalBytes = 100 << 20
-	// spawnAttachmentMaxFiles caps how many files one batch may carry. Matches
-	// the daemon-side maxSpawnAttachments backstop on the spawn request.
-	spawnAttachmentMaxFiles = maxSpawnAttachments
 	// spawnAttachmentBatchTTL is how long an uploaded batch survives before the
 	// stale-batch sweep removes it. A spawn reads its attachments within seconds
 	// of upload, so a day is far more than enough headroom for a slow operator
 	// who opens the picker and finishes the spawn later.
 	spawnAttachmentBatchTTL = 24 * time.Hour
 )
-
-// spawnAttachmentsBase is the parent of all per-batch upload dirs. Kept under
-// the OS temp dir (per-user on macOS) so uploads never touch the user's repo
-// and the OS reclaims them eventually even if the sweep never runs. A var (not
-// a const) so tests can repoint it at a t.TempDir() — cross-platform isolation
-// that an env override can't give (Windows os.TempDir() ignores $TMPDIR).
-var spawnAttachmentsBase = filepath.Join(os.TempDir(), "tclaude-spawn-attachments")
-
-func spawnAttachmentsBaseDir() string { return spawnAttachmentsBase }
 
 var daemonStagedAttachments = struct {
 	sync.RWMutex
@@ -270,7 +251,7 @@ func handleDashboardTerminalFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := sanitizeAttachmentFilename(filepath.Base(path))
+	name := core.SanitizeAttachmentFilename(filepath.Base(path))
 	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": name})
 	w.Header().Set("Content-Disposition", disposition)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -458,11 +439,11 @@ func storeDashboardAttachmentBatch(w http.ResponseWriter, r *http.Request, base 
 			_ = part.Close()
 			continue
 		}
-		if len(files) >= spawnAttachmentMaxFiles {
+		if len(files) >= core.SpawnAttachmentMaxFiles {
 			_ = part.Close()
 			cleanup()
 			writeError(w, http.StatusBadRequest, "too_many",
-				fmt.Sprintf("too many files: max %d per upload", spawnAttachmentMaxFiles))
+				fmt.Sprintf("too many files: max %d per upload", core.SpawnAttachmentMaxFiles))
 			return
 		}
 
@@ -486,9 +467,9 @@ func storeDashboardAttachmentBatch(w http.ResponseWriter, r *http.Request, base 
 			}
 			source = io.MultiReader(bytes.NewReader(peek[:n]), part)
 		}
-		name := uniqueAttachmentName(sanitizeAttachmentFilename(part.FileName()), used)
+		name := core.UniqueAttachmentName(core.SanitizeAttachmentFilename(part.FileName()), used)
 		dest := filepath.Join(dir, name)
-		size, werr := writeSpawnAttachmentPart(dest, source, spawnAttachmentMaxFileBytes, spawnAttachmentMaxTotalBytes-total)
+		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxTotalBytes-total)
 		_ = part.Close()
 		if werr != nil {
 			cleanup()
@@ -549,71 +530,12 @@ func writeSpawnAttachmentPart(dest string, src io.Reader, perFileMax, remaining 
 		_ = os.Remove(dest)
 		if limit == remaining && remaining < perFileMax {
 			return 0, &attachmentWriteError{http.StatusBadRequest, "too_large",
-				fmt.Sprintf("upload exceeds the %d MiB total cap", spawnAttachmentMaxTotalBytes>>20)}
+				fmt.Sprintf("upload exceeds the %d MiB total cap", core.SpawnAttachmentMaxTotalBytes>>20)}
 		}
 		return 0, &attachmentWriteError{http.StatusBadRequest, "too_large",
-			fmt.Sprintf("file exceeds the %d MiB per-file cap", spawnAttachmentMaxFileBytes>>20)}
+			fmt.Sprintf("file exceeds the %d MiB per-file cap", core.SpawnAttachmentMaxFileBytes>>20)}
 	}
 	return n, nil
-}
-
-// sanitizeAttachmentFilename reduces an uploaded filename to a safe basename:
-// path components stripped, control chars and separators dropped, length
-// bounded, and a fallback applied for an empty / "." / ".." result. The cleaned
-// name is only ever joined under the per-batch dir, but defending here keeps a
-// crafted multipart filename (e.g. "../../etc/foo") from escaping it.
-func sanitizeAttachmentFilename(name string) string {
-	// Drop any directory part the client included (both separators, since a
-	// Windows client may send backslashes).
-	name = strings.ReplaceAll(name, "\\", "/")
-	if i := strings.LastIndex(name, "/"); i >= 0 {
-		name = name[i+1:]
-	}
-	name = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f || r == '/' {
-			return -1
-		}
-		return r
-	}, name)
-	name = strings.TrimSpace(name)
-	// Bound the length while preserving a short extension.
-	const maxNameLen = 128
-	if len(name) > maxNameLen {
-		ext := filepath.Ext(name)
-		if len(ext) > 16 {
-			ext = ""
-		}
-		stem := strings.TrimSuffix(name, ext)
-		for len(stem) > maxNameLen-len(ext) {
-			_, size := utf8.DecodeLastRuneInString(stem)
-			if size == 0 {
-				break
-			}
-			stem = stem[:len(stem)-size]
-		}
-		name = stem + ext
-	}
-	if name == "" || name == "." || name == ".." {
-		return "attachment"
-	}
-	return name
-}
-
-// uniqueAttachmentName ensures the (already sanitised) name is unique within a
-// batch, appending "-1", "-2", … before the extension on a collision so two
-// "screenshot.png" uploads don't clobber each other.
-func uniqueAttachmentName(name string, used map[string]bool) string {
-	if !used[name] {
-		return name
-	}
-	ext := filepath.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	for i := 1; ; i++ {
-		cand := stem + "-" + strconv.Itoa(i) + ext
-		if !used[cand] {
-			return cand
-		}
-	}
 }
 
 // sweepStaleAttachmentBatches removes per-batch dirs whose mtime is older than

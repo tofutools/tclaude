@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A tracker ref's link is derived as the board is read whenever it has none
@@ -296,10 +297,10 @@ func learnLinearWorkspace(rawURL string) {
 type taskRefLinker struct {
 	awbRead          bool
 	awbBase, awbNote string
-	linear           map[string][]*taskboardRef // team -> refs waiting for its workspace
+	linear           map[string][]*core.TaskboardRef // team -> refs waiting for its workspace
 }
 
-func (l *taskRefLinker) add(ref *taskboardRef) {
+func (l *taskRefLinker) add(ref *core.TaskboardRef) {
 	switch ref.Kind {
 	case "awb":
 		if !l.awbRead {
@@ -326,7 +327,7 @@ func (l *taskRefLinker) add(ref *taskboardRef) {
 			return
 		}
 		if l.linear == nil {
-			l.linear = map[string][]*taskboardRef{}
+			l.linear = map[string][]*core.TaskboardRef{}
 		}
 		l.linear[team] = append(l.linear[team], ref)
 	case "github":

@@ -453,7 +453,7 @@ func handleSudoProactiveGrant(w http.ResponseWriter, p *peer, body sudoRequestBo
 // blocklisted slug refuses the whole grant.
 func proactiveSudoGrantFailure(convID string, slugs []string, policy resolvedSudo) *spawnFailure {
 	if db.IsExternalStewardConv(convID) {
-		return &spawnFailure{http.StatusConflict, "external_steward", externalStewardSudoRefusal}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "external_steward", Msg: externalStewardSudoRefusal}
 	}
 	if fail := unknownSudoSlugFailure(slugs); fail != nil {
 		return fail
@@ -466,8 +466,8 @@ func proactiveSudoGrantFailure(convID string, slugs []string, policy resolvedSud
 func unknownSudoSlugFailure(slugs []string) *spawnFailure {
 	for _, slug := range slugs {
 		if !IsKnownPermSlug(slug) {
-			return &spawnFailure{http.StatusBadRequest, "unknown_slug",
-				fmt.Sprintf("unknown permission slug %q. Known slugs: %s.",
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "unknown_slug",
+				Msg: fmt.Sprintf("unknown permission slug %q. Known slugs: %s.",
 					slug, strings.Join(knownSlugs(), ", "))}
 		}
 	}
@@ -478,8 +478,8 @@ func unknownSudoSlugFailure(slugs []string) *spawnFailure {
 // blocklist, naming every blocked one.
 func blockedSudoSlugFailure(slugs []string, policy resolvedSudo) *spawnFailure {
 	if blocked := blockedSlugs(slugs, policy.Blocklist); len(blocked) > 0 {
-		return &spawnFailure{http.StatusForbidden, "blocked",
-			"slug(s) blocklisted from sudo (would enable permanent escalation): " + strings.Join(blocked, ", ")}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "blocked",
+			Msg: "slug(s) blocklisted from sudo (would enable permanent escalation): " + strings.Join(blocked, ", ")}
 	}
 	return nil
 }

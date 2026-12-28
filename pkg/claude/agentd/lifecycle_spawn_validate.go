@@ -26,8 +26,8 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 	// Trigger and template spawns bypass handleGroupSpawn. Apply the shell rule
 	// here too, after their default profile has resolved the harness.
 	if p.Harness == harness.ShellName && strings.TrimSpace(p.InitialMessage) != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
-			"shell spawn requires non_interactive when initial_message is set"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_initial_message",
+			Msg: "shell spawn requires non_interactive when initial_message is set"}
 	}
 	if strings.TrimSpace(p.Name) == "" && groupName != "" {
 		p.Name = derivedGroupSpawnName(groupName, time.Now(), randomLabelToken())
@@ -52,7 +52,7 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 		gitCommonDir, err := spawnGitCommonDir(
 			p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation, p.Cwd)
 		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		p.CodexGitCommonDir = gitCommonDir
 		p.CodexGitCommonDirPinned = true
@@ -72,7 +72,7 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 	if p.EffectiveSandbox != nil {
 		validated, err := sandboxpolicy.RevalidateSnapshot(*p.EffectiveSandbox)
 		if err != nil {
-			return &spawnFailure{http.StatusConflict, "sandbox_profile_changed", err.Error()}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profile_changed", Msg: err.Error()}
 		}
 		p.EffectiveSandbox = &validated
 	}
@@ -83,8 +83,8 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 	if session.CodexNativeRegistryApplicable(p.CodexAppServer, harnessOrDefault(p.Harness),
 		p.HarnessBuiltinMode, p.SandboxImplementation) {
 		if err := codexNativeRegistryReadiness(); err != nil {
-			return &spawnFailure{http.StatusPreconditionFailed,
-				codexNativeRegistryErrorCode(err), err.Error()}
+			return &spawnFailure{Status: http.StatusPreconditionFailed,
+				Kind: codexNativeRegistryErrorCode(err), Msg: err.Error()}
 		}
 	}
 	if fail := copilotAPILoopbackFailure(
@@ -120,7 +120,7 @@ func settleSpawnTrust(p *spawnParams) (bool, *spawnFailure) {
 	}
 	autoTrustSiblingWorktree, err := defaultSiblingWorktreeTrust(p.Harness, p.Cwd, p.CodexGitCommonDir)
 	if err != nil {
-		return false, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if autoTrustSiblingWorktree {
 		p.TrustDir = true
@@ -137,7 +137,7 @@ func settleSpawnTrust(p *spawnParams) (bool, *spawnFailure) {
 		callerOwned, ownErr := callerOwnedDirTrustProved(
 			p.SpawnedByConv, p.Cwd, p.DirWriteProofToken, p.DirWriteProofDirs)
 		if ownErr != nil {
-			return false, &spawnFailure{http.StatusInternalServerError, "io", ownErr.Error()}
+			return false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: ownErr.Error()}
 		}
 		if !callerOwned {
 			return false, trustDirFailure(p.SpawnedByConv, p.Cwd)
@@ -148,7 +148,7 @@ func settleSpawnTrust(p *spawnParams) (bool, *spawnFailure) {
 	// a tclaude-layer child is the forced single-wall mode (TCL-989).
 	childHarness, hErr := harness.ResolveSpawnable(harnessOrDefault(p.Harness))
 	if hErr != nil {
-		return false, &spawnFailure{http.StatusUnprocessableEntity, "invalid_harness", hErr.Error()}
+		return false, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_harness", Msg: hErr.Error()}
 	}
 	if fail := launchPostureFailure(p.SpawnedByConv, childHarness, p.Harness, p.HarnessBuiltinMode,
 		p.SandboxImplementation, p.ApprovalPolicy, p.AutoReview, p.AllowUnenforcedSandbox); fail != nil {

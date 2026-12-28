@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -17,11 +17,6 @@ import (
 // chatProposalText is the post of a proposal without a text of its own: what is proposed
 // shows in the thread, and wakes and counts as any answer does.
 const chatProposalText = "I think this is done."
-
-// chatConfirmWith are the commands for the agent that is to confirm.
-func chatConfirmWith(thread string) string {
-	return fmt.Sprintf("with: tclaude agent chat confirm %s, or say what is missing: tclaude agent chat reopen %s \"…\"", thread, thread)
-}
 
 // chatProposalJSON says who proposes a thread as done, and to whom.
 type chatProposalJSON struct {
@@ -131,7 +126,7 @@ func passChatProposals(now time.Time) {
 	if !chatMachinesOn() {
 		return
 	}
-	open, err := db.ListChatProposedThere(now.Add(-fedMailTTL))
+	open, err := db.ListChatProposedThere(now.Add(-core.FedMailTTL))
 	if err != nil {
 		slog.Warn("chat: the proposals to linked machines could not be read", "error", err)
 		return
@@ -174,8 +169,8 @@ func passChatProposal(p db.ChatProposedThere) error {
 	}
 	if strings.HasPrefix(next.ID, db.AgentIDPrefix) {
 		chatTell(next.ID, "You confirm that a thread is done", "Post "+p.Post+" in "+chatAddress(c)+" proposes the thread "+p.Thread+" as done. "+
-			noticeName(chatParticipantName(p.To), 2*noticeNameMax)+" was to confirm it and can't, so it falls to you.\n\n"+
-			"Read it: `tclaude agent chat thread "+p.Thread+"`, then confirm "+chatConfirmWith(p.Thread))
+			core.NoticeName(chatParticipantName(p.To), 2*core.NoticeNameMax)+" was to confirm it and can't, so it falls to you.\n\n"+
+			"Read it: `tclaude agent chat thread "+p.Thread+"`, then confirm "+core.ChatConfirmWith(p.Thread))
 	}
 	return nil
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -1771,7 +1772,7 @@ func recordOfflineResumeProfile(convID, harnessName, cwd string) error {
 // starting a session. A conversation with no resume profile gets one when
 // resume rebuilds it from the harness's own store, as for a group import
 // member; the agent's relaunch profile was bound at enrollment.
-func landSpawnOffline(p spawnParams, h *harness.Harness, convID string) (*spawnOutcome, *spawnFailure) {
+func landSpawnOffline(p spawnParams, h *harness.Harness, convID string) (*core.SpawnOutcome, *spawnFailure) {
 	// Resume never pre-trusts, so keep the launch's trust_dir promise now:
 	// otherwise the resumed pane stops on the trust dialog, and a Copilot API
 	// drive refuses to resume at all.
@@ -1789,7 +1790,7 @@ func landSpawnOffline(p spawnParams, h *harness.Harness, convID string) (*spawnO
 	if agentID == "" {
 		agentID, _ = db.AgentIDForConv(convID)
 	}
-	return &spawnOutcome{AgentID: agentID, ConvID: convID, Harness: p.Harness, Model: p.Model, Effort: p.Effort}, nil
+	return &core.SpawnOutcome{AgentID: agentID, ConvID: convID, Harness: p.Harness, Model: p.Model, Effort: p.Effort}, nil
 }
 
 // saveLandedHistory saves the whole conversation of a landing that cut it

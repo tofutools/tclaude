@@ -1,0 +1,158 @@
+package core
+
+import (
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+type TaskboardRef struct {
+	Kind  string `json:"kind"`
+	URL   string `json:"url,omitempty"`
+	Label string `json:"label,omitempty"`
+	// Local marks an awb ref whose link is this node's awb server's (the
+	// configured agent.awb_proxy.url, which may be a local address). A move
+	// to another node sends the id instead (ID), and that node links it on
+	// its own awb server.
+	Local bool   `json:"local,omitempty"`
+	ID    string `json:"id,omitempty"`
+	// LinkNote says why a ref has no link (no awb server configured, a
+	// Linear workspace not yet known): set only when URL is empty
+	// (taskboard_reflinks.go).
+	LinkNote string `json:"link_note,omitempty"`
+	// PR is a GitHub pull request's or GitLab merge request's status, as
+	// the agent rows show it, from the same caches (taskboard_refs.go).
+	// Its title and who reviewed it are for the operator alone.
+	PR *TaskboardRefPR `json:"pr,omitempty"`
+	// Tracker is a tracker issue's title and status at its last lookup.
+	Tracker *TaskboardRefTracker `json:"tracker,omitempty"`
+}
+
+type TaskboardTaskView struct {
+	ID          string `json:"id"`
+	Group       string `json:"group"`
+	Title       string `json:"title"`
+	Body        string `json:"body,omitempty"`
+	Stage       string `json:"stage"`
+	Status      string `json:"status"`
+	Rank        string `json:"rank"`
+	BlockReason string `json:"block_reason,omitempty"`
+	// BlockedOn is the task a blocked task waits on (block --on, add
+	// --blocks): closing it as done reopens this one.
+	BlockedOn string `json:"blocked_on,omitempty"`
+	// Process is the task's own choice of process against its board's
+	// default way of working: a template id, "none", or "" to follow the
+	// board (process_run_task.go).
+	Process string `json:"process,omitempty"`
+	// ProcessStart is the process run this write started for the task (add
+	// --process, or the task's way of working when it started), or why it
+	// could not start. Only on the answer to that write.
+	ProcessStart *TaskProcessStart `json:"process_start,omitempty"`
+	Ref          *TaskboardRef     `json:"ref,omitempty"`
+	// ResolveNotes are why a resolve_ref in this write linked a ref not:
+	// "<id>: <reason>" each (an add's or an edit's answer only).
+	ResolveNotes []string `json:"resolve_notes,omitempty"`
+	// Refs are all of the task's refs, Ref first (tk_01ad0884); [] without
+	// one, never absent: a node from before sends no refs at all, and that
+	// is how the dashboard tells it takes one ref only.
+	Refs      []*TaskboardRef `json:"refs"`
+	DependsOn []string        `json:"depends_on"`
+	// Unmet lists the dependencies not yet done; an open task with any is
+	// queued.
+	Unmet []string `json:"unmet,omitempty"`
+	// Queued marks a task that waits: on its dependencies (Unmet), or in
+	// line for a full lane (QueuedFor). QueuedReason says why, for people:
+	// "waiting on tk_…" or "In progress is full, 1st in line".
+	Queued       bool   `json:"queued,omitempty"`
+	QueuedReason string `json:"queued_reason,omitempty"`
+	// QueuedFor is the full lane the task is in line for: in_progress or a
+	// custom column's slug (docs/taskboard.md "Limits"); QueuedPosition its
+	// place in that line, from 1, and QueuedAt when it got in line.
+	QueuedFor      string `json:"queued_for,omitempty"`
+	QueuedPosition int    `json:"queued_position,omitempty"`
+	QueuedAt       string `json:"queued_at,omitempty"`
+	// Limit is set on a write's answer only: the full lane the write met,
+	// and what came of it (queued, warned, over).
+	Limit *TaskboardLimitNote `json:"limit,omitempty"`
+	// Assignee is the task's one assignee; absent when unassigned.
+	Assignee   *TaskboardAgentRef `json:"assignee,omitempty"`
+	AssignedBy string             `json:"assigned_by,omitempty"`
+	AssignedAt string             `json:"assigned_at,omitempty"`
+	// Held marks a live task its assignee holds without starting it: it
+	// sits in its stage in the assignee's lane, not in progress
+	// (tk_3826822a). StartedAt is when a started one was started. A node
+	// that predates holding sends neither: its assigned tasks are started.
+	Held      bool   `json:"held,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
+	// Column is the custom column (its slug) a live task of stage next
+	// stands in, such as in-review; absent for none (tcl-plby5h). A task in
+	// a custom column never stalls.
+	Column string `json:"column,omitempty"`
+	// Questions are the questions asked on the task, in order, each with
+	// its state and answer (tk_8b2c86f7); OpenQuestions counts those still
+	// waiting on the operator. Question is a question task's own question
+	// (ask-operator <group>, tk_aa049a67): its first. Waiting marks a task
+	// whose asker is polling for an answer (ask-operator --wait) right now.
+	Questions     []*TaskboardQuestionView `json:"questions,omitempty"`
+	OpenQuestions int                      `json:"open_questions,omitempty"`
+	Question      *TaskboardQuestionView   `json:"question,omitempty"`
+	Waiting       bool                     `json:"waiting,omitempty"`
+	Outcome       string                   `json:"outcome,omitempty"`
+	OutcomeNote   string                   `json:"outcome_note,omitempty"`
+	Failures      int                      `json:"failures,omitempty"`
+	// Stalled marks an open task whose assignee has sat idle past
+	// taskboard.idle_grace without reporting; IdleSince is since when.
+	// Derived on read: a new turn or a report clears it.
+	Stalled   bool   `json:"stalled,omitempty"`
+	IdleSince string `json:"idle_since,omitempty"`
+	// Attachments are the task's files, in the order they were added.
+	Attachments []TaskboardAttachmentView `json:"attachments,omitempty"`
+	// CommentCount counts the comments not deleted; LastEditedBy (with
+	// LastEditedByName for an agent) and LastEditedAt are the latest edit
+	// of the task's text, ref or dependencies (tcl-jipq70).
+	CommentCount     int    `json:"comment_count"`
+	LastEditedBy     string `json:"last_edited_by,omitempty"`
+	LastEditedByName string `json:"last_edited_by_name,omitempty"`
+	LastEditedAt     string `json:"last_edited_at,omitempty"`
+	CreatedBy        string `json:"created_by"`
+	CreatedByName    string `json:"created_by_name,omitempty"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        string `json:"updated_at"`
+	ClosedAt         string `json:"closed_at,omitempty"`
+	// ArchivedAt is when a closed task was archived (by hand or by the
+	// sweep); an archived task is on no list but ls --archived.
+	ArchivedAt string `json:"archived_at,omitempty"`
+	// URL is the task's dashboard link (taskboard_link.go), on show and
+	// add only, for a caller on this node: a linked node's caller could not
+	// open this node's dashboard listener.
+	URL string `json:"url,omitempty"`
+	// Kind is "epic" for an epic (a container of the board's tasks), absent
+	// for a task. ParentID is the epic a task is in.
+	Kind     string `json:"kind,omitempty"`
+	ParentID string `json:"parent_id,omitempty"`
+	// Progress counts an epic's children by where they stand (always set
+	// on an epic). CloseSuggestedAt is when its last open child closed:
+	// the board asks "close epic?" until it is closed or a child reopens.
+	Progress         *db.GroupTaskEpicProgress `json:"progress,omitempty"`
+	CloseSuggestedAt string                    `json:"close_suggested_at,omitempty"`
+	// Children are an epic's tasks, archived ones included, on show only.
+	Children []TaskboardTaskView `json:"children,omitempty"`
+	// Threads are the chat threads that the task is on, those that the reader can read.
+	Threads []TaskboardThreadView `json:"threads,omitempty"`
+}
+
+// TaskboardAgentRef names an agent on the wire.
+type TaskboardAgentRef struct {
+	AgentID string `json:"agent_id"`
+	Name    string `json:"name,omitempty"`
+	// Operator marks the operator of the board's node as the assignee
+	// (agent_id and name are "operator").
+	Operator bool `json:"operator,omitempty"`
+}
+
+func Rfc3339(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}

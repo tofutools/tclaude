@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Board tasks on threads (db/chat_thread_tasks.go). A thread shows each as its board has it
@@ -157,19 +158,6 @@ func chatThreadState(by chatCaller, root string) (*chatThreadJSON, error) {
 	return &view, err
 }
 
-// taskboardThreadView is a chat thread that has a task.
-type taskboardThreadView struct {
-	ID          string `json:"id"`
-	Channel     string `json:"channel"`
-	ChannelName string `json:"channel_name"`
-	Title       string `json:"title,omitempty"`
-	// Outside: the title is of a post that was written on another machine.
-	Outside bool `json:"outside,omitempty"`
-	Done    bool `json:"done,omitempty"`
-	// Gone is "deleted" when its first post is.
-	Gone string `json:"gone,omitempty"`
-}
-
 // taskboardChatCaller is who asks for a board as the chat knows them, false for whom the chat
 // is not: another node, or while it is off.
 func taskboardChatCaller(r *http.Request) (chatCaller, bool) {
@@ -182,7 +170,7 @@ func taskboardChatCaller(r *http.Request) (chatCaller, bool) {
 
 // stampTaskThreads adds the threads that each task is on, those that the caller can read. A
 // board without them is as good, so a failure is logged only.
-func stampTaskThreads(r *http.Request, views []taskboardTaskView) {
+func stampTaskThreads(r *http.Request, views []core.TaskboardTaskView) {
 	by, ok := taskboardChatCaller(r)
 	if !ok || len(views) == 0 {
 		return
@@ -224,9 +212,9 @@ func stampTaskThreads(r *http.Request, views []taskboardTaskView) {
 				if title == "" {
 					title, _, _ = strings.Cut(t.Text, "\n")
 				}
-				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: t.Channel.ID, ChannelName: t.Channel.Address, Title: title, Outside: t.Outside && t.Name == "", Done: t.Done})
+				views[i].Threads = append(views[i].Threads, core.TaskboardThreadView{ID: root, Channel: t.Channel.ID, ChannelName: t.Channel.Address, Title: title, Outside: t.Outside && t.Name == "", Done: t.Done})
 			case chatRefHead:
-				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: channels[root], Gone: t.Gone})
+				views[i].Threads = append(views[i].Threads, core.TaskboardThreadView{ID: root, Channel: channels[root], Gone: t.Gone})
 			}
 		}
 	}

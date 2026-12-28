@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -221,7 +222,7 @@ func (rt *fedRuntime) queueAwayLocked(a *fedAwayState, subject, body string, dea
 	}
 	// Never export host paths as attachments. Context is bounded to the mail cap.
 	body = fedAwayClip(body, proto.MaxMailBody-256)
-	_, err = queueFederatedEnvelope(fedOutgoing{peer: peer, kind: proto.KindAwayNotice, toLabel: peerDisplay(peer), subject: auditClip(subject, 512), preview: preview(body), inReplyTo: a.Epoch, ttl: time.Until(expires), payload: proto.MailPayload{Subject: auditClip(subject, 512), Body: body}})
+	_, err = queueFederatedEnvelope(fedOutgoing{Peer: peer, Kind: proto.KindAwayNotice, ToLabel: peerDisplay(peer), Subject: auditClip(subject, 512), Preview: preview(body), InReplyTo: a.Epoch, Ttl: time.Until(expires), Payload: proto.MailPayload{Subject: auditClip(subject, 512), Body: body}})
 	if err != nil {
 		slog.Warn("federation: away forwarding failed", "cover", a.Cover, "error", err)
 	}
@@ -340,8 +341,8 @@ func (rt *fedRuntime) acceptAwayNotice(peer *db.FederationPeer, env *proto.Envel
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: code, Reason: reason})
 	}
 	var mp proto.MailPayload
-	if env.From.Agent != "" || env.To.Agent != "" || env.DecodePayload(&mp) != nil || len(mp.Body) > proto.MaxMailBody || len(mp.Subject) > 512 || len(mp.Attachments) > 0 || env.ExpiresAt.Sub(env.CreatedAt) > fedMaxInboundTTL {
-		refuse(fedCodeMalformed, "invalid away notice")
+	if env.From.Agent != "" || env.To.Agent != "" || env.DecodePayload(&mp) != nil || len(mp.Body) > proto.MaxMailBody || len(mp.Subject) > 512 || len(mp.Attachments) > 0 || env.ExpiresAt.Sub(env.CreatedAt) > core.FedMaxInboundTTL {
+		refuse(core.FedCodeMalformed, "invalid away notice")
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
@@ -373,7 +374,7 @@ func handleFederationAwayAnswer(w http.ResponseWriter, r *http.Request) {
 		writeFedErr(w, err)
 		return
 	}
-	row, err := queueFederatedEnvelope(fedOutgoing{peer: peer, kind: proto.KindAwayAnswer, toLabel: peerDisplay(peer), subject: "Delegated " + in.Decision, preview: token, ttl: time.Hour, payload: fedAwayAnswer{Request: parts[0], Epoch: parts[1], Decision: in.Decision}})
+	row, err := queueFederatedEnvelope(fedOutgoing{Peer: peer, Kind: proto.KindAwayAnswer, ToLabel: peerDisplay(peer), Subject: "Delegated " + in.Decision, Preview: token, Ttl: time.Hour, Payload: fedAwayAnswer{Request: parts[0], Epoch: parts[1], Decision: in.Decision}})
 	if err != nil {
 		writeFedErr(w, err)
 		return

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -32,7 +33,7 @@ func TestDashboardPeerAttachmentStreamsChunksUnderMessagesRead(t *testing.T) {
 
 	// Larger than two chunks, so a full read and a Range crossing a chunk
 	// boundary both need several exchanges.
-	content := make([]byte, 2*peerAttachmentChunk+12345)
+	content := make([]byte, 2*core.PeerAttachmentChunk+12345)
 	for i := range content {
 		content[i] = byte(i % 251)
 	}
@@ -57,7 +58,7 @@ func TestDashboardPeerAttachmentStreamsChunksUnderMessagesRead(t *testing.T) {
 			"&offset=" + strconv.FormatInt(offset, 10) + "&length=" + strconv.FormatInt(length, 10)
 		rec := httptest.NewRecorder()
 		PeerViewHandler(peer.InstanceID).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, uri, nil))
-		require.LessOrEqual(t, rec.Body.Len(), fedPeerViewResponseBodyLimit, "a chunk must fit one peer-view reply")
+		require.LessOrEqual(t, rec.Body.Len(), core.FedPeerViewResponseBodyLimit, "a chunk must fit one peer-view reply")
 		if rec.Code != http.StatusOK {
 			return humanAttachmentChunk{}, rec.Code, io.ErrUnexpectedEOF
 		}
@@ -87,11 +88,11 @@ func TestDashboardPeerAttachmentStreamsChunksUnderMessagesRead(t *testing.T) {
 	// A Range across a chunk-size boundary reads from its start: only what it needs.
 	exchanges = 0
 	req := dashboardRequest(http.MethodGet, url, "")
-	req.Header.Set("Range", "bytes="+strconv.Itoa(peerAttachmentChunk-5)+"-"+strconv.Itoa(peerAttachmentChunk+4))
+	req.Header.Set("Range", "bytes="+strconv.Itoa(core.PeerAttachmentChunk-5)+"-"+strconv.Itoa(core.PeerAttachmentChunk+4))
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusPartialContent, rec.Code, rec.Body.String())
-	require.Equal(t, content[peerAttachmentChunk-5:peerAttachmentChunk+5], rec.Body.Bytes())
+	require.Equal(t, content[core.PeerAttachmentChunk-5:core.PeerAttachmentChunk+5], rec.Body.Bytes())
 	require.Equal(t, 2, exchanges, "metadata, then one chunk read from the range start")
 
 	// A HEAD (the image viewer's preflight) asks only for the metadata.
@@ -120,7 +121,7 @@ func TestPeerAttachmentTypeShowsOnlyInertMedia(t *testing.T) {
 		"application/pdf":        "application/octet-stream",
 		"not a type":             "application/octet-stream",
 	} {
-		require.Equal(t, want, peerAttachmentType(declared), declared)
+		require.Equal(t, want, core.PeerAttachmentType(declared), declared)
 	}
 }
 
@@ -202,14 +203,14 @@ func TestDashboardPeerMessageExportMatchesThePeersOwn(t *testing.T) {
 func TestDashboardPeerAgentAttachmentUnderMessagesRead(t *testing.T) {
 	setupTestDB(t)
 	withDashboardAuth(t)
-	previousStaging := spawnAttachmentsBase
-	spawnAttachmentsBase = testutil.CanonicalTempDir(t)
-	t.Cleanup(func() { spawnAttachmentsBase = previousStaging })
+	previousStaging := core.SpawnAttachmentsBase
+	core.SpawnAttachmentsBase = testutil.CanonicalTempDir(t)
+	t.Cleanup(func() { core.SpawnAttachmentsBase = previousStaging })
 	id, err := proto.NewIdentity()
 	require.NoError(t, err)
 	require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: id.ID(), PubKey: id.Pub, Label: "forge", Name: "forge", TrustLevel: db.FederationTrustRestricted}))
 
-	batch := filepath.Join(spawnAttachmentsBase, "batch-1")
+	batch := filepath.Join(core.SpawnAttachmentsBase, "batch-1")
 	require.NoError(t, os.MkdirAll(batch, 0o700))
 	shot := filepath.Join(batch, "shot.png")
 	require.NoError(t, os.WriteFile(shot, []byte("png bytes"), 0o600))

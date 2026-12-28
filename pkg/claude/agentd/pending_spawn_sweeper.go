@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -30,16 +30,6 @@ const pendingSpawnSweepInterval = 5 * time.Second
 // reservation whose launch is merely slow would make the operator's Pending
 // row vanish mid-launch.
 const pendingSpawnLaunchGrace = 60 * time.Second
-
-// deferredSpawnsRunning holds the labels of deferred launches this daemon is
-// still running. A launch slower than pendingSpawnLaunchGrace loses its
-// reservation but keeps its state.
-var deferredSpawnsRunning sync.Map
-
-func deferredSpawnRunning(label string) bool {
-	_, running := deferredSpawnsRunning.Load(label)
-	return running
-}
 
 // startPendingSpawnSweeper runs the pending-spawn back-fill sweeper in its
 // own goroutine until stop closes (the daemon-wide quit channel). JOH-205
@@ -401,7 +391,7 @@ func ensurePendingTaskRefBound(convID string, ps *db.PendingSpawn) bool {
 // running here owns its state, and an agent row means something else may read it,
 // so neither is touched.
 func discardOrphanedOpenCodeState(ps *db.PendingSpawn) {
-	if ps.AgentID == "" || deferredSpawnRunning(ps.Label) {
+	if ps.AgentID == "" || core.DeferredSpawnRunning(ps.Label) {
 		return
 	}
 	agent, err := db.GetAgent(ps.AgentID)

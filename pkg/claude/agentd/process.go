@@ -345,17 +345,17 @@ func resolveAdvanceTarget(st *db.GroupProcessState, to string) (db.ProcessPhase,
 		for _, ph := range st.Process {
 			names = append(names, ph.Name)
 		}
-		return db.ProcessPhase{}, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("no phase named %q in this group's process. Phases: %s", to, strings.Join(names, ", "))}
+		return db.ProcessPhase{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("no phase named %q in this group's process. Phases: %s", to, strings.Join(names, ", "))}
 	}
 	idx := st.PhaseIndex()
 	if idx < 0 {
-		return db.ProcessPhase{}, &spawnFailure{http.StatusConflict, "phase_drift",
-			fmt.Sprintf("current phase %q is not in the process snapshot — pass an explicit --to <phase>", st.CurrentPhase)}
+		return db.ProcessPhase{}, &spawnFailure{Status: http.StatusConflict, Kind: "phase_drift",
+			Msg: fmt.Sprintf("current phase %q is not in the process snapshot — pass an explicit --to <phase>", st.CurrentPhase)}
 	}
 	if idx+1 >= len(st.Process) {
-		return db.ProcessPhase{}, &spawnFailure{http.StatusConflict, "at_last_phase",
-			fmt.Sprintf("already at the last phase (%q) — pass an explicit --to <phase> to move to a named phase", st.CurrentPhase)}
+		return db.ProcessPhase{}, &spawnFailure{Status: http.StatusConflict, Kind: "at_last_phase",
+			Msg: fmt.Sprintf("already at the last phase (%q) — pass an explicit --to <phase> to move to a named phase", st.CurrentPhase)}
 	}
 	return st.Process[idx+1], nil
 }

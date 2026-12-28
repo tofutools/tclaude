@@ -48,7 +48,7 @@ func copilotAPILoopbackFailure(
 	implementation, err := sandboxpolicy.NormalizeImplementation(sandboxImplementation)
 	if err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity, "invalid_sandbox_implementation", err.Error()}
+			Status: http.StatusUnprocessableEntity, Kind: "invalid_sandbox_implementation", Msg: err.Error()}
 	}
 	effective := sandboxpolicy.EffectiveProfile{}
 	if snapshot != nil {
@@ -57,15 +57,15 @@ func copilotAPILoopbackFailure(
 	shares, posture, err := session.TclaudeLayerSharesHostLoopback(implementation, effective)
 	if err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity, "invalid_sandbox_profile", err.Error()}
+			Status: http.StatusUnprocessableEntity, Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	if shares {
 		return nil
 	}
 	return &spawnFailure{
-		http.StatusUnprocessableEntity,
-		"copilot_api_unreachable_network_posture",
-		fmt.Sprintf(
+		Status: http.StatusUnprocessableEntity,
+		Kind:   "copilot_api_unreachable_network_posture",
+		Msg: fmt.Sprintf(
 			"the API-backed Copilot drive needs the pane to share host loopback, but this "+
 				"launch resolves to the %q network posture, which gives the pane a private "+
 				"network namespace that agentd cannot reach — spawn without the API drive, "+

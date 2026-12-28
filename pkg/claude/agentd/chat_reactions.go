@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/emoji"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Reactions to posts (docs/chat-reference.md). Whoever can post there can react, for themselves only.
@@ -135,7 +136,7 @@ func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref,
 	}
 	symbol, ok := emoji.Find(name)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("%q is not one emoji: give one, as 👀, or its name, as eyes", noticeField(name, 40)))
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("%q is not one emoji: give one, as 👀, or its name, as eyes", core.NoticeField(name, 40)))
 		return
 	}
 	if !requireChatPost(w, r, by, c) || c.Kind == db.ChatDirect && !requireChatDirect(w, r, by, c) {
@@ -149,7 +150,7 @@ func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref,
 	called := db.ChatOperator
 	switch {
 	case by.agent():
-		called = chatAgentName(by.Conv)
+		called = core.ChatAgentName(by.Conv)
 	case !by.here():
 		called = by.Name
 	}
@@ -256,7 +257,7 @@ func reactionNews(agentID string) (line string, told func()) {
 			got = append(got, one)
 		}
 		on := n.Post.ID
-		if text := noticeField(strings.ReplaceAll(n.Post.Body, "#", ""), reactionLineText); text != "" {
+		if text := core.NoticeField(strings.ReplaceAll(n.Post.Body, "#", ""), reactionLineText); text != "" {
 			on += " \"" + text + "\""
 		}
 		parts = append(parts, strings.Join(got, ", ")+" on "+on)
@@ -280,18 +281,18 @@ func reactionName(who chatParticipant) string {
 		return "the operator"
 	}
 	if _, ok := db.ParseChatElsewhere(who.ID); ok {
-		return noticeName(who.Name, 2*noticeNameMax)
+		return core.NoticeName(who.Name, 2*core.NoticeNameMax)
 	}
-	id := noticeField(who.ID, 40)
+	id := core.NoticeField(who.ID, 40)
 	if len(id) > 12 {
 		id = id[:12]
 	}
-	name := noticeField(strings.Map(func(r rune) rune {
+	name := core.NoticeField(strings.Map(func(r rune) rune {
 		if strings.ContainsRune("#,;()", r) {
 			return -1
 		}
 		return r
-	}, who.Name), noticeNameMax)
+	}, who.Name), core.NoticeNameMax)
 	if name == "" || who.Name == who.ID {
 		return id
 	}
@@ -300,7 +301,7 @@ func reactionName(who chatParticipant) string {
 
 // reactionSign is the emoji, or its name when it has characters that are not pasted.
 func reactionSign(e string) string {
-	if pasteSafeLine(e) {
+	if core.PasteSafeLine(e) {
 		return e
 	}
 	return ":" + emoji.Name(e) + ":"

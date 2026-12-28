@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -477,38 +478,6 @@ type spawnParams struct {
 	ProcessCommandID string
 }
 
-// spawnOutcome is the success result of executeSpawn.
-type spawnOutcome struct {
-	AgentID     string
-	ConvID      string
-	Label       string
-	TmuxSession string
-	Harness     string
-	Model       string
-	Effort      string
-	// FocusMode reports what the auto-focus attempt (if AutoFocus was
-	// requested) actually did: "" (not requested, or the pane never came
-	// up within the poll), "native" (a real GUI terminal window opened),
-	// or "browser" (explicit web-terminal target, or no native window could be
-	// popped and the caller should fall back to the in-browser terminal, same as
-	// handleDashboardOpenWindowAPI's mode:"browser"). Usually set by the
-	// focusSpawn closure; a deferred OpenCode response preserves the explicit
-	// browser intent before that closure can run.
-	FocusMode string
-	// Resolved is the launch shape that actually took effect, per field, with the
-	// tier that chose it — the same echo handleGroupSpawn renders on the direct
-	// spawn path, built here so EVERY caller has one.
-	//
-	// Hung on the outcome rather than threaded out to the callers that want it:
-	// a caller written next year gets provenance by existing rather than by
-	// remembering to ask, which is the only version of this property that stays
-	// true. It replaces the narrow copilot_api-only Notes channel TCL-1090 landed
-	// as a stopgap; that field's one disclosure is now the CopilotAPI field here.
-	Resolved *agentwire.ResolvedLaunch
-	// BriefNote says that the agent cannot get at its briefing (spawnParams.briefNote).
-	BriefNote string
-}
-
 // preferResolvedSource combines the attribution an earlier stage produced with
 // the one this stage's re-resolution produced, keeping whichever actually names
 // a decider.
@@ -616,26 +585,11 @@ func copilotDriveAcquisitionLog(rl *agentwire.ResolvedLaunch) string {
 	return fmt.Sprintf("copilot_api: %s (%s)", rl.CopilotAPI.Value, rl.CopilotAPI.Source)
 }
 
-// spawnFailure is a typed failure from executeSpawn. The HTTP handler
-// maps Status/Kind/Msg straight onto writeError; the template
-// instantiator ignores the HTTP-specific fields and reports Msg in its
-// per-agent result.
-type spawnFailure struct {
-	Status int
-	Kind   string
-	Msg    string
-}
-
-// errSpawnResponseWritten is the failure a step or gate returns when a shared
-// helper it called has already written the response (a refusal, or an
-// ask-human approval in flight). writeSpawnFailure writes nothing more for it.
-var errSpawnResponseWritten = &spawnFailure{}
-
 // writeSpawnFailure writes a refusal as the HTTP error response. A handler
 // writes a spawnFailure through it, never field by field, so a failure whose
 // response is already written is never answered twice.
 func writeSpawnFailure(w http.ResponseWriter, fail *spawnFailure) {
-	if fail == errSpawnResponseWritten {
+	if fail == core.ErrSpawnResponseWritten {
 		return
 	}
 	writeError(w, fail.Status, fail.Kind, fail.Msg)
@@ -655,9 +609,6 @@ func writeSpawnFailure(w http.ResponseWriter, fail *spawnFailure) {
 // A var, not a const, so a flow test can shrink it (SetAsyncSpawnInlineGrace-
 // ForTest) and drive the pending path without a multi-second real wait.
 var asyncSpawnInlineGrace = 6 * time.Second
-
-// spawnUnconfirmedKind is a launch that was started but not seen to come up.
-const spawnUnconfirmedKind = "spawn_unconfirmed"
 
 // beforeExecuteSpawnForTest is a deterministic seam for proving that the
 // resolved-shape echo follows the final parameters when default-profile state
@@ -1132,7 +1083,7 @@ func resolveStringLaunchField(
 			if field == sandboxImplementationField {
 				status = sandboxImplementationValidationStatus(err)
 			}
-			return "", "", "", &spawnFailure{status, "invalid_" + field, err.Error()}
+			return "", "", "", &spawnFailure{Status: status, Kind: "invalid_" + field, Msg: err.Error()}
 		}
 		return value, agentwire.ProvExplicit, "", nil
 	}
@@ -1160,8 +1111,8 @@ func resolveStringLaunchField(
 			if field == sandboxImplementationField {
 				status = sandboxImplementationValidationStatus(err)
 			}
-			return "", "", "", &spawnFailure{status, "invalid_" + field,
-				fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
+			return "", "", "", &spawnFailure{Status: status, Kind: "invalid_" + field,
+				Msg: fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
 		}
 		notes = append(notes, stringLaunchFieldSkipNote(
 			tier.source, field, harnessName, err))
@@ -1183,7 +1134,7 @@ func resolveIntLaunchField(
 	if explicitValue != 0 {
 		value, err := validate(explicitValue)
 		if err != nil {
-			return 0, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field, err.Error()}
+			return 0, "", "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field, Msg: err.Error()}
 		}
 		return value, agentwire.ProvExplicit, "", nil
 	}
@@ -1207,8 +1158,8 @@ func resolveIntLaunchField(
 			return value, tier.source, strings.Join(notes, "; "), nil
 		}
 		if profileMatchesHarness(tier.profile, harnessName) {
-			return 0, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field,
-				fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
+			return 0, "", "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field,
+				Msg: fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
 		}
 		notes = append(notes, stringLaunchFieldSkipNote(
 			tier.source, field, harnessName, err))
@@ -1236,7 +1187,7 @@ func resolveBoolLaunchField(
 	if explicitSet {
 		value, err := validate(explicitValue)
 		if err != nil {
-			return false, false, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field, err.Error()}
+			return false, false, "", "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field, Msg: err.Error()}
 		}
 		return value, true, agentwire.ProvExplicit, "", nil
 	}
@@ -1256,8 +1207,8 @@ func resolveBoolLaunchField(
 		if err == nil {
 			return value, true, tier.source, note, nil
 		}
-		return false, false, "", "", &spawnFailure{http.StatusBadRequest, "invalid_" + field,
-			fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
+		return false, false, "", "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field,
+			Msg: fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
 	}
 	return false, false, agentwire.ProvHarnessDefault, note, nil
 }
@@ -1285,7 +1236,7 @@ func resolveContextFeaturesLaunchField(
 	if explicitSet {
 		value, err := harness.ResolveContextFeatures(h, explicitValue)
 		if err != nil {
-			return nil, "", &spawnFailure{http.StatusBadRequest, "invalid_" + field, err.Error()}
+			return nil, "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field, Msg: err.Error()}
 		}
 		return value, "", nil
 	}
@@ -1307,8 +1258,8 @@ func resolveContextFeaturesLaunchField(
 		}
 		value, err := harness.ResolveContextFeatures(h, tier.profile.ContextFeatures)
 		if err != nil {
-			return nil, "", &spawnFailure{http.StatusBadRequest, "invalid_" + field,
-				fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
+			return nil, "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_" + field,
+				Msg: fmt.Sprintf("profile %q: %v", tier.profile.Name, err)}
 		}
 		return value, note, nil
 	}
@@ -1393,7 +1344,7 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	if p.EffectiveSandbox != nil && p.EffectiveSandbox.LaunchEnvironment == nil {
 		environment, overrides, err := resolveCommonLaunchEnvironmentParts(g, tiers, nil)
 		if err != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_environment", err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: err.Error()}
 		}
 		p.EffectiveSandbox.LaunchEnvironment = environment
 		p.EffectiveSandbox.RefreshGroupEnvironment = true
@@ -1422,7 +1373,7 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	}
 	h, err := resolveSpawnHarness(p.Harness)
 	if err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_harness", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	var fail *spawnFailure
 	// The `source` return of every resolve below used to be discarded here; it is
@@ -1520,12 +1471,12 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	if !p.SSHWorkaroundSet {
 		p.SSHWorkaround, err = harness.ResolveSSHWorkaround(h, nil)
 		if err != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_ssh_workaround", err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_ssh_workaround", Msg: err.Error()}
 		}
 		p.SSHWorkaroundSet = true
 	}
 	if p.HarnessBuiltinMode, err = harness.ResolveHarnessBuiltinMode(h, p.HarnessBuiltinMode); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox", Msg: err.Error()}
 	}
 	if p.HarnessBuiltinMode, fail = resolveSandboxImplementationMode(
 		h, p.HarnessBuiltinMode, p.SandboxImplementation); fail != nil {
@@ -1537,28 +1488,28 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	// by the HTTP boundary arrives non-empty and is left exactly as it is.
 	approvalUnset := strings.TrimSpace(p.ApprovalPolicy) == ""
 	if p.ApprovalPolicy, err = harness.ResolveApprovalPolicy(h, p.ApprovalPolicy); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_approval", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_approval", Msg: err.Error()}
 	}
 	if approvalUnset {
 		p.ApprovalPolicy = narrowDefaultApprovalToCaller(p.SpawnedByConv, h.Name, p.ApprovalPolicy)
 	}
 	if p.ToolGovernance, err = harness.ResolveToolGovernance(h, p.ToolGovernance); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_tools", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_tools", Msg: err.Error()}
 	}
 	if p.AskUserQuestionTimeout, err = harness.ResolveAskTimeoutMode(h, p.AskUserQuestionTimeout); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_ask_user_question_timeout", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_ask_user_question_timeout", Msg: err.Error()}
 	}
 	if p.AutoCompactWindow, err = harness.ResolveAutoCompactWindow(h, p.AutoCompactWindow); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_auto_compact_window", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_compact_window", Msg: err.Error()}
 	}
 	if p.ContextWindowMax, err = harness.ResolveCopilotContextWindow(h, p.ContextWindowMax); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_context_window_max", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_context_window_max", Msg: err.Error()}
 	}
 	if p.AutoReview, err = harness.ResolveAutoReview(h, p.AutoReview); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_auto_review", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_review", Msg: err.Error()}
 	}
 	if p.TrustDir, err = harness.ResolveTrustDir(h, p.TrustDir); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_trust_dir", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_trust_dir", Msg: err.Error()}
 	}
 	return nil
 }

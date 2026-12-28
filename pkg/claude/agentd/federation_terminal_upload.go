@@ -13,13 +13,14 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
 )
 
-var terminalUploadType = bundletransfer.Type{Name: "terminal-image", MaxBytes: spawnAttachmentMaxTotalBytes + 1<<20}
+var terminalUploadType = bundletransfer.Type{Name: "terminal-image", MaxBytes: core.SpawnAttachmentMaxTotalBytes + 1<<20}
 
 const terminalUploadTimeout = 2 * time.Minute
 

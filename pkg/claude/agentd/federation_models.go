@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/routebroker"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
@@ -162,7 +163,7 @@ func (rt *fedRuntime) acceptModelOpen(peer *db.FederationPeer, env *proto.Envelo
 			count++
 		}
 	}
-	if len(st.incoming) >= 128 || count >= instance.ModelPolicy.MaxConcurrent || st.incoming[p.Stream] != "" || !allowPerMinute(st.rates, peer.InstanceID+"/"+p.Proxy, instance.ModelPolicy.RequestsPerMinute) {
+	if len(st.incoming) >= 128 || count >= instance.ModelPolicy.MaxConcurrent || st.incoming[p.Stream] != "" || !core.AllowPerMinute(st.rates, peer.InstanceID+"/"+p.Proxy, instance.ModelPolicy.RequestsPerMinute) {
 		rt.modelsMu.Unlock()
 		answer(false, nil, "model gateway concurrency or request-rate limit")
 		return

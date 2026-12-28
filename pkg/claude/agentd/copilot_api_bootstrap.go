@@ -31,7 +31,7 @@ func copilotAPIFolderTrustFailure(p spawnParams) *spawnFailure {
 	}
 	h, err := harness.Resolve(p.Harness)
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "invalid_harness", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	var environment []sandboxpolicy.EnvironmentEntry
 	if p.EffectiveSandbox != nil {
@@ -44,7 +44,7 @@ func copilotAPIFolderTrustFailure(p spawnParams) *spawnFailure {
 		h, p.CopilotAPI, p.TrustDir, false, p.Cwd, environment,
 	); err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity, "copilot_api_untrusted_launch_dir", err.Error()}
+			Status: http.StatusUnprocessableEntity, Kind: "copilot_api_untrusted_launch_dir", Msg: err.Error()}
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -23,7 +24,7 @@ func chatMuteThereOf(r *http.Request, by chatCaller, channel, thread, machine st
 			if err == nil {
 				return &db.ChatMuteThere{Peer: peer.InstanceID}, nil
 			}
-			var known *fedErr
+			var known *core.FedErr
 			if !errors.As(err, &known) {
 				return nil, err
 			}
@@ -128,7 +129,7 @@ func readChatMutesThere() (out chatMutesThere, err error) {
 			if peer == nil {
 				continue // not trusted any more
 			}
-			out.refs[m.Peer] = chatMachineRef(peer)
+			out.refs[m.Peer] = core.ChatMachineRef(peer)
 		}
 		out.mutes = append(out.mutes, m)
 	}

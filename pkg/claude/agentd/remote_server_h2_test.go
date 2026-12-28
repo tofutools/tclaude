@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // startRemoteH2Listener serves a stub handler on the remote listener's real
@@ -25,7 +26,7 @@ func startRemoteH2Listener(t *testing.T) (addr string, client *tls.Config) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/proto", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.Proto) })
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		ws, err := termWSUpgrader.Upgrade(w, r, nil)
+		ws, err := core.TermWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}

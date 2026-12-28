@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -73,7 +74,7 @@ func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (*chat
 		}
 		return err == nil
 	}
-	if isMultipart(r) {
+	if core.IsMultipart(r) {
 		return readWithFiles(w, r, "message", func(first io.Reader) bool {
 			body, err := io.ReadAll(first)
 			if err != nil {
@@ -154,7 +155,7 @@ type sendResp struct {
 	RedirectedFrom string `json:"redirected_from,omitempty"`
 	// FileLinks asks for proofs of the files that the text names, for the post
 	// that the message is in the chat.
-	FileLinks *fileLinkOffer `json:"file_links,omitempty"`
+	FileLinks *core.FileLinkOffer `json:"file_links,omitempty"`
 }
 
 type recipient struct {
@@ -457,7 +458,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	}, req.files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, finalConv, full)
+			core.WriteQueueFull(w, finalConv, full)
 			return
 		}
 		writeMailError(w, err)
@@ -601,7 +602,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			out.Recipients = append(out.Recipients, recipient{
 				ConvID: primaryConv, AgentID: peerAgentID(primaryConv), Title: primaryTitle,
 				Pending: full.Pending, QueueFull: true, Limit: full.Limit,
-				Error: queueFullHint(full.Pending, full.Limit), RedirectedFrom: primaryOriginalTo,
+				Error: core.QueueFullHint(full.Pending, full.Limit), RedirectedFrom: primaryOriginalTo,
 			})
 		} else {
 			slog.Warn("multi-recipient: primary insert failed", "to", primaryConv, "error", err)
@@ -640,7 +641,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 				out.Recipients = append(out.Recipients, recipient{
 					ConvID: r.ConvID, AgentID: peerAgentID(r.ConvID), Title: r.Title,
 					Pending: full.Pending, QueueFull: true, Limit: full.Limit,
-					Error: queueFullHint(full.Pending, full.Limit), RedirectedFrom: r.OriginalToConv,
+					Error: core.QueueFullHint(full.Pending, full.Limit), RedirectedFrom: r.OriginalToConv,
 				})
 				continue
 			}
@@ -1021,7 +1022,7 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 				out = append(out, recipient{
 					ConvID: finalConv, AgentID: peerAgentID(finalConv), Title: agentwire.TitleFor(finalConv),
 					Pending: full.Pending, QueueFull: true, Limit: full.Limit,
-					Error: queueFullHint(full.Pending, full.Limit), RedirectedFrom: originalTo,
+					Error: core.QueueFullHint(full.Pending, full.Limit), RedirectedFrom: originalTo,
 				})
 				continue
 			}

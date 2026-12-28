@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestValidatePresentedPRRemotePolicy(t *testing.T) {
@@ -433,7 +434,7 @@ func TestStateOnlyPRWritesCannotPostponeTitleRefresh(t *testing.T) {
 	setupTestDB(t)
 	const rawURL = "https://github.com/acme/app/pull/42"
 	now := time.Now()
-	old := now.Add(-2 * branchLinkTTL)
+	old := now.Add(-2 * core.BranchLinkTTL)
 	savePresentedPRCache(presentedPRCacheKey(rawURL), rawURL, presentedPRInfo{
 		URL: rawURL, Title: "Old GitHub title", State: "open", FetchedAt: old,
 	}, old)

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
 
@@ -123,7 +124,7 @@ func requireGroupResourceAccess(w http.ResponseWriter, r *http.Request, global, 
 	if silentAgentAllows(r, conv, global, ActionContext{}) || agentHoldsGroupResource(r, conv, group, write) {
 		return conv, true
 	}
-	if resolvePermissionVerdictForRequest(r, conv, global).Resolution != permUndecided {
+	if resolvePermissionVerdictForRequest(r, conv, global).Resolution != core.PermUndecided {
 		return requireGlobalAndRecord(w, r, global)
 	}
 	slug := PermGroupsResourcesRead
@@ -343,7 +344,7 @@ func requireGroupsResourceAccess(w http.ResponseWriter, r *http.Request, global 
 	if missing == "" {
 		missing = groups[0]
 	}
-	if resolvePermissionVerdictForRequest(r, conv, global).Resolution != permUndecided {
+	if resolvePermissionVerdictForRequest(r, conv, global).Resolution != core.PermUndecided {
 		return requireGlobalAndRecord(w, r, global)
 	}
 	slug := PermGroupsResourcesRead

@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Explicit PR presentation endpoints:
@@ -54,14 +55,6 @@ func handleAgentPRs(w http.ResponseWriter, r *http.Request, targetConv string) {
 	runPRUpdate(w, r, targetConv, caller)
 }
 
-// unrecognisedPRURLMessage is the refusal of a URL presented without a
-// summary that names no pull or merge request the daemon can read.
-const unrecognisedPRURLMessage = "PR URL is not a recognised pull or merge request link; " +
-	"expected https://github.com/<owner>/<repo>/pull/<number> " +
-	"or https://<gitlab host>/<group>/<project>/-/merge_requests/<number>. " +
-	"A PR elsewhere (another forge, GitHub Enterprise, or GitLab over http) can still be presented " +
-	"with --summary to give it a label; pass the same --summary again when changing its --state"
-
 func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) {
 	var body struct {
 		URL     string `json:"url"`
@@ -85,7 +78,7 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 		writeError(w, http.StatusBadRequest, "invalid_pr_url", err.Error())
 		return
 	}
-	if err := validateAgentPRSummary(body.Summary); err != nil {
+	if err := core.ValidateAgentPRSummary(body.Summary); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_pr_summary", err.Error())
 		return
 	}
@@ -99,7 +92,7 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 	// summary to label it. Marking one handled stays open, so an agent can
 	// clear a bad URL stored before this check.
 	if !body.Handled && state != "handled" && body.Summary == "" && deriveForgePRNumber(body.URL) == 0 {
-		writeError(w, http.StatusBadRequest, "invalid_pr_url", unrecognisedPRURLMessage)
+		writeError(w, http.StatusBadRequest, "invalid_pr_url", core.UnrecognisedPRURLMessage)
 		return
 	}
 	if gitProxyEnabled && !body.Handled && state != "handled" {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // How much waits for the agents, so that the operator sees who is overloaded
@@ -38,7 +39,7 @@ type chatLastJSON struct {
 
 func chatMailboxView(m db.WaitingMailbox) chatMailboxJSON {
 	return chatMailboxJSON{ID: m.AgentID, Waiting: m.Waiting, Undelivered: m.Undelivered, Unprocessed: m.Unprocessed,
-		Full: m.Unprocessed >= regularAgentMessageQueueLimit, OldestAt: rfc3339(m.Oldest)}
+		Full: m.Unprocessed >= core.RegularAgentMessageQueueLimit, OldestAt: rfc3339(m.Oldest)}
 }
 
 // handleChatMailboxes serves the agents that have something waiting, or with
@@ -75,7 +76,7 @@ func handleChatMailboxes(w http.ResponseWriter, r *http.Request, by chatCaller) 
 			writeChatError(w, err)
 			return
 		} else if p != nil && p.State == "away" {
-			writeJSON(w, http.StatusOK, map[string]any{"limit": regularAgentMessageQueueLimit, "mailboxes": []chatMailboxJSON{{ID: id, Away: true}}})
+			writeJSON(w, http.StatusOK, map[string]any{"limit": core.RegularAgentMessageQueueLimit, "mailboxes": []chatMailboxJSON{{ID: id, Away: true}}})
 			return
 		}
 		received, read, err := db.MailboxTotals(id)
@@ -93,7 +94,7 @@ func handleChatMailboxes(w http.ResponseWriter, r *http.Request, by chatCaller) 
 			out[0].Last = &chatLastJSON{Post: post, State: chatDelivery(last)}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"limit": regularAgentMessageQueueLimit, "mailboxes": out})
+	writeJSON(w, http.StatusOK, map[string]any{"limit": core.RegularAgentMessageQueueLimit, "mailboxes": out})
 }
 
 func chatDelivery(m *db.AgentMessage) string {

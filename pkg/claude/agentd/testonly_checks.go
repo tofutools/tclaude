@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -81,7 +82,7 @@ func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...str
 func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
 	onlyInTests()
 	was := askChatMachine
-	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
+	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
 		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
 		r.Header = req.Header
 		served, over := context.WithCancel(r.Context()) // as acceptPeerViewOpen, once the answer is sent
@@ -89,9 +90,9 @@ func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *
 		r = r.WithContext(served)
 		rec := answer(peer.InstanceID, peerViewPrincipalFrom(ctx), r)
 		if rec == nil {
-			return fedPeerViewReply{}, errPeerViewOffline
+			return core.FedPeerViewReply{}, core.ErrPeerViewOffline
 		}
-		return fedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
+		return core.FedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
 	}
 	return func() { askChatMachine = was }
 }

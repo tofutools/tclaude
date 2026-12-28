@@ -23,6 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -107,14 +108,14 @@ func handleGroupExport(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	}
 	// The board's setup rides along unless left out (board_options=false),
 	// or the calling agent may not read the board's options.
-	board := !queryFalse(r.URL.Query().Get("board_options")) && agentCarriesTaskboardSetup(r, g)
+	board := !core.QueryFalse(r.URL.Query().Get("board_options")) && agentCarriesTaskboardSetup(r, g)
 	chat, said, err := groupChatForExport(r, g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "export: chat: "+err.Error())
 		return
 	}
 	if said != "" {
-		w.Header().Set(exportChatHeader, said)
+		w.Header().Set(core.ExportChatHeader, said)
 	}
 	serveGroupExport(w, g.Name, format, r.URL.Query().Get("allow_flagged") == "true", classify(peerFromContext(r.Context())) == classHuman, workflows, board, chat)
 }
@@ -611,7 +612,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 
 	insp := &importInspection{
 		Taskboard:        taskboardSetupViewOf(board),
-		Chat:             importedChatText(exp),
+		Chat:             core.ImportedChatText(exp),
 		CarriedWorkflows: decoded.workflows(),
 		Signatures:       decoded.signatures(),
 		Source:           source,
@@ -1245,7 +1246,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		TargetDir:      targetCwd,
 		AgentCount:     result.AgentCount,
 		MessageCount:   result.MessageCount,
-		Chat:           importedChatText(exp),
+		Chat:           core.ImportedChatText(exp),
 		ConvRemaps:     collidedOnly,
 		Retitled:       retitled,
 		SkippedAliases: result.HeadAliasesSkipped,

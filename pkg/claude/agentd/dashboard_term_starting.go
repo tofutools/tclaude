@@ -9,6 +9,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -166,7 +167,7 @@ func selectorAgentID(selector string) string {
 // yet. A refusal before the upgrade would reach the browser only as an opaque
 // failed handshake.
 func closeTerminalBeforeAttach(w http.ResponseWriter, r *http.Request, code int, reason string) {
-	conn, err := upgradeTerminalWebSocket(w, r)
+	conn, err := core.UpgradeTerminalWebSocket(w, r)
 	if err != nil {
 		return
 	}

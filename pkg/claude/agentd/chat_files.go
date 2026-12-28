@@ -11,11 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"sync/atomic"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -26,7 +26,7 @@ import (
 
 // chatFilesMaxBytes bounds a post with its files: as many as notify-human
 // takes, and the post itself.
-const chatFilesMaxBytes = maxNotifyHumanAttachmentBytes + chatBodyMaxBytes
+const chatFilesMaxBytes = core.MaxNotifyHumanAttachmentBytes + core.ChatBodyMaxBytes
 
 // chatPostFiles are the files of a request to post.
 type chatPostFiles struct {
@@ -60,13 +60,10 @@ type chatPostFiles struct {
 	locked bool
 }
 
-// chatFilesMu is held from the last check of the limits until the files count.
-var chatFilesMu sync.Mutex
-
 // readChatPost reads a request to post: JSON, or for one with files multipart,
 // with the JSON as its first part.
 func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFiles, bool) {
-	if !isMultipart(r) {
+	if !core.IsMultipart(r) {
 		return &chatPostFiles{}, readChatBody(w, r, into)
 	}
 	return readWithFiles(w, r, "post", func(first io.Reader) bool { return decodeChatBody(w, first, into) })
@@ -75,16 +72,16 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 // readWithFiles reads the first part of a request with files, of that name. The files are read
 // by store.
 func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode func(first io.Reader) bool) (*chatPostFiles, bool) {
-	files := &chatPostFiles{announced: max(0, r.ContentLength-chatBodyMaxBytes-(64<<10))}
+	files := &chatPostFiles{announced: max(0, r.ContentLength-core.ChatBodyMaxBytes-(64<<10))}
 	files.body = http.MaxBytesReader(w, r.Body, chatFilesMaxBytes)
 	r.Body = files.body
-	files.stop, files.timedOut = limitUploadTime(w, files.body)
+	files.stop, files.timedOut = core.LimitUploadTime(w, files.body)
 	parts, err := r.MultipartReader()
 	if err == nil {
 		files.parts = parts
 		var first *multipart.Part
 		if first, err = parts.NextPart(); err == nil && first.FormName() == name {
-			if !decode(io.LimitReader(first, chatBodyMaxBytes)) {
+			if !decode(io.LimitReader(first, core.ChatBodyMaxBytes)) {
 				files.finish()
 				return files, false
 			}
@@ -93,7 +90,7 @@ func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode f
 	}
 	files.finish()
 	if files.timedOut.Load() {
-		writeNotifyHumanAttachmentUploadError(w, err, true)
+		core.WriteNotifyHumanAttachmentUploadError(w, err, true)
 		return files, false
 	}
 	writeError(w, http.StatusBadRequest, "invalid_arg", "the first part of a request with files is the "+name+", as JSON")
@@ -148,7 +145,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return true
 	}
 	if len(f.payload) > 0 {
-		stored, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
+		stored, dir, err := storeMessageAttachments(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
@@ -164,23 +161,23 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 	}
 	// Room for what is announced, before anything is written.
 	if err := checkMessageFileQuota(by, nil, f.announced, 1); err != nil {
-		writeHumanMessageAttachmentQuotaError(w, err)
+		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
-	f.dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	f.dir = filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
 	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
 	if err != nil {
-		writeNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
+		core.WriteNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return false
 	}
-	_ = syncDirectory(f.dir)
+	_ = core.SyncDirectory(f.dir)
 	used := map[string]bool{}
 	for _, a := range received {
-		name := uniqueAttachmentName(a.Filename, used)
+		name := core.UniqueAttachmentName(a.Filename, used)
 		used[name] = true
 		f.stored = append(f.stored, db.ChatFile{Filename: name, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
 	}
@@ -190,14 +187,14 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 // countStored checks the limits with the files that are stored now, for every recipient, and
 // holds them until the files are sent (chatFilesMu).
 func (f *chatPostFiles) countStored(w http.ResponseWriter, by chatCaller) bool {
-	chatFilesMu.Lock()
+	core.ChatFilesMu.Lock()
 	f.locked = true
 	var paths []string
 	for _, s := range f.stored {
 		paths = append(paths, s.StoragePath)
 	}
 	if err := checkMessageFileQuota(by, paths, 0, len(paths)*(1+f.copies)); err != nil {
-		writeHumanMessageAttachmentQuotaError(w, err)
+		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
 	return true
@@ -220,23 +217,23 @@ func (f *chatPostFiles) storeStaged() error {
 	if err != nil {
 		return fmt.Errorf("resolve the folder of uploads: %w", err)
 	}
-	f.dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	f.dir = filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return fmt.Errorf("create attachment directory: %w", err)
 	}
 	total, used := int64(0), map[string]bool{}
 	for _, path := range f.staged {
-		name := uniqueAttachmentName(sanitizeAttachmentFilename(filepath.Base(path)), used)
+		name := core.UniqueAttachmentName(core.SanitizeAttachmentFilename(filepath.Base(path)), used)
 		used[name] = true
 		file := db.ChatFile{Filename: name, StoragePath: filepath.Join(f.dir, name),
 			ContentType: cmp.Or(mime.TypeByExtension(filepath.Ext(name)), "application/octet-stream")}
 		if file.SizeBytes, err = copyStagedFile(base, path, file.StoragePath); err != nil {
 			return fmt.Errorf("attachment %q: %w", name, err)
 		}
-		if total += file.SizeBytes; total > spawnAttachmentMaxTotalBytes {
+		if total += file.SizeBytes; total > core.SpawnAttachmentMaxTotalBytes {
 			return errors.New("the attachments are larger than the limit")
 		}
-		shareStoredFile(file.StoragePath, file.SizeBytes)
+		core.ShareStoredFile(file.StoragePath, file.SizeBytes)
 		f.stored = append(f.stored, file)
 	}
 	return nil
@@ -252,8 +249,8 @@ func copyStagedFile(base, path, to string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	size, err := io.Copy(out, io.LimitReader(in, spawnAttachmentMaxFileBytes+1))
-	if err = errors.Join(err, out.Close()); err == nil && size > spawnAttachmentMaxFileBytes {
+	size, err := io.Copy(out, io.LimitReader(in, core.SpawnAttachmentMaxFileBytes+1))
+	if err = errors.Join(err, out.Close()); err == nil && size > core.SpawnAttachmentMaxFileBytes {
 		err = errors.New("larger than the limit")
 	}
 	return size, err
@@ -273,9 +270,9 @@ func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files
 		return fmt.Errorf("check attachment quota: %w", err)
 	}
 	err = checkStoredFiles(sent, paths, announced, files)
-	var quota *attachmentQuotaError
+	var quota *core.AttachmentQuotaError
 	if errors.As(err, &quota) {
-		return &attachmentQuotaError{msg: quota.msg + " These are the files in messages and in the chat; the operator sees whose they are with `tclaude agent files ls`, and removes one with `tclaude agent files rm`."}
+		return &core.AttachmentQuotaError{Msg: quota.Msg + " These are the files in messages and in the chat; the operator sees whose they are with `tclaude agent files ls`, and removes one with `tclaude agent files rm`."}
 	}
 	return err
 }
@@ -285,7 +282,7 @@ func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files
 func (f *chatPostFiles) finish() {
 	if f.locked {
 		f.locked = false
-		chatFilesMu.Unlock()
+		core.ChatFilesMu.Unlock()
 	}
 	if !f.kept && f.dir != "" {
 		_ = os.RemoveAll(f.dir)
@@ -304,28 +301,14 @@ func (f *chatPostFiles) finish() {
 	}
 }
 
-// removeChatFiles removes a deleted post's files. What fails here goes with the
-// next cleanup.
-func removeChatFiles(files []db.ChatFile) {
-	for _, f := range files {
-		// A message in a mailbox can have the same file.
-		if used, err := db.IsMessageFile(f.StoragePath); used || err != nil {
-			continue
-		}
-		if os.Remove(f.StoragePath) == nil {
-			_ = os.Remove(filepath.Dir(f.StoragePath)) // only when empty
-		}
-	}
-}
-
 // chatFileAsAttachment is the file in the shape that the previews and the
 // download of an attachment take.
 func chatFileAsAttachment(f db.ChatFile) *db.HumanMessageAttachment {
 	return &db.HumanMessageAttachment{ID: f.ID, Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath}
 }
 
-func chatFileViews(files []db.ChatFile) []*dashboardHumanMessageAttachment {
-	var out []*dashboardHumanMessageAttachment
+func chatFileViews(files []db.ChatFile) []*core.DashboardHumanMessageAttachment {
+	var out []*core.DashboardHumanMessageAttachment
 	for _, f := range files {
 		view := dashboardHumanMessageAttachmentView(0, chatFileAsAttachment(f))
 		view.URL = fmt.Sprintf("/v1/chat/posts/%s/files/%d", f.PostID, f.ID)
@@ -363,7 +346,7 @@ func handleFilesOf(w http.ResponseWriter, p *db.ChatPost, out map[string]any) {
 	}
 	views := chatFileViews(files[p.ID])
 	if views == nil {
-		views = []*dashboardHumanMessageAttachment{}
+		views = []*core.DashboardHumanMessageAttachment{}
 	}
 	out["files"] = views
 	writeJSON(w, http.StatusOK, out)
@@ -393,5 +376,5 @@ func handleChatFile(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	serveMessageAttachmentFile(w, r, f, chatFileAsAttachment(*file))
+	core.ServeMessageAttachmentFile(w, r, f, chatFileAsAttachment(*file))
 }

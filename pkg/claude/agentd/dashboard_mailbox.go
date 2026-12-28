@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The dashboard mail client — an introspection + cleanup view over
@@ -490,7 +491,7 @@ func agentMailboxEntries(convs []string, counts map[string]db.MailboxCount,
 			Title:   title,
 			Short:   agentwire.ShortID(conv),
 			AgentID: convAgents[conv].AgentID,
-			Online:  isConvOnlineInSessions(sessions[conv], aliveSessions),
+			Online:  core.IsConvOnlineInSessions(sessions[conv], aliveSessions),
 			Retired: retired,
 			PrevGen: prev,
 			Groups:  groupsByConv[conv],
@@ -541,8 +542,8 @@ type mailboxMessage struct {
 	// carries every file: those a notification published, or for agent mail
 	// its stored attachments and the briefing files its body lists
 	// (dashboard_agent_message_attachments.go).
-	Attachment  *dashboardHumanMessageAttachment   `json:"attachment,omitempty"`
-	Attachments []*dashboardHumanMessageAttachment `json:"attachments,omitempty"`
+	Attachment  *core.DashboardHumanMessageAttachment   `json:"attachment,omitempty"`
+	Attachments []*core.DashboardHumanMessageAttachment `json:"attachments,omitempty"`
 	// OperatorAuthored marks mail the human/operator sent to an agent. Those
 	// rows carry an empty FromConv, which is indistinguishable on the wire
 	// from an internal system handoff, so without this flag the frontend has
@@ -555,7 +556,7 @@ type mailboxMessage struct {
 	Action *dashboardHumanMessageAction `json:"action,omitempty"`
 	// FileLinks are the files a notification's body links; like Action, never
 	// for a peer.
-	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
+	FileLinks []core.DashboardFileLink `json:"file_links,omitempty"`
 	// A notification's decision, as dashboardHumanMessage carries it, for the
 	// reader's buttons. A peer's reader shows them and answers on that node.
 	Options     []string `json:"options,omitempty"`

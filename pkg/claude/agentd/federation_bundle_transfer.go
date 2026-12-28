@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -117,58 +118,58 @@ func (rt *fedRuntime) acceptBundleOffer(peer *db.FederationPeer, env *proto.Enve
 	}
 	var d bundletransfer.Descriptor
 	if env.DecodePayload(&d) != nil || env.To.Agent != "" {
-		refuse(fedCodeMalformed, "bundle offers must target the remote operator")
+		refuse(core.FedCodeMalformed, "bundle offers must target the remote operator")
 		return
 	}
 	kind, ok := federationBundleKind(d.Type)
 	if !ok {
-		refuse(fedCodeMalformed, "unsupported bundle type")
+		refuse(core.FedCodeMalformed, "unsupported bundle type")
 		return
 	}
 	if d.Type == bundletransfer.Agent.Name && d.Bytes > kind.Type.MaxBytes {
-		refuse(fedCodeMalformed, fmt.Sprintf("agent archive exceeds federation.agent_transfer_max_bytes=%d on the receiver; raise that node setting", kind.Type.MaxBytes))
+		refuse(core.FedCodeMalformed, fmt.Sprintf("agent archive exceeds federation.agent_transfer_max_bytes=%d on the receiver; raise that node setting", kind.Type.MaxBytes))
 		return
 	}
 	if err := d.Validate(kind.Type, time.Now()); err != nil || d.ID != env.ID || d.ExpiresAt.After(env.ExpiresAt.Add(time.Second)) {
-		refuse(fedCodeMalformed, "invalid bundle offer descriptor")
+		refuse(core.FedCodeMalformed, "invalid bundle offer descriptor")
 		return
 	}
 	if !kind.Type.GroupScoped && env.From.Agent != "" {
-		refuse(fedCodeMalformed, "config offers must come from the remote operator")
+		refuse(core.FedCodeMalformed, "config offers must come from the remote operator")
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		refuse(fedCodeRateLimited, "offer rate exceeded")
+		refuse(core.FedCodeRateLimited, "offer rate exceeded")
 		return
 	}
 	fedBundleMu.Lock()
 	defer fedBundleMu.Unlock()
 	existing, err := db.GetFederationBundleOffer("in", peer.InstanceID, d.ID)
 	if err != nil {
-		refuse(fedCodeInternal, "offer store unavailable")
+		refuse(core.FedCodeInternal, "offer store unavailable")
 		return
 	}
 	if existing != nil {
 		if !sameTeleportIntent(existing.Descriptor.Teleport, d.Teleport) || !sameMoveIntent(existing.Descriptor.Move, d.Move) || existing.Descriptor.SHA256 != d.SHA256 || existing.Descriptor.Bytes != d.Bytes || existing.Descriptor.Type != d.Type || existing.Descriptor.Group != d.Group || existing.SenderAgent != env.From.Agent || !existing.Descriptor.ExpiresAt.Equal(d.ExpiresAt) {
-			refuse(fedCodeMalformed, "offer identity reused with different content")
+			refuse(core.FedCodeMalformed, "offer identity reused with different content")
 			return
 		}
 		if (existing.State == "pending" || existing.State == "ready") && !fedBundleOfferAdmitted(existing, kind.Type) {
-			refuse(fedCodeNotExported, "receive admission revoked")
+			refuse(core.FedCodeNotExported, "receive admission revoked")
 			return
 		}
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckAccepted})
 		return
 	}
 	if !fedBundleAdmitted(peer.InstanceID, kind.Type, d) {
-		refuse(fedCodeNotExported, "peer lacks "+kind.Type.AdmissionSlug)
+		refuse(core.FedCodeNotExported, "peer lacks "+kind.Type.AdmissionSlug)
 		return
 	}
 	groupID := int64(0)
 	if kind.Type.GroupScoped {
 		g, err := db.GetAgentGroupByName(d.Group)
 		if err != nil || g == nil {
-			refuse(fedCodeNotExported, "receiving group unavailable")
+			refuse(core.FedCodeNotExported, "receiving group unavailable")
 			return
 		}
 		groupID = g.ID
@@ -185,13 +186,13 @@ func (rt *fedRuntime) acceptBundleOffer(peer *db.FederationPeer, env *proto.Enve
 			limits.Day = min(limits.Day, teleport.Landing.Limits.Day)
 		}
 		if err = db.RecordFederationTeleport(*teleport, limits); err != nil {
-			refuse(fedCodeRateLimited, err.Error())
+			refuse(core.FedCodeRateLimited, err.Error())
 			return
 		}
 	}
 	if len(d.Inline) > 0 {
 		if err := kind.Validate(d.Inline); err != nil {
-			refuse(fedCodeMalformed, "invalid bundle content")
+			refuse(core.FedCodeMalformed, "invalid bundle content")
 			return
 		}
 	}
@@ -201,7 +202,7 @@ func (rt *fedRuntime) acceptBundleOffer(peer *db.FederationPeer, env *proto.Enve
 	// pending row would fetch from the sender what is already here.
 	if len(d.Inline) > 0 {
 		if err := fedBundleSpool().Receive("in", peer.InstanceID, d, bytes.NewReader(d.Inline)); err != nil {
-			refuse(fedCodeInternal, "could not store bundle")
+			refuse(core.FedCodeInternal, "could not store bundle")
 			return
 		}
 		o.State = "ready"
@@ -210,7 +211,7 @@ func (rt *fedRuntime) acceptBundleOffer(peer *db.FederationPeer, env *proto.Enve
 		if len(d.Inline) > 0 {
 			_ = fedBundleSpool().Remove("in", peer.InstanceID, d.ID)
 		}
-		code := fedCodeInternal
+		code := core.FedCodeInternal
 		if errors.Is(err, db.ErrOfferQuota) {
 			code = fedCodeQueueFull
 		}
@@ -222,7 +223,7 @@ func (rt *fedRuntime) acceptBundleOffer(peer *db.FederationPeer, env *proto.Enve
 		if err := bindResilienceRecall(peer.InstanceID, d); err != nil {
 			_ = fedBundleSpool().Remove("in", peer.InstanceID, d.ID)
 			_ = db.DeleteFederationBundleOffer("in", peer.InstanceID, d.ID)
-			refuse(fedCodeNotExported, err.Error())
+			refuse(core.FedCodeNotExported, err.Error())
 			return
 		}
 	}

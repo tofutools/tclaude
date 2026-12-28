@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // settleChatUntold finds the questions that nobody will answer, as their machine did not take them
@@ -15,7 +16,7 @@ func settleChatUntold(now time.Time) {
 	if !chatMachinesOn() {
 		return
 	}
-	open, err := db.ListChatAskedThere(now.Add(-fedMailTTL))
+	open, err := db.ListChatAskedThere(now.Add(-core.FedMailTTL))
 	if err != nil {
 		slog.Warn("chat: the questions to linked machines could not be read", "error", err)
 		return
@@ -59,7 +60,7 @@ func settleChatAskedThere(q db.ChatAskedThere) error {
 	if by, err := agentHereByID(q.Asker); err != nil || !by.agent() || !chatCanRead(q.Asker, c) {
 		return err
 	}
-	who, what := noticeName(chatParticipantName(q.Participant), 2*noticeNameMax), " was not told of your question "
+	who, what := core.NoticeName(chatParticipantName(q.Participant), 2*core.NoticeNameMax), " was not told of your question "
 	if why == db.ChatUntoldClosed {
 		what = " can't read the channel any more, and will not answer your question "
 	}

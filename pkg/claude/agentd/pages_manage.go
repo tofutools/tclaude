@@ -211,14 +211,14 @@ func handleDashboardPageGroup(w http.ResponseWriter, r *http.Request) {
 // another page of the agent's under that name.
 func pageMoveFailure(id, owner, name string, groupID int64, group string) *spawnFailure {
 	if !pageOwnerInGroup(owner, groupID) {
-		return &spawnFailure{http.StatusConflict, "not_member", "the agent that showed this page is not a member of " + group}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "not_member", Msg: "the agent that showed this page is not a member of " + group}
 	}
 	other, err := db.FindGroupPage(groupID, owner, name)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if other != nil && other.ID != id {
-		return &spawnFailure{http.StatusConflict, "exists", "group " + group + " already has a page named " + name + " from that agent"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: "group " + group + " already has a page named " + name + " from that agent"}
 	}
 	return nil
 }

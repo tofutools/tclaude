@@ -60,8 +60,8 @@ func spawnSandboxLineageFailure(
 	}
 	parent, err := spawnLineageParentSandbox(parentConvID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io",
-			"spawn sandbox guard: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "spawn sandbox guard: " + err.Error()}
 	}
 	child := spawnLineageSandbox{
 		Harness:            harnessOrDefault(childHarness),
@@ -84,7 +84,7 @@ func spawnSandboxLineageFailure(
 		if remedy := copilotLineageRemedy(parent, child); remedy != "" {
 			message += "; " + remedy
 		}
-		return &spawnFailure{http.StatusForbidden, "sandbox_restricted", message}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_restricted", Msg: message}
 	}
 	return nil
 }
@@ -163,22 +163,22 @@ func sandboxProfileCapabilityFailure(
 	}
 	implementation, err := sandboxpolicy.NormalizeImplementation(rawImplementation)
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "invalid_sandbox_implementation", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_sandbox_implementation", Msg: err.Error()}
 	}
 	h, err := harness.ResolveSpawnable(harnessOrDefault(harnessName))
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "invalid_harness", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	if _, err := harness.ResolveNativeHarnessBuiltinMode(
 		h, harnessBuiltinMode, implementation); err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "invalid_sandbox", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_sandbox", Msg: err.Error()}
 	}
 	if snapshot == nil {
 		return nil
 	}
 	filesystem, err := sandboxpolicy.FilesystemForLaunch(snapshot.Effective)
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem", Msg: err.Error()}
 	}
 	// Mount paths need a real mount namespace, which only the Linux tclaude-layer
 	// has. The launch boundary refuses too, but doing it here as well means the
@@ -188,15 +188,15 @@ func sandboxProfileCapabilityFailure(
 		filesystem, implementation, runtime.GOOS,
 	); err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_mount_path", err.Error()}
+			Status: http.StatusUnprocessableEntity,
+			Kind:   "unsupported_sandbox_profile_mount_path", Msg: err.Error()}
 	}
 	if err := sandboxpolicy.ValidateProtectedAncestorWriteSupport(
 		filesystem, implementation, runtime.GOOS,
 	); err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_protected_ancestor_write", err.Error()}
+			Status: http.StatusUnprocessableEntity,
+			Kind:   "unsupported_sandbox_profile_protected_ancestor_write", Msg: err.Error()}
 	}
 	// A rule naming a single file needs the same namespace, and answering here
 	// too means the spawn API names the capability instead of the caller
@@ -205,8 +205,8 @@ func sandboxProfileCapabilityFailure(
 		filesystem, implementation, runtime.GOOS,
 	); err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_file_grant", err.Error()}
+			Status: http.StatusUnprocessableEntity,
+			Kind:   "unsupported_sandbox_profile_file_grant", Msg: err.Error()}
 	}
 	// And so does a temporary filesystem: it is a mount, so nothing without a
 	// mount namespace can produce one.
@@ -214,8 +214,8 @@ func sandboxProfileCapabilityFailure(
 		snapshot.Effective.Tmpfs, implementation, runtime.GOOS,
 	); err != nil {
 		return &spawnFailure{
-			http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_tmpfs", err.Error()}
+			Status: http.StatusUnprocessableEntity,
+			Kind:   "unsupported_sandbox_profile_tmpfs", Msg: err.Error()}
 	}
 	if implementation.UsesTclaudeLayer() {
 		// The outer applier, not the harness-native sandbox catalog, represents
@@ -266,29 +266,29 @@ func sandboxProfileCapabilityFailure(
 	switch harnessOrDefault(harnessName) {
 	case harness.DefaultName:
 		if hasNetworkPolicy {
-			return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_network",
-				"Claude launches cannot represent sandbox profile network access; use the Codex managed sandbox"}
+			return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_network",
+				Msg: "Claude launches cannot represent sandbox profile network access; use the Codex managed sandbox"}
 		}
 		if strings.TrimSpace(harnessBuiltinMode) != harness.ClaudeSandboxOn && filesystemHasDeny(filesystem) {
-			return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem",
-				fmt.Sprintf("Claude filesystem deny rules require sandbox %q; sandbox %q cannot guarantee enforcement", harness.ClaudeSandboxOn, harnessBuiltinMode)}
+			return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+				Msg: fmt.Sprintf("Claude filesystem deny rules require sandbox %q; sandbox %q cannot guarantee enforcement", harness.ClaudeSandboxOn, harnessBuiltinMode)}
 		}
 		return nil
 	case harness.CodexName:
 		if strings.TrimSpace(harnessBuiltinMode) == harness.SandboxManagedProfile {
 			if hasNetworkPolicy {
 				if err := harness.ValidateCodexAgentNetworkAccess(snapshot.Effective.NetworkAccess); err != nil {
-					return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_network", err.Error()}
+					return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_network", Msg: err.Error()}
 				}
 			}
 			return nil
 		}
 		if hasNetworkPolicy {
-			return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_network",
-				fmt.Sprintf("Codex network rules require sandbox %q; sandbox %q cannot represent them", harness.SandboxManagedProfile, harnessBuiltinMode)}
+			return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_network",
+				Msg: fmt.Sprintf("Codex network rules require sandbox %q; sandbox %q cannot represent them", harness.SandboxManagedProfile, harnessBuiltinMode)}
 		}
-		return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem",
-			fmt.Sprintf("Codex filesystem rules require sandbox %q; sandbox %q cannot represent them", harness.SandboxManagedProfile, harnessBuiltinMode)}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+			Msg: fmt.Sprintf("Codex filesystem rules require sandbox %q; sandbox %q cannot represent them", harness.SandboxManagedProfile, harnessBuiltinMode)}
 	case harness.OpenCodeName:
 		if strings.TrimSpace(harnessBuiltinMode) == harness.OpenCodeSandboxAccessControl {
 			// OpenCode represents these as ordered, per-session tool rules.
@@ -302,8 +302,8 @@ func sandboxProfileCapabilityFailure(
 			kind = "unsupported_sandbox_profile_network"
 			detail = "tool-level network"
 		}
-		return &spawnFailure{http.StatusUnprocessableEntity, kind,
-			fmt.Sprintf("OpenCode sandbox %q cannot represent sandbox profile %s rules; use %q",
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: kind,
+			Msg: fmt.Sprintf("OpenCode sandbox %q cannot represent sandbox profile %s rules; use %q",
 				harnessBuiltinMode, detail, harness.OpenCodeSandboxAccessControl)}
 	case harness.GeminiName:
 		// Gemini's own sandbox takes no rules from tclaude in any mode: Seatbelt
@@ -320,18 +320,18 @@ func sandboxProfileCapabilityFailure(
 				// the profile already leaves outbound network open.
 				return nil
 			}
-			return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_network",
-				reason + ", so it cannot represent sandbox profile network rules; " + remedy + ", or choose network open (Allow all)"}
+			return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_network",
+				Msg: reason + ", so it cannot represent sandbox profile network rules; " + remedy + ", or choose network open (Allow all)"}
 		}
-		return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem",
-			reason + ", so it cannot represent sandbox profile filesystem rules; " + remedy + ", or a sandbox profile without filesystem rules"}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+			Msg: reason + ", so it cannot represent sandbox profile filesystem rules; " + remedy + ", or a sandbox profile without filesystem rules"}
 	case harness.PiName:
-		return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem",
-			fmt.Sprintf("pi has no sandbox of its own, so it cannot represent sandbox profile rules; use tclaude’s sandbox (sandbox implementation %q)",
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+			Msg: fmt.Sprintf("pi has no sandbox of its own, so it cannot represent sandbox profile rules; use tclaude’s sandbox (sandbox implementation %q)",
 				sandboxpolicy.ImplementationTclaudeLayer)}
 	default:
-		return &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_filesystem",
-			fmt.Sprintf("harness %q cannot represent sandbox filesystem rules", harnessName)}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+			Msg: fmt.Sprintf("harness %q cannot represent sandbox filesystem rules", harnessName)}
 	}
 }
 
@@ -347,16 +347,16 @@ func planSandboxProfileAccessForLaunch(
 	}
 	implementation, err := sandboxpolicy.NormalizeImplementation(rawImplementation)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"invalid_sandbox_implementation", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "invalid_sandbox_implementation", Msg: err.Error()}
 	}
 	resourceNotices := []sandboxpolicy.AccessNotice{}
 	if err := sandboxpolicy.ValidateResourceLimitTarget(
 		snapshot.Effective.ResourceLimits, implementation, runtime.GOOS,
 	); err != nil {
 		if !allowUnenforcedSandbox {
-			return nil, &spawnFailure{http.StatusUnprocessableEntity,
-				"unsupported_sandbox_profile_resource_limits", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+				Kind: "unsupported_sandbox_profile_resource_limits", Msg: err.Error()}
 		}
 		resourceNotices = append(resourceNotices, sandboxpolicy.AccessNotice{
 			Class:  sandboxpolicy.AccessNoticeClassDegradation,
@@ -371,8 +371,8 @@ func planSandboxProfileAccessForLaunch(
 	if snapshot.Effective.FilesystemRoot == sandboxpolicy.FilesystemRootSeparate {
 		h, resolveErr := harness.Resolve(harnessOrDefault(harnessName))
 		if resolveErr != nil {
-			return nil, &spawnFailure{http.StatusUnprocessableEntity,
-				"unsupported_sandbox_profile_access", resolveErr.Error()}
+			return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+				Kind: "unsupported_sandbox_profile_access", Msg: resolveErr.Error()}
 		}
 		if rootErr := harness.ValidateExplicitFilesystemRoot(
 			h, implementation, snapshot.Effective.FilesystemRoot, runtime.GOOS,
@@ -395,18 +395,18 @@ func planSandboxProfileAccessForLaunch(
 	}
 	h, err := harness.Resolve(harnessOrDefault(harnessName))
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_access", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_access", Msg: err.Error()}
 	}
 	axes, err := sandboxpolicy.EffectiveAccessAxes(snapshot.Effective)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"invalid_sandbox_profile", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	requestedNetworkPosture, err := sandboxpolicy.NetworkPostureForRules(axes.Network)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"invalid_sandbox_profile", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	var verdict harness.LaunchOSSandbox
 	var filteredProbe *session.FilteredNetworkPrerequisite
@@ -472,8 +472,8 @@ func planSandboxProfileAccessForLaunch(
 		deployedEngine, engineErr :=
 			sandboxpolicy.DeployedNetworkEngineForRules(axes.Network)
 		if engineErr != nil {
-			return nil, &spawnFailure{http.StatusUnprocessableEntity,
-				"invalid_sandbox_profile", engineErr.Error()}
+			return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+				Kind: "invalid_sandbox_profile", Msg: engineErr.Error()}
 		}
 		verdict, err = resolveTclaudeLayerAccessVerdictWithIdentity(
 			h.Name, posture, root, deployedEngine,
@@ -490,8 +490,8 @@ func planSandboxProfileAccessForLaunch(
 		h, implementation, axes, verdict, harnessBuiltinMode,
 	)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_access", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_access", Msg: err.Error()}
 	}
 	rendered, notices, err := harness.PlanAccessEnforcement(
 		axes, caps, harness.AccessEnforcementOptions{
@@ -506,8 +506,8 @@ func planSandboxProfileAccessForLaunch(
 	}
 	renderedNetworkPosture, err := sandboxpolicy.NetworkPostureForRules(rendered.Network)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"invalid_sandbox_profile", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	if implementation.UsesTclaudeLayer() &&
 		requestedNetworkPosture == sandboxpolicy.NetworkFiltered &&
@@ -580,8 +580,8 @@ func planSandboxProfileAccessForLaunch(
 	}
 	materialization, err := sandboxpolicy.PrepareUnixSocketLaunch(rendered.UnixSockets)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"invalid_sandbox_profile", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	launchNotices := []sandboxpolicy.AccessNotice{}
 	if launchNotice := sandboxpolicy.UnixSocketLaunchNotice(materialization); launchNotice != nil {
@@ -671,9 +671,9 @@ func filesystemHasDeny(filesystem []sandboxpolicy.FilesystemGrant) bool {
 func sandboxCapabilitySpawnFailure(err error, fallbackKind string) *spawnFailure {
 	var capErr *harness.SandboxCapabilityError
 	if errors.As(err, &capErr) {
-		return &spawnFailure{http.StatusUnprocessableEntity, capErr.Kind, capErr.Message}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: capErr.Kind, Msg: capErr.Message}
 	}
-	return &spawnFailure{http.StatusUnprocessableEntity, fallbackKind, err.Error()}
+	return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: fallbackKind, Msg: err.Error()}
 }
 
 type spawnLineageSandbox struct {
@@ -1073,7 +1073,7 @@ func launchPostureFailure(spawnerConv string, h *harness.Harness, harnessName, m
 	// rather than as a forked launch that exits.
 	if err := session.RequireConfinementForApproval(h, approval,
 		sandboxpolicy.Implementation(implementation).UsesTclaudeLayer(), allowUnenforced, false); err != nil {
-		return &spawnFailure{http.StatusForbidden, "unconfined_approval", err.Error()}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "unconfined_approval", Msg: err.Error()}
 	}
 	return nil
 }
@@ -1095,18 +1095,18 @@ func denyOverlayLaunchFailure(
 		return nil
 	}
 	if sandboxProfileTierInert(harnessName, harnessBuiltinMode, sandboxImplementation) {
-		return &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-			"this launch carries a sandbox deny overlay (" + strings.Join(snapshot.DenyOverlay, ", ") +
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+			Msg: "this launch carries a sandbox deny overlay (" + strings.Join(snapshot.DenyOverlay, ", ") +
 				"), and its sandbox mode would not enforce it"}
 	}
 	if deny := denyOverlayCoveringDir(snapshot.DenyOverlay, cwd); deny != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox_deny",
-			"sandbox deny " + deny + " covers the working directory " + cwd + ", which the launch always opens to the agent"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_deny",
+			Msg: "sandbox deny " + deny + " covers the working directory " + cwd + ", which the launch always opens to the agent"}
 	}
 	for _, dir := range launchGitWriteDirs(cwd) {
 		if deny := denyOverlayCoveringDir(snapshot.DenyOverlay, dir); deny != "" {
-			return &spawnFailure{http.StatusBadRequest, "invalid_sandbox_deny",
-				"sandbox deny " + deny + " covers " + dir + ", a Git directory the launch opens for writing in " + cwd}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_deny",
+				Msg: "sandbox deny " + deny + " covers " + dir + ", a Git directory the launch opens for writing in " + cwd}
 		}
 	}
 	return nil

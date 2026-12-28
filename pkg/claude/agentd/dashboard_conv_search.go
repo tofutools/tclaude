@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
@@ -118,7 +119,7 @@ func convSearchRows(results []conv.IndexedSearchMatch) []dashboardConvSearchRow 
 			AgentID:  owner.AgentID,
 			Retired:  retired,
 			Title:    agentwire.ShownTitle(convindex.FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt), owner.AgentID),
-			Online:   isConvOnlineInSessions(sessions[row.ConvID], alive),
+			Online:   core.IsConvOnlineInSessions(sessions[row.ConvID], alive),
 			Modified: row.Modified,
 			Matches:  matches,
 		})

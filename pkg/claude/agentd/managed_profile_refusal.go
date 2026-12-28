@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // An unattended trigger, schedule or process whose workers are refused for a
@@ -99,7 +100,7 @@ func latchManagedRefusal(key, kind, detail string) bool {
 // by itself.
 func announceManagedLaunchFailure(source managedRefusalSource, fail *spawnFailure) bool {
 	switch fail.Kind {
-	case fedCodeNodeBusy, "node_capacity_unknown", "usage_limit_reached":
+	case core.FedCodeNodeBusy, "node_capacity_unknown", "usage_limit_reached":
 		return false
 	}
 	if !latchManagedRefusal(source.Key, "launch_failed", "") {

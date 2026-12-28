@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -1784,7 +1785,7 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 				matched[permSourceLink] = true
 			}
 			provenance[slug] = sudoProvenance(held, v)
-		case permUndecided:
+		case core.PermUndecided:
 			// The owner-derived grant fills exactly this gap — see
 			// requirePermissionEx, where it is consulted only for
 			// permUndecided so an explicit deny stays authoritative.
@@ -1811,7 +1812,7 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		case permDeny:
 			anyDeny = true
 		}
-		if v.Resolution == permUndecided {
+		if v.Resolution == core.PermUndecided {
 			if len(links) > 0 {
 				if _, held := provenance[slug]; held {
 					provenance[slug] += " OR " + linkProvenance(links)

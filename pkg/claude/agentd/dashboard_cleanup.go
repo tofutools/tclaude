@@ -12,6 +12,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Bulk-cleanup endpoints for the dashboard's "🧹 cleanup" affordances.
@@ -141,7 +142,7 @@ func dashboardCleanupGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such group "+body.Group, http.StatusNotFound)
 		return
 	}
-	setAuditGroup(r, g.Name)
+	core.SetAuditGroup(r, g.Name)
 	setAuditDetail(r, fmt.Sprintf("remove %d members", len(body.Members)))
 
 	// Snapshot the owner roster once so each conv-id is an O(1) lookup

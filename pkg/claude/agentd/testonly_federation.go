@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // LinkCarriesForTest is what a link carries as the operator is told, and beside it whether it
@@ -135,7 +136,7 @@ func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
 	prev := linkChannelsGather
 	linkChannelsGather = func() <-chan time.Time { return gather }
 	select {
-	case <-linkChannelsChanged: // of an earlier test
+	case <-core.LinkChannelsChanged: // of an earlier test
 	default:
 	}
 	quit, done := make(chan struct{}), make(chan struct{})

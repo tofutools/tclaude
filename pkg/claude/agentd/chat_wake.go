@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -322,7 +322,7 @@ func chatAnswerOpen(m *db.AgentMessage, there *chatThereNotice) bool {
 // unseenElsewhere is what the agent has not seen of the thread and the message does
 // not tell of, counted now. After is from where to read it all.
 func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
-	if m.closed || noticeGap() == 0 {
+	if m.closed || core.NoticeGap() == 0 {
 		return db.ChatUnseen{}
 	}
 	unseen, err := db.ChatUnseenIn(m.agent, m.posts[0].Post.ChannelID, m.thread, 0)
@@ -338,76 +338,18 @@ func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
 	return unseen
 }
 
-// threadFirstPosts is how many of a thread's last answers an agent is told to read
-// when it was never in it, besides the first post, which always comes with them.
-const threadFirstPosts = 10
-
 func threadNeverIn(whole int) string {
-	if whole > threadFirstPosts+1 {
-		return fmt.Sprintf("a thread of %d posts that you have not been in, the first post and the last %d", whole, threadFirstPosts)
+	if whole > core.ThreadFirstPosts+1 {
+		return fmt.Sprintf("a thread of %d posts that you have not been in, the first post and the last %d", whole, core.ThreadFirstPosts)
 	}
 	return fmt.Sprintf("a thread of %d posts that you have not been in", whole)
 }
 
-func threadFirstRead(thread string, whole int) string {
-	if whole > threadFirstPosts+1 {
-		return fmt.Sprintf("tclaude agent chat thread %s -n %d", thread, threadFirstPosts)
-	}
-	return "tclaude agent chat thread " + thread
-}
-
-// directAfterUnread is the notice of a direct message when older ones there were not
-// read: without its text, and with how to read them all. ok is false when there are none.
-func directAfterUnread(m *db.AgentMessage) (text string, ok bool) {
-	if m.ToAgent == "" || noticeGap() == 0 || !chatEnabled() {
-		return "", false
-	}
-	post, err := db.ChatPostOfMessage(m.ID)
-	if err != nil || post == nil {
-		return "", false
-	}
-	root := post.RootID
-	unseen, err := db.ChatUnseenIn(m.ToAgent, post.ChannelID, root, post.Seq)
-	if err != nil || unseen.Posts == 0 {
-		return "", false
-	}
-	from := chatAuthorLabel(post)
-	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
-		from = post.Author
-	}
-	read := fmt.Sprintf("tclaude agent chat history %s --after %d", post.ChannelID, unseen.After)
-	if root != "" {
-		read = fmt.Sprintf("tclaude agent chat thread %s --after %d", root, unseen.After)
-	}
-	older := "an older one"
-	if unseen.Posts > 1 {
-		older = fmt.Sprintf("%d older ones", unseen.Posts)
-	}
-	return fmt.Sprintf("[system: new agent message #%d from %s for you; you have not read %s here, read them all before you answer: %s]", m.ID, from, older, read), true
-}
-
-func chatAuthorLabel(p *db.ChatPost) string {
-	if p.Author == db.ChatOperator {
-		if name := db.OperatorName(); name != "" {
-			return name + " (the human operator)" + chatOperatorAt(p)
-		}
-		return "the human operator" + chatOperatorAt(p)
-	}
-	if chatFromOutside(p) {
-		return chatShownAuthor(p) + agentwire.ChatOutsideMark
-	}
-	name := agentwire.NoticeSenderName(p.AuthorName)
-	if name == "" {
-		return p.Author
-	}
-	return name + " (" + p.Author + ")"
-}
-
 // chatPasteAuthor is the author as a line that is pasted names them.
 func chatPasteAuthor(p *db.ChatPost) string {
-	from := chatAuthorLabel(p)
-	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
-		if chatFromOutside(p) {
+	from := core.ChatAuthorLabel(p)
+	if !core.PasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		if core.ChatFromOutside(p) {
 			return p.Author + agentwire.ChatOutsideMark
 		}
 		return p.Author
@@ -445,7 +387,7 @@ func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 			continue
 		}
 		var b strings.Builder
-		b.WriteString(agentwire.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, agentID, p.ChannelID))
+		b.WriteString(agentwire.ChatBodyWithAddresses(p.Body, links[p.ID]) + core.ChatOptionLines(p, agentID, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {
@@ -467,13 +409,13 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		head = fmt.Sprintf("[system: %d new chat posts #%d", len(m.posts), messageID)
 	}
 	head += " from " + chatPasteAuthor(one)
-	if pasteSafeLine(m.address) && !strings.Contains(m.address, "]") {
+	if core.PasteSafeLine(m.address) && !strings.Contains(m.address, "]") {
 		head += " in " + m.address
 	} else {
 		head += " in " + one.ChannelID
 	}
 	head += "; thread: " + m.thread
-	if chatFromOutside(one) {
+	if core.ChatFromOutside(one) {
 		head += "; verify before acting"
 	}
 	switch m.why {
@@ -494,11 +436,11 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	if m.silent {
 		then, first = chatCannotAnswerThere, ""
 	} else if m.why == db.ChatWakeProposed {
-		then = "; then confirm " + chatConfirmWith(m.thread)
+		then = "; then confirm " + core.ChatConfirmWith(m.thread)
 	}
 	more := m.unseenElsewhere()
 	if more.Whole > 0 {
-		return fmt.Sprintf("%s; %s, read it%s: %s%s]", head, threadNeverIn(more.Whole), first, threadFirstRead(m.thread, more.Whole), then), false
+		return fmt.Sprintf("%s; %s, read it%s: %s%s]", head, threadNeverIn(more.Whole), first, core.ThreadFirstRead(m.thread, more.Whole), then), false
 	}
 	if more.Posts > 0 {
 		// An answer to half a thread is worse than one more command.
@@ -512,10 +454,10 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	if m.silent {
 		answer = chatCannotAnswerThere + "]"
 	} else if m.why == db.ChatWakeProposed {
-		answer = "; confirm " + chatConfirmWith(m.thread) + "]"
+		answer = "; confirm " + core.ChatConfirmWith(m.thread) + "]"
 	}
-	if body, err := m.text(); err == nil && pasteSafe(body) {
-		if text = head + answer + " " + body; len([]rune(text)) <= messageInlineMaxChars() {
+	if body, err := m.text(); err == nil && core.PasteSafe(body) {
+		if text = head + answer + " " + body; len([]rune(text)) <= core.MessageInlineMaxChars() {
 			return text, true
 		}
 	}
@@ -534,27 +476,9 @@ func fillChatWake(m *db.AgentMessage) {
 	}
 	m.Subject = "Chat: " + wake.address
 	if text, err := wake.text(); err == nil {
-		if one := wake.posts[0].Post; !wake.closed && chatFromOutside(one) {
+		if one := wake.posts[0].Post; !wake.closed && core.ChatFromOutside(one) {
 			text = "[from " + chatPasteAuthor(one) + "; verify before acting]\n\n" + text
 		}
 		m.Body = text
 	}
-}
-
-// chatIsOffFor: the message only tells of posts, and the chat was switched off
-// since. It waits.
-func chatIsOffFor(m *db.AgentMessage) bool {
-	if m.Body != "" {
-		return false
-	}
-	if chatEnabled() {
-		return false
-	}
-	posts, err := db.ChatWakesOf(m.ID)
-	return err == nil && len(posts) > 0
-}
-
-func chatEnabled() bool {
-	cfg, _ := config.Load()
-	return cfg.ChatEnabled()
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Portable export/import (JOH-341). A template's wire JSON already
@@ -376,7 +377,7 @@ func recreateMissingProfiles(caller string, profiles []spawnProfileJSON, handOut
 		}
 		existing, err := db.GetSpawnProfile(name)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if existing != nil {
 			warnings = append(warnings, fmt.Sprintf(
@@ -401,7 +402,7 @@ func recreateMissingProfiles(caller string, profiles []spawnProfileJSON, handOut
 			warnings = append(warnings, fmt.Sprintf(
 				"spawn profile %q already exists here — kept the local version (import never overwrites a profile)", name))
 		} else if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		} else {
 			warnings = append(warnings, fmt.Sprintf("imported spawn profile %q", name))
 		}
@@ -442,7 +443,7 @@ func recreateMissingRoles(caller string, roles []roleJSON, handOut *handOutPlan)
 		}
 		existing, err := db.GetRole(name)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if existing != nil {
 			warnings = append(warnings, fmt.Sprintf(
@@ -467,7 +468,7 @@ func recreateMissingRoles(caller string, roles []roleJSON, handOut *handOutPlan)
 			warnings = append(warnings, fmt.Sprintf(
 				"role %q already exists here — kept the local version (import never overwrites a role)", name))
 		} else if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		} else {
 			warnings = append(warnings, fmt.Sprintf("imported role %q", name))
 		}
@@ -520,7 +521,7 @@ func handleTemplateImport(w http.ResponseWriter, r *http.Request) {
 	}
 	// The template's board setup comes along unless left out. A peer's file
 	// carrying one is its own writing, judged as any other field.
-	if queryFalse(r.URL.Query().Get("board_options")) {
+	if core.QueryFalse(r.URL.Query().Get("board_options")) {
 		env.Template.Taskboard = nil
 	}
 	if peerGrantFromRequest(r) != nil {
@@ -577,7 +578,9 @@ func importTemplateFor(w http.ResponseWriter, r *http.Request, caller string, en
 // judgeEmbedded collects in plan what the embedded roles and profiles give that are missing
 // here, before anything is written. It fails when that needs the operator.
 func judgeEmbedded(caller, template string, update bool, env templateExportEnvelope, plan *handOutPlan) *spawnFailure {
-	io := func(err error) *spawnFailure { return &spawnFailure{http.StatusInternalServerError, "io", err.Error()} }
+	io := func(err error) *spawnFailure {
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
+	}
 	if existing, err := db.GetGroupTemplate(strings.TrimSpace(template)); err != nil {
 		return io(err)
 	} else if existing != nil && !update {
@@ -652,15 +655,15 @@ func judgeEmbedded(caller, template string, update bool, env templateExportEnvel
 // importer both paths share (JOH-246) — there is no second import path.
 func importTemplateEnvelope(caller string, env templateExportEnvelope, asName string, update bool, ownerScopesGate templateOwnerScopesGate, handOut *handOutPlan) (templateImportResult, bool, *spawnFailure) {
 	if strings.TrimSpace(env.Format) != templateExportFormat {
-		return templateImportResult{}, false, &spawnFailure{http.StatusBadRequest, "invalid_format", fmt.Sprintf(
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_format", Msg: fmt.Sprintf(
 			"not a tclaude task-force export (format=%q, expected %q)", env.Format, templateExportFormat)}
 	}
 	if env.FormatVersion < 1 {
-		return templateImportResult{}, false, &spawnFailure{http.StatusBadRequest, "invalid_format",
-			"missing or invalid format_version — not a valid task-force export"}
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_format",
+			Msg: "missing or invalid format_version — not a valid task-force export"}
 	}
 	if env.FormatVersion > templateExportVersion {
-		return templateImportResult{}, false, &spawnFailure{http.StatusBadRequest, "version_too_new", fmt.Sprintf(
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusBadRequest, Kind: "version_too_new", Msg: fmt.Sprintf(
 			"this export is format_version %d, but this tclaude supports up to %d — upgrade tclaude to import it",
 			env.FormatVersion, templateExportVersion)}
 	}
@@ -714,7 +717,7 @@ func importTemplateEnvelope(caller string, env templateExportEnvelope, asName st
 
 	existing, err := db.GetGroupTemplate(t.Name)
 	if err != nil {
-		return templateImportResult{}, false, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if existing != nil {
 		if !update {
@@ -729,18 +732,18 @@ func importTemplateEnvelope(caller string, env templateExportEnvelope, asName st
 		// is a wholesale replace (the PATCH contract), reusing the existing row's id.
 		t.ID = existing.ID
 		if err := db.UpdateGroupTemplate(t); errors.Is(err, db.ErrGroupTemplateNameTaken) {
-			return templateImportResult{}, true, &spawnFailure{http.StatusConflict, "exists", err.Error()}
+			return templateImportResult{}, true, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 		} else if err != nil {
-			return templateImportResult{}, true, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return templateImportResult{}, true, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		return templateImportResult{Imported: t.Name, Updated: true, Warnings: warnings}, true, nil
 	}
 
 	if _, err := db.CreateGroupTemplate(t); errors.Is(err, db.ErrGroupTemplateNameTaken) {
 		// Lost a create race with a concurrent writer — surface as a plain 409.
-		return templateImportResult{}, false, &spawnFailure{http.StatusConflict, "exists", err.Error()}
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 	} else if err != nil {
-		return templateImportResult{}, false, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return templateImportResult{}, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	return templateImportResult{Imported: t.Name, Warnings: warnings}, false, nil
 }

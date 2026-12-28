@@ -257,11 +257,11 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfile, handOut *handOutPlan, who string) (db.AgentSpawnCopy, *db.BirthPermissionReapply, *spawnFailure) {
 	layers, err := db.AgentLaunchLayersFor(agentID)
 	if err != nil {
-		return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusInternalServerError, "io", "load launch layers: " + err.Error()}
+		return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load launch layers: " + err.Error()}
 	}
 	if layers == nil || layers.SpawnCopy == nil {
-		return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusConflict, "no_launch_layers",
-			"this agent was spawned before launch layers were recorded, so its explicit values are not known; respawn it to use a new spawn profile"}
+		return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusConflict, Kind: "no_launch_layers",
+			Msg: "this agent was spawned before launch layers were recorded, so its explicit values are not known; respawn it to use a new spawn profile"}
 	}
 	next := db.AgentSpawnCopy{CopiedAt: time.Now().UTC(), Tiers: append([]db.SpawnCopyTier(nil), layers.SpawnCopy.Tiers...)}
 	var plan *db.BirthPermissionReapply
@@ -273,20 +273,20 @@ func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfi
 		found = true
 		fresh, err := reappliedTier(tier, prof)
 		if err != nil {
-			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		before, err := copiedGrantInputs(tier.Profile)
 		if err != nil {
-			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusConflict, "invalid_spawn_copy", "this agent's copy of the profile could not be read"}
+			return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusConflict, Kind: "invalid_spawn_copy", Msg: "this agent's copy of the profile could not be read"}
 		}
 		after, err := copiedGrantInputs(fresh.Profile)
 		if err != nil {
-			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		before.Name, after.Name = prof.Name, prof.Name
 		parts, err := readReapplyGrantParts(agentID, prof.ID)
 		if err != nil {
-			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusInternalServerError, "io", "read birth grants: " + err.Error()}
+			return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "read birth grants: " + err.Error()}
 		}
 		// Conferral is judged over the parts a re-apply can write, so a grant
 		// in a part that never took effect is not taken as already given.
@@ -296,7 +296,7 @@ func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfi
 			return db.AgentSpawnCopy{}, nil, fail
 		}
 		if plan, err = reapplyGrantPlan(prof.ID, parts, before, after, reapplyGrantsGranter(caller, prof.Name)); err != nil {
-			return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusConflict, "invalid_profile", "the profile's grants cannot be re-applied: " + err.Error()}
+			return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusConflict, Kind: "invalid_profile", Msg: "the profile's grants cannot be re-applied: " + err.Error()}
 		}
 		if fail := reapplyHeldBackFailure(caller, agentID, parts, plan, handOut, who); fail != nil {
 			return db.AgentSpawnCopy{}, nil, fail
@@ -304,8 +304,8 @@ func reapplyCopyFor(r *http.Request, caller, agentID string, prof *db.SpawnProfi
 		next.Tiers[i] = fresh
 	}
 	if !found {
-		return db.AgentSpawnCopy{}, nil, &spawnFailure{http.StatusConflict, "no_copy",
-			fmt.Sprintf("agent %s holds no copy of profile %q", agentID, prof.Name)}
+		return db.AgentSpawnCopy{}, nil, &spawnFailure{Status: http.StatusConflict, Kind: "no_copy",
+			Msg: fmt.Sprintf("agent %s holds no copy of profile %q", agentID, prof.Name)}
 	}
 	return next, plan, nil
 }

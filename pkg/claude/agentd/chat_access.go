@@ -29,16 +29,6 @@ import (
 // Somebody on a linked machine has what a link gives (chat_machines.go), and its operator what
 // waits for the operator here (peer_human_chat.go). Whose a request is says chatCallerOf.
 
-const (
-	PermChatRead           = "chat.read"
-	PermChatPost           = "chat.post"
-	PermChatChannelsCreate = "chat.channels.create"
-	PermChatChannelsManage = "chat.channels.manage"
-	// PermChatChannelsCreateUngrouped makes channels in no group. Nothing else covers it.
-	PermChatChannelsCreateUngrouped = "chat.channels.create_ungrouped"
-	PermChatMentionAll              = "chat.mention.all"
-)
-
 // chatRoute gates a chat route: the feature is on, and the caller is this
 // machine's operator or one of its live agents.
 func chatRoute(fn func(http.ResponseWriter, *http.Request, chatCaller)) http.HandlerFunc {

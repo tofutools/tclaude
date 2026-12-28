@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Every dimension the scope parser accepts must be projectable from an
@@ -256,7 +257,7 @@ func TestResolvePermissionVerdictFromCarriesWinningTierScope(t *testing.T) {
 		name           string
 		src            permSources
 		defaultAllowed bool
-		wantResolution permResolution
+		wantResolution core.PermResolution
 		wantSource     permSource
 		wantScopes     []string
 	}{
@@ -324,20 +325,20 @@ func TestContextFreeResolutionFailsClosedOnScopedAllow(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		v    permVerdict
-		want permResolution
+		want core.PermResolution
 	}{
 		{"unscoped allow is unchanged",
 			permVerdict{Resolution: permAllow, ScopeJSON: []string{""}}, permAllow},
 		{"no scope rows is unchanged",
 			permVerdict{Resolution: permAllow}, permAllow},
 		{"scoped allow degrades to undecided",
-			permVerdict{Resolution: permAllow, ScopeJSON: []string{`{"group":["dev"]}`}}, permUndecided},
+			permVerdict{Resolution: permAllow, ScopeJSON: []string{`{"group":["dev"]}`}}, core.PermUndecided},
 		{"union with an unscoped row stays an allow",
 			permVerdict{Resolution: permAllow, ScopeJSON: []string{`{"group":["dev"]}`, ""}}, permAllow},
 		{"deny is unchanged",
 			permVerdict{Resolution: permDeny}, permDeny},
 		{"undecided is unchanged",
-			permVerdict{Resolution: permUndecided}, permUndecided},
+			permVerdict{Resolution: core.PermUndecided}, core.PermUndecided},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := contextFreeResolution(tc.v); got != tc.want {

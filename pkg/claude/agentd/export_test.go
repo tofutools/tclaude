@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"net/http"
 	"net/http/httptest"
@@ -72,7 +73,7 @@ func TestSanitizeExportFilename(t *testing.T) {
 		{"a;b.md", "ab.md"},     // semicolon too
 	}
 	for _, c := range cases {
-		if got := sanitizeExportFilename(c.in); got != c.want {
+		if got := core.SanitizeExportFilename(c.in); got != c.want {
 			t.Errorf("sanitizeExportFilename(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
@@ -82,7 +83,7 @@ func TestSanitizeExportFilename(t *testing.T) {
 	for i := range long {
 		long[i] = 'a'
 	}
-	if got := sanitizeExportFilename(string(long)); len(got) > 200 {
+	if got := core.SanitizeExportFilename(string(long)); len(got) > 200 {
 		t.Errorf("expected truncation to <=200, got len %d", len(got))
 	}
 }
@@ -115,8 +116,8 @@ var ClaimPrivateOpenCodeStateForTest = claimPrivateOpenCodeState
 
 // MarkDeferredSpawnRunningForTest stands in for a deferred launch in progress.
 func MarkDeferredSpawnRunningForTest(label string) func() {
-	deferredSpawnsRunning.Store(label, struct{}{})
-	return func() { deferredSpawnsRunning.Delete(label) }
+	core.DeferredSpawnsRunning.Store(label, struct{}{})
+	return func() { core.DeferredSpawnsRunning.Delete(label) }
 }
 
 // ServePeerMailboxForTest serves a mailbox read as a peer gets it.

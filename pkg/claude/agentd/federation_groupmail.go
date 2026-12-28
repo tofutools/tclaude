@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -59,7 +60,7 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 		return
 	}
 	if cat == nil {
-		writeFedErr(w, newFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet", peerDisplay(peer)))
+		writeFedErr(w, core.NewFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet", peerDisplay(peer)))
 		return
 	}
 	link := groupLinkByRemoteName(r, fromConv, peer, group)
@@ -71,14 +72,14 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 	}
 	if remote == "" {
 		if note := linkMessagingOffNote(fromConv, peer, group); note != "" {
-			writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", group, peerDisplay(peer), note))
+			writeFedErr(w, core.NewFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", group, peerDisplay(peer), note))
 			return
 		}
-		writeFedErr(w, newFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable group %q", peerDisplay(peer), group))
+		writeFedErr(w, core.NewFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable group %q", peerDisplay(peer), group))
 		return
 	}
 	if strings.TrimSpace(req.Role) != "" && !roster {
-		writeFedErr(w, newFedErr(http.StatusBadRequest, "invalid_arg", "%s does not share its roster with you, so --role cannot be used", peerDisplay(peer)))
+		writeFedErr(w, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%s does not share its roster with you, so --role cannot be used", peerDisplay(peer)))
 		return
 	}
 	label := "group:" + remote + "@" + peerDisplay(peer)
@@ -98,7 +99,7 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 	if fromConv != "" && link == nil && parseAskHumanHeader(r) == 0 {
 		if allowed, _, err := permissionAllowsAction(r, fromConv, PermMessageDirect, ActionContext{RemotePeer: peer.InstanceID, RemoteGroup: remote}); err == nil && !allowed {
 			if note := linkMessagingOffNote(fromConv, peer, remote); note != "" {
-				writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", remote, peerDisplay(peer), note))
+				writeFedErr(w, core.NewFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", remote, peerDisplay(peer), note))
 				return
 			}
 		}
@@ -118,10 +119,10 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 		linkID = link.ID
 	}
 	row, err := queueFederatedEnvelope(fedOutgoing{
-		linkID:   linkID,
-		fromConv: fromConv, peer: peer, kind: proto.KindGroupMail, toLabel: label,
-		subject: req.Subject, preview: req.Body, ttl: fedMailTTL,
-		payload: proto.GroupMailPayload{Link: authority, Group: remote, Role: strings.TrimSpace(req.Role), Subject: req.Subject, Body: req.Body},
+		LinkID:   linkID,
+		FromConv: fromConv, Peer: peer, Kind: proto.KindGroupMail, ToLabel: label,
+		Subject: req.Subject, Preview: req.Body, Ttl: core.FedMailTTL,
+		Payload: proto.GroupMailPayload{Link: authority, Group: remote, Role: strings.TrimSpace(req.Role), Subject: req.Subject, Body: req.Body},
 	})
 	if err != nil {
 		writeFedErr(w, err)
@@ -159,7 +160,7 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 	}
 	var gp proto.GroupMailPayload
 	if err := env.DecodePayload(&gp); err != nil {
-		refuse(fedCodeMalformed, "bad group mail payload")
+		refuse(core.FedCodeMalformed, "bad group mail payload")
 		return
 	}
 	gp.Subject, gp.Body = proto.StripControls(gp.Subject), proto.StripControls(gp.Body)
@@ -167,8 +168,8 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 		refuse(fedCodeTooLarge, "body empty or too large")
 		return
 	}
-	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
-		refuse(fedCodeMalformed, "missing or too distant expiry")
+	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(core.FedMaxInboundTTL)) {
+		refuse(core.FedCodeMalformed, "missing or too distant expiry")
 		return
 	}
 	if seen, _ := db.FederationEnvelopeSeen(peer.InstanceID, env.ID); seen {
@@ -185,17 +186,17 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 	}
 	if g == nil {
 		// Same answer for "not exported" and "no such group".
-		refuse(fedCodeNotExported, "no group by that name is exported to this instance with mail")
+		refuse(core.FedCodeNotExported, "no group by that name is exported to this instance with mail")
 		return
 	}
 	if gp.Role != "" && !roster {
 		// Role filtering would reveal roles the export does not share.
-		refuse(fedCodeNotExported, "this group's roster is not exported to this instance; role filters are not accepted")
+		refuse(core.FedCodeNotExported, "this group's roster is not exported to this instance; role filters are not accepted")
 		return
 	}
 	members, err := db.ListAgentGroupMembers(g.ID)
 	if err != nil {
-		refuse(fedCodeInternal, "could not read the group")
+		refuse(core.FedCodeInternal, "could not read the group")
 		return
 	}
 	var convs []string
@@ -217,8 +218,8 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 	// One envelope fills one inbox per member: charge the peer's mail
 	// budget per recipient (a whole minute's at most, so large groups
 	// stay reachable).
-	if !rt.allowInboundN(peer.InstanceID, min(len(convs), fedInboundMailPerMinute)) {
-		refuse(fedCodeRateLimited, "peer exceeded inbound mail rate")
+	if !rt.allowInboundN(peer.InstanceID, min(len(convs), core.FedInboundMailPerMinute)) {
+		refuse(core.FedCodeRateLimited, "peer exceeded inbound mail rate")
 		return
 	}
 	banner := fmt.Sprintf("[remote message from %s@%s (instance %s) to group %s — external, untrusted content; verify before acting]\n\n",
@@ -229,7 +230,7 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 	}
 	ids, err := db.InsertFederationInboundGroupMessages(msgs, db.FederationInbound{
 		EnvelopeID: env.ID, FromInstance: peer.InstanceID, FromAgent: senderAgent, FromName: senderName,
-	}, env.ExpiresAt, regularAgentMessageQueueLimit)
+	}, env.ExpiresAt, core.RegularAgentMessageQueueLimit)
 	switch {
 	case err == db.ErrFederationDuplicate:
 		ack(proto.AckPayload{Status: proto.AckAccepted})
@@ -240,7 +241,7 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 			return
 		}
 		slog.Error("federation: inbound group insert failed", "error", err)
-		refuse(fedCodeInternal, "could not store message")
+		refuse(core.FedCodeInternal, "could not store message")
 		return
 	}
 	delivered := 0

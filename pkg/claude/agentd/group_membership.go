@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Group membership and ownership policy shared by the daemon socket
@@ -23,7 +24,7 @@ func groupActiveFailure(g *db.AgentGroup) *spawnFailure {
 	if g == nil || !g.IsArchived() {
 		return nil
 	}
-	return &spawnFailure{http.StatusConflict, "archived", errGroupArchived.Error()}
+	return &spawnFailure{Status: http.StatusConflict, Kind: "archived", Msg: errGroupArchived.Error()}
 }
 
 // resolveGroupMemberConv resolves a title / prefix / conv-id selector the
@@ -31,7 +32,7 @@ func groupActiveFailure(g *db.AgentGroup) *spawnFailure {
 func resolveGroupMemberConv(selector string) (string, *spawnFailure) {
 	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil {
-		return "", &spawnFailure{http.StatusNotFound, "not_found", err.Error()}
+		return "", &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: err.Error()}
 	}
 	return res.ConvID, nil
 }
@@ -40,11 +41,11 @@ func resolveGroupMemberConv(selector string) (string, *spawnFailure) {
 // trimmed conv selector, refusing an empty one.
 func decodeGroupConvBody(r *http.Request, dst any, conv *string) *spawnFailure {
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	*conv = strings.TrimSpace(*conv)
 	if *conv == "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_arg", "conv is required"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "conv is required"}
 	}
 	return nil
 }
@@ -65,7 +66,7 @@ func addGroupMember(r *http.Request, g *db.AgentGroup, may func(convID string) b
 		return "", fail
 	}
 	if may != nil && !may(convID) {
-		return "", errSpawnResponseWritten
+		return "", core.ErrSpawnResponseWritten
 	}
 	if err := db.AddAgentGroupMember(&db.AgentGroupMember{
 		GroupID: g.ID,
@@ -73,7 +74,7 @@ func addGroupMember(r *http.Request, g *db.AgentGroup, may func(convID string) b
 		Role:    body.Role,
 		Descr:   storedMemberDescr(g, body.Descr),
 	}); err != nil {
-		return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	return convID, nil
 }
@@ -87,10 +88,10 @@ func updateGroupMember(r *http.Request, g *db.AgentGroup, selector string) (stri
 		Descr *string `json:"descr,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		return "", &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	if body.Role == nil && body.Descr == nil {
-		return "", &spawnFailure{http.StatusBadRequest, "invalid_arg", "at least one of role/descr is required"}
+		return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "at least one of role/descr is required"}
 	}
 	convID, fail := resolveGroupMemberConv(selector)
 	if fail != nil {
@@ -101,10 +102,10 @@ func updateGroupMember(r *http.Request, g *db.AgentGroup, selector string) (stri
 	}
 	n, err := db.UpdateAgentGroupMember(g.ID, convID, body.Role, body.Descr)
 	if err != nil {
-		return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if n == 0 {
-		return "", &spawnFailure{http.StatusNotFound, "not_found", "no such member in group"}
+		return "", &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: "no such member in group"}
 	}
 	return convID, nil
 }
@@ -116,7 +117,7 @@ func removeGroupMember(g *db.AgentGroup, selector string) *spawnFailure {
 		return fail
 	}
 	if err := db.RemoveAgentGroupMember(g.ID, convID); err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	return nil
 }
@@ -133,7 +134,7 @@ func decodeGroupOwner(r *http.Request) (string, *spawnFailure) {
 // addGroupOwner grants convID ownership of g, recording grantedBy.
 func addGroupOwner(g *db.AgentGroup, convID, grantedBy string) *spawnFailure {
 	if err := db.AddAgentGroupOwner(g.ID, convID, grantedBy); err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	return nil
 }
@@ -147,11 +148,11 @@ func removeGroupOwner(g *db.AgentGroup, selector string) *spawnFailure {
 	}
 	n, err := db.RemoveAgentGroupOwner(g.ID, convID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if n == 0 {
-		return &spawnFailure{http.StatusNotFound, "not_found",
-			fmt.Sprintf("conv %s is not an owner of %q", convID, g.Name)}
+		return &spawnFailure{Status: http.StatusNotFound, Kind: "not_found",
+			Msg: fmt.Sprintf("conv %s is not an owner of %q", convID, g.Name)}
 	}
 	return nil
 }

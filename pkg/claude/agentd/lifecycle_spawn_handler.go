@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // handleGroupSpawn starts a fresh CC session and registers it in
@@ -488,10 +489,10 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 	outcome, fail := executeSpawn(g, *p)
 	if fail != nil {
 		// The child may merely be slow, so this launch may well be running.
-		if fail.Kind == spawnUnconfirmedKind {
+		if fail.Kind == core.SpawnUnconfirmedKind {
 			spawnUse.keep()
 		}
-		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail != errSpawnResponseWritten && fail.Kind != spawnUnconfirmedKind {
+		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail != core.ErrSpawnResponseWritten && fail.Kind != core.SpawnUnconfirmedKind {
 			writeJSON(w, fail.Status, agentwire.SpawnRefusal{Error: fail.Msg, Code: fail.Kind, Chat: chat})
 			return
 		}

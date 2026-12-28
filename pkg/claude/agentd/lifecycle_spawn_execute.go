@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/launchundo"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -46,7 +47,7 @@ const spawnFilesTask = "Your task is in the attached files: look at them now. If
 // — only log on failure); on
 // an Async PENDING success the outcome carries an empty conv-id and the agent
 // is enrolled later by the sweeper.
-func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failure *spawnFailure) {
+func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *core.SpawnOutcome, failure *spawnFailure) {
 	if db.IsExternalStewardConv(p.SpawnedByConv) && !p.externalStewardGated {
 		return nil, &spawnFailure{Status: http.StatusForbidden, Kind: externalStewardCeilingCode,
 			Msg: "an external steward starts workers only through its pinned agent.spawn grant"}
@@ -209,8 +210,8 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 
 	// An import that lands offline needs history it can resume.
 	if p.NoLaunch && p.BundleHistory == nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "no_start",
-			"only an import whose conversation lands can land offline"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "no_start",
+			Msg: "only an import whose conversation lands can land offline"}
 	}
 
 	// The start begins here: its thread is written first, so that everybody sees whose task it
@@ -272,7 +273,7 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 		materialized, cleanup, err := prepareCodexSSHWorkaroundForNewLaunch(
 			*p.EffectiveSandbox, label, activeSSHWorkaround)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "spawn", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn", Msg: err.Error()}
 		}
 		p.EffectiveSandbox = &materialized
 		agentDirectoryCleanup = cleanup
@@ -357,13 +358,13 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 			return nil
 		}
 		if !spawnHarness.SupportsHistoryTransfer() || spawnHarness.History.Format() != p.BundleHistory.Format {
-			return &spawnFailure{http.StatusBadRequest, "history", "resolved harness cannot resume this history format"}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "history", Msg: "resolved harness cannot resume this history format"}
 		}
 		var err error
 		importedID, importedCleanup, err = importBundleHistory(spawnHarness, p.BundleHistory, p.Cwd)
 		if err != nil {
 			importedCleanup = func() {}
-			return &spawnFailure{http.StatusBadRequest, "history", "install imported history: " + err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "history", Msg: "install imported history: " + err.Error()}
 		}
 		return nil
 	}
@@ -440,7 +441,7 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 	// label collision the launch fails against a pre-existing LIVE session
 	// (runNew's liveOwnerConflict guard) whose row a label-keyed delete
 	// would then destroy.
-	launchFailed := func(err error) (*spawnOutcome, *spawnFailure) {
+	launchFailed := func(err error) (*core.SpawnOutcome, *spawnFailure) {
 		managedStarted = false // confirmed failed launch relinquishes its overlay
 		importedCleanup()
 		importedCleanup = func() {}
@@ -462,8 +463,8 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 			discardPrivateOpenCodeState = nil
 		}
 		federationSpawnFailed(p.AgentID, "spawn", err.Error())
-		return nil, &spawnFailure{http.StatusInternalServerError, "spawn",
-			"failed to launch tclaude session new: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+			Msg: "failed to launch tclaude session new: " + err.Error()}
 	}
 
 	wrapperFailure := registerWrapperFailureSignal(label)
@@ -624,7 +625,7 @@ type spawnSettle struct {
 // reported as a failure: the enrollment is preserved because the child may
 // still come up, and that child needs its routes. Revoking it would strand a
 // live agent without them.
-func (st spawnSettle) enrolledLaunch(tmuxSession string) (*spawnOutcome, *spawnFailure, bool) {
+func (st spawnSettle) enrolledLaunch(tmuxSession string) (*core.SpawnOutcome, *spawnFailure, bool) {
 	p, label, preConvID, preMsgID, briefingInlined := st.p, st.label, st.preConvID, st.preMsgID, st.briefingInlined
 	launchEnroll, launchedAt, pendingHeld := st.launchEnroll, st.launchedAt, st.pendingHeld
 	spawnHarness, spawnArgs, focus := st.harness, st.args, st.focus
@@ -660,8 +661,8 @@ func (st spawnSettle) enrolledLaunch(tmuxSession string) (*spawnOutcome, *spawnF
 		// makes fast terminal clients attach to a session that may never exist.
 		// Reported unconfirmed, yet the route-helper credential stays: true.
 		markBriefingConsumed(preConvID, preMsgID, briefingInlined)
-		return nil, &spawnFailure{http.StatusGatewayTimeout, spawnUnconfirmedKind,
-			"launch enrollment was preserved, but no live tmux pane appeared before the startup deadline"}, true
+		return nil, &spawnFailure{Status: http.StatusGatewayTimeout, Kind: core.SpawnUnconfirmedKind,
+			Msg: "launch enrollment was preserved, but no live tmux pane appeared before the startup deadline"}, true
 	}
 	focus.open(tmuxSession)
 	markBriefingConsumed(preConvID, preMsgID, briefingInlined)
@@ -693,18 +694,18 @@ func (st spawnSettle) enrolledLaunch(tmuxSession string) (*spawnOutcome, *spawnF
 
 // Conv-id resolved within the poll: finish enrollment inline (Codex, or CC
 // with the legacy-injection revert flag) and inject the rename + welcome.
-func (st spawnSettle) discoveredConv(convID, tmuxSession string) (*spawnOutcome, *spawnFailure, bool) {
+func (st spawnSettle) discoveredConv(convID, tmuxSession string) (*core.SpawnOutcome, *spawnFailure, bool) {
 	g, p, label, pendingHeld, focus := st.g, st.p, st.label, st.pendingHeld, st.focus
 	if p.CodexAppServer && !awaitCodexAppServerLaunchReady(convID, label) {
 		stopFailedCodexAppServerLaunch(convID, label, label)
-		return nil, &spawnFailure{http.StatusServiceUnavailable, "codex_app_server_unavailable",
-			"Codex app-server was explicitly selected but the verified control handle did not become ready"}, false
+		return nil, &spawnFailure{Status: http.StatusServiceUnavailable, Kind: "codex_app_server_unavailable",
+			Msg: "Codex app-server was explicitly selected but the verified control handle did not become ready"}, false
 	}
 	if pendingHeld {
 		claimed, err := db.ClaimPendingSpawnAndBindAgent(label, convID, p.AgentID, "spawn")
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "identity",
-				"failed to bind reserved agent " + p.AgentID + " to spawned conv " + convID + ": " + err.Error()}, false
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "identity",
+				Msg: "failed to bind reserved agent " + p.AgentID + " to spawned conv " + convID + ": " + err.Error()}, false
 		}
 		if !claimed {
 			// A concurrent pending back-fill claimed the row and owns the
@@ -716,8 +717,8 @@ func (st spawnSettle) discoveredConv(convID, tmuxSession string) (*spawnOutcome,
 				if lookupErr != nil {
 					detail = lookupErr.Error()
 				}
-				return nil, &spawnFailure{http.StatusConflict, "identity",
-					"pending spawn " + label + " was canceled or conflicted: " + detail}, false
+				return nil, &spawnFailure{Status: http.StatusConflict, Kind: "identity",
+					Msg: "pending spawn " + label + " was canceled or conflicted: " + detail}, false
 			}
 			return launchedOutcome(p, label, convID, tmuxSession, focus.mode), nil, true
 		}
@@ -753,18 +754,18 @@ func (st spawnSettle) discoveredConv(convID, tmuxSession string) (*spawnOutcome,
 // gate, and the sweeper back-fills the enrollment once the conv-id
 // appears. Restart-safe: the row carries everything finishSpawnEnrollment
 // needs.
-func (st spawnSettle) pendingAsync(tmuxSession string) (*spawnOutcome, *spawnFailure, bool) {
+func (st spawnSettle) pendingAsync(tmuxSession string) (*core.SpawnOutcome, *spawnFailure, bool) {
 	g, p, label, launchedAt, focus := st.g, st.p, st.label, st.launchedAt, st.focus
 	spawnHarness, pollBudget, backgroundBackfillBudget := st.harness, st.pollBudget, st.backgroundBackfillBudget
 	focus.open(tmuxSession) // belt-and-suspenders: open the pane even if it came up slow
 	ps, err := db.GetPendingSpawn(label)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io",
-			"failed to verify pending spawn reservation " + label + ": " + err.Error()}, false
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "failed to verify pending spawn reservation " + label + ": " + err.Error()}, false
 	}
 	if ps == nil || ps.AgentID != p.AgentID {
-		return nil, &spawnFailure{http.StatusConflict, "identity",
-			"pending spawn " + label + " was canceled before its response"}, false
+		return nil, &spawnFailure{Status: http.StatusConflict, Kind: "identity",
+			Msg: "pending spawn " + label + " was canceled before its response"}, false
 	}
 	slog.Info("spawn: conv-id not yet materialised; recorded pending spawn",
 		"label", label, "group", g.Name, "harness", p.Harness)
@@ -780,8 +781,8 @@ func (st spawnSettle) pendingAsync(tmuxSession string) (*spawnOutcome, *spawnFai
 // conv-id now, so a timeout is a hard failure — unchanged from before inc2.
 func (st spawnSettle) timedOut() *spawnFailure {
 	label, pollBudget := st.label, st.pollBudget
-	return &spawnFailure{http.StatusGatewayTimeout, "timeout",
-		"spawned session " + label + " but conv-id never materialised within " + pollBudget.String() +
+	return &spawnFailure{Status: http.StatusGatewayTimeout, Kind: "timeout",
+		Msg: "spawned session " + label + " but conv-id never materialised within " + pollBudget.String() +
 			" — the session may still come up; check `tclaude session attach " + label + "`"}
 }
 
@@ -792,7 +793,7 @@ func (st spawnSettle) timedOut() *spawnFailure {
 // returns that failure as wrapperErr instead, for executeSpawn's confirmed-
 // failure unwind.
 func (st spawnSettle) conclude(convID, tmuxSession string, wrapperFailure chan error) (
-	outcome *spawnOutcome, failure *spawnFailure, keepRouteHelper bool, wrapperErr error) {
+	outcome *core.SpawnOutcome, failure *spawnFailure, keepRouteHelper bool, wrapperErr error) {
 	switch {
 	case st.launchEnroll:
 		// Final wrapper-failure check: distinguish a reported wrapper failure
@@ -1035,14 +1036,14 @@ func reserveLaunch(g *db.AgentGroup, p *spawnParams, label, preConvID, routeHelp
 	pendingHeld = reservedPending || p.pendingSpawnLabel != ""
 	if reservedPending {
 		if g == nil {
-			return false, false, &spawnFailure{http.StatusInternalServerError, "spawn", "ungrouped asynchronous spawn is not supported"}
+			return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn", Msg: "ungrouped asynchronous spawn is not supported"}
 		}
 		if p.AgentID == "" {
 			p.AgentID = db.NewAgentID()
 		}
 		if err := db.InsertPendingSpawn(pendingSpawnFromParams(g, *p, label)); err != nil {
-			return false, false, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to reserve pending spawn " + label + ": " + err.Error()}
+			return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to reserve pending spawn " + label + ": " + err.Error()}
 		}
 	}
 	return reservedPending, pendingHeld, nil
@@ -1094,7 +1095,7 @@ func stageRouteHelper(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Spaw
 			agentID = p.AgentID
 		}
 		if agentErr != nil || strings.TrimSpace(agentID) == "" {
-			return "", &spawnFailure{http.StatusInternalServerError, "route_authority", "could not resolve route helper identity"}
+			return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "route_authority", Msg: "could not resolve route helper identity"}
 		}
 		var routeCredential, routeGeneration string
 		var credentialErr error
@@ -1104,7 +1105,7 @@ func stageRouteHelper(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Spaw
 			routeCredential, routeGeneration, credentialErr = mintRouteHelperCredential(agentID, preConvID)
 		}
 		if credentialErr != nil {
-			return "", &spawnFailure{http.StatusInternalServerError, "route_authority", "could not mint route helper credential: " + credentialErr.Error()}
+			return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "route_authority", Msg: "could not mint route helper credential: " + credentialErr.Error()}
 		}
 		spawnArgs.RouteHelperAgentID = agentID
 		spawnArgs.RouteHelperConvID = preConvID
@@ -1167,17 +1168,17 @@ func enrollBeforeLaunch(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Sp
 	if p.DarwinRouteCapable {
 		resolvedAgentID, resolveErr := db.AgentIDForConv(preConvID)
 		if resolveErr != nil {
-			return "", 0, false, &spawnFailure{http.StatusInternalServerError, "darwin_route_launch",
-				"resolve Darwin route agent identity: " + resolveErr.Error()}
+			return "", 0, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "darwin_route_launch",
+				Msg: "resolve Darwin route agent identity: " + resolveErr.Error()}
 		}
 		if p.DarwinRouteAgentID != "" && p.DarwinRouteAgentID != resolvedAgentID {
-			return "", 0, false, &spawnFailure{http.StatusConflict, "darwin_route_launch",
-				"darwin route agent identity does not match conversation owner"}
+			return "", 0, false, &spawnFailure{Status: http.StatusConflict, Kind: "darwin_route_launch",
+				Msg: "darwin route agent identity does not match conversation owner"}
 		}
 		p.DarwinRouteAgentID = resolvedAgentID
 		if p.DarwinRouteAgentID == "" {
-			return "", 0, false, &spawnFailure{http.StatusConflict, "darwin_route_launch",
-				"Darwin route-capable launch has no stable agent identity"}
+			return "", 0, false, &spawnFailure{Status: http.StatusConflict, Kind: "darwin_route_launch",
+				Msg: "Darwin route-capable launch has no stable agent identity"}
 		}
 		spawnArgs.DarwinRouteAgentID = p.DarwinRouteAgentID
 	}
@@ -1233,21 +1234,21 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 	rememberHTTPProxyLaunchGroup(label, g, p.PermissionOverrides)
 	resolvedCwd, err := resolveOpenCodeLaunchCwd(p.Cwd)
 	if err != nil {
-		return nil, spawnHarness, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, spawnHarness, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	p.Cwd = resolvedCwd
 	spawnArgs.Cwd = resolvedCwd
 	permissionJSON, err := openCodePermissionJSONForLaunch(
 		p.Cwd, p.HarnessBuiltinMode, p.ApprovalPolicy, p.ToolGovernance, p.EffectiveSandbox)
 	if err != nil {
-		return nil, spawnHarness, &spawnFailure{http.StatusUnprocessableEntity, "invalid_opencode_permission_policy",
-			"could not build OpenCode access-control policy: " + err.Error()}
+		return nil, spawnHarness, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_opencode_permission_policy",
+			Msg: "could not build OpenCode access-control policy: " + err.Error()}
 	}
 	implementation, implementationErr := sandboxpolicy.NormalizeImplementation(
 		p.SandboxImplementation)
 	if implementationErr != nil {
-		return nil, spawnHarness, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_network", implementationErr.Error()}
+		return nil, spawnHarness, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_network", Msg: implementationErr.Error()}
 	}
 	if implementation == sandboxpolicy.ImplementationTclaudeLayer {
 		if p.AgentID == "" {
@@ -1255,8 +1256,8 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 		}
 		discard, allocationErr := claimPrivateOpenCodeState(p.AgentID)
 		if allocationErr != nil {
-			return nil, spawnHarness, &spawnFailure{http.StatusInternalServerError, "spawn",
-				"failed to allocate private OpenCode state: " + allocationErr.Error()}
+			return nil, spawnHarness, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "failed to allocate private OpenCode state: " + allocationErr.Error()}
 		}
 		if discard != nil {
 			*discardPrivateOpenCodeState = discard
@@ -1281,23 +1282,23 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 		label,
 	)
 	if err != nil {
-		return nil, spawnHarness, &spawnFailure{http.StatusUnprocessableEntity, "unsupported_sandbox_profile_network", err.Error()}
+		return nil, spawnHarness, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_network", Msg: err.Error()}
 	}
 	resourceCgroupDir, resourceCleanup, resourceErr := prepareManagedServerResourceCgroup(
 		label, p.EffectiveSandbox, p.SandboxImplementation, p.AllowUnenforcedSandbox, false)
 	if resourceErr != nil {
-		return nil, spawnHarness, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_resource_limits", resourceErr.Error()}
+		return nil, spawnHarness, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_resource_limits", Msg: resourceErr.Error()}
 	}
 	resourceStep := undo.Add(resourceCleanup)
 
 	if p.BundleHistory != nil {
 		if err = prepareOpenCodeTclaudeLayerState(sandboxSpec); err != nil {
-			return nil, spawnHarness, &spawnFailure{http.StatusInternalServerError, "history", err.Error()}
+			return nil, spawnHarness, &spawnFailure{Status: http.StatusInternalServerError, Kind: "history", Msg: err.Error()}
 		}
 		spawnHarness, err = openCodeHistoryForAgent(spawnHarness, p.AgentID)
 		if err != nil {
-			return nil, spawnHarness, &spawnFailure{http.StatusInternalServerError, "history", err.Error()}
+			return nil, spawnHarness, &spawnFailure{Status: http.StatusInternalServerError, Kind: "history", Msg: err.Error()}
 		}
 		if fail := installHistory(spawnHarness); fail != nil {
 			return nil, spawnHarness, fail
@@ -1322,8 +1323,8 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 				p.SandboxImplementation, sandboxSpec, "")
 		}
 		if err != nil {
-			return nil, spawnHarness, &spawnFailure{http.StatusInternalServerError, "spawn",
-				"failed to start managed OpenCode server: " + err.Error()}
+			return nil, spawnHarness, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "failed to start managed OpenCode server: " + err.Error()}
 		}
 		// The running server owns its cgroup now; stopping it is the undo.
 		resourceStep.Release()
@@ -1364,30 +1365,30 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 // happens when the launch actually ends) and owned exactly once, instead of
 // racing a response that returns mid-launch. Pre-flight failures return
 // before that hand-off, leaving the synchronous cleanup in place.
-func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanup *bool) (*spawnOutcome, *spawnFailure) {
+func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanup *bool) (*core.SpawnOutcome, *spawnFailure) {
 	if g == nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "spawn", "ungrouped asynchronous spawn is not supported"}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn", Msg: "ungrouped asynchronous spawn is not supported"}
 	}
 	// Cheap, deterministic pre-flights — a bad launch cwd or an unbuildable
 	// access-control policy must fail the dialog now, exactly as the inline
 	// path would, before anything durable is written.
 	resolvedCwd, err := resolveOpenCodeLaunchCwd(p.Cwd)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	p.Cwd = resolvedCwd
 	if _, err := openCodePermissionJSONForLaunch(
 		p.Cwd, p.HarnessBuiltinMode, p.ApprovalPolicy, p.ToolGovernance, p.EffectiveSandbox); err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity, "invalid_opencode_permission_policy",
-			"could not build OpenCode access-control policy: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_opencode_permission_policy",
+			Msg: "could not build OpenCode access-control policy: " + err.Error()}
 	}
 	if p.AgentID == "" {
 		p.AgentID = db.NewAgentID()
 	}
 	implementation, err := sandboxpolicy.NormalizeImplementation(p.SandboxImplementation)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_network", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_network", Msg: err.Error()}
 	}
 	var discardPrivateState func()
 	defer func() {
@@ -1397,15 +1398,15 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	}()
 	if implementation == sandboxpolicy.ImplementationTclaudeLayer {
 		if discardPrivateState, err = claimPrivateOpenCodeState(p.AgentID); err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "spawn",
-				"failed to allocate private OpenCode state: " + err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "failed to allocate private OpenCode state: " + err.Error()}
 		}
 	}
 	if _, err := openCodeTclaudeLayerLaunchSpec(
 		p.SandboxImplementation, p.Cwd, p.GitWorktreeWriteDirs, p.EffectiveSandbox,
 		p.AgentID); err != nil {
-		return nil, &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_network", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_network", Msg: err.Error()}
 	}
 
 	// The sequence is consumed at most once per spawn: either the layered
@@ -1421,22 +1422,22 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 		label, privateRootCleanup, reserveErr =
 			reserveUniqueSpawnPrivateAttachmentRootWith(nextLabel)
 		if reserveErr != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "spawn",
-				"could not reserve private attachment root: " + reserveErr.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "could not reserve private attachment root: " + reserveErr.Error()}
 		}
 	} else {
 		label = nextLabel()
 	}
 	if err := db.SetFederationSpawnLaunchLabel(p.AgentID, label); err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if err := db.SetFederationBundleLaunchLabel(p.AgentID, label); err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if err := db.InsertPendingSpawn(pendingSpawnFromParams(g, p, label)); err != nil {
 		privateRootCleanup()
-		return nil, &spawnFailure{http.StatusInternalServerError, "io",
-			"failed to reserve pending spawn " + label + ": " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "failed to reserve pending spawn " + label + ": " + err.Error()}
 	}
 
 	continuation := p
@@ -1448,7 +1449,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	*syncProofCleanup = false // the continuation owns the proof markers now
 
 	type deferredResult struct {
-		out  *spawnOutcome
+		out  *core.SpawnOutcome
 		fail *spawnFailure
 	}
 	// mu + responded pick exactly one owner for the outcome: either the
@@ -1458,9 +1459,9 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	var mu sync.Mutex
 	responded := false
 	done := make(chan deferredResult, 1)
-	deferredSpawnsRunning.Store(label, struct{}{})
+	core.DeferredSpawnsRunning.Store(label, struct{}{})
 	goBackground(func() {
-		defer deferredSpawnsRunning.Delete(label)
+		defer core.DeferredSpawnsRunning.Delete(label)
 		out, fail := executeSpawn(g, continuation)
 		if fail != nil {
 			// The failed continuation cannot claim this reservation. Do not
@@ -1494,7 +1495,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	// unconfirmed launch, leave the request launching and never file the
 	// needs-approval notice. federationSpawnFailed is a no-op when the launch
 	// already reported it.
-	inline := func(r deferredResult) (*spawnOutcome, *spawnFailure) {
+	inline := func(r deferredResult) (*core.SpawnOutcome, *spawnFailure) {
 		if r.fail != nil {
 			federationSpawnFailed(p.AgentID, r.fail.Kind, r.fail.Msg)
 		}
@@ -1530,7 +1531,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	if p.AutoFocus && p.AutoFocusWeb {
 		focusMode = "browser"
 	}
-	return &spawnOutcome{AgentID: p.AgentID, ConvID: "", Label: label,
+	return &core.SpawnOutcome{AgentID: p.AgentID, ConvID: "", Label: label,
 		Harness: p.Harness, Model: p.Model, Effort: p.Effort, FocusMode: focusMode}, nil
 }
 
@@ -1562,13 +1563,6 @@ func spawnGroupName(g *db.AgentGroup) string {
 		return ""
 	}
 	return g.Name
-}
-
-func spawnGroupID(g *db.AgentGroup) int64 {
-	if g == nil {
-		return 0
-	}
-	return g.ID
 }
 
 func pendingSpawnFromParams(g *db.AgentGroup, p spawnParams, label string) *db.PendingSpawn {

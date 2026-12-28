@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -307,7 +308,7 @@ func handleFederationShareAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "spool", err.Error())
 		return
 	}
-	row, err := queueFederatedEnvelope(fedOutgoing{envelopeID: d.ID, fromConv: fromConv, peer: peer, kind: proto.KindBundleOffer, toLabel: in.Group + "@" + peerDisplay(peer), subject: "agent offer " + d.ID, preview: summary, ttl: time.Until(d.ExpiresAt), payload: d})
+	row, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: d.ID, FromConv: fromConv, Peer: peer, Kind: proto.KindBundleOffer, ToLabel: in.Group + "@" + peerDisplay(peer), Subject: "agent offer " + d.ID, Preview: summary, Ttl: time.Until(d.ExpiresAt), Payload: d})
 	if err != nil {
 		cleanup()
 		writeFedErr(w, err)
@@ -515,7 +516,7 @@ func importFederationAgentOffer(w http.ResponseWriter, r *http.Request, o *db.Fe
 		inner.ContentLength = 0
 		if !apply {
 			// The look before the import says nothing of the import's own row.
-			inner = inner.WithContext(context.WithValue(inner.Context(), auditResultContextKey{}, &auditResult{}))
+			inner = inner.WithContext(context.WithValue(inner.Context(), core.AuditResultContextKey{}, &core.AuditResult{}))
 		}
 		if identity != nil && apply {
 			inner = inner.WithContext(context.WithValue(inner.Context(), federationIdentityLaunchKey{}, federationIdentityLaunch{reserved, o.Descriptor.ID}))

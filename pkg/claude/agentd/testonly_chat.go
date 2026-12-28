@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
@@ -60,10 +61,10 @@ func ChatSharedUncountedForTest() func() {
 // ResetChatTheresForTest forgets the posts that were read on other machines.
 func ResetChatTheresForTest() {
 	onlyInTests()
-	chatTheresRead.Lock()
-	defer chatTheresRead.Unlock()
-	clear(chatTheresRead.texts)
-	clear(chatTheresRead.reading)
+	core.ChatTheresRead.Lock()
+	defer core.ChatTheresRead.Unlock()
+	clear(core.ChatTheresRead.Texts)
+	clear(core.ChatTheresRead.Reading)
 	chatOperatorTexts.Lock()
 	defer chatOperatorTexts.Unlock()
 	clear(chatOperatorTexts.texts)
@@ -79,7 +80,7 @@ func SetChatSendingRunForTest(run func(func())) func() {
 
 func TidyChatFilesOnTheWayForTest() {
 	onlyInTests()
-	tidyChatFilesOnTheWay()
+	core.TidyChatFilesOnTheWay()
 }
 
 // SetChatPieceFreedForTest hears of each piece of a file that has gone out and freed its place.

@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
@@ -385,7 +386,7 @@ func teleportPeerCapacity(peer string, limit int) error {
 			if err != nil {
 				return err
 			}
-			if isConvOnlineInSessions(sessions, alive) {
+			if core.IsConvOnlineInSessions(sessions, alive) {
 				used++
 			}
 		}
@@ -420,7 +421,7 @@ func teleportPeerCapacity(peer string, limit int) error {
 		if err != nil {
 			return err
 		}
-		if isConvOnlineInSessions(sessions, alive) {
+		if core.IsConvOnlineInSessions(sessions, alive) {
 			used++
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Task board assignment and reports (tcl-2eeakl, docs/taskboard.md).
@@ -394,7 +395,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		}
 		switch {
 		case take, target == db.OperatorAssignee:
-		case note.queued():
+		case note.Queued():
 			subject, text := taskboardQueuedNote(g, out, by, note)
 			sent = n.mail(boardopts.RecipientAssignee, target, targetConv, subject, taskboardWithNote(r, by, words, text))
 		case hold != "":
@@ -584,7 +585,7 @@ func handleTaskboardMine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	views := []taskboardTaskView{}
+	views := []core.TaskboardTaskView{}
 	readable := map[string]bool{}
 	for _, a := range assigned {
 		// Only the groups the agent is still an active member of and reads:
@@ -609,10 +610,10 @@ func handleTaskboardMine(w http.ResponseWriter, r *http.Request) {
 }
 
 type taskboardWritersView struct {
-	Group   string              `json:"group"`
-	Locked  bool                `json:"locked"`
-	Writers []taskboardAgentRef `json:"writers"`
-	SetBy   string              `json:"set_by,omitempty"`
+	Group   string                   `json:"group"`
+	Locked  bool                     `json:"locked"`
+	Writers []core.TaskboardAgentRef `json:"writers"`
+	SetBy   string                   `json:"set_by,omitempty"`
 }
 
 func writeTaskboardWriters(w http.ResponseWriter, g *db.AgentGroup) {
@@ -621,9 +622,9 @@ func writeTaskboardWriters(w http.ResponseWriter, g *db.AgentGroup) {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	out := taskboardWritersView{Group: g.Name, Locked: lock.Locked, Writers: []taskboardAgentRef{}, SetBy: lock.SetBy}
+	out := taskboardWritersView{Group: g.Name, Locked: lock.Locked, Writers: []core.TaskboardAgentRef{}, SetBy: lock.SetBy}
 	for _, id := range lock.Writers {
-		out.Writers = append(out.Writers, taskboardAgentRef{AgentID: id, Name: taskboardAgentName(id)})
+		out.Writers = append(out.Writers, core.TaskboardAgentRef{AgentID: id, Name: taskboardAgentName(id)})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

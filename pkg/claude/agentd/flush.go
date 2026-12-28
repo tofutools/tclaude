@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -9,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -27,14 +26,6 @@ type flushSender func(m *db.AgentMessage, nudge string) (delivered bool)
 // short enough that the human perceives "queue clears as soon as
 // the agent comes back."
 const flushMinInterval = 5 * time.Second
-
-// Failed first-delivery nudges retry exponentially per message, capped so a
-// broken pane remains observable/recoverable without being spammed. Attempt
-// metadata is durable on agent_messages; these are policy timings only.
-var (
-	nudgeRetryBase = 30 * time.Second
-	nudgeRetryMax  = 5 * time.Minute
-)
 
 var (
 	flushDebounceMu sync.Mutex
@@ -124,12 +115,12 @@ func flushAgent(agentID string) int {
 	if head == "" {
 		return 0
 	}
-	if sess, probe := probeNudgeSession(head); sess == nil {
-		if probe == nudgeSessionIndeterminate {
+	if sess, probe := core.ProbeNudgeSession(head); sess == nil {
+		if probe == core.NudgeSessionIndeterminate {
 			slog.Warn("flush: holding regular nudges after indeterminate liveness probe", "agent", agentID)
 			return 0
 		}
-		if noticeGap() > 0 {
+		if core.NoticeGap() > 0 {
 			// They stay queued, and are one summary when it is back.
 			return 0
 		}
@@ -146,7 +137,7 @@ func flushAgent(agentID string) int {
 			msgs, err := db.ListUndeliveredForAgent(agentID)
 			return withoutChatUnread(agentID, msgs, func() bool { return chatNoticeMayGoTo(agentID, head) }), err
 		},
-		func() bool { return deliverablePane(head) },
+		func() bool { return core.DeliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
 }
 
@@ -156,12 +147,12 @@ func flushAgent(agentID string) int {
 // which flushAgent owns. The flushSender seam stays so tests can stub the
 // tmux side. Returns the number claimed.
 func flush(convID string, send flushSender) int {
-	if sess, probe := probeNudgeSession(convID); sess == nil {
-		if probe == nudgeSessionIndeterminate {
+	if sess, probe := core.ProbeNudgeSession(convID); sess == nil {
+		if probe == core.NudgeSessionIndeterminate {
 			slog.Warn("flush: holding regular nudges after indeterminate liveness probe", "conv", convID)
 			return 0
 		}
-		if noticeGap() > 0 {
+		if core.NoticeGap() > 0 {
 			return 0
 		}
 		suppressed, err := db.SuppressOfflineRegularNudgesForExactConv(convID, time.Now())
@@ -174,7 +165,7 @@ func flush(convID string, send flushSender) int {
 	}
 	return flushQueue(convID, "conv:"+convID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv(convID) },
-		func() bool { return deliverablePane(convID) },
+		func() bool { return core.DeliverablePane(convID) },
 		send)
 }
 
@@ -202,7 +193,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	if len(msgs) == 0 {
 		return 0
 	}
-	gap := noticeGap()
+	gap := core.NoticeGap()
 	if !canDeliver() {
 		slog.Debug("flush: holding queued mail; recipient offline or awaiting human input",
 			"target", label, "queued", len(msgs))
@@ -211,11 +202,11 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	var inOrder, alone, rest []*db.AgentMessage
 	urgent := false
 	for _, m := range msgs {
-		if chatIsOffFor(m) {
+		if core.ChatIsOffFor(m) {
 			continue
 		}
 		switch {
-		case !nudgeRetryDue(m, time.Now()):
+		case !core.NudgeRetryDue(m, time.Now()):
 		case gap == 0 || noticeInOrder(m):
 			inOrder = append(inOrder, m)
 		case noticeStandingOrder(m):
@@ -246,12 +237,12 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	if len(alone)+len(rest) == 0 {
 		return delivered
 	}
-	sess := pickNudgeSession(convID)
-	if sess != nil && harnessStarting(sess, noticeNow()) {
+	sess := core.PickNudgeSession(convID)
+	if sess != nil && core.HarnessStarting(sess, core.NoticeNow()) {
 		wakeQueueLater(convID, label, gap, true)
 		return delivered
 	}
-	anything, taken := noticeWaits(convID, sess, noticeNow())
+	anything, taken := noticeWaits(convID, sess, core.NoticeNow())
 	if sess == nil || (sess.Status != session.StatusIdle && sess.Status != session.StatusError) {
 		// A standing order belongs to a turn of its own, see sendNudgeBracket.
 		alone = nil
@@ -292,7 +283,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 				slog.Warn("flush: the summary has no list", "target", label, "error", err)
 				return fmt.Sprintf("[system: %d messages wait for you (#%d to #%d). All: tclaude agent inbox status]", len(claimed), claimed[0].ID, claimed[len(claimed)-1].ID), false
 			}
-			return summaryNotice("", items, olderUnread(convID), noticeNow()), false
+			return summaryNotice("", items, olderUnread(convID), core.NoticeNow()), false
 		})
 	}
 	return delivered
@@ -352,7 +343,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	if gap {
 		before, _ = db.LastAgentNotice(convID)
 		// Before it is sent: the harness may take it before the sender returns.
-		if err := db.SetAgentNotice(convID, last.ID, noticeNow()); err != nil {
+		if err := db.SetAgentNotice(convID, last.ID, core.NoticeNow()); err != nil {
 			slog.Warn("flush: the notice's time could not be stored", "error", err, "msg_id", last.ID)
 		}
 	}
@@ -362,7 +353,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 			_ = db.RestoreAgentNotice(convID, last.ID, before)
 		}
 		slog.Warn("flush: nudge failed; queued for retry", "msg_id", last.ID, "messages", len(claims), "to", last.ToConv,
-			"attempt", last.NudgeAttempts+1, "retry_in", nudgeRetryDelay(last.NudgeAttempts+1))
+			"attempt", last.NudgeAttempts+1, "retry_in", core.NudgeRetryDelay(last.NudgeAttempts+1))
 		return 0
 	}
 	told()
@@ -382,34 +373,10 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		if consumed {
 			chatToldWhole(c.m)
 		}
-		forgetChatThereText(c.m.ID)
+		core.ForgetChatThereText(c.m.ID)
 		delivered++
 	}
 	return delivered
-}
-
-func nudgeRetryDue(m *db.AgentMessage, now time.Time) bool {
-	if m.NudgeAttempts <= 0 || m.NudgeAttemptedAt.IsZero() {
-		return true
-	}
-	return !now.Before(m.NudgeAttemptedAt.Add(nudgeRetryDelay(m.NudgeAttempts)))
-}
-
-func nudgeRetryDelay(attempts int) time.Duration {
-	if attempts <= 0 || nudgeRetryBase <= 0 {
-		return 0
-	}
-	d := nudgeRetryBase
-	for i := 1; i < attempts && d < nudgeRetryMax; i++ {
-		if d > nudgeRetryMax/2 {
-			return nudgeRetryMax
-		}
-		d *= 2
-	}
-	if d > nudgeRetryMax {
-		return nudgeRetryMax
-	}
-	return d
 }
 
 // realFlushSender is the production sender for the exact-conv drain. Looks
@@ -432,8 +399,8 @@ func sendNudgeBracket(toConv string, m *db.AgentMessage, nudge string) bool {
 	if m == nil {
 		return false
 	}
-	sess := pickNudgeSession(toConv)
-	if sess == nil || isAwaitingHumanInput(sess.Status) {
+	sess := core.PickNudgeSession(toConv)
+	if sess == nil || core.IsAwaitingHumanInput(sess.Status) {
 		return false
 	}
 	var (
@@ -623,68 +590,4 @@ func commandInputConv(convID string) bool {
 		}
 	}
 	return false
-}
-
-// pickNudgeSession returns the most-recent row whose tmux pane answers the
-// timeout-bounded delivery liveness probe. Keeping the gate and sender on one
-// selector ensures the status checked before a claim belongs to the pane the
-// nudge will target afterward.
-func pickNudgeSession(convID string) *db.SessionRow {
-	sess, _ := probeNudgeSession(convID)
-	return sess
-}
-
-type nudgeSessionProbe int
-
-const (
-	nudgeSessionOffline nudgeSessionProbe = iota
-	nudgeSessionAlive
-	nudgeSessionIndeterminate
-)
-
-// probeNudgeSession distinguishes a positively absent pane from a probe that
-// failed before it could establish liveness. Only the former is safe for the
-// irreversible offline-notification suppression policy.
-func probeNudgeSession(convID string) (*db.SessionRow, nudgeSessionProbe) {
-	candidates, err := db.FindSessionsByConvID(convID)
-	if err != nil {
-		return nil, nudgeSessionIndeterminate
-	}
-	indeterminate := false
-	for _, c := range candidates {
-		if c.TmuxSession == "" {
-			continue
-		}
-		switch probeNudgeTmuxSession(c.TmuxSession) {
-		case nudgeSessionAlive:
-			return c, nudgeSessionAlive
-		case nudgeSessionIndeterminate:
-			indeterminate = true
-		}
-	}
-	if indeterminate {
-		return nil, nudgeSessionIndeterminate
-	}
-	return nil, nudgeSessionOffline
-}
-
-// probeNudgeTmuxSession is the delivery-specific liveness probe. It mirrors
-// session.IsTmuxSessionAlive's exact target, but runs under the same deadline
-// as send-keys so a stuck has-session cannot hold nudgeState.running forever.
-func probeNudgeTmuxSession(sessionName string) nudgeSessionProbe {
-	err := runTmuxCommand("has-session", "-t", clcommon.ExactTarget(sessionName))
-	if err == nil {
-		return nudgeSessionAlive
-	}
-	if errors.Is(err, errTmuxCommandTimeout) {
-		slog.Warn("nudge liveness probe timed out", "tmux", sessionName, "error", err)
-		return nudgeSessionIndeterminate
-	}
-	// tmux ran has-session and said no: an exit status over exec, a %error
-	// over control mode.
-	if clcommon.IsTmuxCommandFailure(err) {
-		return nudgeSessionOffline
-	}
-	slog.Warn("nudge liveness probe failed", "tmux", sessionName, "error", err)
-	return nudgeSessionIndeterminate
 }
