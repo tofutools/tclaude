@@ -4,70 +4,13 @@ import (
 	"encoding/json"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
-
-// Stage stages a download on this node as the peer and answers the staging
-// job's own reply.
-func (h *peerProcessHarness) Stage(t *testing.T, path string) (int, string) {
-	t.Helper()
-	return h.AwaitJob(t, "POST", "/api/peer-downloads", map[string]any{"path": path})
-}
-
-// FinishUpload finishes a staged upload on path and answers the route's own
-// reply.
-func (h *peerProcessHarness) FinishUpload(t *testing.T, id, path, contentType string) (int, string) {
-	t.Helper()
-	return h.AwaitJob(t, "POST", "/api/peer-uploads/finish", map[string]any{"id": id, "path": path, "content_type": contentType})
-}
-
-// AwaitJob sends a peer view job request and answers the job's own reply.
-func (h *peerProcessHarness) AwaitJob(t *testing.T, method, path string, payload any) (int, string) {
-	t.Helper()
-	code, body := h.Call(method, path, payload)
-	if code != 202 {
-		return code, body
-	}
-	var started struct {
-		Job string `json:"peer_job"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &started))
-	var state struct {
-		Status string `json:"status"`
-		Result *struct {
-			Status int    `json:"status"`
-			Body   []byte `json:"body"`
-		} `json:"result"`
-	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		code, body = h.Call("GET", "/api/peer-view-jobs/"+started.Job, nil)
-		require.Equal(t, 200, code, body)
-		require.NoError(t, json.Unmarshal([]byte(body), &state))
-		if state.Status == "done" {
-			return state.Result.Status, string(state.Result.Body)
-		}
-		require.True(t, time.Now().Before(deadline), "the peer view job never finished")
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func stagedID(t *testing.T, body string) string {
-	t.Helper()
-	var staged struct {
-		ID   string `json:"id"`
-		Size int64  `json:"size"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &staged))
-	require.NotEmpty(t, staged.ID, body)
-	require.Positive(t, staged.Size, body)
-	return staged.ID
-}
 
 // A restricted peer downloads a group's archive under groups.export and
 // sessions.files.read there; the grants are held again at every chunk read.

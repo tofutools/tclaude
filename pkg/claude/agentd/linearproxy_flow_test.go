@@ -1,16 +1,15 @@
 package agentd_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -27,73 +26,6 @@ import (
 // permission slug, and that no caller value can reach the GraphQL document.
 
 const linearProxyTestConv = "conv-linear-proxy"
-
-// linearRecorder captures every GraphQL request the daemon builds and replays
-// a scripted response. Capturing the document AND the variables separately is
-// the point: it is what lets a test assert that a caller's string landed in
-// `variables` and never in the document.
-type linearRecorder struct {
-	mu       sync.Mutex
-	Calls    []linearCall
-	Response func(call linearCall) (int, string)
-	Err      error
-}
-
-type linearCall struct {
-	Key       string
-	Query     string
-	Variables map[string]any
-}
-
-func (r *linearRecorder) Do(_ context.Context, key string, req any) (int, []byte, error) {
-	// req is agentd.linearRequest, unexported — round-trip it through JSON,
-	// which is also exactly what the real transport does with it.
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	var decoded struct {
-		Query     string         `json:"query"`
-		Variables map[string]any `json:"variables"`
-	}
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return 0, nil, err
-	}
-	call := linearCall{Key: key, Query: decoded.Query, Variables: decoded.Variables}
-
-	r.mu.Lock()
-	r.Calls = append(r.Calls, call)
-	respond := r.Response
-	stubErr := r.Err
-	r.mu.Unlock()
-
-	if stubErr != nil {
-		return 0, nil, stubErr
-	}
-	if respond == nil {
-		return http.StatusOK, []byte(`{"data":{}}`), nil
-	}
-	status, body := respond(call)
-	return status, []byte(body), nil
-}
-
-func (r *linearRecorder) Snapshot() []linearCall {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]linearCall(nil), r.Calls...)
-}
-
-func (r *linearRecorder) Count() int { return len(r.Snapshot()) }
-
-func (r *linearRecorder) SawAnyCall() bool { return r.Count() > 0 }
-
-// Only returns the single call the recorder saw.
-func (r *linearRecorder) Only(t *testing.T) linearCall {
-	t.Helper()
-	calls := r.Snapshot()
-	require.Len(t, calls, 1, "expected exactly one Linear call")
-	return calls[0]
-}
 
 // linearWorld builds a daemon world with an enrolled agent and an operator
 // policy. allowed == nil writes no linear_proxy block at all, which is the
@@ -131,21 +63,6 @@ func linearPost(t *testing.T, f *testharness.Flow, path string, body any) *httpt
 	t.Helper()
 	return testharness.Serve(f.Mux,
 		agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, path, body), linearProxyTestConv))
-}
-
-// issueJSON builds a scripted `issue` response for a given identifier/team.
-// It carries an `id` because the real linearQueryIssue selects one — the write
-// verbs mutate by that UUID rather than by the identifier.
-func issueJSON(identifier, teamKey string) string {
-	return `{"data":{"issue":{"id":"` + issueUUIDFor(identifier) + `","identifier":"` + identifier +
-		`","title":"A thing","url":"https://linear.app/acme/issue/` + identifier +
-		`","team":{"key":"` + teamKey + `","name":"Team"}}}}`
-}
-
-// issueUUIDFor is a stable fake UUID per identifier, so a test can assert that
-// the mutation carried the UUID and not the identifier.
-func issueUUIDFor(identifier string) string {
-	return "uuid-of-" + strings.ToLower(identifier)
 }
 
 // --- fail-closed configuration ---

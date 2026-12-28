@@ -8,69 +8,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
-	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
-	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-// peerProcessHarness is a federation harness whose node has a process
-// template store with a human-gate template ("gate") and a program one
-// ("prog"), a group "crew" with a member and a three-phase process.
-type peerProcessHarness struct {
-	*flowtest.FedHarness
-	Group  *db.AgentGroup
-	Member string // agent ID of crew's member
-	Call   func(method, path string, body any) (int, string)
-}
-
-func newPeerProcessHarness(t *testing.T) *peerProcessHarness {
-	t.Helper()
-	fh := newFedHarness(t)
-	root := filepath.Join(fh.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
-	t.Cleanup(processes.SetProcessStoreRootForTest(root))
-	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
-	putProcessRuntimeTemplate(t, root, processHumanGateTemplate("gate"))
-	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("prog", 1))
-	g := fh.F.HaveGroup("crew")
-	havePerformerAgent(t, fh.F, "crew", "proc-crew-member", "worker", "dev", "idle")
-	require.NoError(t, db.InitGroupProcess(g.ID, []db.ProcessPhase{
-		{Name: "design", Roles: []string{"architect"}},
-		{Name: "build", Roles: []string{"dev"}},
-		{Name: "review", Roles: []string{"reviewer"}},
-	}, "human"))
-	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
-	return &peerProcessHarness{
-		FedHarness: fh, Group: g, Member: agentIDOf(t, "proc-crew-member"),
-		Call: func(method, path string, body any) (int, string) {
-			t.Helper()
-			rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
-			return rec.Code, rec.Body.String()
-		},
-	}
-}
-
-func (h *peerProcessHarness) Grant(t *testing.T, slug, scope string) {
-	t.Helper()
-	body := map[string]any{"peer": "bob", "slug": slug}
-	if scope != "" {
-		body["scope"] = scope
-	}
-	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/grants", body)
-	require.Equal(t, 200, rec.Code, rec.Body.String())
-}
-
-func (h *peerProcessHarness) TrustUnrestricted(t *testing.T) {
-	t.Helper()
-	peer, err := db.GetFederationPeer(h.Peer.Id.ID())
-	require.NoError(t, err)
-	peer.TrustLevel = db.FederationTrustUnrestricted
-	require.NoError(t, db.TrustFederationPeer(*peer))
-}
 
 // Pins: a restricted peer without process grants reaches none of this
 // node's process runs nor advances a group's process, while unrestricted

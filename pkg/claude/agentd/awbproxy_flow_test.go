@@ -6,18 +6,17 @@ package agentd_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -34,66 +33,6 @@ import (
 // permission slug, and that the hard delete cannot happen by accident.
 
 const awbProxyTestConv = "conv-awb-proxy"
-
-// awbRecorder captures every HTTP request the daemon builds and replays a
-// scripted response. Capturing the fully-assembled URL is the point: it is what
-// lets a test assert that a workspace filter really was written, and that a
-// caller's string reached a query value rather than a path segment.
-type awbRecorder struct {
-	mu       sync.Mutex
-	Calls    []agentd.AWBProxyRequest
-	Response func(req agentd.AWBProxyRequest) (int, string)
-	Err      error
-}
-
-func (r *awbRecorder) Do(
-	_ context.Context, req agentd.AWBProxyRequest,
-) (int, []byte, http.Header, error) {
-	r.mu.Lock()
-	r.Calls = append(r.Calls, req)
-	respond := r.Response
-	stubErr := r.Err
-	r.mu.Unlock()
-
-	if stubErr != nil {
-		return 0, nil, nil, stubErr
-	}
-	if respond == nil {
-		return http.StatusOK, []byte(`{}`), nil, nil
-	}
-	status, body := respond(req)
-	return status, []byte(body), nil, nil
-}
-
-func (r *awbRecorder) Snapshot() []agentd.AWBProxyRequest {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]agentd.AWBProxyRequest(nil), r.Calls...)
-}
-
-func (r *awbRecorder) SawAnyCall() bool { return len(r.Snapshot()) > 0 }
-
-func (r *awbRecorder) Reset() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.Calls = nil
-}
-
-// Only returns the single call the recorder saw.
-func (r *awbRecorder) Only(t *testing.T) agentd.AWBProxyRequest {
-	t.Helper()
-	calls := r.Snapshot()
-	require.Len(t, calls, 1, "expected exactly one AWB call")
-	return calls[0]
-}
-
-// Last returns the final call, for the verbs that read before they write.
-func (r *awbRecorder) Last(t *testing.T) agentd.AWBProxyRequest {
-	t.Helper()
-	calls := r.Snapshot()
-	require.NotEmpty(t, calls, "expected at least one AWB call")
-	return calls[len(calls)-1]
-}
 
 // awbWorld builds a daemon world with an enrolled agent and an operator policy.
 // allowed == nil writes no awb_proxy block at all, which is the fail-closed

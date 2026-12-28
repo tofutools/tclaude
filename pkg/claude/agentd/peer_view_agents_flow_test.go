@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -57,46 +58,6 @@ func TestPeerViewOperatorPrincipalPins(t *testing.T) {
 	require.NoError(t, db.TrustFederationPeer(*peer))
 	require.Equal(t, 200, serve("GET", "/api/resilience/policies", nil), "an unrestricted operator runs the local dashboard route")
 	require.Equal(t, http.StatusOK, serve("POST", "/api/agents/"+aid+"/tags", map[string]any{"tags": []string{"remote"}}), "an unrestricted operator needs no grant")
-}
-
-// openAgentPeerView opens an inbound peer view whose open envelope names an
-// agent principal of the test peer, and returns the answer.
-func openAgentPeerView(t *testing.T, p *fedPeer, principal *proto.PeerViewAgent) (*stream.Conn, proto.PeerViewAnswerPayload) {
-	t.Helper()
-	kp, err := stream.NewKeyPair()
-	require.NoError(t, err)
-	sid := proto.NewEnvelopeID()
-	env := p.Envelope(proto.KindPeerViewOpen, proto.Endpoint{}, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub, Agent: principal})
-	p.Send(env)
-	var answer proto.PeerViewAnswerPayload
-	fedEventually(t, "peer view answer", func() bool {
-		for _, a := range p.Envelopes(proto.KindPeerViewAnswer) {
-			if a.InReplyTo == env.ID {
-				require.NoError(t, a.DecodePayload(&answer))
-				return true
-			}
-		}
-		return false
-	})
-	if !answer.OK {
-		return nil, answer
-	}
-	return fedPeerStream(t, p, sid, kp, answer.Key, true), answer
-}
-
-// agentPeerViewExchange runs one request through the real tunnel under an
-// agent principal.
-func agentPeerViewExchange(t *testing.T, p *fedPeer, principal *proto.PeerViewAgent, method, uri string, body any) peerViewWire {
-	t.Helper()
-	c, answer := openAgentPeerView(t, p, principal)
-	require.True(t, answer.OK, answer.Reason)
-	defer c.Close()
-	var raw []byte
-	if body != nil {
-		raw = mustJSON(t, body)
-	}
-	writePeerViewWire(t, c, peerViewWire{Method: method, URI: uri, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw})
-	return readPeerViewWire(t, c)
 }
 
 // The receiving node serves a peer's agent under the peer's grants, never

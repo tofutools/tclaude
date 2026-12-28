@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -14,22 +15,6 @@ import (
 
 // Each action below is recorded once, with who did it and on what, whether it
 // was done or refused, and without what was written in it.
-
-func auditRows(t *testing.T, verb string) []db.AuditLogEntry {
-	t.Helper()
-	rows, err := db.ListAuditLog(db.AuditLogFilter{Verb: verb})
-	require.NoError(t, err)
-	return rows
-}
-
-// requireOneAuditRow is the only row of verb, with the given status.
-func requireOneAuditRow(t *testing.T, verb string, status int) db.AuditLogEntry {
-	t.Helper()
-	rows := auditRows(t, verb)
-	require.Len(t, rows, 1, "rows with verb %q", verb)
-	assert.Equal(t, status, rows[0].Status, verb)
-	return rows[0]
-}
 
 func TestAudit_GitLabProxyActions(t *testing.T) {
 	const secret = "NOT-FOR-THE-AUDIT-TRAIL"

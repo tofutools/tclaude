@@ -1,39 +1,17 @@
 package agentd_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-// ImportAs stages archive as an upload from the peer and finishes it on path.
-func (h *peerProcessHarness) ImportAs(t *testing.T, archive []byte, path string) (int, string) {
-	t.Helper()
-	code, body := h.Call("POST", "/api/peer-uploads", nil)
-	require.Equal(t, 200, code, body)
-	var opened struct {
-		ID string `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &opened))
-	view := agentd.PeerViewHandler(h.Peer.Id.ID())
-	for offset := 0; offset < len(archive); offset += 512 << 10 {
-		chunk := archive[offset:min(offset+512<<10, len(archive))]
-		req := httptest.NewRequest(http.MethodPost, "/api/peer-uploads/chunk?id="+opened.ID+"&offset="+strconv.Itoa(offset), bytes.NewReader(chunk))
-		rec := testharness.Serve(view, req)
-		require.Equal(t, 200, rec.Code, rec.Body.String())
-	}
-	return h.FinishUpload(t, opened.ID, path, "")
-}
 
 // exportSquad is this node's own export of the squad group.
 func exportSquad(t *testing.T, h *peerProcessHarness) []byte {

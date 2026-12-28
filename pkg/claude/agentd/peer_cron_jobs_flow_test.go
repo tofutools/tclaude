@@ -9,17 +9,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
-
-// Revoke takes a grant back.
-func (h *peerProcessHarness) Revoke(t *testing.T, slug, scope string) {
-	t.Helper()
-	rec := fedHuman(t, h.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
-	require.Equal(t, 200, rec.Code, rec.Body.String())
-}
 
 // peerCronMessages is what the peer's jobs delivered to conv.
 func peerCronMessages(t *testing.T, conv string) []*db.AgentMessage {

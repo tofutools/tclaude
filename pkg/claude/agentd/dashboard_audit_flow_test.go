@@ -8,55 +8,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-// Wire-shape mirror of agentd's /api/audit response — the Audit tab
-// renders straight from these fields.
-type auditResp struct {
-	Entries         []auditEntryResp `json:"entries"`
-	Page            int              `json:"page"`
-	PageSize        int              `json:"page_size"`
-	Total           int              `json:"total"`
-	TotalUnfiltered int              `json:"total_unfiltered"`
-	Sort            string           `json:"sort"`
-	Dir             string           `json:"dir"`
-	RetentionDays   int              `json:"retention_days"`
-	PruningOn       bool             `json:"pruning_on"`
-	HasMore         bool             `json:"has_more"`
-	CursorPaging    bool             `json:"cursor_paging"`
-}
-type auditEntryResp struct {
-	ID          int64  `json:"id"`
-	At          string `json:"at"`
-	ActorKind   string `json:"actor_kind"`
-	ActorAgent  string `json:"actor_agent"`
-	ActorLabel  string `json:"actor_label"`
-	Verb        string `json:"verb"`
-	TargetAgent string `json:"target_agent"`
-	TargetLabel string `json:"target_label"`
-	GroupName   string `json:"group_name"`
-	Detail      string `json:"detail"`
-	Spawn       *struct {
-		Input    map[string]any `json:"input"`
-		Resolved map[string]any `json:"resolved"`
-		Response map[string]any `json:"response"`
-	} `json:"spawn"`
-	Status          int    `json:"status"`
-	Source          string `json:"source"`
-	EventID         string `json:"event_id"`
-	RelatedEventID  string `json:"related_event_id"`
-	SessionID       string `json:"session_id"`
-	Observer        string `json:"observer"`
-	CauseKind       string `json:"cause_kind"`
-	ObservedProcess string `json:"observed_process"`
-	LaunchPhase     string `json:"launch_phase"`
-	ExitCode        *int   `json:"exit_code"`
-	Signal          string `json:"signal"`
-	LifecycleAction string `json:"lifecycle_action"`
-}
 
 func TestAuditEndpoint_UnwrapsSpawnSnapshot(t *testing.T) {
 	newFlow(t)
@@ -84,15 +40,6 @@ func TestAuditEndpoint_UnwrapsSpawnSnapshot(t *testing.T) {
 	assert.Equal(t, "worker", got.Entries[0].Spawn.Input["name"])
 	assert.Equal(t, "codex", got.Entries[0].Spawn.Resolved["params"].(map[string]any)["harness"])
 	assert.Equal(t, "spawn timed out", got.Entries[0].Spawn.Response["error"])
-}
-
-func fetchAudit(t *testing.T, mux http.Handler, query string) auditResp {
-	t.Helper()
-	rec := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodGet, "/api/audit"+query, nil))
-	require.Equal(t, http.StatusOK, rec.Code, "/api/audit body=%s", rec.Body.String())
-	var out auditResp
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), "decode audit")
-	return out
 }
 
 // Scenario: the Audit tab opens. It lists rows newest-first, surfaces the

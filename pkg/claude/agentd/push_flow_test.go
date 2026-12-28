@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -260,20 +261,6 @@ func TestPush_ControlsAreTheOperatorsOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, cfg.Notifications.PushContentFree())
 	assert.True(t, cfg.Notifications.PushCategoryOn("idle"), "the operator's choice stands")
-}
-
-// drainPushes runs the push sender until n pushes arrived (the question and
-// message paths queue off the request goroutine), and returns them.
-func drainPushes(t *testing.T, svc *fakePushService, n int) []fakePush {
-	t.Helper()
-	var got []fakePush
-	require.Eventually(t, func() bool {
-		agentd.WaitForBackgroundForTest()
-		agentd.DrainPushForTest()
-		got = append(got, svc.Pushes()...)
-		return len(got) >= n
-	}, 10*time.Second, 5*time.Millisecond, "want %d push(es)", n)
-	return got
 }
 
 // Scenario: after `reset-keys`, a device still holding a subscription made

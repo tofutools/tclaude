@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -48,33 +49,6 @@ type wireTemplateFor struct {
 		SendTo string `json:"send_to"`
 		Value  string `json:"value"`
 	} `json:"work_pattern"`
-}
-
-type tmplImportResult struct {
-	Imported string   `json:"imported"`
-	Updated  bool     `json:"updated"`
-	Warnings []string `json:"warnings"`
-}
-
-// fullTemplateBody is a rich template covering the JOH-239 per-role
-// launch fields and a JOH-336 work pattern, so a round-trip has
-// something meaty to preserve.
-func fullTemplateBody(name string) map[string]any {
-	return map[string]any{
-		"name":            name,
-		"descr":           "a lead and a tester",
-		"default_context": "TEAM RULES: worktrees + PRs",
-		"agents": []map[string]any{
-			{"name": "lead", "role": "lead", "descr": "coordinates", "is_owner": true,
-				"initial_message": "Lead the team.", "permissions": []string{"groups.members.spawn"},
-				"model": "opus", "effort": "high"},
-			{"name": "tester", "role": "qa", "model": "haiku"},
-		},
-		"work_pattern": []map[string]any{
-			{"send_to": "lead", "value": "Kick off: {{task}}"},
-			{"send_to": "all", "value": "House rules apply."},
-		},
-	}
 }
 
 // TestTemplateExportImport_RoundTrip: create a full template, export it,
