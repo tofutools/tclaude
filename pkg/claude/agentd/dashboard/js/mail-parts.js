@@ -123,6 +123,7 @@ export function messageDeliveryState(message) {
   if (message.forward_state === 'queued' || message.forward_state === 'handoff') return 'forwarded to ' + message.forwarded_to;
   if (message.forward_state === 'refused') return 'forwarding refused';
   if (message.forward_state === 'accepted') return 'delivered';
+  if (message.taken_back) return 'taken back';
   if (message.nudge_discarded_at) return 'discarded while offline';
   if (message.delivered_at) return 'delivered';
   if (message.direction === 'out') return 'undelivered';
@@ -306,7 +307,7 @@ export function MessageHeaders({ message, extra = null }) {
   if (!to && (message.to_title || message.to_conv)) to = html`<${Fragment}>${message.to_title ? `${message.to_title} ` : ''}${message.to_conv && html`<span class="mail-cid"
     title=${idTooltip(message.to_agent, message.to_conv)}>${shortAgentId(message.to_agent, message.to_conv)}</span>`}</${Fragment}>`;
   const deliveryState = messageDeliveryState(message);
-  const stateBits = html`<${Fragment}>${message.read ? 'read' : html`<span class="mail-state-unread">unread</span>`}${deliveryState
+  const stateBits = message.taken_back ? deliveryState : html`<${Fragment}>${message.read ? 'read' : html`<span class="mail-state-unread">unread</span>`}${deliveryState
     ? html`<${Fragment}> · <span class=${deliveryState === 'delivered' ? '' : 'mail-state-pending'}>${deliveryState}</span></${Fragment}>` : null}</${Fragment}>`;
   return html`<div class="mail-reader-head"><div class="mail-subject">${message.subject || '(no subject)'} <span class="mail-id">#${message.id}</span></div>
     <div class="mail-headers">

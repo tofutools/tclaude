@@ -184,7 +184,9 @@ EOF
 ```
 
 `message`, `msg`, and `send` are command aliases. `--cc <peer>` (repeatable) adds
-recipients, and `tclaude agent inbox sent` lists what you've sent. The recipient can be the
+recipients, and `tclaude agent inbox sent` lists what you've sent. If a message no longer
+holds and hasn't been read yet, take it back instead of sending a second one:
+`tclaude agent inbox take-back <id>`, or with `--replace "new text"`. The recipient can be the
 first positional argument or supplied with the interchangeable `--to` /
 `--recipient` flags. Give exactly one recipient source. With a recipient flag,
 an optional positional argument is the message body.

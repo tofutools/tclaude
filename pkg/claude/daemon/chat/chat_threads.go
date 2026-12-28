@@ -696,33 +696,112 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatseam.Call
 	if c.Kind == db.ChatDirect && p.Body != body.Body && !requireChatDirect(w, r, by, c) {
 		return
 	}
-	before, err := db.ChatMentionsOf([]*db.ChatPost{p})
+	mail, unlock, ok := chatMailToChange(w, c, p)
+	if !ok {
+		return
+	}
+	defer unlock()
+	out, unresolved := map[string]any{}, []string(nil)
+	if mail != nil && mail.ReadAt.IsZero() {
+		if err := core.CheckMailText(mail, body.Body); err != nil {
+			core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+			return
+		}
+		edited, not, err := changeChatPost(r, by, c, p, body.Body, mail.ID, out)
+		if err == nil {
+			out["mail"] = core.MailChangeOf(mail, core.MailReplaced)
+			writeChatPosted(w, by, c, edited, not, out)
+			return
+		} else if !core.MailTooLate(err) {
+			writeChatError(w, err)
+			return
+		}
+		// It was read just now.
+		if mail, err = db.GetAgentMessage(mail.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	p, unresolved, err = changeChatPost(r, by, c, p, body.Body, 0, out)
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if mail != nil && !mail.ReadAt.IsZero() {
+		out["mail"] = core.MailChangeOf(mail, core.MailRead)
+	}
+	writeChatPosted(w, by, c, p, unresolved, out)
+}
+
+// chatMailToChange returns the message that a direct message to an agent is, nil for any
+// other post. Until unlock nothing sends it.
+func chatMailToChange(w http.ResponseWriter, c *db.ChatChannel, p *db.ChatPost) (m *db.AgentMessage, unlock func(), ok bool) {
+	none := func() {}
+	if c.Kind != db.ChatDirect || !p.DeletedAt.IsZero() {
+		return nil, none, true
+	}
+	m, err := db.MessageOfChatPost(p.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return nil, none, false
+	}
+	if m == nil || !m.ReadAt.IsZero() {
+		return m, none, true
+	}
+	unlock, ok = need.Mail.Still(m.ToConv)
+	if !ok {
+		core.WriteMailOnItsWay(w, m.ID)
+		return nil, none, false
+	}
+	// It may have been read while we waited.
+	if m, err = db.GetAgentMessage(m.ID); err != nil {
+		unlock()
+		writeChatError(w, err)
+		return nil, none, false
+	}
+	return m, unlock, true
+}
+
+// replaceChatMail is an edit of a direct message by its sender, who needs no right for it.
+func replaceChatMail(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, p *db.ChatPost, body string) (done bool, err error) {
+	by, err := chatseam.AgentHereByConv(conv)
+	if err == nil {
+		var c *db.ChatChannel
+		if c, err = db.GetChatChannel(p.ChannelID); err == nil {
+			_, _, err = changeChatPost(r, by, c, p, body, m.ID, map[string]any{})
+		}
+	}
+	if err == nil || core.MailTooLate(err) {
+		return err == nil, err
+	}
+	writeChatError(w, err)
+	return false, nil
+}
+
+// changeChatPost gives the post another text, with the names and links in it, and the message
+// that it is, 0 for none.
+func changeChatPost(r *http.Request, by chatseam.Caller, c *db.ChatChannel, p *db.ChatPost, text string, messageID int64, out map[string]any) (*db.ChatPost, []string, error) {
+	before, err := db.ChatMentionsOf([]*db.ChatPost{p})
+	if err != nil {
+		return nil, nil, err
 	}
 	files, err := db.ChatFilesOf([]*db.ChatPost{p})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, nil, err
 	}
-	naming, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, p.Thread(), before[p.ID])
+	naming, err := chatMentions(r, by, text, len(files) > 0 || p.Pick != nil, c, p.Thread(), before[p.ID])
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, nil, err
 	}
-	out := map[string]any{}
 	if len(naming.absent) > 0 {
 		// Of those that it named already, the author was told then.
 		old, err := chatMentions(r, by, p.Body, true, c, p.Thread(), before[p.ID])
 		if err != nil {
-			writeChatError(w, err)
-			return
+			return nil, nil, err
 		}
 		absent, err := chatAbsentViews(by, c, slices.DeleteFunc(naming.absent, func(a chatParticipant) bool { return slices.Contains(old.absent, a) }))
 		if err != nil {
-			writeChatError(w, err)
-			return
+			return nil, nil, err
 		}
 		if len(absent) > 0 {
 			out["absent"] = absent
@@ -731,22 +810,19 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatseam.Call
 	ids, names := chatNamesOf(naming.named)
 	linked, err := db.ChatLinksOf([]*db.ChatPost{p})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, nil, err
 	}
-	links, err := chatLinksIn(r, by, body.Body, c, linked[p.ID])
+	links, err := chatLinksIn(r, by, text, c, linked[p.ID])
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, nil, err
 	}
-	if p, err = db.EditChatPost(p.ID, body.Body, ids, names, links...); err != nil {
-		writeChatError(w, err)
-		return
+	if p, err = db.EditChatPostAndMail(p.ID, messageID, text, ids, names, links...); err != nil {
+		return nil, nil, err
 	}
 	if offer := offerChatFileLinks(by.Conv, p); offer != nil {
 		out["file_links"] = offer
 	}
-	writeChatPosted(w, by, c, p, naming.unresolved, out)
+	return p, naming.unresolved, nil
 }
 
 // handleChatPostDelete empties a post: the caller's own, or for the operator
@@ -767,16 +843,41 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatseam.Ca
 			return
 		}
 	}
-	files, err := db.ChatFilesOf([]*db.ChatPost{p})
-	if err == nil {
-		p, err = db.DeleteChatPost(p.ID, by.ID)
+	mail, unlock, ok := chatMailToChange(w, c, p)
+	if !ok {
+		return
 	}
+	defer unlock()
+	files, err := db.ChatFilesOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
+	out := map[string]any{}
+	if mail != nil {
+		// Whether it is too late or not, the post goes.
+		paths, err := db.TakeBackMail(mail.ID, by.ID, core.MailTakenBackText(by.Conv))
+		if err != nil && !core.MailTooLate(err) {
+			writeChatError(w, err)
+			return
+		}
+		if err == nil {
+			out["mail"] = core.MailChangeOf(mail, core.MailTakenBack)
+			defer core.RemoveMailFiles(paths)
+		} else if mail, err = db.GetAgentMessage(mail.ID); err != nil {
+			writeChatError(w, err)
+			return
+		} else if mail != nil && !mail.ReadAt.IsZero() {
+			out["mail"] = core.MailChangeOf(mail, core.MailRead)
+		}
+	}
+	if p, err = db.DeleteChatPost(p.ID, by.ID); err != nil {
+		writeChatError(w, err)
+		return
+	}
 	core.RemoveChatFiles(files[p.ID])
-	core.WriteJSON(w, http.StatusOK, map[string]any{"id": p.ID, "seq": p.Seq, "deleted_at": core.Rfc3339(p.DeletedAt)})
+	out["id"], out["seq"], out["deleted_at"] = p.ID, p.Seq, core.Rfc3339(p.DeletedAt)
+	core.WriteJSON(w, http.StatusOK, out)
 }
 
 // handleChatThread serves a thread's first post and a page of its replies, or without

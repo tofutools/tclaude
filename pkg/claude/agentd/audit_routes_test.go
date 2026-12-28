@@ -460,6 +460,7 @@ var dispatchedRoutes = map[string][]string{
 	},
 	"/v1/messages/": {
 		"POST /v1/messages/{id}/reply",
+		"POST /v1/messages/{id}/take-back",
 		"DELETE /v1/messages/{id}",
 	},
 	"/v1/sudo/": {

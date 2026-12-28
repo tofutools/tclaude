@@ -224,6 +224,7 @@ var auditRoutes = []auditRoute{
 	// CLI/inbox-watch single-delete; POST /v1/inbox/prune is the CLI bulk
 	// prune; the two /api/mailbox/* routes are the dashboard's operator-side
 	// delete (a list of ids) and wipe (whole mailboxes by conv-id).
+	{method: http.MethodPost, segs: []string{"messages", "{id}", "take-back"}, verb: "message.take-back", describe: describeMessageTakeBack},
 	{method: http.MethodDelete, segs: []string{"messages", "{id}"}, verb: "message.delete", describe: describeMessageDelete},
 	{method: http.MethodDelete, segs: []string{"message-files"}, verb: "message-files.delete", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"inbox", "prune"}, verb: "inbox.prune", describe: describeInboxPrune},
@@ -1807,6 +1808,18 @@ func describeWhoamiVerb(c *auditCtx) {
 func describeMessageDelete(c *auditCtx) {
 	if id := strings.TrimSpace(c.vars["id"]); id != "" {
 		c.fields.Detail = "message #" + id
+	}
+}
+
+// describeMessageTakeBack records which message was taken back or replaced, without its text.
+func describeMessageTakeBack(c *auditCtx) {
+	var b struct {
+		Body *string `json:"body"`
+	}
+	_ = json.Unmarshal(c.body, &b)
+	describeMessageDelete(c)
+	if b.Body != nil {
+		c.fields.Detail += ", replaced"
 	}
 }
 

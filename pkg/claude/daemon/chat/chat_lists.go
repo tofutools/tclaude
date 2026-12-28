@@ -45,6 +45,7 @@ func ForAgentd() chatseam.Chat {
 			AnswerThere: func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files chatseam.PostFiles) bool {
 				return answerChatThere(w, r, conv, m, body, later, files.(*chatPostFiles))
 			},
+			Replace: replaceChatMail,
 		},
 		Notices: chatseam.Notices{
 			Of: func(m *db.AgentMessage) (chatseam.Wake, error) {

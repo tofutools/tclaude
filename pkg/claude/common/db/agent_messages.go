@@ -1019,6 +1019,10 @@ func ListAgentMail(conv, agent string, page AgentMailPage) ([]*AgentMessage, err
 	if page.Unread {
 		filter = ` AND read_at IS NULL`
 	}
+	if !page.Outbox {
+		// Only its sender still sees one that was taken back.
+		add(` AND nudge_cancel_reason <> ?`, NudgeCancelReasonTakenBack)
+	}
 	if page.After > 0 {
 		add(` AND id > ?`, page.After)
 	}

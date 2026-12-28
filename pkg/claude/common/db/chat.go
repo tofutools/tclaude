@@ -694,6 +694,12 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now, and links which channels it names.
 func EditChatPost(id, body string, mentions []string, names map[string]string, links ...ChatLink) (*ChatPost, error) {
+	return EditChatPostAndMail(id, 0, body, mentions, names, links...)
+}
+
+// EditChatPostAndMail changes the message that the post is as well, 0 for none. If that can't
+// be changed any more, neither is.
+func EditChatPostAndMail(id string, messageID int64, body string, mentions []string, names map[string]string, links ...ChatLink) (*ChatPost, error) {
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
@@ -725,6 +731,11 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		if err := CheckChatBody(body, files || start != nil); err != nil {
 			return err
 		}
+		if messageID != 0 {
+			if err := replaceMailTx(tx, messageID, body); err != nil {
+				return err
+			}
+		}
 		if out = p; p.Body == body {
 			return nil
 		}
@@ -734,6 +745,12 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		}
 		if _, err := tx.Exec(`UPDATE chat_posts SET body = ?, file_links = '', edited_at = ?, version = ? WHERE id = ?`, body, dbTime(now), version, id); err != nil {
 			return err
+		}
+		if messageID != 0 && p.Mail.Cut {
+			// The new text is whole in the post.
+			if _, err := tx.Exec(`UPDATE chat_posts SET mail = json_remove(mail, '$.cut') WHERE id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if p.Asks != "" {
 			// Named by the asking, not by the text.
@@ -778,65 +795,69 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 // waits no more.
 func DeleteChatPost(id, by string) (*ChatPost, error) {
 	var out *ChatPost
-	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
-		p, c, err := chatPostToChangeTx(tx, id)
-		if err != nil {
-			return err
-		}
-		if err := chatMayChange(by, c); err != nil {
-			return err
-		}
-		if out = p; !p.DeletedAt.IsZero() {
-			return nil
-		}
-		version, err := chatChangedTx(tx, c)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', ended = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
-			return err
-		}
-		if err := forgetChatWakesTx(tx, id); err != nil {
-			return err
-		}
-		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
-			return err
-		}
-		if err := setChatLinksTx(tx, p.ID, nil); err != nil {
-			return err
-		}
-		for _, table := range []string{"chat_post_files", "chat_reactions", "chat_starts"} {
-			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE post_id = ?`, id); err != nil {
-				return err
-			}
-		}
-		if p.Asks != "" || p.RootID != "" {
-			if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
-				return err
-			}
-		}
-		if p.Asks != "" && !p.IsEnded() { // an ended one is not what the thread waits for
-			// The thread waits because of its newest question.
-			if err := chatQuestionGoneTx(tx, p, by, version, now); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.Exec(`UPDATE chat_threads SET `+chatNoProposal+`, version = ? WHERE root_id = ? AND proposed_post = ?`, version, p.Thread(), p.ID); err != nil {
-			return err
-		}
-		if p.RootID == "" {
-			// Its name may say what the post did.
-			if _, err := tx.Exec(`UPDATE chat_threads SET title = '', version = ? WHERE root_id = ? AND title <> ''`, version, id); err != nil {
-				return err
-			}
-		}
-		if err := listChatThreadTx(tx, p.Thread()); err != nil {
-			return err
-		}
-		out, err = getChatPost(tx, id)
+	err := withChatTx(func(tx *sql.Tx, now time.Time) (err error) {
+		out, err = deleteChatPostTx(tx, now, id, by)
 		return err
 	})
 	return out, err
+}
+
+func deleteChatPostTx(tx *sql.Tx, now time.Time, id, by string) (*ChatPost, error) {
+	p, c, err := chatPostToChangeTx(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := chatMayChange(by, c); err != nil {
+		return nil, err
+	}
+	if !p.DeletedAt.IsZero() {
+		return p, nil
+	}
+	version, err := chatChangedTx(tx, c)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', ended = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+		return nil, err
+	}
+	if err := forgetChatWakesTx(tx, id); err != nil {
+		return nil, err
+	}
+	if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
+		return nil, err
+	}
+	if err := setChatLinksTx(tx, p.ID, nil); err != nil {
+		return nil, err
+	}
+	for _, table := range []string{"chat_post_files", "chat_reactions", "chat_starts"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE post_id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	if p.Asks != "" || p.RootID != "" {
+		if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
+			return nil, err
+		}
+	}
+	if p.Asks != "" && !p.IsEnded() { // an ended one is not what the thread waits for
+		// The thread waits because of its newest question.
+		if err := chatQuestionGoneTx(tx, p, by, version, now); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE chat_threads SET `+chatNoProposal+`, version = ? WHERE root_id = ? AND proposed_post = ?`, version, p.Thread(), p.ID); err != nil {
+		return nil, err
+	}
+	if p.RootID == "" {
+		// Its name may say what the post did.
+		if _, err := tx.Exec(`UPDATE chat_threads SET title = '', version = ? WHERE root_id = ? AND title <> ''`, version, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := listChatThreadTx(tx, p.Thread()); err != nil {
+		return nil, err
+	}
+	return getChatPost(tx, id)
 }
 
 func setChatMentionsTx(tx *sql.Tx, p *ChatPost, mentions []string, names map[string]string) error {

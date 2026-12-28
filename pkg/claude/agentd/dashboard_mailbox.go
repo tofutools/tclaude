@@ -536,6 +536,7 @@ type mailboxMessage struct {
 	ForwardState     string          `json:"forward_state,omitempty"`
 	DeliveredAt      string          `json:"delivered_at,omitempty"`
 	NudgeDiscardedAt string          `json:"nudge_discarded_at,omitempty"`
+	TakenBack        bool            `json:"taken_back,omitempty"`
 	Read             bool            `json:"read"`
 	ParentID         int64           `json:"parent_id,omitempty"`
 	// Attachment is the first file (single-card surfaces); Attachments
@@ -925,6 +926,7 @@ func (d *mailboxDecorator) toMessage(m *db.AgentMessage, dir string) mailboxMess
 	if !m.DeliveredAt.IsZero() {
 		mm.DeliveredAt = m.DeliveredAt.Format(time.RFC3339)
 	}
+	mm.TakenBack = m.TakenBack()
 	if !m.NudgeDiscardedAt.IsZero() {
 		mm.NudgeDiscardedAt = m.NudgeDiscardedAt.Format(time.RFC3339)
 	}

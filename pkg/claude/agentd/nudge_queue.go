@@ -151,7 +151,7 @@ func withSilentMail(convID, notice string) (text string, told func()) {
 		return notice, func() {}
 	}
 	msgs = msgs[:min(len(msgs), silentMailMax)]
-	lines := []string{notice}
+	lines, shown := []string{notice}, []int64{}
 	if convReadsInbox(convID) {
 		items, err := waitingItems(msgs)
 		if err != nil {
@@ -164,11 +164,19 @@ func withSilentMail(convID, notice string) (text string, told func()) {
 		}
 	} else {
 		for _, m := range msgs {
-			one, _ := messageNudgeTextFor(m)
+			one, whole := messageNudgeTextFor(m)
 			lines = append(lines, one)
+			if whole {
+				shown = append(shown, m.ID)
+			}
 		}
 	}
 	return strings.Join(lines, "\n"), func() {
+		for _, id := range shown {
+			if err := db.MarkAgentMessageRead(id); err != nil {
+				slog.Warn("flush: silent mail could not be marked as read", "error", err, "msg_id", id)
+			}
+		}
 		for _, m := range msgs {
 			if err := db.ToldOfSilentMail(m.ID); err != nil {
 				slog.Warn("flush: silent mail could not be marked", "error", err, "msg_id", m.ID)

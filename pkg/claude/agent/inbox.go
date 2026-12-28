@@ -30,6 +30,7 @@ func inboxCmd() *cobra.Command {
 			inboxWatchCmd(),
 			inboxSentCmd(),
 			inboxReadCmd(),
+			inboxTakeBackCmd(),
 			inboxAttachmentCmd(),
 			inboxPruneCmd(),
 		},
@@ -59,7 +60,7 @@ func inboxLsCmd() *cobra.Command {
 		Short:       "List messages in this conversation's inbox",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *inboxLsParams, _ *cobra.Command, _ []string) {
-			os.Exit(runInboxLs(p, cliStdout, cliStderr))
+			chatExit(runInboxLs(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -79,6 +80,7 @@ type inboxEntry struct {
 	ForwardState     string `json:"forward_state,omitempty"`
 	Delivered        bool   `json:"delivered,omitempty"`
 	NudgeDiscardedAt string `json:"nudge_discarded_at,omitempty"`
+	TakenBack        bool   `json:"taken_back,omitempty"`
 	ParentID         int64  `json:"parent_id,omitempty"`
 }
 
@@ -187,7 +189,7 @@ func inboxSentCmd() *cobra.Command {
 		Long:        "Outbox view: messages this conv-id is the sender of, most recent first. Shows delivery + read state from the recipient's side.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *inboxSentParams, _ *cobra.Command, _ []string) {
-			os.Exit(runInboxSent(p, cliStdout, cliStderr))
+			chatExit(runInboxSent(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -254,6 +256,8 @@ func outboxStatusText(e inboxEntry) string {
 		return "delivered"
 	}
 	switch {
+	case e.TakenBack:
+		return "taken back"
 	case e.NudgeDiscardedAt != "" && e.Read:
 		return "discarded offline · read"
 	case e.NudgeDiscardedAt != "":
