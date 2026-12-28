@@ -1152,12 +1152,16 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 						assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Args[at+1])
 					}
 					assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Dir)
+					res, err := real(ctx, cmd)
+					res.Stderr += "git: error: couldn't create cache file\n"
+					return res, err
 				}
 				return real(ctx, cmd)
 			})()
 			imported, fault := xfer.importRefs(ctx, w.session, "origin", true)
 			require.Nil(t, fault, "%+v", fault)
 			require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+			assert.Empty(t, imported.Stderr, "it went well")
 			assert.Equal(t, 1, updates)
 			assert.NoFileExists(t, ran)
 			xfer.cleanup()

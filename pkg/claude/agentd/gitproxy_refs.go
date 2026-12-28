@@ -402,7 +402,11 @@ func (x *gitProxyXfer) importRefs(
 				"refs in your repository timed out; re-running the fetch is safe")
 	}
 	out.ExitCode = res.ExitCode
-	out.Stderr = res.Stderr
+	if res.ExitCode != 0 {
+		// Of an update that went well nothing is worth telling. Apple's git, for
+		// one, calls it an error when it can't write a cache of its own.
+		out.Stderr = res.Stderr
+	}
 	if res.ExitCode == 0 && isDirectory(filepath.Join(refsDir, "reftable")) {
 		// The refs are written; at worst others can't read them.
 		if err := folders[0].ShareLike("reftable", "tables.list", ".ref"); err != nil {
