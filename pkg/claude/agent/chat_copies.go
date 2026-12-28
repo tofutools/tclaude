@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/google/uuid"
@@ -97,7 +96,7 @@ func runChatNewThread(p *chatNewThreadParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Error: --all-after copies what --with would name; give one of them")
 		return rcInvalidArg
 	}
-	if p.Text == "" && p.Channel != "" && !strings.HasPrefix(p.Channel, "ch:") && !strings.HasPrefix(p.Channel, "ch_") && !strings.HasPrefix(p.Channel, "#") {
+	if p.Text == "" && p.Channel != "" && !isChatTarget(p.Channel) {
 		p.Channel, p.Text = "", p.Channel // the channel was left out
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {

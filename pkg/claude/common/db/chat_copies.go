@@ -1,8 +1,9 @@
 package db
 
 import (
+	"cmp"
 	"database/sql"
-	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 )
@@ -78,6 +79,8 @@ type NewChatCopies struct {
 	// Files are the copied files by original post. The caller removes them if nothing is made.
 	Files map[string][]ChatFile
 	Name  string
+	// Request is what was asked for, as a retry with the same key repeats it.
+	Request string
 	// Words are the maker's own, an answer below the copies; nil for none.
 	Words *NewChatPost
 }
@@ -110,17 +113,46 @@ func (in *NewChatCopies) check() (err error) {
 	return nil
 }
 
-// copyOf is what a retry has to repeat (NewChatPost.sent).
-func (in *NewChatCopies) copyOf() string {
-	of := []string{in.Name}
-	for _, p := range in.Posts {
-		of = append(of, p.ID)
+// sentCopy is NewChatPost.sent of the first copy. It has none of the copied text, which can be
+// changed or gone when the request comes again.
+func sentCopy(key, request string) string {
+	return (&NewChatPost{Key: key, copyOf: request}).sent("")
+}
+
+// ChatCopiesByKey returns the first post of the thread that the author made with the key, nil for a
+// key that is new. Another request with it is ErrChatKeyConflict.
+func ChatCopiesByKey(channelID, author, key, request string) (*ChatPost, error) {
+	if key == "" {
+		return nil, nil
 	}
-	if in.Words != nil {
-		of = append(of, "words", in.Words.Body)
+	d, err := Open()
+	if err != nil {
+		return nil, err
 	}
-	list, _ := json.Marshal(of)
-	return string(list)
+	p, err := chatPostByKey(d, channelID, author, key)
+	if errors.Is(err, ErrChatPostNotFound) {
+		return nil, nil
+	} else if err == nil && p.sent != sentCopy(key, request) {
+		return nil, ErrChatKeyConflict
+	}
+	return p, err
+}
+
+// copyBody is the text of a copy: the original's, with the options of a question. An original can
+// do without a text where a copy cannot, and then the copy says what it was.
+func copyBody(tx *sql.Tx, p *ChatPost, files bool) (string, error) {
+	body := truncateUTF8(p.Body+chatOptionsAsText(p.Choices), ChatPostMaxBytes)
+	if files || strings.TrimSpace(body) != "" {
+		return body, nil
+	}
+	start, err := chatStartOfTx(tx, p.ID)
+	if err != nil {
+		return "", err
+	}
+	if start != nil {
+		return "(started the agent " + cmp.Or(start.Name, start.Agent) + ")", nil
+	}
+	return "(its files were removed)", nil
 }
 
 // CopyChatPosts makes the thread, all of it or nothing. A key that the maker already used gives
@@ -153,11 +185,14 @@ func CopyChatPosts(in NewChatCopies) (first, words *ChatPost, created bool, err 
 			one := NewChatPost{ChannelID: in.First.ChannelID, Author: in.First.Author, AuthorName: in.First.AuthorName, Source: ChatSourceCopy}
 			if i == 0 {
 				one = in.First
-				one.copyOf = in.copyOf()
+				one.copyOf = in.Request
 			} else {
 				one.ReplyTo = first.ID
 			}
-			one.Body, one.Title, one.Files = p.Body+chatOptionsAsText(p.Choices), p.Title, in.Files[p.ID]
+			one.Title, one.Files = p.Title, in.Files[p.ID]
+			if one.Body, err = copyBody(tx, p, len(one.Files) > 0); err != nil {
+				return err
+			}
 			one.copied = &ChatCopied{Copy: made, Ordinal: i + 1, Post: p.ID, Author: origin.Author, AuthorName: origin.AuthorName, At: origin.CreatedAt.UnixNano()}
 			post, isNew, err := addChatPostTx(tx, now, one)
 			if err != nil {

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -44,7 +45,7 @@ type chatCopiedJSON struct {
 	Copy int64 `json:"copy"`
 	N    int   `json:"n"`
 	Of   int   `json:"of"`
-	// Post is the original, for whoever can read it. Gone: it is deleted.
+	// Post is the original and Gone says that it is deleted, for whoever can read its channel.
 	Post string `json:"post,omitempty"`
 	Gone bool   `json:"gone,omitempty"`
 }
@@ -58,15 +59,19 @@ type chatContinuedJSON struct {
 	Posts   int    `json:"posts"`
 }
 
+// request is what a retry with the same key has to repeat.
+func (b chatCopyBody) request() string {
+	b.Key, b.Channel, b.FromPrivate = "", "", false
+	raw, _ := json.Marshal(b)
+	return string(raw)
+}
+
 func chatCopyRefused(status int, code, message string) error {
 	return &chatRefError{status: status, code: code, message: message}
 }
 
 // chatPostsToCopy finds the originals, in the order of their thread.
 func chatPostsToCopy(r *http.Request, by chatseam.Caller, body chatCopyBody) (posts []*db.ChatPost, from *db.ChatChannel, err error) {
-	if len(body.Posts) == 0 {
-		return nil, nil, chatCopyRefused(http.StatusBadRequest, "invalid_arg", "which posts? Give their ids (po_…)")
-	}
 	tooMany := chatCopyRefused(http.StatusBadRequest, "too_many", fmt.Sprintf("at most %d posts can be copied at once", db.ChatCopiesMax))
 	if len(body.Posts) > db.ChatCopiesMax {
 		return nil, nil, tooMany
@@ -215,15 +220,35 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	posts, from, err := chatPostsToCopy(r, by, body)
-	c := from
-	if err == nil && body.Channel != "" {
+	if len(body.Posts) == 0 {
+		writeChatError(w, chatCopyRefused(http.StatusBadRequest, "invalid_arg", "which posts? Give their ids (po_…)"))
+		return
+	}
+	notDirect := chatCopyRefused(http.StatusBadRequest, "invalid_arg", "a new thread goes into a channel, not into a direct message: name one (ch:…)")
+	_, c, err := resolveChatPost(r, by, body.Posts[0])
+	if err == nil && strings.HasPrefix(body.Channel, "dm:") {
+		err = notDirect
+	} else if err == nil && body.Channel != "" {
 		c, err = resolveChatChannel(r, by, body.Channel, false)
 	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	// A retry gets the thread from before, whatever became of the originals.
+	if made, err := db.ChatCopiesByKey(c.ID, by.ID, body.Key, body.request()); err != nil {
+		writeChatError(w, err)
+		return
+	} else if made != nil {
+		auditChat(r, c)
+		writeChatPosted(w, by, c, made, nil, map[string]any{"created": false})
+		return
+	}
+	posts, from, err := chatPostsToCopy(r, by, body)
 	switch {
 	case err != nil:
 	case c.Kind == db.ChatDirect:
-		err = chatCopyRefused(http.StatusBadRequest, "invalid_arg", "a new thread goes into a channel, not into a direct message: name one (ch:…)")
+		err = notDirect
 	case c.ReadOnly():
 		err = db.ErrChatReadOnly
 	case by.Agent() && !body.FromPrivate && c.ID != from.ID && (from.Private || from.Kind == db.ChatDirect):
@@ -239,12 +264,7 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
-	retry, err := db.ChatKeyUsed(c.ID, by.ID, body.Key)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	in := db.NewChatCopies{Posts: posts, Name: body.Name, First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
+	in := db.NewChatCopies{Posts: posts, Name: body.Name, Request: body.request(), First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
 	var told []chatParticipant
 	if told, in.First.Wakes, err = chatCopiedAuthors(by, c, posts); err != nil {
 		writeChatError(w, err)
@@ -254,22 +274,18 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 	var unresolved []string
 	if strings.TrimSpace(body.Body) != "" {
 		in.Words = &db.NewChatPost{Body: body.Body}
-		if !retry {
-			if unresolved, err = chatCopyWords(r, by, c, body.Body, in.Words); err != nil {
-				writeChatError(w, err)
-				return
-			}
+		if unresolved, err = chatCopyWords(r, by, c, body.Body, in.Words); err != nil {
+			writeChatError(w, err)
+			return
 		}
 	}
 	// The files come before the store's transaction, so that nobody waits for them.
 	files := &chatPostFiles{}
 	defer files.finish()
 	var gone []string
-	if !retry {
-		var ok bool
-		if in.Files, gone, ok = files.storeCopies(w, by, posts); !ok {
-			return
-		}
+	var ok bool
+	if in.Files, gone, ok = files.storeCopies(w, by, posts); !ok {
+		return
 	}
 	first, words, created, err := db.CopyChatPosts(in)
 	files.kept = err == nil && created
@@ -391,12 +407,12 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 		origin := p.Origin()
 		view := &chatCopiedJSON{Author: origin.Author, AuthorName: core.ChatShownAuthor(origin), WrittenAt: core.Rfc3339(origin.CreatedAt),
 			Copy: from.Copy, N: from.Ordinal, Of: from.Of}
-		if !there[from.Post] {
-			view.Gone = true
-		} else if c, err := readable(from.Channel); err != nil {
+		if c, err := readable(from.Channel); err != nil {
 			return nil, nil, err
-		} else if c != nil {
+		} else if c != nil && there[from.Post] {
 			view.Post = from.Post
+		} else if c != nil && from.Post != "" {
+			view.Gone = true
 		}
 		copied[p.ID] = view
 	}
@@ -420,9 +436,29 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 
 // chatCopyText is a copy's text with whose words it has in front, for whoever reads the text alone.
 func chatCopyText(p *db.ChatPost) string {
-	if p.Copied == nil || !p.DeletedAt.IsZero() {
+	if !p.DeletedAt.IsZero() {
 		return p.Body
 	}
+	if p.Copied == nil {
+		if strings.HasPrefix(strings.TrimSpace(p.Body), chatCopyMark) {
+			return "> " + p.Body // no other text begins like a copy
+		}
+		return p.Body
+	}
+	return chatCopyHead(p) + "\n" + p.Body
+}
+
+const chatCopyMark = "[copied:"
+
+func chatCopyHead(p *db.ChatPost) string {
 	origin := p.Origin()
-	return fmt.Sprintf("[copied: %s, %s UTC]\n%s", cmp.Or(core.ChatShownAuthor(origin), origin.Author), origin.CreatedAt.UTC().Format("2006-01-02 15:04"), p.Body)
+	return fmt.Sprintf("%s %s, %s UTC]", chatCopyMark, cmp.Or(core.ChatShownAuthor(origin), origin.Author), origin.CreatedAt.UTC().Format("2006-01-02 15:04"))
+}
+
+// chatCopyPiece is a stretch of the post's text for a reader who gets no Copied with it.
+func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []db.ChatPiece {
+	if by.Here() || p.Copied == nil {
+		return piece
+	}
+	return append([]db.ChatPiece{{Text: chatCopyHead(p) + " "}}, piece...)
 }

@@ -1078,6 +1078,9 @@ func (in *NewChatPost) sent(root string) string {
 	if in.Pick != nil {
 		body = in.Pick.Words
 	}
+	if in.copyOf != "" {
+		body = "" // the request says it all (sentCopy)
+	}
 	what := fmt.Appendf(nil, "%q %q %q %t", body, root, in.AskedAs, in.Done)
 	if in.HasFiles {
 		what = fmt.Append(what, " files")
@@ -1314,8 +1317,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if in.ReadTo != nil && root == "" {
 			read = min(read, max(0, *in.ReadTo))
 		}
-		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: read}, now); err != nil {
-			return post, created, err
+		// But a copy can go into a channel that they were not shown.
+		if in.copied == nil {
+			if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: read}, now); err != nil {
+				return post, created, err
+			}
 		}
 		if c.Kind != ChatDirect {
 			if err := chatOwnThreadTx(tx, c.ID, post.Thread(), c.LastSeq+1, now); err != nil {
