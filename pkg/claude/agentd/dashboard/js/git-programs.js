@@ -191,7 +191,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   const refresh = useCallback(async () => {
     try {
       const data = await call(fetchImpl, ROOT);
-      if (mounted.current) setList(data);
+      if (mounted.current) setList({ allowed: data.allowed || [], waiting: data.waiting || [] });
     } catch (e) { if (mounted.current) setError(e.message); }
   }, [fetchImpl]);
   useEffect(() => { void refresh(); }, [refresh]);

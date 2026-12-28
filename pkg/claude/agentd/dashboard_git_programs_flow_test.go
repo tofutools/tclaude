@@ -45,6 +45,7 @@ type gitProgramShown struct {
 
 func TestGitProgramsDashboard_LookAllowAndTakeBack(t *testing.T) {
 	newFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	path := "/api/git-programs/" + gitProgramLeftOut(t, "echo one\n").ID
 	var shown gitProgramShown
 	rec := gitProgramCall(t, http.MethodGet, path, nil, &shown)
