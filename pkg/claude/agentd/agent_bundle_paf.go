@@ -106,7 +106,7 @@ func archiveAgentPAFWith(b *agentbundle.Bundle, sign bool, parts pafHistoryParts
 	}
 	if len(parts.Workflows) > 0 {
 		opts.AddContent = func(w *paf.Writer, agents []string) error {
-			return writeCarriedWorkflows(w, parts.Workflows, agents, true)
+			return theProcesses.Carried.Write(w, parts.Workflows, agents, true)
 		}
 	}
 	if b.Manifest.History != nil {

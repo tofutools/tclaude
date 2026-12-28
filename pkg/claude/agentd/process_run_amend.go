@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -188,26 +189,26 @@ func processAmendSummaryText(s engine.AmendSummary) string {
 // the operator, or an agent holding process.runs.manage or
 // process.templates.manage. An overseer without them proposes.
 func processAmendDirect(r *http.Request) bool {
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	if conv == "" {
 		return false
 	}
-	return standingPermissionAllows(conv, PermProcessRunsManage, ActionContext{}) ||
-		standingPermissionAllows(conv, PermProcessTemplatesManage, ActionContext{})
+	return need.Rights.Stands(conv, PermProcessRunsManage) ||
+		need.Rights.Stands(conv, PermProcessTemplatesManage)
 }
 
 func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
 	var caller string
 	direct := processAmendDirect(r)
-	if conv := confirmedAgentConv(r); direct && conv != "" && peerActionFromRequest(r) == nil {
+	if conv := need.Who.AgentConv(r); direct && conv != "" && !need.Who.ForMachine(r) {
 		// process.runs.manage or process.templates.manage: applies at once.
 		caller = conv
-	} else if !direct && conv != "" && peerActionFromRequest(r) == nil && processRunIsOverseer(runID, peerAgentID(conv)) {
+	} else if !direct && conv != "" && !need.Who.ForMachine(r) && processRunIsOverseer(runID, peerAgentID(conv)) {
 		caller = conv
 	} else {
 		var ok bool
-		if caller, ok = requirePermission(w, r, PermProcessRunsManage); !ok {
+		if caller, ok = need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{}); !ok {
 			return
 		}
 		direct = true
@@ -233,7 +234,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "process_run_actor", err.Error())
 		return
 	}
-	setAuditDetail(r, "run: "+runID+", amend")
+	need.Audit.Detail(r, "run: "+runID+", amend")
 	run, err := executor.LoadRun(runID)
 	if err != nil {
 		writeProcessRuntimeError(w, err)
@@ -250,13 +251,13 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.DryRun {
-		auditNothingDone(r)
+		need.Audit.NothingDone(r)
 		writeProcessJSON(w, http.StatusOK, map[string]any{"summary": summary, "direct": direct})
 		return
 	}
 	appliedBy := actor
 	if direct {
-		approved, ok := mayAmendSpawns(w, r, caller, runID, definition, summary)
+		approved, ok := need.Rights.MayAmend(w, r, caller, runID, definition, summary)
 		if !ok {
 			return
 		}
@@ -285,7 +286,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 			writeProcessAmendError(w, err)
 			return
 		}
-		if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+		if err := db.MarkProcessRunChanged(runID, need.Who.ChangeBy(r)); err != nil {
 			slog.Warn("process amend: keep who changed the run", "run", runID, "error", err)
 		}
 	} else if err := postProcessAmendmentCard(runID, id); err != nil {
@@ -378,7 +379,7 @@ func postProcessAmendmentCard(runID string, id int64) error {
 	if summary.Settings {
 		b.WriteString("Template settings changed\n")
 	}
-	if says := sayProposedWorkers(a, summary); says != "" {
+	if says := need.Rights.SayWorkers(a, summary); says != "" {
 		fmt.Fprintf(&b, "\n%s\n", says)
 	}
 	if a.Note != "" {
@@ -400,8 +401,8 @@ func postProcessAmendmentCard(runID string, id int64) error {
 	if err := db.SetProcessRunAmendmentMessage(id, msgID); err != nil {
 		return err
 	}
-	dispatchHumanFor("", m.Options)("", m.FromTitle, view.Scope.Group, m.Subject, m.Body)
-	mirrorHumanMessage(msgID)
+	need.Mail.Offer(m, view.Scope.Group)
+	need.Mail.Mirror(msgID)
 	return nil
 }
 
@@ -424,7 +425,7 @@ func answerProcessAmendmentCard(orig *db.HumanMessage, a db.ProcessRunAmendment,
 		if _, err := db.MarkHumanMessageRead(orig.ID); err != nil {
 			slog.Warn("process amend: mark card read", "id", orig.ID, "error", err)
 		}
-		humanMessageAnswered(orig, body.Choice, body.Body)
+		need.Mail.Answered(orig, body.Choice, body.Body)
 	}
 	outcome := "rejected"
 	if decision == processChoiceRejectAmendment {
@@ -469,7 +470,7 @@ func tellProcessAmendmentProposer(a db.ProcessRunAmendment, what string) {
 	if conv == "" {
 		return
 	}
-	if _, err := queueAgentMessage(&db.AgentMessage{
+	if _, err := need.Mail.Queue(&db.AgentMessage{
 		ToConv: conv, ToRecipients: []string{conv},
 		Subject: fmt.Sprintf("[process] amendment #%d to %s %s", a.ID, a.RunID, strings.SplitN(what, ":", 2)[0]),
 		Body:    fmt.Sprintf("Your amendment #%d to run %s was %s.\n", a.ID, a.RunID, sanitizeProcessText(what)),
@@ -481,7 +482,7 @@ func tellProcessAmendmentProposer(a db.ProcessRunAmendment, what string) {
 // handleProcessRunAmendments lists a run's amendments, newest first.
 func handleProcessRunAmendments(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
-	if _, ok := requireProcessRunRead(w, r, runID); !ok {
+	if _, ok := need.Rights.RequireRunRead(w, r, runID); !ok {
 		return
 	}
 	record, err := db.GetProcessRun(runID)
@@ -496,7 +497,7 @@ func handleProcessRunAmendments(w http.ResponseWriter, r *http.Request) {
 // proposed (or applied), for review and for saving it back.
 func handleProcessRunAmendmentTemplate(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
-	if _, ok := requireProcessRunRead(w, r, runID); !ok {
+	if _, ok := need.Rights.RequireRunRead(w, r, runID); !ok {
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("amendment"), 10, 64)
@@ -519,7 +520,7 @@ func handleProcessRunAmendmentTemplate(w http.ResponseWriter, r *http.Request) {
 // starting point for an amendment.
 func handleProcessRunTemplate(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
-	if _, ok := requireProcessRunRead(w, r, runID); !ok {
+	if _, ok := need.Rights.RequireRunRead(w, r, runID); !ok {
 		return
 	}
 	record, err := db.GetProcessRun(runID)
@@ -560,7 +561,7 @@ func handleProcessRunTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeProcessJSON(w, http.StatusOK, map[string]any{
 		"template": record.TemplateSnapshotJSON, "yaml": string(source), "stateVersion": record.StateVersion,
-		"canAmendDirectly": processAmendDirect(r) || confirmedAgentConv(r) == "",
+		"canAmendDirectly": processAmendDirect(r) || need.Who.AgentConv(r) == "",
 		"editView":         edit,
 		"reached":          sortedKeys(reached),
 		"reroutable":       sortedKeys(reroutable),
@@ -573,7 +574,7 @@ func handleProcessRunTemplate(w http.ResponseWriter, r *http.Request) {
 // the template is still at the version the run started from: a template
 // edited since would otherwise lose those edits.
 func handleProcessRunAmendmentSaveBack(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessTemplatesManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -588,7 +589,7 @@ func handleProcessRunAmendmentSaveBack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", err.Error())
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("run: %s, save amendment #%d back to its template", runID, id))
+	need.Audit.Detail(r, fmt.Sprintf("run: %s, save amendment #%d back to its template", runID, id))
 	record, err := db.GetProcessRun(runID)
 	if err != nil {
 		writeProcessRuntimeError(w, err)
@@ -624,7 +625,7 @@ func handleProcessRunAmendmentSaveBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The operator's lock on the template holds here as on any template save.
-	if refuseLockedForAgent(w, r, core.ResourceKindProcess, tmpl.ID, "process template "+tmpl.ID) {
+	if need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, tmpl.ID, "process template "+tmpl.ID) {
 		return
 	}
 	fs, err := store.NewFS(processStoreRoot())

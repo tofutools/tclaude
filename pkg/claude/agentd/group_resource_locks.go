@@ -171,7 +171,7 @@ func applyResourceLock(w http.ResponseWriter, r *http.Request, req resourceLockR
 			writeError(w, http.StatusBadRequest, "process_template_id", err.Error())
 			return
 		}
-		if *req.Locked && !processTemplateExists(w, r, id) {
+		if *req.Locked && !theProcesses.Saved.Exists(w, r, id) {
 			return
 		}
 	case resourceKindDrawingBoard:

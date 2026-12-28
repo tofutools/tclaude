@@ -100,9 +100,9 @@ func handleProcessRunPause(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := strings.TrimSpace(r.PathValue("id"))
-	setAuditDetail(r, "run: "+runID)
+	need.Audit.Detail(r, "run: "+runID)
 	processRunPauseGate.Lock()
-	_, changed, err := db.SetProcessRunPaused(runID, true, string(actor), changeByOf(r))
+	_, changed, err := db.SetProcessRunPaused(runID, true, string(actor), need.Who.ChangeBy(r))
 	processRunPauseGate.Unlock()
 	if err != nil {
 		writeProcessRuntimeError(w, err)

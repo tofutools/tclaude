@@ -653,9 +653,6 @@ type managedSpawn struct {
 	// proofDirs are the folders that the start needs a write proof for
 	// (ownerProvesLaunchDirs).
 	proofDirs []string
-	// source is the automation that starts it, for a notice, when the caller
-	// doesn't keep it itself.
-	source core.ManagedRefusalSource
 }
 
 // setInitialMessage replaces the planned brief, composing the plan's saved

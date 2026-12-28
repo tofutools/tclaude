@@ -47,7 +47,7 @@ func processStartWarnings(definition *engine.Definition, scope db.ProcessRunScop
 		why, checked := found[profile]
 		if !checked {
 			var fail *spawnFailure
-			if why, fail = spawnUnstartable(g, profile, nil, ownerConv); fail != nil {
+			if why, fail = need.Workers.Unstartable(g, profile, ownerConv); fail != nil {
 				return nil, nil, fmt.Errorf("check the workers of step %s: %s", id, fail.Msg)
 			}
 			found[profile] = why

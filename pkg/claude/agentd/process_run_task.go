@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -118,7 +119,7 @@ func resolveProcessRunTask(w http.ResponseWriter, r *http.Request, request *proc
 		writeError(w, http.StatusNotFound, "process_run_task_not_found", fmt.Sprintf("task %s has no group", id))
 		return nil, false
 	}
-	if gate && !requireTaskboard(w, r, group, true) {
+	if gate && !need.Rights.RequireBoard(w, r, group, true) {
 		return nil, false
 	}
 	groupRef := strings.TrimSpace(request.Group)
@@ -236,7 +237,7 @@ func settleProcessRunTask(runID string, status engine.RunStatus) {
 	}
 	var waiters []string
 	if next == db.GroupTaskDone {
-		waiters = taskboardWaitersBefore(task)
+		waiters = need.Board.WaitersBefore(task)
 	}
 	out, err := db.SetGroupTaskStatus(task.ID, next, reason, processRunTaskActor(runID))
 	if err != nil {
@@ -245,7 +246,7 @@ func settleProcessRunTask(runID string, status engine.RunStatus) {
 	}
 	// As a close by hand: the tasks waiting on it are told.
 	if next == db.GroupTaskDone {
-		mailTaskboardWaiters(nil, group, out, next, reason, waiters, task.AssigneeID == db.OperatorAssignee)
+		need.Board.TellWaiters(group, out, next, reason, waiters, task.AssigneeID == db.OperatorAssignee)
 	}
 }
 
@@ -401,7 +402,7 @@ func validateTaskProcessChoice(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("process: %q is not a process template id", choice))
 		return false
 	}
-	if _, ok := requireGroupPermission(w, r, PermProcessRunsStart, g, ActionContext{ProcessTemplate: choice}); !ok {
+	if _, ok := need.Rights.RequireGroup(w, r, PermProcessRunsStart, g, processseam.About{Template: choice}); !ok {
 		return false
 	}
 	fs, err := store.NewFS(processStoreRoot())

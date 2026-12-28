@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 )
 
 // process_run_scope.go binds runtime process runs to a context: none (the
@@ -75,12 +76,12 @@ func authorizeProcessRunCreate(w http.ResponseWriter, r *http.Request, request p
 		if !ok {
 			return "", db.ProcessRunScope{}, false
 		}
-		caller, ok := requireGroupPermission(w, r, PermProcessRunsStart, g, ActionContext{ProcessTemplate: templateID})
+		caller, ok := need.Rights.RequireGroup(w, r, PermProcessRunsStart, g, processseam.About{Template: templateID})
 		if !ok {
 			return "", db.ProcessRunScope{}, false
 		}
 		if programs {
-			if _, ok := requirePermission(w, r, PermProcessRunsManage, ActionContext{ProcessTemplate: templateID, Group: g.Name}); !ok {
+			if _, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{Template: templateID, Group: g.Name}); !ok {
 				return "", db.ProcessRunScope{}, false
 			}
 		}
@@ -91,23 +92,23 @@ func authorizeProcessRunCreate(w http.ResponseWriter, r *http.Request, request p
 			return "", db.ProcessRunScope{}, false
 		}
 		var caller string
-		if p := peerFromContext(r.Context()); p != nil && p.ConvID != "" && sameActor(p.ConvID, bound.CurrentConvID) {
-			caller, ok = requirePermission(w, r, PermSelfProcess)
+		if by := need.Who.Of(r); by.Conv != "" && sameActor(by.Conv, bound.CurrentConvID) {
+			caller, ok = need.Rights.Require(w, r, PermSelfProcess, processseam.About{})
 		} else {
-			caller, ok = requireCrossAgentPermission(w, r, PermAgentProcess, bound.CurrentConvID,
-				ActionContext{TargetAgent: bound.AgentID})
+			caller, ok = need.Rights.RequireOver(w, r, PermAgentProcess, bound.CurrentConvID,
+				processseam.About{Agent: bound.AgentID})
 		}
 		if !ok {
 			return "", db.ProcessRunScope{}, false
 		}
 		if programs {
-			if _, ok := requirePermission(w, r, PermProcessRunsManage, ActionContext{ProcessTemplate: templateID}); !ok {
+			if _, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{Template: templateID}); !ok {
 				return "", db.ProcessRunScope{}, false
 			}
 		}
 		return caller, db.ProcessRunScope{Kind: db.ProcessRunScopeAgent, AgentID: bound.AgentID}, true
 	default:
-		caller, ok := requirePermission(w, r, PermProcessRunsManage, ActionContext{ProcessTemplate: templateID})
+		caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{Template: templateID})
 		return caller, db.ProcessRunScope{Kind: db.ProcessRunScopeNone}, ok
 	}
 }
@@ -201,7 +202,7 @@ type processRunRescopeRequest struct {
 // re-binding an orphaned run, or promoting an agent-scoped run to a group the
 // agent belongs to. It is human-only; the runtime never re-scopes on its own.
 func handleProcessRunRescope(w http.ResponseWriter, r *http.Request) {
-	if classify(peerFromContext(r.Context())) != classHuman {
+	if need.Who.Of(r).Kind != processseam.Operator {
 		writeError(w, http.StatusForbidden, "process_run_rescope_human", "only the human may re-scope a process run")
 		return
 	}
@@ -264,7 +265,7 @@ func handleProcessRunRescope(w http.ResponseWriter, r *http.Request) {
 		writeProcessRuntimeError(w, err)
 		return
 	}
-	if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+	if err := db.MarkProcessRunChanged(runID, need.Who.ChangeBy(r)); err != nil {
 		writeProcessRuntimeError(w, err)
 		return
 	}

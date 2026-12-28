@@ -53,7 +53,7 @@ func notifyProcessRunFailed(runID string) {
 	if !overseer.operator() {
 		conv, _ := db.CurrentConvForAgent(overseer.AgentID)
 		if conv != "" {
-			if _, err := queueAgentMessage(&db.AgentMessage{
+			if _, err := need.Mail.Queue(&db.AgentMessage{
 				ToConv: conv, ToRecipients: []string{conv},
 				Subject: fmt.Sprintf("[process] %s: %s", headline, processConcernHeadline(reason)),
 				Body: body + "\n\nYou oversee this run. If the operator should decide what happens next, tell them " +
@@ -80,8 +80,8 @@ func notifyProcessRunFailed(runID string) {
 			slog.Warn("process run failed: operator card", "run", runID, "error", err)
 			return
 		}
-		dispatchHumanMessageNotification("", m.FromTitle, m.GroupName, m.Subject, m.Body)
-		mirrorHumanMessage(id)
+		need.Mail.Tell(m)
+		need.Mail.Mirror(id)
 	}
 }
 

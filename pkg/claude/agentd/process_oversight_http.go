@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 )
 
 // The oversight endpoints:
@@ -131,7 +132,7 @@ func processRunConcernViews(runID string) []processRunConcernView {
 // processCallerAgentID is the stable agent id of an agent caller, "" for the
 // operator.
 func processCallerAgentID(r *http.Request) string {
-	if conv := confirmedAgentConv(r); conv != "" {
+	if conv := need.Who.AgentConv(r); conv != "" {
 		return peerAgentID(conv)
 	}
 	return ""
@@ -206,11 +207,11 @@ func processRunHoldsConcern(runID, agentID string) bool {
 // (pause, resume, reassign a step): its overseer passes, anyone else needs
 // process.runs.manage.
 func requireProcessRunSteward(w http.ResponseWriter, r *http.Request, runID string) (string, bool) {
-	if conv := confirmedAgentConv(r); conv != "" && peerActionFromRequest(r) == nil &&
+	if conv := need.Who.AgentConv(r); conv != "" && !need.Who.ForMachine(r) &&
 		processRunIsOverseer(strings.TrimSpace(runID), peerAgentID(conv)) {
 		return conv, true
 	}
-	return requirePermission(w, r, PermProcessRunsManage)
+	return need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 }
 
 // processOversightActorOf is the evidence actor of the caller.
@@ -222,11 +223,11 @@ func processOversightActorOf(r *http.Request, caller string) (string, error) {
 func handleProcessRunConcernRaise(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.PathValue("id"))
 	caller := ""
-	if agentID := processCallerAgentID(r); agentID != "" && peerActionFromRequest(r) == nil && processRunParticipant(runID, agentID) {
-		caller = confirmedAgentConv(r)
+	if agentID := processCallerAgentID(r); agentID != "" && !need.Who.ForMachine(r) && processRunParticipant(runID, agentID) {
+		caller = need.Who.AgentConv(r)
 	} else {
 		var ok bool
-		if caller, ok = requirePermission(w, r, PermProcessRunsManage); !ok {
+		if caller, ok = need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{}); !ok {
 			return
 		}
 	}
@@ -241,7 +242,7 @@ func handleProcessRunConcernRaise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(request.Reason)
-	setAuditDetail(r, "run: "+runID)
+	need.Audit.Detail(r, "run: "+runID)
 	source := db.ProcessConcernSourceAgent
 	if caller == "" {
 		source = db.ProcessConcernSourceOperator
@@ -249,10 +250,10 @@ func handleProcessRunConcernRaise(w http.ResponseWriter, r *http.Request) {
 	// An agent whose concern nobody above it on the run would hear (it
 	// oversees a run with no escalation agent, say) is asking for the
 	// operator: that takes what reaching the operator always takes.
-	if caller != "" && resolvePermission(caller, PermProcessRunsManage) != permAllow {
+	if caller != "" && !need.Rights.Holds(caller, PermProcessRunsManage) {
 		raiser, _ := strings.CutPrefix(actor, "agent:")
 		if nextProcessConcernStep(runID, "", raiser).Level == db.ProcessConcernLevelOperator {
-			if _, ok := requireNotifyHumanPermission(w, r); !ok {
+			if _, ok := need.Rights.RequireNotify(w, r); !ok {
 				return
 			}
 		}
@@ -287,11 +288,11 @@ func handleProcessRunConcernAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caller := ""
-	if agentID := processCallerAgentID(r); agentID != "" && peerActionFromRequest(r) == nil && c.Holder == processAgentRef(agentID) {
-		caller = confirmedAgentConv(r)
+	if agentID := processCallerAgentID(r); agentID != "" && !need.Who.ForMachine(r) && c.Holder == processAgentRef(agentID) {
+		caller = need.Who.AgentConv(r)
 	} else {
 		var ok bool
-		if caller, ok = requirePermission(w, r, PermProcessRunsManage); !ok {
+		if caller, ok = need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{}); !ok {
 			return
 		}
 	}
@@ -307,15 +308,15 @@ func handleProcessRunConcernAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	action := strings.TrimSpace(request.Action)
 	note := strings.TrimSpace(request.Note)
-	setAuditDetail(r, fmt.Sprintf("run: %s, concern: %d, answer: %s", runID, id, stripControl(action)))
+	need.Audit.Detail(r, fmt.Sprintf("run: %s, concern: %d, answer: %s", runID, id, core.StripControl(action)))
 	if !c.Open() {
 		writeProcessConcernError(w, db.ErrProcessConcernClosed)
 		return
 	}
-	if by := changeByOf(r); action == processConcernContinue && !by.MayEndTrustPause() {
+	if by := need.Who.ChangeBy(r); action == processConcernContinue && !by.MayEndTrustPause() {
 		// The run would stay paused, so the concern stays open.
 		if run, err := db.GetProcessRun(runID); err == nil && run != nil && run.Scope.PausedBy == db.ProcessRunPausedByTrust {
-			writePeerTrustError(w, db.ErrTrustPause)
+			need.Rights.TrustEnded(w, db.ErrTrustPause)
 			return
 		}
 	}
@@ -325,7 +326,7 @@ func handleProcessRunConcernAnswer(w http.ResponseWriter, r *http.Request) {
 	// one the sweep passed up meanwhile is no longer this holder's to settle.
 	case processConcernContinue:
 		if resolved, err = db.ResolveProcessRunConcernAt(runID, id, c.Level, c.Holder, processConcernContinue, note, actor); err == nil {
-			err = resumeProcessRunFor(runID, actor, changeByOf(r))
+			err = resumeProcessRunFor(runID, actor, need.Who.ChangeBy(r))
 		}
 	case processConcernPause:
 		if err = pauseProcessRunFor(runID, actor); err == nil {
@@ -363,7 +364,7 @@ func closeProcessConcernCard(c db.ProcessRunConcern, actor string) {
 		by = db.HumanDismissedByOperator
 	}
 	if _, err := db.DismissHumanMessage(c.HumanMessageID, by, "settled by "+processActorName(actor)); err == nil {
-		humanMessagesEnded([]int64{c.HumanMessageID}, "settled", actor)
+		need.Mail.Ended([]int64{c.HumanMessageID}, "settled", actor)
 	}
 }
 
@@ -384,7 +385,7 @@ func tellProcessOverseerOfAnswer(c db.ProcessRunConcern, actor string) {
 		body += "\nNote: " + sanitizeProcessText(c.Note) + "\n"
 	}
 	body += processConcernFollowUp(c)
-	if _, err := queueAgentMessage(&db.AgentMessage{
+	if _, err := need.Mail.Queue(&db.AgentMessage{
 		ToConv: conv, ToRecipients: []string{conv},
 		Subject: fmt.Sprintf("[process] concern #%d on %s: %s", c.ID, c.RunID, c.Resolution),
 		Body:    body,
@@ -411,7 +412,7 @@ func processConcernFollowUp(c db.ProcessRunConcern) string {
 }
 
 func handleProcessRunOverseer(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -431,14 +432,14 @@ func handleProcessRunOverseer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "process_overseer", err.Error())
 		return
 	}
-	setAuditDetail(r, "run: "+runID+", overseer: "+stripControl(ref))
+	need.Audit.Detail(r, "run: "+runID+", overseer: "+core.StripControl(ref))
 	changed, err := db.SetProcessRunOverseer(runID, ref, actor)
 	if err != nil {
 		writeProcessConcernError(w, err)
 		return
 	}
 	if changed {
-		if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+		if err := db.MarkProcessRunChanged(runID, need.Who.ChangeBy(r)); err != nil {
 			slog.Warn("process overseer: keep who changed the run", "run", runID, "error", err)
 		}
 	}

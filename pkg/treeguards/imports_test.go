@@ -61,6 +61,11 @@ var importRules = []importRule{
 		why:   "who a chat request comes from is between the chat and agentd",
 	},
 	{
+		pkg:   "pkg/claude/daemon/processseam",
+		users: []string{"pkg/claude/agentd", "pkg/claude/daemon"},
+		why:   "it's between the processes and agentd; the chat and the processes don't know each other",
+	},
+	{
 		pkg:   "pkg/claude/daemon/core",
 		users: []string{"pkg/claude/agentd", "pkg/claude/daemon/..."},
 		why:   "it's what the daemon's parts share among themselves",

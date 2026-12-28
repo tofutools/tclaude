@@ -397,7 +397,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	recordTaskboardNote(r, g, out, words, !sent)
 	announceTaskboardLimit(r, g, out, note, told)
-	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, startTaskProcessOnStart(r, g, out))
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, theProcesses.Tasks.OnStart(r, g, out))
 }
 
 // POST /v1/taskboard/tasks/{id}/unassign — the assignee releases its task, or

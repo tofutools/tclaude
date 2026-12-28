@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
@@ -38,7 +39,7 @@ type processResolvePreviewNode struct {
 }
 
 func handleProcessResolvePreview(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 		return
 	}
 	visible, ok := processContextVisibility(w, r)

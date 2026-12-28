@@ -128,64 +128,16 @@ func registerDashboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/logs", handleDashboardLogs)
 	mux.HandleFunc("/api/logs/export", handleDashboardLogsExport)
 	mux.HandleFunc("/api/spawn-timing", handleDashboardSpawnTiming)
-	// The Processes tab consumes the same versioned REST surface as other
-	// clients. Dashboard auth wraps it before the dynamic feature gate.
-	mux.HandleFunc("GET /v1/process/templates", dashboardProcessRoute(handleProcessTemplates))
-	mux.HandleFunc("POST /v1/process/templates", dashboardProcessRoute(handleProcessTemplateCreate))
-	mux.HandleFunc("GET /v1/process/template-heads", dashboardProcessRoute(handleProcessTemplateHeads))
-	mux.HandleFunc("GET /v1/process/templates/{id}", dashboardProcessRoute(handleProcessTemplate))
-	mux.HandleFunc("POST /v1/process/templates/{id}", dashboardProcessRoute(handleProcessTemplate))
-	mux.HandleFunc("DELETE /v1/process/templates/{id}", dashboardProcessRoute(handleProcessTemplate))
-	mux.HandleFunc("POST /v1/process/templates/{id}/listing", dashboardProcessRoute(handleProcessTemplateListing))
-	mux.HandleFunc("POST /v1/process/groups/{group}/processes", dashboardProcessRoute(handleProcessGroupPin))
-	mux.HandleFunc("GET /v1/process/builtins", dashboardProcessRoute(handleProcessBuiltins))
-	mux.HandleFunc("GET /v1/process/builtins/{id}", dashboardProcessRoute(handleProcessBuiltin))
-	mux.HandleFunc("POST /v1/process/builtins/{id}/use", dashboardProcessRoute(handleProcessBuiltinUse))
-	mux.HandleFunc("DELETE /v1/process/groups/{group}/processes/{templateId}", dashboardProcessRoute(handleProcessGroupUnpin))
-	mux.HandleFunc("POST /v1/process/validate", dashboardProcessRoute(handleProcessValidate))
-	mux.HandleFunc("POST /v1/process/resolve-preview", dashboardProcessRoute(handleProcessResolvePreview))
-	// Share a process as a .pwf file, and review then import one (docs/pwf.md).
-	mux.HandleFunc("GET /v1/process/templates/{id}/export", dashboardProcessRoute(handleProcessTemplateExport))
-	mux.HandleFunc("POST /v1/process/import", dashboardProcessRoute(handleProcessImport))
-	mux.HandleFunc("GET /v1/process/context", dashboardProcessRoute(handleProcessContext))
 	// The Groups tab's Task board sections (taskboard_context.go) and their
 	// actions: the same routes the CLI uses, as the operator, behind the same
 	// idempotency boundary as the process routes.
 	mux.HandleFunc("GET /v1/taskboard/context", asDashboardHuman(handleTaskboardContext))
 	registerDashboardTaskboardRoutes(mux)
+	// The processes, behind the same login.
+	theProcesses.Routes.RegisterDashboard(mux, dashboardProcessRoute)
 	// The chat, as the operator.
 	theChat.Routes.RegisterDashboard(mux, dashboardProcessRoute)
 	registerDashboardAboutRoutes(mux)
-	// Groups › Processes "+ start process" (G3) starts a group-scoped run.
-	mux.HandleFunc("POST /v1/process/runs", dashboardProcessRoute(handleProcessRuns))
-	// The single-run focus (G5) reads one run's durable view and evidence and
-	// records a human gate's verdict.
-	mux.HandleFunc("GET /v1/process/runs", dashboardProcessRoute(handleProcessRuns))
-	mux.HandleFunc("GET /v1/process/runs/{id}", dashboardProcessRoute(handleProcessRun))
-	mux.HandleFunc("GET /v1/process/runs/{id}/events", dashboardProcessRoute(handleProcessRunEvents))
-	mux.HandleFunc("POST /v1/process/runs/{id}/decide", dashboardProcessRoute(handleProcessRunDecide))
-	// The Terminals overlay promotes an agent-scoped run to a group (T3) and
-	// hands a node's attempt to another performer (T2/G5 reassign).
-	mux.HandleFunc("POST /v1/process/runs/{id}/rescope", dashboardProcessRoute(handleProcessRunRescope))
-	mux.HandleFunc("POST /v1/process/runs/{id}/nodes/{node}/assign", dashboardProcessRoute(handleProcessRunAssign))
-	// The Pause / Resume control (T2/T3/G5) holds and releases a run.
-	mux.HandleFunc("POST /v1/process/runs/{id}/pause", dashboardProcessRoute(handleProcessRunPause))
-	mux.HandleFunc("POST /v1/process/runs/{id}/resume", dashboardProcessRoute(handleProcessRunResume))
-	// The Blocked chip's retry / skip / cancel resolves a parked branch.
-	mux.HandleFunc("POST /v1/process/runs/{id}/resolve-blocked", dashboardProcessRoute(handleProcessRunResolveBlocked))
-	mux.HandleFunc("POST /v1/process/runs/{id}/skip-wait", dashboardProcessRoute(handleProcessRunSkipWait))
-	mux.HandleFunc("POST /v1/process/runs/{id}/check-now", dashboardProcessRoute(handleProcessRunCheckNow))
-	mux.HandleFunc("POST /v1/process/runs/{id}/cancel", dashboardProcessRoute(handleProcessRunCancel))
-	mux.HandleFunc("POST /v1/process/runs/{id}/block", dashboardProcessRoute(handleProcessRunMarkBlocked))
-	mux.HandleFunc("POST /v1/process/runs/{id}/send-back", dashboardProcessRoute(handleProcessRunSendBack))
-	mux.HandleFunc("POST /v1/process/runs/{id}/amendments", dashboardProcessRoute(handleProcessRunAmend))
-	mux.HandleFunc("GET /v1/process/runs/{id}/amendments", dashboardProcessRoute(handleProcessRunAmendments))
-	mux.HandleFunc("GET /v1/process/runs/{id}/template", dashboardProcessRoute(handleProcessRunTemplate))
-	mux.HandleFunc("POST /v1/process/runs/{id}/amendments/{amendment}/save-back", dashboardProcessRoute(handleProcessRunAmendmentSaveBack))
-	mux.HandleFunc("GET /v1/process/runs/{id}/amendments/{amendment}", dashboardProcessRoute(handleProcessRunAmendmentTemplate))
-	mux.HandleFunc("POST /v1/process/runs/{id}/concerns", dashboardProcessRoute(handleProcessRunConcernRaise))
-	mux.HandleFunc("POST /v1/process/runs/{id}/concerns/{concern}/answer", dashboardProcessRoute(handleProcessRunConcernAnswer))
-	mux.HandleFunc("POST /v1/process/runs/{id}/overseer", dashboardProcessRoute(handleProcessRunOverseer))
 	mux.Handle("/static/", handleDashboardStatic())
 	registerDashboardFederationRoutes(mux)
 	registerDashboardPAFRoutes(mux)

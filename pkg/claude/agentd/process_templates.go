@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -161,11 +162,11 @@ func handleProcessTemplates(w http.ResponseWriter, r *http.Request) {
 	// A member without process.templates.read lists the templates pinned to
 	// its groups (groups.resources.read), and a scoped resources.read grant
 	// the templates its scope reaches.
-	memberOnly, limited := memberReadableProcessTemplates(r)
+	reads, limited := need.Rights.Listed(r)
 	// An --ask-human caller asks for the whole library, so it gets the popup.
-	if !limited || !memberOnly.any() || parseAskHumanHeader(r) > 0 {
-		memberOnly, limited = readableProcessTemplates{}, false
-		if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if !limited || reads == nil || need.Who.AsksOperator(r) {
+		limited = false
+		if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 			return
 		}
 	}
@@ -191,7 +192,7 @@ func handleProcessTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 	includeUnlisted := r.URL.Query().Get("all") == "1"
 	var pinned map[string][]string
-	if classify(peerFromContext(r.Context())) == classHuman {
+	if need.Who.Of(r).Kind == processseam.Operator {
 		if pinned, err = db.ProcessTemplatePinnedGroups(); err != nil {
 			writeError(w, http.StatusInternalServerError, "process_templates", err.Error())
 			return
@@ -202,7 +203,7 @@ func handleProcessTemplates(w http.ResponseWriter, r *http.Request) {
 		if unlisted[record.ID] && !includeUnlisted {
 			continue
 		}
-		if limited && !memberOnly.reads(record.ID) {
+		if limited && !reads(record.ID) {
 			continue
 		}
 		grouped[record.ID] = append(grouped[record.ID], record)
@@ -270,7 +271,7 @@ func handleProcessTemplates(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleProcessTemplateHeads(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 		return
 	}
 	fs, err := store.NewFS(processStoreRoot())
@@ -315,7 +316,7 @@ func handleProcessTemplate(w http.ResponseWriter, r *http.Request) {
 // handleProcessTemplateDelete removes a template and its whole authoring
 // history. The retired runtime has no live references that can block deletion.
 func handleProcessTemplateDelete(w http.ResponseWriter, r *http.Request, fs *store.FS) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesManage); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{}); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -325,7 +326,7 @@ func handleProcessTemplateDelete(w http.ResponseWriter, r *http.Request, fs *sto
 		writeError(w, http.StatusBadRequest, "process_template_id", err.Error())
 		return
 	}
-	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
+	if need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	// ifSourceHash deletes only the version the caller last saw: a draft the
@@ -367,7 +368,7 @@ func handleProcessTemplateDelete(w http.ResponseWriter, r *http.Request, fs *sto
 }
 
 func handleProcessTemplateGet(w http.ResponseWriter, r *http.Request, fs *store.FS) {
-	if _, ok := requireProcessTemplateAccess(w, r, r.PathValue("id"), false); !ok {
+	if _, ok := need.Rights.RequireTemplate(w, r, r.PathValue("id"), false); !ok {
 		return
 	}
 	version := r.URL.Query().Get("version")
@@ -429,7 +430,7 @@ func handleProcessTemplateGet(w http.ResponseWriter, r *http.Request, fs *store.
 // content-addressed against them and docs/examples rely on stable names. This
 // endpoint is creation-from-the-dashboard only.
 func handleProcessTemplateCreate(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessTemplatesManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -520,7 +521,7 @@ func newProcessTemplateID() string {
 func handleProcessTemplateSave(w http.ResponseWriter, r *http.Request, fs *store.FS) {
 	// A member saves a template pinned to its groups (groups.resources.write
 	// in each); a new template, or one pinned nowhere, needs the global slug.
-	caller, ok := requireProcessTemplateAccess(w, r, r.PathValue("id"), true)
+	caller, ok := need.Rights.RequireTemplate(w, r, r.PathValue("id"), true)
 	if !ok {
 		return
 	}
@@ -536,9 +537,9 @@ func handleProcessTemplateSave(w http.ResponseWriter, r *http.Request, fs *store
 	// Membership saves the template's content only: its library listing and
 	// its pins stay process.templates.manage's.
 	if caller != "" && (body.Listed != nil || strings.TrimSpace(body.PinGroup) != "") &&
-		authorizedPermissionForRequest(r, "") != PermProcessTemplatesManage {
-		if allowed, _, _ := permissionAllowsAction(r, caller, PermProcessTemplatesManage, ActionContext{}); !allowed {
-			if _, ok := requirePermission(w, r, PermProcessTemplatesManage); !ok {
+		need.Rights.PassedBy(r) != PermProcessTemplatesManage {
+		if !need.Rights.Allows(r, caller, PermProcessTemplatesManage) {
+			if _, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{}); !ok {
 				return
 			}
 		}
@@ -548,7 +549,7 @@ func handleProcessTemplateSave(w http.ResponseWriter, r *http.Request, fs *store
 		return
 	}
 	id := r.PathValue("id")
-	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
+	if need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	if body.Template != nil && body.Template.ID == "" {
@@ -625,7 +626,7 @@ func handleProcessTemplateSave(w http.ResponseWriter, r *http.Request, fs *store
 }
 
 func handleProcessValidate(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 		return
 	}
 	body, err := decodeProcessEditView(w, r)

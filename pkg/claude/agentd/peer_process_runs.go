@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -85,9 +86,9 @@ func servePeerProcessRunRead(w http.ResponseWriter, r *http.Request, v *peerView
 func writeRedactedPeerRun(w http.ResponseWriter, r *http.Request, events bool) {
 	rec := httptest.NewRecorder()
 	servePeerAsLocalOperator(rec, r)
-	redact := redactPeerRunView
+	redact := theProcesses.Machine.Redact
 	if events {
-		redact = redactPeerRunEvents
+		redact = theProcesses.Machine.RedactEvents
 	}
 	core.WriteRedacted(w, rec, redact)
 }
@@ -95,8 +96,8 @@ func writeRedactedPeerRun(w http.ResponseWriter, r *http.Request, events bool) {
 // servePeerProcessRunStart starts a group- or agent-scoped run that the
 // peer owns.
 func servePeerProcessRunStart(w http.ResponseWriter, r *http.Request, v *peerView) {
-	var request processRunCreateRequest
-	if err := decodeProcessRuntimeRequest(w, r, &request); err != nil {
+	var request processseam.RunRequest
+	if err := theProcesses.Runs.Decode(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "process_run_request", err.Error())
 		return
 	}
@@ -147,11 +148,11 @@ func servePeerProcessRunStart(w http.ResponseWriter, r *http.Request, v *peerVie
 		writeError(w, http.StatusForbidden, "process_run_scope", "a linked node starts a run scoped to a group or an agent")
 		return
 	}
-	v.auditDetail = "template: " + stripControl(strings.TrimSpace(request.TemplateID))
+	v.auditDetail = "template: " + core.StripControl(strings.TrimSpace(request.TemplateID))
 	rec := httptest.NewRecorder()
 	// A linked node does not pick who oversees a run here: the run takes the
 	// default (the group's lead, else the run's owner).
 	request.Overseer = ""
-	startProcessRunAs(rec, r, request, processPeerOwner(peer, v.agent), scope)
-	core.WriteRedacted(w, rec, redactPeerRunView)
+	theProcesses.Runs.StartOwned(rec, r, request, processPeerOwner(peer, v.agent), scope)
+	core.WriteRedacted(w, rec, theProcesses.Machine.Redact)
 }

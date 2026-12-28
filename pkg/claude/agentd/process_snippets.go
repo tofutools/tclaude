@@ -93,7 +93,7 @@ func registerDashboardProcessSnippetRoutes(mux *http.ServeMux) {
 
 func dashboardProcessSnippetRoute(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkDashboardAuth(w, r) {
+		if !need.Who.DashboardLogin(w, r) {
 			return
 		}
 		next(w, r)

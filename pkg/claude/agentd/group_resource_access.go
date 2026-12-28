@@ -268,7 +268,7 @@ func handleAgentGroupResources(w http.ResponseWriter, r *http.Request) {
 	if out.Pages == nil {
 		out.Pages = []core.ProcessGroupPage{}
 	}
-	for _, p := range processSavedTemplates().groupProcesses(r.Context(), g.ID) {
+	for _, p := range theProcesses.Saved.Of(r.Context(), g.ID) {
 		// A template's lock needs the grant in every group it is pinned to.
 		mayLock := conv == "" && callerIsHuman(r) || conv != "" && agentHoldsResourceLock(r, core.ResourceKindProcess, p.TemplateID)
 		out.Processes = append(out.Processes, peerGroupProcess{TemplateID: p.TemplateID, Name: p.Name, AgentsLocked: p.AgentsLocked, CanLock: mayLock})
@@ -450,7 +450,7 @@ func requireProcessRunRead(w http.ResponseWriter, r *http.Request, runID string)
 	// A run's overseer, and whoever holds one of its concerns, reads the run
 	// it answers for (process_oversight.go).
 	if conv := confirmedAgentConv(r); conv != "" && peerActionFromRequest(r) == nil {
-		if agentID := peerAgentID(conv); processRunIsOverseer(runID, agentID) || processRunHoldsConcern(runID, agentID) {
+		if agentID := peerAgentID(conv); theProcesses.Runs.Oversees(runID, agentID) || theProcesses.Runs.HoldsConcern(runID, agentID) {
 			return conv, true
 		}
 	}

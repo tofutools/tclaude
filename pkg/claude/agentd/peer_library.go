@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 )
 
 // A linked peer's operator authors this node's libraries (S8a): saved
@@ -141,7 +142,7 @@ func servePeerLibrary(guard func(*http.Request, *peerView) bool) func(http.Respo
 		}
 		a := &peerGrantAuthority{peer: v.peer.InstanceID, gates: gates, author: peerFollowUpAuthor(v, v.peer.InstanceID)}
 		ctx := context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a)
-		ctx = context.WithValue(ctx, processActorKey{}, peerLibraryActor(v.peer.InstanceID))
+		ctx = processseam.WithActor(ctx, peerLibraryActor(v.peer.InstanceID))
 		peerDashboardMux().ServeHTTP(w, r.Clone(ctx))
 	}
 }

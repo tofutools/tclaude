@@ -151,7 +151,7 @@ func handleTaskboardOptionsPut(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	if !validateTaskProcessChoice(w, r, g, next.Process) {
+	if !theProcesses.Tasks.Valid(w, r, g, next.Process) {
 		return
 	}
 	updateTaskboardOptions(w, r, g, *body.Version, func(_ boardopts.Options) (boardopts.Options, error) { return next, nil },
@@ -177,7 +177,7 @@ func handleTaskboardOptionsPatch(w http.ResponseWriter, r *http.Request, g *db.A
 	}
 	// The board's way of working starts runs as the operator's: setting it
 	// takes what starting that process does.
-	if v, ok := body.Set["process"]; ok && !validateTaskProcessChoice(w, r, g, boardProcessChoice(v)) {
+	if v, ok := body.Set["process"]; ok && !theProcesses.Tasks.Valid(w, r, g, boardProcessChoice(v)) {
 		return
 	}
 	expect := int64(db.AnyTaskboardOptionsVersion)
