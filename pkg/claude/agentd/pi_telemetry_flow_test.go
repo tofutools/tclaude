@@ -67,3 +67,21 @@ func TestPiTelemetry_SubscriptionCostIsWhatIf(t *testing.T) {
 	}
 	t.Fatalf("%s missing from /api/costs", resp.ConvID)
 }
+
+// A session switch resets the meter, but the hook that announces the new
+// conversation already carries its context (a /clone keeps the history), so
+// the meter shows that rather than zero until the next response.
+func TestPiTelemetry_SwitchKeepsTheNewConversationsMeter(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	_, sim := spawnPi(t, f, "crew", map[string]any{"name": "pi-metered"})
+	typeInto(sim, "count the files")
+	sim.Measure(16_000, 64_000, 0, false)
+	require.NoError(t, sim.Reply("There are 12."))
+
+	typeInto(sim, "/clone")
+	agentRow := findDashAgent(fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest()), sim.ConvID)
+	require.NotNil(t, agentRow)
+	assert.InDelta(t, 25.0, agentRow.State.ContextPct, 1e-9, "the cloned conversation's own 16k of 64k")
+}

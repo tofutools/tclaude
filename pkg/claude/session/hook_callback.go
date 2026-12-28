@@ -850,6 +850,10 @@ func applyHook(ctx context.Context, input HookCallbackInput, envSessionID string
 	}
 	if previousConv != "" && state.ConvID != previousConv {
 		resetHookTelemetryForNewConv(state)
+		// The hook that announced the switch may already carry the new
+		// conversation's figures, which the pre-move write skipped as
+		// foreign. The writes set values rather than add, so this is safe.
+		persistPiHookTelemetry(state, input, amb)
 	}
 	afterHookSaved(state, input, prevStatus, stopped, amb)
 	return nil
