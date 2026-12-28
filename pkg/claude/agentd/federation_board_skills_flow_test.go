@@ -96,4 +96,11 @@ func TestDashboardBoardSkillPublishPreviewImport(t *testing.T) {
 	bad := call("POST", "/"+board+"/items", map[string]any{"name": "Unsafe", "only": []string{"skills/demo-recording"}, "skill_root": "claude"})
 	require.Equal(t, 502, bad.Code, bad.Body.String())
 	require.Contains(t, bad.Body.String(), "symlinks")
+	// A wrong name gets the same answer, whether something is there or not.
+	require.NoError(t, os.MkdirAll(filepath.Join(filepath.Dir(root), "beside"), 0700))
+	for _, name := range []string{"../beside", "../nowhere", "..", ""} {
+		bad = call("POST", "/"+board+"/items", map[string]any{"name": "Wrong", "only": []string{"skills/" + name}, "skill_root": "claude"})
+		require.Equal(t, 502, bad.Code, name)
+		require.Contains(t, bad.Body.String(), "invalid skill name", name)
+	}
 }

@@ -180,8 +180,8 @@ func serveAttachmentChunk(w http.ResponseWriter, r *http.Request, negativeIDs bo
 		writeError(w, http.StatusRequestedRangeNotSatisfiable, "invalid_arg", "offset is past the end of the file")
 		return
 	}
-	data := make([]byte, min(length, size-offset))
-	if _, err := f.ReadAt(data, offset); err != nil && !errors.Is(err, io.EOF) {
+	data, err := io.ReadAll(io.NewSectionReader(f, offset, min(length, size-offset)))
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "read attachment")
 		return
 	}

@@ -300,8 +300,8 @@ func servePeerDownloadChunkFor(w http.ResponseWriter, r *http.Request, owner str
 		return
 	}
 	defer func() { _ = f.Close() }()
-	data := make([]byte, min(length, d.size-offset))
-	if _, err := f.ReadAt(data, offset); err != nil && !errors.Is(err, io.EOF) {
+	data, err := io.ReadAll(io.NewSectionReader(f, offset, min(length, d.size-offset)))
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "read download")
 		return
 	}

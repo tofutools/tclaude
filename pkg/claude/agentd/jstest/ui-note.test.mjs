@@ -45,7 +45,7 @@ test('the scanner finds a skin repainting the meta line', () => {
 
 test('both meta line shapes paint from the tokens', () => {
   const css = readFileSync(new URL('dashboard.css', DASHBOARD), 'utf8');
-  const body = (selector) => css.match(new RegExp(`^${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
+  const body = (selector) => css.match(new RegExp(`^${selector.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
   const boxed = body('.modal .modal-meta');
   for (const want of ['background: var(--ui-card-inset-bg)', 'border: 1px solid var(--ui-card-line)', 'color: var(--ui-meta-text)']) assert.ok(boxed.includes(want), `.modal .modal-meta: ${want}`);
   const note = body('.cron-create-modal .modal-meta');

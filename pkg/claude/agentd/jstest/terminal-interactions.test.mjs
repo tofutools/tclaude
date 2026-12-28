@@ -436,7 +436,7 @@ test('a long target keeps its origin intact and truncates only the path', () => 
     const url = `https://linear.app/${'segment/'.repeat(40)}end`;
     links.hover({}, url);
     const shown = statuses.at(-1);
-    assert.ok(shown.includes('https://linear.app/'),
+    assert.ok(shown.startsWith('Ctrl-click → https://linear.app/'),
       `the origin answers "who am I contacting" and must survive shortening: ${shown}`);
     assert.ok(shown.endsWith('…'), `an over-long path is elided at the tail: ${shown}`);
     assert.ok(shown.length <= 140, `status stays one line: ${shown.length}`);

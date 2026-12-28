@@ -80,13 +80,13 @@ func TestRouteChannelCapacityRefusalClosesLeaseBeforeHandshake(t *testing.T) {
 		require.NotEqual(t, http.StatusSwitchingProtocols, response.StatusCode)
 	}
 	require.Error(t, requestErr, "capacity refusal must close the channel before emitting HTTP 101")
+	// The daemon closes the lease first and notes the refusal after it.
 	require.Eventually(t, func() bool {
 		lease, getErr := db.GetAgentRouteLease(secondLease.ID)
-		return getErr == nil && lease != nil && lease.State == db.RouteLeaseClosed
-	}, time.Second, time.Millisecond)
-	status := routeConsumerEndpointStatusForLease(secondLease.ID)
-	require.Equal(t, "refused", status.state)
-	require.Empty(t, status.endpoint)
+		return getErr == nil && lease != nil && lease.State == db.RouteLeaseClosed &&
+			routeConsumerEndpointStatusForLease(secondLease.ID).state == "refused"
+	}, 10*time.Second, time.Millisecond, "the lease must end up closed, and the endpoint refused")
+	require.Empty(t, routeConsumerEndpointStatusForLease(secondLease.ID).endpoint)
 }
 
 func formatRouteGeneration(generation int64) string {

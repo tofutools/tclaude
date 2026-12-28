@@ -495,7 +495,8 @@ test('end to end over the real dashboard markup: the panel auto-hides', async (t
   const harness = await createPreactHarness(t);
   const doc = harness.document;
   const page = await readFile(fileURLToPath(new URL('../dashboard/dashboard.html', import.meta.url)), 'utf8');
-  doc.body.innerHTML = page.slice(page.indexOf('<body'), page.lastIndexOf('</body>')).replace(/^<body[^>]*>/, '').replace(/<script[\s\S]*?<\/script>/g, '');
+  doc.body.innerHTML = page.slice(page.indexOf('>', page.indexOf('<body')) + 1, page.lastIndexOf('</body>'));
+  for (const script of doc.querySelectorAll('script')) script.remove();
   assert.ok(doc.querySelector('.action-menu[role="menu"]'), 'fixture: a closed menu the page keeps in the DOM');
   assert.ok(doc.getElementById('agent-dock') && doc.getElementById('dock-toggle') && doc.getElementById('tab-groups'), 'fixture: the real shell');
   const win = doc.defaultView || globalThis;
