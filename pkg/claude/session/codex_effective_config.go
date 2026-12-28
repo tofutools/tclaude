@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -247,7 +248,7 @@ func readCodexAppServerJSON(
 	// a different Codex build than the one that launches would mean reading a
 	// different layer precedence, so resolve against the launch environment.
 	launchEnvironment := launchModelEnvironment(environment)
-	executable, lookErr := codexEffectiveConfigLookPath(launchEnvironment["PATH"])
+	executable, lookErr := codexEffectiveConfigLookPath(cwd, launchEnvironment["PATH"])
 	if lookErr != nil {
 		return nil, fmt.Errorf(
 			"cannot locate the Codex binary to read its effective config: %w",
@@ -559,17 +560,19 @@ func sortedEnvironment(environment map[string]string) []string {
 // Codex itself had failed. A path-based LSM decides at exec rather than at
 // faccessat, so its refusals still arrive from execve; see
 // codexExecutableAccess.
-var codexEffectiveConfigLookPath = func(path string) (string, error) {
+var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return exec.LookPath("codex")
 	}
 	var unusable []string
-	relative := false
 	for _, dir := range filepath.SplitList(path) {
-		// As exec.LookPath: what a folder of the project holds isn't the
-		// operator's installed program.
+		// As exec.LookPath: a program in a folder of the project isn't started.
+		// Passing over it would check another one than the pane's shell finds.
 		if !filepath.IsAbs(dir) {
-			relative = relative || dir != ""
+			found := filepath.Join(cwd, dir, "codex")
+			if info, err := os.Stat(found); err == nil && !info.IsDir() && codexExecutableAccess(found) == nil {
+				return "", fmt.Errorf("the launch PATH finds %q first in %q, a folder relative to the project; put the folder of the installed one before it, by its whole path", "codex", cmp.Or(dir, "."))
+			}
 			continue
 		}
 		candidate := filepath.Join(dir, "codex")
@@ -609,9 +612,6 @@ var codexEffectiveConfigLookPath = func(path string) (string, error) {
 		return "", fmt.Errorf(
 			"%q in the launch PATH at %s cannot be executed by this process: permission denied on the file, on a directory leading to it, a noexec mount, or a security policy; resolve that, or put an executable %q earlier in PATH",
 			"codex", strings.Join(unusable, ", "), "codex")
-	}
-	if relative {
-		return "", fmt.Errorf("%q not found in the launch PATH; its relative folders don't count, name them by their whole path", "codex")
 	}
 	return "", fmt.Errorf(
 		"%q not found in the launch PATH", "codex")

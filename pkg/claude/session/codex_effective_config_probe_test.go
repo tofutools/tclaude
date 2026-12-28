@@ -64,7 +64,7 @@ func TestCodexEffectiveConfigLookPathSkipsCandidateItMayNotExecute(t *testing.T)
 	require.Error(t, codexExecutableAccess(blocked),
 		"fixture must still be unexecutable by this process")
 
-	resolved, err := codexEffectiveConfigLookPath(
+	resolved, err := codexEffectiveConfigLookPath("",
 		strings.Join([]string{shadowed, usable}, string(os.PathListSeparator)))
 	require.NoError(t, err)
 	assert.Equal(t, want, resolved)
@@ -79,7 +79,7 @@ func TestCodexEffectiveConfigLookPathSkipsNonExecutableCandidate(t *testing.T) {
 	writeCodexStub(t, shadowed, 0o644, codexStubBody)
 	want := writeCodexStub(t, usable, 0o755, codexStubBody)
 
-	resolved, err := codexEffectiveConfigLookPath(
+	resolved, err := codexEffectiveConfigLookPath("",
 		strings.Join([]string{shadowed, usable}, string(os.PathListSeparator)))
 	require.NoError(t, err)
 	assert.Equal(t, want, resolved)
@@ -92,7 +92,7 @@ func TestCodexEffectiveConfigLookPathNamesCandidateItCannotExecute(t *testing.T)
 	dir := filepath.Join(t.TempDir(), "bin")
 	blocked := writeCodexStub(t, dir, 0o644, codexStubBody)
 
-	_, err := codexEffectiveConfigLookPath(dir)
+	_, err := codexEffectiveConfigLookPath("", dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), blocked)
 	assert.Contains(t, err.Error(), "cannot be executed by this process")
@@ -111,36 +111,37 @@ func TestCodexEffectiveConfigLookPathNamesCandidateItCannotExamine(t *testing.T)
 	// traverse either.
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	_, err := codexEffectiveConfigLookPath(dir)
+	_, err := codexEffectiveConfigLookPath("", dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), candidate)
 	assert.Contains(t, err.Error(), "cannot be executed by this process")
 	assert.NotContains(t, err.Error(), "not found in the launch PATH")
 }
 
-// Only absolute folders count, as for exec.LookPath: a program in the project's
-// folder is never the one tclaude starts.
+// Only a program in an absolute folder is started, as for exec.LookPath. One that
+// the pane's shell would find before it, in the project, is refused by name.
 func TestCodexEffectiveConfigLookPathCountsAbsoluteFoldersOnly(t *testing.T) {
-	project := t.TempDir()
+	project, empty, installed := t.TempDir(), t.TempDir(), t.TempDir()
 	writeCodexStub(t, project, 0o755, codexStubBody)
 	writeCodexStub(t, filepath.Join(project, "bin"), 0o755, codexStubBody)
-	installed := t.TempDir()
 	want := writeCodexStub(t, installed, 0o755, codexStubBody)
-	t.Chdir(project)
+	t.Chdir(t.TempDir())
 	sep := string(os.PathListSeparator)
-	for _, entry := range []string{sep, ".", "bin", "./bin"} {
-		_, err := codexEffectiveConfigLookPath(entry)
-		assert.ErrorContains(t, err, "not found in the launch PATH", "PATH entry %q", entry)
-		resolved, err := codexEffectiveConfigLookPath(entry + sep + installed)
-		require.NoError(t, err)
-		assert.Equal(t, want, resolved, "PATH entry %q", entry)
+	for _, entry := range []string{"", ".", "bin", "./bin"} {
+		_, err := codexEffectiveConfigLookPath(project, entry+sep+installed)
+		assert.ErrorContains(t, err, "relative to the project", "PATH entry %q", entry)
+		for cwd, path := range map[string]string{project: installed + sep + entry, empty: entry + sep + installed} {
+			resolved, err := codexEffectiveConfigLookPath(cwd, path)
+			require.NoError(t, err)
+			assert.Equal(t, want, resolved, "PATH %q", path)
+		}
 	}
 }
 
 // A PATH with no codex at all keeps the plain not-found refusal: the two
 // diagnoses point at different fixes and must stay distinguishable.
 func TestCodexEffectiveConfigLookPathReportsAbsentCodex(t *testing.T) {
-	_, err := codexEffectiveConfigLookPath(t.TempDir())
+	_, err := codexEffectiveConfigLookPath("", t.TempDir())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found in the launch PATH")
 }
@@ -151,7 +152,7 @@ func TestCodexEffectiveConfigLookPathIgnoresDirectoryNamedCodex(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "codex"), 0o755))
 
-	_, err := codexEffectiveConfigLookPath(dir)
+	_, err := codexEffectiveConfigLookPath("", dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found in the launch PATH")
 }

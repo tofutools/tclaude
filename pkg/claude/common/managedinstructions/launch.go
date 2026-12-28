@@ -15,7 +15,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/skillbundle"
-	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // ClaudeNativeAvailable is checked only for a managed launch with skills; it
@@ -23,9 +22,7 @@ import (
 func ClaudeNativeAvailable() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "claude", "--help")
-	cmd.Dir = executil.NeutralDir
-	raw, err := cmd.Output()
+	raw, err := exec.CommandContext(ctx, "claude", "--help").Output()
 	if err != nil {
 		return false
 	}

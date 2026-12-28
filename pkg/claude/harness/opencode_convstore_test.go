@@ -657,9 +657,12 @@ func TestListOpenCodeSessionsGitFetchesNothing(t *testing.T) {
 	tip := git("rev-parse", "HEAD")
 	require.NoError(t, os.Remove(filepath.Join(dir, ".git", "objects", tip[:2], tip[2:])))
 	for _, set := range [][2]string{{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "other"}, {"remote.other.promisor", "true"},
-		{"remote.other.url", "ssh://example.invalid/x"}, {"core.sshCommand", "touch " + fetched + " #"}} {
+		{"remote.other.url", "ssh://example.invalid/x"}} {
 		git("config", set[0], set[1])
 	}
+	t.Setenv("GIT_SSH_COMMAND", "touch "+fetched+" #")
+	t.Setenv("GIT_NO_LAZY_FETCH", "0")
+	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
 	executable := filepath.Join(tools, "opencode")
 	require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\ngit rev-list HEAD >/dev/null 2>&1\nprintf '[]'\n"), 0o755))
 

@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strconv"
 	"time"
-
-	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 var copilotModelProxyVersion = regexp.MustCompile(`GitHub Copilot CLI ([0-9]+)\.([0-9]+)\.([0-9]+)\.`)
@@ -18,9 +16,7 @@ var copilotModelProxyVersion = regexp.MustCompile(`GitHub Copilot CLI ([0-9]+)\.
 func validateCopilotModelProxyVersion(binary string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "--version")
-	cmd.Dir = executil.NeutralDir
-	output, err := cmd.CombinedOutput()
+	output, err := exec.CommandContext(ctx, binary, "--version").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("cannot verify Copilot gateway binding version; launch refused")
 	}

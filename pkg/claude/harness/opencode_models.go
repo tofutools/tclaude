@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/common/executil"
 	"golang.org/x/sync/singleflight"
 )
@@ -105,7 +106,7 @@ var runOpenCodeModels = func(path string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, path, "models", "--verbose", "--pure")
 	// This needs only the operator's provider config.
 	cmd.Dir = executil.NeutralDir
-	cmd.Env = append(os.Environ(), "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_AUTOUPDATE=1")
+	cmd.Env = append(append(os.Environ(), "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_AUTOUPDATE=1"), repogit.NoFetch()...)
 	// WaitDelay is load-bearing, not a nicety. Output() reads until the stdout
 	// pipe hits EOF, and cancelling the context only kills `opencode` itself —
 	// an inherited grandchild holding that pipe open keeps Output() parked long
