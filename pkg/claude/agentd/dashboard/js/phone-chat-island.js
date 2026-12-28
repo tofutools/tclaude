@@ -139,7 +139,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
     },
     hideNav: true,
     routed: true,
-    actions: copying.value?.thread === first?.id ? [{ key: 'cancel', icon: 'Cancel', label: 'Cancel the new thread', onClick: cancelCopying }] : [
+    actions: first && copying.value?.thread === first.id ? [{ key: 'cancel', icon: 'Cancel', label: 'Cancel the new thread', onClick: cancelCopying }] : [
       ...(can && canPropose(first) ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
         : can && first && !first.deleted_at && !toConfirm(first.state) ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
       ...(first && !along && writing.actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : 'Mute this thread', onClick: () => openMuteSheet({ thread: first.id }, writing.actions) }] : []),

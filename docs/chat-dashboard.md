@@ -240,7 +240,7 @@ thread; you can go on scrolling and ticking while it is open.
 - The new thread goes into the same channel unless you pick another one. A name and words of your
   own are optional; your words become the last answer.
 - **Make the thread**, or Ctrl+Enter, makes it and opens it. Esc or **Cancel** ends it, and asks
-  first if you have written something. If you leave the thread meanwhile, what you wrote is there
+  first if you have written something. Leaving the thread ends the ticking too; what you wrote is there
   when you begin again, until you reload the page.
 - The new thread says **Copied here by** and when at its top, with a link to the original. Each copy
   has its author's name and time, and **End of the copy** stands below the last. Nobody can edit a

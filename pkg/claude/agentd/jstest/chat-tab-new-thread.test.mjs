@@ -12,68 +12,106 @@ async function load(t) {
   return { harness, ...copies, ...model, ...mod };
 }
 
-test('a tick is one post, and with shift all between two; what is deleted or a notice has no box', async (t) => {
-  const { startCopying, copying, tick, offered, canCopy } = await load(t);
-  const view = { first: post(1), posts: [post(2), post(3), post(4, { deleted_at: 'x' }), post(5, { source: 'cron' }), post(6), post(7)] };
-  startCopying(view.posts[0]);
-  const all = offered(copying.value, view);
-  assert.deepEqual(all.map(({ id }) => id), ['po_2', 'po_3', 'po_6', 'po_7'], 'from the post on, and not before it');
-  let now = tick(copying.value, all, 'po_7', { on: true, range: true });
-  assert.deepEqual([...now.ticked].sort(), ['po_2', 'po_3', 'po_6', 'po_7']);
-  now = tick(now, all, 'po_3', { on: false });
-  assert.deepEqual([...now.ticked].sort(), ['po_2', 'po_6', 'po_7']);
-  assert.equal(canCopy(post(8, { sending: {} })), false);
-});
-
-test('the panel makes the thread of what is ticked, in the order of the thread', async (t) => {
-  const { harness, startCopying, copying, tick, offered, NewThreadPanel } = await load(t);
-  const posts = [post(2), post(3)];
-  let loaded = 0;
-  const value = { first: post(1), posts, newer: true };
-  const view = { value, peek: () => view.value };
-  const feed = { view, loadNewer: async () => { loaded += 1; view.value = { ...view.value, posts: [...posts, post(4)], newer: false }; } };
+const button = (page, text) => [...page.container.querySelectorAll('button')].find((one) => one.textContent.includes(text));
+const settle = async () => { for (let n = 0; n < 60; n += 1) await Promise.resolve(); };
+// feedOf has the posts of a thread from a number on, and loads so many more at a time.
+function feedOf({ signals }, last, { from, to = last, page = 50, ...more }) {
+  const run = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, at) => post(a + at));
+  const view = signals.signal({ first: post(1), posts: run(from, to), older: from > 2, newer: to < last, ...more });
+  const load = (a, b) => { view.value = { ...view.peek(), posts: run(a, b), older: a > 2, newer: b < last }; };
+  return { view, load,
+    loadOlder: async () => { const { posts } = view.peek(); if (!view.peek().loadingOlder) load(Math.max(2, posts[0].seq - page), posts.at(-1).seq); },
+    loadNewer: async () => { const { posts } = view.peek(); if (!view.peek().loadingNewer) load(posts[0].seq, Math.min(last, posts.at(-1).seq + page)); } };
+}
+async function open(t, last, shown, from = 1) {
+  const all = await load(t);
+  const { harness, startCopying, NewThreadPanel, CopyBox, copying } = all;
+  const feed = feedOf(harness, last, shown);
   const calls = [];
   const actions = { copyTargets: () => channels, newThread: async (what) => { calls.push(what); if (calls.length === 1) throw new Error('no answer'); } };
-  startCopying(posts[0]);
-  const { container } = await harness.mount(harness.html`<${NewThreadPanel} feed=${feed} actions=${actions} />`);
-  const { act } = harness;
-  // A click is done when what it asked for has been answered.
-  const click = (text) => act(async () => { button(text).click(); for (let n = 0; n < 20; n += 1) await Promise.resolve(); });
-  const button = (text) => [...container.querySelectorAll('button')].find((one) => one.textContent.includes(text));
-  await click('All after this');
-  assert.equal(loaded, 1, 'what is not loaded yet is fetched');
-  assert.match(container.textContent, /3 posts/);
-  await act(() => { copying.value = tick(copying.value, offered(copying.value, view.value), 'po_3', { on: false }); });
-  await click('Make the thread');
-  assert.match(container.textContent, /no answer/);
-  await click('Make the thread');
-  assert.deepEqual(calls[1].posts, ['po_2', 'po_4']);
-  assert.equal(calls[1].channel, 'ch_1', 'the same channel');
-  assert.equal(calls[0].key, calls[1].key, 'a retry does not make a second one');
-  assert.equal(copying.value, null, 'the boxes go');
+  startCopying(post(from));
+  const it = (on = true) => harness.html`<section class="chat-thread-pane"><div class="chat-scroll" tabindex="0">${[1, 2, 40, 90, 150, 260, 390].map((n) => harness.html`<article class="chat-post" data-post=${`po_${n}`}><${CopyBox} post=${post(n)} name="ann" /></article>`)}</div>${on && harness.html`<${NewThreadPanel} feed=${feed} actions=${actions} />`}</section>`;
+  const page = await harness.mount(it());
+  const click = (text) => harness.act(async () => { button(page, text).click(); await settle(); });
+  const tickBox = (n, shiftKey = false) => harness.act(async () => {
+    const box = page.container.querySelector(`[data-post="po_${n}"] input`);
+    box.checked = !box.checked;
+    const event = new harness.window.Event('click', { bubbles: true });
+    Object.defineProperty(event, 'shiftKey', { value: shiftKey });
+    box.dispatchEvent(event);
+    await settle();
+  });
+  return { ...all, feed, calls, page, it, click, tickBox, ids: () => all.inOrder(copying.value) };
+}
+
+test('what is deleted, sent or a notice has no box, and nothing before the first one', async (t) => {
+  const { startCopying, copying, offered, canCopy } = await load(t);
+  const view = { first: post(1), posts: [post(2), post(3), post(4, { deleted_at: 'x' }), post(5, { source: 'cron' }), post(6), post(7)] };
+  startCopying(view.posts[0]);
+  assert.deepEqual(offered(copying.value, view).map(({ id }) => id), ['po_2', 'po_3', 'po_6', 'po_7']);
+  assert.equal(canCopy(post(8, { sending: {} })), false);
+  startCopying(post(3));
+  assert.deepEqual([copying.value.from, copying.value.ticked.size], [2, 2], 'asked for again in the same thread it takes that one along');
+});
+
+test('all after this has the whole of a long thread, also what is not loaded in the middle', async (t) => {
+  const it = await open(t, 180, { from: 150, to: 160 });
+  await it.click('All after this');
+  assert.deepEqual(it.ids(), Array.from({ length: 180 }, (_, n) => `po_${n + 1}`));
 });
 
 test('all after this waits for a page that is being loaded already', async (t) => {
-  const { harness, startCopying, copying, NewThreadPanel } = await load(t);
-  const view = harness.signals.signal({ first: post(1), posts: [post(2)], newer: true, loadingNewer: true });
-  // As the feed does: it does nothing while a page is on its way.
-  const feed = { view, loadNewer: async () => { if (!view.peek().loadingNewer) view.value = { ...view.peek(), posts: [post(2), post(3), post(4)], newer: false }; } };
-  startCopying(post(1));
-  const { container } = await harness.mount(harness.html`<${NewThreadPanel} feed=${feed} actions=${{ copyTargets: () => channels }} />`);
-  const settle = async () => { for (let n = 0; n < 20; n += 1) await Promise.resolve(); };
-  await harness.act(async () => { [...container.querySelectorAll('button')].find((one) => one.textContent.includes('All after')).click(); await settle(); });
-  await harness.act(async () => { view.value = { ...view.peek(), posts: [post(2), post(3)], loadingNewer: false }; await settle(); });
-  assert.equal(copying.value.ticked.size, 4);
+  const it = await open(t, 90, { from: 2, to: 40, loadingNewer: true });
+  await it.click('All after this');
+  assert.equal(it.ids().length, 1);
+  await it.harness.act(async () => { it.feed.view.value = { ...it.feed.view.peek(), loadingNewer: false }; await settle(); });
+  assert.equal(it.ids().length, 90);
 });
 
-test('posts between the first one and the end of a long thread are not left out', async (t) => {
-  const { harness, startCopying, copying, NewThreadPanel } = await load(t);
-  const view = harness.signals.signal({ first: post(1), posts: [post(5), post(6)], older: true, newer: false });
-  const feed = { view, loadOlder: async () => { const { posts } = view.peek(); const next = posts[0].seq - 1; view.value = { ...view.peek(), posts: [post(next), ...posts], older: next > 2 }; } };
-  startCopying(post(1));
-  const { container } = await harness.mount(harness.html`<${NewThreadPanel} feed=${feed} actions=${{ copyTargets: () => channels }} />`);
-  await harness.act(async () => { [...container.querySelectorAll('button')].find((one) => one.textContent.includes('All after')).click(); for (let n = 0; n < 40; n += 1) await Promise.resolve(); });
-  assert.equal(copying.value.ticked.size, 6);
+test('with too many to follow it says so, and leaves the ticks as they are', async (t) => {
+  const it = await open(t, 400, { from: 350 });
+  await it.click('All after this');
+  assert.match(it.page.container.textContent, /More than 200 posts follow/);
+  assert.deepEqual(it.ids(), ['po_1']);
+});
+
+test('shift ticks all between two posts, and never skips what is not loaded', async (t) => {
+  const it = await open(t, 400, { from: 80 });
+  await it.tickBox(90, true);
+  assert.equal(it.ids().length, 90, 'the ones in between were fetched');
+  await it.tickBox(390, true);
+  assert.match(it.page.container.textContent, /More than 200 posts are between/);
+  assert.equal(it.ids().length, 91, 'only the one that was clicked');
+});
+
+test('a tick stays when the thread is shown at another place, and one that is deleted goes', async (t) => {
+  const it = await open(t, 400, { from: 2, to: 60 });
+  await it.tickBox(40);
+  await it.harness.act(() => it.feed.load(240, 270));
+  await it.tickBox(260);
+  await it.click('Make the thread');
+  assert.deepEqual(it.calls[0].posts, ['po_1', 'po_40', 'po_260']);
+  await it.harness.act(() => { const { posts } = it.feed.view.value; it.feed.view.value = { ...it.feed.view.value, posts: posts.map((one) => (one.id === 'po_260' ? { ...one, deleted_at: 'x' } : one)) }; });
+  assert.deepEqual(it.ids(), ['po_1', 'po_40']);
+  assert.match(it.page.container.textContent, /was deleted/);
+});
+
+test('a retry has the same key, also after the thread was left; another request has its own', async (t) => {
+  const it = await open(t, 5, { from: 2 });
+  await it.click('Make the thread');
+  assert.match(it.page.container.textContent, /no answer/);
+  await it.page.rerender(it.it(false));
+  await it.harness.act(() => { it.stopCopying(); it.startCopying(post(1)); });
+  await it.page.rerender(it.it());
+  await it.click('Make the thread');
+  assert.equal(it.calls[0].key, it.calls[1].key);
+  assert.equal(it.calls[1].channel, 'ch_1', 'the same channel');
+  assert.equal(it.copying.value, null, 'the boxes go');
+  await it.harness.act(() => it.startCopying(post(1)));
+  await it.page.rerender(it.it(false));
+  await it.page.rerender(it.it());
+  await it.click('Make the thread');
+  assert.notEqual(it.calls[2].key, it.calls[1].key, 'a thread that is wanted once more');
 });
 
 test('a copy never looks like a post of whoever made it', async (t) => {
@@ -86,6 +124,12 @@ test('a copy never looks like a post of whoever made it', async (t) => {
   assert.equal(canEdit(one), false);
   const own = post(4, { author: 'operator' });
   assert.deepEqual(timeline([one, two, three, own]).filter(({ kind }) => kind === 'post').map(({ follows }) => follows), [false, false, true, false]);
+});
+
+test('where a post is only told of, a copy has its author too', async (t) => {
+  const { shortAuthor } = await load(t);
+  assert.equal(shortAuthor({ author: 'operator', author_name: 'ann, copied here by operator', is_copy: true }, 'you'), 'ann, copied here by operator');
+  assert.equal(shortAuthor({ author: 'operator' }, 'you'), 'you');
 });
 
 test('Esc in the thread asks before it drops what is written, and leaving the thread keeps it', async (t) => {

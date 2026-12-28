@@ -153,11 +153,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     },
     // copyTargets are the channels that a new thread can go to.
     copyTargets: () => state.list.peek().channels.filter((channel) => canWrite(channel) && !isDirect(channel) && !channel.id.includes('@')),
-    async newThread(what) {
+    // newThread opens the new thread while there() says that somebody still waits for it.
+    async newThread(what, there = () => true) {
       const made = await api.newThread(what);
       if (made.files_gone?.length) notify(`These files were removed before and are not in the copy: ${made.files_gone.join(', ')}.`, true);
       await state.refresh();
-      state.show({ channel: what.channel, thread: made.thread || made.id });
+      if (there()) state.show({ channel: what.channel, thread: made.thread || made.id }); else notify('The new thread is made.');
       return made;
     },
     async pick(what) {

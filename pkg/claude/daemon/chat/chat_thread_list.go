@@ -33,9 +33,11 @@ type chatListedThreadJSON struct {
 }
 
 type chatLastAnswerJSON struct {
-	ID          string   `json:"id"`
-	Author      string   `json:"author"`
-	AuthorName  string   `json:"author_name,omitempty"`
+	ID         string `json:"id"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name,omitempty"`
+	// IsCopy: it is a copy of somebody else's post, as AuthorName says.
+	IsCopy      bool     `json:"is_copy,omitempty"`
 	FromMachine string   `json:"from_machine,omitempty"`
 	Outside     bool     `json:"outside,omitempty"`
 	Body        string   `json:"body"`
@@ -193,7 +195,7 @@ func chatListedThreads(by chatseam.Caller, threads []db.ListedThread) ([]chatLis
 			row.UpdatedByName = names[t.UpdatedBy]
 		}
 		if p := t.Last; p != nil {
-			row.Last = &chatLastAnswerJSON{ID: p.ID, Author: p.Author, AuthorName: core.ChatShownAuthor(p), FromMachine: core.ChatOperatorMachine(p), Outside: core.ChatFromOutside(p), Body: p.Body,
+			row.Last = &chatLastAnswerJSON{ID: p.ID, Author: p.Author, AuthorName: core.ChatShownAuthor(p), IsCopy: p.Copied != nil, FromMachine: core.ChatOperatorMachine(p), Outside: core.ChatFromOutside(p), Body: p.Body,
 				CreatedAt: core.Rfc3339(p.CreatedAt), DeletedAt: core.Rfc3339(p.DeletedAt)}
 			if text := []rune(p.Body); len(text) > chatThreadListLast {
 				row.Last.Body = string(text[:chatThreadListLast]) + "…"

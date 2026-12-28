@@ -27,7 +27,7 @@ import { PlaceMenu, useReading } from './chat-tab-short.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
-import { copying, NewThreadPanel } from './chat-tab-new-thread.js';
+import { copying, NewThreadPanel, stopCopying } from './chat-tab-new-thread.js';
 
 const html = htm.bind(h);
 
@@ -172,6 +172,10 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
+  // Leaving the thread ends the ticking in it.
+  const its = useRef('');
+  its.current = first?.id || its.current;
+  useEffect(() => () => { if (its.current) stopCopying(its.current); }, []);
   const picked = writing.picks?.picks.value;
   const status = withPicks(first?.state, first?.id, writing.picks);
   const sending = useMemo(() => sendingIn(writing.picks, first, posts), [picked, first, posts]);
