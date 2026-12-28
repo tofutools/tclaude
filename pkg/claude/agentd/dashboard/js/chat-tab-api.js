@@ -121,6 +121,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     post: ({ channel, thread, body, ask, done, token, key, readTo, later }) => send('POST', 'posts', {
       body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(later ? { later } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
     }),
+    // newThread makes a thread of copies of posts: { posts, channel, name, body, key }.
+    newThread: (what) => send('POST', 'copies', what),
     // sending says how far such a post is.
     sending: (key) => get('sending', { key }),
     // search finds names, and with params.messages what was written. signal ends it.

@@ -407,6 +407,35 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-tools .chat-post-sign { height: 1lh; }
 .chat-post-menu-sign { display: inline-flex; flex: none; justify-content: center; width: 15px; color: var(--ui-muted-text); }
 .chat-edited { color: var(--ui-muted); font-size: 11.5px; }
+
+/* Posts that were copied into a new thread, and the choosing of them (chat-tab-copies.js, chat-tab-new-thread.js). */
+.chat-copied, .chat-continued { color: var(--ui-muted); font-size: 12.5px; }
+.chat-copied-head { margin: 6px 16px 2px; }
+.chat-continued { margin-top: 3px; }
+.chat-copied-end { display: flex; align-items: center; gap: 10px; margin: 6px 16px; color: var(--ui-muted); font-size: 11.5px; }
+.chat-copied-end::before, .chat-copied-end::after { content: ''; flex: 1; border-top: 1px solid var(--chat-line); }
+.chat-post:has(> .chat-copy-box) { grid-template-columns: 22px 34px minmax(0, 1fr); }
+.chat-post:has(> .chat-copy-box[data-on]) { background: color-mix(in srgb, var(--ui-focus) 12%, transparent); }
+.chat-copy-box { display: flex; justify-content: center; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.chat-copy-box input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.chat-post-follows > .chat-copy-box { padding: 3px 0; }
+.chat-thread-pane { position: relative; }
+.chat-copy-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--ui-dialog-bg); color: var(--ui-dialog-text); font-size: 13px; }
+.chat-copy-panel.ui-popover { position: absolute; z-index: 5; top: 54px; right: calc(100% + 12px); width: 300px; max-height: calc(100% - 70px); overflow-y: auto; }
+/* No channel beside the thread to lie over: a bar below it, as on the phone. */
+@media (max-width: 1050px) {
+  .chat-copy-panel.ui-popover { position: static; order: 9; flex: none; display: grid; grid-template-columns: 1fr 1fr; width: auto; max-height: 50%; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .chat-copy-panel.ui-popover > :is(.ui-error, .chat-copy-foot) { grid-column: 1 / -1; }
+  .chat-thread-pane:has(> .chat-copy-panel) > :is(.chat-composer, .chat-below, .chat-stuck-bar) { display: none; }
+}
+.chat-thread-pane:has(> .chat-copy-bar) > :is(.chat-composer, .chat-below, .chat-stuck-bar) { display: none; }
+.chat-copy-head, .chat-copy-count { display: flex; align-items: center; gap: 8px; }
+.chat-copy-head > strong, .chat-copy-count > strong { margin-right: auto; }
+.chat-copy-panel label { display: grid; gap: 4px; color: var(--ui-muted); font-size: 12px; }
+.chat-copy-foot { display: flex; justify-content: flex-end; }
+.chat-copy-bar { order: 9; flex: none; max-height: 70%; overflow-y: auto; border-top: 1px solid var(--chat-line); }
+.chat-copy-bar .chat-copy-foot > .ui-btn { flex: 1; }
+.chat-copy-bar .chat-copy-count > .ui-btn:first-child { margin-right: auto; }
 .chat-deleted { margin: 0; color: var(--ui-muted); font-style: italic; }
 
 .chat-avatar {
