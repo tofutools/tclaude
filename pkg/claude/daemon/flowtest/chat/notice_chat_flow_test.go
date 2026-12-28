@@ -1,6 +1,7 @@
 package chat_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -51,5 +52,45 @@ func TestNoticeOfADirectMessageAfterUnreadOnes(t *testing.T) {
 		got, err := db.GetAgentMessage(m.ID)
 		require.NoError(t, err)
 		assert.False(t, got.ReadAt.IsZero(), "read with the chat's command")
+	}
+}
+
+// Scenario: the agent reads in the chat while the notice of it is being sent. It has
+// read it then, whether the notice arrives or not.
+func TestReadInTheChatWhileTheNoticeIsSent(t *testing.T) {
+	for _, arrives := range []bool{true, false} {
+		t.Run(fmt.Sprintf("arrives %v", arrives), func(t *testing.T) {
+			h := flowtest.NewChatFlow(t)
+			t.Cleanup(agentd.SetNoticeGapForTest(3 * time.Second))
+			h.MustPost(flowtest.ChatBob, "dm:ann", "a direct message")
+			h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "@ann a post"})
+			mail := flowtest.InboxOf(t, flowtest.ChatAnn)
+			require.Len(t, mail, 2)
+			claims := map[int64]db.AgentMessageNudgeClaim{}
+			for _, m := range mail {
+				claim, ok, err := db.ClaimAgentMessageNudge(m.ID, time.Now())
+				require.NoError(t, err)
+				require.True(t, ok)
+				claims[m.ID] = claim
+			}
+
+			h.History(flowtest.ChatAnn, "channel=dm:bob")
+			h.History(flowtest.ChatAnn, "channel=ch:alpha")
+			for id, claim := range claims {
+				var err error
+				if arrives {
+					_, err = db.CompleteAgentMessageNudge(id, claim, time.Now())
+				} else {
+					_, err = db.ReleaseAgentMessageNudge(id, claim)
+				}
+				require.NoError(t, err)
+				got, err := db.GetAgentMessage(id)
+				require.NoError(t, err)
+				assert.False(t, got.ReadAt.IsZero(), "%q is read", got.Body)
+				_, again, err := db.ClaimAgentMessageNudge(id, time.Now())
+				require.NoError(t, err)
+				assert.False(t, again, "no notice for what is read")
+			}
+		})
 	}
 }
