@@ -397,6 +397,9 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		made[step[0]] = true
 	}
 	done.Failed = l.failedFilters()
+	if err != nil {
+		err = withFilters(err, done.Failed)
+	}
 	// A filter that has to work stops git in the middle.
 	done.Begun = len(made) > 0 || len(done.Failed) > 0
 	if slices.ContainsFunc(l.filters, func(f filter) bool { return !f.lfs }) {

@@ -246,6 +246,9 @@ func TestUpdate_stoppedByAFilter(t *testing.T) {
 	assert.True(t, done.Begun, "some files are there already")
 	require.Len(t, done.Failed, 1)
 	assert.Contains(t, done.Failed[0].Output, "why")
+	assert.ErrorContains(t, err, "filter.f.smudge failed")
+	assert.NotContains(t, err.Error(), "git-own")
+	assert.NotContains(t, err.Error(), "why")
 	assert.NoFileExists(t, filepath.Join(w.repo, ".git", "seen"), "it's for a merge that is done")
 }
 
