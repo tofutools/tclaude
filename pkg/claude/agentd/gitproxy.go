@@ -742,6 +742,15 @@ func gitProxySSHCommand(policy config.GitProxyConfig) string {
 	return strings.Join(parts, " ")
 }
 
+// gitProxySSHOptions is the same for an ssh that the proxy starts itself, as an argv.
+func gitProxySSHOptions(policy config.GitProxyConfig) []string {
+	args := []string{"-o", "BatchMode=yes"}
+	if key := expandTilde(strings.TrimSpace(policy.SSHKey)); key != "" {
+		args = append(args, "-i", key, "-o", "IdentitiesOnly=yes")
+	}
+	return args
+}
+
 // shellVarHint explains the one path form the daemon deliberately does NOT
 // expand. A config file is not a shell, so "${HOME}/token.txt" arrives
 // literally — and the resulting "no such file or directory" names a path that
@@ -868,6 +877,7 @@ type gitProxySession struct {
 	gitPath  string
 	repoRoot string
 	pins     []string
+	note     string // for the answer: gitProxyOutcome.Note
 }
 
 // newGitProxySession resolves the operator policy, the agent's repository and

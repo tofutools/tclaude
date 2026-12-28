@@ -88,6 +88,13 @@ tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
 Pushes to `protected_refs` are refused.
 
+A push doesn't upload Git LFS files. So `push` first asks the server for the LFS
+files that the branch brings, and is refused with their names when some are
+missing there: the operator runs `git lfs push --all <remote> <branch>`, then the
+agent pushes again. When it can't be checked (the server has no LFS or doesn't
+answer, the repository names an LFS address of its own, or there is too much to
+look through), the push goes ahead and the answer says so.
+
 Permissions, both scopable to a `remote` dimension:
 
 - `proxy.git.read` — `remotes`, `ls-remote`, `fetch`, `pull`.

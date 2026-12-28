@@ -75,6 +75,7 @@ type gitProxyOutcome struct {
 	Stderr    string `json:"stderr"`
 	Truncated bool   `json:"truncated"`
 	TimedOut  bool   `json:"timed_out"`
+	Note      string `json:"note"` // from the proxy, not from git
 }
 
 // render prints a proxied git result and returns the process exit code.
@@ -86,6 +87,9 @@ func (o *gitProxyOutcome) render(stdout, stderr io.Writer, what string) int {
 	// echoed either way rather than only on failure.
 	if s := strings.TrimRight(o.Stderr, "\n"); s != "" {
 		fmt.Fprintln(stderr, s)
+	}
+	if o.Note != "" {
+		fmt.Fprintln(stderr, "Note: "+o.Note)
 	}
 	if o.Truncated {
 		fmt.Fprintln(stderr, "(output truncated by the daemon; the tail is shown)")

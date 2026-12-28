@@ -266,6 +266,11 @@ tells you so. Same rule, same reason: credentials, not reach.
 else the operator listed) are refused outright. Push a feature branch and open a
 pull request — which is the workflow anyway.
 
+**A push doesn't upload Git LFS files.** If the server lacks some that your
+branch brings, the push is refused and names them. You can't upload them
+yourself: ask your operator to run the `git lfs push --all …` from the message
+in your repository, then push again.
+
 **Force-pushing is off unless the operator turned it on**, and plain `--force`
 does not exist here at all; only `--force-with-lease`, which refuses to discard
 commits you have not seen.
