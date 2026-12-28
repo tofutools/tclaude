@@ -36,7 +36,13 @@ func nameInCommand(line string) bool {
 		return true
 	}
 	words := strings.Fields(line)
-	run := max(fileWord(words), 0) // what is run itself
+	run := fileWord(words) // what is run itself
+	if run < 0 {
+		run = 0
+		if strings.Contains(words[0], "=") || isInterpreter(words[0]) { // it's a later word, such as sh -c %f
+			return true
+		}
+	}
 	return slices.Contains(words, "eval") || strings.Contains(words[run], "%f") ||
 		slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, "%f") && !nameArgument.MatchString(word) })
 }

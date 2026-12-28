@@ -305,6 +305,11 @@ func (l *looked) addFile(ctx context.Context, p *gitallow.Program) error {
 // interpreters are programs whose first word is the file that they run.
 var interpreters = []string{"sh", "bash", "dash", "ksh", "zsh", "python", "node", "ruby", "perl"}
 
+func isInterpreter(word string) bool {
+	return slices.Contains(interpreters, strings.TrimRight(path.Base(word), "0123456789.")) &&
+		(path.IsAbs(word) || !strings.Contains(word, "/"))
+}
+
 // fileWord is the word of a command line that is the file it runs: the first when
 // it's a path, or the one after an interpreter. It's -1 when that can't be told,
 // or the shell looks for a program of that name. No other word is guessed at: it
@@ -313,8 +318,7 @@ func fileWord(words []string) int {
 	if len(words) == 0 {
 		return -1
 	}
-	if name := strings.TrimRight(path.Base(words[0]), "0123456789."); slices.Contains(interpreters, name) &&
-		(path.IsAbs(words[0]) || !strings.Contains(words[0], "/")) {
+	if isInterpreter(words[0]) {
 		if len(words) > 1 && !strings.HasPrefix(words[1], "-") {
 			return 1
 		}

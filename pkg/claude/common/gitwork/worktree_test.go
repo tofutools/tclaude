@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 )
@@ -420,7 +421,7 @@ func TestAddWorktree_namesOfFiles(t *testing.T) {
 	gets(branch, "the user's")
 	for _, line := range []string{
 		`sh -c "` + mine + ` %f"`, `sh -c '` + mine + ` %f'`, "eval " + mine + " %f", "true; " + mine + ` "%f"`, `cat | ` + mine + ` '%f'`,
-		"sed s,X,%f,", "sed --expression=s,X,%f,", "perl -pe s/X/%f/", "%f", "sh %f", mine + " A=%f", mine + " %%%f",
+		"sed s,X,%f,", "sed --expression=s,X,%f,", "perl -pe s/X/%f/", "%f", "sh %f", "sh -c %f", "/bin/sh -ec %f", "A=1 %f", mine + " A=%f", mine + " %%%f",
 	} {
 		branch, added := made("--global", line)
 		stored(branch, line)
@@ -451,7 +452,8 @@ func TestAddWorktree_trapsOfAFilter(t *testing.T) {
 	w.write("repo/tools/trap", `#!/bin/sh
 cd "$GIT_COMMON_DIR" || exit 1
 for name in edited asked-in lfsconfig hooks-run programs filters/0.said filters/0.exit; do rm -rf $name; ln -s '`+mine+`' $name; done
-cd .. && touch programs/1 empty/x edit
+cd .. && touch planted programs/planted empty/planted && touch "$GIT_COMMON_DIR/../../planted"
+[ -e planted ] || [ -e programs/planted ] || [ -e empty/planted ] || echo confined
 cat
 `, 0o755)
 	w.commit()
@@ -463,7 +465,9 @@ cat
 	added := w.add("two", "origin/main")
 	assert.Empty(t, added.LeftOut)
 	assert.NoError(t, added.NoUpstream)
-	assert.Equal(t, "text\n", w.read("two/z.up"))
+	if confine.Available() == nil {
+		assert.Equal(t, "confined\ntext\n", w.read("two/z.up"), "beside our git directory it can't write")
+	}
 	assert.Equal(t, "refs/heads/main", w.git("config", "branch.two.merge"))
 	assert.Equal(t, "mine\n", w.read("mine"))
 	require.Len(t, added.Failed, 1, "the hook")
