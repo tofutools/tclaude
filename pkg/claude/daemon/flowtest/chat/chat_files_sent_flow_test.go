@@ -216,14 +216,12 @@ func TestChatFilesSent_AnAnswerIsLost(t *testing.T) {
 func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
 	h := newChatFilesSent(t)
 	first, second := string(someBytes(100<<10)), string(someBytes(8<<20))
-	speed := int64(3_000)
-	h.slowLine(&speed)
-	slow, all := h.lose, time.Duration(0)
+	// Few pieces that take long, since each costs this test two databases to open.
+	const took = 4 * time.Minute
+	now, all := time.Now(), time.Duration(0)
+	t.Cleanup(chat.SetChatLineClockForTest(func() time.Time { return now }))
 	h.lose = func(r *http.Request) bool {
-		before := chat.ChatLineNowForTest()
-		lost := slow(r)
-		took := chat.ChatLineNowForTest().Sub(before)
-		all += took
+		now, all = now.Add(took), all+took
 		h.onLaptop(func() {
 			// What waits there gets as much older, and the laptop clears up.
 			waiting, err := filepath.Glob(filepath.Join(config.DataDir(), "chat-files-on-the-way", "in", "*", "*"))
@@ -236,7 +234,7 @@ func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
 			}
 			chat.TidyChatFilesOnTheWayForTest()
 		})
-		return lost
+		return false
 	}
 	_, files := h.files.SentFiles(h.send(flowtest.ChatAnn, "one", flowtest.ChatTestFile{Name: "a.bin", Data: first}, flowtest.ChatTestFile{Name: "b.bin", Data: second}))
 	require.Len(t, files, 2)

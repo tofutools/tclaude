@@ -45,6 +45,9 @@ func newChatFilesBetween(t *testing.T) *chatFilesBetween {
 	h.files = &flowtest.ChatFileFlow{ChatFlow: h.ChatFlow, Staging: t.TempDir(), Stored: t.TempDir()}
 	t.Cleanup(agentd.SetOperatorMessageAttachmentBasesForTest(h.files.Staging, h.files.Stored))
 	t.Cleanup(chat.SetChatFilesThereForTest(2 << 30))
+	// The pieces grow while they go fast. By this clock they always do, on a busy machine too.
+	now := time.Now()
+	t.Cleanup(chat.SetChatLineClockForTest(func() time.Time { return now }))
 	t.Cleanup(flowtest.SetChatMachine(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if strings.HasSuffix(r.URL.Path, "/chat/files") {
 			h.asked = append(h.asked, r.URL.Query())
