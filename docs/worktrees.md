@@ -66,8 +66,7 @@ only once you allow it:
   question.
 - An approval is for that repository, with all its worktrees, and exactly that
   content. Changed content is off again. What is longer than 64 KiB or isn't
-  text can't be allowed, nor can a filter whose line puts the file's name (`%f`)
-  into a command: put that command into a script and give it `%f` as an argument.
+  text can't be allowed, nor can a filter that has `%f` inside a command (below).
 - Only you can allow it, in the dashboard of the machine that has the repository:
   no agent and no linked machine can.
 - **Config → Git & forges** lists what waits for you, and what is allowed, with **Take back**.
@@ -76,8 +75,8 @@ only once you allow it:
   It is off by default; whoever can write in a repository then decides what runs
   there with your rights, and git puts the names of files into commands as they are.
 
-Your own git settings (`~/.gitconfig`, `/etc/gitconfig`) count as before, and
-Git LFS's usual setup isn't asked about.
+Your own git settings (`~/.gitconfig`, `/etc/gitconfig`) and Git LFS's usual
+setup aren't asked about.
 
 Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
 `tclaude worktree add` on your command line, not for worktrees that the daemon
