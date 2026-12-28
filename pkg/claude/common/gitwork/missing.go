@@ -77,15 +77,15 @@ func (l *looked) fetchFolders(ctx context.Context, own *repogit.Own, promisor st
 
 // fetchLFS gets the files of Git LFS. Without them there is a worktree all the
 // same: that's notFetched.
-func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (notes []gitallow.Note, notFetched, err error) {
+func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (notes []gitallow.Note, notFetched error) {
 	if !slices.ContainsFunc(l.filters, func(f filter) bool {
 		// With --skip they are to stay away.
 		return (f.lfs || (!f.theirs && f.name == "lfs")) && !strings.Contains(string(f.program.Content), " --skip")
 	}) {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if l.commit == "" {
-		return nil, nil, nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTime)
 	defer cancel()
@@ -95,13 +95,13 @@ func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (n
 	}
 	files, err := l.lfsFiles(ctx, own)
 	if err != nil {
-		return notes, nil, err
+		return notes, err
 	}
 	// LFS gets its files under our folder's roof. In the repository's a name can
 	// be a link to any other file.
 	files, err = l.linkLFS(own, files)
 	if err != nil || len(files) == 0 {
-		return notes, nil, err
+		return notes, err
 	}
 	for _, s := range l.settings { // programs of the repository's for LFS
 		if s.Theirs && (s.Key == "lfs.standalonetransferagent" || strings.HasSuffix(s.Key, ".standalonetransferagent") ||
@@ -111,16 +111,16 @@ func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (n
 	}
 	remote := l.remoteOf(base)
 	if remote == "" {
-		return notes, errors.New("the repository has no remote to get Git LFS's files from"), nil
+		return notes, errors.New("the repository has no remote to get Git LFS's files from")
 	}
 	chosen, err := l.chosenLFS(ctx, own)
 	if err != nil {
-		return notes, nil, err
+		return notes, err
 	}
 	if err := l.transfer(own).lfs(ctx, remote, files, chosen); err != nil {
-		return notes, fmt.Errorf("get Git LFS's files from %s: %w", remote, err), nil
+		return notes, fmt.Errorf("get Git LFS's files from %s: %w", remote, err)
 	}
-	return notes, nil, nil
+	return notes, nil
 }
 
 // chosenLFS are the settings by which only some of LFS's files are fetched. Those
@@ -579,7 +579,7 @@ func (t *transfer) run(ctx context.Context, input string, args ...string) error 
 			allowed += ":" + strings.TrimSuffix(name, ".allow")
 		}
 	}
-	cmd.Env = append(repogit.Env(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL="+allowed)
+	cmd.Env = append(append(repogit.Env(), fromEnv(network...)...), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL="+allowed)
 	if _, own := (&looked{settings: t.users()}).get("core.sshcommand"); !own {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes") // it can't ask anybody
 	}

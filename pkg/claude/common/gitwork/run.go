@@ -3,9 +3,11 @@ package gitwork
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,6 +26,8 @@ type ProgramFailed struct {
 	// Output is for this machine's operator only, whose rights it ran with. So
 	// it's in no JSON but OperatorView's.
 	Output string `json:"-"`
+	// Shown: it went to Worktree.Terminal already.
+	Shown bool `json:"-"`
 }
 
 // ProgramFailedOutput is ProgramFailed with what the program printed.
@@ -49,7 +53,7 @@ var programTime = 5 * time.Minute
 // was allowed, whatever becomes of the repository's.
 type copies struct {
 	folder string
-	env    []string // for hooks
+	hooks  surroundings
 	count  int
 }
 
@@ -99,7 +103,13 @@ func (c *copies) runHook(ctx context.Context, p gitallow.Program, dir string, ar
 		}
 		argv = append([]string{name}, args...)
 	}
-	return failed.run(ctx, dir, c.env, argv)
+	return failed.run(ctx, dir, c.hooks, argv)
+}
+
+// surroundings are what a hook runs in besides its folder.
+type surroundings struct {
+	env      []string
+	terminal io.Writer // the user's, who sees what it prints as it comes; or nil
 }
 
 func commandLine(line string, args []string) []string {
@@ -107,25 +117,30 @@ func commandLine(line string, args []string) []string {
 }
 
 // run runs one of the user's own.
-func (h usersHook) run(ctx context.Context, dir string, env []string, args ...string) *ProgramFailed {
+func (h usersHook) run(ctx context.Context, dir string, in surroundings, args ...string) *ProgramFailed {
 	argv := append([]string{h.file}, args...)
 	if h.file == "" {
 		argv = commandLine(h.line, args)
 	}
-	return (&ProgramFailed{Kind: gitallow.Hook, Name: h.name, ExitCode: -1}).run(ctx, dir, env, argv)
+	return (&ProgramFailed{Kind: gitallow.Hook, Name: h.name, ExitCode: -1}).run(ctx, dir, in, argv)
 }
 
 // run runs a program, and returns failed when it was so.
-func (failed *ProgramFailed) run(ctx context.Context, dir string, env, argv []string) *ProgramFailed {
+func (failed *ProgramFailed) run(ctx context.Context, dir string, in surroundings, argv []string) *ProgramFailed {
 	ctx, cancel := context.WithTimeout(ctx, programTime)
 	defer cancel()
 	out := &lastOf{limit: 16 << 10}
 	start := func() error {
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Env = dir, env
+		cmd.Dir, cmd.Env = dir, in.env
 		cmd.Stdout, cmd.Stderr = out, out
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // to stop all that it started
-		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		if in.terminal != nil { // where Ctrl-C stops them all
+			to := io.MultiWriter(out, in.terminal)
+			cmd.Stdout, cmd.Stderr = to, to
+		} else {
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // to stop all that it started
+			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		}
 		cmd.WaitDelay = 2 * time.Second
 		return cmd.Run()
 	}
@@ -137,17 +152,50 @@ func (failed *ProgramFailed) run(ctx context.Context, dir string, env, argv []st
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) { // what it left running is its own matter
 		return nil
 	}
-	failed.Output = string(out.text)
+	failed.Output, failed.Shown = string(out.text), in.terminal != nil && len(out.text) > 0
 	var exit *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
-		failed.Output += "\n" + ctx.Err().Error()
+		failed.Output, failed.Shown = failed.Output+"\n"+ctx.Err().Error(), false
 	case errors.As(err, &exit):
 		failed.ExitCode = exit.ExitCode()
 	default:
-		failed.Output += err.Error()
+		failed.Output, failed.Shown = failed.Output+err.Error(), false
 	}
 	return failed
+}
+
+// network are the variables that lead to a network, as behind a company's proxy.
+var network = []string{
+	"http_proxy", "https_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "NODE_EXTRA_CA_CERTS",
+}
+
+// fromEnv are those of these variables that are set here.
+func fromEnv(names ...string) (env []string) {
+	for _, name := range names {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
+}
+
+// language is the user's, in place of the one in which we read git's answers.
+func language() (env []string) {
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(entry, "LC_") || strings.HasPrefix(entry, "LANG=") || strings.HasPrefix(entry, "LANGUAGE=") {
+			env = append(env, entry)
+		}
+	}
+	return env
+}
+
+// programEnv is for a program that does something for the user: what they have
+// for it, and nothing of the daemon's own.
+func programEnv() []string {
+	env := slices.DeleteFunc(repogit.Env(), func(entry string) bool { return strings.HasPrefix(entry, "LC_ALL=") })
+	return slices.Concat(env, language(), fromEnv("USER", "LOGNAME", "SHELL"), fromEnv(network...))
 }
 
 // programSettings are the settings with one value that name a program which a git
@@ -168,12 +216,7 @@ var programSettings = [][2]string{
 // That's a help and no bound: whoever allows a hook allows what it calls, also
 // the repository's other hooks, its scripts and its filters.
 func (l *looked) hookEnv() []string {
-	env := repogit.Env()
-	for _, name := range []string{"USER", "LOGNAME", "SHELL", "LANG"} {
-		if value, ok := os.LookupEnv(name); ok {
-			env = append(env, name+"="+value)
-		}
-	}
+	env := programEnv()
 	count := 0
 	set := func(key, value string) {
 		n := strconv.Itoa(count)

@@ -109,14 +109,8 @@ func TestAddWorktree(t *testing.T) {
 
 	w.add("local", "main")
 	assert.NotContains(t, w.git("config", "--list"), "branch.local.")
-	request := w.new("untracked", "origin/main")
-	request.NoTrack = true
-	_, err = AddWorktree(context.Background(), request)
-	require.NoError(t, err)
-	assert.NotContains(t, w.git("config", "--list"), "branch.untracked.")
-
 	w.git("branch", "there")
-	request = w.new("there", "")
+	request := w.new("there", "")
 	request.New = false
 	added, err = AddWorktree(context.Background(), request)
 	require.NoError(t, err)
@@ -150,7 +144,6 @@ func TestAddWorktree_lockedConfig(t *testing.T) {
 	w.git("update-ref", "refs/remotes/origin/main", "HEAD")
 	w.write("repo/.git/config.lock", "", 0o600)
 	request := w.new("new", "origin/main")
-	request.NoLockWait = true
 	added, err := AddWorktree(context.Background(), request)
 	require.NoError(t, err)
 	assert.ErrorContains(t, added.NoUpstream, "could not lock config file")
@@ -248,7 +241,8 @@ func TestAddWorktree_filesNamedLikePrograms(t *testing.T) {
 	w := newWorldWithDB(t)
 	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	bad := "#!/bin/sh\ntouch '" + seen + "'\ncat\n"
-	t.Setenv("PATH", "./bin::"+os.Getenv("PATH"))
+	installed := w.write("installed/git-lfs", "#!/bin/sh\ncat\n", 0o755) // it needn't be here
+	t.Setenv("PATH", "./bin::"+installed+":"+os.Getenv("PATH"))
 	for _, name := range []string{"git-lfs", "tr", "a-z", "A-Z", "sh", "bin/git-lfs", "bin/tr", "tools/up"} {
 		w.write("repo/"+name, bad, 0o755)
 	}
@@ -342,14 +336,15 @@ func TestAddWorktree_gitInAHook(t *testing.T) {
 	w.write("repo/f", "f\n", 0o644)
 	w.commit()
 	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
-	w.write("mine/post-checkout", "#!/bin/sh\ngit status --short && git var GIT_EDITOR > '"+filepath.Join(w.root, "editor")+"' && git commit -q --allow-empty -m x\n", 0o755)
-	w.git("config", "--global", "core.hooksPath", "~/mine")
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\ngit status --short && git var GIT_EDITOR > '"+filepath.Join(w.root, "editor")+"' && git commit -q --allow-empty -m x\n", 0o755)
 	w.git("config", "--global", "core.editor", "mine")
 	w.git("config", "core.editor", "theirs")
 	w.git("config", "core.fsmonitor", "touch '"+seen+"'; false")
 	w.git("config", "gc.recentObjectsHook", "touch '"+seen+"'")
 	w.git("config", "diff.external", "touch '"+seen+"'")
-	added := w.addAsUser("new")
+	w.allow(w.add("first", "main").LeftOut)
+	added := w.add("new", "main")
+	assert.Empty(t, added.LeftOut)
 	assert.Empty(t, added.Failed)
 	assert.Equal(t, "mine\n", w.read("editor"))
 	assert.NoFileExists(t, seen)
@@ -572,4 +567,43 @@ func TestAddWorktree_withoutAsking(t *testing.T) {
 
 	require.NoError(t, db.SetGitProgramsWithoutAsking(false, time.Now()))
 	assert.Len(t, w.add("asks-again", "main").LeftOut, 2)
+}
+
+// Programs get what the user has for them, and the user's own hooks all of it.
+func TestAddWorktree_whatProgramsHave(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
+	w.write("repo/z.up", "text\n", 0o644)
+	w.commit()
+	for _, name := range []string{"LC_ALL", "LC_CTYPE"} {
+		t.Setenv(name, "") // to have it back afterwards
+		require.NoError(t, os.Unsetenv(name))
+	}
+	t.Setenv("LANG", "xx_XX.UTF-8")
+	t.Setenv("https_proxy", "http://proxy.invalid")
+	t.Setenv("SSL_CERT_FILE", "/certs")
+	t.Setenv("TCLAUDE_PRIVATE", "ours")
+	const say = `echo "$LANG|$LC_ALL|$https_proxy|$SSL_CERT_FILE|$TCLAUDE_PRIVATE"`
+	w.git("config", "filter.up.smudge", say)
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\n"+say+"\nexit 3\n", 0o755)
+	w.write("mine/post-checkout", "#!/bin/sh\n"+say+"\nexit 4\n", 0o755)
+	w.allow(w.add("asks", "main").LeftOut)
+	added := w.add("daemons", "main")
+	require.Len(t, added.Failed, 1)
+	assert.Equal(t, "xx_XX.UTF-8||http://proxy.invalid|/certs|\n", added.Failed[0].Output)
+	assert.False(t, added.Failed[0].Shown)
+	assert.Equal(t, "xx_XX.UTF-8||||\n", w.read("daemons/z.up"), "a filter is confined and needs no network")
+
+	t.Setenv("LC_ALL", "yy_YY.UTF-8")
+	w.git("config", "--global", "core.hooksPath", "~/mine")
+	var terminal strings.Builder
+	request := w.new("users", "main")
+	request.UsersHooks, request.Terminal = true, &terminal
+	added, err := AddWorktree(context.Background(), request)
+	require.NoError(t, err)
+	require.Len(t, added.Failed, 1)
+	assert.Equal(t, 4, added.Failed[0].ExitCode)
+	assert.True(t, added.Failed[0].Shown)
+	assert.Equal(t, "xx_XX.UTF-8|yy_YY.UTF-8|http://proxy.invalid|/certs|ours\n", terminal.String())
+	assert.Equal(t, "xx_XX.UTF-8|yy_YY.UTF-8|||\n", w.read("users/z.up"))
 }

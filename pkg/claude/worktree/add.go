@@ -133,7 +133,7 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 			return fmt.Errorf("failed to create worktree: %w", err)
 		}
 	} else {
-		added, err := addWorktree(gitInfo.RepoRoot, branch, baseBranch, worktreePath, true)
+		added, err := addWorktree(gitInfo.RepoRoot, branch, baseBranch, worktreePath, os.Stderr)
 		if err != nil {
 			return err
 		}
@@ -202,7 +202,10 @@ func tellAdded(out io.Writer, added Added) {
 		_, _ = fmt.Fprintf(out, "Allow them in the dashboard, under Config, Git & forges.\n")
 	}
 	for _, failed := range added.Failed {
-		_, _ = fmt.Fprintf(out, "\n%s %s failed; the worktree is there.\n%s\n", failed.Kind, termtext.Line(failed.Name), termtext.Clean(failed.Output))
+		_, _ = fmt.Fprintf(out, "\n%s %s failed; the worktree is there.\n", failed.Kind, termtext.Line(failed.Name))
+		if !failed.Shown {
+			_, _ = fmt.Fprintln(out, termtext.Clean(failed.Output))
+		}
 	}
 	if added.NotFetched != nil {
 		_, _ = fmt.Fprintf(out, "\nGit LFS's files aren't all there: %s\n", termtext.Clean(added.NotFetched.Error()))

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -627,10 +628,11 @@ type Added = gitwork.Added
 // repository names to be run runs only when the operator allowed it, and git
 // writes only in the repository and the new worktree; see gitwork.
 func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
-	return addWorktree(repoPath, branch, fromBranch, path, false)
+	return addWorktree(repoPath, branch, fromBranch, path, nil)
 }
 
-func addWorktree(repoPath, branch, fromBranch, path string, usersHooks bool) (Added, error) {
+// addWorktree is AddWorktreeIn; with a terminal, for the user's own command line.
+func addWorktree(repoPath, branch, fromBranch, path string, terminal io.Writer) (Added, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
 		return Added{}, fmt.Errorf("branch name is required")
@@ -674,7 +676,7 @@ func addWorktree(repoPath, branch, fromBranch, path string, usersHooks bool) (Ad
 		return Added{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
 
-	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: usersHooks}
+	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: terminal != nil, Terminal: terminal}
 	if w.New && hasCommits {
 		w.Base = baseBranch
 	}
