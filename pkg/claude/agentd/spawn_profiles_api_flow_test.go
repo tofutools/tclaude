@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -18,12 +17,6 @@ import (
 // its harness-aware save-time validation — the structural fix for CodeRabbit
 // #343: a profile's model/effort/sandbox are validated against the profile's
 // OWN harness, not the Claude-only validator.
-
-func profileReq(t *testing.T, f *testharness.Flow, method, path string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	r := agentd.AsHumanPeer(testharness.JSONRequest(t, method, path, body))
-	return testharness.Serve(f.Mux, r)
-}
 
 // wireProfile mirrors the fields of the JSON the daemon returns (the handler's
 // spawnProfileJSON is unexported); the *bool toggles let the test assert the

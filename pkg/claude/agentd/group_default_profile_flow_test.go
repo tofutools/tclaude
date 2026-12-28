@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -17,15 +18,6 @@ import (
 // retired Claude-only default_model. We assert at the Spawner boundary (the
 // production seam where the --model/--harness/… flags are later built), the
 // same surface spawn_model_flow_test.go uses.
-
-// createProfile POSTs a spawn profile through the daemon (the human peer
-// bypasses the profiles.manage gate). Returns the recorder for status/body
-// assertions.
-func createProfile(t *testing.T, f *testharness.Flow, body map[string]any) *httptest.ResponseRecorder {
-	t.Helper()
-	r := agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/spawn-profiles", body))
-	return testharness.Serve(f.Mux, r)
-}
 
 // setGroupProfile PATCHes a group's default_profile reference.
 func setGroupProfile(t *testing.T, f *testharness.Flow, group, profile string) *httptest.ResponseRecorder {

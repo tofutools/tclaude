@@ -17,17 +17,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
-// dashReq builds a dashboard (/api) request. The dashTestHandler injects the
-// session cookie; checkDashboardAuth still wants at least one of Origin/Referer
-// present (any value passes while the test popupBaseURL is empty, since the
-// origin pin is disabled when no loopback listener is bound).
-func dashReq(t *testing.T, method, path string, body any) *http.Request {
-	t.Helper()
-	r := testharness.JSONRequest(t, method, path, body)
-	r.Header.Set("Origin", "http://localhost")
-	return r
-}
-
 // requestExport POSTs the dashboard create endpoint and returns the new job id.
 // The job comes back in the leading 'cloning' phase (the daemon is spawning the
 // isolated summary-writer clone in the background), or in the next one.

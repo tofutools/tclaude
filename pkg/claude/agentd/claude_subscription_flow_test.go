@@ -2,51 +2,17 @@ package agentd_test
 
 import (
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
-	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 const fakeSubscriptionToken = "sk-ant-oat01-flowtest-not-a-real-token"
-
-type recordingSpawner struct {
-	inner agentd.Spawner
-	mu    *sync.Mutex
-	news  *[]clcommon.SpawnArgs
-}
-
-func (s recordingSpawner) SpawnNew(a clcommon.SpawnArgs) error {
-	s.mu.Lock()
-	*s.news = append(*s.news, a)
-	s.mu.Unlock()
-	return s.inner.SpawnNew(a)
-}
-func (s recordingSpawner) SpawnResume(a clcommon.SpawnArgs) error {
-	s.mu.Lock()
-	*s.news = append(*s.news, a)
-	s.mu.Unlock()
-	return s.inner.SpawnResume(a)
-}
-
-func recordSpawns(t *testing.T) func() []clcommon.SpawnArgs {
-	t.Helper()
-	var mu sync.Mutex
-	var news []clcommon.SpawnArgs
-	orig := agentd.Spawn
-	agentd.Spawn = recordingSpawner{inner: orig, mu: &mu, news: &news}
-	t.Cleanup(func() { agentd.Spawn = orig })
-	return func() []clcommon.SpawnArgs {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]clcommon.SpawnArgs(nil), news...)
-	}
-}
 
 // An unrestricted peer's operator spawns here on their own Claude
 // subscription: the token rides in the request, never reaches the spawn

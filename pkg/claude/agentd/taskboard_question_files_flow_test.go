@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -104,11 +105,6 @@ func TestTaskboardQuestionWithFiles(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &qt))
 	require.NotNil(t, qt.Question)
 	assert.Equal(t, fileIDs(qt.Attachments, "a.png"), qt.Question.AttachmentIDs)
-}
-
-func jsonInt(n int64) string {
-	b, _ := json.Marshal(n)
-	return string(b)
 }
 
 // A linked node asks this node's operator with files under the grants it

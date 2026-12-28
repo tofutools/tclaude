@@ -36,13 +36,6 @@ func newHandOut(t *testing.T, slugs ...string) *chatFlow {
 	return h
 }
 
-func handOutSlugsOf(t *testing.T, conv string) []string {
-	t.Helper()
-	slugs, err := db.ListAgentPermissionsForConv(conv)
-	require.NoError(t, err)
-	return slugs
-}
-
 func TestHandOut_Grant(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant)
 	grant := func(caller, target, slug string) (int, string) {

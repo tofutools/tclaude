@@ -2,11 +2,11 @@ package agentd_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -20,16 +20,6 @@ import (
 // identified agent peer (the same identity `tclaude agent templates …` resolves
 // to when run from inside a session) and assert at the wire surfaces the CLI
 // reads back — never at DB internals.
-
-// agentReq issues an HTTP request against the daemon mux as an identified agent
-// caller bound to convID. Permission gates resolve against that conv's grants,
-// so an ungranted conv is refused fail-closed while a granted one passes —
-// exactly the boundary a scribe agent hits.
-func agentReq(t *testing.T, f *testharness.Flow, convID, method, path string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	r := agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, body), convID)
-	return testharness.Serve(f.Mux, r)
-}
 
 // Scenario: a scribe agent holding templates.manage runs the exact loop an LLM
 // caller runs — create → show(--json) → mutate the JSON → edit(full replace) →
