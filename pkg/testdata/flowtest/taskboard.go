@@ -520,7 +520,7 @@ func AgentPeerViewExchange(t *testing.T, p *FedPeer, principal *proto.PeerViewAg
 	t.Helper()
 	c, answer := OpenAgentPeerView(t, p, principal)
 	require.True(t, answer.OK, answer.Reason)
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	var raw []byte
 	if body != nil {
 		raw = MustJSON(t, body)
