@@ -120,6 +120,10 @@ type chatPosted struct {
 	FileLinks *notifyHumanFileOffer `json:"file_links,omitempty"`
 	// Wakes are the agents that are told of the post.
 	Wakes []chatWoken `json:"wakes,omitempty"`
+	// Waking is "silent" or "only" when the post begins with that word, and Refused why a post
+	// that is only tried would be refused for it.
+	Waking  string `json:"waking,omitempty"`
+	Refused string `json:"refused,omitempty"`
 	// Absent are agents that the post names and that are not in the channel.
 	Absent []chatAbsent `json:"absent,omitempty"`
 	// ToldThere are those on linked machines whom a post here is for.
@@ -131,6 +135,8 @@ type chatPosted struct {
 	Told    []chatNamed `json:"told,omitempty"`
 	// Hint is a line for an agent that began a thread.
 	Hint string `json:"hint,omitempty"`
+	// Crossed is what the sender had not read.
+	Crossed *chatCrossed `json:"crossed,omitempty"`
 }
 
 type chatToldThere struct {
@@ -157,6 +163,29 @@ type chatWoken struct {
 }
 
 const chatOfflineMax = 5
+
+// printWaking says what the word that the post begins with did.
+func (p chatPosted) printWaking(stdout io.Writer) {
+	names := []string{}
+	for _, w := range p.Wakes {
+		names = append(names, agentwire.ChatLine(w.Name))
+	}
+	switch {
+	case p.Waking == agentwire.ChatSilent:
+		fmt.Fprintln(stdout, "It wakes nobody: they find it when they next look.")
+	case p.Waking == agentwire.ChatOnly && len(names) == 0 && len(p.ToldThere) == 0:
+		fmt.Fprintln(stdout, "It wakes no agent.")
+	case p.Waking == agentwire.ChatOnly && len(names) > 0:
+		fmt.Fprintf(stdout, "Here it wakes only %s.\n", strings.Join(names, ", "))
+	}
+}
+
+// silentMail says that a message wakes nobody.
+func silentMail(waking string, stdout io.Writer) {
+	if waking == agentwire.ChatSilent {
+		chatPosted{Waking: waking}.printWaking(stdout)
+	}
+}
 
 // printOffline says who is told only when they start.
 func (p chatPosted) printOffline(stdout io.Writer) {

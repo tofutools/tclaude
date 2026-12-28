@@ -45,7 +45,7 @@ func chatReplyCmd() *cobra.Command {
 // runReplyToPost answers in the thread of a post.
 func runReplyToPost(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 	// A channel need not be named with a thread.
-	in := &messageParams{Thread: p.ID, Text: p.Text, Body: p.Body, Stdin: p.Stdin, File: p.File, Attach: p.Attach, Subject: p.Subject}
+	in := &messageParams{Thread: p.ID, Text: p.Text, Body: p.Body, Stdin: p.Stdin, File: p.File, Attach: p.Attach, Subject: p.Subject, Force: p.Force}
 	body := ""
 	if p.Text != "" || p.Body != "" || p.Stdin || p.File != "" || len(p.Attach) == 0 {
 		var rc int
@@ -77,6 +77,10 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 	var out chatPosted
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return chatFail(stderr, err), true
+	}
+	if out.Refused != "" {
+		fmt.Fprintf(stderr, "Error: %s\n", agentwire.ChatLine(out.Refused))
+		return rcInvalidArg, true
 	}
 	where := out.where()
 	if p.Target != "" {

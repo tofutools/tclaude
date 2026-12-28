@@ -46,6 +46,7 @@ type messageParams struct {
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
 	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+	Force     bool     `long:"force" help:"With --thread: send at once, also when others have written there since you last read it. Without it the answer is held once and you see theirs"`
 	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
 	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
 	Absent    string   `long:"absent" optional:"true" help:"With a chat channel: what to do for each agent that the post names and that is not in the channel: 'add' it, 'invite' it, or 'dm' to send it the text as a direct message"`
@@ -215,6 +216,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	var resp struct {
 		ID             int64  `json:"id,omitempty"`
 		Queued         bool   `json:"queued,omitempty"`
+		Waking         string `json:"waking,omitempty"`
 		Pending        int    `json:"pending,omitempty"`
 		ViaGroup       string `json:"via_group"`
 		RedirectedFrom string `json:"redirected_from,omitempty"`
@@ -365,6 +367,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 			}
 			fmt.Fprintf(stdout, "  #%-6d %s  %s  (%s)%s\n", rcp.MessageID, agentwire.ShortAgentID(rcp.AgentID, rcp.ConvID), name, state, redirect)
 		}
+		silentMail(resp.Waking, stdout)
 		offerChatFiles(resp.FileLinks, stdout, stderr)
 		if notQueued > 0 {
 			fmt.Fprintf(stderr, "Warning: %d recipient(s) were not queued; see per-recipient details above.\n", notQueued)
@@ -392,6 +395,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	} else {
 		fmt.Fprintf(stdout, "Sent message #%d %s (%s)\n", resp.ID, via, state)
 	}
+	silentMail(resp.Waking, stdout)
 	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }

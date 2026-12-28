@@ -96,18 +96,19 @@ func insertAgentMessage(db dbExecQuerier, m *AgentMessage) (int64, error) {
 		(group_id, from_conv, to_conv, from_agent, to_agent, subject, body, parent_id,
 		 created_at, delivered_at, read_at,
 		 to_recipients, cc_recipients, to_recipient_agents, cc_recipient_agents, original_to_conv, pin_gen,
-		 regular_send, started_at, processed_at, nudge_discarded_at)
+		 regular_send, started_at, processed_at, nudge_discarded_at, nudge_cancelled_at, nudge_cancel_reason)
 		VALUES (?, ?, ?,
 		 COALESCE((SELECT agent_id FROM agent_conversations WHERE conv_id = ?), ''),
 		 COALESCE((SELECT agent_id FROM agent_conversations WHERE conv_id = ?), ''),
-		 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.GroupID, m.FromConv, m.ToConv, m.FromConv, m.ToConv, m.Subject, m.Body, m.ParentID,
 		dbTime(m.CreatedAt),
 		formatTimeOrEmpty(m.DeliveredAt), formatTimeOrEmpty(m.ReadAt),
 		recipientsToJSON(m.ToRecipients), recipientsToJSON(m.CcRecipients),
 		recipientAgentsJSON(db, m.ToRecipients), recipientAgentsJSON(db, m.CcRecipients),
 		m.OriginalToConv, pinGen, regularSend,
-		formatTimeOrEmpty(m.StartedAt), formatTimeOrEmpty(m.ProcessedAt), formatTimeOrEmpty(m.NudgeDiscardedAt))
+		formatTimeOrEmpty(m.StartedAt), formatTimeOrEmpty(m.ProcessedAt), formatTimeOrEmpty(m.NudgeDiscardedAt),
+		formatTimeOrEmpty(m.NudgeCancelledAt), m.NudgeCancelReason)
 	if err != nil {
 		return 0, err
 	}
@@ -616,6 +617,38 @@ func CancelAgentMessageNudge(id int64, targetAgentID string, now time.Time, reas
 // delivery. Unlike a retirement cancel, reinstating the agent does not revive
 // it: the newer notice is the one that should land.
 const NudgeCancelReasonSuperseded = "superseded by a newer notice"
+
+// NudgeCancelReasonSilent marks a message that its sender wanted to wake nobody. It is unread,
+// and the next notice that the agent gets names it (ListSilentMail). NudgeCancelReasonSilentTold
+// is the same after that.
+const (
+	NudgeCancelReasonSilent     = "sent without waking"
+	NudgeCancelReasonSilentTold = "sent without waking, named since"
+)
+
+// ListSilentMail returns the silent messages to the conversation, or to the agent that it is
+// of, that no notice has named yet, oldest first.
+func ListSilentMail(convID, agentID string) ([]*AgentMessage, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanAgentMessage, `SELECT `+agentMessageColumns+` FROM agent_messages
+		WHERE nudge_cancel_reason = ? AND read_at IS NULL AND delivered_at IS NULL
+		  AND (to_agent = ? AND to_agent <> '' AND pin_gen = 0 OR to_conv = ?)
+		ORDER BY id`, NudgeCancelReasonSilent, agentID, convID)
+}
+
+// ToldOfSilentMail: a notice has named the message.
+func ToldOfSilentMail(id int64) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE agent_messages SET nudge_cancel_reason = ? WHERE id = ? AND nudge_cancel_reason = ?`,
+		NudgeCancelReasonSilentTold, id, NudgeCancelReasonSilent)
+	return err
+}
 
 // CancelSupersededAgentNotices abandons the nudge of every older,
 // still-undelivered internal notice (regular_send = 0, no sending conv) to the

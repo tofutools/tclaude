@@ -300,7 +300,7 @@ func TestChatThreads_CLI(t *testing.T) {
 	out, _, _ = h.Cli(flowtest.ChatBob, "waiting", "--on", "me")
 	assert.Equal(t, "No thread waits for an answer.\n", out)
 	for _, text := range []string{"one", "two"} {
-		_, errs, rc = h.Cli(flowtest.ChatBob, "message", "ch:alpha/main", "--thread", id, text)
+		_, errs, rc = h.Cli(flowtest.ChatBob, "message", "ch:alpha/main", "--thread", id, "--force", text)
 		require.Zero(t, rc, errs)
 	}
 	out, _, rc = h.Cli(flowtest.ChatBob, "thread", id, "--limit", "1")

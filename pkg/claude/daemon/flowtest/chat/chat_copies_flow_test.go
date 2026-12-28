@@ -193,6 +193,10 @@ func TestChatCopies_AreQuiet(t *testing.T) {
 	assert.Contains(t, text, "[copied: ann, ")
 	assert.Contains(t, text, "@cat look", "the words come with the copy")
 	assert.NotContains(t, text, "more post")
+
+	told := len(flowtest.InboxOf(t, flowtest.ChatAnn))
+	makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "body": "@silent for later"})
+	assert.Len(t, flowtest.InboxOf(t, flowtest.ChatAnn), told, "@silent wakes nobody, the authors neither")
 	mail = flowtest.InboxOf(t, flowtest.ChatCat)
 	require.Len(t, mail, cats+1)
 	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "names you")

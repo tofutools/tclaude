@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -280,6 +281,9 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 			return
 		}
 		// Whoever is told of the copies gets these words with them, in one notice.
+		if waking, _ := agentwire.ChatWaking(body.Body); waking != "" {
+			in.First.Wakes = nil // these words say whom it wakes
+		}
 		for _, wake := range in.First.Wakes {
 			if !slices.ContainsFunc(in.Words.Wakes, func(w db.ChatWake) bool { return w.AgentID == wake.AgentID }) {
 				in.Words.Wakes = append(in.Words.Wakes, wake)
@@ -344,10 +348,14 @@ func chatCopyWords(r *http.Request, by chatseam.Caller, c *db.ChatChannel, text 
 	if into.Links, err = chatLinksIn(r, by, text, c, nil); err != nil {
 		return nil, err
 	}
-	if into.Wakes, err = chatWakes(by, c, "", names.named, ""); err != nil {
+	waking, _ := agentwire.ChatWaking(text)
+	if err := checkChatWaking(waking, c, names.named, len(names.unresolved) > 0, ""); err != nil {
 		return nil, err
 	}
-	into.Notices, err = chatNoticesFor(by, c, "", names.named, "", "")
+	if into.Wakes, err = chatWakes(by, c, "", names.named, "", waking); err != nil {
+		return nil, err
+	}
+	into.Notices, err = chatNoticesFor(by, c, "", names.named, "", "", waking)
 	return names.unresolved, err
 }
 

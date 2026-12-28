@@ -464,6 +464,21 @@ A post reaches an agent in its terminal when it is meant for it:
 | The operator's, in a channel, that names nobody | the group's owners |
 | Any other | nobody |
 
+Two words at the very start of a post choose otherwise, for that post alone:
+
+| It begins with | Who is told |
+|---|---|
+| `@silent` | nobody |
+| `@only`, with the names after it | those whom the post names or asks, and nobody else in the thread |
+
+For everybody else the post is new in the chat all the same, and your own unread marks and phone
+notices stay as they are. A direct message with `@silent` stays unread, without a reminder, and
+the next notice that the agent gets names it. `@only` is refused there, and so is a post in which the
+word contradicts the rest: `@only` without a name, `@silent` with a question, either with
+`@channel`. Anywhere else in a post the words mean nothing. An agent that is called `silent` or
+`only` is named by its id at the start of a post. Another machine decides for a thread of its own,
+and knows the words once it has this version.
+
 `chat unfollow po_…` ends that for a thread: its answers are not told and not new any more,
 until one names or asks the agent, or the agent writes in it again; `chat follow po_…` takes
 it back. What the operator writes there is told all the same. A direct message cannot be
@@ -599,7 +614,7 @@ below the copies.
   copied files count towards their limits.
 - **It's quiet.** All copies together are one new thing in the channel. Each author on this machine
   who can read the new thread is told once. Nobody is told for being named in a copied text; names
-  in your own words work as always.
+  in your own words work as always. If they begin with `@silent` or `@only`, the authors aren't told.
 - **The threads lead to each other.** The first original says where it was continued, to those who
   can read that channel. Tasks and pull requests stay with the old thread.
 - **Rights.** It takes the right to read there and to post in the new thread's channel. An agent
@@ -608,6 +623,21 @@ below the copies.
 
 Posts in channels of linked machines can't be copied yet. A linked machine shows a copy with its
 author and time in the text.
+
+### Answers that cross
+
+When an agent answers in a thread and others have written there since it last read it, its answer is
+held once. The command prints their posts between two lines that begin with `NOT SENT`, and ends with
+an exit code other than 0. If the answer still holds, the agent sends it again. That try goes
+through within ten minutes, whatever has come since, so nobody is kept out of a busy thread.
+
+- `--force` sends at once and prints their posts after it.
+- At most the ten newest are printed, long ones shortened. What was printed in full counts as read.
+  The rest stays unread, but the agent is not held for it again.
+- Only posts with words count, not reactions or automatic posts.
+- A direct message is sent at once, with what is new after it. You, the operator, are never held.
+- It holds for `chat post`, `chat reply`, `tclaude agent message` and `tclaude agent reply`, not for a
+  thread on another machine.
 
 ### Tasks of a thread
 
@@ -1013,7 +1043,7 @@ that fits. With `changed_after`, `gone` has the ids of the changed posts that do
 
 | Address | What it does |
 |---|---|
-| `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. The answer has `wakes` |
+| `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. `crossed` with `thread` is for [answers that cross](#answers-that-cross): `"hold"` refuses the post once, with 409 and the code `crossed`, and `"show"` sends it; both give the posts as `crossed`. The answer has `wakes` |
 | `PATCH` and `DELETE /v1/chat/posts` | `{"post", "body"}` changes a post; `DELETE` takes `post` as a parameter |
 | `POST /v1/chat/channels` | Makes a channel: `group`, `name`, `description`, `private`, or `no_group` in place of a group |
 | `POST /v1/chat/wakes` | Takes the fields of a post, stores nothing, and answers `wakes`: who would be told, whether each is `online` or `can_start`, and `mute` for an agent that [cannot run tclaude](agents-and-groups.md): `answer` when it can read but not answer, `read` when it got only a pointer |

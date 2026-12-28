@@ -316,8 +316,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Subject     string                    `json:"subject,omitempty"`
 		Body        string                    `json:"body"`
 		Attachments []proto.AttachmentPayload `json:"attachments,omitempty"`
-		// Later is as in chatPostBody.
-		Later bool `json:"later,omitempty"`
+		// Later and Crossed are as in chatPostBody.
+		Later   bool   `json:"later,omitempty"`
+		Crossed string `json:"crossed,omitempty"`
 	}
 	files, ok := readMessageRequest(w, r, &body)
 	if !ok {
@@ -341,7 +342,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if theChat.Posts.AnswerThere(w, r, myID, orig, body.Body, body.Later, files) {
 		return
 	}
-	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Files: files}) {
+	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Files: files}) {
 		return
 	}
 	subject := body.Subject
@@ -422,11 +423,11 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"cannot reply: original sender has been superseded by you; the predecessor's chain points back to your own conv")
 		return
 	}
-	if !storeMessageFiles(w, myID, files, body.Attachments) {
+	inChat := messageInChat(myID, body.Subject)
+	if !requireNotOnly(w, inChat, body.Body) || !storeMessageFiles(w, myID, files, body.Attachments) {
 		return
 	}
-	inChat := messageInChat(myID, body.Subject)
-	newID, pending, err := queueAgentMail(&db.AgentMessage{
+	msg := &db.AgentMessage{
 		GroupID:        replyGroupID,
 		FromConv:       myID,
 		ToConv:         replyTarget,
@@ -435,7 +436,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Body:           body.Body,
 		ParentID:       orig.ID,
 		Chat:           inChat,
-	}, files)
+	}
+	newID, pending, err := queueAgentMail(msg, files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			core.WriteQueueFull(w, replyTarget, full)
@@ -446,6 +448,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	}
 	writeJSON(w, http.StatusOK, sendResp{
 		ID:             newID,
+		Waking:         wakingOf(msg),
 		Queued:         true,
 		Pending:        pending,
 		ViaGroup:       replyViaName,

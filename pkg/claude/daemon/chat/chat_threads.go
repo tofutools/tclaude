@@ -3,10 +3,12 @@ package chat
 import (
 	"cmp"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -124,6 +126,7 @@ func chatMentions(r *http.Request, by chatseam.Caller, body string, files bool, 
 	for _, name := range out.unresolved {
 		names = append(names, strings.TrimPrefix(name, "@"))
 	}
+	_, body = agentwire.ChatWaking(body)
 	return out, checkChatSays(body, names...)
 }
 
@@ -171,6 +174,10 @@ type chatPostBody struct {
 	// Later has a post with files to another machine answered at once: it goes on by itself, and
 	// /v1/chat/sending tells how far it is.
 	Later bool `json:"later"`
+
+	// Crossed is what to do when others have written in the thread since the sender last read
+	// it: "hold" the post once, or send it and "show" theirs.
+	Crossed string `json:"crossed"`
 
 	// title is the subject of a reply that was sent as a message.
 	title string
@@ -225,6 +232,10 @@ type chatSent struct {
 	toOperator bool
 	// done: it marked its thread done.
 	done bool
+	// waking is the word that it begins with to choose whom it wakes.
+	waking string
+	// crossed is what the sender had not read.
+	crossed *chatCrossedJSON
 }
 
 // answer is what the sender learns beside the post.
@@ -250,6 +261,12 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 		return map[string]any{"created": s.created, "told": told}
 	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
+	if s.waking != "" {
+		out["waking"] = s.waking
+	}
+	if s.crossed != nil {
+		out["crossed"] = s.crossed
+	}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
 	}
@@ -290,6 +307,22 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 	if err != nil {
 		writeChatError(w, err)
 		return sent, false
+	}
+	crossed, err := body.crossing(by, c, root)
+	if err != nil {
+		writeChatError(w, err)
+		return sent, false
+	}
+	if crossed != nil && crossed.Hold && !retry {
+		// Before anything is asked or stored for it.
+		if err := crossed.Look(by.ID, c.ID, root); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if crossed.Count > 0 {
+			writeChatHeld(w, by, c, root, crossed)
+			return sent, false
+		}
 	}
 	if root != "" && !retry && (body.Done || body.reopen || body.confirm) {
 		first, err := db.GetChatPost(root)
@@ -403,11 +436,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		names[confirmer.ID] = confirmer.Name
 	}
 	if !retry && body.start == nil {
-		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID)); err != nil {
+		waking, _ := agentwire.ChatWaking(body.Body)
+		if err := checkChatWaking(waking, c, named, len(sent.unresolved)+len(sent.absent) > 0, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
-		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID); err != nil {
+		sent.waking = waking
+		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID), waking); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID, waking); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -439,10 +478,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, EndExplains: body.endExplains, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
-		Files: files.stored, HasFiles: files.any()}
+		Files: files.stored, HasFiles: files.any(), Crossed: crossed}
 	sent.channel, sent.done = c, body.Done
 	if mail != nil {
-		sent.post, sent.created, err = mail.send(by, in)
+		sent.post, sent.created, err = mail.send(by, in, sent.waking == agentwire.ChatSilent)
 	} else {
 		// A direct message to an agent is the message that wakes it.
 		in.Wakes, in.Notices = sent.wakes, sent.notices
@@ -461,6 +500,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 	files.kept = err == nil && sent.created
 	if full, is := core.AgentMessageQueueFull(err); is {
 		core.WriteQueueFull(w, mail.conv, full)
+		return sent, false
+	} else if errors.Is(err, db.ErrChatCrossed) {
+		writeChatHeld(w, by, c, root, crossed)
 		return sent, false
 	} else if err != nil {
 		writeChatError(w, err)
@@ -486,6 +528,13 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 	}
 	if sent.created {
 		chatPushes.add(sent.post)
+	}
+	if sent.created && crossed != nil {
+		chatCrossings.set(by.ID, cmp.Or(root, c.ID), crossed, false)
+		// The post is out: an error here must not have it sent again.
+		if sent.crossed, err = chatCrossedView(by, c, root, crossed); err != nil {
+			slog.Warn("chat: what crossed with a post is not shown", "post", sent.post.ID, "error", err)
+		}
 	}
 	return sent, true
 }
@@ -536,13 +585,13 @@ func chatPostToAnswer(r *http.Request, by chatseam.Caller, id string) (*db.ChatP
 }
 
 // send puts the post in the agent's mailbox and in the chat, or in neither.
-func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost) (*db.ChatPost, bool, error) {
+func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost, silent bool) (*db.ChatPost, bool, error) {
 	var files []db.AgentMessageAttachment
 	for _, f := range in.Files {
 		files = append(files, db.AgentMessageAttachment{Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath})
 	}
 	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
-		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
+		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true, Silent: silent}}
 	_, _, err := need.Mail.QueueFiles(msg, files)
 	if errors.Is(err, db.ErrChatPostExists) {
 		// The same request twice at once: this one only gets the post.

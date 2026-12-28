@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 import {
-  authorLook, authorName, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, postLine, shownLine, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, authorName, canDelete, canEdit, mentionChoices, wakingWord, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, postLine, shownLine, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -273,4 +273,16 @@ test('what somebody else began can be proposed as done, answered or not', async 
   assert.equal(canPropose(post), true);
   assert.equal(canPropose({ ...post, state: { replies: 2 } }), true);
   for (const not of [{ thread: 'po_0' }, { deleted_at: 'x' }, { source: 'taskboard' }, { author: 'operator' }, { state: { done: true } }, { state: { proposed: {} } }]) assert.equal(canPropose({ ...post, ...not }), false, JSON.stringify(not));
+});
+
+test('@silent and @only are offered at the start of a post, after the agents', () => {
+  const people = [{ id: 'agt_1', name: 'ann', online: true }, { id: 'agt_2', name: 'sam' }, { id: 'agt_3', name: 'only' }];
+  const texts = (query, more) => mentionChoices(people, query, ['agt_1'], { starts: true, ...more }).map(({ text }) => text);
+  assert.deepEqual(texts('').slice(-3), ['@channel', '@silent', '@only']);
+  assert.equal(texts('')[0], '@ann', 'Enter takes an agent');
+  assert.deepEqual(texts('si'), ['@silent']);
+  assert.deepEqual(texts('on'), ['@agt_3', '@only'], 'an agent of that name goes by its id');
+  assert.deepEqual(texts('on', { direct: true }), ['@agt_3']);
+  assert.ok(!texts('', { starts: false }).includes('@silent'));
+  assert.deepEqual(['@silent thanks', ' @Only @ann', '@only-ann', '@silently', 'say @only'].map(wakingWord), [7, 6, 0, 0, 0]);
 });

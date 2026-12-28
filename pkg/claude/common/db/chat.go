@@ -1005,6 +1005,8 @@ func GetChatPost(id string) (*ChatPost, error) {
 // NewChatPost is a post to add.
 type NewChatPost struct {
 	ChannelID string
+	// Crossed, if given, is filled with what the author has not read there, and may hold the post.
+	Crossed *ChatCrossed
 	// ReplyTo is any post of the thread to answer in, "" for a post in the
 	// channel itself.
 	ReplyTo    string
@@ -1225,6 +1227,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
+	}
+	if err := in.Crossed.lookTx(tx, in.Author, c, root); err != nil {
+		return post, created, err
 	}
 	if err := chatMayName(c, append([]string{in.Author, in.WaitsFor, in.ProposeTo}, in.Mentions...)...); err != nil {
 		return post, created, err

@@ -17,10 +17,18 @@ const ASK_MS = 400;
 const START_MS = 60000;
 const SHOWN = 3;
 
+const listed = (names) => (names.length > SHOWN + 1 ? `${names.slice(0, SHOWN).join(', ')} and ${names.length - SHOWN} more`
+  : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
 // offlineText is the line at the field, "" for none.
-// absent are those whom the text names and who are not in the channel.
-export function offlineText(wakes, written, absent = []) {
+// absent are those whom the text names and who are not in the channel, and waking is the
+// word that it begins with to choose whom it wakes. refused: with it the post can't be sent.
+export function offlineText(wakes, written, absent = [], waking = '', refused = '') {
   if (!wakes) return '';
+  if (refused) return `${refused}.`;
+  if (waking === 'silent') return 'Wakes nobody. They read it when they next look.';
+  if (waking === 'only' && !wakes.length && !absent.length) return 'Wakes no agent.';
+  if (waking === 'only' && wakes.some((agent) => agent.online)) return `Wakes only ${listed(wakes.map(({ name }) => name))}.`;
   if (!wakes.length && absent.length) return absent.length === 1 ? `${absent[0].name} is not in this channel and is not told.` : 'None of those you name is in this channel. They are not told.';
   if (!wakes.length) return written ? 'Nobody is notified of this. Name somebody with @.' : '';
   if (wakes.some((agent) => agent.online)) return '';
@@ -49,6 +57,7 @@ export function muteParts(wakes = []) {
 export function createOffline({ wakes, start, terminalOf = () => null, now = Date.now }) {
   const known = signal({}); // by field, whom a post would reach
   const missing = signal({}); // by field, whom it names that is not there
+  const words = signal({}); // by field, the word it begins with to choose whom it wakes, and why it is refused
   const offers = signal([]); // { post, place, agents }
   const mutes = signal({}); // by place, the last post there with such a line: { post, parts }
   const starting = signal({}); // agent id → { since } or { error }
@@ -63,6 +72,7 @@ export function createOffline({ wakes, start, terminalOf = () => null, now = Dat
   return {
     known,
     missing,
+    words,
     offers,
     starting,
     mutes,
@@ -75,6 +85,7 @@ export function createOffline({ wakes, start, terminalOf = () => null, now = Dat
       if (!answer?.wakes || mine !== asks.get(at)) return;
       known.value = { ...known.peek(), [at]: answer.wakes };
       missing.value = { ...missing.peek(), [at]: answer.absent || [] };
+      words.value = { ...words.peek(), [at]: [answer.waking || '', answer.refused || ''] };
     },
     wasAsked: (at) => asks.has(at),
     // sent takes the answer to a post: who does not get it now, and can be started.
@@ -183,6 +194,6 @@ export function OfflineLine({ at, channel, thread, draft, offline, online, versi
     const timer = setTimeout(ask, ASK_MS);
     return () => clearTimeout(timer);
   }, [at, channel, thread, text, draft.ask, who, version, shown]);
-  const line = offlineText(offline.known.value[at], !!draft.text.trim(), offline.missing.value[at]);
+  const line = offlineText(offline.known.value[at], !!draft.text.trim(), offline.missing.value[at], ...(text && offline.words.value[at] || []));
   return line ? html`<div class="chat-offline" role="status" title=${line}>○ ${line}</div>` : null;
 }

@@ -71,8 +71,12 @@ func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 }
 
 // chatWakes decides whom a post wakes: in the channel, or in the thread that
-// starts at root, by whom it names and asks.
-func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask string) ([]db.ChatWake, error) {
+// starts at root, by whom it names and asks, and by the word that it begins with
+// (agentwire.ChatWaking).
+func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, waking string) ([]db.ChatWake, error) {
+	if waking == agentwire.ChatSilent {
+		return nil, nil
+	}
 	var out []db.ChatWake
 	seen := map[string]bool{by.ID: true, db.ChatOperator: true, "": true}
 	add := func(id, why string) error {
@@ -108,6 +112,9 @@ func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatP
 		} else if err := add(p.ID, db.ChatWakeNamed); err != nil {
 			return nil, err
 		}
+	}
+	if waking == agentwire.ChatOnly {
+		return out, nil
 	}
 	if root != "" {
 		in, err := db.ChatThreadParticipants(root)
@@ -180,6 +187,27 @@ func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatP
 	return out, nil
 }
 
+// checkChatWaking refuses a post that begins with such a word and says something else as well.
+// elsewise: it has an @ that names nobody here, of which the answer to the post tells.
+func checkChatWaking(waking string, c *db.ChatChannel, named []chatParticipant, elsewise bool, ask string) error {
+	refuse := func(message string) error {
+		return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: message}
+	}
+	everyone := slices.ContainsFunc(named, func(p chatParticipant) bool { return p.ID == db.ChatEveryone })
+	switch {
+	case waking == "":
+	case waking == agentwire.ChatOnly && c.Kind == db.ChatDirect:
+		return refuse("@only has no meaning in a direct message, which has one reader. @silent sends it without waking them")
+	case everyone:
+		return refuse("@" + waking + " and @channel contradict each other: leave one of them out")
+	case waking == agentwire.ChatSilent && ask != "":
+		return refuse("@silent wakes nobody, and a question or a proposal has to reach whom it is for: leave out @silent, or begin with @only to wake them alone")
+	case waking == agentwire.ChatOnly && len(named) == 0 && !elsewise && ask == "":
+		return refuse("@only names nobody: name whom to wake with @, or use @silent to wake nobody")
+	}
+	return nil
+}
+
 // requireChatDryRun refuses an agent what a post of its would be refused, so that it does
 // not learn of others whom it cannot write to. A limited grant loses no use by it.
 func requireChatDryRun(w http.ResponseWriter, r *http.Request, by chatseam.Caller, c *db.ChatChannel, root string) bool {
@@ -243,12 +271,14 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatseam.Caller)
 			return
 		}
 	}
-	wakes, err := chatWakes(by, c, root, named, ask.ID)
+	waking, _ := agentwire.ChatWaking(body.Body)
+	refused := checkChatWaking(waking, c, named, len(unresolved)+len(absent) > 0, ask.ID)
+	wakes, err := chatWakes(by, c, root, named, ask.ID, waking)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	there, err := chatNoticesFor(by, c, root, named, ask.ID, "")
+	there, err := chatNoticesFor(by, c, root, named, ask.ID, "", waking)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -261,6 +291,13 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatseam.Caller)
 	}
 	view := chatChannelView(c, by)
 	out := map[string]any{"wakes": chatWakeViews(wakes, &db.ChatPost{Body: body.Body}), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}
+	if waking != "" {
+		out["waking"] = waking
+	}
+	if refused != nil {
+		// While one still writes it is not an error yet.
+		out["refused"] = refused.Error()
+	}
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
 	}

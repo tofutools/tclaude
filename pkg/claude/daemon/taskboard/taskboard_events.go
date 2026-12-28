@@ -36,6 +36,8 @@ type taskboardNotice struct {
 	actorToo bool
 	// operatorTold is set once the operator has heard, or caused the event.
 	operatorTold bool
+	// sent are the names of those who got a message, in that order; empty for a sweep.
+	sent []string
 }
 
 // newTaskboardNotice resolves event on g's board. t names the task's roles
@@ -77,16 +79,18 @@ func (n *taskboardNotice) mail(recipient, agentID, conv, subject, body string) b
 		return false
 	}
 	n.told[agentID] = true
-	n.send(conv, subject, body)
+	n.send(agentID, conv, subject, body)
 	return true
 }
 
-func (n *taskboardNotice) send(conv, subject, body string) {
+func (n *taskboardNotice) send(agentID, conv, subject, body string) {
 	if n.r == nil {
 		systemMailTaskboard(n.g, conv, subject, body)
 		return
 	}
-	mailTaskboard(n.r, n.g, conv, subject, body)
+	if mailTaskboard(n.r, n.g, conv, subject, body) {
+		n.sent = append(n.sent, taskboardAgentLabel(agentID))
+	}
 }
 
 // others tells the board's recipients the site does not write its own
@@ -108,7 +112,7 @@ func (n *taskboardNotice) others(what, body string, handled ...string) {
 		}
 		n.told[id] = true
 		if conv := activeTaskboardAgentConv(id); conv != "" {
-			n.send(conv, subject, body)
+			n.send(id, conv, subject, body)
 		}
 	}
 	for _, recipient := range n.event.To.Value {
@@ -142,6 +146,8 @@ func (n *taskboardNotice) others(what, body string, handled ...string) {
 			if _, err := db.InsertHumanMessage(&db.HumanMessage{FromTitle: "Task board", GroupName: n.g.Name,
 				Subject: subject, Body: body}); err != nil {
 				slog.Warn("taskboard: operator message failed", "task", n.t.ID, "error", err)
+			} else {
+				n.sent = append(n.sent, taskboardAgentLabel(db.OperatorAssignee))
 			}
 		}
 	}
