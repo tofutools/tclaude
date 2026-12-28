@@ -93,7 +93,8 @@ func forgetChatWakesTx(tx *sql.Tx, postID string) error {
 }
 
 // SeenChatPosts: the agent was shown the posts by a command of its own, so that
-// messages about nothing else need not be sent or read any more.
+// messages about nothing else need not be sent or read any more. Also one whose
+// notice is just being sent: that stays read when it has arrived.
 func SeenChatPosts(agentID string, posts []string) error {
 	d, err := Open()
 	if err != nil {
@@ -105,7 +106,7 @@ func SeenChatPosts(agentID string, posts []string) error {
 	}
 	_, err = d.Exec(`UPDATE agent_messages AS m SET read_at = ?3
 		WHERE m.id IN (SELECT message_id FROM chat_wakes WHERE post_id IN (SELECT value FROM json_each(?2)))
-		AND m.to_agent = ?1 AND m.read_at IS NULL AND m.nudge_claimed_at IS NULL
+		AND m.to_agent = ?1 AND m.read_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM chat_wakes w WHERE w.message_id = m.id AND w.post_id NOT IN (SELECT value FROM json_each(?2)))`,
 		agentID, string(ids), dbTime(time.Now()))
 	if err != nil {
@@ -118,7 +119,7 @@ func SeenChatPosts(agentID string, posts []string) error {
 		processed_at = CASE WHEN regular_send = 1 THEN COALESCE(processed_at, ?3) ELSE processed_at END
 		WHERE chat_post_id IN (SELECT value FROM json_each(?2)) AND chat_post_id <> '' AND chat_wake = 0 AND +to_agent = ?1
 		AND NOT EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = chat_post_id AND CASE WHEN p.mail <> '' THEN json_extract(p.mail, '$.cut') END)
-		AND nudge_claimed_at IS NULL AND (read_at IS NULL OR (regular_send = 1 AND processed_at IS NULL))`,
+		AND (read_at IS NULL OR (regular_send = 1 AND processed_at IS NULL))`,
 		agentID, string(ids), dbTime(time.Now()))
 	return err
 }

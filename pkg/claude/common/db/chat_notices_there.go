@@ -162,7 +162,7 @@ func SeenChatNoticesThere(peer, participant string, posts []string) error {
 	if err != nil {
 		return err
 	}
-	return chatNoticeUpdate(`UPDATE agent_messages SET read_at = ?1 WHERE read_at IS NULL AND nudge_claimed_at IS NULL AND id IN (SELECT message_id FROM chat_notices_there
+	return chatNoticeUpdate(`UPDATE agent_messages SET read_at = ?1 WHERE read_at IS NULL AND id IN (SELECT message_id FROM chat_notices_there
 		WHERE peer = ?2 AND participant = ?3 AND message_id IS NOT NULL AND post IN (SELECT value FROM json_each(?4)))`, dbTime(time.Now()), peer, participant, string(ids))
 }
 
