@@ -40,11 +40,6 @@ type importRule struct {
 
 var importRules = []importRule{
 	{
-		pkg:   testHelpers + "/testharness",
-		users: []string{testHelpers + "/flowtest"},
-		why:   "it's for tests, and GitHub's code scan would read it again if ordinary code imported it",
-	},
-	{
 		pkg:   "pkg/claude/agentd",
 		users: []string{"pkg/claude/daemon/...", testHelpers + "/flowtest"},
 		why:   "agentd takes half a minute to compile; what imports it is compiled after it, and the daemon's files are handed in by pkg/claude/daemon",
@@ -150,6 +145,16 @@ func TestImports_PackagesUseOnlyWhatIsBelowThem(t *testing.T) {
 		return nil
 	}))
 
+	for used, by := range users {
+		if strings.HasPrefix(used, testHelpers+"/") {
+			for user, file := range by {
+				assert.True(t, strings.HasPrefix(user, testHelpers+"/"),
+					"%s imports %s, which is for tests: GitHub's code scan would read it again", file, used)
+			}
+		}
+	}
+	require.NotEmpty(t, users[testHelpers+"/testharness"], "the shared test helpers were not read")
+
 	for _, rule := range importRules {
 		require.NotEmpty(t, users[rule.pkg], "nothing imports %s: it moved, or the rule can go", rule.pkg)
 		for user, file := range users[rule.pkg] {
@@ -159,5 +164,18 @@ func TestImports_PackagesUseOnlyWhatIsBelowThem(t *testing.T) {
 		for _, user := range rule.debt {
 			assert.Contains(t, users[rule.pkg], user, "%s doesn't import %s any more: take it out of the rule's debt", user, rule.pkg)
 		}
+	}
+}
+
+// `./...` leaves the shared test helpers out, so CI's lint has to name each folder.
+func TestLintNamesTheSharedTestHelpers(t *testing.T) {
+	root := moduleRoot(t)
+	lint, err := os.ReadFile(filepath.Join(root, ".github/workflows/reusable-lint.yml"))
+	require.NoError(t, err)
+	folders, err := os.ReadDir(filepath.Join(root, testHelpers))
+	require.NoError(t, err)
+	require.NotEmpty(t, folders)
+	for _, folder := range folders {
+		assert.Contains(t, strings.Fields(string(lint)), "./"+testHelpers+"/"+folder.Name())
 	}
 }

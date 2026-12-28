@@ -532,7 +532,7 @@ func copilotFlagValue(args []string, i *int, flag string) (string, error) {
 
 // copilotSplitStatements tokenizes a `sh -c` string into `;`-separated
 // statements of words, honouring the single-quoting clcommon.ShellQuoteArg
-// produces (including its `'\”` escape) and backslash escapes outside quotes.
+// produces (including its `'\''` escape) and backslash escapes outside quotes.
 //
 // It is a deliberately small lexer rather than a shell: the spawner emits
 // exactly `export K=V; … ; copilot …`, so anything with pipes, substitutions
