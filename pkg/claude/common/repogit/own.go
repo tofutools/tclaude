@@ -192,7 +192,7 @@ func (r Repository) Own(dir string, o Options) (own *Own, err error) {
 	}
 	for _, name := range links {
 		if name == "objects" && o.Borrow != nil {
-			if err = gitstore.View(context.Background(), filepath.Join(dir, name), filepath.Join(own.common, name), o.Borrow); err != nil {
+			if _, err = gitstore.View(context.Background(), filepath.Join(dir, name), filepath.Join(own.common, name), o.Borrow); err != nil {
 				return own, err
 			}
 			continue

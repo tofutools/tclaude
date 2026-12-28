@@ -29,10 +29,11 @@ var gitStarts = map[string]struct {
 	times int
 	why   string
 }{
-	"pkg/claude/common/repogit/repogit.go": {1, "the one place for questions"},
-	"pkg/claude/common/repogit/own.go":     {1, "git in a folder of tclaude's own"},
-	"pkg/claude/common/gitwork/plain.go":   {1, "work in a repository that names no program"},
-	"pkg/claude/common/gitwork/missing.go": {1, "fetches what a work tree lacks"},
+	"pkg/claude/common/repogit/repogit.go":   {1, "the one place for questions"},
+	"pkg/claude/common/repogit/own.go":       {1, "git in a folder of tclaude's own"},
+	"pkg/claude/common/gitbound/gitbound.go": {2, "names files in git's folder of programs; asks git about itself, in no repository"},
+	"pkg/claude/common/gitwork/plain.go":     {1, "work in a repository that names no program"},
+	"pkg/claude/common/gitwork/missing.go":   {1, "fetches what a work tree lacks"},
 
 	"pkg/claude/agentd/branchlinks.go":            {1, "runGH, which stands in no repository"},
 	"pkg/claude/agentd/trackedprs.go":             {1, "gh, in executil.NeutralDir"},

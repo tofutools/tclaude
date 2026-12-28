@@ -66,6 +66,3 @@ func command(cmd *exec.Cmd, folders []*Folder) error {
 	cmd.Path, cmd.Args = sandboxExec, append(argv, cmd.Args[1:]...)
 	return nil
 }
-
-// RunHelper is for Linux only.
-func RunHelper([]string) error { return ErrUnavailable }

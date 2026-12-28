@@ -20,27 +20,8 @@ import (
 )
 
 // HelperMode is the private argument with which tclaude starts itself, sets
-// the bounds and becomes the program. See probehelper.
+// the bounds and becomes the program. This package does it when it is loaded.
 const HelperMode = "__tclaude_stacked_probe_confine"
-
-// answers: this program does that. One that doesn't would begin its own work
-// again in the program's place; a test binary would run its tests, which start
-// the next.
-var answers bool
-
-// Answers says that this program gives HelperMode's arguments to RunHelper.
-// Command needs it on Linux.
-func Answers() { answers = true }
-
-// Main is for the beginning of a program that has no other private modes, such
-// as a package's tests.
-func Main(args []string) {
-	Answers()
-	if len(args) > 1 && args[1] == HelperMode {
-		_, _ = fmt.Fprintln(os.Stderr, RunHelper(args[2:]))
-		os.Exit(74)
-	}
-}
 
 // ErrUnavailable: this machine has no way to confine a program.
 var ErrUnavailable = errors.New("this machine can't keep git's writes inside the repository")

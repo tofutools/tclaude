@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
@@ -1100,6 +1101,7 @@ func TestRealGit_BorrowedObjects(t *testing.T) {
 	xfer, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
 	require.Nil(t, fault, "%+v", fault)
 	defer xfer.cleanup()
+	assert.Equal(t, confine.Available() == nil, xfer.programs != "", "git's children are bound where that's possible")
 	res, err := xfer.git(ctx, s, "-c", "protocol.file.allow=always", "push", "--", "file://"+w.upstream, own+":refs/heads/own")
 	require.NoError(t, err)
 	require.Equal(t, 0, res.ExitCode, res.Stderr)

@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitbound"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitstore"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -553,6 +554,8 @@ type gitProxyXfer struct {
 	// import compares and compare-and-swaps against. See importRefs.
 	seeded   []gitRef
 	seedDone bool
+	// programs is git's folder of programs, if those that read objects are bound.
+	programs string
 }
 
 // xferObjectMode selects between the two arrangements described on
@@ -608,9 +611,14 @@ func newGitProxyXfer(ctx context.Context, s *gitProxySession, mode xferObjectMod
 	}
 	if s.borrow != nil {
 		view := filepath.Join(dir, "agent-objects")
-		if err := gitstore.View(ctx, view, objects, s.borrow); err != nil {
+		stores, err := gitstore.View(ctx, view, objects, s.borrow)
+		if err != nil {
 			x.cleanup()
 			return nil, faultf(http.StatusConflict, "repo_unresolved", "%v", err)
+		}
+		if err := x.bind(ctx, s, stores, mode == xferShareObjects); err != nil {
+			x.cleanup()
+			return nil, faultf(500, "io", "%v", err)
 		}
 		objects = view
 	}
@@ -653,6 +661,41 @@ func (s *gitProxySession) objects(ctx context.Context) (string, *proxyFault) {
 				"transfer without one")
 	}
 	return objects, nil
+}
+
+// boundPrograms is gitbound.Programs, but for tests with no git.
+var boundPrograms = gitbound.Programs
+
+// SetBoundProgramsForTest replaces what makes git's folder of programs.
+func SetBoundProgramsForTest(make func(context.Context, string, gitbound.Git, confine.Reading) error) func() {
+	previous := boundPrograms
+	boundPrograms = make
+	return func() { boundPrograms = previous }
+}
+
+// bind sees to it that git's children which read objects read only in these
+// stores, and with keeps write in the first one, the repository's own. Where that
+// isn't possible at all, git runs as it is.
+func (x *gitProxyXfer) bind(ctx context.Context, s *gitProxySession, stores []gitstore.Store, keeps bool) error {
+	bounds := confine.Reading{Write: []confine.Place{{Path: x.dir}}}
+	for i, store := range stores {
+		place, err := store.Place()
+		if err != nil {
+			return err
+		}
+		if i == 0 && keeps {
+			bounds.Write = append(bounds.Write, place)
+		} else {
+			bounds.Read = append(bounds.Read, place)
+		}
+	}
+	programs := filepath.Join(x.dir, "programs")
+	err := boundPrograms(ctx, programs, gitbound.Git{Path: s.gitPath, Env: gitProxyEnv()}, bounds)
+	if errors.Is(err, confine.ErrUnavailable) {
+		return nil
+	}
+	x.programs = programs
+	return err
 }
 
 // requireObjects: the agent can read all that its repository borrows from. If
@@ -724,14 +767,19 @@ func (x *gitProxyXfer) gitWith(ctx context.Context, s *gitProxySession, o gitOpt
 func (x *gitProxyXfer) gitIn(ctx context.Context, s *gitProxySession, dir string, o gitOpts, args ...string) (ProxyResult, error) {
 	full := append([]string(nil), s.pins...)
 	if s.borrow != nil {
-		full = append(full, "-c", "fetch.unpackLimit=1") // packs only, see gitstore.View
+		// Packs only, see gitstore.View, and nothing that git itself writes there.
+		full = append(full, "-c", "fetch.unpackLimit=1", "-c", "fetch.writeCommitGraph=false")
 	}
 	full = append(full, "--git-dir", dir)
+	env := x.env()
+	if x.programs != "" && dir == x.dir {
+		env = append(env, "GIT_EXEC_PATH="+x.programs)
+	}
 	return proxyExec(ctx, ProxyCommand{
 		Tool: "git", Path: s.gitPath,
 		Args:           append(full, args...),
 		Dir:            dir,
-		Env:            x.env(),
+		Env:            env,
 		Stdin:          o.Stdin,
 		MaxOutputBytes: o.MaxOutputBytes,
 		WriteOnly:      o.WriteOnly,

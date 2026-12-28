@@ -9,7 +9,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/netnsdial"
 	"github.com/tofutools/tclaude/pkg/claude/opencodeapi"
@@ -38,15 +37,10 @@ var (
 // deliberately are not Cobra commands and therefore never enter help or shell
 // completion.
 func Dispatch(args []string) (bool, int) {
-	confine.Answers()
 	if len(args) < 2 || !strings.HasPrefix(args[1], internalPrefix) {
 		return false, 0
 	}
 	switch args[1] {
-	case confine.HelperMode:
-		// Only comes back when it couldn't become the program.
-		_, _ = fmt.Fprintln(os.Stderr, confine.RunHelper(args[2:]))
-		return true, helperFailureExit
 	case netnsdial.HelperMode:
 		// The live-page stage's dial into an agent's private network
 		// namespace; nsenter has already joined it. See netnsdial.
