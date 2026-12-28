@@ -141,6 +141,9 @@ func TestUpdate_programs(t *testing.T) {
 	assert.Equal(t, []string{"post-merge", "filter.f.smudge", "filter.f.clean"}, names(done.LeftOut))
 	assert.NoFileExists(t, seen)
 	assert.Equal(t, "two\n", w.read("clone/f"), "as it's stored")
+	again, err := w.pull(Update{})
+	require.NoError(t, err)
+	assert.Empty(t, again.LeftOut, "there was nothing to do")
 
 	w.allow(done.LeftOut)
 	w.git("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "switch", "-q", "-c", "other", "HEAD~1")

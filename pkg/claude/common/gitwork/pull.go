@@ -284,6 +284,9 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		return done, fmt.Errorf("%s isn't a commit", to)
 	}
 	after := l.commit
+	if before == after && !u.Switch && !u.Discard {
+		return done, nil // no file is written, so no filter is missing either
+	}
 	if err := l.sparseOf(ctx, own, u.Root); err != nil {
 		return done, err
 	}
