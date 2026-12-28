@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"log/slog"
 	"time"
 )
 
@@ -54,15 +55,16 @@ func scanGitProgram(row interface{ Scan(...any) error }) (*GitProgram, error) {
 }
 
 // CheckGitPrograms says for each program whether exactly its fingerprint is allowed, and writes down the
-// others as waiting. It writes only for one that is new or wasn't seen for a while.
+// others as waiting. It writes only when one is new or wasn't seen for a while. When it can't write, what
+// is allowed stays so, and what is new has no ID.
 func CheckGitPrograms(programs []GitProgram, now time.Time) ([]GitProgramCheck, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]GitProgramCheck, len(programs))
-	var write []int
-	waiting := map[string]int{}
+	var allowedToo, waits []int
+	write, waiting := false, map[string]int{}
 	for i, p := range programs {
 		var allowed, seen int64
 		err := d.QueryRow(`SELECT id, allowed_at, seen_at FROM git_programs WHERE repo = ? AND kind = ? AND name = ? AND fingerprint = ?`,
@@ -76,32 +78,51 @@ func CheckGitPrograms(programs []GitProgram, now time.Time) ([]GitProgramCheck, 
 				return nil, err
 			}
 			if waiting[p.Repo]++; waiting[p.Repo] > maxGitProgramsWaitingPerRepo {
+				out[i].ID = 0
 				continue
 			}
+			waits = append(waits, i)
+		} else {
+			allowedToo = append(allowedToo, i)
 		}
-		if out[i].ID == 0 || now.Sub(time.Unix(seen, 0)) >= gitProgramSeenEvery {
-			write = append(write, i)
-		}
+		write = write || out[i].ID == 0 || now.Sub(time.Unix(seen, 0)) >= gitProgramSeenEvery
 	}
-	if len(write) == 0 {
+	if !write {
 		return out, nil
 	}
+	// All of them, so that making room for a new one doesn't take another of this call.
+	ids, err := seeGitPrograms(d, programs, append(allowedToo, waits...), now)
+	if err != nil {
+		slog.Warn("git programs: writing down what was seen failed", "error", err)
+		return out, nil
+	}
+	for i, id := range ids {
+		out[i].ID = id
+	}
+	return out, nil
+}
+
+// seeGitPrograms writes down which programs were seen now, and lets go of the waiting ones there is no
+// room for. It returns the IDs by index.
+func seeGitPrograms(d *sql.DB, programs []GitProgram, which []int, now time.Time) (map[int]int64, error) {
 	tx, err := d.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, i := range write {
+	ids := map[int]int64{}
+	for _, i := range which {
 		p := programs[i]
-		// What is allowed was read above. An approval that came or went since counts from the next check on.
+		var id int64
 		if err := tx.QueryRow(`INSERT INTO git_programs
 			(repo, kind, name, fingerprint, origin, content, file, file_content, refused, found_at, seen_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (repo, kind, name, fingerprint) DO UPDATE SET seen_at = excluded.seen_at, origin = excluded.origin
 			RETURNING id`, p.Repo, p.Kind, p.Name, p.Fingerprint, p.Origin, nonNil(p.Content), p.File, nonNil(p.FileContent),
-			p.Refused, now.Unix(), now.Unix()).Scan(&out[i].ID); err != nil {
+			p.Refused, now.Unix(), now.Unix()).Scan(&id); err != nil {
 			return nil, err
 		}
+		ids[i] = id
 		if _, err := tx.Exec(`DELETE FROM git_programs WHERE id IN (
 			SELECT id FROM git_programs WHERE allowed_at = 0 AND repo = ? ORDER BY seen_at DESC, id DESC LIMIT -1 OFFSET ?)`,
 			p.Repo, maxGitProgramsWaitingPerRepo); err != nil {
@@ -113,7 +134,7 @@ func CheckGitPrograms(programs []GitProgram, now time.Time) ([]GitProgramCheck, 
 		maxGitProgramsWaiting); err != nil {
 		return nil, err
 	}
-	return out, tx.Commit()
+	return ids, tx.Commit()
 }
 
 func nonNil(b []byte) []byte {

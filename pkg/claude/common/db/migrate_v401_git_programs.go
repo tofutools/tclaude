@@ -23,13 +23,13 @@ func migrateV400toV401(d *sql.DB) error {
 			name         TEXT NOT NULL,
 			fingerprint  TEXT NOT NULL,
 			origin       TEXT NOT NULL,
-			content      BLOB NOT NULL,
 			file         TEXT NOT NULL,
-			file_content BLOB NOT NULL,
 			refused      TEXT NOT NULL CHECK (refused IN ('', 'too_long', 'binary')),
 			found_at     INTEGER NOT NULL,
 			seen_at      INTEGER NOT NULL,
 			allowed_at   INTEGER NOT NULL DEFAULT 0,
+			content      BLOB NOT NULL, -- last, so that a check doesn't read past them
+			file_content BLOB NOT NULL,
 			CHECK (refused = '' OR allowed_at = 0),
 			UNIQUE (repo, kind, name, fingerprint)
 		) STRICT`,

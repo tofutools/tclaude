@@ -120,6 +120,14 @@ func TestCheck_TooLongIsNeverAllowed(t *testing.T) {
 	require.True(t, notes[0].TooLong)
 	assert.Nil(t, allow(t, notes[0]))
 
+	// Its beginning, found whole, can be allowed though the long one waits.
+	cut := hook("/r/.git", "post-checkout", strings.Repeat("a", gitallow.MaxContent))
+	_, notes = check(t, cut)
+	require.False(t, notes[0].TooLong)
+	require.NotNil(t, allow(t, notes[0]))
+	ok, _ = check(t, long)
+	assert.Equal(t, []bool{false}, ok)
+
 	// Its beginning, allowed as a program of its own, doesn't carry it.
 	begins := hook("/r/.git", "post-merge", strings.Repeat("a", gitallow.MaxContent))
 	_, notes = check(t, begins)
@@ -147,8 +155,14 @@ func TestCheck_ABinaryIsNeverAllowed(t *testing.T) {
 		assert.True(t, notes[0].Binary)
 		assert.Nil(t, allow(t, notes[0]))
 	}
+	// Where it was found doesn't matter for that.
+	odd := hook("/r/.git", "post-merge", "a")
+	odd.Origin = "\xff"
+	_, notes := check(t, odd)
+	assert.False(t, notes[0].Binary)
+	assert.NotNil(t, allow(t, notes[0]))
 	// Other languages and Windows line ends are text.
-	_, notes := check(t, hook("/r/.git", "post-checkout", "#!/bin/sh\r\necho å 日本\r\n"))
+	_, notes = check(t, hook("/r/.git", "post-checkout", "#!/bin/sh\r\necho å 日本\r\n"))
 	assert.False(t, notes[0].Binary)
 	assert.NotNil(t, allow(t, notes[0]))
 }
@@ -192,4 +206,7 @@ func TestCheck_WithAnErrorNothingIsAllowed(t *testing.T) {
 	ok, _, err := gitallow.Check([]gitallow.Program{good, hook("relative/.git", "post-checkout", "a")})
 	assert.Error(t, err)
 	assert.Equal(t, []bool{false, false}, ok)
+	ok, _, err = gitallow.Check(append(make([]gitallow.Program, 200), good))
+	assert.Error(t, err, "too many")
+	assert.NotContains(t, ok, true)
 }
