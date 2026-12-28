@@ -101,6 +101,7 @@ export function createActionDialogActions({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
+  let worktreeTrouble = ''; // of the worktree made for the clone that comes next
   async function exportRequest(url, options = {}) {
     return requestJSON(fetchImpl, url, options);
   }
@@ -153,8 +154,7 @@ export function createActionDialogActions({
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repo, branch, from_branch: fromBranch || '' }),
       });
-      const trouble = gitTroubleText(created);
-      if (trouble) notify(trouble, true);
+      worktreeTrouble = gitTroubleText(created);
       return created;
     },
     // node names another node's agent (blank is the page's). full says the
@@ -179,9 +179,10 @@ export function createActionDialogActions({
         state.close(owner);
         announceNodeChanged(node);
         const target = payload.new_conv ? ` → ${String(payload.new_conv).slice(0, 8)}` : '';
-        notify(payload.warning
-          ? `cloned ${label}${target} (warning: ${payload.warning})`
-          : `cloned ${label}${target}`, !!payload.warning);
+        // One toast holds one message, so what went wrong with the worktree is part of it.
+        const wrong = `${payload.warning ? ` (warning: ${payload.warning})` : ''}${worktreeTrouble && `. ${worktreeTrouble}`}`;
+        worktreeTrouble = '';
+        notify(`cloned ${label}${target}${wrong}`, !!wrong);
         await refresh();
         // A clone dropped onto a group (dnd.js) shows up there.
         if (group && payload.new_conv) markLanded({ group, node, section: 'agents', ids: [payload.new_conv] });

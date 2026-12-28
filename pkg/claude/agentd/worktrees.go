@@ -206,7 +206,7 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 		TrackingFallback bool   `json:"tracking_fallback"`
 		Note             string `json:"note"`
 		agentwire.GitOutcome
-	}{added.Path, strings.TrimSpace(body.Branch), retries, fallback, note, gitOutcomeFor(r, added)})
+	}{added.Path, strings.TrimSpace(body.Branch), retries, fallback, note, gitOutcomeFor(asDashboardHumanPeer(r), added)})
 }
 
 func dashboardWorktreeProgressAPI(w http.ResponseWriter, r *http.Request) {

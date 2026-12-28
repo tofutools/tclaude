@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -160,4 +164,79 @@ func TestGitProgramsDashboard_WithoutAsking(t *testing.T) {
 		}
 	}
 	assert.True(t, said["on"] && said["off"], "%v", said)
+}
+
+// Every way to a new worktree says what was left out and what failed; what a hook printed, only the operator gets.
+func TestGitOutcome_EveryWayToAWorktree(t *testing.T) {
+	f := newFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f.HaveGroup("alpha")
+	const parent = "parent-hook-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parent, harness.DefaultName, harness.ClaudeSandboxInherit)
+	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermTemplatesUse, "test"))
+	repo, _ := initRepoOnMain(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git", "hooks"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".git", "hooks", "post-checkout"), []byte("#!/bin/sh\necho what it printed\nexit 3\n"), 0o755))
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/templates", map[string]any{
+		"name": "one", "agents": []map[string]any{{"name": "dev"}},
+	}).Code)
+
+	prepare := func(branch string) map[string]any {
+		return map[string]any{"repo": repo, "branch": branch, "base": "main"}
+	}
+	deploy := func(group string) map[string]any {
+		return map[string]any{"group_name": group, "task": "x", "cwd": repo,
+			"per_agent_worktrees": map[string]any{"repo": repo, "branch_prefix": group, "from_branch": "main", "worktree_as_cwd": true}}
+	}
+	ways := map[string]struct {
+		do       func(run string) *httptest.ResponseRecorder
+		operator bool
+	}{
+		"page": {func(run string) *httptest.ResponseRecorder {
+			return gitProgramCall(t, http.MethodPost, "/api/worktrees", map[string]any{"repo": repo, "branch": "page" + run, "from_branch": "main"}, nil)
+		}, true},
+		"operator's CLI": {func(run string) *httptest.ResponseRecorder {
+			return humanReq(t, f, http.MethodPost, "/v1/worktrees/prepare", prepare("cli"+run))
+		}, true},
+		"agent": {func(run string) *httptest.ResponseRecorder {
+			return agentReqProof(t, f, parent, http.MethodPost, "/v1/worktrees/prepare", prepare("agent"+run))
+		}, false},
+		"operator's deployment": {func(run string) *httptest.ResponseRecorder {
+			return humanReq(t, f, http.MethodPost, "/v1/templates/one/instantiate", deploy("mine"+run))
+		}, true},
+		"agent's deployment": {func(run string) *httptest.ResponseRecorder {
+			return agentReqProof(t, f, parent, http.MethodPost, "/v1/templates/one/instantiate", deploy("theirs"+run))
+		}, false},
+	}
+	outcome := func(name, run string) (out agentwire.GitOutcome, body string) {
+		rec := ways[name].do(run)
+		require.Less(t, rec.Code, 300, "%s: %s", name, rec.Body)
+		var answer struct {
+			agentwire.GitOutcome
+			Agents []agentwire.GitOutcome
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer), name)
+		if len(answer.Agents) == 1 {
+			return answer.Agents[0], rec.Body.String()
+		}
+		return answer.GitOutcome, rec.Body.String()
+	}
+	var id string
+	for name := range ways {
+		out, _ := outcome(name, "1")
+		require.Len(t, out.Programs, 1, name)
+		assert.Equal(t, "post-checkout", out.Programs[0].Name, name)
+		assert.Empty(t, out.Failed, name)
+		id = out.Programs[0].ID
+	}
+	var shown gitProgramShown
+	gitProgramCall(t, http.MethodGet, "/api/git-programs/"+id, nil, &shown)
+	gitProgramCall(t, http.MethodPost, "/api/git-programs/"+id+"/allow", map[string]any{"fingerprint": shown.Fingerprint}, &struct{}{})
+	for name, way := range ways {
+		out, body := outcome(name, "2")
+		assert.Empty(t, out.Programs, name)
+		require.Len(t, out.Failed, 1, name)
+		assert.Equal(t, 3, out.Failed[0].ExitCode, name)
+		assert.Equal(t, way.operator, strings.Contains(body, "what it printed"), name)
+	}
 }

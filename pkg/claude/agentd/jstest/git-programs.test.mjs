@@ -113,8 +113,39 @@ test('a hook from the configuration says when it runs, and that it is a setting'
   const { show } = await setup(t, { 1: hook('1', { name: 'post-merge hook.tidy.up.command' }), 2: hook('2') });
   const dialog = await show('GitProgramDialog', { ids: ['1', '2'], onClose() {} });
   assert.match(dialog.text(), /each time tclaude pulls this repository\..*Setting\s*1 line/);
+  assert.match(dialog.text(), /files of this repository that aren't shown here/);
   await dialog.click('Next');
   assert.match(dialog.text(), /each time tclaude makes a worktree.*Content\s*1 line/);
+  assert.doesNotMatch(dialog.text(), /aren't shown here/, 'a hook is shown whole');
+});
+
+test('what went wrong with the worktree is in the last notice, once', async (t) => {
+  const harness = await createPreactHarness(t);
+  const failed = { path: '/w', git_failed: [{ kind: 'hook', name: 'post-checkout', exit_code: 3, output: 'no room\n' }] };
+  const fetchImpl = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).endsWith('/api/worktrees') ? failed : {}), json: async () => (String(url).endsWith('/api/worktrees') ? failed : {}) });
+  const notices = [];
+  const deps = { fetchImpl, refresh: async () => {}, notify: (text, error) => notices.push([text, !!error]) };
+  const { createAgentSpawnActions } = await harness.importDashboardModule('js/agent-spawn-actions.js');
+  const spawn = createAgentSpawnActions(deps);
+  await spawn.resolveWorktree({ worktree: '__new__', wtRepo: '/repo', worktreeBranch: 'w' }, { phase: 'ready', repo: '/repo', repoRoot: '/repo', worktrees: [] });
+  await spawn.complete({}, { name: 'one', group: 'g' });
+  await spawn.complete({}, { name: 'two', group: 'g' });
+  const said = 'The hook post-checkout failed with exit code 3; the worktree is there all the same. It said: no room';
+  assert.deepEqual(notices.splice(0), [[`spawned one → g. ${said}`, true], ['spawned two → g', false]]);
+
+  const { createActionDialogActions } = await harness.importDashboardModule('js/action-dialog-actions.js');
+  const dialog = createActionDialogActions({ ...deps, state: { close() {} } });
+  await dialog.createWorktree({ repo: '/repo', branch: 'w' });
+  await dialog.cloneAgent({ conv: 'c', label: 'one', full: true });
+  await dialog.cloneAgent({ conv: 'c', label: 'two', full: true });
+  assert.deepEqual(notices, [[`cloned one. ${said}`, true], ['cloned two', false]]);
+});
+
+test('a line whose file is shown has nothing more to say', async (t) => {
+  const { show } = await setup(t, { 1: hook('1', { kind: 'filter', name: 'filter.x.smudge', now: { content: 'sh tools/x', file: 'tools/x', file_content: 'cat\n' } }) });
+  const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
+  assert.match(dialog.text(), /What it calls runs too, also this repository's own scripts and filters\./);
+  assert.doesNotMatch(dialog.text(), /aren't shown here/);
 });
 
 test('a text of many lines is shown whole instead of compared', async (t) => {

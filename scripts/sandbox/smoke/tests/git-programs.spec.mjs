@@ -20,6 +20,7 @@ const ran = (what) => make('ran').split('\n').filter((line) => line.startsWith(w
 const words = (repo, branch) => readFileSync(`${repos}/${repo}-${branch}/words.txt`, 'utf8').trim();
 
 test.describe.configure({ mode: 'serial' });
+test.use({ actionTimeout: 8000 });
 test.beforeAll(() => { if (!existsSync(repos)) make('make'); });
 
 async function shot(target, name) {
@@ -34,7 +35,10 @@ async function open(page, path) {
 // form fills in the new agent form for a new worktree of repo, and says what its line is.
 async function form(page, repo, branch) {
   await open(page, '/groups/members');
-  await page.locator('.spawn-btn[data-act="spawn-agent"]').first().click();
+  const box = page.locator('#groups-list .group-box[data-group-key="webshop"]');
+  const toggle = box.locator(':scope > .group-summary > .group-toggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await box.locator('[data-act="spawn-agent"]').locator('visible=true').first().click();
   const dialog = page.locator('#agent-spawn-modal');
   await dialog.locator('#agent-spawn-name').fill(`${repo}-${branch}`);
   await dialog.locator('#agent-spawn-cwd').fill(`${repos}/${repo}`);
@@ -43,6 +47,7 @@ async function form(page, repo, branch) {
   await expect(dialog.locator('#agent-spawn-wt-sync')).toBeEnabled();
   await dialog.locator('#agent-spawn-wt-new-row').waitFor();
   await dialog.locator('#agent-spawn-wt-branch').fill(branch);
+  await dialog.locator('#agent-spawn-wt-fetch').uncheck(); // the remote is a folder, which isn't fetched from
   await asked;
   return { dialog, line: dialog.locator('.git-left-out') };
 }
@@ -51,24 +56,26 @@ async function start(page, dialog, repo, branch) {
   const made = page.waitForResponse((r) => r.url().endsWith('/api/worktrees') && r.request().method() === 'POST');
   await dialog.locator('#agent-spawn-submit').click();
   const answer = await (await made).json();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
   expect(existsSync(`${repos}/${repo}-${branch}/words.txt`)).toBe(true);
   return answer;
 }
 
-// allow goes through the dialog, one look for each.
-async function allow(page, line, name = '') {
-  await line.getByRole('button', { name: 'Look and allow' }).click();
-  const box = page.locator('.git-program-dialog, [role=dialog]').filter({ hasText: 'outside the sandbox' }).last();
-  await expect(box).toBeVisible();
-  if (name) await shot(page, name);
-  for (let i = 0; i < 5 && await box.isVisible(); i += 1) {
-    const saved = page.waitForResponse((r) => r.url().includes('/api/git-programs') && r.request().method() !== 'GET');
-    await box.getByRole('button', { name: /^Allow/ }).click();
-    expect((await saved).ok()).toBe(true);
-    await page.waitForTimeout(100); // the dialog goes to the next one, or closes
+// allow goes through the dialog, one look for each: it moves on only by Next.
+async function allow(page, opener, name = '') {
+  await opener.getByRole('button', { name: 'Look and allow' }).click();
+  const box = page.locator('#git-program-modal');
+  const next = box.getByRole('button', { name: 'Next' });
+  for (;;) {
+    await expect(box).toContainText('outside the sandbox, with your rights');
+    if (name) await shot(page, name);
+    await box.getByRole('button', { name: 'Allow this content' }).click();
+    await expect(box.getByRole('button', { name: 'Allowed' })).toBeVisible();
+    if (!await next.count() || await next.isDisabled()) break;
+    await next.click();
   }
-  await expect(box).toBeHidden();
+  await box.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(box).toHaveCount(0);
 }
 
 test('nothing is said when there is nothing to allow', async ({ page }) => {
@@ -133,7 +140,7 @@ test('a hook that fails is told, and the worktree is there', async ({ page }) =>
   await allow(page, line);
   const answer = await start(page, dialog, 'fails', 'one');
   expect(answer.git_failed).toEqual([{ kind: 'hook', name: 'post-checkout', exit_code: 3, output: expect.stringContaining('no room left') }]);
-  await expect(page.getByText('failed with exit code 3').first()).toBeVisible();
+  await expect(page.getByText(/^spawned fails-one.*failed with exit code 3.*no room left/)).toBeVisible();
   await shot(page, 'notice');
 });
 
@@ -154,6 +161,7 @@ test('Config takes back, and has the switch', async ({ page }) => {
   await shot(page, 'config');
   const row = list.locator('li', { hasText: '/hooks' }).filter({ has: page.getByRole('button', { name: 'Take back' }) });
   await row.getByRole('button', { name: 'Take back' }).click();
+  await page.locator('[role=alertdialog], [role=dialog]').getByRole('button', { name: 'Take back' }).last().click();
   await expect(row).toHaveCount(0);
   let { dialog, line } = await form(page, 'hooks', 'three');
   await expect(line).toContainText('post-checkout');

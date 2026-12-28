@@ -81,6 +81,7 @@ export function createAgentSpawnActions(dependencies = {}) {
   // goes on in chunks (nodeUpload).
   uploadImpl = (path, init) => nodeUpload('', path, init, { fetchImpl, upload: uploadTransport }),
   } = dependencies;
+  let worktreeTrouble = ''; // of the worktree made for the agent that comes next
   return Object.freeze({
     // forNode is the same dialog's actions aimed at another node's group
     // (target: {node, nodeId, name}, agent-spawn-state.js): every request
@@ -168,6 +169,7 @@ export function createAgentSpawnActions(dependencies = {}) {
     },
 
     async resolveWorktree(draft, worktrees, onProgress = () => {}, onTiming = () => {}) {
+      worktreeTrouble = '';
       const selected = String(draft.worktree || '');
       if (!selected) return { path: '', branch: '' };
       const expectedRepo = String(draft.wtRepo || '').trim();
@@ -220,8 +222,7 @@ export function createAgentSpawnActions(dependencies = {}) {
         if (!response.ok) throw new Error((await responseText(response)) || `HTTP ${response.status}`);
         const payload = await response.json();
         if (payload.note) notify(payload.note);
-        const trouble = gitTroubleText(payload);
-        if (trouble) notify(trouble, true);
+        worktreeTrouble = gitTroubleText(payload);
         if (payload.tracking_fallback) onProgress('Worktree created without tracking; spawning agent…');
         else onProgress('Worktree ready; spawning agent…');
         return { path: payload.path || '', branch: payload.branch || branch };
@@ -450,7 +451,10 @@ export function createAgentSpawnActions(dependencies = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
       // One toast holds one message, so what went wrong with the briefing is part of the last.
       const action = threadAction(payload, undefined, machine);
-      const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note, ...(action ? [{ action }] : []));
+      // The same for what went wrong with the worktree that was made for it.
+      const wrong = [payload.brief_note, worktreeTrouble].filter(Boolean).join(' ');
+      worktreeTrouble = '';
+      const say = (text, error = false) => notify(wrong ? `${text}. ${wrong}` : text, error || !!wrong, ...(action ? [{ action }] : []));
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;

@@ -889,16 +889,16 @@ export function createManagementActions(deps) {
   async function loadDeployWorktrees(repo) {
     return templates.loadWorktrees(repo);
   }
+  let worktreeOutcome = null; // of the worktree made for the deployment that comes next
   async function createDeployWorktree(body) {
     const created = await templates.createWorktree(body);
-    const trouble = gitTroubleText(created);
-    if (trouble) notify(trouble, true);
+    worktreeOutcome = created;
     return created;
   }
   async function deployTemplate(name, kind, payload, mode = '') {
     const result = await templates.deployTemplate(name, kind, payload);
-    const trouble = gitTroubleText(...(result?.agents || []));
-    if (trouble) notify(trouble, true);
+    const trouble = gitTroubleText(worktreeOutcome, ...(result?.agents || []));
+    worktreeOutcome = null;
     state.closeDialog();
     state.closeTemplateManager();
     const group = result.group || payload.group_name;
@@ -955,6 +955,8 @@ export function createManagementActions(deps) {
       notify(
         `staged deploy: ${result.pending_waves} more wave(s) will spawn as each settles`,
       );
+    // Last, as one toast holds one message.
+    if (trouble) notify(`${group}: ${spawned} spawned. ${trouble}`, true);
     onGroupDeployed(group);
     await refresh();
     return result;
