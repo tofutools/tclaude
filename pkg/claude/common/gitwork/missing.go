@@ -2,13 +2,16 @@ package gitwork
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
+	"io"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,8 +90,14 @@ func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (n
 		// LFS's own hook would make them read-only.
 		notes = append(notes, gitallow.Note{Repo: l.repository.Common, Kind: gitallow.LFS, Name: "post-checkout"})
 	}
-	missing, err := l.missingLFS(ctx)
-	if err != nil || !missing {
+	files, err := l.lfsFiles(ctx, own)
+	if err != nil {
+		return notes, nil, err
+	}
+	// LFS gets its files under our folder's roof. In the repository's a name can
+	// be a link to any other file.
+	files, err = l.linkLFS(own, files)
+	if err != nil || len(files) == 0 {
 		return notes, nil, err
 	}
 	for _, s := range l.settings { // programs of the repository's for LFS
@@ -101,7 +110,7 @@ func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (n
 	if remote == "" {
 		return notes, errors.New("the repository has no remote to get Git LFS's files from"), nil
 	}
-	if err := l.transfer(own).lfs(ctx, remote); err != nil {
+	if err := l.transfer(own).lfs(ctx, remote, files); err != nil {
 		return notes, fmt.Errorf("get Git LFS's files from %s: %w", remote, err), nil
 	}
 	return notes, nil, nil
@@ -156,12 +165,9 @@ func (l *looked) missingObjects(ctx context.Context, own *repogit.Own) (string, 
 	if err != nil {
 		return "", err
 	}
-	sparse, _ := l.get("core.sparsecheckout")
-	var wanted map[string]bool
-	if isTrue(sparse.Value) {
-		if wanted, err = l.sparsePaths(ctx, own, list); err != nil {
-			return "", err
-		}
+	wanted, err := l.wantedPaths(ctx, own, list)
+	if err != nil {
+		return "", err
 	}
 	var ids strings.Builder
 	for entry := range strings.SplitSeq(list, "\x00") {
@@ -183,11 +189,35 @@ func (l *looked) missingObjects(ctx context.Context, own *repogit.Own) (string, 
 	return missing.String(), nil
 }
 
-// sparsePaths are those of the list's that the sparse checkout has; nil, all of
-// them, for a git before 2.41, which can't tell.
-func (l *looked) sparsePaths(ctx context.Context, own *repogit.Own, list string) (map[string]bool, error) {
-	if err := own.Copy("info", "sparse-checkout"); err != nil {
-		return nil, err
+// sparseOf takes over which files a sparse work tree has. Git takes those of the
+// work tree in which it's asked for a new one; a linked one has its own.
+func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) error {
+	from := []string{"info", "sparse-checkout"}
+	if name := repogit.WorktreeName(root); name != "" {
+		from = append([]string{"worktrees", name}, from...)
+		if err := own.Copy("asked-in", "worktrees", name, "config.worktree"); err != nil {
+			return err
+		}
+		l.settings = slices.DeleteFunc(l.settings, func(s repogit.Setting) bool { return s.Theirs && s.PerWorktree })
+		for _, key := range []string{"core.sparsecheckout", "core.sparsecheckoutcone"} {
+			// Without the file or the key it's an error to git.
+			value, err := own.Run(ctx, "config", "--file", filepath.Join(own.Dir, "asked-in"), "--type=bool", "--get", key)
+			if err == nil {
+				l.settings = append(l.settings, repogit.Setting{Key: key, Value: strings.TrimSpace(value), Theirs: true})
+			}
+		}
+	}
+	if sparse, _ := l.get("core.sparsecheckout"); !isTrue(sparse.Value) {
+		return nil
+	}
+	return own.Copy("info/sparse-checkout", from...)
+}
+
+// wantedPaths are those of the list's that a sparse checkout has; nil is all of
+// them, also for a git before 2.41, which can't tell.
+func (l *looked) wantedPaths(ctx context.Context, own *repogit.Own, list string) (map[string]bool, error) {
+	if sparse, _ := l.get("core.sparsecheckout"); !isTrue(sparse.Value) {
+		return nil, nil
 	}
 	rules := filepath.Join(own.Dir, "info", "sparse-checkout")
 	if _, err := os.Stat(rules); err != nil {
@@ -217,38 +247,76 @@ func (l *looked) sparsePaths(ctx context.Context, own *repogit.Own, list string)
 	return wanted, nil
 }
 
-// missingLFS is whether a file that the commit has with LFS isn't here. By their
-// form alone; one more only means that LFS is asked, which knows.
-func (l *looked) missingLFS(ctx context.Context) (bool, error) {
+// lfsFile is a file of the commit that LFS keeps elsewhere.
+type lfsFile struct{ oid, path string }
+
+func (f lfsFile) below(folder string) string {
+	return filepath.Join(folder, f.oid[:2], f.oid[2:4], f.oid)
+}
+
+var (
+	blobHeader = regexp.MustCompile(`^([0-9a-f]{40,64}) blob [0-9]+$`)
+	lfsOID     = regexp.MustCompile(`^oid sha256:([0-9a-f]{64})$`)
+)
+
+// lfsFiles are the commit's files that are with LFS, by their form alone; of a
+// sparse work tree only those that it has.
+func (l *looked) lfsFiles(ctx context.Context, own *repogit.Own) ([]lfsFile, error) {
 	list, err := l.repository.Ask(ctx, "ls-tree", "-r", "-z", "-l", l.commit)
 	if err != nil {
-		return false, err
+		return nil, err
+	}
+	wanted, err := l.wantedPaths(ctx, own, list)
+	if err != nil {
+		return nil, err
 	}
 	var ids strings.Builder
+	paths := map[string]string{}
 	for entry := range strings.SplitSeq(list, "\x00") {
-		about, _, _ := strings.Cut(entry, "\t")
-		if f := strings.Fields(about); len(f) == 4 && f[1] == "blob" {
+		about, name, _ := strings.Cut(entry, "\t")
+		if f := strings.Fields(about); len(f) == 4 && f[1] == "blob" && (wanted == nil || wanted[name]) {
 			// LFS itself reads no more as one of its notes. A size of "BAD" is a file
-			// that isn't here, which a sparse work tree doesn't need.
+			// that isn't here.
 			if size, err := strconv.Atoi(f[3]); err == nil && size <= 1024 {
 				ids.WriteString(f[2] + "\n")
+				paths[f[2]] = name
 			}
 		}
 	}
+	if ids.Len() == 0 {
+		return nil, nil
+	}
 	content, err := l.repository.AskWith(ctx, ids.String(), "cat-file", "--batch")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	var files []lfsFile
+	name, seen := "", map[string]bool{}
 	for line := range strings.Lines(content) {
-		oid, ok := strings.CutPrefix(strings.TrimSpace(line), "oid sha256:")
-		if !ok || len(oid) != 64 || strings.Trim(oid, "0123456789abcdef") != "" {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(l.repository.Common, "lfs", "objects", oid[:2], oid[2:4], oid)); err != nil {
-			return true, nil
+		line = strings.TrimSuffix(line, "\n")
+		if header := blobHeader.FindStringSubmatch(line); header != nil {
+			name = paths[header[1]]
+		} else if oid := lfsOID.FindStringSubmatch(line); oid != nil && !seen[oid[1]] {
+			seen[oid[1]] = true
+			files = append(files, lfsFile{oid: oid[1], path: name})
 		}
 	}
-	return false, nil
+	return files, nil
+}
+
+// linkLFS puts the files that the repository has into our git directory, and
+// returns the others.
+func (l *looked) linkLFS(own *repogit.Own, files []lfsFile) (missing []lfsFile, err error) {
+	for _, f := range files {
+		target := f.below(filepath.Join(own.Dir, "lfs", "objects"))
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return nil, err
+		}
+		if err := own.LinkFile(target, "lfs", "objects", f.oid[:2], f.oid[2:4], f.oid); err != nil {
+			missing = append(missing, f)
+		}
+	}
+	return missing, nil
 }
 
 // transfer is a git directory of ours for the network. It borrows the
@@ -325,9 +393,8 @@ func (t *transfer) give(ctx context.Context, pack string) error {
 	return err
 }
 
-// lfs gets the commit's files of LFS that aren't here, and gives them to the
-// repository.
-func (t *transfer) lfs(ctx context.Context, remote string) error {
+// lfs gets these files, and gives them to our git directory and the repository.
+func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile) error {
 	var more []repogit.Setting
 	for _, s := range t.settings { // an address of its own for LFS
 		if s.Theirs && (s.Key == "lfs.url" || s.Key == "remote."+remote+".lfsurl") {
@@ -337,22 +404,80 @@ func (t *transfer) lfs(ctx context.Context, remote string) error {
 	if err := t.prepare(ctx, remote, more...); err != nil {
 		return err
 	}
-	if err := t.run(ctx, "", "lfs", "fetch", "here", t.commit); err != nil {
-		return err
+	args := []string{"lfs", "fetch"}
+	if only := onlyThese(files); only != "" {
+		args = append(args, "--include", only)
 	}
-	from := filepath.Join(t.dir, "lfs", "objects")
-	empty := true
-	if err := filepath.WalkDir(from, func(_ string, entry fs.DirEntry, err error) error {
-		empty = empty && (err != nil || entry.IsDir())
-		return nil
-	}); err != nil || empty {
-		return err
+	fetched := t.run(ctx, "", append(args, "here", t.commit)...)
+	// What it could get is of use also when it couldn't get all.
+	give := filepath.Join(t.dir, "give", "objects")
+	some := false
+	for _, f := range files {
+		got := f.below(filepath.Join(t.dir, "lfs", "objects"))
+		// LFS looks into the repository for them, too, and may have found a link.
+		if err := hasContent(got, f.oid); err != nil {
+			fetched = errors.Join(fetched, err)
+			continue
+		}
+		for _, folder := range []string{filepath.Join(t.own.Dir, "lfs", "objects"), give} {
+			if err := os.MkdirAll(filepath.Dir(f.below(folder)), 0o700); err != nil {
+				return err
+			}
+			if err := os.Link(got, f.below(folder)); err != nil {
+				return err
+			}
+		}
+		some = true
+	}
+	if !some {
+		return fetched
 	}
 	if err := t.own.Mkdir("lfs"); err != nil {
+		return errors.Join(fetched, err)
+	}
+	_, err := t.own.RunWith(ctx, repogit.RunOptions{Program: "cp"}, "-R", give, filepath.Join(t.own.Common(), "lfs")+"/")
+	return errors.Join(fetched, err)
+}
+
+// onlyThese is LFS's pattern for these files' paths, or "" for all of the commit
+// when they can't be said so.
+func onlyThese(files []lfsFile) string {
+	var paths []string
+	length := 0
+	for _, f := range files {
+		if f.path == "" || strings.ContainsAny(f.path, ",*?[]\\!\n") {
+			return ""
+		}
+		length += len(f.path) + 2
+		paths = append(paths, "/"+f.path)
+	}
+	if length > 64<<10 {
+		return ""
+	}
+	return strings.Join(paths, ",")
+}
+
+func hasContent(name, oid string) error {
+	info, err := os.Lstat(name)
+	if err != nil {
+		return errors.New("a file is still missing: " + oid)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("not an ordinary file: " + oid)
+	}
+	file, err := os.Open(name)
+	if err != nil {
 		return err
 	}
-	_, err := t.own.RunWith(ctx, repogit.RunOptions{Program: "cp"}, "-R", from, filepath.Join(t.own.Common(), "lfs")+"/")
-	return err
+	defer func() { _ = file.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != oid {
+		return errors.New("a file has another content than the commit says: " + oid)
+	}
+	return nil
 }
 
 // users are the user's and the system's settings: also who logs in, and how ssh

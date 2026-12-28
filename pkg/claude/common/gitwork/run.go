@@ -92,7 +92,7 @@ func (c *copies) runHook(ctx context.Context, p gitallow.Program, dir string, ar
 			failed.Output = err.Error()
 			return failed
 		}
-		argv = append([]string{"/bin/sh", "-c", line + ` "$@"`, line}, args...)
+		argv = commandLine(line, args)
 	} else {
 		name, err := c.add(p.Content)
 		if err != nil {
@@ -101,6 +101,24 @@ func (c *copies) runHook(ctx context.Context, p gitallow.Program, dir string, ar
 		}
 		argv = append([]string{name}, args...)
 	}
+	return failed.run(ctx, dir, argv)
+}
+
+func commandLine(line string, args []string) []string {
+	return append([]string{"/bin/sh", "-c", line + ` "$@"`, line}, args...)
+}
+
+// run runs one of the user's own.
+func (h usersHook) run(ctx context.Context, dir string, args ...string) *ProgramFailed {
+	argv := append([]string{h.file}, args...)
+	if h.file == "" {
+		argv = commandLine(h.line, args)
+	}
+	return (&ProgramFailed{Kind: gitallow.Hook, Name: h.name, ExitCode: -1}).run(ctx, dir, argv)
+}
+
+// run runs a program, and returns failed when it was so.
+func (failed *ProgramFailed) run(ctx context.Context, dir string, argv []string) *ProgramFailed {
 	ctx, cancel := context.WithTimeout(ctx, programTime)
 	defer cancel()
 	out := &lastOf{limit: 16 << 10}

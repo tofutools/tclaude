@@ -115,13 +115,19 @@ func TestForWorktree_configuredHooks(t *testing.T) {
 	w.git("config", "hook.off.enabled", "false")
 	w.git("config", "--global", "hook.user.command", "echo user")
 	w.git("config", "--global", "hook.user.event", "post-checkout")
+	// The user's line, but the repository would say when it runs.
+	w.git("config", "--global", "hook.shared.command", "echo shared")
+	w.git("config", "hook.shared.event", "post-checkout")
 	if out, _ := exec.Command("git", "-C", w.repo, "hook", "list", "post-checkout").CombinedOutput(); strings.Contains(string(out), "usage:") {
 		assert.Empty(t, w.named(), "this git doesn't run them")
 		return
 	}
 	want := w.program(gitallow.Hook, "post-checkout hook.one.command", ".git/config", "tools/run --now")
 	want.File, want.FileContent = "tools/run", []byte("#!/bin/sh\n")
-	assert.Equal(t, []gitallow.Program{want}, w.named())
+	found := w.named()
+	require.Len(t, found, 2)
+	assert.Equal(t, "post-checkout hook.shared.command", found[0].Name)
+	assert.Equal(t, want, found[1])
 }
 
 func TestForWorktree_filters(t *testing.T) {
@@ -150,6 +156,24 @@ func TestForWorktree_filters(t *testing.T) {
 
 	w.git("config", "filter.lfs.process", "mine")
 	assert.Contains(t, w.named(), w.program(gitallow.Filter, "filter.lfs.process", ".git/config", "mine"), "not the usual line")
+}
+
+func TestForWorktree_whichFile(t *testing.T) {
+	w := newWorld(t)
+	for _, name := range []string{"tools/x", "x.sh", "5", "nice"} {
+		w.write("repo/"+name, name, 0o755)
+	}
+	w.write("repo/.gitattributes", "* filter=f\n", 0o644)
+	w.commit()
+	for line, file := range map[string]string{
+		`./tools/x "%f"`: "./tools/x", `tools/x '%f'`: "tools/x", "nice -n 5 tools/x": "tools/x", "sh x.sh %f": "x.sh",
+		"nice": "", "cat": "", `sh -c "tools/x"`: "",
+	} {
+		w.git("config", "filter.f.smudge", line)
+		found := w.named()
+		require.Len(t, found, 1)
+		assert.Equal(t, file, found[0].File, line)
+	}
 }
 
 func TestForWorktree_includedAndFromALinkedOne(t *testing.T) {

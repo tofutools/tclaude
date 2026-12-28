@@ -442,8 +442,14 @@ func (o *Own) Common() string { return o.common }
 // Mkdir makes a folder directly in the repository's directory.
 func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
 
-// Copy takes a small file over from the repository's git directory, if it's there.
-func (o *Own) Copy(names ...string) error {
+// LinkFile is confine.Folder.LinkFile for the repository's directory.
+func (o *Own) LinkFile(target string, names ...string) error {
+	return o.repository.LinkFile(target, names...)
+}
+
+// Copy takes a small file over from the repository's git directory, if it's
+// there, to the place to in this one.
+func (o *Own) Copy(to string, names ...string) error {
 	file, err := o.repository.OpenFile(names...)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -459,7 +465,7 @@ func (o *Own) Copy(names ...string) error {
 	if len(content) > maxAttributes {
 		return fmt.Errorf("%s is too long", filepath.Join(names...))
 	}
-	target := filepath.Join(append([]string{o.Dir}, names...)...)
+	target := filepath.Join(o.Dir, to)
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}

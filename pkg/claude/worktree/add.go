@@ -195,6 +195,9 @@ func tellAdded(out io.Writer, added Added) {
 	for _, failed := range added.Failed {
 		_, _ = fmt.Fprintf(out, "\n%s %s failed; the worktree is there.\n%s\n", failed.Kind, termtext.Line(failed.Name), termtext.Clean(failed.Output))
 	}
+	if added.NotFetched != nil {
+		_, _ = fmt.Fprintf(out, "\nGit LFS's files aren't all there: %s\n", termtext.Clean(added.NotFetched.Error()))
+	}
 	if added.NoUpstream != nil {
 		_, _ = fmt.Fprintf(out, "\nThe branch has no upstream: %v\n", added.NoUpstream)
 	}

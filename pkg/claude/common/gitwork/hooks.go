@@ -69,7 +69,7 @@ func (l *looked) hookFile(ctx context.Context, event string) (*gitallow.Program,
 		return &p, nil
 	}
 	if !named.Theirs {
-		return nil, nil
+		return nil, nil // see usersHooks
 	}
 	expanded, err := l.repository.Ask(ctx, "config", "--file", filepath.Join(l.repository.Common, "config"), "--type=path", "--get", "core.hooksPath")
 	if err != nil { // it's in a file that this one includes
@@ -81,6 +81,45 @@ func (l *looked) hookFile(ctx context.Context, event string) (*gitallow.Program,
 	p.Origin = filepath.Join(strings.TrimSuffix(expanded, "\n"), event)
 	return readHook(p, p.Origin)
 }
+
+// usersHooks are the user's own for an event: they run where they are, and nobody
+// is asked. A file that git would look for in the work tree isn't among them,
+// whoever names the folder: it's the repository's.
+func (l *looked) usersHooks(ctx context.Context, event string) ([]usersHook, error) {
+	configured, err := l.configuredHooks(ctx, event)
+	if err != nil {
+		return nil, err
+	}
+	var hooks []usersHook
+	for _, h := range configured {
+		if !h.theirs {
+			hooks = append(hooks, usersHook{name: h.Name, line: string(h.Content)})
+		}
+	}
+	named, ok := l.get("core.hookspath")
+	if !ok || named.Theirs {
+		return hooks, nil
+	}
+	folder := named.Value
+	if below, isHome := strings.CutPrefix(folder, "~/"); isHome {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		folder = filepath.Join(home, below)
+	}
+	if !filepath.IsAbs(folder) {
+		return hooks, nil
+	}
+	name := filepath.Join(folder, event)
+	if info, err := os.Stat(name); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+		hooks = append(hooks, usersHook{name: event, file: name})
+	}
+	return hooks, nil
+}
+
+// usersHook is one of the user's: a command line, or a file.
+type usersHook struct{ name, line, file string }
 
 // readHook reads a hook's file, which may be a link, as git would run it too.
 func readHook(p gitallow.Program, name string) (*gitallow.Program, error) {
@@ -136,10 +175,11 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]configure
 		h := hooks[i]
 		switch name[at:] {
 		case ".command":
-			h.command, h.origin, h.theirs = s.Value, s.Origin, s.Theirs
+			h.command, h.origin, h.theirs = s.Value, s.Origin, h.theirs || s.Theirs
 		case ".enabled":
 			h.off = !isTrue(s.Value)
 		case ".event":
+			h.theirs = h.theirs || s.Theirs // who says when it runs, makes it run
 			if s.Value == "" {
 				h.events = nil
 			} else {

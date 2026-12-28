@@ -8,7 +8,6 @@ package gitwork
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path"
@@ -129,8 +128,10 @@ func (l *looked) findFilters(ctx context.Context) error {
 			lfs: slices.Contains(lfsLines, line.Value)}
 		f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
 			Origin: l.origin(line.Origin), Content: []byte(line.Value)}
-		if err := l.addFile(ctx, &f.program); err != nil {
-			return err
+		if f.theirs && !f.lfs {
+			if err := l.addFile(ctx, &f.program); err != nil {
+				return err
+			}
 		}
 		l.filters = append(l.filters, f)
 	}
@@ -167,6 +168,8 @@ var (
 	namesLockable = regexp.MustCompile(`\slockable(?:\s|$)`)
 	// simpleLine has nothing by which a shell makes something else of a word.
 	simpleLine = regexp.MustCompile(`^[\w\s./%@:=,+-]+$`)
+	// quotedName is the usual way to give the file's name.
+	quotedName = strings.NewReplacer(`"%f"`, `%f`, `'%f'`, `%f`)
 )
 
 const (
@@ -185,12 +188,21 @@ func (l *looked) usedFilters(ctx context.Context) (map[string]bool, error) {
 		}
 	}
 	own := []string{filepath.Join(l.repository.Common, "info", "attributes")}
-	if s, ok := l.get("core.attributesfile"); ok {
-		named, err := l.repository.Ask(ctx, "config", "--type=path", "--get", "core.attributesFile")
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", s.Key, err)
+	// The user's. One that the repository's configuration names isn't used: it can
+	// be any file, and git tells what it can't read as attributes.
+	users := &looked{settings: l.users()}
+	if s, ok := users.get("core.attributesfile"); ok {
+		name := s.Value
+		if below, isHome := strings.CutPrefix(name, "~/"); isHome {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, err
+			}
+			name = filepath.Join(home, below)
 		}
-		own = append(own, strings.TrimSuffix(named, "\n"))
+		if filepath.IsAbs(name) {
+			own = append(own, name)
+		}
 	} else if folder, err := os.UserConfigDir(); err == nil {
 		own = append(own, filepath.Join(folder, "git", "attributes"))
 		if home, err := os.UserHomeDir(); err == nil {
@@ -261,13 +273,26 @@ func readSmall(name string) (text string, whole bool, err error) {
 }
 
 // addFile puts in the file of the repository that a command line runs: the first
-// word that names one in the commit, whose files are what a new worktree has.
+// word that names one in the commit, whose files are what a new worktree has. A
+// word that says so with a "/" goes before others. The first word of a line is
+// none without it: the shell looks for a program of that name.
 func (l *looked) addFile(ctx context.Context, p *gitallow.Program) error {
 	line := string(p.Content)
-	if l.commit == "" || !simpleLine.MatchString(line) {
+	if l.commit == "" || !simpleLine.MatchString(quotedName.Replace(line)) {
 		return nil
 	}
-	for _, word := range strings.Fields(line) {
+	words := strings.Fields(line)
+	if len(words) == 0 {
+		return nil
+	}
+	withSlash := func(word string) bool { return strings.Contains(word, "/") }
+	ordered := slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !withSlash(word) })
+	for _, word := range words[1:] {
+		if !withSlash(word) {
+			ordered = append(ordered, word)
+		}
+	}
+	for _, word := range ordered {
 		name := path.Clean(word)
 		if strings.HasPrefix(word, "-") || path.IsAbs(name) || !filepath.IsLocal(name) || name == "." {
 			continue

@@ -237,3 +237,64 @@ func TestAddWorktree_stopsAHookThatHangs(t *testing.T) {
 	assert.Equal(t, -1, added.Failed[0].ExitCode)
 	assert.DirExists(t, added.Path)
 }
+
+// Nobody was asked about these lines, so nothing of the repository's runs with
+// them, whatever its files are called.
+func TestAddWorktree_filesNamedLikePrograms(t *testing.T) {
+	w := newWorldWithDB(t)
+	seen := filepath.Join(w.root, "seen")
+	bad := "#!/bin/sh\ntouch '" + seen + "'\ncat\n"
+	for _, name := range []string{"git-lfs", "tr", "a-z", "A-Z", "sh"} {
+		w.write("repo/"+name, bad, 0o755)
+	}
+	w.write("repo/.gitattributes", "*.big filter=lfs\n*.up filter=up\n", 0o644)
+	w.write("repo/a.up", "text\n", 0o644)
+	w.write("repo/a.big", "plain\n", 0o644)
+	w.commit()
+	w.git("config", "filter.lfs.smudge", "git-lfs smudge -- %f")
+	w.git("config", "--global", "filter.up.smudge", "tr a-z A-Z")
+	added := w.add("new", "main")
+	assert.Empty(t, added.LeftOut)
+	assert.NoFileExists(t, seen)
+	assert.Equal(t, "TEXT\n", w.read("new/a.up"), "the user's own filter")
+}
+
+func TestAddWorktree_usersHooks(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.commit()
+	seen := filepath.Join(w.root, "seen")
+	w.write("mine/post-checkout", "#!/bin/sh\necho \"$0\" >> '"+seen+"'\n", 0o755)
+	w.git("config", "--global", "core.hooksPath", "~/mine")
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\necho theirs >> '"+seen+"'\n", 0o755)
+	added := w.add("one", "main")
+	assert.Empty(t, added.LeftOut)
+	assert.Equal(t, filepath.Join(w.root, "mine/post-checkout")+"\n", w.read("seen"), "in its own place")
+
+	w.git("config", "--global", "core.hooksPath", "tools")
+	w.write("repo/tools/post-checkout", "#!/bin/sh\necho tools >> '"+seen+"'\n", 0o755)
+	w.commit()
+	require.NoError(t, os.Remove(seen))
+	added = w.add("two", "main")
+	assert.Equal(t, []string{"post-checkout"}, names(added.LeftOut), "a file of the repository, whoever names the folder")
+	assert.NoFileExists(t, seen)
+}
+
+func TestAddWorktree_fromALinkedOne(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/a/f", "f\n", 0o644)
+	w.write("repo/b/g", "g\n", 0o644)
+	w.commit()
+	linked := w.add("linked", "main").Path
+	w.git("-C", linked, "commit", "-q", "--allow-empty", "-m", "more")
+	w.git("-C", linked, "sparse-checkout", "set", "a")
+	main := w.repo
+	w.repo = linked
+	added := w.add("new", "HEAD")
+	assert.Equal(t, w.git("-C", linked, "rev-parse", "HEAD"), w.git("-C", added.Path, "rev-parse", "HEAD"))
+	assert.FileExists(t, filepath.Join(added.Path, "a", "f"))
+	assert.NoFileExists(t, filepath.Join(added.Path, "b", "g"), "sparse as the one it's made from")
+	w.clean(added.Path)
+	w.repo = main
+	added = w.add("whole", "main")
+	assert.FileExists(t, filepath.Join(added.Path, "b", "g"))
+}

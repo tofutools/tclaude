@@ -653,6 +653,12 @@ type Added = gitwork.Added
 // repository names to be run runs only when the operator allowed it, and git
 // writes only in the repository and the new worktree; see gitwork.
 func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
+	return AddWorktreeFor(context.Background(), repoPath, branch, fromBranch, path)
+}
+
+// AddWorktreeFor is AddWorktreeIn that ends with ctx, for a caller who may have
+// gone.
+func AddWorktreeFor(ctx context.Context, repoPath, branch, fromBranch, path string) (Added, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
 		return Added{}, fmt.Errorf("branch name is required")
@@ -700,7 +706,7 @@ func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
 	if w.New && hasCommits {
 		w.Base = baseBranch
 	}
-	added, err := gitwork.AddWorktree(context.Background(), w)
+	added, err := gitwork.AddWorktree(ctx, w)
 	if err != nil {
 		if !hasCommits {
 			return Added{}, fmt.Errorf("failed to create worktree in a repo with no commits "+

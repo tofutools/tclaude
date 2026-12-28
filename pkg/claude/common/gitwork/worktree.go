@@ -2,12 +2,12 @@ package gitwork
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
@@ -41,11 +41,16 @@ type Added struct {
 	NotFetched error
 }
 
+// worktreeTime is the most that all of it takes.
+const worktreeTime = 40 * time.Minute
+
 // AddWorktree makes a worktree as git worktree add does. Git gets the settings as
 // they were read before, and writes only in the repository and the worktree.
 func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
+	ctx, cancel := context.WithTimeout(ctx, worktreeTime)
+	defer cancel()
 	own, repository, err := repogit.OwnFor(ctx, w.Root, repogit.Options{
-		Links: []string{"lfs", "git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true})
+		Links: []string{"git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true})
 	if err != nil {
 		return Added{}, err
 	}
@@ -53,13 +58,22 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	own.NoLockWait = w.NoLockWait
 
 	revision := w.Base
-	if !w.New {
+	if w.New {
+		// Asked where the caller is: a linked worktree has a HEAD of its own.
+		if revision, err = repogit.Resolve(ctx, w.Root, w.Base); err != nil {
+			return Added{}, err
+		}
+		w.Base = revision
+	} else {
 		if revision, err = existing(ctx, repository, w.Branch); err != nil {
 			return Added{}, err
 		}
 	}
 	l, err := look(ctx, repository, revision)
 	if err != nil {
+		return Added{}, err
+	}
+	if err := l.sparseOf(ctx, own, w.Root); err != nil {
 		return Added{}, err
 	}
 	if err := l.fetchObjects(ctx, own); err != nil {
@@ -69,6 +83,10 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		return Added{}, err
 	}
 	hooks, err := l.hooks(ctx, "post-checkout")
+	if err != nil {
+		return Added{}, err
+	}
+	usersHooks, err := l.usersHooks(ctx, "post-checkout")
 	if err != nil {
 		return Added{}, err
 	}
@@ -85,7 +103,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	added := Added{Path: w.Path, LeftOut: leftOut}
 
 	programs := &copies{folder: filepath.Join(own.Dir, "programs")}
-	if err := l.give(own, programs, allowed[len(hooks):]); err != nil {
+	if err := l.give(own, programs, allowed[len(hooks):], strings.TrimPrefix(w.Base, "refs/heads/")); err != nil {
 		return Added{}, err
 	}
 	notes, notFetched, err := l.fetchLFS(ctx, own, w.Base)
@@ -112,7 +130,8 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		args = append(args, "-b", w.Branch, "--", w.Path, w.Base)
 	}
 	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
-		_ = os.Remove(w.Path) // git has emptied it
+		// Git has emptied it, but for one that was stopped.
+		_ = os.RemoveAll(w.Path)
 		return Added{}, err
 	}
 	if !w.NoTrack {
@@ -122,15 +141,9 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
 		run := &copies{folder: filepath.Join(own.Dir, "hooks-run")}
-		configured, err := l.configuredHooks(ctx, "post-checkout")
-		if err != nil {
-			return added, err
-		}
-		for _, h := range configured {
-			if !h.theirs { // the user's own
-				if failed := run.runHook(ctx, h.Program, w.Path, args...); failed != nil {
-					added.Failed = append(added.Failed, *failed)
-				}
+		for _, hook := range usersHooks {
+			if failed := hook.run(ctx, w.Path, args...); failed != nil {
+				added.Failed = append(added.Failed, *failed)
 			}
 		}
 		for i, hook := range hooks {
@@ -171,14 +184,12 @@ func makeTarget(path string) (*confine.Folder, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		return nil, err
 	}
-	if err := os.Mkdir(path, 0o777); err != nil {
+	parent, err := confine.Open(filepath.Dir(path))
+	if err != nil {
 		return nil, err
 	}
-	target, err := confine.Open(path)
-	if err != nil {
-		return nil, errors.Join(err, os.Remove(path))
-	}
-	return target, nil
+	defer func() { _ = parent.Close() }()
+	return parent.MakeFolder(filepath.Base(path), 0o777)
 }
 
 // harmless are the settings of a repository by which git makes a work tree and
@@ -186,7 +197,7 @@ func makeTarget(path string) (*confine.Folder, error) {
 var harmless = map[string]bool{
 	"core.autocrlf": true, "core.eol": true, "core.safecrlf": true, "core.checkroundtripencoding": true,
 	"core.symlinks": true, "core.filemode": true, "core.ignorecase": true, "core.precomposeunicode": true,
-	"core.protecthfs": true, "core.protectntfs": true, "core.longpaths": true, "core.attributesfile": true,
+	"core.protecthfs": true, "core.protectntfs": true, "core.longpaths": true,
 	"core.bigfilethreshold": true, "core.compression": true, "core.loosecompression": true,
 	"core.checkstat": true, "core.trustctime": true, "core.sparsecheckout": true, "core.sparsecheckoutcone": true,
 	"index.version": true, "index.skiphash": true, "index.sparse": true, "index.threads": true,
@@ -204,7 +215,7 @@ func notGiven(s repogit.Setting) bool {
 		return true
 	}
 	switch s.Key {
-	case "core.bare", "core.worktree", "core.repositoryformatversion", "core.logallrefupdates", "core.sharedrepository",
+	case "core.bare", "core.worktree", "core.repositoryformatversion", "core.logallrefupdates", "core.sharedrepository", "lfs.storage",
 		"worktree.userelativepaths": // it goes with an extension of the repository
 		return true
 	}
@@ -214,7 +225,7 @@ func notGiven(s repogit.Setting) bool {
 // give writes into our git directory what git needs of the settings: the user's,
 // those of the repository that are harmless, and the filters that may run.
 // allowed has an entry for each filter that was asked about.
-func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error {
+func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base string) error {
 	var settings []repogit.Setting
 	sparse, perWorktree := false, false
 	for _, s := range l.settings {
@@ -225,7 +236,9 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 			continue
 		case s.Theirs:
 			fetch := section == "remote" && strings.HasSuffix(s.Key, ".fetch")
-			if !harmless[s.Key] && !fetch {
+			// With branch.autoSetupMerge=inherit the new branch follows what its base does.
+			follows := s.Key == "branch."+base+".remote" || s.Key == "branch."+base+".merge"
+			if !harmless[s.Key] && !fetch && !follows {
 				continue
 			}
 			if s.Key == "core.sparsecheckout" {
@@ -243,9 +256,12 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 				continue // git doesn't know it then, and leaves the files as stored
 			}
 		}
-		line, err := programs.line(f.program)
-		if err != nil {
-			return err
+		line := string(f.program.Content)
+		if f.theirs && !f.lfs { // the others name no file of the repository's
+			var err error
+			if line, err = programs.line(f.program); err != nil {
+				return err
+			}
 		}
 		settings = append(settings, repogit.Setting{Key: f.program.Name, Value: line})
 		if f.required {
@@ -253,9 +269,6 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 		}
 	}
 	if sparse {
-		if err := own.Copy("info", "sparse-checkout"); err != nil {
-			return err
-		}
 		if perWorktree {
 			settings = append(settings, repogit.Setting{Key: "core.repositoryformatversion", Value: "1"},
 				repogit.Setting{Key: "extensions.worktreeConfig", Value: "true"})
@@ -272,12 +285,15 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 			}
 		}
 	}
-	if err := own.Copy("info", "attributes"); err != nil {
+	if err := own.Copy("info/attributes", "info", "attributes"); err != nil {
 		return err
 	}
 	// While files are written there is no network, for LFS neither: it has no
 	// address then, and leaves alone what isn't here.
-	settings = append(settings, repogit.Setting{Key: "lfs.url", Value: "https://not-now.invalid"},
+	// Its storage is named, as it would find the repository's through the worktree;
+	// see linkLFS.
+	settings = append(settings, repogit.Setting{Key: "lfs.storage", Value: filepath.Join(own.Dir, "lfs")},
+		repogit.Setting{Key: "lfs.url", Value: "https://not-now.invalid"},
 		repogit.Setting{Key: "lfs.skipdownloaderrors", Value: "true"}, repogit.Setting{Key: "lfs.transfer.maxretries", Value: "1"})
 	return own.Give("config", settings)
 }

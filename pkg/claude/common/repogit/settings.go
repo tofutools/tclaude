@@ -15,6 +15,8 @@ type Setting struct {
 	// one includes, and so written by whoever can write there. The others are the
 	// user's and the system's.
 	Theirs bool
+	// PerWorktree: it's from the main work tree's own file.
+	PerWorktree bool
 }
 
 // Settings are all that hold in the repository, in git's order: of several
@@ -45,7 +47,7 @@ func parseSettings(out string) ([]Setting, error) {
 		switch fields[i] {
 		case "system", "global":
 		case "local", "worktree":
-			s.Theirs = true
+			s.Theirs, s.PerWorktree = true, fields[i] == "worktree"
 		case "command": // our own pins
 			continue
 		default:
