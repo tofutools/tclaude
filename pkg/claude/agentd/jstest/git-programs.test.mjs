@@ -62,6 +62,14 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   assert.equal(line.root.textContent, '');
 });
 
+test('one that failed is named with what it printed, as text', async (t) => {
+  const { show } = await setup(t);
+  const failed = await show('GitFailed', { failed: [{ kind: 'hook', name: 'post-checkout', output: '<b>no</b>\u001b[2J' }] });
+  assert.match(failed.text(), /The hook post-checkout failed\. The rest is done\./);
+  assert.match(failed.text(), /<b>no<\/b>U\+001B\[2J/);
+  assert.equal(failed.root.querySelector('b'), null);
+});
+
 test('nothing is said when nothing is left out, or no folder is chosen', async (t) => {
   const { show, calls } = await setup(t);
   assert.equal((await show('NewWorktreeLeftOut', { repo: '/work/app' })).root.textContent, '');
