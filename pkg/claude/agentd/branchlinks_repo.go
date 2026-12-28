@@ -3,13 +3,11 @@ package agentd
 import (
 	"context"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
 // branchlinks_repo.go is the repository gate in front of the dashboard's
@@ -133,7 +131,7 @@ func resolveBranchLinkRepo(ctx context.Context, policy config.GitProxyConfig, di
 		return strings.TrimSpace(res.Stdout)
 	}
 
-	root, ok := branchLinkRepoRoot(ctx, gitPath, dir, probe)
+	root, ok := branchLinkRepoRoot(ctx, gitPath, dir, pins)
 	if !ok {
 		return branchLinkRepo{}, false
 	}
@@ -223,11 +221,8 @@ func resolveBranchLinkRepo(ctx context.Context, policy config.GitProxyConfig, di
 
 // branchLinkRepoRoot is resolveProxyRepo's directory gate, applied to a
 // directory the dashboard was asked about rather than to a session's recorded
-// launch dir. The checks and their order are deliberately the same ones, for
-// the reasons documented at resolveProxyRepo and acceptLinkedWorktree; keeping
-// them identical is what stops a rule added there from being silently missing
-// here.
-func branchLinkRepoRoot(ctx context.Context, gitPath, dir string, probe func(string, ...string) string) (string, bool) {
+// launch dir. Both use ownWorkTree.
+func branchLinkRepoRoot(ctx context.Context, gitPath, dir string, pins []string) (string, bool) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" || !filepath.IsAbs(dir) {
 		return "", false
@@ -239,52 +234,10 @@ func branchLinkRepoRoot(ctx context.Context, gitPath, dir string, probe func(str
 	if err != nil {
 		return "", false
 	}
-	root := probe(resolved, "rev-parse", "--path-format=absolute", "--show-toplevel")
-	if root == "" || !filepath.IsAbs(root) {
+	root, fault := ownWorkTree(ctx, gitPath, resolved, pins)
+	if fault != nil {
+		slog.Debug("branchlinks: refusing a directory", "dir", resolved, "because", fault.Msg, "module", "agentd")
 		return "", false
-	}
-	root = filepath.Clean(root)
-
-	// A `.git` GITFILE leaves the toplevel pointing at the agent's own
-	// directory while the real GIT_DIR — config, refs, and therefore remotes —
-	// lives somewhere else entirely. Without this an agent drops a one-line
-	// .git file naming another repository's admin dir and the dashboard
-	// resolves, links and credentials that repository instead.
-	gitDir := probe(resolved, "rev-parse", "--absolute-git-dir")
-	if gitDir == "" {
-		return "", false
-	}
-	gitDir = canonicalProxyPath(gitDir)
-	if !sandboxpolicy.PathContainsOrEqual(root, gitDir) {
-		// Linked worktrees legitimately point outside the work tree, and this
-		// project's own worktree helpers create them, so they are admitted —
-		// but only on the back-pointer that PROVES the link, never on the
-		// shape alone.
-		//
-		// This is the one probe on this path that runs UNPINNED: the shared
-		// helper builds its own argv, as it does for resolveProxyRepoAt, which
-		// has no pins at the point it calls this either. Its single verb is
-		// `rev-parse --git-common-dir`, a path lookup that consults none of the
-		// program-selecting keys the pins exist for.
-		if fault := acceptLinkedWorktree(ctx, gitPath, resolved, root, gitDir); fault != nil {
-			slog.Debug("branchlinks: refusing a work tree whose git dir is redirected",
-				"root", root, "git_dir", gitDir, "module", "agentd")
-			return "", false
-		}
-	}
-
-	// A directory that is not itself inside a repository makes git walk
-	// upward, and if the operator's home is a dotfiles repo the daemon would
-	// resolve THAT. A work tree at or above home is never an agent's project.
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if resolvedHome, err := filepath.EvalSymlinks(home); err == nil {
-			home = resolvedHome
-		}
-		if sandboxpolicy.PathContainsOrEqual(root, filepath.Clean(home)) {
-			slog.Debug("branchlinks: refusing a work tree that contains the operator's home",
-				"root", root, "module", "agentd")
-			return "", false
-		}
 	}
 	return root, true
 }

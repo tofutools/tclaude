@@ -93,9 +93,16 @@ files that the branch brings, and is refused with their names when some are
 missing there. The operator can upload them with
 `git lfs push --all <remote> <branch>` in the agent's repository, and then the
 agent pushes again. That command runs with the repository's own git
-configuration, which can name programs, so look at it first. When it can't be checked (the server has no LFS or doesn't
-answer, the repository keeps its LFS files in a place of its own, or there is too much to
-look through), the push goes ahead and the answer says so.
+configuration, which can name programs, so look at it first. When it can't be
+checked (the server has no LFS or doesn't answer, the repository keeps its LFS
+files in a place of its own, or there is too much to look through), the push goes
+ahead and the answer says so.
+
+The proxy works on a repository whose git directory is the work tree's own, and
+on its linked worktrees (`git worktree add`). It refuses one whose refs, config,
+logs or objects are links that lead out of the git directory, as
+`git-new-workdir` makes them. For objects on another disk use
+`objects/info/alternates`, or keep the whole repository there.
 
 Permissions, both scopable to a `remote` dimension:
 
