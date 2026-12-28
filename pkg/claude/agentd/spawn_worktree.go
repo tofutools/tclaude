@@ -351,7 +351,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	// From here on root has to be the very repository that was proved.
 	branchExisted := worktree.BranchExistsIn(root, branch)
-	added, addErr := worktree.AddWorktreeAt(root, branch, base, "", borrow)
+	added, addErr := worktree.AddWorktreeAt(root, branch, base, "", borrow, fetchedFor(borrow))
 	if addErr != nil {
 		// `git worktree add -b` creates the branch ref before it
 		// populates the checkout, so a checkout that fails half-way

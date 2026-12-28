@@ -27,6 +27,10 @@ type Worktree struct {
 	// Borrow, unless it's nil, are the folders of objects that git may read besides
 	// the repository's own; see repogit.Options.
 	Borrow []string
+	// MayFetch says whether what the repository lacks may be fetched from this
+	// address, which is the one that git is really given. With Borrow and without
+	// it nothing is fetched.
+	MayFetch func(address string) error
 	// UsersHooks: the user's own post-checkout hooks run too, as with git. That's
 	// for their own command line; the daemon has never run them.
 	UsersHooks bool
@@ -83,6 +87,9 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	l, err := look(ctx, repository, revision)
 	if err != nil {
 		return Added{}, err
+	}
+	if l.mayFetch = w.MayFetch; l.mayFetch == nil && w.Borrow != nil {
+		l.mayFetch = func(string) error { return errors.New("nothing is fetched for this worktree") }
 	}
 	if err := l.sparseOf(ctx, own, w.Root); err != nil {
 		return Added{}, err

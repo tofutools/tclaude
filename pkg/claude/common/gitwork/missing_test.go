@@ -2,6 +2,10 @@ package gitwork
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // server makes a bare copy of the repository that a partial clone can use.
@@ -128,6 +134,129 @@ func TestAddWorktree_LFS(t *testing.T) {
 	assert.Contains(t, w.read("offline/a.big"), "version https://git-lfs.github.com/spec/v1", "what git has in its place")
 	_, err = AddWorktree(context.Background(), w.new("offline", "main"))
 	require.Error(t, err)
+}
+
+// What the repository lacks comes only from where it may, by the address that git
+// has in the end.
+func TestAddWorktree_mayFetch(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	server := w.server()
+	w.repo = filepath.Join(w.root, "partial")
+	w.git("clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+server, w.repo)
+	web := httptest.NewTLSServer(&cgi.Handler{Path: filepath.Join(w.git("--exec-path"), "git-http-backend"),
+		Env: []string{"GIT_PROJECT_ROOT=" + w.root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=" + w.root}})
+	defer web.Close()
+	w.git("config", "--global", "http.sslVerify", "false")
+	w.git("config", "--global", "url."+web.URL+"/.insteadOf", "short:")
+	w.git("remote", "set-url", "origin", "short:server.git")
+
+	var asked []string
+	add := func(branch string, borrow []string, mayFetch func(string) error) error {
+		asked = nil
+		tree := w.new(branch, "origin/main")
+		tree.Borrow, tree.MayFetch = borrow, mayFetch
+		_, err := AddWorktree(context.Background(), tree)
+		return err
+	}
+	no := func(address string) error { asked = append(asked, address); return errors.New("not from there") }
+	yes := func(address string) error { asked = append(asked, address); return nil }
+
+	require.ErrorContains(t, add("one", []string{}, nil), "nothing is fetched")
+	require.ErrorContains(t, add("two", []string{}, no), "not from there")
+	assert.Equal(t, []string{web.URL + "/server.git"}, asked)
+	assert.Contains(t, w.missing(w.repo), "?")
+	assert.NoDirExists(t, filepath.Join(w.root, "two"))
+	w.git("remote", "set-url", "origin", server)
+	require.Error(t, add("folder", []string{}, yes), "a server, whatever the answer is")
+	assert.Contains(t, w.missing(w.repo), "?")
+	w.git("remote", "set-url", "origin", "short:server.git")
+	require.NoError(t, add("three", []string{}, yes))
+	assert.Equal(t, []string{web.URL + "/server.git"}, asked)
+	assert.Equal(t, "f\n", w.read("three/f"))
+	require.NoError(t, add("four", []string{}, no), "nothing is lacking any more")
+	assert.Empty(t, asked)
+}
+
+// The same for Git LFS, which goes where git does and nowhere else.
+func TestAddWorktree_mayFetchLFS(t *testing.T) {
+	if _, err := exec.LookPath("git-lfs"); err != nil {
+		t.Skip("Git LFS isn't installed")
+	}
+	w := newWorldWithDB(t)
+	w.git("lfs", "install", "--skip-repo")
+	w.write("repo/.gitattributes", "*.big filter=lfs diff=lfs merge=lfs -text\n", 0o644)
+	w.write("repo/a.big", "big", 0o644)
+	w.commit()
+	w.git("lfs", "install", "--local")
+	require.NoError(t, os.RemoveAll(filepath.Join(w.repo, ".git", "lfs", "objects")))
+
+	var asked, lfs, mine []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		lfs, mine = append(lfs, r.URL.Path), r.Header.Values("X-Mine")
+		http.Error(rw, "no", http.StatusNotFound)
+	}))
+	defer server.Close()
+	w.git("config", "--global", "http.sslVerify", "false")
+	w.git("remote", "add", "origin", server.URL+"/some/repo.git")
+	w.git("config", "lfs.url", server.URL+"/another")
+	add := func(branch string, answer error) {
+		t.Helper()
+		asked, lfs = nil, nil
+		tree := w.new(branch, "main")
+		tree.Borrow = []string{}
+		tree.MayFetch = func(address string) error { asked = append(asked, address); return answer }
+		added, err := AddWorktree(context.Background(), tree)
+		require.NoError(t, err)
+		require.Error(t, added.NotFetched)
+		assert.Equal(t, []string{server.URL + "/some/repo.git"}, asked)
+	}
+	add("no", errors.New("not from there"))
+	assert.Empty(t, lfs)
+	w.git("config", "--global", "http.extraHeader", "X-Mine: one")
+	add("yes", nil)
+	require.NotEmpty(t, lfs)
+	assert.Equal(t, []string{"one"}, mine, "every setting of the user's once")
+	for _, path := range lfs {
+		assert.True(t, strings.HasPrefix(path, "/some/repo.git/info/lfs/"), path)
+	}
+}
+
+// What is checked is the only address, and each setting is there once.
+func TestTransfer_prepare(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	w.git("remote", "add", "origin", "https://host.invalid/some/repo.git")
+	w.git("config", "--global", "http.extraHeader", "X-Mine: one")
+	ctx := context.Background()
+	own, repository, err := repogit.OwnFor(ctx, w.repo, repogit.Options{Folders: []string{"objects"}, Head: true})
+	require.NoError(t, err)
+	defer func() { _ = own.Close() }()
+	l, err := look(ctx, repository, "HEAD")
+	require.NoError(t, err)
+	l.root, l.mayFetch = w.repo, func(string) error { return nil }
+	transfer := l.transfer(own)
+	require.NoError(t, transfer.prepare(ctx, "origin"))
+	for key, want := range map[string]string{
+		"remote.here.url":  "https://host.invalid/some/repo.git",
+		"lfs.url":          "https://host.invalid/some/repo.git/info/lfs",
+		"http.extraHeader": "X-Mine: one",
+	} {
+		assert.Equal(t, want, w.git("config", "--file", filepath.Join(transfer.dir, "config"), "--get-all", key), key)
+	}
+}
+
+func TestLFSAddress(t *testing.T) {
+	for remote, want := range map[string]string{
+		"https://host/a/b.git": "https://host/a/b.git/info/lfs",
+		"https://host/a/b/":    "https://host/a/b.git/info/lfs",
+		"git@host:a/b.git":     "git@host:a/b.git",
+		"ssh://git@host/a/b":   "ssh://git@host/a/b",
+	} {
+		assert.Equal(t, want, lfsAddress(remote))
+	}
 }
 
 func TestLoginInAddress(t *testing.T) {

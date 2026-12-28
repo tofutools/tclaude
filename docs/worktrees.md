@@ -84,6 +84,12 @@ makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the n
 worktree: one that names a file of the repository fails there, and its files stay
 as they are stored. Git LFS works as usual.
 
+For an agent in a sandbox, what a partial clone or Git LFS lacks is fetched only
+from the remotes that the [Git proxy](proxies.md) allows, and LFS's files only from
+the server of the remote itself. Otherwise a partial clone's worktree isn't made,
+and LFS's files stay as they are stored. The operator can add the remote, or make
+the worktree.
+
 A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
 `tool "%f"` or `tool --name=%f`. One that has it elsewhere, in `sed s/x/%f/` or
 `sh -c "tool %f"`, doesn't run. Put such a line into a script and give that `%f`.
