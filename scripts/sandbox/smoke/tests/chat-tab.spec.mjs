@@ -1405,7 +1405,7 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   await expect(row(id).locator('.chat-thread-chip')).toContainText('waiting for you');
   // Something else ends it too, and what is written at once comes after that.
   await thread.getByRole('button', { name: 'Something else…' }).click();
-  await expect(field(page, '.chat-thread-pane')).toBeFocused();
+  await expect(field(page, 'thread')).toBeFocused();
   await page.keyboard.type('Leave the wren without a frame.');
   await page.keyboard.press('Enter');
   const texts = thread.getByRole('log').locator('.chat-post .chat-text');
