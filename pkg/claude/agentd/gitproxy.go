@@ -1894,11 +1894,17 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 		if strings.EqualFold(u.Scheme, "ssh") {
 			scheme = "ssh"
 		}
-		return buildRemoteRef(scheme, u.Hostname(), u.Path)
+		return onlyAs(remoteURL, s)(buildRemoteRef(scheme, u.Hostname(), u.Path))
 	}
 
 	// scp-like syntax: [user@]host:path — note this is only reached after the
 	// scheme checks above, so "ext::…" can never land here.
+	// For git it's a path when a slash comes before the first colon.
+	if before, _, _ := strings.Cut(s, ":"); strings.HasPrefix(s, "~") || strings.Contains(before, "/") {
+		return remoteRef{}, errors.New(
+			"refusing a local-path remote: the proxy exists to reach network remotes, and a local path has no host to allow-list")
+	}
+	whole := s
 	if at := strings.LastIndex(s, "@"); at >= 0 {
 		if strings.Contains(s[:at], ":") {
 			return remoteRef{}, errors.New("refusing a remote URL with an embedded password")
@@ -1910,8 +1916,36 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 		return remoteRef{}, errors.New(
 			"unrecognised remote URL form; expected https://host/owner/repo, ssh://host/owner/repo, or host:owner/repo")
 	}
-	return buildRemoteRef("ssh", s[:colon], s[colon+1:])
+	return onlyAs(remoteSCP, whole)(buildRemoteRef("ssh", s[:colon], s[colon+1:]))
 }
+
+// remoteURL and remoteSCP are all that a remote's address may be, so that git,
+// ssh, curl and this parser have one reading of it: a user name of letters, digits
+// and . _ + - (an e-mail address has its @ as %40), a host, and a path. The only
+// escapes in a path are a space and letters beyond ASCII, which are the same to
+// whoever decodes them; Azure DevOps has them in the names of projects.
+var (
+	remoteURL = regexp.MustCompile(`^(?i:https|ssh)://(?:[A-Za-z0-9._+](?:[A-Za-z0-9._+-]|%40)*@)?` + remoteHost + `(?::[0-9]+)?/` + remotePath + `$`)
+	remoteSCP = regexp.MustCompile(`^(?:[A-Za-z0-9._+][A-Za-z0-9._+-]*@)?` + remoteHost + `:` + remotePath + `$`)
+)
+
+const (
+	remoteHost = `[A-Za-z0-9][A-Za-z0-9.-]*`
+	remotePath = `(?:[A-Za-z0-9._~+/-]|%20|%[89A-Fa-f][0-9A-Fa-f])+`
+)
+
+// onlyAs refuses an address that isn't of this form. It comes last, as the other
+// refusals say more.
+func onlyAs(form *regexp.Regexp, address string) func(remoteRef, error) (remoteRef, error) {
+	return func(ref remoteRef, err error) (remoteRef, error) {
+		if err == nil && !form.MatchString(address) {
+			return remoteRef{}, errRemoteCharacters
+		}
+		return ref, err
+	}
+}
+
+var errRemoteCharacters = errors.New("refusing a remote URL with characters that a repository's address doesn't have")
 
 // remoteHostPattern bounds what we accept as a DNS host: letters, digits,
 // hyphens and dots. Anything else — a port, an IP literal in brackets, a

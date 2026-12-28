@@ -453,7 +453,31 @@ func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.S
 	}
 	settings := t.users()
 	settings = append(settings, repogit.Setting{Key: "remote.here.url", Value: address})
-	return repogit.WriteSettings(filepath.Join(t.dir, "config"), append(settings, more...))
+	config := filepath.Join(t.dir, "config")
+	if err := repogit.WriteSettings(config, append(settings, more...)); err != nil || t.mayFetch == nil {
+		return err
+	}
+	// Git says itself where it goes, by the settings that it has when it does. No
+	// one else writes here.
+	last, err := t.ask(ctx, "", "remote", "get-url", "--all", "here")
+	if err != nil {
+		return err
+	}
+	last = strings.TrimSuffix(last, "\n")
+	if err := t.mayFetch(last); err != nil {
+		return err
+	}
+	// LFS goes where git does. An address in the repository's configuration or in
+	// a file of the commit's could be any other. This one is added, and counts.
+	return repogit.WriteSettings(config, []repogit.Setting{{Key: "lfs.url", Value: lfsAddress(last)}})
+}
+
+// lfsAddress is where LFS finds the files of a remote, as it does it itself.
+func lfsAddress(remote string) string {
+	if isSSH(remote) {
+		return remote // the server is asked for it
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(remote, "/"), ".git") + ".git/info/lfs"
 }
 
 // objects gets the objects of these ids, and gives them to the repository.
@@ -645,6 +669,9 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 		if name, ok := strings.CutPrefix(s.Key, "protocol."); ok && !s.Theirs && s.Value == "always" {
 			allowed += ":" + strings.TrimSuffix(name, ".allow")
 		}
+	}
+	if t.mayFetch != nil {
+		allowed = "https:ssh" // what is asked about is a server
 	}
 	variables := slices.Concat(logins, network)
 	if t.ssh != nil {

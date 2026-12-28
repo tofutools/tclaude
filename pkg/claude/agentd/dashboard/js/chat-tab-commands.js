@@ -13,7 +13,7 @@ import { NO_GROUP } from './chat-tab-new.js';
 import { CHAT_SEARCH, CHAT_STUCK, CHAT_THREADS, CHAT_WAITING, chatLocation, shownLine, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
 import { allItems, keyOf } from './chat-tab-short.js';
-import { proposing } from './chat-tab-propose.js';
+import { doneItems, proposing, settling } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
 import { stuckAgents } from './chat-tab-agents.js';
 import { navigateToPath } from './nav-history.js';
@@ -110,12 +110,18 @@ export function hereCommands({ opened, first, snapshot, mutes, writing, actions,
 const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title);
 
 function threadCommands({ opened, first, mutes, writing, actions, does, wiz }) {
-  const may = canWrite({ ...opened, along: needsYou(first.state) && opened.along !== 'direct' ? '' : opened.along });
+  const channel = { ...opened, along: needsYou(first.state) && opened.along !== 'direct' ? '' : opened.along };
+  const may = canWrite(channel);
   const entries = new Map(postEntries({ post: first, channel: opened, writing: may ? writing : null, actions, react: null, onThread: () => {},
     mute: mutes?.threads.find((one) => one.thread === first.id), onMute: opened.along || !actions.mute ? null : (id) => does.manage('mute', null, '', id) }).flat().map((entry) => [entry.key, entry]));
+  // Whether it is done goes by the same rule as in the thread's head.
+  const settle = new Map(doneItems(first, settling(first, channel), actions).map((item) => [item.key, { icon: '✓', run: item.run }]));
+  entries.delete('done');
+  for (const key of ['done', 'confirm']) if (settle.has(key)) entries.set(key, settle.get(key));
   const its = (key, label, keywords, run = entries.get(key)?.run) => entries.has(key) && command({ id: `chat-thread:${key === 'done' && first.state?.done ? 'reopen' : key}`, icon: entries.get(key).icon, label, hint: wiz('the open thread', 'the open tale'), keywords: `this open thread ${keywords}`, run });
   return [
     its('done', first.state?.done ? 'Reopen this thread' : 'Mark this thread done', 'done finish close reopen'),
+    its('confirm', 'Confirm that this thread is done', 'done finish close'),
     its('propose', 'Propose this thread as done', 'i think it’s done confirm', () => { proposing.value = first.id; }),
     its('unmute', 'Unmute this thread', 'mute quiet'),
     its('mute', entries.has('unmute') ? 'Mute this thread for another time…' : 'Mute this thread…', 'unmute quiet silence'),

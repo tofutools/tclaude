@@ -17,7 +17,7 @@ import { Composer } from './chat-tab-composer.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { OPERATOR, canWrite, clockTime, latelyIn, threadStatus, toConfirm } from './chat-tab-model.js';
 import { unreached } from './chat-tab-actions.js';
-import { ProposeLine, canPropose, proposing } from './chat-tab-propose.js';
+import { ProposeLine, ToConfirm, canPropose, doneItems, proposing } from './chat-tab-propose.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { PlaceMenu } from './chat-tab-short.js';
@@ -300,7 +300,7 @@ export const mayReact = (can, channel) => !!can?.includes('react') && canWrite(c
 // doneThere is what the operator can do about whether a thread there is done, null for nothing. By a
 // link one settles what one began or is asked in, and proposes the rest.
 export function doneThere(can, channel, first) {
-  if (!can?.includes('done') || !canWrite(channel) || !first || first.deleted_at || toConfirm(first.state)) return null;
+  if (!can?.includes('done') || !canWrite(channel) || !first || (first.deleted_at && !first.state) || toConfirm(first.state)) return null;
   const mark = first.ours || OURS.test(first.state?.waits_for?.id);
   const propose = canPropose(first);
   return mark || propose ? { mark, propose, done: !!first.state?.done } : null;
@@ -385,6 +385,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   const shown = useMemo(() => [first, ...posts].filter(Boolean), [first, posts]);
   const { names, field, reactions, settle } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
   const may = ready && doneThere(can, channel, first);
+  const answers = can?.includes('done') && canWrite(channel) ? settle : null;
   const buttons = !writing.phone && may && html`<${Settle} may=${may} first=${first} actions=${settle} />`;
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, [address]);
   useEffect(() => {
@@ -393,7 +394,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
     pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready, address]);
   // On the phone the head of the pane is the top bar, which has no room for it.
-  const status = first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`;
+  const status = first?.state && threadStatus(first.state).kind !== 'open' && !toConfirm(first.state) && html`<${ThreadStatus} thread=${first.state} />`;
   return html`<${There} names=${names}><section class=${`chat-pane ${onClose ? 'chat-thread-pane' : 'chat-channel-pane'} chat-elsewhere`} aria-label=${`Thread on ${machine}`} tabindex="-1" ref=${pane}>
     <div class="chat-head"><div class="chat-head-name">
       ${!onClose && html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
@@ -403,14 +404,15 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
       </div><div class="chat-head-tools">
       ${buttons}
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
-      ${!writing.phone && ready && html`<${PlaceMenu} place=${address} feed=${elsewhere.thread.feed.value} what="thread" />`}
+      ${!writing.phone && ready && html`<${PlaceMenu} place=${address} feed=${elsewhere.thread.feed.value} what="thread" items=${ready ? doneItems(first, { confirm: answers && toConfirm(first?.state), propose: may?.propose, mark: may?.mark && (may.done ? 'reopen' : 'done') }, settle) : []} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div></div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
     ${may && html`<${ProposeLine} first=${first} actions=${settle} phone=${!!writing.phone} mark=${!!writing.phone && may.mark} />`}
+    <${ToConfirm} first=${first} actions=${answers} />
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
     ${ready && html`<${PostList} key=${address} of=${address} feed=${elsewhere.thread.feed.value} focus=${elsewhere.focus.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
-      before=${first && html`<div class="chat-first"><${PostRow} root post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
+      before=${first && html`<div class="chat-first"><${PostRow} root post=${first} reactions=${reactions} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} thread=${address} placeholder=${`Reply on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}

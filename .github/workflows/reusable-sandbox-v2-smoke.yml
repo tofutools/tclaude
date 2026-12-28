@@ -19,9 +19,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Set up Go
         uses: actions/setup-go@v7

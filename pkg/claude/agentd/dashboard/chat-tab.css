@@ -309,6 +309,9 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 /* A thread that somebody thinks is done, for the operator to confirm. */
 .chat-proposed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 6px 0; padding: 7px 10px; border: 1px solid var(--ui-success-line); border-radius: 8px; background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); }
 .chat-proposed strong { color: #3fb950; }
+/* In the open thread it is a line under the head. */
+.chat-to-confirm { flex: none; border-bottom: 1px solid var(--ui-success-line); }
+.chat-to-confirm .chat-proposed { width: auto; margin: 0; padding: 8px 16px; border: 0; border-radius: 0; }
 .chat-words-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chat-words-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-words-line input { flex: 1 1 240px; min-width: 0; }

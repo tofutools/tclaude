@@ -31,6 +31,32 @@ func fetchLatestWorktreeBase(ctx context.Context, repoRoot, base string) (string
 	return trackingRef, nil
 }
 
+// fetchedFor says from where a new worktree may get what its repository lacks,
+// the files of a partial clone or of Git LFS. borrow is what the agent showed;
+// see requireObjectsRead. For an agent in a sandbox these are the remotes that the
+// Git proxy allows. It's nil, a yes to all, for anybody else.
+func fetchedFor(borrow []string) func(address string) error {
+	if borrow == nil {
+		return nil
+	}
+	return func(address string) error {
+		cfg, err := config.Load()
+		if err != nil {
+			return fmt.Errorf("read the Git proxy's configuration: %w", err)
+		}
+		policy := cfg.ResolvedGitProxy()
+		ref, err := parseRemoteURLFor(address, policy)
+		if err != nil {
+			return fmt.Errorf("for an agent it's fetched only from the remotes that the Git proxy allows: %w", err)
+		}
+		if !remoteAllowed(ref, policy.AllowedRemotes) {
+			return fmt.Errorf("for an agent it's fetched only from the remotes that the Git proxy allows, and %s isn't one of them. "+
+				"The operator can add it, or make the worktree", ref.Key())
+		}
+		return nil
+	}
+}
+
 // fetchWorktreeBaseIsolated reuses the proxy's isolated transfer, credential
 // pins, hostile-config gates, object sharing, timeout, and compare-and-swap ref
 // import for every dashboard fetch. When the Git proxy is enabled its remote

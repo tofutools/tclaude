@@ -92,6 +92,11 @@ test('what is open has its commands, and only those that are possible', async (t
   assert.deepEqual(labels(thread), ['Mark this thread done', 'Propose this thread as done', 'Mute this thread…', 'Copy the link to this thread', 'Link a task to this thread…']);
   thread[0].run();
   assert.deepEqual(did.at(-1), ['po_1', true]);
+  // As in the thread's head: also where it is only read along, and to confirm what is proposed.
+  assert.ok(labels(list({ ...channels[2], along: 'left' }, { first })).includes('Mark this thread done'));
+  assert.ok(!labels(list({ ...channels[2], read_only: true }, { first })).includes('Mark this thread done'));
+  const asked = labels(list(channels[2], { first: { ...first, state: { ...first.state, proposed: { by: { id: 'agt_a' }, to: { id: 'operator' }, post: 'po_2' } } } }));
+  assert.deepEqual(asked.filter((one) => /done/.test(one)), ['Confirm that this thread is done']);
   const feed = (last_seq) => ({ view: { peek: () => ({ channel: { last_seq }, posts: [] }) } });
   const folding = { short: { setAll: (...what) => did.push(what) }, feed: feed(7), threadFeed: feed(9) };
   const fold = list(channels[2], { first: { ...first, body: 'word '.repeat(30) }, folding }).filter(({ label }) => /old all/.test(label));

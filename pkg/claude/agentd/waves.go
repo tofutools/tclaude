@@ -362,7 +362,7 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 		borrow = append([]string{}, *wt.Borrow...)
 	}
 	// wt.Repo is the root as git named it, or as the caller proved it.
-	added, err := worktree.AddWorktreeAt(wt.Repo, branch, wt.FromBranch, "", borrow)
+	added, err := worktree.AddWorktreeAt(wt.Repo, branch, wt.FromBranch, "", borrow, fetchedFor(borrow))
 	if err != nil {
 		return waveAgentPlacement{}, err
 	}

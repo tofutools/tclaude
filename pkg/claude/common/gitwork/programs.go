@@ -73,13 +73,14 @@ type looked struct {
 	fetched    Fetched
 	sshNotHeld bool // see holds
 	settings   []repogit.Setting
-	commit     string          // "" without any
-	others     []string        // more commits whose filters count
-	filters    []filter        // those in use
-	ran        []ran           // see filterCommand
-	notRun     []ProgramFailed // of the user's, for their nameInCommand
-	perTree    []byte          // the settings for the new worktree alone; see sparseOf
-	lockable   bool            // the attributes name files that LFS keeps read-only
+	commit     string                     // "" without any
+	others     []string                   // more commits whose filters count
+	filters    []filter                   // those in use
+	ran        []ran                      // see filterCommand
+	notRun     []ProgramFailed            // of the user's, for their nameInCommand
+	perTree    []byte                     // the settings for the new worktree alone; see sparseOf
+	lockable   bool                       // the attributes name files that LFS keeps read-only
+	mayFetch   func(address string) error // see Worktree.MayFetch; nil is a yes
 }
 
 // filter is one line of a filter.<name>.
