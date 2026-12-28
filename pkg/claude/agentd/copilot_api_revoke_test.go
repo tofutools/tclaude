@@ -114,9 +114,9 @@ var copilotAPIPostureWriters = []struct {
 //     posture writer under a different name is invisible until it is added above.
 //     Resolving to types.Object via go/packages would fix this and the name
 //     collisions below; it was judged too heavy for what it buys here.
-//   - It walks two directories, NOT two packages: `.` and `../session`, top level
-//     only. agentd's own subpackages (dashboard/, jstest/, starters/)
-//     are not walked, and neither is any third package.
+//   - It walks four directories: `.`, `../session`, `../daemon/core` and
+//     `../daemon/chat`, top level only. agentd's own subpackages (dashboard/, jstest/, starters/)
+//     are not walked, and neither is any other package.
 //   - It constrains references, not behaviour, so it says nothing about ROUTING.
 //     A revoke that writes no record and instead teaches [copilotAPIDriven] to
 //     consult the in-memory observation would be a revoke in every sense an
@@ -150,7 +150,7 @@ func TestNoAutomaticRevokeOfTheCopilotAPIPosture(t *testing.T) {
 		})
 	}
 
-	for _, dir := range []string{".", "../session"} {
+	for _, dir := range []string{".", "../session", "../daemon/core", "../daemon/chat"} {
 		entries, err := os.ReadDir(dir)
 		require.NoError(t, err)
 		for _, entry := range entries {

@@ -14,10 +14,10 @@ import (
 // need is what the chat has from agentd. The chat's files use nothing else of it.
 var need chatseam.Agentd
 
-// ChatSetAgentd hands it in. Call it before anything is served.
+// SetAgentd hands it in. Call it before anything is served.
 func SetAgentd(a chatseam.Agentd) { need = a }
 
-// ChatForAgentd is what agentd has from the chat. Where the chat has a type of its own, a few lines
+// ForAgentd is what agentd has from the chat. Where the chat has a type of its own, a few lines
 // put the interface in its place, so that none is nil inside.
 func ForAgentd() chatseam.Chat {
 	return chatseam.Chat{
