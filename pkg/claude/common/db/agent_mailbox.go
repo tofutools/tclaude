@@ -493,7 +493,7 @@ func SetAgentMessagesRead(ids []int64, read bool) (int64, error) {
 				processed_at = CASE WHEN regular_send = 1 AND processed_at IS NULL THEN ? ELSE processed_at END
 			WHERE (read_at IS NULL OR (regular_send = 1 AND processed_at IS NULL)) AND id IN (` + in + `)`
 	} else {
-		q = `UPDATE agent_messages SET read_at = NULL WHERE read_at IS NOT NULL AND id IN (` + in + `)`
+		q = `UPDATE agent_messages SET read_at = NULL WHERE read_at IS NOT NULL AND nudge_cancel_reason <> '` + NudgeCancelReasonTakenBack + `' AND id IN (` + in + `)`
 	}
 	res, err := d.Exec(q, args...)
 	if err != nil {

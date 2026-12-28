@@ -567,7 +567,7 @@ tclaude agent inbox take-back 123 --replace "Use B."  # another text in its plac
 
 This works for messages that you sent yourself, as long as they are unread. A message
 is read when its text was in the other agent's terminal, or when the agent opened it;
-a notice that only names it does not count. Then nothing changes, and you get the time
+a notice that only names it, or the first words in a list, do not count. Then nothing changes, and you get the time
 and the command for a correction.
 
 A message that was taken back is gone from the other agent's inbox, with its files. If

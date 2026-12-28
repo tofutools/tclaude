@@ -748,8 +748,8 @@ func chatMailToChange(w http.ResponseWriter, c *db.ChatChannel, p *db.ChatPost) 
 		writeChatError(w, err)
 		return nil, none, false
 	}
-	if m == nil {
-		return nil, none, true
+	if m == nil || !m.ReadAt.IsZero() {
+		return m, none, true
 	}
 	unlock, ok = need.Mail.Still(m.ToConv)
 	if !ok {

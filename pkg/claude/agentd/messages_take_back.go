@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,13 +50,15 @@ func handleMessageTakeBack(w http.ResponseWriter, r *http.Request, idStr string)
 	if !ok {
 		return
 	}
-	unlock, ok := noNoticeNow(m.ToConv)
-	if !ok {
-		core.WriteMailOnItsWay(w, m.ID)
-		return
-	}
-	defer unlock()
 	id := m.ID
+	if m.ReadAt.IsZero() {
+		unlock, ok := noNoticeNow(m.ToConv)
+		if !ok {
+			core.WriteMailOnItsWay(w, id)
+			return
+		}
+		defer unlock()
+	}
 	if m, ok = mailNow(w, id); !ok {
 		return
 	}
@@ -158,17 +161,36 @@ func messageToTakeBack(w http.ResponseWriter, myID, ref string) (*db.AgentMessag
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return nil, false
 	}
+	ownNotice, err := tclaudeWrote(m)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return nil, false
+	}
 	switch {
 	case tells:
 		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("#%d only tells of a post in the chat. Change the post: `tclaude agent chat edit` or `tclaude agent chat delete`", m.ID))
 		return nil, false
-	case !m.RegularSend || strings.HasPrefix(m.Subject, "[taskboard]"):
-		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("tclaude wrote #%d, about a task, a brief or a report, so it can't be taken back. A comment is changed on its task: `tclaude agent taskboard comment edit`", m.ID))
+	case ownNotice:
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("tclaude wrote #%d, about a task, a page or something else that was done, so it can't be taken back. A comment is changed on its task: `tclaude agent taskboard comment edit`", m.ID))
 		return nil, false
 	}
 	if there, state := localHomeMailStatus(m.ID); state != "" {
-		writeError(w, http.StatusConflict, "too_late", fmt.Sprintf("too late: #%d went to %s at once. Send a correction: tclaude agent message %s \"…\"", m.ID, there, m.ToAgent))
+		writeError(w, http.StatusConflict, "forwarded", fmt.Sprintf("#%d was passed on to %s and can't be changed here. Send a correction: tclaude agent message %s \"…\"", m.ID, there, m.ToAgent))
 		return nil, false
 	}
 	return m, true
+}
+
+// tclaudeWrote reports whether the message is a notice of tclaude's, which can name the agent
+// that did something as its sender. What an agent wrote itself is a post in the chat too, but
+// not while the chat is off or to a group.
+func tclaudeWrote(m *db.AgentMessage) (bool, error) {
+	if !m.RegularSend {
+		return true, nil
+	}
+	if !slices.ContainsFunc([]string{"[taskboard]", "[page ", "[drawing-board "}, func(start string) bool { return strings.HasPrefix(m.Subject, start) }) {
+		return false, nil
+	}
+	post, err := db.ChatPostOfMessage(m.ID)
+	return post == nil, err
 }

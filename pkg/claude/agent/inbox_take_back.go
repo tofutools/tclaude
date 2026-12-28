@@ -58,9 +58,9 @@ func (c *mailChange) print(stdout io.Writer) {
 	case "read":
 		fmt.Fprintf(stdout, "%s read the old text at %s.\n", c.name(), agentwire.ChatTime(c.ReadAt))
 	case "replaced":
-		fmt.Fprintf(stdout, "%s hadn't read the old text and gets the new one.\n", c.name())
+		fmt.Fprintf(stdout, "%s hadn't opened the old text and gets the new one.\n", c.name())
 	case "taken-back":
-		fmt.Fprintf(stdout, "%s hadn't read it and doesn't get it any more.\n", c.name())
+		fmt.Fprintf(stdout, "%s hadn't opened it and doesn't get it any more.\n", c.name())
 	}
 }
 

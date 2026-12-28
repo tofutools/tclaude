@@ -65,6 +65,9 @@ func TestTakeBack_Unread(t *testing.T) {
 	require.NotNil(t, post)
 	assert.False(t, post.DeletedAt.IsZero())
 
+	_, err = db.SetAgentMessagesRead([]int64{messageNow(t, id).ID}, false)
+	require.NoError(t, err)
+	assert.False(t, messageNow(t, id).ReadAt.IsZero(), "nor is it marked as unread")
 	ann := agentOfConv(t, flowtest.ChatAnn)
 	_, err = db.RetireAgentByID(ann, "test", "")
 	require.NoError(t, err)
@@ -142,7 +145,7 @@ func TestTakeBack_ThroughTheChat(t *testing.T) {
 	post := h.Direct(flowtest.ChatBob, "ann", "")[0].ID
 	out, errs, rc := h.Cli(flowtest.ChatBob, "edit", post, "second")
 	require.Zero(t, rc, errs)
-	assert.Contains(t, out, "hadn't read the old text")
+	assert.Contains(t, out, "hadn't opened the old text")
 	mail := flowtest.InboxOf(t, flowtest.ChatAnn)
 	require.Len(t, mail, 1)
 	assert.Equal(t, "second", mail[0].Body)
@@ -182,10 +185,13 @@ func TestTakeBack_Refused(t *testing.T) {
 	require.Len(t, tells, 1)
 	own, err := db.InsertAgentMessage(&db.AgentMessage{FromConv: flowtest.ChatBob, ToConv: flowtest.ChatAnn, Subject: "[taskboard] a task", Body: "do it"})
 	require.NoError(t, err)
+	page, _, err := db.InsertAgentMessageBounded(&db.AgentMessage{FromConv: flowtest.ChatBob, ToConv: flowtest.ChatAnn, Subject: "[page plan] deleted", Body: "bob deleted it"}, 50)
+	require.NoError(t, err)
 	for ref, want := range map[string]string{
 		root.ID:                            "chat edit",
 		strconv.FormatInt(tells[0].ID, 10): "chat",
 		strconv.FormatInt(own, 10):         "tclaude wrote",
+		strconv.FormatInt(page, 10):        "tclaude wrote",
 		"env-1@other":                      "another machine",
 		"999999":                           "no message",
 	} {
