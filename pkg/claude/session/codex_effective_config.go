@@ -571,7 +571,7 @@ var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
 		if !filepath.IsAbs(dir) {
 			found := filepath.Join(cwd, dir, "codex")
 			if info, err := os.Stat(found); err == nil && !info.IsDir() && codexExecutableAccess(found) == nil {
-				return "", fmt.Errorf("the launch PATH finds %q first in %q, a folder relative to the project; put the folder of the installed one before it, by its whole path", "codex", cmp.Or(dir, "."))
+				return "", fmt.Errorf("PATH finds %q in %q, a folder relative to the project: write that folder's whole path in PATH (or in the environment of the agent's profile), or put the installed %q before it", "codex", cmp.Or(dir, "."), "codex")
 			}
 			continue
 		}
