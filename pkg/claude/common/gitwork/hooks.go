@@ -194,7 +194,6 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]configure
 		if h.command == "" || h.off || !slices.Contains(h.events, event) {
 			continue
 		}
-		h.theirs = h.theirs || l.runsFileOfTheirs(ctx, h.command)
 		// With the event, as in a file's name: allowed for one, it isn't for another.
 		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: event + " hook." + h.name + ".command",
 			Origin: l.origin(h.origin), Content: []byte(h.command)}

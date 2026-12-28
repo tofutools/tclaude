@@ -56,6 +56,7 @@ type looked struct {
 	settings   []repogit.Setting
 	commit     string   // "" without any
 	filters    []filter // those in use
+	alone      []alone  // see runAlone
 	lockable   bool     // the attributes name files that LFS keeps read-only
 }
 
@@ -125,8 +126,7 @@ func (l *looked) findFilters(ctx context.Context) error {
 			}
 		}
 		required, _ := l.get("filter." + name + ".required")
-		theirs := line.Theirs || l.runsFileOfTheirs(ctx, line.Value)
-		f := filter{name: name, theirs: theirs, process: process, required: isTrue(required.Value),
+		f := filter{name: name, theirs: line.Theirs, process: process, required: isTrue(required.Value),
 			lfs: slices.Contains(lfsLines, line.Value)}
 		f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
 			Origin: l.origin(line.Origin), Content: []byte(line.Value)}
@@ -321,23 +321,6 @@ func fileWord(words []string) int {
 		return 0
 	}
 	return -1
-}
-
-// runsFileOfTheirs: a line of the user's names a file by a path in the work tree,
-// and the repository has something there.
-func (l *looked) runsFileOfTheirs(ctx context.Context, line string) bool {
-	words := strings.Fields(line)
-	at := fileWord(words)
-	if at < 0 || l.commit == "" {
-		return false
-	}
-	name := path.Clean(strings.Trim(words[at], `"'`))
-	if path.IsAbs(name) || !filepath.IsLocal(name) || strings.HasPrefix(name, "~") {
-		return false
-	}
-	first, _, _ := strings.Cut(name, "/") // which can be a link
-	entry, err := l.repository.Ask(ctx, "--literal-pathspecs", "ls-tree", "-z", l.commit, "--", first)
-	return err != nil || entry != ""
 }
 
 // file is a file of the commit, or its beginning; an executable one only, if

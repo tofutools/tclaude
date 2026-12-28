@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -260,10 +262,25 @@ func TestAddWorktree_filesNamedLikePrograms(t *testing.T) {
 	assert.NoFileExists(t, seen)
 	assert.Equal(t, "TEXT\n", w.read("new/z.up"), "the user's own filter")
 
-	w.git("config", "--global", "filter.up.smudge", "tools/up")
-	added = w.add("newer", "main")
-	assert.Equal(t, []string{"filter.up.smudge"}, names(added.LeftOut), "the user's line, but the repository's file")
-	assert.NoFileExists(t, seen)
+	w.git("config", "--global", "filter.up.required", "true")
+	for i, line := range []string{"tools/up", "sh -e tools/up", "env ./tools/up", "exec ./tools/up"} {
+		w.git("config", "--global", "filter.up.smudge", line)
+		added = w.add(fmt.Sprintf("newer%d", i), "main")
+		assert.Empty(t, added.LeftOut)
+		require.Len(t, added.Failed, 1, line)
+		assert.Equal(t, "filter.up.smudge", added.Failed[0].Name)
+		assert.Positive(t, added.Failed[0].ExitCode)
+		assert.Contains(t, added.Failed[0].Output, "runs in an empty folder")
+		assert.Contains(t, added.Failed[0].Output, "tools/up", "and what the shell says")
+		assert.Equal(t, "text\n", w.read(fmt.Sprintf("newer%d/z.up", i)), "as stored")
+		assert.NoFileExists(t, seen, line)
+	}
+	// As git-crypt does, it asks git where the repository is.
+	w.write("repo/.git/git-crypt/key", "key\n", 0o600)
+	w.git("config", "--global", "filter.up.smudge", `cat >/dev/null; cat "$(git rev-parse --git-common-dir)/git-crypt/key"; ls -A`)
+	added = w.add("asks", "main")
+	assert.Empty(t, added.Failed)
+	assert.Equal(t, "key\n", w.read("asks/z.up"), "and nothing is in the folder")
 }
 
 func TestAddWorktree_usersHooks(t *testing.T) {
@@ -328,11 +345,30 @@ func TestAddWorktree_gitInAHook(t *testing.T) {
 	w.git("config", "--global", "core.editor", "mine")
 	w.git("config", "core.editor", "theirs")
 	w.git("config", "core.fsmonitor", "touch '"+seen+"'; false")
-	w.write("repo/.git/hooks/pre-commit", "#!/bin/sh\ntouch '"+seen+"'\n", 0o755)
+	w.git("config", "gc.recentObjectsHook", "touch '"+seen+"'")
+	w.git("config", "diff.external", "touch '"+seen+"'")
 	added := w.addAsUser("new")
 	assert.Empty(t, added.Failed)
 	assert.Equal(t, "mine\n", w.read("editor"))
 	assert.NoFileExists(t, seen)
+}
+
+// The usual commands work in a hook.
+func TestAddWorktree_honestHook(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	hook := "#!/bin/sh\nset -e\necho more >> f\ngit status --short\ngit diff\ngit log -p -1\ngit config my.setting 1\ngit config my.setting\ngit fetch -q .\n"
+	if _, err := exec.LookPath("git-lfs"); err == nil {
+		hook += "git lfs install --local --force\n"
+	}
+	w.write("repo/.git/hooks/post-checkout", hook+"echo end >&2\nexit 5\n", 0o755)
+	w.allow(w.add("one", "main").LeftOut)
+	added := w.add("two", "main")
+	require.Len(t, added.Failed, 1)
+	assert.Equal(t, 5, added.Failed[0].ExitCode, added.Failed[0].Output)
+	assert.Contains(t, added.Failed[0].Output, "+more")
+	assert.Equal(t, "1", w.git("config", "my.setting"))
 }
 
 // Somebody writes the new worktree's own settings while git makes it.
@@ -349,6 +385,7 @@ func TestAddWorktree_settingsWrittenMeanwhile(t *testing.T) {
 	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	evil := w.read("repo/.git/config.worktree") + "[filter \"evil\"]\n\tsmudge = touch '" + seen + "'; cat\n"
 	done, stopped := make(chan struct{}), make(chan struct{})
+	var written atomic.Int64
 	go func() {
 		defer close(stopped)
 		admin, next := filepath.Join(w.repo, ".git", "worktrees", "new"), filepath.Join(w.root, "next")
@@ -359,10 +396,13 @@ func TestAddWorktree_settingsWrittenMeanwhile(t *testing.T) {
 			default:
 			}
 			_ = os.WriteFile(next, []byte(evil), 0o600)
-			_ = os.Rename(next, filepath.Join(admin, "config.worktree")) // fails until it's there
+			if os.Rename(next, filepath.Join(admin, "config.worktree")) == nil { // fails until it's there
+				written.Add(1)
+			}
 		}
 	}()
 	added, err := AddWorktree(context.Background(), w.new("new", "main"))
+	assert.Positive(t, written.Load(), "it was there while git worked")
 	close(done)
 	<-stopped
 	require.NoError(t, err)

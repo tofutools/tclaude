@@ -37,7 +37,8 @@ type Added struct {
 	// LeftOut are the repository's programs that didn't run, as the operator
 	// hasn't allowed them. Files of a filter that was left out are as stored.
 	LeftOut []gitallow.Note
-	Failed  []ProgramFailed
+	// Failed are hooks, and filters of the user's own.
+	Failed []ProgramFailed
 	// NoUpstream is why the branch doesn't say yet which one it follows, though it
 	// should: mostly that somebody holds the lock on the configuration.
 	NoUpstream error
@@ -62,7 +63,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	defer func() { _ = own.Close() }()
 	own.NoLockWait = w.NoLockWait
 
-	revision := w.Base
+	var revision string
 	if w.New {
 		// Asked where the caller is: a linked worktree has a HEAD of its own.
 		if revision, err = repogit.Resolve(ctx, w.Root, w.Base); err != nil {
@@ -148,6 +149,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		_ = parent.RemoveAll(filepath.Base(w.Path))
 		return Added{}, err
 	}
+	added.Failed = l.failedAlone()
 	if err := l.giveWorktreeSettings(ctx, own, w.Path); err != nil {
 		slog.Warn("git: the new worktree doesn't have the settings of the one it's made from", "worktree", w.Path, "error", err)
 	}
@@ -226,6 +228,7 @@ var harmless = map[string]bool{
 	"index.version": true, "index.skiphash": true, "index.sparse": true, "index.threads": true,
 	"checkout.workers": true, "checkout.thresholdforparallelism": true, "checkout.defaultremote": true,
 	"branch.autosetupmerge": true, "branch.autosetuprebase": true,
+	"lfs.fetchinclude": true, "lfs.fetchexclude": true,
 }
 
 // notGiven are the settings of the user that aren't for a git directory of ours:
@@ -276,15 +279,18 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 				continue // git doesn't know it then, and leaves the files as stored
 			}
 		}
-		line := string(f.program.Content)
-		if f.theirs && !f.lfs { // the others name no file of the repository's
-			var err error
-			if line, err = programs.line(f.program); err != nil {
-				return err
-			}
+		var line string
+		var err error
+		if f.theirs && !f.lfs {
+			line, err = programs.line(f.program)
+		} else {
+			line, err = l.runAlone(own, f.program.Name, string(f.program.Content))
+		}
+		if err != nil {
+			return err
 		}
 		settings = append(settings, repogit.Setting{Key: f.program.Name, Value: line})
-		if f.required {
+		if f.theirs && !f.lfs && f.required { // the others never stop a worktree; see failedAlone
 			settings = append(settings, repogit.Setting{Key: "filter." + f.name + ".required", Value: "true"})
 		}
 	}

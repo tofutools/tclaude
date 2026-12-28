@@ -52,7 +52,9 @@ submodules say so by themselves.
 
 Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
 `tclaude worktree add` on your command line, not for worktrees that the daemon
-makes.
+makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the new
+worktree: one that names a file of the repository fails there, and its files stay
+as they are stored. Git LFS works as usual.
 
 ## Restoring a worktree
 

@@ -51,32 +51,6 @@ func gitIn(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// gitInNoRepoHooks is gitIn for a command that CHECKS OUT a tree, with
-// the repo's own hook and monitor hooks disabled.
-//
-// Every caller of AddWorktreeIn is the daemon acting on a repo some
-// agent named (a spawn's --worktree-repo, a template's per-agent
-// worktree repo, the console's picker). `git worktree add` populates a
-// working tree, which runs the repo's post-checkout hook and honours a
-// repo-local core.hooksPath / core.fsmonitor — all of them repo-owned
-// scripts that would run as the daemon, outside the caller's sandbox.
-// An agent that can `git init` a repo in its own writable area could
-// otherwise plant a hook there and have the daemon execute it. -c
-// overrides config at every level, so a repo-local setting cannot win.
-//
-// This is not a claim that a checkout of a hostile repo is safe in
-// general: content filters (filter.<driver>.smudge, selected by the
-// repo's own .gitattributes) run on checkout too and have no single
-// off switch. It closes the trivially reachable vectors; treat the repo
-// a caller names as input, not as trusted.
-func gitInNoRepoHooks(dir string, args ...string) (string, error) {
-	hardened := append([]string{
-		"-c", "core.hooksPath=/dev/null",
-		"-c", "core.fsmonitor=",
-	}, args...)
-	return gitIn(dir, hardened...)
-}
-
 // asExitError is errors.As specialised to *exec.ExitError, kept local
 // so gitIn doesn't need to pull errors into its import set just for
 // one type assertion.

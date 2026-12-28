@@ -3,6 +3,7 @@ package gitwork
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,8 +74,63 @@ func (c *copies) line(p gitallow.Program) (string, error) {
 		return "", err
 	}
 	words := strings.Fields(line) // of a line without quotes; see addFile
-	words[fileWord(words)] = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+	words[fileWord(words)] = shellQuoted(name)
 	return strings.Join(words, " "), nil
+}
+
+func shellQuoted(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+// alone is a filter that runs outside of the work tree, and where it says that it
+// failed, and why.
+type alone struct{ name, exit, said string }
+
+// runAlone makes a line, a filter of the user's own, run in an empty folder of
+// ours. Nobody was asked about it, and in the new worktree a name in it could be
+// a file of the repository's. Git's answers are the same there, as it tells its
+// programs where the repository is.
+func (l *looked) runAlone(own *repogit.Own, name, line string) (string, error) {
+	// Beside our git directory, so that no filter can put something there.
+	parent := filepath.Dir(own.Dir)
+	empty := filepath.Join(parent, "empty")
+	if len(l.alone) == 0 {
+		if err := os.Mkdir(empty, 0o500); err != nil {
+			return "", err
+		}
+	}
+	out := filepath.Join(own.Dir, "alone")
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		return "", err
+	}
+	at := filepath.Join(out, strconv.Itoa(len(l.alone)))
+	a := alone{name: name, exit: at + ".exit", said: at + ".said"}
+	l.alone = append(l.alone, a)
+	return "cd " + shellQuoted(empty) + " && (" + line + "\n) 2>>" + shellQuoted(a.said) +
+		" || { echo $? >" + shellQuoted(a.exit) + "; exit 1; }", nil
+}
+
+// failedAlone are those of them that failed. Their files are as stored.
+func (l *looked) failedAlone() (failed []ProgramFailed) {
+	for _, a := range l.alone {
+		exit, err := os.ReadFile(a.exit)
+		if err != nil {
+			continue
+		}
+		f := ProgramFailed{Kind: gitallow.Filter, Name: a.name, ExitCode: -1,
+			Output: "This filter runs in an empty folder, not in the worktree.\n"}
+		if code, err := strconv.Atoi(strings.TrimSpace(string(exit))); err == nil {
+			f.ExitCode = code
+		}
+		if said, err := os.Open(a.said); err == nil {
+			end := &lastOf{limit: 16 << 10}
+			_, _ = io.Copy(end, said)
+			_ = said.Close()
+			f.Output += string(end.text)
+		}
+		failed = append(failed, f)
+	}
+	return failed
 }
 
 // runHook runs an allowed hook in dir, outside of the sandbox, as git would.
@@ -150,10 +206,11 @@ func (failed *ProgramFailed) run(ctx context.Context, dir string, env, argv []st
 // programSettings are the settings with one value that name a program which a git
 // may start in a hook, and what holds when the user has none.
 var programSettings = [][2]string{
-	{"core.fsmonitor", "false"}, {"core.sshcommand", "ssh"}, {"core.askpass", ""}, {"core.gitproxy", ""},
+	{"core.fsmonitor", "false"}, {"core.sshcommand", "ssh"}, {"core.askpass", ""},
 	{"core.pager", "cat"}, {"core.editor", "false"}, {"sequence.editor", "false"}, {"core.alternaterefscommand", ""},
-	{"diff.external", ""}, {"interactive.difffilter", ""}, {"gpg.program", "gpg"}, {"gpg.openpgp.program", "gpg"},
+	{"interactive.difffilter", ""}, {"gpg.program", "gpg"}, {"gpg.openpgp.program", "gpg"},
 	{"gpg.x509.program", "gpgsm"}, {"gpg.ssh.program", "ssh-keygen"}, {"gpg.ssh.defaultkeycommand", ""},
+	{"gc.recentobjectshook", ""}, {"gc.auto", "0"}, {"maintenance.auto", "false"},
 }
 
 // hookEnv has nothing of the daemon's own, and none of the GIT_… that tell where
@@ -161,9 +218,8 @@ var programSettings = [][2]string{
 //
 // A git that the hook starts reads the repository's configuration, and asks
 // nobody. The usual programs that this can name are the user's for it, or none.
-// Filters, merge drivers and the like have any name, so they aren't among them:
-// a hook that checks out, adds or compares files runs those of the repository,
-// as one that calls make runs its Makefile.
+// That's a help and no bound: whoever allows a hook allows what it calls, also
+// the repository's other hooks, its scripts and its filters.
 func (l *looked) hookEnv() []string {
 	env := repogit.Env()
 	for _, name := range []string{"USER", "LOGNAME", "SHELL", "LANG"} {
@@ -180,30 +236,27 @@ func (l *looked) hookEnv() []string {
 	users := &looked{settings: l.users()}
 	for _, p := range programSettings {
 		value := p[1]
-		if s, ok := users.get(p[0]); ok && !namesWorkTree(s.Value) {
+		if s, ok := users.get(p[0]); ok {
 			value = s.Value
 		}
 		set(p[0], value)
 	}
-	hooks := os.DevNull
-	if s, ok := users.get("core.hookspath"); ok && (filepath.IsAbs(s.Value) || strings.HasPrefix(s.Value, "~/")) {
-		hooks = s.Value
+	// Git has no value for "none", and fails with an empty one.
+	if s, ok := users.get("diff.external"); ok {
+		set("diff.external", s.Value)
+	} else if _, ok := l.get("diff.external"); ok {
+		set("diff.external", "")
 	}
-	set("core.hookspath", hooks)
 	set("credential.helper", "") // forgets the ones before
 	for _, s := range users.settings {
-		if strings.HasPrefix(s.Key, "credential.") && strings.HasSuffix(s.Key, ".helper") && !namesWorkTree(s.Value) {
+		if strings.HasPrefix(s.Key, "credential.") && strings.HasSuffix(s.Key, ".helper") {
 			set(s.Key, s.Value)
 		}
 	}
-	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(count))
-}
-
-// namesWorkTree: a command line runs a file by a path in the work tree.
-func namesWorkTree(line string) bool {
-	words := strings.Fields(line)
-	at := fileWord(words)
-	return at >= 0 && !filepath.IsAbs(words[at]) && !strings.HasPrefix(words[at], "~")
+	// Of this one git takes the first that it finds, so no setting goes before the
+	// repository's.
+	proxy, _ := users.get("core.gitproxy")
+	return append(env, "GIT_PROXY_COMMAND="+proxy.Value, "GIT_CONFIG_COUNT="+strconv.Itoa(count))
 }
 
 // lastOf keeps the end of what is written.
