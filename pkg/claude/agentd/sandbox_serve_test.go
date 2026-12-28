@@ -36,6 +36,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -107,7 +108,7 @@ func TestSandboxServe(t *testing.T) {
 		agentd.StartConvMonitorForTest(t, 200*time.Millisecond)
 	}
 	// Wait steps get their deadlines and end on time, as under serve.
-	agentd.StartProcessWaitLoopForTest(t)
+	processes.StartProcessWaitLoopForTest(t)
 	if os.Getenv("TCLAUDE_SANDBOX_SWIPE_TUI") != "" {
 		sandboxSwipeTUI(t)
 	} else if os.Getenv("TCLAUDE_SANDBOX_LIVE_SHELL") != "" {

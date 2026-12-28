@@ -5,10 +5,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	clconfig "github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/common/convops"
-	"github.com/tofutools/tclaude/pkg/federation/client"
-	"github.com/tofutools/tclaude/pkg/hostmetrics"
 	"io/fs"
 	"net"
 	"net/http"
@@ -23,15 +19,18 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	clconfig "github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
+	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"github.com/tofutools/tclaude/pkg/hostmetrics"
 )
 
 // cleanupAgentdTestDB encodes the package-level teardown rule for tests whose
@@ -105,97 +104,6 @@ func SetOpenCodePromptErrorForTest(err error) func() {
 	sendOpenCodePromptForSpawn = func(*openCodeLaunch, string, string, string, string) error { return err }
 	return func() { sendOpenCodePromptForSpawn = previous }
 }
-
-// ResetProcessRunRuntimeForTest replaces the daemon-lifetime run manager with
-// a fresh instance. Tests use it to model a daemon restart without replacing
-// the production HTTP mux or SQLite store.
-func ResetProcessRunRuntimeForTest() func() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	_ = processRuns.shutdown(ctx)
-	cancel()
-	processRuns = newProcessRunManager()
-	return func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_ = processRuns.shutdown(ctx)
-		cancel()
-		processRuns = newProcessRunManager()
-		// A run's end may have retired a spawned performer: its pane's soft
-		// exit finishes before the test's fakes are restored.
-		executor.WaitTerminalHooks()
-		processSpawnedTeardowns.Wait()
-	}
-}
-
-// ShutdownProcessRunRuntimeForTest runs the production manager shutdown and
-// reports the old manager's retained claims before installing a fresh host.
-// Unlike ResetProcessRunRuntimeForTest, callers can assert that shutdown
-// actually drained rather than merely observing the replacement manager.
-func ShutdownProcessRunRuntimeForTest() (remaining int, restore func(), err error) {
-	old := processRuns
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	err = old.shutdown(ctx)
-	cancel()
-	old.mu.Lock()
-	remaining = len(old.claims)
-	old.mu.Unlock()
-	processRuns = newProcessRunManager()
-	return remaining, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_ = processRuns.shutdown(ctx)
-		cancel()
-		processRuns = newProcessRunManager()
-	}, err
-}
-
-// SetProcessProgramPerformForTest swaps the daemon/worker call boundary — the
-// one place an external program is executed — so flow tests can place
-// deterministic channels around real program execution. It is the worker side:
-// the replacement runs on a worker goroutine and, like production, must not
-// touch run or checkpoint state.
-func SetProcessProgramPerformForTest(fn func(context.Context, *executor.Dispatch) (executor.Result, error)) func() {
-	previous := processProgramPerform
-	processProgramPerform = fn
-	return func() { processProgramPerform = previous }
-}
-
-// ProcessRunConcurrencyForTest exposes the fixed per-run program concurrency so
-// a flow test asserts against the production constant rather than a copy.
-func ProcessRunConcurrencyForTest() int { return processRunConcurrency }
-
-// ProcessRunAccountedNodesForTest reports which of a run's commands the live
-// claim has taken responsibility for.
-func ProcessRunAccountedNodesForTest(runID string) []string {
-	accounted, _ := processRuns.accountedCommands(runID)
-	nodes := make([]string, 0, len(accounted))
-	for nodeID := range accounted {
-		nodes = append(nodes, nodeID)
-	}
-	slices.Sort(nodes)
-	return nodes
-}
-
-// RunProcessRunSweepForTest executes the same bounded startup/fallback page
-// used in production.
-func RunProcessRunSweepForTest() { sweepProcessRuns() }
-
-func ProcessRunClaimCountForTest() int {
-	processRuns.mu.Lock()
-	defer processRuns.mu.Unlock()
-	return len(processRuns.claims)
-}
-
-// ProcessRunSweepCursorForTest exposes the bounded fallback scan position.
-// Flow tests use it to prove pages containing only reconciliation-blocked
-// rows still advance without reconstructing those runs.
-func ProcessRunSweepCursorForTest() string {
-	processRuns.mu.Lock()
-	defer processRuns.mu.Unlock()
-	return processRuns.sweepCursor
-}
-
-// WaitForProcessRunRuntimeForTest drains active run claims. Flow tests arrange
-// deterministic executor hooks, so no production timeout is involved.
-func WaitForProcessRunRuntimeForTest() { processRuns.wg.Wait() }
 
 // ServeRemoteListenerForTest serves the REAL remote listener (its TLS with
 // HTTP/2, its serve path, its handler) for m on a loopback port, and returns
@@ -1994,15 +1902,6 @@ func SetPaneInputWaitForTest(wait func()) func() {
 // RunSpawnPostInitForTest exercises the production asynchronous title path.
 func RunSpawnPostInitForTest(convID, name string) {
 	runSpawnPostInit(convID, name, "", "", "", 0, false, "", "", "", "", true)
-}
-
-// SetProcessProgramLayerWrapForTest replaces only the rendering of tclaude's
-// own sandbox around a scoped program step. Scope resolution, recording, and
-// the program's execution stay on the production path.
-func SetProcessProgramLayerWrapForTest(fn func(cwd string, snapshot *sandboxpolicy.Snapshot, argv []string) ([]string, error)) func() {
-	previous := processProgramLayerWrap
-	processProgramLayerWrap = fn
-	return func() { processProgramLayerWrap = previous }
 }
 
 // JoinCodeForTest builds a join code as an admin node's invites.create does.

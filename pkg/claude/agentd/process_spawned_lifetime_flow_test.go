@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -52,7 +52,7 @@ func spawnLifetimeRunIn(t *testing.T, runID, lifetime string, then bool) (string
 			Performer: &model.Performer{Kind: model.PerformerAgent, Prompt: "Later.", Role: "nobody-has-this",
 				Fallback: &model.PerformerFallback{Action: model.FallbackWait}}}
 	}
-	view := startPerformerRun(t, f, root, runID, tmpl, agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+	view := startPerformerRun(t, f, root, runID, tmpl, processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.Equal(t, "spawned", view.Commands[0].Performer.Resolution, "%+v", view.Commands[0].Performer)
 	spawned := view.Commands[0].Performer.AgentID
 	conv, err := db.CurrentConvForAgent(spawned)
@@ -77,7 +77,7 @@ func spawnLifetimeRunIn(t *testing.T, runID, lifetime string, then bool) (string
 // retired when the run ends.
 func TestProcessSpawnedLifetime_DefaultRetiresWhenTheRunEnds(t *testing.T) {
 	_, _, agent := spawnLifetimeRun(t, "run_life_default", "", false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.False(t, agent().Active(), "the run ended: its spawned performer is retired")
 	assert.Contains(t, agent().RetireReason, "lifetime run")
 }
@@ -85,7 +85,7 @@ func TestProcessSpawnedLifetime_DefaultRetiresWhenTheRunEnds(t *testing.T) {
 // Scenario: "run" keeps the agent while the run goes on to later steps.
 func TestProcessSpawnedLifetime_RunKeepsItWhileTheRunGoesOn(t *testing.T) {
 	_, _, agent := spawnLifetimeRun(t, "run_life_run", model.LifetimeRun, true)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.True(t, agent().Active(), "the run is still running: a later step may want it")
 }
 
@@ -93,14 +93,14 @@ func TestProcessSpawnedLifetime_RunKeepsItWhileTheRunGoesOn(t *testing.T) {
 // run goes on.
 func TestProcessSpawnedLifetime_StepRetiresItOnceItsStepIsDone(t *testing.T) {
 	_, _, agent := spawnLifetimeRun(t, "run_life_step", model.LifetimeStep, true)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.False(t, agent().Active(), "its step is done: retired while the run goes on")
 }
 
 // Scenario: "keep" is never retired by the run, even once it has ended.
 func TestProcessSpawnedLifetime_KeepIsNeverRetired(t *testing.T) {
 	_, _, agent := spawnLifetimeRun(t, "run_life_keep", model.LifetimeKeep, false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.True(t, agent().Active())
 }
 
@@ -109,12 +109,12 @@ func TestProcessSpawnedLifetime_KeepIsNeverRetired(t *testing.T) {
 func TestProcessSpawnedLifetime_ABusyAgentIsRetiredOnceSettled(t *testing.T) {
 	var busy atomic.Bool
 	busy.Store(true)
-	agentd.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
+	processes.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
 	_, _, agent := spawnLifetimeRun(t, "run_life_busy", "", false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.True(t, agent().Active(), "mid-turn: not retired from under itself")
 	busy.Store(false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.False(t, agent().Active())
 }
 
@@ -123,18 +123,18 @@ func TestProcessSpawnedLifetime_ABusyAgentIsRetiredOnceSettled(t *testing.T) {
 func TestProcessSpawnedLifetime_ASpawnFromBeforeLifetimesStays(t *testing.T) {
 	var busy atomic.Bool
 	busy.Store(true)
-	agentd.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
+	processes.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
 	spawned, _, agent := spawnLifetimeRun(t, "run_life_legacy", "", false)
 	// The run's end reaps on its own goroutine: let it finish (busy, so it
 	// leaves the agent) before the row is changed under it.
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	rows, err := db.ListProcessAgentDispatchesForAgent(spawned, false, 10)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, model.LifetimeRun, rows[0].SpawnLifetime, "the default is recorded at the spawn")
 	require.NoError(t, db.SetProcessAgentDispatchSpawnLifetime(rows[0].RunID, rows[0].CommandID, ""))
 	busy.Store(false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.True(t, agent().Active(), "no lifetime on record: left as it always was")
 }
 
@@ -143,17 +143,17 @@ func TestProcessSpawnedLifetime_ASpawnFromBeforeLifetimesStays(t *testing.T) {
 func TestProcessSpawnedLifetime_AnAgentAnotherRunUsesStays(t *testing.T) {
 	var busy atomic.Bool
 	busy.Store(true)
-	agentd.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
+	processes.SetProcessSpawnedSettledForTest(t, func(string) (bool, error) { return !busy.Load(), nil })
 	spawned, conv, agent, fx := spawnLifetimeRunIn(t, "run_life_shared", model.LifetimeStep, true)
 	f := fx.f
 	other := performerTemplate("run_life_other", model.Performer{Kind: model.PerformerAgent, Prompt: "More.", Assignee: conv}, nil)
-	view := startPerformerRun(t, f, fx.root, "run_life_other", other, agentd.ProcessRunScopeForTest{Kind: "group", GroupID: fx.group})
+	view := startPerformerRun(t, f, fx.root, "run_life_other", other, processes.ProcessRunScopeForTest{Kind: "group", GroupID: fx.group})
 	require.Equal(t, spawned, view.Commands[0].Performer.AgentID, "%+v", view.Commands[0].Performer)
 	busy.Store(false)
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.True(t, agent().Active(), "on a step of another run")
 	ok := reportAs(t, f, conv, map[string]any{"outcome": "succeeded"})
 	require.Equal(t, http.StatusOK, ok.Code, ok.Body.String())
-	agentd.ReapProcessSpawnedPerformersForTest()
+	processes.ReapProcessSpawnedPerformersForTest()
 	assert.False(t, agent().Active(), "that step is done too")
 }

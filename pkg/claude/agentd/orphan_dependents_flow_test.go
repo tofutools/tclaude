@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -53,7 +54,7 @@ func TestOrphanedDependents_DryRunThenCleanup(t *testing.T) {
 		"id": "run_orphan", "templateId": "orphan-template", "agent": agentID, "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	cron, err := db.InsertAgentCronJob(&db.AgentCronJob{Name: "nudge", OwnerConv: conv, TargetConv: conv,
 		TargetKind: db.CronTargetConv, IntervalSeconds: 600, Body: "nudge", Enabled: true})
 	require.NoError(t, err)
@@ -92,7 +93,7 @@ func TestOrphanedDependents_DryRunThenCleanup(t *testing.T) {
 	require.NotNil(t, done.Agents[0].Result)
 	require.Len(t, done.Agents[0].Result.Removed, 1)
 	require.Len(t, done.Agents[0].Result.RunsCancelled, 1)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	job, err = db.GetAgentCronJob(cron)
 	require.NoError(t, err)
 	assert.Nil(t, job)

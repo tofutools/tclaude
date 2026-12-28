@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -55,7 +56,7 @@ func newPeerLockEnv(t *testing.T) *peerLockEnv {
 	f := fh.F
 	require.NoError(t, os.MkdirAll(filepath.Dir(config.ConfigPath()), 0o755))
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte(`{}`), 0o644))
-	t.Cleanup(agentd.SetProcessStoreRootForTest(filepath.Join(f.World.HomeDir, ".tclaude", "processes")))
+	t.Cleanup(processes.SetProcessStoreRootForTest(filepath.Join(f.World.HomeDir, ".tclaude", "processes")))
 	const origin = "http://localhost:12345"
 	t.Cleanup(agentd.SetPopupBaseURLForTest(origin))
 	agentd.CloseAllLivePagesForTest()

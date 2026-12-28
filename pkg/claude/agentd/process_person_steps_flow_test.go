@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -41,7 +41,7 @@ type personStepView struct {
 
 func showPersonStepRun(t *testing.T, f *testharness.Flow, runID string) personStepView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var view personStepView
@@ -52,7 +52,7 @@ func showPersonStepRun(t *testing.T, f *testharness.Flow, runID string) personSt
 func decidePersonStep(t *testing.T, f *testharness.Flow, runID string, body map[string]any) int {
 	t.Helper()
 	rec := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+runID+"/decide", body)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return rec.Code
 }
 
@@ -177,7 +177,7 @@ func TestProcessPersonStep_FailingChoiceFailsRunNamingStep(t *testing.T) {
 	person := model.Performer{Kind: model.PerformerHuman, Ask: "Pack the order.",
 		Choices: []string{"packed", "out of stock"}, ChoiceOutcomes: map[string]string{"packed": "pass", "out of stock": "fail"}}
 	startPerformerRun(t, f, root, "run_person_fail", personStepTemplate("person-fail", person, nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	view := showPersonStepRun(t, f, "run_person_fail")
 	require.Len(t, view.AwaitingDecisions, 1)
 	assert.Equal(t, []string{"packed", "out of stock"}, view.AwaitingDecisions[0].Verdicts)
@@ -210,7 +210,7 @@ func TestProcessPersonStep_PauseHoldsItCancelWithdrawsIt(t *testing.T) {
 			"end":   {Type: model.NodeTypeEnd, Result: "success"},
 		},
 	}
-	startPerformerRun(t, f, root, "run_person_pause", tmpl, agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+	startPerformerRun(t, f, root, "run_person_pause", tmpl, processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	rec := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_person_pause/pause", map[string]any{})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	ok := reportAs(t, f, worker, map[string]any{"outcome": "succeeded"})
@@ -223,7 +223,7 @@ func TestProcessPersonStep_PauseHoldsItCancelWithdrawsIt(t *testing.T) {
 	require.Len(t, view.AwaitingDecisions, 1, "resumed, the step opens")
 	assert.Equal(t, "check", view.AwaitingDecisions[0].NodeID)
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	assert.Len(t, showPersonStepRun(t, f, "run_person_pause").AwaitingDecisions, 1, "the open step survives a restart")
 
 	rec = processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_person_pause/cancel", map[string]any{})
@@ -270,7 +270,7 @@ func TestProcessPersonStep_AfterProgramWaitsOnThePerson(t *testing.T) {
 		"id": "run_person_after_program", "templateId": "person-after-program", "authorizeProgramProfiles": []string{""},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	view := showPersonStepRun(t, f, "run_person_after_program")
 	assert.Equal(t, engine.RunRunning, view.Status)
@@ -280,6 +280,6 @@ func TestProcessPersonStep_AfterProgramWaitsOnThePerson(t *testing.T) {
 
 	assert.Equal(t, http.StatusAccepted, decidePersonStep(t, f, "run_person_after_program",
 		map[string]any{"nodeId": "check", "verdict": "done"}))
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, engine.RunCompleted, showPersonStepRun(t, f, "run_person_after_program").Status)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -19,7 +20,7 @@ func assignNode(t *testing.T, f *testharness.Flow, runID, nodeID, agent string) 
 	t.Helper()
 	rec := processRuntimeRequest(t, f, http.MethodPost,
 		"/v1/process/runs/"+runID+"/nodes/"+nodeID+"/assign", map[string]any{"agent": agent})
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return rec
 }
 
@@ -33,7 +34,7 @@ func TestProcessPerformerAssign_ReassignsDeliveredAttempt(t *testing.T) {
 	alice := havePerformerAgent(t, f, "crew", first, "alice", "dev", "idle")
 	bob := havePerformerAgent(t, f, "crew", second, "bob", "reviewer", "idle")
 	view := startPerformerRun(t, f, root, "run_assign", performerTemplate("assign", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.Equal(t, alice, view.Commands[0].Performer.AgentID)
 
 	rec := assignNode(t, f, "run_assign", performerNode, "bob")
@@ -75,7 +76,7 @@ func TestProcessPerformerAssign_ResolvesNeedsPerformer(t *testing.T) {
 	const conv = "asg3-1111-2222-3333-4444"
 	carol := havePerformerAgent(t, f, "crew", conv, "carol", "reviewer", "idle")
 	view := startPerformerRun(t, f, root, "run_assign_wait", performerTemplate("assign-wait", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.Equal(t, "needs_performer", view.Action)
 
 	rec := assignNode(t, f, "run_assign_wait", performerNode, carol)
@@ -96,7 +97,7 @@ func TestProcessPerformerAssign_Refusals(t *testing.T) {
 	alice := havePerformerAgent(t, f, "crew", member, "alice", "dev", "idle")
 	havePerformerAgent(t, f, "elsewhere", outsider, "olga", "dev", "idle")
 	startPerformerRun(t, f, root, "run_assign_no", performerTemplate("assign-no", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	foreign := assignNode(t, f, "run_assign_no", performerNode, "olga")
 	assert.Equal(t, http.StatusUnprocessableEntity, foreign.Code, foreign.Body.String())
@@ -115,7 +116,7 @@ func TestProcessPerformerAssign_Refusals(t *testing.T) {
 
 	// An agent-scoped run stays with its bound agent.
 	startPerformerRun(t, f, root, "run_assign_bound", performerTemplate("assign-bound", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
+		processes.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
 	bound := assignNode(t, f, "run_assign_bound", performerNode, "olga")
 	assert.Equal(t, http.StatusUnprocessableEntity, bound.Code, bound.Body.String())
 	assert.Contains(t, bound.Body.String(), "bound to")
@@ -132,7 +133,7 @@ func TestProcessPerformerAssign_CarriesRetryFeedback(t *testing.T) {
 	havePerformerAgent(t, f, "crew", second, "bob", "reviewer", "idle")
 	retry := &model.RetryPolicy{MaxAttempts: 2, OnFail: model.RetryModeFeedbackSameSession}
 	startPerformerRun(t, f, root, "run_assign_fb", performerTemplate("assign-fb", devPerformer(), retry),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	failed := reportAs(t, f, first, map[string]any{"outcome": "failed", "note": "tests are red on CI"})
 	require.Equal(t, http.StatusOK, failed.Code, failed.Body.String())
 
@@ -152,11 +153,11 @@ func TestProcessPerformerAssign_ServedOnDashboardMux(t *testing.T) {
 	havePerformerAgent(t, f, "crew", "asgd-1111-2222-3333-4444", "alice", "dev", "idle")
 	bob := havePerformerAgent(t, f, "crew", "asgd-5555-2222-3333-4444", "bob", "reviewer", "idle")
 	startPerformerRun(t, f, root, "run_assign_dash", performerTemplate("assign-dash", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(),
 		dashReq(t, http.MethodPost, "/v1/process/runs/run_assign_dash/nodes/"+performerNode+"/assign", map[string]any{"agent": bob}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	assert.Equal(t, bob, showPerformerRun(t, f, "run_assign_dash").Commands[0].Performer.AgentID)
 }

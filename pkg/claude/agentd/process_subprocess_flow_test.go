@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -63,7 +63,7 @@ func TestProcessRuntimeRunsReferencedSubprocessToCompletion(t *testing.T) {
 	putProcessRuntimeTemplate(t, root, processReleaseTemplate())
 
 	completed := make(chan string, 4)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- dispatch.Command().NodeID
 		return result, err
@@ -88,7 +88,7 @@ func TestProcessRuntimeRunsReferencedSubprocessToCompletion(t *testing.T) {
 
 	assert.Equal(t, "review/lint", <-completed)
 	assert.Equal(t, "deploy", <-completed)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
@@ -154,12 +154,12 @@ func TestProcessRuntimeDecidesInsideAnInlineSubprocess(t *testing.T) {
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	decided := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+run.ID+"/decide",
 		map[string]any{"nodeId": "gate/check", "verdict": "yes"})
 	require.Equal(t, http.StatusAccepted, decided.Code, decided.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())

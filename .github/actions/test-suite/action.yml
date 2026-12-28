@@ -83,7 +83,7 @@ runs:
       run: echo "BUILD_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
 
     # The dashboard's JS is unit-tested with Node's built-in test runner.
-    # Only `all`, `agentd` (process_graph_node_test.go), and `jstest` need it;
+    # Only `all`, `agentd` (dashboard_process_graph_node_test.go), and `jstest` need it;
     # installing Node in the Go-only shards adds a network-dependent setup
     # failure before their tests can even start. Use an exact hosted-toolcache
     # version so setup-node does not need to resolve the floating `lts/*`

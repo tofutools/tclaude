@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -52,7 +52,7 @@ func TestProcessRuntimeDecisionLifecycleWithStaleDuplicateAndInvalidInput(t *tes
 	putProcessRuntimeTemplate(t, root, processDecisionTemplate("decision-diamond"))
 
 	completed := make(chan struct{}, 4)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- struct{}{}
 		return result, err
@@ -106,8 +106,8 @@ func TestProcessRuntimeDecisionLifecycleWithStaleDuplicateAndInvalidInput(t *tes
 
 	<-completed
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	processes.WaitForProcessRunRuntimeForTest()
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
@@ -170,7 +170,7 @@ func TestProcessRuntimeAwaitingDecisionSurvivesRestartAndIsExcludedFromSweep(t *
 
 	var dispatches atomic.Int32
 	completed := make(chan struct{}, 4)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- struct{}{}
@@ -179,8 +179,8 @@ func TestProcessRuntimeAwaitingDecisionSurvivesRestartAndIsExcludedFromSweep(t *
 
 	// The bounded recovery sweep classifies the run in SQLite and never loads
 	// or re-prepares it: an awaited decision is not runnable work.
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Zero(t, dispatches.Load())
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/run_decision_restart", nil)
@@ -197,7 +197,7 @@ func TestProcessRuntimeAwaitingDecisionSurvivesRestartAndIsExcludedFromSweep(t *
 
 	<-completed
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	record2, err := db.GetProcessRun("run_decision_restart")
 	require.NoError(t, err)
 	assert.Equal(t, db.ProcessRunStatusCompleted, record2.Status)
@@ -271,13 +271,13 @@ func TestProcessRuntimeSweepResumesReadyBranchBesideAwaitedDecision(t *testing.T
 	createProcessRunFixtureWithCheckpoint(t, "run_branch_recovery", record.Ref, tmpl, checkpoint)
 
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		return executor.Perform(ctx, dispatch)
 	}))
 
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load(), "the sweep must plan and dispatch the ready branch task")
 
 	reloaded, err := db.GetProcessRun("run_branch_recovery")
@@ -297,15 +297,15 @@ func TestProcessRuntimeSweepResumesReadyBranchBesideAwaitedDecision(t *testing.T
 	testharness.DecodeJSON(t, show, &view)
 	assert.Equal(t, "awaiting_decision", view.Action)
 
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load(), "a decision-only run must not be reloaded by the sweep")
 
 	// Resolving the remaining branch completes the run through the join.
 	decide := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_branch_recovery/decide",
 		map[string]any{"nodeId": "decide-b", "verdict": "no"})
 	require.Equal(t, http.StatusAccepted, decide.Code, decide.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final, err := db.GetProcessRun("run_branch_recovery")
 	require.NoError(t, err)
@@ -348,12 +348,12 @@ func TestProcessRuntimeSweepResumesReadyBranchBesidePersonStep(t *testing.T) {
 	createProcessRunFixtureWithCheckpoint(t, "run_person_branch", record.Ref, tmpl, checkpoint)
 
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		return executor.Perform(ctx, dispatch)
 	}))
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load(), "the sweep must plan and dispatch the ready branch task")
 
 	reloaded, err := db.GetProcessRun("run_person_branch")

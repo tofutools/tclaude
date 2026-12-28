@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -61,7 +62,7 @@ func startReferenceRun(t *testing.T, f *testharness.Flow, root, runID, key strin
 	putProcessRuntimeTemplate(t, root, tmpl)
 	// A process with no CI step (example 2) runs no command: ci is "".
 	if ci != "" {
-		t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+		t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 			command := dispatch.Command()
 			require.Equal(t, "ci", command.NodeID, "the only command is CI")
 			exit := 0
@@ -75,7 +76,7 @@ func startReferenceRun(t *testing.T, f *testharness.Flow, root, runID, key strin
 		"id": runID, "templateId": tmpl.ID, "group": "crew", "params": params, "authorizeProgramProfiles": []string{""},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 }
 
 // script is what each node answers, visit by visit: a verdict for a

@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -45,7 +45,7 @@ func builtinRun(t *testing.T, f *testharness.Flow, g *db.AgentGroup, id, runID, 
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	return func(node, want string, told []string, extra map[string]any) {
 		t.Helper()
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 		view := showPerformerRun(t, f, runID)
 		agentID, attempt, _ := commandFor(t, view, node)
 		require.Equal(t, want, agentID, "who performs %s", node)
@@ -274,7 +274,7 @@ func TestProcessBuiltins_PlanFanOutEndToEnd(t *testing.T) {
 	assert.Equal(t, lena, overseer, "the lead oversees it")
 
 	step("plan", lena, []string{"three independent parts", "a settings page"}, map[string]any{"note": "1. layout\n2. storage\n3. API"})
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	view := showPerformerRun(t, f, runID)
 	parts := []string{}
 	for i, node := range []string{"part-1", "part-2", "part-3"} {
@@ -343,7 +343,7 @@ func TestProcessBuiltins_OutOfRoundsFails(t *testing.T) {
 	for round := 1; round <= 5 && showPerformerRun(t, f, runID).Status == engine.RunRunning; round++ {
 		step("change", dev, nil, map[string]any{"outputs": map[string]any{"pr": "PR #3"}})
 		step("review", rita, nil, map[string]any{"verdict": "changes", "note": "not yet"})
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 	}
 	assert.Equal(t, engine.RunFailed, showPerformerRun(t, f, runID).Status)
 }

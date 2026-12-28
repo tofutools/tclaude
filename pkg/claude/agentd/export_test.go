@@ -3,18 +3,18 @@ package agentd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"testing"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
-	"time"
 )
 
 // TestDashboardJS_ExportModalWired guards the end-to-end wiring of the per-agent
@@ -190,32 +190,6 @@ func ReferenceRecipeTemplateForTest(key string) (*model.Template, error) {
 	return editCaseTemplate("jstest/process-reference-recipes.json", key)
 }
 
-func editCaseTemplate(path, key string) (*model.Template, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var fixture struct {
-		Cases map[string]*processTemplateEditView `json:"cases"`
-	}
-	if err := json.Unmarshal(raw, &fixture); err != nil {
-		return nil, err
-	}
-	view := fixture.Cases[key]
-	if view == nil {
-		return nil, fmt.Errorf("no mini edit case %q", key)
-	}
-	view.Template.ID = key
-	parsed, err := parseProcessEditView(view)
-	if err != nil {
-		return nil, err
-	}
-	if parsed.Diagnostics.HasErrors() {
-		return nil, fmt.Errorf("case %q: %v", key, parsed.Diagnostics)
-	}
-	return parsed.Template, nil
-}
-
 // FanOutWithContent runs the group fan-out with a per-recipient content func
 // and returns each recipient's message id, keyed by conv (0 when its row was
 // not queued), plus each recipient's error text.
@@ -257,4 +231,12 @@ func MachineLinksNoticeForTest() (subject, body string, err error) {
 // FedPeerAllowsForTest: the peer may use slug on the group here.
 func FedPeerAllowsForTest(peer string, group int64, slug string) bool {
 	return fedPeerAllows(peer, group, slug)
+}
+
+func editCaseTemplate(path, key string) (*model.Template, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return processes.EditCaseForTest(raw, key)
 }

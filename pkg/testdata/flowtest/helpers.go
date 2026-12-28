@@ -17,6 +17,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -294,7 +295,7 @@ func ProcessAuthoringFlow(t *testing.T) (*testharness.Flow, string) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(config.ConfigPath()), 0o755))
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte(`{}`), 0o644))
 	root := filepath.Join(f.World.HomeDir, ".tclaude", "processes")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
 	return f, root
 }
 

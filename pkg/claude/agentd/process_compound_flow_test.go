@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -50,7 +50,7 @@ func TestProcessRuntimeRefusesCompoundRunMissingStageProgramAuthorization(t *tes
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processCompoundTemplate("compound-auth"))
 	var dispatched atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		dispatched.Add(1)
 		return executor.Perform(ctx, dispatch)
 	}))
@@ -81,7 +81,7 @@ func TestProcessRuntimeRunsCompoundStagesToCompletionThroughTheProductionMux(t *
 	putProcessRuntimeTemplate(t, root, processCompoundTemplate("compound-run"))
 
 	completed := make(chan string, 8)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- dispatch.Command().NodeID
 		return result, err
@@ -100,7 +100,7 @@ func TestProcessRuntimeRunsCompoundStagesToCompletionThroughTheProductionMux(t *
 	for range 4 {
 		dispatchOrder = append(dispatchOrder, <-completed)
 	}
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, []string{"build.plan", "build.do", "build.test.unit", "build.review"}, dispatchOrder)
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
@@ -155,7 +155,7 @@ func TestProcessRuntimeCompoundColdLoadResumesMidStage(t *testing.T) {
 	createCompoundRunFixture(t, "run_compound_cold", record.Ref, tmpl, checkpoint)
 
 	completed := make(chan string, 8)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- dispatch.Command().NodeID
 		return result, err
@@ -166,7 +166,7 @@ func TestProcessRuntimeCompoundColdLoadResumesMidStage(t *testing.T) {
 	for range 4 {
 		<-completed
 	}
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/run_compound_cold", nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
@@ -222,7 +222,7 @@ func TestProcessRuntimeRefusesRunsWhoseNodeIDExceedsTheEvidenceEnvelope(t *testi
 			putProcessRuntimeTemplate(t, root, test.tmpl)
 
 			var dispatched atomic.Int32
-			t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+			t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 				dispatched.Add(1)
 				return executor.Perform(ctx, dispatch)
 			}))
@@ -242,7 +242,7 @@ func TestProcessRuntimeRefusesRunsWhoseNodeIDExceedsTheEvidenceEnvelope(t *testi
 			list := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs", nil)
 			require.Equal(t, http.StatusOK, list.Code, list.Body.String())
 			assert.Contains(t, list.Body.String(), `"runs":[]`)
-			agentd.WaitForProcessRunRuntimeForTest()
+			processes.WaitForProcessRunRuntimeForTest()
 			assert.Zero(t, dispatched.Load())
 		})
 	}

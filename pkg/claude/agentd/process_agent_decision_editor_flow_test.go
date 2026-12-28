@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -44,12 +45,12 @@ func editorAgentDecision(t *testing.T, edit func(*model.Performer)) *model.Templ
 func startEditorRun(t *testing.T, f *testharness.Flow, root, runID string, tmpl *model.Template, g *db.AgentGroup) {
 	t.Helper()
 	putProcessRuntimeTemplate(t, root, tmpl)
-	t.Cleanup(agentd.SetProcessRunScopeForTest(runID, groupScope(g)))
+	t.Cleanup(processes.SetProcessRunScopeForTest(runID, groupScope(g)))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": runID, "templateId": tmpl.ID, "params": map[string]string{"issue": "#7"}, "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 }
 
 func reportReview(t *testing.T, f *testharness.Flow, conv, runID string, attempt int, verdict string) int {

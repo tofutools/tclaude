@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -74,7 +75,7 @@ func TestProcessRunPause_InFlightProgramFinishesNothingNewIsPlanned(t *testing.T
 	var started []string
 	running := make(chan struct{}, 2)
 	release := make(chan struct{})
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		mu.Lock()
 		started = append(started, dispatch.Command().NodeID)
 		mu.Unlock()
@@ -102,9 +103,9 @@ func TestProcessRunPause_InFlightProgramFinishesNothingNewIsPlanned(t *testing.T
 	assert.False(t, again.Changed, "pausing a paused run changes nothing")
 
 	close(release)
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	assert.Equal(t, []string{"task-01"}, startedNodes(), "the in-flight program finished; nothing new started")
 	held := showPauseRun(t, f, "run_pause_prog")
@@ -118,7 +119,7 @@ func TestProcessRunPause_InFlightProgramFinishesNothingNewIsPlanned(t *testing.T
 	assert.True(t, resumed.Unpaused)
 	assert.True(t, resumed.Started)
 	<-running
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	assert.Equal(t, []string{"task-01", "task-02"}, startedNodes())
 	done := showPauseRun(t, f, "run_pause_prog")
@@ -202,7 +203,7 @@ func (p epicProjectionWire) node(t *testing.T, id string) epicNodeWire {
 // run's projection plus its group entry.
 func epicContext(t *testing.T, f *testharness.Flow, runID string) (epicProjectionWire, epicContextWire) {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	daemon := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/context", nil)
 	require.Equal(t, http.StatusOK, daemon.Code, daemon.Body.String())
 	var view epicContextWire
@@ -316,8 +317,8 @@ func TestProcessEpic_ScopeDispatchReportReassignPauseResume(t *testing.T) {
 		"runId": "run_epic", "nodeId": "review", "attempt": 1, "outcome": "succeeded", "note": "lgtm",
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.RunProcessRunSweepForTest()
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	run, _ = epicContext(t, f, "run_epic")
 	assert.Equal(t, string(engine.NodeDone), run.node(t, "review").State)
 	ship := run.node(t, "ship")
@@ -370,7 +371,7 @@ func TestProcessRunPause_HoldsUndeliveredAgentTurnUntilResume(t *testing.T) {
 	require.True(t, paused.Changed)
 	const joiner = "pjoi-1111-2222-3333-4444"
 	havePerformerAgent(t, f, "crew", joiner, "dave", "dev", "idle")
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	held := showPerformerRun(t, f, "run_pause_undelivered")
 	assert.NotEqual(t, db.ProcessDispatchDelivered, held.Commands[0].State)
 	assert.Empty(t, processInbox(t, joiner), "a paused run hands out no new turn")

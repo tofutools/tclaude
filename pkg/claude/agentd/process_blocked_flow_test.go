@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -82,7 +82,7 @@ func TestProcessRuntimeExhaustedBudgetParksAndIsResolvedByRetryThenSkip(t *testi
 	putProcessRuntimeTemplate(t, root, processBlockingTemplate("parking", 2))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		return processObservation(command, engine.ProgramFailed, 1), nil
@@ -94,7 +94,7 @@ func TestProcessRuntimeExhaustedBudgetParksAndIsResolvedByRetryThenSkip(t *testi
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, _ := log.snapshot()
 	require.Len(t, dispatched, 2, "the authored budget is spent exactly once")
@@ -115,10 +115,10 @@ func TestProcessRuntimeExhaustedBudgetParksAndIsResolvedByRetryThenSkip(t *testi
 	// A blocked-only run is parked work, so the periodic sweep must leave it
 	// alone rather than reloading and re-preparing it every tick.
 	for range 3 {
-		agentd.RunProcessRunSweepForTest()
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.RunProcessRunSweepForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 	}
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 	stillParked := showProcessRun(t, f, run.ID)
 	assert.Equal(t, parkedVersion, stillParked.StateVersion, "the sweep churned a parked run")
 	redispatched, _ := log.snapshot()
@@ -139,7 +139,7 @@ func TestProcessRuntimeExhaustedBudgetParksAndIsResolvedByRetryThenSkip(t *testi
 		"nodeId": "task-01", "attempt": 2, "action": "retry", "note": "restarted the fixture host",
 	})
 	assert.True(t, resolved.Started)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	afterRetry, _ := log.snapshot()
 	require.Len(t, afterRetry, 4, "retry did not open exactly one authored window")
 	identities := map[string]struct{}{}
@@ -159,7 +159,7 @@ func TestProcessRuntimeExhaustedBudgetParksAndIsResolvedByRetryThenSkip(t *testi
 	// Nothing STARTED: the skip settled the last route, so the run advanced
 	// straight to its end rather than planning another program.
 	assert.False(t, skipped.Started)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	completed := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, completed.Status)
 	assert.Empty(t, completed.Blocked)
@@ -201,7 +201,7 @@ func TestProcessRuntimeBlockedBranchDoesNotStopItsSibling(t *testing.T) {
 	putProcessRuntimeTemplate(t, root, processBlockingForkTemplate("parked-sibling", 1))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		if command.NodeID == "parked" {
@@ -216,7 +216,7 @@ func TestProcessRuntimeBlockedBranchDoesNotStopItsSibling(t *testing.T) {
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, canceled := log.snapshot()
 	nodes := map[string]int{}
@@ -238,7 +238,7 @@ func TestProcessRuntimeBlockedBranchDoesNotStopItsSibling(t *testing.T) {
 	resolveBlocked(t, f, run.ID, map[string]any{
 		"nodeId": "parked", "attempt": 1, "action": "skip",
 	})
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	completed := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, completed.Status,
 		"resolving the parked branch released the whole run")
@@ -257,7 +257,7 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 	var once sync.Once
 	sibling := make(chan context.Context, 1)
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		if command.NodeID == "parked" {
@@ -311,7 +311,7 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 		assert.Fail(t, "cancel must stop sibling programs best-effort, as a failure does")
 	}
 	close(release)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCanceled, final.Status)
 	assert.Empty(t, final.Checkpoint.Commands, "the canceled run drained its outbox")
@@ -334,7 +334,7 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 func TestProcessRuntimeBlockedResolutionRefusesStaleDuplicateAndInvalidInput(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processBlockingTemplate("refusing", 1))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		return processObservation(dispatch.Command(), engine.ProgramFailed, 1), nil
 	}))
 
@@ -344,7 +344,7 @@ func TestProcessRuntimeBlockedResolutionRefusesStaleDuplicateAndInvalidInput(t *
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	require.Len(t, showProcessRun(t, f, run.ID).Blocked, 1)
 
 	for _, test := range []struct {
@@ -394,7 +394,7 @@ func TestProcessRuntimeBlockedRunSurvivesRestartAndResolvesAfterColdLoad(t *test
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processBlockingTemplate("restarting", 1))
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		return processObservation(command, engine.ProgramFailed, 1), nil
@@ -406,20 +406,20 @@ func TestProcessRuntimeBlockedRunSurvivesRestartAndResolvesAfterColdLoad(t *test
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	parked := showProcessRun(t, f, run.ID)
 	require.Len(t, parked.Blocked, 1)
 
 	// Discard every in-memory handle and run the production startup page twice.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, _ := log.snapshot()
 	assert.Len(t, dispatched, 1, "a cold-loaded parked run must not re-run its exhausted attempt")
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 
 	reloaded := showProcessRun(t, f, run.ID)
 	assert.Equal(t, parked.StateVersion, reloaded.StateVersion, "the restart churned a parked run")
@@ -428,6 +428,6 @@ func TestProcessRuntimeBlockedRunSurvivesRestartAndResolvesAfterColdLoad(t *test
 	assert.Equal(t, 1, reloaded.Blocked[0].Attempt)
 
 	resolveBlocked(t, f, run.ID, map[string]any{"nodeId": "task-01", "attempt": 1, "action": "skip"})
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, engine.RunCompleted, showProcessRun(t, f, run.ID).Status)
 }

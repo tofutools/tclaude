@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -83,7 +84,7 @@ func newProcessProgramGate(t *testing.T) *processProgramGate {
 		silent:   map[string]bool{},
 		entered:  make(chan string, 64),
 	}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(gate.perform))
+	t.Cleanup(processes.SetProcessProgramPerformForTest(gate.perform))
 	// Every gate is released at teardown so a test that fails an assertion mid
 	// scenario still lets the daemon's owners drain instead of hanging.
 	t.Cleanup(gate.releaseAll)
@@ -245,7 +246,7 @@ func commandStates(view processRuntimeRunView) map[string]string {
 // one branch admits exactly one more.
 func TestProcessRuntimeBoundedConcurrencyStartsAtMostKAndRefillsOneSlot(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	branches := concurrency + 3
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("wide", branches))
 	gate := newProcessProgramGate(t)
@@ -286,7 +287,7 @@ func TestProcessRuntimeBoundedConcurrencyStartsAtMostKAndRefillsOneSlot(t *testi
 	for range branches - concurrency - 1 {
 		gate.awaitEntered(t, 1)
 	}
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
 	assert.Empty(t, final.Commands)
@@ -300,7 +301,7 @@ func TestProcessRuntimeBoundedConcurrencyStartsAtMostKAndRefillsOneSlot(t *testi
 // releases them.
 func TestProcessRuntimeConcurrentBranchesReallyOverlap(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("overlap", concurrency))
 	gate := newProcessProgramGate(t)
 
@@ -309,7 +310,7 @@ func TestProcessRuntimeConcurrentBranchesReallyOverlap(t *testing.T) {
 
 	// All K are inside their program at the same instant: none can have
 	// returned, because none has been released.
-	assert.Equal(t, entered, agentd.ProcessRunAccountedNodesForTest(run.ID))
+	assert.Equal(t, entered, processes.ProcessRunAccountedNodesForTest(run.ID))
 	states := commandStates(showProcessRun(t, f, run.ID))
 	require.Len(t, states, concurrency)
 	for _, node := range entered {
@@ -317,11 +318,11 @@ func TestProcessRuntimeConcurrentBranchesReallyOverlap(t *testing.T) {
 	}
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
 	assert.Empty(t, final.Commands)
-	assert.Empty(t, agentd.ProcessRunAccountedNodesForTest(run.ID),
+	assert.Empty(t, processes.ProcessRunAccountedNodesForTest(run.ID),
 		"the claim is gone once the run finished, so nothing is accounted any more")
 }
 
@@ -355,7 +356,7 @@ func TestProcessRuntimeDecisionSucceedsWhileSiblingProgramsExecute(t *testing.T)
 		map[string]any{"nodeId": "decide", "verdict": "approve", "evidence": "checked while tasks ran"})
 	require.Equal(t, http.StatusAccepted, decide.Code, decide.Body.String())
 	assert.NotContains(t, decide.Body.String(), "process_run_claimed")
-	require.Equal(t, []string{"task-01", "task-02"}, agentd.ProcessRunAccountedNodesForTest(run.ID),
+	require.Equal(t, []string{"task-01", "task-02"}, processes.ProcessRunAccountedNodesForTest(run.ID),
 		"the verdict committed without disturbing either running branch")
 	assert.Equal(t, map[string]string{"task-01": "executing", "task-02": "executing"},
 		commandStates(showProcessRun(t, f, run.ID)))
@@ -373,7 +374,7 @@ func TestProcessRuntimeDecisionSucceedsWhileSiblingProgramsExecute(t *testing.T)
 	assert.Contains(t, duplicate.Body.String(), `"code":"process_decision_stale"`)
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
 
@@ -426,7 +427,7 @@ func TestProcessRuntimeDecisionAndProgramResultSerializeWithoutLostUpdate(t *tes
 
 	require.Equal(t, http.StatusAccepted, decision.Code, decision.Body.String())
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
@@ -468,7 +469,7 @@ func TestProcessRuntimeColdOutstandingCommandsAreAllShownAndIndividuallyResolved
 	gate.awaitEntered(t, 3)
 
 	// Model the daemon dying with three commands durable and in flight.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	gate.releaseAll()
 
 	cold := showProcessRun(t, f, run.ID)
@@ -483,8 +484,8 @@ func TestProcessRuntimeColdOutstandingCommandsAreAllShownAndIndividuallyResolved
 
 	// The bounded sweep must never redispatch any of them.
 	before := gate.performs.Load()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, before, gate.performs.Load(), "cold outstanding commands are never redispatched")
 
 	// With three candidates, an unselected mutation fails closed.
@@ -509,7 +510,7 @@ func TestProcessRuntimeColdOutstandingCommandsAreAllShownAndIndividuallyResolved
 	resolved := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+run.ID+"/record-outcome",
 		map[string]any{"nodeId": "task-01", "outcome": "succeeded", "note": "confirmed out of band"})
 	require.Equal(t, http.StatusAccepted, resolved.Code, resolved.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, map[string]string{
 		"task-02": "needs_reconcile", "task-03": "needs_reconcile",
 	}, commandStates(showProcessRun(t, f, run.ID)))
@@ -518,11 +519,11 @@ func TestProcessRuntimeColdOutstandingCommandsAreAllShownAndIndividuallyResolved
 	require.Equal(t, http.StatusAccepted, processRuntimeRequest(t, f, http.MethodPost,
 		"/v1/process/runs/"+run.ID+"/record-outcome",
 		map[string]any{"nodeId": "task-02", "outcome": "succeeded"}).Code)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	last := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+run.ID+"/record-outcome",
 		map[string]any{"outcome": "succeeded"})
 	require.Equal(t, http.StatusAccepted, last.Code, last.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
@@ -541,7 +542,7 @@ func TestProcessRuntimeSingleColdCommandKeepsTheNoSelectorConvenience(t *testing
 
 	run := createProcessRun(t, f, "run_cold_single", "cold-single")
 	gate.awaitEntered(t, 1)
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	gate.releaseAll()
 
 	require.Len(t, showProcessRun(t, f, run.ID).Commands, 1)
@@ -550,7 +551,7 @@ func TestProcessRuntimeSingleColdCommandKeepsTheNoSelectorConvenience(t *testing
 	require.Equal(t, http.StatusAccepted, reissued.Code, reissued.Body.String())
 	gate.awaitEntered(t, 1)
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, engine.RunCompleted, showProcessRun(t, f, run.ID).Status)
 }
 
@@ -572,7 +573,7 @@ func TestProcessRuntimeFirstBranchFailureDrainsSiblingsBeforeFinalizing(t *testi
 	// The failing branch reports; its siblings are cancelled but still owe
 	// observations, so the run must not be called failed yet.
 	gate.release("task-01")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunFailed, final.Status, "the run finalizes once every command drained")
@@ -619,7 +620,7 @@ func TestProcessRuntimeCrashDuringFailureDrainKeepsSiblingsReconcilable(t *testi
 	run := createProcessRun(t, f, "run_failure_crash", "failure-crash")
 	gate.awaitEntered(t, 3)
 	gate.release("task-01")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	draining := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunRunning, draining.Status,
@@ -629,10 +630,10 @@ func TestProcessRuntimeCrashDuringFailureDrainKeepsSiblingsReconcilable(t *testi
 		"task-02": "needs_reconcile", "task-03": "needs_reconcile",
 	}, commandStates(draining))
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	before := gate.performs.Load()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, before, gate.performs.Load(), "a draining failed run is never redispatched")
 
 	cold := showProcessRun(t, f, run.ID)
@@ -648,7 +649,7 @@ func TestProcessRuntimeCrashDuringFailureDrainKeepsSiblingsReconcilable(t *testi
 		recorded := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+run.ID+"/record-outcome",
 			map[string]any{"nodeId": node, "outcome": "succeeded", "note": "confirmed out of band"})
 		require.Equal(t, http.StatusAccepted, recorded.Code, recorded.Body.String())
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 	}
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunFailed, final.Status)
@@ -665,7 +666,7 @@ func TestProcessRuntimeCrashDuringFailureDrainKeepsSiblingsReconcilable(t *testi
 // production shutdown really drains.
 func TestProcessRuntimeShutdownDuringConcurrentWorkersLeavesNothingAmbiguousLost(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("shutdown-wide", concurrency))
 	gate := newProcessProgramGate(t)
 
@@ -674,11 +675,11 @@ func TestProcessRuntimeShutdownDuringConcurrentWorkersLeavesNothingAmbiguousLost
 	require.Len(t, entered, concurrency)
 
 	// Production shutdown: cancel every claim and wait for the owners to drain.
-	remaining, restore, err := agentd.ShutdownProcessRunRuntimeForTest()
+	remaining, restore, err := processes.ShutdownProcessRunRuntimeForTest()
 	t.Cleanup(restore)
 	require.NoError(t, err)
 	assert.Zero(t, remaining, "shutdown released every claim")
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 
 	// The gate reports cancellation as a real failed observation, so every
 	// branch committed one and the run finalized honestly.
@@ -699,7 +700,7 @@ func TestProcessRuntimeShutdownDuringConcurrentWorkersLeavesNothingAmbiguousLost
 // leaves its durable command outstanding for an operator, never redispatched.
 func TestProcessRuntimeShutdownWithUnreportedWorkersLeavesReconcilableCommands(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("shutdown-silent", concurrency))
 	gate := newProcessProgramGate(t)
 	for i := 1; i <= concurrency; i++ {
@@ -710,7 +711,7 @@ func TestProcessRuntimeShutdownWithUnreportedWorkersLeavesReconcilableCommands(t
 	gate.awaitEntered(t, concurrency)
 	gate.releaseAll()
 
-	remaining, restore, err := agentd.ShutdownProcessRunRuntimeForTest()
+	remaining, restore, err := processes.ShutdownProcessRunRuntimeForTest()
 	t.Cleanup(restore)
 	require.NoError(t, err)
 	assert.Zero(t, remaining)
@@ -723,8 +724,8 @@ func TestProcessRuntimeShutdownWithUnreportedWorkersLeavesReconcilableCommands(t
 		assert.Equal(t, "needs_reconcile", command.State, command.NodeID)
 	}
 	before := gate.performs.Load()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, before, gate.performs.Load(), "the sweep never redispatches an ambiguous command")
 }
 
@@ -765,11 +766,11 @@ func TestProcessRuntimeFallbackSweepFindsReadyWorkBesideAwaitedDecision(t *testi
 	quiescentBefore := showProcessRun(t, f, "run_sweep_quiescent").StateVersion
 
 	gate := newProcessProgramGate(t)
-	agentd.RunProcessRunSweepForTest()
+	processes.RunProcessRunSweepForTest()
 	require.Equal(t, []string{"task-01"}, gate.awaitEntered(t, 1),
 		"a ready branch beside an awaited decision must be rediscovered")
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	assert.Equal(t, quiescentBefore, showProcessRun(t, f, "run_sweep_quiescent").StateVersion,
 		"a decision-quiescent run is not reloaded and re-prepared by the sweep")
@@ -789,18 +790,18 @@ func TestProcessRuntimeDaemonWideCapacityStillBoundsConcurrentRuns(t *testing.T)
 		createProcessRun(t, f, fmt.Sprintf("run_claim_%02d", i), "claim-capacity")
 	}
 	gate.awaitEntered(t, db.MaxProcessRunReadPage)
-	require.Equal(t, db.MaxProcessRunReadPage, agentd.ProcessRunClaimCountForTest())
+	require.Equal(t, db.MaxProcessRunReadPage, processes.ProcessRunClaimCountForTest())
 
 	deferred := createProcessRun(t, f, "run_claim_deferred", "claim-capacity")
 	assert.Equal(t, "runnable", deferred.Action, "a capacity-deferred run stays runnable, not lost")
-	assert.Equal(t, db.MaxProcessRunReadPage, agentd.ProcessRunClaimCountForTest())
+	assert.Equal(t, db.MaxProcessRunReadPage, processes.ProcessRunClaimCountForTest())
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
 	gate.awaitEntered(t, 1)
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, engine.RunCompleted, showProcessRun(t, f, deferred.ID).Status)
 }
 
@@ -812,12 +813,12 @@ func TestProcessRuntimeDaemonWideCapacityStillBoundsConcurrentRuns(t *testing.T)
 // accounting waited for a worker to run, these would fail.
 func TestProcessRuntimeOwnedCommandsAreAccountedBeforeTheResponseReturns(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	putProcessRuntimeTemplate(t, root, processMixedFanOutTemplate("accounted", concurrency))
 	stuck := make(chan struct{})
 	var release sync.Once
 	unstick := func() { release.Do(func() { close(stuck) }) }
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		<-stuck
 		return executor.Result{}, fmt.Errorf("worker never reported for %s", dispatch.Command().NodeID)
 	}))
@@ -872,7 +873,7 @@ func TestProcessRuntimeOwnedCommandsAreAccountedBeforeTheResponseReturns(t *test
 	// Only when the owner is gone do the still-durable commands honestly become
 	// the operator's problem.
 	unstick()
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	released := showProcessRun(t, f, "run_accounted")
 	assert.True(t, released.NeedsReconcile, "claim released: unresolved commands are reconcilable again")
 	assert.Equal(t, "needs_reconcile", released.Action)
@@ -892,14 +893,14 @@ func TestProcessRuntimeOwnedCommandsAreAccountedBeforeTheResponseReturns(t *test
 // is about to run.
 func TestProcessRuntimeConcurrentReadsNeverSeeATransientNeedsReconcile(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	branches := concurrency * 3
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("no-transient", branches))
 	// Programs return immediately once a reader has seen the run, so completions
 	// and refills churn continuously while the readers run.
 	seen := make(chan struct{})
 	var sawRun sync.Once
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		select {
 		case <-seen:
 		case <-ctx.Done():
@@ -941,7 +942,7 @@ func TestProcessRuntimeConcurrentReadsNeverSeeATransientNeedsReconcile(t *testin
 	}
 
 	createProcessRun(t, f, "run_no_transient", "no-transient")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	close(stop)
 	wg.Wait()
 

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -70,7 +70,7 @@ func TestProcessRuntimeCompoundGateReworksTheWorkAndCompletes(t *testing.T) {
 	putProcessRuntimeTemplate(t, root, processGateTemplate("gate-rework", 2))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		// The check rejects the first pass only, so the second one gets through.
@@ -81,7 +81,7 @@ func TestProcessRuntimeCompoundGateReworksTheWorkAndCompletes(t *testing.T) {
 	}))
 
 	run := createProcessGateRun(t, f, "gate-rework")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, _ := log.snapshot()
 	order := make([]string, 0, len(dispatched))
@@ -145,7 +145,7 @@ func TestProcessRuntimeExhaustedCompoundGateParksAndIsResolvedByRetryThenSkip(t 
 	putProcessRuntimeTemplate(t, root, processGateTemplate("gate-parking", 1))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		if command.NodeID == "build.test.unit" {
@@ -155,7 +155,7 @@ func TestProcessRuntimeExhaustedCompoundGateParksAndIsResolvedByRetryThenSkip(t 
 	}))
 
 	run := createProcessGateRun(t, f, "gate-parking")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	blocked := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunRunning, blocked.Status, "an exhausted gate must not doom the run")
@@ -173,8 +173,8 @@ func TestProcessRuntimeExhaustedCompoundGateParksAndIsResolvedByRetryThenSkip(t 
 
 	// A parked compound is parked work: the sweep leaves it alone.
 	for range 3 {
-		agentd.RunProcessRunSweepForTest()
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.RunProcessRunSweepForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 	}
 	assert.Equal(t, parkedVersion, showProcessRun(t, f, run.ID).StateVersion, "the sweep churned a parked compound")
 
@@ -183,7 +183,7 @@ func TestProcessRuntimeExhaustedCompoundGateParksAndIsResolvedByRetryThenSkip(t 
 		"nodeId": "build.test.unit", "attempt": 1, "action": "retry", "note": "checker host was down",
 	})
 	assert.True(t, resolved.Started, "the retry made the work dispatchable again")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	afterRetry, _ := log.snapshot()
 	order := make([]string, 0, len(afterRetry))
@@ -205,7 +205,7 @@ func TestProcessRuntimeExhaustedCompoundGateParksAndIsResolvedByRetryThenSkip(t 
 		"nodeId": "build.test.unit", "attempt": 2, "action": "skip",
 	})
 	assert.True(t, skipped.Started, "skipping the gate readied the review stage")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	completed := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, completed.Status)

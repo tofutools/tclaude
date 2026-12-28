@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -50,11 +50,11 @@ func runMessageProcess(t *testing.T, f *testharness.Flow, buildConv, runID, temp
 		"id": runID, "templateId": templateID, "group": "crew", "authorizeProgramProfiles": []string{},
 		"params": map[string]string{"what": "the login fix"}})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := reportAs(t, f, buildConv, map[string]any{"runId": runID, "nodeId": "build", "attempt": 1,
 		"outcome": "succeeded", "outputs": map[string]string{"pr": "https://example.test/pr/7"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	executor.WaitTerminalHooks()
 	view := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, view.Code, view.Body.String())
@@ -129,11 +129,11 @@ func TestProcessMessageStep_SendsAndGoesOn(t *testing.T) {
 		// the operator before the daemon stopped.
 		command := fmt.Sprintf("cmd_%d_%s_%d_%s_%d_%s", len(runID), runID, len("tell"), "tell", 1, "message")
 		require.NoError(t, db.RecordProcessMessageDelivery(runID, command, "operator"))
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 		rec := reportAs(t, f, buildConv, map[string]any{"runId": runID, "nodeId": "build", "attempt": 1,
 			"outcome": "succeeded", "outputs": map[string]string{"pr": "https://example.test/pr/8"}})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 		executor.WaitTerminalHooks()
 		assert.Empty(t, operatorCards(t, runID), "the operator already had it")
 		assert.Len(t, messageMail(t, reviewConv, runID), 1, "the reviewer had not")

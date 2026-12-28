@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -49,13 +49,13 @@ func startLoopRun(t *testing.T, f *testharness.Flow, root, runID string, tmpl *m
 		"id": runID, "templateId": tmpl.ID, "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 }
 
 func decideLoop(t *testing.T, f *testharness.Flow, runID string, body map[string]any) int {
 	t.Helper()
 	rec := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+runID+"/decide", body)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return rec.Code
 }
 
@@ -89,7 +89,7 @@ type loopRunView struct {
 
 func showLoopRun(t *testing.T, f *testharness.Flow, runID string) loopRunView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var view loopRunView

@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -56,7 +56,7 @@ func TestProcessAmend_OverseerProposesOperatorApprovesInTheCard(t *testing.T) {
 		"id": "run_am1", "templateId": "amendme", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 
 	// The run's copy as printed for editing reads back as itself: sent back
 	// unchanged, it changes nothing (and no field differs only by being empty).
@@ -125,11 +125,11 @@ func TestProcessAmend_OverseerProposesOperatorApprovesInTheCard(t *testing.T) {
 		assert.False(t, a.Outdated, "a proposal at the run's current state is not outdated")
 	}
 	pickOnCard(t, first.Amendment.MessageID, "Apply amendment", "", http.StatusOK)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	pickOnCard(t, stale.Amendment.MessageID, "Apply amendment", "", http.StatusConflict)
 
 	reportStep(t, f, devConv, "run_am1", "work", 1, nil)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	assert.Contains(t, lastInboxSubject(t, devConv), "security (attempt 1)", "the run goes through the inserted step")
 	var after struct {
 		Amended    bool            `json:"amended"`
@@ -157,7 +157,7 @@ func TestProcessAmend_OverseerProposesOperatorApprovesInTheCard(t *testing.T) {
 	applied := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_am1/amendments", amendBody(t, direct, ""))
 	require.Equal(t, http.StatusAccepted, applied.Code, applied.Body.String())
 	reportStep(t, f, devConv, "run_am1", "security", 1, nil)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	inbox := processInbox(t, devConv)
 	idx := slices.IndexFunc(inbox, func(m *db.AgentMessage) bool { return strings.Contains(m.Subject, "ship (attempt 1)") })
 	require.GreaterOrEqual(t, idx, 0)

@@ -1009,12 +1009,16 @@ High-level:
 - `pkg/claude/daemon/` — the thin top of the daemon. It hands `agentd` the page,
   the docs and the chat's skill, so that an edit of them doesn't compile `agentd`
   again.
-- `pkg/claude/daemon/core/` — what `agentd` and the chat both use. It decides
+- `pkg/claude/daemon/core/` — what `agentd`, the chat and the processes share. It decides
   nothing about rights.
 - `pkg/claude/daemon/chat/` — the chat in the daemon. It stands beside `agentd`:
   neither imports the other. What each has from the other is in the two lists of
   `pkg/claude/daemon/chatseam/`, and `pkg/claude/daemon` hands them in. A right is
   checked by `agentd`'s functions, which the chat calls as `need.Rights.…`.
+- `pkg/claude/daemon/processes/` — the processes in the daemon: runs, templates and
+  the steps that agents take. They stand beside `agentd` in the same way, with
+  their lists in `pkg/claude/daemon/processseam/`. The engine that works out what
+  a run does next is in `pkg/claude/process/`.
 - `pkg/claude/agentwire/` — what the CLI (`agent`) and the daemon (`agentd`) share:
   the requests and answers, the client, and how names and ids are found and shown.
   Neither of the two imports the other.

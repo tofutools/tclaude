@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
 
@@ -48,8 +48,8 @@ type taskProcessWire struct {
 func processTaskFlow(t *testing.T) *tbAssignHarness {
 	h := newTaskboardAssignFlow(t)
 	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-task-runs")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	putProcessRuntimeTemplate(t, root, processHumanGateTemplate("gate"))
 	failing := processHumanGateTemplate("gate-fail")
 	failing.Nodes["choose"] = model.Node{

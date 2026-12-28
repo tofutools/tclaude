@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -63,8 +64,8 @@ type oversightConcernWire struct {
 
 func showOversightRun(t *testing.T, f *testharness.Flow, runID string) oversightRunView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessDispatchForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var view oversightRunView
@@ -141,7 +142,7 @@ func moveOversightClock(t *testing.T) func(time.Duration) {
 	t.Helper()
 	var mu sync.Mutex
 	now := time.Now()
-	t.Cleanup(agentd.SetProcessOversightClockForTest(func() time.Time {
+	t.Cleanup(processes.SetProcessOversightClockForTest(func() time.Time {
 		mu.Lock()
 		defer mu.Unlock()
 		return now
@@ -268,11 +269,11 @@ func TestProcessOversight_UnansweredHoldersArePassedOverAndTheRunPauses(t *testi
 	require.Equal(t, db.ProcessConcernLevelOverseer, concern.Level)
 
 	// Not yet due: nothing moves.
-	agentd.SweepProcessConcernsForTest()
+	processes.SweepProcessConcernsForTest()
 	assert.Nil(t, showOversightRun(t, f, "run_ov2").Paused)
 
-	advance(agentd.ProcessConcernPatienceForTest() + time.Second)
-	agentd.SweepProcessConcernsForTest()
+	advance(processes.ProcessConcernPatienceForTest() + time.Second)
+	processes.SweepProcessConcernsForTest()
 	run = showOversightRun(t, f, "run_ov2")
 	require.NotNil(t, run.Paused, "an unanswered overseer pauses the run")
 	assert.Equal(t, "tclaude:oversight", run.Paused.By)
@@ -287,8 +288,8 @@ func TestProcessOversight_UnansweredHoldersArePassedOverAndTheRunPauses(t *testi
 	// The overseer it passed over no longer holds it.
 	answerConcernAs(t, f, leadConv, "run_ov2", concern.ID, "continue", "", http.StatusForbidden)
 
-	advance(agentd.ProcessConcernPatienceForTest() + time.Second)
-	agentd.SweepProcessConcernsForTest()
+	advance(processes.ProcessConcernPatienceForTest() + time.Second)
+	processes.SweepProcessConcernsForTest()
 	run = showOversightRun(t, f, "run_ov2")
 	atOperator := run.concern(t, concern.ID)
 	assert.Equal(t, db.ProcessConcernLevelOperator, atOperator.Level)
@@ -318,7 +319,7 @@ func TestProcessOversight_UnansweredHoldersArePassedOverAndTheRunPauses(t *testi
 func TestProcessOversight_OperatorOverseerSkipsABlockedStep(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processBlockingTemplate("ov-parking", 1))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		return processObservation(dispatch.Command(), engine.ProgramFailed, 1), nil
 	}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
@@ -413,7 +414,7 @@ func TestProcessOversight_ALoneOverseerNeedsHumanNotifyToReachTheOperator(t *tes
 func TestProcessOversight_ConcernsOfAnEndedRunAreSettled(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processBlockingTemplate("ov-parking", 1))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		return processObservation(dispatch.Command(), engine.ProgramFailed, 1), nil
 	}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
@@ -436,7 +437,7 @@ func TestProcessOversight_ConcernsOfAnEndedRunAreSettled(t *testing.T) {
 	require.Equal(t, engine.RunCanceled, showOversightRun(t, f, "run_ov6").Status)
 	assert.Equal(t, "open", showOversightRun(t, f, "run_ov6").concern(t, second.ID).State)
 
-	agentd.SweepProcessConcernsForTest()
+	processes.SweepProcessConcernsForTest()
 	other := showOversightRun(t, f, "run_ov6").concern(t, second.ID)
 	assert.Equal(t, "resolved", other.State)
 	assert.Equal(t, "run_ended", other.Resolution)

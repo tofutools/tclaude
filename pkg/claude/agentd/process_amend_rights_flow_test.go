@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -46,7 +47,7 @@ func newAmendRights(t *testing.T, fallback *model.PerformerFallback) *amendRight
 		"id": "run_am1", "templateId": "amendme", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return a
 }
 
@@ -79,7 +80,7 @@ func (a *amendRights) granters() int {
 	a.T.Helper()
 	done := reportAs(a.T, a.F, amendDev, map[string]any{"outcome": "succeeded"})
 	require.Equal(a.T, http.StatusOK, done.Code, done.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	agents, err := db.ListActiveAgents()
 	require.NoError(a.T, err)
 	n := 0

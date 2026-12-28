@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -65,7 +65,7 @@ func TestProcessSteer_OverseerParksAStepThatIsOutAndTheOperatorRetriesIt(t *test
 
 	parked := agentReq(t, f, leadConv, http.MethodPost, "/v1/process/runs/run_sb1/block", block)
 	require.Equal(t, http.StatusAccepted, parked.Code, parked.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	view := showOversightRun(t, f, "run_sb1")
 	require.Len(t, view.Blocked, 1)
 	assert.Equal(t, "work", view.Blocked[0].NodeID)
@@ -83,13 +83,13 @@ func TestProcessSteer_OverseerParksAStepThatIsOutAndTheOperatorRetriesIt(t *test
 	// Left parked past its patience, the engine says who parked it rather
 	// than that its retries are spent.
 	advance(time.Hour)
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	raised := engineConcerns(showOversightRun(t, f, "run_sb1"))
 	require.Len(t, raised, 1)
 	assert.Contains(t, raised[0].Reason, "was parked by lena")
 
 	resolveBlocked(t, f, "run_sb1", map[string]any{"nodeId": "work", "attempt": 1, "action": "retry", "note": "API restored"})
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	inbox := processInbox(t, devConv)
 	assert.Contains(t, inbox[len(inbox)-1].Body, "attempt 2", "the step is handed out again")
 	assert.Contains(t, inbox[len(inbox)-1].Body, "retried with this note:\n\nAPI restored",
@@ -113,7 +113,7 @@ func TestProcessSteer_CancelEndsTheRunFromTheAPIAndFromTheCard(t *testing.T) {
 
 	canceled := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_sc1/cancel", map[string]any{"note": "superseded by run_sc2"})
 	require.Equal(t, http.StatusAccepted, canceled.Code, canceled.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	assert.Equal(t, engine.RunCanceled, showOversightRun(t, f, "run_sc1").Status)
 	assert.Contains(t, lastInboxSubject(t, devConv), "Stop working on this process node")
 	again := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_sc1/cancel", map[string]any{})
@@ -126,7 +126,7 @@ func TestProcessSteer_CancelEndsTheRunFromTheAPIAndFromTheCard(t *testing.T) {
 	require.NotZero(t, concern.MessageID)
 	assert.Contains(t, concern.Choices, "Cancel the run", "the card always offers the cancel")
 	pickOnCard(t, concern.MessageID, "Cancel the run", "dropped", http.StatusOK)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	view := showOversightRun(t, f, "run_sc2")
 	assert.Equal(t, engine.RunCanceled, view.Status)
 	assert.Equal(t, "cancel", view.concern(t, concern.ID).Resolution)
@@ -158,11 +158,11 @@ func TestProcessSteer_SendBackRerunsAStepAndDropsOutputsReportedAfterIt(t *testi
 		"id": "run_sd1", "templateId": "rework", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	reportStep(t, f, devConv, "run_sd1", "work", 1, nil)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	reportStep(t, f, devConv, "run_sd1", "review", 1, map[string]any{"outputs": map[string]any{"notes": "the spec contradicts itself"}})
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	assert.Contains(t, lastInboxSubject(t, devConv), "ship (attempt 1)")
 
 	refused := agentReq(t, f, leadConv, http.MethodPost, "/v1/process/runs/run_sd1/send-back", map[string]any{"nodeId": "work"})
@@ -176,7 +176,7 @@ func TestProcessSteer_SendBackRerunsAStepAndDropsOutputsReportedAfterIt(t *testi
 	require.NotZero(t, concern.MessageID)
 	assert.Contains(t, concern.Choices, "Send back to work")
 	pickOnCard(t, concern.MessageID, "Send back to work", "spec fixed", http.StatusOK)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	assert.Equal(t, "send_back", showOversightRun(t, f, "run_sd1").concern(t, concern.ID).Resolution)
 	inbox := processInbox(t, devConv)
 	var released, again string

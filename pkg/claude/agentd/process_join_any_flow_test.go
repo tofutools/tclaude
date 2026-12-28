@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -85,7 +85,7 @@ func TestProcessRuntimeJoinAnyWinnerRunsDownstreamOnceAndWaitsForLosers(t *testi
 
 	// The losers settle as late arrivals, and the last of them finalizes the run.
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
 	assert.Empty(t, final.Commands)
@@ -141,7 +141,7 @@ func TestProcessRuntimeJoinAnySimultaneousArrivalsElectOneWinner(t *testing.T) {
 	// Both branches leave the program boundary together, so their observations
 	// really do race into the owner rather than arriving in a staged order.
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
@@ -170,7 +170,7 @@ func TestProcessRuntimeJoinAnySimultaneousArrivalsElectOneWinner(t *testing.T) {
 // as slots free, and the run waits for them like any other outstanding work.
 func TestProcessRuntimeJoinAnyCapacityQueuedLosersAreDispatchedNotCancelled(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	concurrency := agentd.ProcessRunConcurrencyForTest()
+	concurrency := processes.ProcessRunConcurrencyForTest()
 	branches := concurrency + 2
 	putProcessRuntimeTemplate(t, root, processJoinAnyTemplate("join-any-capacity", branches))
 	gate := newProcessProgramGate(t)
@@ -194,7 +194,7 @@ func TestProcessRuntimeJoinAnyCapacityQueuedLosersAreDispatchedNotCancelled(t *t
 	}, 10*time.Second, 10*time.Millisecond, "the first arrival did not win the join")
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
 	assert.Equal(t, int32(branches+1), gate.performs.Load(),
@@ -225,12 +225,12 @@ func TestProcessRuntimeJoinAnyRestartPreservesTheWinnerAndInventsNoWork(t *testi
 	gate.release("task-01")
 	require.Equal(t, []string{"join"}, gate.awaitEntered(t, 1))
 	gate.release("join", "task-02", "task-03")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	before := gate.performs.Load()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, before, gate.performs.Load(),
 		"recovery re-dispatched work; a decided join must not be re-run or re-elected")
 
@@ -249,7 +249,7 @@ func TestProcessRuntimeJoinAnyRestartPreservesTheWinnerAndInventsNoWork(t *testi
 		recorded := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+run.ID+"/record-outcome",
 			map[string]any{"nodeId": node, "outcome": "succeeded", "note": "confirmed out of band"})
 		require.Equal(t, http.StatusAccepted, recorded.Code, recorded.Body.String())
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 	}
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
