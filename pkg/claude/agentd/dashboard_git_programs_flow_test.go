@@ -88,7 +88,7 @@ func TestGitProgramsDashboard_LookAllowAndTakeBack(t *testing.T) {
 	require.NoError(t, err)
 	verbs := map[string]string{}
 	for _, row := range rows {
-		verbs[row.Verb] = row.Detail
+		verbs[row.Verb] += row.Detail // refused tries are there too, without a detail
 	}
 	for _, verb := range []string{"git-program.allow", "git-program.take-back"} {
 		assert.Contains(t, verbs[verb], `hook "post-checkout" of "/work/app/.git"`, verb)
