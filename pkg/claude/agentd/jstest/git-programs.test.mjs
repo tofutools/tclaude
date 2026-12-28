@@ -267,3 +267,50 @@ test('the switch for running without asking asks once itself, and shows what hol
   assert.equal(shown(), false);
   assert.match(list.text(), /Waiting for you.*post-merge/);
 });
+
+const line = (id, end, over = {}) => ({ id, repo: REPO, kind: 'filter', name: `filter.notes.${end}`, fingerprint: `f${id}`, now: { content: `tool ${end}\n` }, ...over });
+
+test('both lines of a filter are one thing to look at and allow', async (t) => {
+  const notes = [line('1', 'smudge'), line('2', 'clean'), hook('3')];
+  const { show, calls } = await setup(t, { 1: notes[0], 2: notes[1], 3: notes[2] }, { leftOut: notes });
+  const form = await show('NewWorktreeLeftOut', { repo: '/work/app' });
+  assert.match(form.text(), /^1 filter and 1 hook of this repository won't run in the new worktree until you allow them: filter\.notes, post-checkout\./);
+  await form.click('Look and allow');
+  assert.match(form.text(), /1 of 2/);
+  assert.match(form.text(), /filterfilter\.notes.*runs only when both are allowed.*Setting smudge1 line\s*tool smudge\s*Setting clean1 line\s*tool clean/);
+  await form.click('Allow this content');
+  assert.deepEqual(calls.filter((call) => call.method === 'POST').map((call) => [call.path, call.body.fingerprint]),
+    [['/api/git-programs/1/allow', 'f1'], ['/api/git-programs/2/allow', 'f2']]);
+  assert.match(form.text(), /^1 hook of this repository won't run/);
+  await form.click('Next');
+  assert.match(form.text(), /echo one/);
+});
+
+test('of a filter with one line allowed only the other is sent, and both are shown', async (t) => {
+  const { show, calls } = await setup(t, { 1: line('1', 'smudge', { allowed_at: '2026-12-01T10:00:00Z' }), 2: line('2', 'clean') });
+  const dialog = await show('GitProgramDialog', { ids: [['1', '2']], onClose() {} });
+  assert.match(dialog.text(), /tool smudge.*tool clean/);
+  await dialog.click('Allow this content');
+  assert.deepEqual(calls.filter((call) => call.method === 'POST').map((call) => call.path), ['/api/git-programs/2/allow']);
+});
+
+test('a filter with a line that can never be allowed is not offered', async (t) => {
+  const { show, page } = await setup(t, { 1: line('1', 'smudge'), 2: line('2', 'clean', { refused: 'binary' }) });
+  const never = await show('GitLeftOut', { notes: [line('1', 'smudge'), line(undefined, 'clean', { name_in_command: true })], where: 'in the new worktree' });
+  assert.match(never.text(), /^1 filter of this repository won't run in the new worktree and can't be allowed: filter\.notes\. It puts the file's name into a command/);
+  assert.equal(never.root.querySelector('button'), null);
+  const dialog = await show('GitProgramDialog', { ids: [['1', '2']], onClose() {} });
+  assert.match(dialog.text(), /can't be allowed/);
+  assert.equal(dialog.button('Allow this content'), undefined);
+  assert.deepEqual(page.oneEach([line('1', 'smudge'), line('2', 'clean', { repo: '/other/.git' }), line('3', 'process')]).map((one) => one.name),
+    ['filter.notes.smudge', 'filter.notes.clean', 'filter.notes.process'], 'another repository, and a line that stands alone');
+});
+
+test('Config: a filter that waits is one row, and what is allowed says that it needs both', async (t) => {
+  const { show } = await setup(t, { 1: line('1', 'smudge'), 2: line('2', 'clean') }, { waiting: [line('1', 'smudge'), line('2', 'clean', { changed: true })],
+    allowed: [line('3', 'clean', { repo: '/b/.git', allowed_at: '2026-12-01T10:00:00Z' })] });
+  const list = await show('GitProgramList', {});
+  assert.match(list.text(), /Waiting for you\s*filter\.notes filter, changed since you allowed it.*Allowed\s*A filter runs only while both of its lines, smudge and clean, are allowed\.\s*filter\.notes\.clean/);
+  await list.click('Look and allow');
+  assert.match(list.text(), /tool smudge.*tool clean/);
+});
