@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -79,7 +80,11 @@ type Probes struct {
 	TclaudeLayerAvailability func() error
 	CopilotPosture           func(*harness.Harness) error
 	StatusBarInstalled       func() bool
-	OSRelease                func() map[string]string
+	// GitConfinement says why the daemon's git can't be kept to a repository.
+	GitConfinement func() error
+	// GitAttributes says why that leaves out files' modes, owners and times.
+	GitAttributes func() error
+	OSRelease     func() map[string]string
 }
 
 // HostProbes are the real predicates.
@@ -93,6 +98,8 @@ func HostProbes() Probes {
 			return session.ValidateTclaudeLayerHarnessPosture(h, nil, nil)
 		},
 		StatusBarInstalled: statusbar.CheckInstalled,
+		GitConfinement:     confine.Available,
+		GitAttributes:      confine.AttributesAvailable,
 		OSRelease:          readOSRelease,
 	}
 }
@@ -192,6 +199,23 @@ func sandboxChecks(p Probes) []Check {
 			Title:  "tclaude's sandbox is not supported on " + runtime.GOOS,
 			Detail: "It runs on Linux and macOS. " + consequence,
 		})
+	}
+
+	if err := p.GitConfinement(); err != nil {
+		checks = append(checks, Check{
+			ID: "git-confined", Category: CategorySandbox, Severity: SeverityInfo,
+			Title:  "tclaude's own git isn't confined to the repository",
+			Detail: err.Error() + ". When tclaude itself updates an agent's repository, such as after a fetch through the Git proxy, git runs without that extra protection.",
+		})
+	} else if err := p.GitAttributes(); err != nil {
+		checks = append(checks, Check{
+			ID: "git-confined", Category: CategorySandbox, Severity: SeverityInfo,
+			Title:  "tclaude's own git writes only in the repository, but the modes and times of files aren't covered",
+			Detail: err.Error() + ".",
+		})
+	} else {
+		checks = append(checks, Check{ID: "git-confined", Category: CategorySandbox, Severity: SeverityOK,
+			Title: "tclaude's own git writes only in the repository it works on"})
 	}
 
 	// Copilot is the one harness whose own sandbox tclaude cannot switch off per

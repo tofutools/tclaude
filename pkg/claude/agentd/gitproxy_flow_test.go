@@ -327,7 +327,12 @@ func (r *gitProxyRecorder) exec(ctx context.Context, cmd agentd.ProxyCommand) (a
 			if r.gitCommonDir != "" {
 				return agentd.ProxyResult{Stdout: r.gitCommonDir + "\n"}, nil
 			}
-			return agentd.ProxyResult{Stdout: filepath.Join(r.repoRoot, ".git") + "\n"}, nil
+			// The daemon opens it, so it's there.
+			gitDir := filepath.Join(r.repoRoot, ".git")
+			if err := os.MkdirAll(gitDir, 0o755); err != nil {
+				return agentd.ProxyResult{}, err
+			}
+			return agentd.ProxyResult{Stdout: gitDir + "\n"}, nil
 		}
 		if slices.Contains(sub, "--abbrev-ref") {
 			return agentd.ProxyResult{Stdout: r.branch + "\n"}, nil

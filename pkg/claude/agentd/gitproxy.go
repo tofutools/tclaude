@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -357,6 +358,13 @@ type ProxyCommand struct {
 	// output is a diagnosis. A verb whose output IS the payload — a CI log,
 	// a comment thread — sets its own, larger bound.
 	MaxOutputBytes int
+
+	// WriteOnly are the only folders in which the command may write, where this
+	// machine can see to that; see confine. None means that it isn't confined.
+	WriteOnly []*confine.Folder
+
+	// Umask is the command's own, as umask(1) reads it. Empty is the daemon's.
+	Umask string
 }
 
 // ProxyResult is the bounded outcome of a proxied subprocess.
@@ -402,6 +410,18 @@ func runProxyCommand(ctx context.Context, spec ProxyCommand) (ProxyResult, error
 		cmd.Stdin = strings.NewReader(spec.Stdin)
 	}
 	configureProxyCommand(cmd)
+	if spec.Umask != "" {
+		if err := confine.Umask(cmd, spec.Umask); err != nil {
+			return ProxyResult{}, err
+		}
+	}
+	if len(spec.WriteOnly) > 0 {
+		// Where it isn't possible at all, git runs all the same, and the doctor
+		// says so. Anything else that goes wrong is an error.
+		if err := confine.Command(cmd, spec.WriteOnly...); err != nil && !errors.Is(err, confine.ErrUnavailable) {
+			return ProxyResult{}, err
+		}
+	}
 
 	// Run, not Start/kill/Wait, and deliberately NO group kill afterwards.
 	//
@@ -654,6 +674,8 @@ func (x *gitProxyXfer) gitIn(ctx context.Context, s *gitProxySession, dir string
 		Env:            x.env(),
 		Stdin:          o.Stdin,
 		MaxOutputBytes: o.MaxOutputBytes,
+		WriteOnly:      o.WriteOnly,
+		Umask:          o.Umask,
 	})
 }
 
@@ -865,6 +887,10 @@ type gitProxySession struct {
 	gitPath  string
 	repoRoot string
 	pins     []string
+
+	// ownRoot is repoRoot, a path without links, when resolveProxyRepo has shown
+	// that its repository is the agent's. It's empty when the operator chose repoRoot.
+	ownRoot string
 }
 
 // newGitProxySession resolves the operator policy, the agent's repository and
@@ -879,7 +905,7 @@ func newGitProxySession(ctx context.Context, convID string, remoteScoped bool) (
 	if fault != nil {
 		return nil, fault
 	}
-	s.repoRoot = repoRoot
+	s.repoRoot, s.ownRoot = repoRoot, repoRoot
 	return s, nil
 }
 
@@ -1135,6 +1161,8 @@ func (s *gitProxySession) configKeysScoped(ctx context.Context, pattern string) 
 type gitOpts struct {
 	Stdin          string
 	MaxOutputBytes int
+	WriteOnly      []*confine.Folder
+	Umask          string
 }
 
 // gitRunner is "a hardened git invocation, somewhere" — either in the agent's
