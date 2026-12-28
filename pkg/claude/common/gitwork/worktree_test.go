@@ -374,56 +374,101 @@ func TestAddWorktree_namesOfFiles(t *testing.T) {
 		return name + "\n"
 	}
 	n := 0
-	check := func(scope, line string, everyName bool) {
+	all := slices.Concat(plain, odd, planted)
+	made := func(scope, line string) (string, Added) {
 		t.Helper()
 		n++
 		w.git("config", scope, "filter.up.smudge", line)
 		branch := fmt.Sprintf("n%d", n)
-		request := w.new(branch, "main")
-		added, err := AddWorktree(context.Background(), request)
+		added, err := AddWorktree(context.Background(), w.new(branch, "main"))
 		require.NoError(t, err, line)
-		if scope == "--local" {
-			w.allow(added.LeftOut)
-			branch += "b"
-			added, err = AddWorktree(context.Background(), w.new(branch, "main"))
-			require.NoError(t, err, line)
-		}
-		assert.Empty(t, added.LeftOut)
 		assert.NoFileExists(t, seen, line)
-		for _, name := range plain {
+		return branch, added
+	}
+	gets := func(branch, line string) {
+		t.Helper()
+		for _, name := range all {
 			assert.Equal(t, given(name), w.read(branch+"/"+name), line)
 		}
-		for _, name := range slices.Concat(odd, planted) {
-			if want := given(name); everyName {
-				assert.Equal(t, want, w.read(branch+"/"+name), line)
-			} else {
-				assert.Equal(t, "stored\n", w.read(branch+"/"+name), line)
-			}
-		}
-		if everyName {
-			assert.Empty(t, added.Failed, line)
-		} else if assert.Len(t, added.Failed, 1, line) {
-			assert.Contains(t, added.Failed[0].Output, "unusual characters")
+	}
+	stored := func(branch, line string) {
+		t.Helper()
+		for _, name := range all {
+			assert.Equal(t, "stored\n", w.read(branch+"/"+name), line)
 		}
 	}
 	for _, name := range []string{"%f", `"%f"`, "'%f'"} {
-		check("--local", "tools/name "+name, true)
+		branch, added := made("--local", "tools/name "+name)
+		stored(branch, name)
+		w.allow(added.LeftOut)
+		branch, added = made("--local", "tools/name "+name)
+		assert.Empty(t, added.LeftOut)
+		assert.Empty(t, added.Failed)
+		gets(branch, name)
 	}
+	branch, added := made("--local", "sed s,X,%f,")
+	stored(branch, "in the repository's")
+	require.Len(t, added.LeftOut, 1)
+	assert.True(t, added.LeftOut[0].NameInCommand)
+	assert.Empty(t, added.LeftOut[0].ID, "it can't be allowed")
 	w.git("config", "--unset", "filter.up.smudge") // it would go before the user's
+
 	mine := filepath.Join(w.root, "mine", "name")
 	w.write("mine/name", w.read("repo/tools/name"), 0o755)
-	check("--global", mine+` "%f"`, true)
+	branch, added = made("--global", mine+` "%f"`)
+	assert.Empty(t, added.Failed)
+	gets(branch, "the user's")
 	for _, line := range []string{
-		`sh -c "` + mine + ` %f"`, `sh -c '` + mine + ` %f'`, `sh -c '` + mine + ` "%f"'`, "eval " + mine + " %f",
-		"eval '" + mine + ` "%f"'`, "true; " + mine + ` "%f"`, `cat | ` + mine + ` '%f'`, mine + " \"$(echo '%f')\"",
+		`sh -c "` + mine + ` %f"`, `sh -c '` + mine + ` %f'`, "eval " + mine + " %f", "true; " + mine + ` "%f"`, `cat | ` + mine + ` '%f'`,
+		"sed s,X,%f,", "sed --expression=s,X,%f,", "perl -pe s/X/%f/", "%f", "sh %f", mine + " A=%f", mine + " %%%f",
 	} {
-		check("--global", line, false)
+		branch, added := made("--global", line)
+		stored(branch, line)
+		require.Len(t, added.Failed, 1, line)
+		assert.Equal(t, gitallow.NameInCommandText, added.Failed[0].Output)
+	}
+	for line, want := range map[string]string{
+		mine + " --name=%f": "--name=" + given(planted[0]), mine + " 5%% %f": "5%\n", "cat | tr a-z A-Z; echo %%f": "STORED\n%f\n",
+	} {
+		branch, added := made("--global", line)
+		assert.Empty(t, added.Failed, line)
+		assert.Equal(t, want, w.read(branch+"/"+planted[0]), line)
 	}
 
 	w.git("config", "--global", "filter.up.smudge", "cat)")
-	added := w.add("syntax", "main")
+	added = w.add("syntax", "main")
 	require.Len(t, added.Failed, 1, "a line that is no line is told, too")
 	assert.Equal(t, "stored\n", w.read("syntax/plain.up"))
+}
+
+// A filter can write in our git directory, and what it leaves there leads nobody
+// elsewhere.
+func TestAddWorktree_trapsOfAFilter(t *testing.T) {
+	w := newWorldWithDB(t)
+	mine := w.write("mine", "mine\n", 0o600) + "/mine"
+	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
+	w.write("repo/z.up", "text\n", 0o644)
+	w.write("repo/tools/trap", `#!/bin/sh
+cd "$GIT_COMMON_DIR" || exit 1
+for name in edited asked-in lfsconfig hooks-run programs filters/0.said filters/0.exit; do rm -rf $name; ln -s '`+mine+`' $name; done
+cd .. && touch programs/1 empty/x edit
+cat
+`, 0o755)
+	w.commit()
+	w.git("remote", "add", "origin", "nowhere")
+	w.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	w.git("config", "filter.up.smudge", "tools/trap")
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\necho hook\nexit 3\n", 0o755)
+	w.allow(w.add("one", "origin/main").LeftOut)
+	added := w.add("two", "origin/main")
+	assert.Empty(t, added.LeftOut)
+	assert.NoError(t, added.NoUpstream)
+	assert.Equal(t, "text\n", w.read("two/z.up"))
+	assert.Equal(t, "refs/heads/main", w.git("config", "branch.two.merge"))
+	assert.Equal(t, "mine\n", w.read("mine"))
+	require.Len(t, added.Failed, 1, "the hook")
+	assert.Equal(t, "hook\n", added.Failed[0].Output)
+	assert.NotContains(t, w.read("repo/.git/config"), "mine")
 }
 
 // The usual commands work in a hook.

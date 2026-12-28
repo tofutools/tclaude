@@ -282,6 +282,10 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 				continue // git doesn't know it then, and leaves the files as stored
 			}
 		}
+		if f.program.NameInCommand { // the user's own
+			l.notRun = append(l.notRun, ProgramFailed{Kind: gitallow.Filter, Name: f.program.Name, ExitCode: -1, Output: gitallow.NameInCommandText})
+			continue
+		}
 		line, err := l.filterCommand(own, programs, f)
 		if err != nil {
 			return err

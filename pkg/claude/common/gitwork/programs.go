@@ -54,11 +54,12 @@ func ForWorktree(ctx context.Context, root string) ([]gitallow.Program, error) {
 type looked struct {
 	repository repogit.Repository
 	settings   []repogit.Setting
-	commit     string   // "" without any
-	filters    []filter // those in use
-	ran        []ran    // see filterCommand
-	perTree    []byte   // the settings for the new worktree alone; see sparseOf
-	lockable   bool     // the attributes name files that LFS keeps read-only
+	commit     string          // "" without any
+	filters    []filter        // those in use
+	ran        []ran           // see filterCommand
+	notRun     []ProgramFailed // of the user's, for their nameInCommand
+	perTree    []byte          // the settings for the new worktree alone; see sparseOf
+	lockable   bool            // the attributes name files that LFS keeps read-only
 }
 
 // filter is a filter.<name> for the way out of the repository.
@@ -131,6 +132,7 @@ func (l *looked) findFilters(ctx context.Context) error {
 			lfs: slices.Contains(lfsLines, line.Value)}
 		f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
 			Origin: l.origin(line.Origin), Content: []byte(line.Value)}
+		f.program.NameInCommand = !process && nameInCommand(line.Value)
 		if f.theirs && !f.lfs {
 			if err := l.addFile(ctx, &f.program); err != nil {
 				return err

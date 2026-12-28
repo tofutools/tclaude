@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 )
 
 // Who calls decides: the operator's command line asks what a repository may run,
@@ -59,6 +60,11 @@ func TestTellAdded(t *testing.T) {
 	tellAdded(&out, added)
 	assert.Contains(t, out.String(), "hook post-checkout")
 	assert.Contains(t, out.String(), "Git & forges")
+	out.Reset()
+	tellAdded(&out, Added{LeftOut: []gitallow.Note{{Kind: gitallow.Filter, Name: "filter.x.smudge", NameInCommand: true}}})
+	assert.Contains(t, out.String(), "filter filter.x.smudge didn't run")
+	assert.Contains(t, out.String(), "Put it into a script")
+	assert.NotContains(t, out.String(), "Git & forges", "nothing is to be allowed")
 	out.Reset()
 	tellAdded(&out, Added{Path: added.Path})
 	assert.Empty(t, out.String())

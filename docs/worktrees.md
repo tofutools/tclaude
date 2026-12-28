@@ -56,6 +56,10 @@ makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the n
 worktree: one that names a file of the repository fails there, and its files stay
 as they are stored. Git LFS works as usual.
 
+A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
+`tool "%f"` or `tool --name=%f`. One that has it elsewhere, in `sed s/x/%f/` or
+`sh -c "tool %f"`, doesn't run. Put such a line into a script and give that `%f`.
+
 ## Restoring a worktree
 
 ```bash

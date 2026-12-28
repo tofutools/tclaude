@@ -13,6 +13,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
@@ -185,11 +186,19 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 // tellAdded tells the operator, in their own terminal, what of the repository's
 // didn't run, or failed and how.
 func tellAdded(out io.Writer, added Added) {
-	if len(added.LeftOut) > 0 {
-		_, _ = fmt.Fprintf(out, "\nThe repository names programs that you haven't allowed, so they didn't run:\n")
-		for _, note := range added.LeftOut {
-			_, _ = fmt.Fprintf(out, "  %s %s\n", note.Kind, termtext.Line(note.Name))
+	waiting := false
+	for _, note := range added.LeftOut { // those that can't be allowed come first
+		if note.NameInCommand {
+			_, _ = fmt.Fprintf(out, "\nThe repository's %s %s didn't run, and can't be allowed. %s\n", note.Kind, termtext.Line(note.Name), gitallow.NameInCommandText)
+			continue
 		}
+		if !waiting {
+			_, _ = fmt.Fprintf(out, "\nThe repository names programs that you haven't allowed, so they didn't run:\n")
+			waiting = true
+		}
+		_, _ = fmt.Fprintf(out, "  %s %s\n", note.Kind, termtext.Line(note.Name))
+	}
+	if waiting {
 		_, _ = fmt.Fprintf(out, "Allow them in the dashboard, under Config, Git & forges.\n")
 	}
 	for _, failed := range added.Failed {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,25 +15,31 @@ import (
 )
 
 // Git puts a file's name into a filter's line where that says %f, quoted for a
-// place without quotes. In a place with quotes the name of a file can be a command
-// then. So git gets a script of ours instead of the line, with the name as an
-// argument, and the script runs the line:
-//
-//   - A line of plain words gets any name, in a variable that is one of its words.
-//   - In any other line what becomes of a variable isn't certain: a shell within the
-//     line can read it as its command. There a name goes in only when no shell
-//     reads anything into it, wherever it stands; with another the filter fails.
-//
-// Names that begin with "-" are given as ./-… .
-
-// runsWords is a plain word by which others may be read as a command.
-var runsWords = regexp.MustCompile(`(?:^|[ \t])(?:eval|-\w*c)(?:[ \t]|$)`)
+// place without quotes. In a place with quotes the name can become a command, and
+// inside the program of a sed or a perl anywhere. So a name goes only where it's an
+// argument of its own, in a line of plain words: tool %f, tool "%f", tool --name=%f.
+// A line that has it elsewhere isn't run. Git gets a script of ours instead of the
+// line, with the name as an argument, and the script has it in a variable. A name
+// that begins with "-" is given as ./-… .
 
 const nameVariable = `"${TCLAUDE_FILE}"`
 
-// certainNames are the characters that mean themselves to a shell everywhere,
-// written out as a range depends on the language.
-const certainNames = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./,+=@:-"
+var nameArgument = regexp.MustCompile(`^(?:--[A-Za-z][A-Za-z0-9-]*=)?%f$`)
+
+// nameInCommand: the line has a file's name somewhere else than as an argument.
+func nameInCommand(line string) bool {
+	line = quotedName.Replace(strings.ReplaceAll(line, "%%", "\x00")) // git makes a % of it
+	if !strings.Contains(line, "%f") {
+		return false
+	}
+	if !simpleLine.MatchString(strings.ReplaceAll(line, "\x00", "%")) {
+		return true
+	}
+	words := strings.Fields(line)
+	run := max(fileWord(words), 0) // what is run itself
+	return slices.Contains(words, "eval") || strings.Contains(words[run], "%f") ||
+		slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, "%f") && !nameArgument.MatchString(word) })
+}
 
 // ran is a filter that git was given, and where its script says that it failed,
 // and why.
@@ -62,15 +69,15 @@ func (l *looked) filterCommand(own *repogit.Own, programs *copies, f filter) (st
 		}
 		script += "cd " + shellQuoted(empty) + " || exit 1\nunset OLDPWD\n"
 	}
-	line, check, err := programs.filterLine(f)
+	line := string(f.program.Content)
+	if !f.process { // into a process's line git puts no name
+		line = strings.NewReplacer("%%", "%", `"%f"`, nameVariable, `'%f'`, nameVariable, "%f", nameVariable).Replace(line)
+	}
+	line, err := programs.withCopy(line, f.program)
 	if err != nil {
 		return "", err
 	}
-	if check {
-		script += "case $TCLAUDE_FILE in *[!" + certainNames + "]*)\n" +
-			"echo 'This line gets no file whose name has unusual characters. In a line of plain words, such as: program %f, any name works.' >&2\nexit 1 ;; esac\n"
-	}
-	script += "/bin/sh -c " + line + "\n) 2>>" + shellQuoted(r.said) + "\ncode=$?\n" +
+	script += "/bin/sh -c " + shellQuoted(line) + "\n) 2>>" + shellQuoted(r.said) + "\ncode=$?\n" +
 		"[ $code = 0 ] || echo $code >" + shellQuoted(r.exit) + "\nexit $code\n"
 	name, err := programs.add([]byte(script))
 	if err != nil {
@@ -80,51 +87,6 @@ func (l *looked) filterCommand(own *repogit.Own, programs *copies, f filter) (st
 		return "/bin/sh " + shellQuoted(name), nil
 	}
 	return "/bin/sh " + strings.ReplaceAll(shellQuoted(name), "%", "%%") + " %f", nil
-}
-
-// filterLine is the filter's line as a word of our script. check: the name goes
-// into the line itself, and so has to be one that means nothing to a shell.
-func (c *copies) filterLine(f filter) (word string, check bool, err error) {
-	line := string(f.program.Content)
-	if f.process && f.program.File == "" { // git puts no name into it
-		return shellQuoted(line), false, nil
-	}
-	if simpleLine.MatchString(quotedName.Replace(line)) && !runsWords.MatchString(line) {
-		if !f.process {
-			line = strings.NewReplacer("%%", "%", `"%f"`, nameVariable, `'%f'`, nameVariable, "%f", nameVariable).Replace(line)
-		}
-		line, err = c.withCopy(line, f.program)
-		return shellQuoted(line), false, err
-	}
-	if f.program.File != "" {
-		if line, err = c.withCopy(line, f.program); err != nil {
-			return "", false, err
-		}
-	}
-	if f.process {
-		return shellQuoted(line), false, nil
-	}
-	var text strings.Builder
-	for {
-		before, after, found := strings.Cut(line, "%")
-		text.WriteString(before)
-		if !found {
-			break
-		}
-		switch {
-		case strings.HasPrefix(after, "%"):
-			text.WriteString("%")
-			after = after[1:]
-		case strings.HasPrefix(after, "f"):
-			word += shellQuoted(text.String()) + `"$TCLAUDE_FILE"`
-			text.Reset()
-			after, check = after[1:], true
-		default:
-			text.WriteString("%")
-		}
-		line = after
-	}
-	return word + shellQuoted(text.String()), check, nil
 }
 
 // failedFilters are those that failed for some file, which is as stored then.
@@ -145,7 +107,7 @@ func (l *looked) failedFilters() (failed []ProgramFailed) {
 		f.Output += said
 		failed = append(failed, f)
 	}
-	return failed
+	return append(failed, l.notRun...)
 }
 
 // readOurs reads the end of a file in a folder where filters write, which could

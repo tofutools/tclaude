@@ -167,6 +167,21 @@ func TestCheck_ABinaryIsNeverAllowed(t *testing.T) {
 	assert.NotNil(t, allow(t, notes[0]))
 }
 
+func TestCheck_ANameInACommandIsNeverAskedAbout(t *testing.T) {
+	setup(t)
+	allowed := hook("/r/.git", "post-checkout", "x")
+	_, notes := check(t, allowed)
+	require.NotNil(t, allow(t, notes[0]))
+	never := hook("/r/.git", "filter.x.smudge", "sed s/x/%f/")
+	never.NameInCommand = true
+	ok, notes := check(t, never, allowed, hook("/r/.git", "post-merge", "y"))
+	assert.Equal(t, []bool{false, true, false}, ok, "each answer belongs to its own")
+	require.Len(t, notes, 2)
+	assert.Equal(t, gitallow.Note{Repo: "/r/.git", Kind: never.Kind, Name: "filter.x.smudge", NameInCommand: true}, notes[0])
+	assert.Equal(t, "post-merge", notes[1].Name)
+	assert.NotEmpty(t, notes[1].ID)
+}
+
 // A repository can't fill the list, nor push out what the operator allowed.
 func TestCheck_WhatWaitsIsBounded(t *testing.T) {
 	setup(t)

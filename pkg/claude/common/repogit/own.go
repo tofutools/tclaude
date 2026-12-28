@@ -351,13 +351,23 @@ func (o *Own) SetConfig(ctx context.Context, key, value string) error {
 // the copy in its place. Git itself would open the file by its path, which may
 // have become a link to another one meanwhile.
 func (o *Own) editConfig(ctx context.Context, option string, operands ...string) error {
-	copied := filepath.Join(o.Dir, "edited")
+	// Beside our git directory: in there a filter can have put a link by now.
+	folder, err := os.MkdirTemp(filepath.Dir(o.Dir), "edit")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
+	may, err := confine.Open(folder)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = may.Close() }()
+	copied := filepath.Join(folder, "config")
 	edit := func(old []byte) ([]byte, error) {
 		if err := os.WriteFile(copied, old, 0o600); err != nil {
 			return nil, err
 		}
-		defer func() { _ = os.Remove(copied) }()
-		if _, err := o.Run(ctx, append([]string{"config", "--file", copied, option, "--"}, operands...)...); err != nil {
+		if _, err := o.RunWith(ctx, RunOptions{Folders: []*confine.Folder{may}}, append([]string{"config", "--file", copied, option, "--"}, operands...)...); err != nil {
 			return nil, err
 		}
 		return os.ReadFile(copied)
