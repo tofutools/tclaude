@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/common/executil"
 	"github.com/tofutools/tclaude/pkg/noderun"
 )
 
@@ -125,12 +126,12 @@ func executeHubScript(ctx context.Context, path, _ string, seconds int64, stdout
 	// would strand its children. WaitDelay is only a bounded fallback.
 	command.Cancel = func() error { return lifeWrite.Close() }
 	command.WaitDelay = 5 * time.Second
-	if err = command.Start(); err != nil {
+	waitErr := executil.RunDrained(command, command.WaitDelay)
+	if command.Process == nil {
 		return noderun.Result{ExitCode: 125, Error: "hub guardian start failed"}
 	}
-	_ = lifeRead.Close()
+	// The result ends where nobody can write it any more.
 	_ = resultWrite.Close()
-	waitErr := command.Wait()
 	var r noderun.Result
 	if err = json.NewDecoder(io.LimitReader(resultRead, 4096)).Decode(&r); err != nil {
 		return noderun.Result{ExitCode: 125, Error: fmt.Sprintf("hub guardian failed (%v)", waitErr)}

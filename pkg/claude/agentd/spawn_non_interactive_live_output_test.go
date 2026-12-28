@@ -55,7 +55,7 @@ func readLiveOutput(t *testing.T, file io.Reader) (string, string) {
 func TestJobLiveOutputStallDoesNotFailTheCommand(t *testing.T) {
 	file := useLiveOutputFile(t, func(p []byte) error {
 		if string(p) == "late" {
-			// Only has to outlast the runner's 2 s WaitDelay for the old fault
+			// Only has to outlast the runner's nonInteractiveLeftoverTime for the old fault
 			// to show. The run waits for the write, however long it takes.
 			time.Sleep(2500 * time.Millisecond)
 		}

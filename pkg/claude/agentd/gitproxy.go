@@ -19,6 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // gitproxy.go is the daemon half of `tclaude proxy git` — a *semantic* proxy
@@ -407,12 +408,12 @@ func runProxyCommand(ctx context.Context, spec ProxyCommand) (ProxyResult, error
 	// cmd.Cancel while the leader is still unreaped (configureProxyCommand).
 	//
 	// A descendant that outlives a leader which exited normally is bounded
-	// instead by WaitDelay: it holds the inherited stdout/stderr pipe, Wait
-	// blocks on the pipe copy, and os/exec force-closes it after proxyWaitDelay.
+	// instead by proxyWaitDelay: it holds the inherited stdout/stderr pipe, and
+	// RunDrained stops reading that so long after the leader's exit.
 	// Chasing it with a signal is not worth signalling a stranger's process
 	// group; a process that deliberately escapes still needs a real OS sandbox
 	// to contain, which is not this layer's job.
-	runErr := cmd.Run()
+	runErr := executil.RunDrained(cmd, proxyWaitDelay)
 
 	res := ProxyResult{
 		Stdout:    stdout.String(),

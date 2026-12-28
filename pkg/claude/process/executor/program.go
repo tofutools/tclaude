@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 var programPerform = performProgram
@@ -156,7 +157,7 @@ func performProgram(ctx context.Context, runID string, command engine.Command, b
 	cmd.Env = environment
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	runErr := cmd.Run()
+	runErr := executil.RunDrained(cmd, programWaitDelay)
 	result.Dispatched = cmd.Process != nil
 	if cleanupErr := cleanupProgramCommand(cmd); cleanupErr != nil {
 		result.CleanupError = boundedError(cleanupErr.Error())
