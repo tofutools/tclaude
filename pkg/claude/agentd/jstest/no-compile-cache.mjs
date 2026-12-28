@@ -4,9 +4,10 @@
 // the environment that Node starts with can turn that off, so start this test file's process anew
 // without it. That is the same process (execve) for whoever started it, and it comes before the
 // first test, as imports do. Nothing to do where the cache is off, as in the Go wrapper.
-import { getCompileCacheDir } from 'node:module';
+// Not by name: on a Node without it, such an import would fail.
+import nodeModule from 'node:module';
 
-if (process.argv[1]?.endsWith('.test.mjs') && getCompileCacheDir?.() && process.execve) {
+if (process.argv[1]?.endsWith('.test.mjs') && nodeModule.getCompileCacheDir?.() && process.execve) {
   process.execve(
     process.execPath,
     [process.argv0, ...process.execArgv, ...process.argv.slice(1)],
