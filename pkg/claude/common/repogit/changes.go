@@ -242,7 +242,7 @@ func fileChanged(ctx context.Context, root *os.Root, file indexFile, written tim
 	// A file as young as the index can have changed again since, within the
 	// same tick of the clock. The index keeps 32 bits of a size.
 	// Size 0 is also git's mark for times that it doesn't trust itself.
-	if file.size != 0 && uint32(info.Size()) == uint32(file.size) && info.ModTime().Equal(file.modified) && file.modified.Before(written) {
+	if file.size != 0 && uint32(info.Size()) == file.size && info.ModTime().Equal(file.modified) && file.modified.Before(written) {
 		if at, ok := statusTime(info); !ok || at.Equal(file.touched) {
 			return false, false, nil
 		}
@@ -319,7 +319,7 @@ type indexFile struct {
 	mode, id, path    string
 	stage             int
 	touched, modified time.Time
-	size              int64
+	size              uint32 // its last 32 bits
 	flags             uint64
 }
 
@@ -349,7 +349,9 @@ func parseIndex(list string) ([]indexFile, error) {
 		if len(last) != 4 || last[0] != "size:" || last[2] != "flags:" {
 			return nil, errors.New("git ls-files answered in a form that is not known")
 		}
-		file.size, err[3] = strconv.ParseInt(last[1], 10, 64)
+		var size uint64
+		size, err[3] = strconv.ParseUint(last[1], 10, 32)
+		file.size = uint32(size)
 		file.flags, err[4] = strconv.ParseUint(last[3], 16, 64)
 		if err := errors.Join(err[:]...); err != nil {
 			return nil, fmt.Errorf("git ls-files: %w", err)

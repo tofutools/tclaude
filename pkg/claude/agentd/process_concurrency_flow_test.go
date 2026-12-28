@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -894,9 +895,16 @@ func TestProcessRuntimeConcurrentReadsNeverSeeATransientNeedsReconcile(t *testin
 	concurrency := agentd.ProcessRunConcurrencyForTest()
 	branches := concurrency * 3
 	putProcessRuntimeTemplate(t, root, processFanOutTemplate("no-transient", branches))
-	// Programs return immediately, so completions and refills churn continuously
-	// while the readers run.
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	// Programs return immediately once a reader has seen the run, so completions
+	// and refills churn continuously while the readers run.
+	seen := make(chan struct{})
+	var sawRun sync.Once
+	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+		select {
+		case <-seen:
+		case <-ctx.Done():
+		case <-time.After(30 * time.Second): // reads stays 0, which fails below
+		}
 		command := dispatch.Command()
 		return executor.Result{Dispatched: true, Observation: engine.ProgramObservation{
 			CommandID: command.ID, NodeID: command.NodeID, Outcome: engine.ProgramSucceeded,
@@ -924,6 +932,7 @@ func TestProcessRuntimeConcurrentReadsNeverSeeATransientNeedsReconcile(t *testin
 				var view processRuntimeRunView
 				testharness.DecodeJSON(t, show, &view)
 				reads.Add(1)
+				sawRun.Do(func() { close(seen) })
 				if view.NeedsReconcile && view.Status == engine.RunRunning {
 					offered.Add(1)
 				}
