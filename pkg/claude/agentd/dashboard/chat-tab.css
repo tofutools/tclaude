@@ -381,6 +381,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
    the pointer is on a post that is longer than the view, it is held at the end of what is seen. */
 .chat-post-foot { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -1px 0 -10px; }
 .chat-post-follows .chat-post-foot { margin-bottom: -4px; }
+.chat-post-foot:has(.chat-fold) { margin: 3px 0 2px; }
 .chat-post-foot:not(:has(button)) { display: none; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
 /* A post that is not sent yet: what it says stands where the real one has its buttons, so
@@ -1001,7 +1002,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* Beside the tasks of the thread, or on a line of their own. */
 .chat-post-main > .chat-prs { margin: 3px 0 2px; }
 .chat-tasks:has(> .chat-prs) { display: flex; align-items: flex-end; gap: 8px; }
-.chat-tasks:has(> .chat-prs) > :not(.chat-prs) { flex: 0 1 auto; min-width: 0; }
+.chat-tasks:has(> .chat-prs) > .chat-tasks-list { flex: 0 1 auto; min-width: 0; }
 .chat-tasks > .chat-prs { flex: none; max-width: 50%; padding-block: 3px; }
 .chat-prs-more { padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-prs-more:hover { background: var(--ui-menu-hover); color: var(--ui-text); }

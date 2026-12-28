@@ -113,8 +113,10 @@ export function TaskLines({ post, actions = null, full = false, prs = null }) {
   if (!tasks.length && !link && !(full && post.state?.prs?.length)) return null;
   const many = !full && tasks.length > FEW;
   return html`<div class=${`chat-tasks${full ? ' chat-tasks-full' : ''}`}>
-    ${many && html`<button data-ui-exempt type="button" class="chat-task-line chat-tasks-count" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class="chat-task-mark" aria-hidden="true">☑</span> ${countText(tasks)} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`}
-    ${tasks.length > 0 && (!many || open) && html`<ul aria-label="Tasks">${tasks.map((task) => html`<${TaskLine} key=${task.id} task=${task} onUnlink=${link ? () => actions.linkTask(post.id, task, false) : null} />`)}</ul>`}
+    <div class="chat-tasks-list">
+      ${many && html`<button data-ui-exempt type="button" class="chat-task-line chat-tasks-count" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class="chat-task-mark" aria-hidden="true">☑</span> ${countText(tasks)} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`}
+      ${tasks.length > 0 && (!many || open) && html`<ul aria-label="Tasks">${tasks.map((task) => html`<${TaskLine} key=${task.id} task=${task} onUnlink=${link ? () => actions.linkTask(post.id, task, false) : null} />`)}</ul>`}
+    </div>
     ${!full && prs}
     ${full && !post.deleted_at && html`<${PRLines} post=${post} onUnlink=${link && actions.linkPR ? (pr) => actions.linkPR(post.id, pr, false) : null} />`}
     ${link && html`<div class="chat-tasks-foot"><${Button} size="sm" class="chat-task-add" onClick=${() => { linking.value = post; }}>＋ Link a task<//><${Button} size="sm" class="chat-task-add" onClick=${() => { creating.value = post; }}>＋ New task<//>${actions.linkPR && html`<${Button} size="sm" class="chat-task-add" onClick=${() => { linkingPR.value = post; }}>＋ Link a PR<//>`}

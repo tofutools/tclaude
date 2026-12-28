@@ -171,7 +171,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const about = onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen} title="Open the thread"
     data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
     <span class="chat-thread-count"><${PostSign} name="thread" />${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : html`${replies || ''}<span class="chat-unseen">${replies ? '' : '0'} ${replies === 1 ? 'reply' : 'replies'}</span>`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && threadStatus(state).kind !== 'open' && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
-  </button>${post.state.done && html`<${FoldButton} post=${post} />`}`;
+  </button>`;
   const prs = onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`;
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
@@ -195,6 +195,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} /><${MuteLine} post=${post} offline=${writing.offline} />`}
       <div class="chat-post-foot">
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
+        ${onThread && post.state?.done && html`<${FoldButton} post=${post} />`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
           ${buttons.map(({ key, sign, run, bar }) => html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}><${PostSign} name=${sign} /><//>`)}
         </div>`}

@@ -365,8 +365,8 @@ test('the list marks what is new, and counts only what names the operator', asyn
 test('the replies stand beside the time, and an open thread says no more than that', async (t) => {
   const task = { id: 'tk_00000001', title: 'Address step', group: 'web', stage_name: 'Doing', status: '' };
   const pr = { url: 'https://github.com/example/shop/pull/41', number: 41, state: 'open', title: 'It', by: { id: 'agt_b', name: 'bob' } };
-  for (const tasks of [undefined, [task]]) {
-    const { root, mounted } = await setup(t, { first: { state: { thread: 'po_2', replies: 3, version: 3, prs: [pr], tasks } } });
+  for (const tasks of [undefined, [task], [task, { ...task, id: 'tk_00000002' }, { ...task, id: 'tk_00000003' }]]) {
+    const { harness, root, mounted } = await setup(t, { first: { state: { thread: 'po_2', replies: 3, version: 3, prs: [pr], tasks } } });
     const row = root.querySelector('.chat-post[data-post="po_2"]');
     const bubble = row.querySelector('.chat-post-head .chat-thread-chip');
     assert.equal(bubble.textContent.trim(), '3 replies');
@@ -374,6 +374,10 @@ test('the replies stand beside the time, and an open thread says no more than th
     assert.equal(bubble.querySelector('.ui-tag'), null, 'no "open"');
     assert.equal(row.querySelectorAll('.chat-thread-chip').length, 1);
     assert.deepEqual([...row.querySelectorAll('.chat-prs')].map((prs) => prs.parentNode.className), [tasks ? 'chat-tasks' : 'chat-post-main'], 'beside the task, else on a line of their own');
+    if (tasks?.length > 2) {
+      await harness.act(() => row.querySelector('.chat-tasks-count').click());
+      assert.deepEqual([...row.querySelector('.chat-tasks-list').children].map((part) => part.localName), ['button', 'ul'], 'the list opens below its count, not beside it');
+    }
     await mounted.unmount();
   }
 });
@@ -1681,7 +1685,7 @@ test('a post whose thread is done is one line, until it is unfolded or gone to',
   assert.match(row().textContent, /✓ DONE\s*ann\s*the first line\s*2 replies/);
   assert.doesNotMatch(row().textContent, /and the rest/);
   await click(row().querySelector('.chat-folded-line'));
-  assert.match(row().textContent, /✓ done.*and the rest/s);
+  assert.match(row().textContent, /✓ done.*and the rest.*Fold/s);
   await click(getByRole(row(), 'button', { name: 'Reopen' }));
   assert.deepEqual(told, [['po_2', false]]);
   row().querySelector('.chat-fold').focus();
