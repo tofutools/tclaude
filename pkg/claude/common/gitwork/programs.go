@@ -39,6 +39,7 @@ func programsOf(ctx context.Context, root string, pull bool, events ...string) (
 	if err != nil {
 		return nil, err
 	}
+	l.root = root
 	if err := l.findFilters(ctx); err != nil {
 		return nil, err
 	}
@@ -70,6 +71,7 @@ type looked struct {
 	repository repogit.Repository
 	root       string // the work tree that was asked in
 	fetched    Fetched
+	sshNotHeld bool // see holds
 	settings   []repogit.Setting
 	commit     string          // "" without any
 	others     []string        // more commits whose filters count
@@ -323,7 +325,7 @@ func readSmall(name string) (text string, whole bool, err error) {
 // alone: what of the repository it may run besides isn't known, nor held fast.
 func (l *looked) addFile(ctx context.Context, p *gitallow.Program) error {
 	line := string(p.Content)
-	if l.commit == "" || !simpleLine.MatchString(quotedName.Replace(line)) {
+	if l.commit == "" || !simpleLine.MatchString(strings.ReplaceAll(quotedName.Replace(line), "~", "")) {
 		return nil
 	}
 	words := strings.Fields(line)

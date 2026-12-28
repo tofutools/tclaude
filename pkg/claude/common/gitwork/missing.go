@@ -599,7 +599,7 @@ func (l *looked) users() []repogit.Setting {
 // absolute is a remote's address as it's meant in the work tree, such as ../other.
 func (t *transfer) absolute(address string) string {
 	before, _, colon := strings.Cut(address, ":")
-	if address == "" || filepath.IsAbs(address) || colon && !strings.Contains(before, "/") {
+	if address == "" || strings.HasPrefix(address, "~") || filepath.IsAbs(address) || colon && !strings.Contains(before, "/") {
 		return address
 	}
 	return filepath.Join(t.root, address)
@@ -671,6 +671,9 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 		}
 		if t.sshWaits {
 			said += "\nThis repository's core.sshCommand wasn't used: it waits for you to allow it."
+		}
+		if t.sshNotHeld {
+			said += "\nThis repository's core.sshCommand can't be used: it names a file in the repository that can change. Commit the script, or name a file elsewhere by its whole path."
 		}
 		if names := t.loginSettings(); names != "" {
 			said += "\nNot used, as this repository's own configuration has it: " + names + ". It counts in your ~/.gitconfig, also for one folder with includeIf."
