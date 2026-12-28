@@ -38,7 +38,8 @@ func CheckFiles() error {
 		checkFile("the docs", docsFS, "index.md"),
 		checkChatSkill(),
 		checkChat(),
-		checkProcesses())
+		checkProcesses(),
+		checkTaskboard())
 }
 
 func checkChatSkill() error {

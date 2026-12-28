@@ -19,6 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -53,10 +54,10 @@ func taskboardEnabled(w http.ResponseWriter) bool {
 }
 
 func registerTaskboardRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/groups/{name}/taskboard", v1GroupRoute(handleTaskboardList))
+	mux.HandleFunc("GET /v1/groups/{name}/taskboard", taskboardGroupRoute(handleTaskboardList))
 	mux.HandleFunc("GET /v1/taskboard", handleTaskboardListOwnGroup)
 	mux.HandleFunc("GET /v1/taskboard/context", handleTaskboardContext)
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/tasks", v1GroupRoute(handleTaskboardCreate))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/tasks", taskboardGroupRoute(handleTaskboardCreate))
 	mux.HandleFunc("GET /v1/taskboard/tasks/{id}", handleTaskboardTask(taskboardReadAccess, handleTaskboardShow))
 	mux.HandleFunc("GET /v1/taskboard/tasks/{id}/events", handleTaskboardTask(taskboardReadAccess, handleTaskboardEvents))
 	mux.HandleFunc("PATCH /v1/taskboard/tasks/{id}", handleTaskboardTask(taskboardOwnGate, handleTaskboardEdit))
@@ -68,13 +69,13 @@ func registerTaskboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/reopen", handleTaskboardTask(taskboardOwnGate, handleTaskboardReopen))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/archive", handleTaskboardTask(taskboardOwnGate, handleTaskboardArchive))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unarchive", handleTaskboardTask(taskboardOwnGate, handleTaskboardUnarchive))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-done", v1GroupRoute(handleTaskboardArchiveDone))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-closed", v1GroupRoute(handleTaskboardArchiveClosed))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-done", taskboardGroupRoute(handleTaskboardArchiveDone))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-closed", taskboardGroupRoute(handleTaskboardArchiveClosed))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOtherGate, handleTaskboardMoveToGroup))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOtherGate, handleTaskboardMovedAway))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/transfer-in", v1GroupRoute(handleTaskboardTransferIn))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ask", v1GroupRoute(handleTaskboardAsk))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ref-lookup", v1GroupRoute(handleTaskboardRefLookup))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/transfer-in", taskboardGroupRoute(handleTaskboardTransferIn))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ask", taskboardGroupRoute(handleTaskboardAsk))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ref-lookup", taskboardGroupRoute(handleTaskboardRefLookup))
 	registerTaskboardAssignRoutes(mux)
 	registerTaskboardQuestionRoutes(mux)
 	registerTaskboardAttachmentRoutes(mux)
@@ -85,29 +86,28 @@ func registerTaskboardRoutes(mux *http.ServeMux) {
 // agentReadsTaskboard reports, silently, whether the agent reads group's
 // board: taskboard.read, or taskboard.write unless read is explicitly denied.
 func agentReadsTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
-	ctx := ActionContext{Group: g.Name, structuralGroup: g.Name}
-	if silentAgentAllows(r, conv, PermTaskboardRead, ctx) {
+	if need.Rights.Uses(r, conv, PermTaskboardRead, g) {
 		return true
 	}
-	if resolvePermissionVerdictForRequest(r, conv, PermTaskboardRead).denies(conv, ctx) {
+	if need.Rights.Denied(r, conv, PermTaskboardRead, g) {
 		return false
 	}
-	return silentAgentAllows(r, conv, PermTaskboardWrite, ctx)
+	return need.Rights.Uses(r, conv, PermTaskboardWrite, g)
 }
 
 // requireTaskboard gates an access to group's board. The operator passes; an
 // agent needs the slug (read is also satisfied by write); anyone else gets
 // the shared gate's answer.
 func requireTaskboard(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, write bool) bool {
-	clearAuthorizedPermission(r)
+	need.Rights.Forget(r)
 	if !write {
-		if conv := confirmedAgentConv(r); conv != "" && agentReadsTaskboard(r, conv, g) {
+		if conv := need.Who.AgentConv(r); conv != "" && agentReadsTaskboard(r, conv, g) {
 			return true
 		}
-		_, ok := requireGroupPermission(w, r, PermTaskboardRead, g)
+		ok := need.Rights.RequireGroup(w, r, PermTaskboardRead, g)
 		return ok
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardWrite, g); !ok {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardWrite, g); !ok {
 		return false
 	}
 	return requireTaskboardUnlocked(w, r, g)
@@ -119,7 +119,7 @@ func requireTaskboard(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 // whose scope the group alone satisfies; an explicit taskboard.own grant passes too.
 // The operator and other callers are not narrowed by the lock.
 func requireTaskboardUnlocked(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool {
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	if conv == "" {
 		return true
 	}
@@ -154,10 +154,8 @@ func taskboardLockPasses(r *http.Request, g *db.AgentGroup, conv string) (bool, 
 	if owner, err := db.IsAgentGroupOwner(g.ID, conv); err == nil && owner {
 		return true, nil
 	}
-	ctx := ActionContext{Group: g.Name}
 	for _, slug := range []string{PermTaskboardWrite, PermTaskboardAssign, PermTaskboardOwn} {
-		v := resolvePermissionVerdictForRequest(r, conv, slug)
-		if v.Resolution == permAllow && evalPermissionScope(v, conv, ctx).Satisfied {
+		if need.Rights.PassesLock(r, conv, slug, g) {
 			return true, nil
 		}
 	}
@@ -170,13 +168,13 @@ func taskboardActor(r *http.Request) string {
 	if author := taskboardPeerAuthor(r); author != "" {
 		return "peer: " + author
 	}
-	if conv := confirmedAgentConv(r); conv != "" {
+	if conv := need.Who.AgentConv(r); conv != "" {
 		if id, err := db.AgentIDForConv(conv); err == nil && id != "" {
 			return "agent:" + id
 		}
 		return "agent:" + conv
 	}
-	if callerIsHuman(r) {
+	if need.Who.Operator(r) {
 		return "human:operator"
 	}
 	return "unknown"
@@ -224,12 +222,12 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 			notFound()
 			return
 		}
-		conv := confirmedAgentConv(r)
+		conv := need.Who.AgentConv(r)
 		approved := false
 		if conv != "" && !agentReadsTaskboard(r, conv, g) {
 			// The operator may let this one call through. Without that the answer is the
 			// one for a missing task.
-			if approved = parseAskHumanHeader(r) > 0 && taskboardAskForTask(r, g, access); !approved {
+			if approved = need.Who.AsksOperator(r) && taskboardAskForTask(r, g, access); !approved {
 				notFound()
 				return
 			}
@@ -241,17 +239,17 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		gate := &taskboardGateWriter{header: http.Header{}}
 		write := access == taskboardWriteAccess
 		if !approved && !requireTaskboard(gate, r, g, write) {
-			if conv == "" && !callerIsHuman(r) {
+			if conv == "" && !need.Who.Operator(r) {
 				notFound()
 				return
 			}
 			gate.replay(w)
 			return
 		}
-		if access != taskboardReadAccess && !requireGroupActive(w, g) {
+		if access != taskboardReadAccess && !need.Rights.GroupActive(w, g) {
 			return
 		}
-		setAuditGroup(r, g.Name)
+		need.Audit.Group(r, g.Name)
 		fn(w, r, t, g)
 		// A change may have freed a slot in a full lane: let the first in
 		// line in (taskboard_limits.go).
@@ -267,9 +265,9 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 // handler's own gate for the same slug takes that approval, so that the operator is asked
 // once. An agent that has it already is one that lacks the read alone.
 func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAccess) bool {
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	refused := &taskboardGateWriter{header: http.Header{}}
-	if access != taskboardReadAccess && !requireGroupActive(refused, g) {
+	if access != taskboardReadAccess && !need.Rights.GroupActive(refused, g) {
 		return false
 	}
 	slug := PermTaskboardRead
@@ -279,7 +277,7 @@ func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAcce
 	case taskboardAssignGate:
 		slug = PermTaskboardAssign
 	}
-	if held, _, err := permissionAllowsAction(r, conv, slug, groupResourceContext(g.Name)); err != nil {
+	if held, err := need.Rights.Holds(r, conv, slug, g); err != nil {
 		return false
 	} else if held {
 		slug = PermTaskboardRead
@@ -290,9 +288,9 @@ func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAcce
 			return false
 		}
 	}
-	_, ok := requireGroupPermission(refused, r, slug, g)
+	ok := need.Rights.RequireGroup(refused, r, slug, g)
 	// Only their yes counts here, never a grant.
-	return ok && hasHumanApprovalContinuation(r, slug, conv)
+	return ok && need.Rights.Approved(r, slug, conv)
 }
 
 // taskboardGateWriter holds a gate's refusal so the caller can replace it.
@@ -562,7 +560,7 @@ func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int
 		views[0].ProcessStart = started[0]
 	}
 	views[0].ResolveNotes = refResolveNotes(r)
-	theChat.Reads.StampTasks(r, views)
+	need.Chat.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -644,7 +642,7 @@ var (
 // none until a lookup gives it one (resolve_ref, an import).
 func parseTaskRef(raw, label string) (kind, refURL, refLabel string, err error) {
 	raw, label = strings.TrimSpace(raw), strings.TrimSpace(label)
-	if err := validateTaskRefLabel(label); err != nil {
+	if err := reflink.ValidateLabel(label); err != nil {
 		return "", "", "", err
 	}
 	if raw == "" {
@@ -652,10 +650,10 @@ func parseTaskRef(raw, label string) (kind, refURL, refLabel string, err error) 
 	}
 	lower := strings.ToLower(raw)
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-		if err := validateTaskRefURL(raw); err != nil {
+		if err := reflink.ValidateURL(raw); err != nil {
 			return "", "", "", err
 		}
-		derived := deriveTaskLabel(raw)
+		derived := need.Trackers.Label(raw)
 		host := ""
 		if u, perr := url.Parse(raw); perr == nil {
 			host = strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
@@ -689,9 +687,9 @@ func parseTaskRef(raw, label string) (kind, refURL, refLabel string, err error) 
 		}
 		return "linear", "", core.FirstNonEmpty(label, id), nil
 	}
-	norm, fault := validateAWBIssueRef(id)
-	if fault != nil {
-		return "", "", "", errors.New(fault.Msg)
+	norm, err := need.Trackers.IssueID(id)
+	if err != nil {
+		return "", "", "", err
 	}
 	return "awb", awbIssueURL(norm), core.FirstNonEmpty(label, norm), nil
 }
@@ -710,18 +708,18 @@ func linkLocalAWBRef(ref *core.TaskboardRef, base string) {
 		return
 	}
 	if ref.URL == "" {
-		id, fault := validateAWBIssueRef(ref.Label)
-		if fault != nil {
+		id, err := need.Trackers.IssueID(ref.Label)
+		if err != nil {
 			return
 		}
 		u := base + "/#/issues/" + id
-		if validateTaskRefURL(u) != nil {
+		if reflink.ValidateURL(u) != nil {
 			return
 		}
 		ref.URL = u
 	}
 	if strings.HasPrefix(ref.URL, base+"/#/issues/") {
-		if id, fault := validateAWBIssueRef(deriveTaskLabel(ref.URL)); fault == nil {
+		if id, err := need.Trackers.IssueID(need.Trackers.Label(ref.URL)); err == nil {
 			ref.Local, ref.ID = true, id
 		}
 	}
@@ -731,8 +729,8 @@ func linkLocalAWBRef(ref *core.TaskboardRef, base string) {
 // deriveTaskLabel reads it back: <base>/#/issues/<id>. It is "" without a
 // configured server or for something that is not an awb id.
 func awbIssueURL(id string) string {
-	norm, fault := validateAWBIssueRef(id)
-	if fault != nil {
+	norm, err := need.Trackers.IssueID(id)
+	if err != nil {
 		return ""
 	}
 	base := awbBaseURL()
@@ -740,7 +738,7 @@ func awbIssueURL(id string) string {
 		return ""
 	}
 	u := base + "/#/issues/" + norm
-	if validateTaskRefURL(u) != nil {
+	if reflink.ValidateURL(u) != nil {
 		return ""
 	}
 	return u
@@ -843,7 +841,7 @@ func handleTaskboardList(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	theChat.Reads.StampTasks(r, views)
+	need.Chat.StampTasks(r, views)
 	lock, err := db.GetTaskboardLock(g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -880,7 +878,7 @@ func handleTaskboardListOwnGroup(w http.ResponseWriter, r *http.Request) {
 	if !taskboardEnabled(w) {
 		return
 	}
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	if conv == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "name a group")
 		return
@@ -989,7 +987,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	} else if !requireTaskboard(w, r, g, true) {
 		return
 	}
-	if !requireGroupActive(w, g) {
+	if !need.Rights.GroupActive(w, g) {
 		return
 	}
 	if len(body.Refs) > 0 || len(body.Lines) > 0 {
@@ -1091,7 +1089,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		to = db.OperatorAssignee
 	}
 	if body.Mine {
-		self, _ := callerAgentID(r)
+		self, _ := need.Who.AgentID(r)
 		switch {
 		case to != "":
 			err = errors.New("give to or mine, not both")
@@ -1105,7 +1103,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		to = self
 	}
 	if ownOnly && to == "" {
-		to, _ = callerAgentID(r)
+		to, _ = need.Who.AgentID(r)
 	}
 	words, err := validateTaskboardNote(body.Note)
 	if err == nil && words != "" && to == "" {
@@ -1180,9 +1178,9 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	}
 	// Before the lanes are locked: it can ask the human.
 	var thread *db.ChatPost
-	var linker chatCaller
+	var linkedBy string
 	if body.Thread != "" {
-		if linker, thread, ok = theChat.Reads.TaskThread(w, r, body.Thread); !ok {
+		if linkedBy, thread, ok = need.Chat.TaskThread(w, r, body.Thread); !ok {
 			return
 		}
 	}
@@ -1214,7 +1212,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a process runs for a live task, not an epic or one logged done")
 		return
 	}
-	if !theProcesses.Tasks.Valid(w, r, g, process) {
+	if !need.Runs.Valid(w, r, g, process) {
 		return
 	}
 	actor := taskboardActor(r)
@@ -1237,12 +1235,12 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if thread != nil {
 		// The task is there: without the link the answer has no threads, and chat task add
 		// links it.
-		if _, err := db.SetChatThreadTask(thread.ID, t.ID, linker.ID, true); err != nil {
+		if _, err := db.SetChatThreadTask(thread.ID, t.ID, linkedBy, true); err != nil {
 			slog.Warn("taskboard: the new task could not be linked to its chat thread", "task", t.ID, "thread", thread.ID, "error", err)
 		}
 	}
 	t, note := queueTaskboardLimit(r, g, hit, t)
-	setAuditDetail(r, "created "+t.ID+" in "+g.Name)
+	need.Audit.Detail(r, "created "+t.ID+" in "+g.Name)
 	if body.Question != nil {
 		// A task made for a question (`ask-operator <group>`) asks its
 		// first one; without a title of its own, the task's is the question.
@@ -1259,20 +1257,20 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		}
 	}
 	if process != "" && process != db.GroupTaskProcessNone {
-		run := theProcesses.Tasks.Start(r, g, t, process, true)
+		run := need.Runs.Start(r, g, t, process, true)
 		started = &run
 	} else {
-		started = theProcesses.Tasks.OnStart(r, g, t)
+		started = need.Runs.OnStart(r, g, t)
 	}
 	// Someone else's new task is briefed as an assign is; work logged as
 	// done tells nobody.
 	sent := t.Status == db.GroupTaskDone
 	if assignee != "" && assignee != db.OperatorAssignee && t.Status != db.GroupTaskDone {
-		self, _ := callerAgentID(r)
+		self, _ := need.Who.AgentID(r)
 		by := taskboardCallerName(r)
 		n := newTaskboardNotice(r, g, t, boardopts.EventAssigned)
 		if assignee != self {
-			setAuditTargetConv(r, assigneeConv)
+			need.Audit.Target(r, assigneeConv)
 			if note.Queued() && t.QueuedFor == db.QueueLaneInProgress {
 				subject, text := taskboardQueuedNote(g, t, by, note)
 				sent = n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, taskboardWithNote(r, by, words, text))
@@ -1313,7 +1311,7 @@ func handleTaskboardShow(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	theChat.Reads.StampTasks(r, views)
+	need.Chat.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -1368,7 +1366,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 			writeError(w, http.StatusBadRequest, "invalid_arg", "an epic runs no process: give one to its tasks")
 			return
 		}
-		if !theProcesses.Tasks.Valid(w, r, g, choice) {
+		if !need.Runs.Valid(w, r, g, choice) {
 			return
 		}
 		body.Process = &choice
@@ -1440,7 +1438,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		case body.RefLabel != nil:
 			if t.RefKind == "" {
 				err = errors.New("the task has no ref to label")
-			} else if err = validateTaskRefLabel(*body.RefLabel); err == nil {
+			} else if err = reflink.ValidateLabel(*body.RefLabel); err == nil {
 				label := strings.TrimSpace(*body.RefLabel)
 				edit.RefLabel = &label
 			}
@@ -1501,7 +1499,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, "edited "+t.ID)
+	need.Audit.Detail(r, "edited "+t.ID)
 	var started *core.TaskProcessStart
 	if body.Process != nil {
 		if err := db.SetGroupTaskProcess(out.ID, *body.Process); err != nil {
@@ -1512,7 +1510,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		// its editor's run when the edit named it, as the board's way of
 		// working when it went back to the board's default.
 		named := *body.Process != "" && *body.Process != db.GroupTaskProcessNone
-		started = theProcesses.Tasks.OnStart(r, g, out, named)
+		started = need.Runs.OnStart(r, g, out, named)
 	}
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{out})
 	if err != nil {
@@ -1555,7 +1553,7 @@ func handleTaskboardMove(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, "moved "+t.ID)
+	need.Audit.Detail(r, "moved "+t.ID)
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
@@ -1644,7 +1642,7 @@ func handleTaskboardStage(w http.ResponseWriter, r *http.Request, t *db.GroupTas
 		return
 	}
 	out, note := finishTaskboardLimit(r, g, hit, out)
-	setAuditDetail(r, t.ID+" to "+stage)
+	need.Audit.Detail(r, t.ID+" to "+stage)
 	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note)
 }
 
@@ -1693,7 +1691,7 @@ func handleTaskboardStatus(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if closing && body.Status == db.GroupTaskDone && t.AssigneeID == db.OperatorAssignee && t.Live() {
 		// Only the operator, or an assigner, closes an operator task as done:
 		// the agent that asked may withdraw it (drop), not answer it.
-		if _, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name}); !ok {
+		if ok := need.Rights.RequireGroup(w, r, PermTaskboardAssign, g); !ok {
 			return
 		}
 	} else if closing && t.AssigneeID != "" && t.Live() {
@@ -1732,7 +1730,7 @@ func handleTaskboardStatus(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	out, note := finishTaskboardLimit(r, g, hit, out)
-	setAuditDetail(r, t.ID+" "+body.Status)
+	need.Audit.Detail(r, t.ID+" "+body.Status)
 	if closing && t.Live() {
 		mailTaskboardWaiters(r, g, out, body.Status, reason, waiters, t.AssigneeID == db.OperatorAssignee)
 	}

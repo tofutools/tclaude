@@ -93,7 +93,7 @@ func taskboardAskBrief(g *db.AgentGroup, by, prompt string, files []string) stri
 // "file" parts), delivered as the mail's attachments under the task
 // attachments' caps and allow-list.
 func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
-	if !taskboardEnabled(w) || !requireTaskboard(w, r, g, true) || !requireGroupActive(w, g) {
+	if !taskboardEnabled(w) || !requireTaskboard(w, r, g, true) || !need.Rights.GroupActive(w, g) {
 		return
 	}
 	var body struct {
@@ -126,7 +126,7 @@ func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		return
 	}
 	by := taskboardCallerName(r)
-	from := confirmedAgentConv(r)
+	from := need.Who.AgentConv(r)
 	// Unique names up front (case-folded, as the mail's store needs), so
 	// the brief names the files as the mail carries them.
 	names := make([]string, 0, len(files))
@@ -145,10 +145,10 @@ func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		Body:    taskboardAskBrief(g, by, prompt, names),
 		// As every taskboard notice: a linked node's request is its own,
 		// never this node's operator's.
-		OperatorAuthored: from == "" && callerIsHuman(r) && taskboardPeerAuthor(r) == ""}
+		OperatorAuthored: from == "" && need.Who.Operator(r) && taskboardPeerAuthor(r) == ""}
 	var id int64
 	if len(files) == 0 {
-		id, err = queueAgentMessage(m)
+		id, err = need.Mail.Queue(m)
 	} else {
 		id, err = queueTaskboardAskWithFiles(w, m, files)
 		if id == 0 && err == nil {
@@ -159,7 +159,7 @@ func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		writeError(w, http.StatusInternalServerError, "mail", err.Error())
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("asked %s for tasks on %s", agentID, g.Name))
+	need.Audit.Detail(r, fmt.Sprintf("asked %s for tasks on %s", agentID, g.Name))
 	writeJSON(w, http.StatusOK, map[string]any{"group": g.Name, "to": agentID, "message_id": id})
 }
 
@@ -167,14 +167,11 @@ func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 // message's attachments, in their own directory of the message store. A
 // full inbox is refused with the queue's answer (0, nil).
 func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files []taskboardUpload) (int64, error) {
-	by, err := agentHereByConv(m.FromConv)
+	fits, err := need.Mail.Room(m)
 	if err != nil {
 		return 0, err
 	}
-	if m.OperatorAuthored {
-		by = theOperator()
-	}
-	rows, dir, err := storeMessageAttachments(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), taskAttachmentPayloads(files))
+	rows, dir, err := need.Mail.Store(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), taskAttachmentPayloads(files))
 	if err != nil {
 		return 0, err
 	}
@@ -184,12 +181,12 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	}
 	core.ChatFilesMu.Lock()
 	defer core.ChatFilesMu.Unlock()
-	if err := theChat.Posts.CheckRoom(by, paths, 0, len(paths)); err != nil {
+	if err := fits(paths); err != nil {
 		_ = os.RemoveAll(dir)
 		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return 0, nil
 	}
-	id, _, err := queueRegularAgentMessageWithAttachments(m, rows)
+	id, err := need.Mail.QueueWithFiles(m, rows)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		if full, ok := agentMessageQueueFull(err); ok {

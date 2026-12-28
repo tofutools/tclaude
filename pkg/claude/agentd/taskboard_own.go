@@ -30,7 +30,7 @@ import (
 // taskboardSlugDenied reports whether an explicit deny of slug is in force for
 // conv on g's board.
 func taskboardSlugDenied(r *http.Request, conv, slug string, g *db.AgentGroup) bool {
-	return resolvePermissionVerdictForRequest(r, conv, slug).denies(conv, groupResourceContext(g.Name))
+	return need.Rights.Denied(r, conv, slug, g)
 }
 
 // agentOwnsTaskboard reports, silently, whether the agent behind conv holds
@@ -46,7 +46,7 @@ func agentOwnsTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
 	if taskboardSlugDenied(r, conv, PermSelfTaskboard, g) {
 		return false
 	}
-	allowed, _, err := permissionAllowsAction(r, conv, PermTaskboardOwn, groupResourceContext(g.Name))
+	allowed, err := need.Rights.Holds(r, conv, PermTaskboardOwn, g)
 	return err == nil && allowed
 }
 
@@ -56,14 +56,14 @@ func agentWritesTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
 	if conv == "" || g == nil {
 		return false
 	}
-	allowed, _, err := permissionAllowsAction(r, conv, PermTaskboardWrite, groupResourceContext(g.Name))
+	allowed, err := need.Rights.Holds(r, conv, PermTaskboardWrite, g)
 	return err == nil && allowed
 }
 
 // taskboardOwnOnly reports whether the calling agent acts on g under
 // taskboard.own alone: it owns its board but does not write it.
 func taskboardOwnOnly(r *http.Request, g *db.AgentGroup) bool {
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	return conv != "" && !agentWritesTaskboard(r, conv, g) && agentOwnsTaskboard(r, conv, g)
 }
 
@@ -71,8 +71,8 @@ func taskboardOwnOnly(r *http.Request, g *db.AgentGroup) bool {
 // calling agent: taskboard.own, on a group it is an active member of, and,
 // when lockApplies, a pass of the writer lock. A refusal writes the 403.
 func requireTaskboardOwn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, lockApplies bool) bool {
-	clearAuthorizedPermission(r)
-	conv := confirmedAgentConv(r)
+	need.Rights.Forget(r)
+	conv := need.Who.AgentConv(r)
 	if conv != "" {
 		if id, err := db.AgentIDForConv(conv); err != nil || id == "" || core.ActiveGroupMember(g, id) == "" {
 			writeError(w, http.StatusForbidden, "permission",
@@ -85,7 +85,7 @@ func requireTaskboardOwn(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 			return false
 		}
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardOwn, g); !ok {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardOwn, g); !ok {
 		return false
 	}
 	return !lockApplies || requireTaskboardUnlocked(w, r, g)
@@ -96,7 +96,7 @@ func requireTaskboardOwn(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 // changes it under taskboard.own, anyone else needs
 // taskboard.write. Both are narrowed by the writer lock.
 func requireTaskboardTaskChange(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask) bool {
-	if self, conv := callerAgentID(r); self != "" && (t.AssigneeID == self || taskboardAskedByCaller(r, t)) &&
+	if self, conv := need.Who.AgentID(r); self != "" && (t.AssigneeID == self || taskboardAskedByCaller(r, t)) &&
 		!agentWritesTaskboard(r, conv, g) && agentOwnsTaskboard(r, conv, g) {
 		return requireTaskboardOwn(w, r, g, true)
 	}
@@ -121,7 +121,7 @@ func taskboardMemberWrites(r *http.Request, g *db.AgentGroup, conv string) bool 
 // live task it also holds (handleTaskboardMove). Both are narrowed by the
 // writer lock. A refusal writes the error.
 func requireTaskboardMove(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, pos db.GroupTaskPosition) bool {
-	self, conv := callerAgentID(r)
+	self, conv := need.Who.AgentID(r)
 	if self == "" || t.AssigneeID != self || agentWritesTaskboard(r, conv, g) || !agentOwnsTaskboard(r, conv, g) {
 		return requireTaskboard(w, r, g, true)
 	}

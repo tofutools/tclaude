@@ -20,8 +20,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 )
 
-// HandIn gives agentd the page, the docs and the chat's skill, and agentd, the chat
-// and the processes what each has from the other. The commands below do it; a test
+// HandIn gives agentd the page, the docs and the chat's skill, and agentd, the chat,
+// the processes and the task board what each has from the other. The commands below do it; a test
 // that starts the daemon's routes by itself calls it first.
 func HandIn() {
 	agentd.SetFiles(agentd.Files{Page: dashboard.FS, Docs: docs.FS, ChatSkill: agentd.ChatSkill{
@@ -31,6 +31,8 @@ func HandIn() {
 	agentd.SetChat(chat.ForAgentd())
 	processes.SetAgentd(agentd.ForProcesses())
 	agentd.SetProcesses(processes.ForAgentd())
+	agentd.SetTaskboardNeeds(agentd.ForTaskboard())
+	agentd.SetTaskboard(agentd.TaskboardForAgentd())
 }
 
 func installChatSkill() ([]string, error) {

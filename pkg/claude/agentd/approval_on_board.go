@@ -79,7 +79,7 @@ func mirrorApproval(req *approvalRequest) {
 	if req == nil || req.peerAccess != nil || req.agentID == "" {
 		return
 	}
-	mirrorQuestion(req.agentID, req.targetGroup, func() *db.GroupTaskQuestion { return approvalQuestion(req) })
+	theTaskboard.Questions.Put(req.agentID, req.targetGroup, func() *db.GroupTaskQuestion { return approvalQuestion(req) })
 }
 
 // approvalResolved tells the board how an agent's --ask-human prompt ended,
@@ -104,7 +104,7 @@ func approvalResolved(req *approvalRequest, outcome string) {
 	default:
 		slog.Warn("taskboard mirror: an --ask-human outcome without a board answer", "request", req.id, "outcome", outcome)
 	}
-	mirroredQuestionEnded(approvalQuestionSource(req.id), pick, closed)
+	theTaskboard.Questions.Done(approvalQuestionSource(req.id), pick, closed)
 }
 
 // approvalIsPending reports whether the prompt still waits for the operator.

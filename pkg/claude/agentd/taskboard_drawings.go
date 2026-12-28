@@ -1,23 +1,19 @@
 package agentd
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/png"
-	"io"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
 	"github.com/tofutools/tclaude/pkg/claude/drawingboard"
 )
 
@@ -39,7 +35,7 @@ import (
 // another; replace names the file to update explicitly. A comment posts the
 // drawing as a new comment's file.
 
-const taskboardDrawingBodyLimit = drawingBoardExportBodyLimit + 64<<10
+const taskboardDrawingBodyLimit = core.DrawingBoardExportBodyLimit + 64<<10
 
 // taskboardDrawingRefMaxElements bounds the ids a stored reference lists.
 const taskboardDrawingRefMaxElements = 200
@@ -150,7 +146,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	export := drawingBoardExportRequest{Format: drawingboard.FormatPNG, Elements: req.Elements, Region: req.Region, Scale: req.Scale}
+	part := taskboardseam.DrawingPart{Elements: req.Elements, Region: req.Region, Scale: req.Scale}
 	var (
 		img     *drawingboard.Image
 		version int64
@@ -158,12 +154,9 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		ok      bool
 	)
 	if strings.TrimSpace(req.Node) != "" {
-		img, version, node, ok = peerDrawingBoardPNG(w, r, strings.TrimSpace(req.Node), req.Board, export)
+		img, version, node, ok = need.Drawings.MachinePNG(w, r, strings.TrimSpace(req.Node), req.Board, part)
 	} else {
-		if _, ok := requireDrawingBoardAccess(w, r, req.Board, false); !ok {
-			return
-		}
-		img, version, ok = renderDrawingBoardExport(w, r, req.Board, export)
+		img, version, ok = need.Drawings.PNG(w, r, req.Board, part)
 	}
 	if !ok {
 		return
@@ -217,7 +210,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		status := http.StatusOK
 		if created {
 			status = http.StatusCreated
-			setAuditDetail(r, fmt.Sprintf("commented on %s (#%d) with %s", t.ID, c.ID, from))
+			need.Audit.Detail(r, fmt.Sprintf("commented on %s (#%d) with %s", t.ID, c.ID, from))
 			mailTaskboardComment(r, g, t, c)
 		}
 		writeJSON(w, status, map[string]any{"id": t.ID, "group": g.Name, "comment": c.ID,
@@ -259,7 +252,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 			writeTaskboardError(w, err)
 			return
 		}
-		setAuditDetail(r, fmt.Sprintf("updated drawing %s on %s from %s", updated.Name, t.ID, from))
+		need.Audit.Detail(r, fmt.Sprintf("updated drawing %s on %s from %s", updated.Name, t.ID, from))
 		writeJSON(w, http.StatusOK, map[string]any{"id": t.ID, "group": g.Name, "replaced": true,
 			"attachment": taskboardAttachmentViews([]db.GroupTaskAttachment{*updated})[0]})
 		return
@@ -269,53 +262,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("attached drawing %s to %s from %s", added[0].Name, t.ID, from))
+	need.Audit.Detail(r, fmt.Sprintf("attached drawing %s to %s from %s", added[0].Name, t.ID, from))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": t.ID, "group": g.Name,
 		"attachment": taskboardAttachmentViews(added)[0]})
-}
-
-// peerDrawingBoardPNG has the linked node ref draw board as a PNG, through
-// its peer view as the caller: the operator's view, or an agent's under its
-// peer= grants (servePeerViewForAgent); the node's grants to this one bound
-// either. It answers the image, the board's version and the node's pinned
-// instance ID, or writes the refusal.
-func peerDrawingBoardPNG(w http.ResponseWriter, r *http.Request, ref, board string, export drawingBoardExportRequest) (*drawingboard.Image, int64, string, bool) {
-	// The peer view resolves ref itself, after an agent's limit and audit,
-	// so an agent cannot probe which nodes exist uncounted here either; it
-	// leaves the pinned instance ID in the request's node.
-	body, _ := json.Marshal(export)
-	tail := "drawing-boards/" + board + "/export"
-	req := r.Clone(r.Context())
-	req.URL.Path, req.URL.RawPath, req.URL.RawQuery = "/v1/federation/peer/"+url.PathEscape(ref)+"/"+tail, "", "format=json"
-	req.SetPathValue("node", ref)
-	req.SetPathValue("tail", tail)
-	req.Body, req.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
-	req.Header = r.Header.Clone()
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	handleFederationPeerView(rec, req)
-	if rec.Code != http.StatusOK {
-		copyRecorded(w, rec)
-		return nil, 0, "", false
-	}
-	var out drawingBoardExportJSON
-	// What a linked node answers is its content: it is stored as a PNG only
-	// when it is one.
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.ContentType != "image/png" || !isPNG(out.Data) {
-		writeError(w, http.StatusBadGateway, "peer_reply", "the linked node did not answer a PNG")
-		return nil, 0, "", false
-	}
-	// The reference keeps the node the view reached, pinned: never the label.
-	inst := req.PathValue("node")
-	if p, err := db.GetFederationPeer(inst); err != nil || p == nil {
-		writeError(w, http.StatusInternalServerError, "peer", "could not name the linked node the drawing came from")
-		return nil, 0, "", false
-	}
-	return &drawingboard.Image{Data: out.Data, ContentType: out.ContentType, Width: out.Width, Height: out.Height, Crop: out.Crop},
-		out.Version, inst, true
-}
-
-func isPNG(data []byte) bool {
-	_, err := png.DecodeConfig(bytes.NewReader(data))
-	return err == nil
 }

@@ -1,18 +1,16 @@
 package agentd
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
 )
 
 // A group's task board over federation (tcl-0jgecz, docs/taskboard.md): a
@@ -166,60 +164,6 @@ func peerPrincipal(v *peerView, peer string) string {
 	return "peer:" + peer
 }
 
-// taskboardCommentAuthor is who a comment's authorship and key belong to:
-// a linked node's actor by stable ids, a local caller as taskboardActor.
-func taskboardCommentAuthor(r *http.Request) string {
-	if a := peerGrantFromRequest(r); a != nil && a.principal != "" {
-		return a.principal
-	}
-	if p, _ := r.Context().Value(taskboardPeerPrincipalKey{}).(string); p != "" {
-		return p
-	}
-	return taskboardActor(r)
-}
-
-// peerPrincipalName reads a peerPrincipal for people, the node by its
-// current name; "" for any other actor.
-func peerPrincipalName(actor string) string {
-	rest, ok := strings.CutPrefix(actor, "peer:")
-	if !ok || strings.HasPrefix(rest, " ") || rest == "" {
-		return ""
-	}
-	node, agentID, isAgent := strings.Cut(rest, "/agent:")
-	if isAgent {
-		return "agent " + proto.SafeName(agentID, false) + " of " + core.PeerRequesterLabel(node)
-	}
-	return "the operator of " + core.PeerRequesterLabel(node)
-}
-
-// taskboardPeerNode names the linked node behind a request as this node
-// lists it, or "" for a local caller.
-func taskboardPeerNode(r *http.Request) string {
-	id := ""
-	if a := peerGrantFromRequest(r); a != nil {
-		id = a.peer
-	} else {
-		id, _ = r.Context().Value(taskboardPeerIDKey{}).(string)
-	}
-	if id == "" {
-		return ""
-	}
-	if p, err := db.GetFederationPeer(id); err == nil && p != nil {
-		return proto.SafeName(peerDisplay(p), false)
-	}
-	return id
-}
-
-// taskboardPeerAuthor names the linked node behind a request, or "" for a
-// local caller.
-func taskboardPeerAuthor(r *http.Request) string {
-	if a := peerGrantFromRequest(r); a != nil {
-		return a.author
-	}
-	author, _ := r.Context().Value(taskboardPeerAuthorKey{}).(string)
-	return author
-}
-
 // servePeerTaskboardGroup serves a route addressed by a group:
 // servePeerInvoke under the peer's grants, or as this node's operator under
 // unrestricted trust, with the peer named in the board's history.
@@ -308,9 +252,9 @@ func servePeerTaskboardTask(w http.ResponseWriter, r *http.Request, v *peerView,
 		a.gates[slug] = true
 	}
 	ctx := context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a)
-	rw := newRedactMirroredWriter(w)
-	peerDashboardMux().ServeHTTP(rw, r.Clone(ctx))
-	rw.finish()
+	out, end := theTaskboard.Machines.Redact(w)
+	peerDashboardMux().ServeHTTP(out, r.Clone(ctx))
+	end()
 }
 
 // servePeerTaskboardFile serves a task's file to a peer as base64 JSON.
@@ -354,77 +298,58 @@ func servePeerTaskboardContext(w http.ResponseWriter, r *http.Request, v *peerVi
 		peerDashboardMux().ServeHTTP(w, peerAsLocalRequest(r))
 		return
 	}
-	if !taskboardEnabled(w) {
-		return
-	}
-	all, err := db.ListAgentGroups()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "db", err.Error())
-		return
-	}
-	now := time.Now()
-	globals := taskboardOptionsGlobals()
-	view := taskboardContextView{Groups: []taskboardGroupContext{}}
-	for _, g := range all {
-		if g.IsArchived() || !peerTaskboardReads(v.peer.InstanceID, g.ID) {
-			continue
-		}
-		var opts *boardopts.Globals
-		if peerReadsTaskboardOptions(v.peer.InstanceID, g.ID) {
-			opts = &globals
-		}
-		entry, err := buildTaskboardGroupContext(r, g, now, opts)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "db", err.Error())
-			return
-		}
-		view.Groups = append(view.Groups, entry)
-	}
-	rw := newRedactMirroredWriter(w)
-	writeJSON(rw, http.StatusOK, view)
-	rw.finish()
+	peer := v.peer.InstanceID
+	theTaskboard.Machines.Context(w, r, func(group int64) bool { return peerTaskboardReads(peer, group) },
+		func(group int64) bool { return peerReadsTaskboardOptions(peer, group) })
 }
 
 // peerSummaryTaskboardCounts sums the counts of the boards the node summary's
 // reader reads: every active group's for this node's operator (v nil) and
 // unrestricted trust, the groups whose board a peer reads otherwise. Nil while
 // the board is off or no board is read.
-func peerSummaryTaskboardCounts(v *peerView) *taskboardCounts {
-	if cfg, _ := config.Load(); !cfg.TaskboardEnabled() {
-		return nil
-	}
-	groups, err := db.ListAgentGroups()
-	if err != nil {
-		return nil
-	}
-	var sum *taskboardCounts
-	now := time.Now()
-	for _, g := range groups {
-		if g.IsArchived() || v != nil && !v.unrestricted() && !peerTaskboardReads(v.peer.InstanceID, g.ID) {
-			continue
+func peerSummaryTaskboardCounts(v *peerView) *core.TaskboardCounts {
+	return theTaskboard.Machines.Counts(func(group int64) bool {
+		return v == nil || v.unrestricted() || peerTaskboardReads(v.peer.InstanceID, group)
+	})
+}
+
+// peerTaskboardOptionsReadGrants are the peer grants under which a linked
+// node reads a board's options; peerTaskboardOptionsWriteGrants those under
+// which it changes them. taskboard.manage covers the board as a whole.
+var (
+	peerTaskboardOptionsReadGrants  = []string{PermTaskboardOptionsRead, PermTaskboardOptionsWrite, PermTaskboardManage}
+	peerTaskboardOptionsWriteGrants = []string{PermTaskboardOptionsWrite, PermTaskboardManage}
+)
+
+// peerReadsTaskboardOptions reports whether peer reads the options of the
+// board of group groupID.
+func peerReadsTaskboardOptions(peer string, groupID int64) bool {
+	for _, slug := range peerTaskboardOptionsReadGrants {
+		if fedPeerAllows(peer, groupID, slug) {
+			return true
 		}
-		entry, err := buildTaskboardGroupContext(nil, g, now, nil)
-		if err != nil {
-			return nil
-		}
-		if sum == nil {
-			sum = &taskboardCounts{}
-		}
-		c := entry.Counts
-		sum.Live += c.Live
-		sum.NeedsYou += c.NeedsYou
-		sum.InProgress += c.InProgress
-		sum.Next += c.Next
-		sum.Ideas += c.Ideas
-		sum.Backlog += c.Backlog
-		sum.Blocked += c.Blocked
-		sum.Stalled += c.Stalled
-		sum.WaitingOnYou += c.WaitingOnYou
-		sum.IdeasForYou += c.IdeasForYou
-		sum.Queued += c.Queued
-		sum.DoneThisWeek += c.DoneThisWeek
-		sum.Dropped += c.Dropped
-		sum.InColumns += c.InColumns
 	}
-	return sum
+	return false
+}
+
+// peerWritesTaskboardOptions reports whether peer changes them.
+func peerWritesTaskboardOptions(peer string, groupID int64) bool {
+	for _, slug := range peerTaskboardOptionsWriteGrants {
+		if fedPeerAllows(peer, groupID, slug) {
+			return true
+		}
+	}
+	return false
+}
+
+// taskboardMachineOf is the linked node behind a request, as the task board sees it.
+func taskboardMachineOf(r *http.Request) taskboardseam.Machine {
+	str := func(key any) string { v, _ := r.Context().Value(key).(string); return v }
+	principal := str(taskboardPeerPrincipalKey{})
+	if a := peerGrantFromRequest(r); a != nil {
+		return taskboardseam.Machine{ID: a.peer, Author: a.author, Principal: cmp.Or(a.principal, principal), Agent: !a.operator, Granted: true}
+	}
+	// An unrestricted peer's request runs as this node's operator, its author attached (peerTaskboardAsLocal).
+	return taskboardseam.Machine{ID: str(taskboardPeerIDKey{}), Author: str(taskboardPeerAuthorKey{}), Principal: principal,
+		Agent: strings.Contains(principal, "/agent:")}
 }

@@ -115,7 +115,7 @@ func requireTaskboardOverLimit(w http.ResponseWriter, r *http.Request, g *db.Age
 // taskboardCallerIsOperator reports whether the caller is this node's
 // operator.
 func taskboardCallerIsOperator(r *http.Request) bool {
-	return confirmedAgentConv(r) == "" && callerIsHuman(r) && taskboardPeerAuthor(r) == ""
+	return need.Who.AgentConv(r) == "" && need.Who.Operator(r) && taskboardPeerAuthor(r) == ""
 }
 
 // taskboardCallerMayGoOver reports whether the caller may go over g's
@@ -131,25 +131,14 @@ func taskboardCallerMayGoOver(r *http.Request, g *db.AgentGroup) bool {
 	if g == nil || taskboardPeerAgent(r) {
 		return false
 	}
-	if a := peerGrantFromRequest(r); a != nil {
-		return a.operator && peerWritesTaskboardOptions(a.peer, g.ID)
-	}
-	// An unrestricted peer's request runs as this node's operator, its
-	// author attached (peerTaskboardAsLocal).
-	if id, _ := r.Context().Value(taskboardPeerIDKey{}).(string); id != "" {
-		return peerWritesTaskboardOptions(id, g.ID)
-	}
-	return false
+	id := need.Who.Machine(r).ID
+	return id != "" && need.Rights.MachineWritesOptions(id, g.ID)
 }
 
 // taskboardPeerAgent reports whether the caller is an agent of a linked node
 // (through an agent peer view).
 func taskboardPeerAgent(r *http.Request) bool {
-	if a := peerGrantFromRequest(r); a != nil {
-		return !a.operator
-	}
-	p, _ := r.Context().Value(taskboardPeerPrincipalKey{}).(string)
-	return strings.Contains(p, "/agent:")
+	return need.Who.Machine(r).Agent
 }
 
 // checkTaskboardLimit checks a change that leaves a task as want (on g's

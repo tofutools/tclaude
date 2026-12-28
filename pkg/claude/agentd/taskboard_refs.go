@@ -197,18 +197,6 @@ func withAddedTaskRefs(r *http.Request, kind, refURL, label string, addRefs []st
 	return list[0].Kind, list[0].URL, list[0].Label, list[1:], nil
 }
 
-// taskRefPRNumber is the number of a GitHub pull request or GitLab merge
-// request URL; ok is false for any other link.
-func taskRefPRNumber(rawURL string) (int, bool) {
-	if ref, ok := githubPRRefFromURL(rawURL); ok {
-		return ref.number, true
-	}
-	if ref, ok := gitlabMRRefFromURL(rawURL); ok {
-		return ref.number, true
-	}
-	return 0, false
-}
-
 // stampTaskRefStatus gives every ref in views what tclaude last read about
 // it. A pull request's status comes from the caches the agent rows read
 // (prStateKey identity, one batch read each), so a task's PR shows what an
@@ -223,7 +211,7 @@ func stampTaskRefStatus(views []core.TaskboardTaskView, whole bool) {
 	var urls []string
 	for i := range views {
 		for _, ref := range views[i].Refs {
-			if _, ok := taskRefPRNumber(ref.URL); ok {
+			if _, ok := need.PRs.Number(ref.URL); ok {
 				urls = append(urls, ref.URL)
 			}
 		}
@@ -231,19 +219,17 @@ func stampTaskRefStatus(views []core.TaskboardTaskView, whole bool) {
 	if len(urls) == 0 {
 		return
 	}
-	states, titles := cachedPresentedPRMetadata(urls)
-	checks := prChecksIndexFor(urls)
-	reviews := prReviewsIndexFor(urls)
+	prs := need.PRs.Read(urls)
 	for i := range views {
 		for _, ref := range views[i].Refs {
-			n, ok := taskRefPRNumber(ref.URL)
+			n, ok := need.PRs.Number(ref.URL)
 			if !ok {
 				continue
 			}
-			key := prStateKey(ref.URL)
-			ref.PR = &core.TaskboardRefPR{Number: n, State: states[key].state, Checks: checks[key], Reviews: reviews[key].Counts()}
+			pr := prs[ref.URL]
+			ref.PR = &core.TaskboardRefPR{Number: n, State: pr.State, Checks: pr.Checks, Reviews: pr.Reviews.Counts()}
 			if whole {
-				ref.PR.Title, ref.PR.Reviews = titles[key], reviews[key]
+				ref.PR.Title, ref.PR.Reviews = pr.Title, pr.Reviews
 			}
 		}
 	}
@@ -253,7 +239,7 @@ func stampTaskRefStatus(views []core.TaskboardTaskView, whole bool) {
 // and who reviewed them are read with the operator's login, so agents and the grants of a linked
 // node get neither, and nor does what is built for nobody in particular (a nil request).
 func taskboardShowsPRTitles(r *http.Request) bool {
-	return r != nil && callerIsHuman(r) && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil
+	return r != nil && need.Who.Operator(r) && !need.Who.ForMachine(r)
 }
 
 // taskRefTrackerCacheKey is the git cache key of a ref's issue, "" for a
@@ -275,7 +261,7 @@ func taskRefTrackerCacheKey(kind, refURL, label string) string {
 // A pull request's title is not for all of them (taskboardShowsPRTitles), so it is not kept.
 func saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status string) {
 	for _, u := range []string{refURL, resolvedURL} {
-		if _, pr := taskRefPRNumber(u); pr {
+		if _, pr := need.PRs.Number(u); pr {
 			return
 		}
 	}
@@ -300,7 +286,7 @@ func stampTaskRefTrackers(views []core.TaskboardTaskView) {
 	var keys []string
 	for i := range views {
 		for _, ref := range views[i].Refs {
-			if _, pr := taskRefPRNumber(ref.URL); pr {
+			if _, pr := need.PRs.Number(ref.URL); pr {
 				continue
 			}
 			label := ref.Label

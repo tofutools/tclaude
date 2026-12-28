@@ -767,7 +767,7 @@ func runServe(p *serveParams) error {
 		startSudoGrantsCleanup(cronStop)
 		// The last run's --ask-human prompts died with it: their board questions
 		// close (taskboard_mirror.go).
-		sweepMirroredApprovals()
+		theTaskboard.Questions.CloseLeftApprovals()
 		migrateStewardDefaultPermissions(cfg)
 		reconcileStewardAccess(cfg)
 		startOneShotDirectoryCleanup(cronStop)
@@ -831,8 +831,8 @@ func runServe(p *serveParams) error {
 
 		// Group task board housekeeping: archives and purges done and dropped
 		// tasks, hourly. Does nothing while features.taskboard is off.
-		startTaskboardSweep(cronStop)
-		startTaskboardIdleSweep(cronStop)
+		theTaskboard.Upkeep.Sweep(cronStop)
+		theTaskboard.Upkeep.IdleSweep(cronStop)
 
 		// Size-based rotation of ~/.tclaude/output.log. agentd holds the
 		// log fd for its whole life, so rotation renames the file and
@@ -1563,7 +1563,7 @@ func newV1Mux() *http.ServeMux {
 	mux.HandleFunc("POST /v1/groups/import/inspect", handleGroupImportInspect)
 	mux.HandleFunc("GET /v1/groups/transfers", handleGroupTransfers)
 	registerV1GroupRoutes(mux)
-	registerTaskboardRoutes(mux)
+	theTaskboard.Serve.Register(mux)
 	theChat.Routes.Register(mux)
 	registerAboutRoutes(mux)
 	registerManagedInstructionRoutes(mux)

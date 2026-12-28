@@ -198,7 +198,7 @@ func mirroredQuestionEnded(source, pick, why string) {
 func sweepMirroredApprovals() {
 	live := func(source string) bool {
 		id, ok := strings.CutPrefix(source, db.GroupTaskQuestionSourceApproval)
-		return ok && approvalIsPending(id)
+		return ok && need.Approvals.Pending(id)
 	}
 	if err := db.CloseGroupTaskQuestionsBySourcePrefix(db.GroupTaskQuestionSourceApproval,
 		"Expired: the daemon restarted", core.MirrorActorSystem, true, live); err != nil {
@@ -256,7 +256,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 			return
 		}
 		choice, _ := strconv.Atoi(key)
-		if _, fail := replyHumanMessage(r.Context(), core.HumanMessageReply{ID: id, Body: text, Choice: choice}); fail != nil {
+		if fail := need.Inbox.Reply(r.Context(), core.HumanMessageReply{ID: id, Body: text, Choice: choice}); fail != nil {
 			switch fail.Code {
 			case "not_found":
 				humanMessagesEnded([]int64{id}, "Deleted in Messages", core.MirrorActorSystem)
@@ -272,7 +272,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 			writeError(w, http.StatusBadRequest, "invalid_arg", "an access request takes a pick, no text")
 			return
 		}
-		if fail := answerApprovalFromBoard(id, key); fail != nil {
+		if fail := need.Approvals.Answer(id, key); fail != nil {
 			fail.Write(w)
 			return
 		}
@@ -280,7 +280,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		writeError(w, http.StatusConflict, "invalid_source", "unknown source "+q.Source)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("answered Q%d on %s via %s", q.N, t.ID, q.Source))
+	need.Audit.Detail(r, fmt.Sprintf("answered Q%d on %s via %s", q.N, t.ID, q.Source))
 	out, err := db.GetGroupTask(t.ID)
 	if err != nil {
 		writeTaskboardError(w, err)
@@ -302,18 +302,16 @@ func dismissMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.Agent
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the reason is too long")
 		return
 	}
-	results, dismissed := dismissDecisions([]int64{id}, db.HumanDismissedByOperator, why, nil)
-	if len(dismissed) == 0 {
-		if results[0].Code == "not_found" {
+	if code, msg, ok := need.Inbox.Dismiss(id, why); !ok {
+		if code == "not_found" {
 			humanMessagesEnded([]int64{id}, "Deleted in Messages", core.MirrorActorSystem)
 		} else {
 			syncMirroredHumanMessage(id)
 		}
-		writeError(w, http.StatusConflict, results[0].Code, results[0].Error)
+		writeError(w, http.StatusConflict, code, msg)
 		return
 	}
-	nudgeDismissedDecisions(dismissed, why)
-	setAuditDetail(r, fmt.Sprintf("dismissed Q%d on %s via %s", q.N, t.ID, q.Source))
+	need.Audit.Detail(r, fmt.Sprintf("dismissed Q%d on %s via %s", q.N, t.ID, q.Source))
 	out, err := db.GetGroupTask(t.ID)
 	if err != nil {
 		writeTaskboardError(w, err)

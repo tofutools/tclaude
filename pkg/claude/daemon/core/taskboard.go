@@ -173,3 +173,39 @@ const PermTaskboardColumns = "taskboard.columns"
 const PermTaskboardTransfer = "taskboard.transfer"
 
 const PermSelfTaskboard = "self.taskboard"
+
+// TaskboardCounts are a board's counts. Live is every open or blocked task
+// not parked in the backlog;
+// the stage buckets split the open ones: Stalled is assigned to an agent idle
+// past taskboard.idle_grace without reporting, InProgress is the other
+// started ones (WaitingOnYou the operator's, started or queued for it), Next
+// and Ideas are the rest in that stage, unassigned or held by an agent
+// (IdeasForYou the operator's ideas). Backlog counts the parked ones apart,
+// outside Live, blocked or not: they wait on nobody now. Queued (open with an
+// unmet dependency) overlaps the others. NeedsYou is WaitingOnYou: what needs
+// the operator is what is assigned to it (tk_3cb51ce0). A blocked or stalled
+// task is only that, not the operator's to act on.
+type TaskboardCounts struct {
+	Live       int `json:"live"`
+	NeedsYou   int `json:"needs_you"`
+	InProgress int `json:"in_progress"`
+	Next       int `json:"next"`
+	Ideas      int `json:"ideas"`
+	// Backlog counts the tasks parked in the backlog (tk_5d2547b0).
+	Backlog int `json:"backlog"`
+	Blocked int `json:"blocked"`
+	Stalled int `json:"stalled"`
+	// WaitingOnYou counts the live tasks assigned to the operator (a blocked
+	// one counts in Blocked too), and the open questions on the other live
+	// tasks; NeedsYou is the same count.
+	WaitingOnYou int `json:"waiting_on_you"`
+	// IdeasForYou counts the ideas the operator holds to triage
+	// (tk_3826822a); they are not waiting on it.
+	IdeasForYou  int `json:"ideas_for_you,omitempty"`
+	Queued       int `json:"queued"`
+	DoneThisWeek int `json:"done_this_week"`
+	Dropped      int `json:"dropped"`
+	// InColumns counts the open tasks in the board's custom columns
+	// (per column in the group's Columns), so the buckets add up to Live.
+	InColumns int `json:"in_columns,omitempty"`
+}

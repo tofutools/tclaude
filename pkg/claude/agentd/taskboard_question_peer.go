@@ -68,7 +68,7 @@ func mailTaskboardAnswerToPeer(t *db.GroupTask, q *db.GroupTaskQuestion, subject
 		slog.Info("taskboard: the asking node is not a trusted peer; answer not mailed", "task", t.ID, "peer", instance)
 		return
 	}
-	if _, err := queueFederatedEnvelope(fedOutgoing{
+	if err := need.Mail.ToMachine(core.FedOutgoing{
 		Peer: peer, Kind: proto.KindMail, ToAgent: agentID, ToLabel: agentID + "@" + peerDisplay(peer),
 		Subject: subject, Preview: body, Ttl: core.FedMailTTL,
 		Payload: proto.MailPayload{Subject: subject, Body: body, TaskboardAnswer: taskboardQuestionMailKey(t.ID, q.N)},

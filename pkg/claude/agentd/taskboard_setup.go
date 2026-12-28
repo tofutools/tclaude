@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
 )
 
 // A board's setup travels with its group (docs/taskboard.md "Carrying a
@@ -99,21 +100,12 @@ func sanitizeTaskboardSetup(tb *groupexport.Taskboard, existing []string) (*grou
 	return out, warnings
 }
 
-// taskboardSetupView is a setup as a preview shows it: the columns, the
-// hidden built-in columns, and the option keys it sets.
-type taskboardSetupView struct {
-	Columns       []groupexport.TaskboardColumn `json:"columns,omitempty"`
-	BuiltinStates map[string]string             `json:"builtin_states,omitempty"`
-	// Set lists the option keys the setup sets (boardopts.Options.SetKeys).
-	Set []string `json:"set,omitempty"`
-}
-
 // taskboardSetupViewOf describes tb for a preview; nil for none.
-func taskboardSetupViewOf(tb *groupexport.Taskboard) *taskboardSetupView {
+func taskboardSetupViewOf(tb *groupexport.Taskboard) *taskboardseam.SetupPreview {
 	if tb == nil {
 		return nil
 	}
-	v := &taskboardSetupView{Columns: tb.Columns, BuiltinStates: tb.BuiltinStates}
+	v := &taskboardseam.SetupPreview{Columns: tb.Columns, BuiltinStates: tb.BuiltinStates}
 	if o, err := boardopts.Parse(string(tb.Options)); err == nil {
 		slugs := make([]string, 0, len(tb.Columns))
 		for _, c := range tb.Columns {
@@ -158,15 +150,4 @@ func templateTaskboard(raw string) *groupexport.Taskboard {
 		return nil
 	}
 	return &tb
-}
-
-// tracedSetupJudged is after as a peer's write of it is judged when its board
-// setup was traced from a board the peer reads or kept from the template
-// (before; nil for a new one): the setup is then not the peer's writing.
-func tracedSetupJudged(after templateJSON, before *templateJSON) templateJSON {
-	after.Taskboard = nil
-	if before != nil {
-		after.Taskboard = before.Taskboard
-	}
-	return after
 }

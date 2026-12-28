@@ -311,8 +311,8 @@ func taskboardAttachmentViews(atts []db.GroupTaskAttachment) []core.TaskboardAtt
 		// caches, keyed by its path, hold for every later snapshot.
 		if path, err := taskBlobPath(a.SHA256); err == nil {
 			probe := &db.HumanMessageAttachment{Filename: a.Name, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: path}
-			v.Previewable = humanMessageAttachmentPreviewable(probe)
-			v.Markdown = humanMessageAttachmentMarkdown(probe)
+			v.Previewable = need.Inbox.Previewable(probe)
+			v.Markdown = need.Inbox.Markdown(probe)
 			v.Video = core.HumanMessageAttachmentVideoType(probe) != ""
 			v.Audio = core.HumanMessageAttachmentAudioType(probe) != ""
 		}
@@ -359,7 +359,7 @@ func handleTaskboardAttach(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	for _, a := range added {
 		names = append(names, a.Name)
 	}
-	setAuditDetail(r, fmt.Sprintf("attached %s to %s", strings.Join(names, ", "), t.ID))
+	need.Audit.Detail(r, fmt.Sprintf("attached %s to %s", strings.Join(names, ", "), t.ID))
 	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }
 
@@ -445,7 +445,7 @@ func handleTaskboardDetach(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, fmt.Sprintf("detached %s from %s", a.Name, t.ID))
+	need.Audit.Detail(r, fmt.Sprintf("detached %s from %s", a.Name, t.ID))
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 

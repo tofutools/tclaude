@@ -25,6 +25,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -109,7 +110,7 @@ func handleGroupExport(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	}
 	// The board's setup rides along unless left out (board_options=false),
 	// or the calling agent may not read the board's options.
-	board := !core.QueryFalse(r.URL.Query().Get("board_options")) && agentCarriesTaskboardSetup(r, g)
+	board := !core.QueryFalse(r.URL.Query().Get("board_options")) && theTaskboard.Access.CarriesSetup(r, g)
 	chat, said, err := theChat.Groups.Export(r, g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "export: chat: "+err.Error())
@@ -551,7 +552,7 @@ type importInspection struct {
 	// Taskboard is the board setup the file carries (options, custom
 	// columns), as it would land; absent when it carries none. The import
 	// leaves it out with board_options=false.
-	Taskboard *taskboardSetupView `json:"taskboard,omitempty"`
+	Taskboard *taskboardseam.SetupPreview `json:"taskboard,omitempty"`
 	// Chat says what the import brings of the group's chat ("3 open
 	// channels, 412 posts; left out: ..."); chat=false leaves it out.
 	Chat string `json:"chat,omitempty"`
@@ -603,7 +604,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	foreignWarnings = append(foreignWarnings, nameImportOperatorMail(exp)...)
 	// The board's setup is previewed as the file carries it, checked: the
 	// import may still leave it out (board_options=false).
-	board, boardWarnings := sanitizeTaskboardSetup(exp.Taskboard, nil)
+	board, boardWarnings := theTaskboard.Setup.Clean(exp.Taskboard, nil)
 	foreignWarnings = append(foreignWarnings, boardWarnings...)
 	chatWarnings, err := theChat.Groups.Import(exp, keep.noChat, keep.fromPeer)
 	if err != nil {
@@ -612,7 +613,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	foreignWarnings = append(foreignWarnings, chatWarnings...)
 
 	insp := &importInspection{
-		Taskboard:        taskboardSetupViewOf(board),
+		Taskboard:        theTaskboard.Setup.Preview(board),
 		Chat:             core.ImportedChatText(exp),
 		CarriedWorkflows: decoded.workflows(),
 		Signatures:       decoded.signatures(),
@@ -903,7 +904,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		exp.Taskboard = nil
 	} else {
 		var boardWarnings []string
-		exp.Taskboard, boardWarnings = sanitizeTaskboardSetup(exp.Taskboard, nil)
+		exp.Taskboard, boardWarnings = theTaskboard.Setup.Clean(exp.Taskboard, nil)
 		foreignWarnings = append(foreignWarnings, boardWarnings...)
 	}
 	chatWarnings, err := theChat.Groups.Import(exp, keep.noChat, keep.fromPeer)

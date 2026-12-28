@@ -53,11 +53,11 @@ var taskboardColumnRoutes = []struct {
 	pattern string
 	handler http.HandlerFunc
 }{
-	{"GET /v1/groups/{name}/taskboard/columns", v1GroupRoute(handleTaskboardColumnsGet)},
-	{"POST /v1/groups/{name}/taskboard/columns", v1GroupRoute(handleTaskboardColumnAdd)},
-	{"PATCH /v1/groups/{name}/taskboard/columns/{slug}", v1GroupRoute(handleTaskboardColumnChange)},
-	{"DELETE /v1/groups/{name}/taskboard/columns/{slug}", v1GroupRoute(handleTaskboardColumnRemove)},
-	{"POST /v1/groups/{name}/taskboard/columns/{slug}/state", v1GroupRoute(handleTaskboardColumnState)},
+	{"GET /v1/groups/{name}/taskboard/columns", taskboardGroupRoute(handleTaskboardColumnsGet)},
+	{"POST /v1/groups/{name}/taskboard/columns", taskboardGroupRoute(handleTaskboardColumnAdd)},
+	{"PATCH /v1/groups/{name}/taskboard/columns/{slug}", taskboardGroupRoute(handleTaskboardColumnChange)},
+	{"DELETE /v1/groups/{name}/taskboard/columns/{slug}", taskboardGroupRoute(handleTaskboardColumnRemove)},
+	{"POST /v1/groups/{name}/taskboard/columns/{slug}/state", taskboardGroupRoute(handleTaskboardColumnState)},
 }
 
 // taskboardBuiltinColumnStates is the state of g's built-in columns that are
@@ -207,10 +207,10 @@ func requireTaskboardColumnsManage(w http.ResponseWriter, r *http.Request, g *db
 	if !taskboardEnabled(w) {
 		return false
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardColumns, g); !ok {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardColumns, g); !ok {
 		return false
 	}
-	return requireGroupActive(w, g)
+	return need.Rights.GroupActive(w, g)
 }
 
 // POST /v1/groups/{name}/taskboard/columns/{slug}/state {state} — show,
@@ -255,7 +255,7 @@ func handleTaskboardColumnState(w http.ResponseWriter, r *http.Request, g *db.Ag
 		writeTaskboardColumnError(w, err, true)
 		return
 	}
-	setAuditDetail(r, "column "+slug+" "+state)
+	need.Audit.Detail(r, "column "+slug+" "+state)
 	// A column no longer cordoned takes the first in line for it.
 	taskboardFillLanes(g)
 	writeTaskboardColumns(w, http.StatusOK, g)
@@ -298,7 +298,7 @@ func handleTaskboardColumnAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 		writeTaskboardColumnError(w, err, false)
 		return
 	}
-	setAuditDetail(r, "added column "+slug)
+	need.Audit.Detail(r, "added column "+slug)
 	writeTaskboardColumns(w, http.StatusCreated, g)
 }
 
@@ -335,7 +335,7 @@ func handleTaskboardColumnChange(w http.ResponseWriter, r *http.Request, g *db.A
 		writeTaskboardColumnError(w, err, !taskboardColumnExists(g, slug))
 		return
 	}
-	setAuditDetail(r, "changed column "+slug)
+	need.Audit.Detail(r, "changed column "+slug)
 	writeTaskboardColumns(w, http.StatusOK, g)
 }
 
@@ -352,7 +352,7 @@ func handleTaskboardColumnRemove(w http.ResponseWriter, r *http.Request, g *db.A
 		return
 	}
 	pruneTaskboardOptionsColumn(g, taskboardActor(r))
-	setAuditDetail(r, fmt.Sprintf("removed column %s (%d tasks back to next)", slug, len(moved)))
+	need.Audit.Detail(r, fmt.Sprintf("removed column %s (%d tasks back to next)", slug, len(moved)))
 	cols, err := core.TaskboardColumnViews(g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())

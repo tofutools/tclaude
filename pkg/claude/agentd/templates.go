@@ -185,7 +185,7 @@ func templateToJSON(t *db.GroupTemplate) templateJSON {
 		Rhythms:           []rhythmJSON{},
 		WaveMaxWait:       t.WaveMaxWait,
 		OwnerScopes:       ownerScopesWireOmitEmpty(t.OwnerScopesJSON),
-		Taskboard:         templateTaskboard(t.TaskboardJSON),
+		Taskboard:         theTaskboard.Setup.Stored(t.TaskboardJSON),
 	}
 	for _, e := range t.WorkPattern {
 		out.WorkPattern = append(out.WorkPattern, workPatternEntryJSON{SendTo: e.SendTo, Value: e.Value})
@@ -577,7 +577,7 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	// outside (an import) was sanitized first, so what fails here is the
 	// caller's own to fix.
 	if body.Taskboard != nil {
-		clean, warnings := sanitizeTaskboardSetup(body.Taskboard, nil)
+		clean, warnings := theTaskboard.Setup.Clean(body.Taskboard, nil)
 		if len(warnings) > 0 {
 			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_taskboard", Msg: strings.Join(warnings, "; ")}
 		}
