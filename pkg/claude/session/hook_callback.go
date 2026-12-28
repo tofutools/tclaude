@@ -839,6 +839,7 @@ func applyHook(ctx context.Context, input HookCallbackInput, envSessionID string
 
 	state.Updated = time.Now()
 
+	previousConv := state.ConvID
 	advanceHookConv(state, input, envSessionID, amb)
 	refreshHookIdentity(state, input, envSessionID, amb, adoptingConv)
 
@@ -846,6 +847,9 @@ func applyHook(ctx context.Context, input HookCallbackInput, envSessionID string
 	slog.Debug("updating session", "session_id", state.ID, "status", state.Status, "subagent_count", state.SubagentCount, "module", "hooks")
 	if err := SaveSessionState(state); err != nil {
 		return err
+	}
+	if previousConv != "" && state.ConvID != previousConv {
+		resetHookTelemetryForNewConv(state)
 	}
 	afterHookSaved(state, input, prevStatus, stopped, amb)
 	return nil

@@ -11,12 +11,6 @@ import (
 // /clear rotates the conv-id; needsIdentityMigration / migrateClearedIdentity
 // handle moving the agent's identity across that rotation.
 func advanceHookConv(state *SessionState, input HookCallbackInput, envSessionID string, amb HookAmbient) {
-	previous := state.ConvID
-	defer func() {
-		if previous != "" && state.ConvID != previous {
-			resetHookTelemetryForNewConv(state)
-		}
-	}()
 	if input.ConvID != "" && state.ConvID != input.ConvID {
 		switch {
 		case envSessionID == "" || state.ConvID == "" || amb.InTaskRunnerHook():
@@ -180,8 +174,9 @@ func refreshHookIdentity(state *SessionState, input HookCallbackInput, envSessio
 // a pi or Vibe pane moves to another conversation (/clear, /new, a resume
 // switch). Their hooks are the meter's only writer and the row outlives the
 // conversation, so the old figures would otherwise carry over until the new
-// conversation's first model response. It runs only once the row has moved,
-// so a deferred identity migration resets nothing early.
+// conversation's first model response. The caller runs it only once the row's
+// new conversation is saved, so neither a deferred identity migration nor a
+// failed save zeroes the old conversation's figures.
 func resetHookTelemetryForNewConv(state *SessionState) {
 	if state.Harness != harness.PiName && state.Harness != harness.VibeName {
 		return
