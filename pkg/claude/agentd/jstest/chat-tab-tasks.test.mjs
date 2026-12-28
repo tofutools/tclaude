@@ -20,6 +20,9 @@ test('a task is as its board has it now, else as it came; hidden and deleted one
   const now = tasksOf(state, new Map([['tk_00000001', { kind: 'task', ...task(1, DONE) }], ['tk_00000002', { id: 'tk_00000002', hidden: true }]]));
   assert.deepEqual(now.map(({ status, title }) => [status, title]), [['done', 'Task 1'], ['', 'Task 2'], [undefined, undefined], [undefined, undefined]]);
   assert.equal(countText(now), '4 tasks, 1 done');
+  assert.equal(countText([task(1, DONE), task(2, { status: 'dropped' }), task(3)]), '3 tasks, 1 done, 1 dropped');
+  assert.equal(countText([task(1), task(2, { status: 'dropped' })]), '2 tasks, 1 dropped');
+  assert.equal(countText([task(1), task(2)]), '2 tasks');
   assert.equal(allOver(now), false);
   assert.equal(allOver([task(1, DONE), task(2, { status: 'dropped' }), { id: 'tk_00000004', gone: 'deleted' }]), true);
   assert.equal(allOver([task(2, { status: 'dropped' })]), false);

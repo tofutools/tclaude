@@ -70,13 +70,20 @@ func (t chatThread) taskWords() string {
 		}
 		return "  1 task"
 	}
-	done := 0
+	done, dropped := 0, 0
 	for _, one := range t.Tasks {
-		if one.Status == "done" {
+		switch one.Status {
+		case "done":
 			done++
+		case "dropped":
+			dropped++
 		}
 	}
-	return fmt.Sprintf("  %d tasks, %d done", len(t.Tasks), done)
+	words := fmt.Sprintf("  %d tasks, %d done", len(t.Tasks), done)
+	if dropped > 0 { // so that one sees how many remain
+		words += fmt.Sprintf(", %d dropped", dropped)
+	}
+	return words
 }
 
 func printChatThreadTasks(stdout io.Writer, t chatThread) {
