@@ -104,7 +104,7 @@ launch() {
   # foreground, its parent is this script.
   (
     cd "$root/pkg/claude/agentd" &&
-    exec env HOME="$work/home" TMPDIR="$work/tmp" \
+    exec env HOME="$work/home" TMPDIR="$work/tmp" GOTMPDIR="$work/tmp" \
       XDG_CONFIG_HOME="$work/xdg/config" XDG_CACHE_HOME="$work/xdg/cache" \
       XDG_DATA_HOME="$work/xdg/data" XDG_STATE_HOME="$work/xdg/state" \
       XDG_RUNTIME_DIR="$work/xdg/runtime" \
