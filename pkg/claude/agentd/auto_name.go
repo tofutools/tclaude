@@ -132,6 +132,7 @@ var autoNameUnsupported = map[string]string{
 	harness.CopilotName:  "Copilot has no tested host-control sandbox posture for unattended naming",
 	harness.OpenCodeName: "OpenCode has no tested host-control sandbox posture for unattended naming",
 	harness.ShellName:    "shell has no model",
+	harness.VibeName:     "Vibe has no Ask surface yet",
 }
 
 func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {

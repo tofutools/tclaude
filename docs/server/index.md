@@ -24,7 +24,7 @@ shapes so the choice is easy:
 |---|---|---|
 | `agentd` | The daemon: API, dashboard, scheduler, spawns. `tclaude agentd serve`, or the standalone `tclaude-agentd serve` (same code; keep `tclaude` on `PATH` beside it). | You, via your supervisor. |
 | The tclaude tmux server | `tmux -L tclaude`. Every agent pane lives in it. | Whatever first creates a session, normally `agentd` on the first spawn. You can also run it as its own unit (see [systemd](systemd.md#keeping-agents-alive-across-agentd-restarts)). |
-| The harness CLIs | `claude`, `codex`, `opencode`, `copilot`, `gemini`, `pi`. One per agent, inside its pane. | `agentd`, through `tclaude session new`. They must be on the `PATH` that `agentd` and the tmux server see. |
+| The harness CLIs | `claude`, `codex`, `opencode`, `copilot`, `gemini`, `pi`, `vibe`. One per agent, inside its pane. | `agentd`, through `tclaude session new`. They must be on the `PATH` that `agentd` and the tmux server see. |
 
 `agentd` itself can stop and start without touching running agents. It picks
 up the panes it finds on the tclaude tmux server. The tmux server is the part

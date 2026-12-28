@@ -78,3 +78,36 @@ func TestHumanInputGuardSubmittedTurnDoesNotRetry(t *testing.T) {
 	require.NoError(t, err, "the submitted turn must be acknowledged rather than replayed")
 	require.Equal(t, []string{"nudge", "Enter"}, keys, "the workaround Enter must not answer the new dialog")
 }
+
+// The Vibe screens are captured from Vibe 3.2.9 panes. Without a tclaude hook,
+// this screen check is the only thing that keeps a pasted message and its
+// Enter from answering them.
+func TestScreenAwaitsHumanInputVibeDialogs(t *testing.T) {
+	approval := "□ Running 1 command, thought\n" +
+		"│ Permission for the file_system.bash tool (touch *)                │\n" +
+		"│   1. Allow once                                                   │\n" +
+		"│   4. Deny                                                         │\n" +
+		"│ ↑↓/jk navigate  Enter select  Esc reject                          │\n"
+	question := "⢀⣀ User input required… (0s)\n" +
+		"│ Do you prefer red or blue?                                        │\n" +
+		"│   1. Red                                                          │\n" +
+		"│ ↑↓/jk navigate  Enter select  Esc cancel                          │\n"
+	trust := "│                    Detected in current folder:                    │\n" +
+		"│                            • AGENTS.md                            │\n" +
+		"│                         Trust this folder?                        │\n" +
+		"│                 1. Trust folder    2. Don't trust                 │\n"
+	for name, screen := range map[string]string{"approval": approval, "question": question, "trust": trust} {
+		require.True(t, ScreenAwaitsHumanInput(screen), name)
+	}
+	for _, text := range []string{
+		"model says: you need permission for the deploy step",
+		"> should I trust this folder? I don't trust it",
+		"Enter select is a keybinding; Esc reject closes dialogs",
+		"│ The Vibe dialog says User input required. Use Enter select or Esc cancel. │",
+		"│ It asks Permission for the bash tool, then Enter select and Esc reject. │\n" +
+			"│ Trust this folder? 1. Trust folder 2. Don't trust, it says.            │",
+		"> what does ↑↓/jk navigate Enter select Esc cancel mean after User input required?",
+	} {
+		require.False(t, ScreenAwaitsHumanInput(text), text)
+	}
+}

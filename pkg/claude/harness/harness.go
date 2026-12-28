@@ -86,6 +86,16 @@ type Harness struct {
 	AvailabilityCredentialEnv []string
 	// UsableWithoutCredentials identifies credential-free harnesses.
 	UsableWithoutCredentials bool
+	// RuntimeProcessNames lists further names the running harness has in the
+	// process table when that differs from Spawn.Binary(): Vibe's `vibe` is a
+	// launcher that execs a native `vibe-rs`. SpawnBinaries includes them so
+	// the process-tree walks recognise the harness ancestor.
+	RuntimeProcessNames []string
+	// ResumeKeepsModel marks a harness whose resume ignores a model or effort
+	// flag: the session keeps what it was saved with (Vibe applies --model
+	// and --thinking to new sessions only). A same-harness morph that changes
+	// either is refused, since the relaunch would disagree with the record.
+	ResumeKeepsModel bool
 
 	// Spawn builds the in-tmux launch command + resume form.
 	Spawn Spawner
@@ -678,6 +688,9 @@ type BuiltinOSSandboxInvalidError struct {
 	// refusal names the property this harness is actually missing. Empty falls
 	// back to the plain absence sentence.
 	Reason string
+	// OffOnly drops tclaude's sandbox from the remedy, for a harness that
+	// cannot run under it either (no TclaudeLayerMode).
+	OffOnly bool
 }
 
 func (e *BuiltinOSSandboxInvalidError) Error() string {
@@ -689,10 +702,12 @@ func (e *BuiltinOSSandboxInvalidError) Error() string {
 	if reason == "" {
 		reason = name + " has no built-in OS sandbox"
 	}
-	return fmt.Sprintf(
-		"sandbox implementation %q is invalid for %s: %s; "+
-			"use tclaude’s sandbox or spawn with the sandbox off",
-		"harness-builtin", name, reason)
+	remedy := "use tclaude’s sandbox or spawn with the sandbox off"
+	if e.OffOnly {
+		remedy = "spawn with the sandbox off"
+	}
+	return fmt.Sprintf("sandbox implementation %q is invalid for %s: %s; %s",
+		"harness-builtin", name, reason, remedy)
 }
 
 // ValidateHarnessBuiltinOSSandbox rejects a harness-builtin pin when the
@@ -704,14 +719,16 @@ func ValidateHarnessBuiltinOSSandbox(h *Harness) error {
 	}
 	name := ""
 	reason := ""
+	offOnly := false
 	if h != nil {
 		name = h.DisplayName
 		if name == "" {
 			name = h.Name
 		}
 		reason = h.BuiltinOSSandboxAbsenceReason
+		offOnly = strings.TrimSpace(h.TclaudeLayerMode) == ""
 	}
-	return &BuiltinOSSandboxInvalidError{Harness: name, Reason: reason}
+	return &BuiltinOSSandboxInvalidError{Harness: name, Reason: reason, OffOnly: offOnly}
 }
 
 // IsBuiltinOSSandboxInvalid reports whether err is the semantic applicability
@@ -856,6 +873,7 @@ func SpawnBinaries() []string {
 		// ordinary terminals eligible for hook attribution.
 		if h.Spawn != nil && h.Name != ShellName {
 			out = append(out, h.Spawn.Binary())
+			out = append(out, h.RuntimeProcessNames...)
 		}
 	}
 	return out

@@ -60,7 +60,8 @@ The daemon authenticates every request without tokens for agents. It reads
 the connecting process's PID from the kernel (Unix socket peer
 credentials), then walks the host process tree looking for a recognized
 harness runtime — any registered harness binary (`claude`, `codex`, `opencode`,
-`copilot`, `gemini`, `pi`) or Claude Code's `node`.
+`copilot`, `gemini`, `pi`, `vibe` and the native `vibe-rs` it execs) or Claude
+Code's `node`.
 Recognition uses the process name or the kernel-reported executable path
 (`/proc/<pid>/exe`), because `argv[0]` and the comm name are spoofable.
 
@@ -296,7 +297,7 @@ it only if the main transcript recorded a compaction. If the transcript can't
 be read it sends the message anyway.
 
 Claude Code, Codex, OpenCode, pi and Copilot all report compactions. Gemini CLI
-does not, so a Gemini agent gets nothing after one; see
+and Mistral Vibe do not, so a Gemini or Vibe agent gets nothing after one; see
 [Startup-context re-injection](harnesses.md#startup-context-re-injection).
 
 The rest of tclaude waits for the same answer. A compaction that might be a

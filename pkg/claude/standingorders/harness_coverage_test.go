@@ -15,6 +15,10 @@ func TestRegisteredHarnessHookCoverage(t *testing.T) {
 			continue
 		}
 		require.Contains(t, KnownHarnesses, name)
+		if name == harness.VibeName {
+			// No tclaude hook source yet, so no baseline to install.
+			continue
+		}
 		// OpenCode's catalog is the observation stream. Every hook-based harness
 		// must have a selectable baseline, matching what setup actually installs.
 		require.NotEmpty(t, hookevents.BaselineEvents(name), "declare hook support for %s", name)

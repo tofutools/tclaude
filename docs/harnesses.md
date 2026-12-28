@@ -5,7 +5,7 @@ tclaude-managed tmux pane. tclaude is harness-agnostic: sessions,
 conversations, `ask`, agent groups, lifecycle, and the dashboard all work
 across every harness, and a group can freely mix them.
 
-Six coding harnesses and one shell pseudo-harness are supported:
+Seven coding harnesses and one shell pseudo-harness are supported:
 
 | `--harness` | Harness | Binary in the pane |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ Six coding harnesses and one shell pseudo-harness are supported:
 | `copilot` | GitHub Copilot CLI | `copilot` |
 | `gemini` | Google Gemini CLI (beta) | `gemini` |
 | `pi` | pi (beta) | `pi` |
+| `vibe` | Mistral Vibe (beta) | `vibe` |
 | `shell` | ordinary shell (no model) | `$SHELL` or `/bin/sh` |
 
 tclaude owns everything around the pane — the tmux session, status tracking,
@@ -65,7 +66,7 @@ takes `--harness`. When the flag is omitted, resolution is:
    implementation, approval, and the other per-launch knobs; see
    [Sessions](sessions.md)).
 3. **First installed harness** — Claude Code is checked first; otherwise the
-   registry is walked in sorted order (codex, copilot, gemini, opencode, pi) and the first
+   registry is walked in sorted order (codex, copilot, gemini, opencode, pi, vibe) and the first
    harness whose binary is on `PATH` wins. With nothing installed the launch
    reports the missing `claude` executable.
 
@@ -99,38 +100,38 @@ warning. Model and effort are remembered by the harness itself.
 
 ✅ yes · ⚠️ partial / with caveats · ❌ no
 
-| Capability | Claude Code | Codex CLI | OpenCode | Copilot CLI | Gemini CLI | pi | Shell |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | Yes, HTTP Responses BYOK | No: native Gemini dialect | No: not yet bound | No |
-| Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ✅ | ✅ | ✅ | ✅ spawn only |
-| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ✅ buffered | ✅ buffered | ✅ live-streamed | ❌ |
-| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ |
-| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ |
-| [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ✅ images by path | ✅ | ✅ | ❌ |
-| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ durable inbox only; never injected into the shell |
-| Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no model |
-| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook source |
-| Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ no model |
-| Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ❌ |
-| Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ❌ |
-| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ |
-| Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ❌ |
-| [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ |
-| [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ use tclaude-layer |
-| Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy |
-| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux only; no Darwin carriage smoke | ❌ no shell carriage smoke |
-| Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ | ✅ | ✅ the only boundary | ✅ |
-| Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ |
-| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
-| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | ❌ |
-| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | — |
-| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ approval posture picks the tool set | ❌ |
-| Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — n/a |
+| Capability | Claude Code | Codex CLI | OpenCode | Copilot CLI | Gemini CLI | pi | Vibe | Shell |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | Yes, HTTP Responses BYOK | No: native Gemini dialect | No: not yet bound | No: not yet bound | No |
+| Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
+| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ✅ buffered | ✅ buffered | ✅ live-streamed | ❌ not yet | ❌ |
+| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
+| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
+| [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
+| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only; no status hooks yet | ⚠️ durable inbox only; never injected into the shell |
+| Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
+| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook events yet | ❌ no hook source |
+| Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
+| Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
+| Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
+| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no hooks yet | ❌ |
+| Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ❌ | ❌ |
+| [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ | ❌ |
+| [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ no native sandbox | ❌ use tclaude-layer |
+| Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy |
+| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux only; no Darwin carriage smoke | ❌ no carriage smoke yet | ❌ no shell carriage smoke |
+| Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
+| Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
+| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
+| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | ❌ (plugin hooks are a follow-up) | ❌ |
+| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
+| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ approval posture picks the tool set | ❌ | ❌ |
+| Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
 
 ### Cross-harness history translation
 
@@ -1079,6 +1080,67 @@ stops asking.
 
 `tclaude ask` and prompt-based name refinement are supported; see
 [Asking questions](ask.md) for pi's one-shot behavior.
+
+## Mistral Vibe
+
+`--harness vibe` drives [Mistral Vibe](https://github.com/mistralai/mistral-vibe)
+in a tmux pane. Support is at the minimum bar from
+[Adding a harness](adding-a-harness.md), checked against Vibe 3.2.9:
+
+- **Launch and resume.** A fresh launch runs under a tclaude-minted id
+  (`vibe --session-id <uuid>`), so the agent is enrolled before the pane
+  starts; a resume is `vibe --resume <uuid>`. The first turn is passed after a
+  `--`, so a briefing that starts with `-` is never read as an option.
+- **Model and effort.** `--model` takes an alias from Vibe's own model list
+  (the account's Mistral catalog plus any provider configured in
+  `~/.vibe/config.toml`); `--effort` renders `--thinking`
+  (`off`, `low`, `medium`, `high`, `xhigh`, `max`). Vibe applies both to new
+  sessions only; a resumed session keeps what it was saved with, so a
+  same-harness morph that changes the model or effort is refused. Spawn a
+  fresh agent instead.
+- **In-pane commands.** Rename types `/rename <title>`, compaction `/compact`
+  and a soft stop `/exit`.
+- **Process name.** `vibe` is a launcher that execs a bundled native
+  `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
+  `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
+  process tree and are identified as that agent. An organization config can
+  still force Vibe's shared app server, and the launch setting cannot override
+  it, so check that your organization config leaves it off. A shared server
+  runs detached from every pane, so its tools' calls carry no agent identity:
+  they are never attributed to another agent, and calls that need an identity
+  are refused unless they present the operator token, which an unsandboxed
+  process can read like any other tclaude state.
+- **Who can start Vibe agents.** For now only the operator can spawn a Vibe
+  agent, and a Vibe agent cannot spawn others: Vibe declares no approval
+  posture yet, which spawn lineage needs on both sides.
+- **Sandbox.** Vibe has no sandbox of its own and does not run under
+  tclaude's sandbox yet, so a Vibe agent runs with the sandbox off. With
+  tclaude's sandbox as the install default, a Vibe spawn falls back to the
+  sandbox off and the spawn answer says so; an explicit `harness-builtin` is
+  refused.
+
+!!! warning "Folder trust"
+    Vibe asks "Trust this folder?" the first time it starts in a folder (or a
+    git repository) containing `AGENTS.md`, `.vibe/` or `.agents/`. A detached
+    agent waits on that dialog until someone answers it in the pane.
+    `--trust-dir` is not wired for Vibe yet. Trust the folder once in Vibe (the
+    answer is kept in `~/.vibe/trusted_folders.toml`), or pass `--trust` through
+    for a single launch.
+
+Not yet supported: conversation listing and search, `tclaude ask`, live
+status hooks (Vibe plugins can ship a `hooks.toml`; a tclaude plugin is the
+planned bridge), approval and sandbox postures, and usage reporting. Until
+hooks land, exit is detected by the reaper's tmux/PID liveness only.
+
+Pass-through arguments that would make the pane disagree with the recorded
+launch are refused: identity and directory (`--resume`, `-c`, `--session-id`,
+`--workdir`, `--worktree`), headless mode (`-p` and its budgets), `--model`
+and `--thinking`, approval (`--approval-policy`, `--auto-approve`/`--yolo`,
+`--smart-approve`, `--agent`), and options that exit before the TUI starts.
+Set Vibe's default approval policy or agent in `~/.vibe/config.toml` instead.
+`VIBE_CWD` is Vibe's environment form of `--workdir`; do not set it in a spawn
+profile's environment, since the pane would then run somewhere other than the
+recorded directory.
 
 ## Related pages
 

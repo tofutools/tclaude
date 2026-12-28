@@ -73,6 +73,16 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 		return nil, err
 	}
 	params.Model = model
+	// A terminal resume fills neither field from a profile, so either one set
+	// here was typed; a harness that keeps the saved model on resume would
+	// drop it silently. Managed relaunches replay the recorded values, which
+	// the spawner omits harmlessly; a morph that changes them is refused in
+	// agentd.
+	if h.ResumeKeepsModel && strings.TrimSpace(params.Resume) != "" && !params.ManagedLaunch &&
+		(params.Model != "" || params.Effort != "") {
+		return nil, fmt.Errorf("%s keeps the model and effort a session was saved with when it resumes; "+
+			"drop --model/--effort, or start a fresh session with them", h.DisplayName)
+	}
 	if params.ModelProxy == "off" {
 		params.ModelProxy = ""
 	}

@@ -258,6 +258,10 @@ func resolveMorphTarget(h *harness.Harness, req morphRequest, prof *db.SpawnProf
 	}
 	model := pick(req.Model, p.Model)
 	effort := pick(req.Effort, p.Effort)
+	if !cross && h.ResumeKeepsModel && (model != nil || effort != nil) {
+		return form, fmt.Errorf("%s keeps the model and effort a session was saved with when it resumes, "+
+			"so a morph cannot change them; spawn a fresh agent with the model instead", h.DisplayName)
+	}
 	approval := pick(req.Approval, p.Approval)
 	tools := pick(req.Tools, p.ToolGovernance)
 	askTimeout := pick(req.AskTimeout, p.AskUserQuestionTimeout)

@@ -687,6 +687,7 @@ func (r *sessionReaper) tick(now time.Time) (reaped int) {
 // treatment. Gemini CLI joins the set for a stronger reason still: its own
 // docs call SessionEnd "best effort" — the CLI does not wait for the hook to
 // finish before exiting — so even a clean `/quit` may never be reported.
+// Mistral Vibe has no tclaude hook yet, so nothing reports its exit at all.
 //
 // The predicate this switch really encodes is "does the harness emit a
 // reliable session-END hook", which today is Claude Code alone; it is
@@ -702,7 +703,7 @@ func reaperFallbackExitReason(h string) string {
 	}
 	if h == harness.CodexName || h == harness.OpenCodeName ||
 		h == harness.CopilotName || h == harness.GeminiName ||
-		h == session.ShellHarnessName {
+		h == harness.VibeName || h == session.ShellHarnessName {
 		return ""
 	}
 	return unexpectedExitReason

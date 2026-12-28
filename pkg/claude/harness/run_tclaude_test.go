@@ -27,7 +27,9 @@ func TestRunsTclaude_EveryMode(t *testing.T) {
 			}
 			assert.False(t, runs("a mode of tomorrow"), "%s %s", name, axis)
 		}
-		judge("sandbox", h.Sandbox.Modes(), h.Sandbox.RunsTclaude)
+		if h.Sandbox != nil {
+			judge("sandbox", h.Sandbox.Modes(), h.Sandbox.RunsTclaude)
+		}
 		if h.Approval != nil {
 			judge("approval", h.Approval.Modes(), h.Approval.RunsTclaude)
 		}

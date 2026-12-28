@@ -161,6 +161,7 @@ var harnessUsageWindowUnavailable = map[string]string{
 	harness.OpenCodeName: "OpenCode has no single account quota across provider keys",
 	harness.ShellName:    "shell has no model",
 	harness.PiName:       "pi has no single account quota across the providers it talks to",
+	harness.VibeName:     "Vibe plan usage is not captured in its session store",
 }
 
 func harnessUsageWindows(harnessName string, idleTimeout time.Duration, now time.Time) []harnessUsageWindow {

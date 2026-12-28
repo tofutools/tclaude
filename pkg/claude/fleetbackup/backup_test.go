@@ -504,3 +504,19 @@ func TestRestoreOfALinkedFolderInsideAnother(t *testing.T) {
 		})
 	}
 }
+
+// Vibe's API key file stays out when VIBE_HOME sits inside a folder that is
+// backed up whole, while a .env of anything else stays in.
+func TestPlanLeavesVibeKeyOutUnderABackedUpFolder(t *testing.T) {
+	home := newHome(t)
+	write(t, home, ".tclaude/vibe/.env", planted)
+	write(t, home, ".tclaude/vibe/config.toml", "x")
+	write(t, home, "work/.env", "keep")
+	t.Setenv("VIBE_HOME", filepath.Join(home, ".tclaude/vibe"))
+	plan, err := fleetbackup.BuildPlan(settings(config.BackupConfig{ExtraFolders: []string{"~/work"}}))
+	require.NoError(t, err)
+	filter := fleetbackup.NewFilter(plan.Excludes)
+	assert.True(t, filter.Excluded(filepath.Join(home, ".tclaude/vibe/.env")))
+	assert.False(t, filter.Excluded(filepath.Join(home, ".tclaude/vibe/config.toml")))
+	assert.False(t, filter.Excluded(filepath.Join(home, "work/.env")))
+}
