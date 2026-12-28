@@ -631,7 +631,9 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "drawings"}, verb: "taskboard.attach", pathOnly: true, refusedOnly: true},
 	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "questions"}, verb: "taskboard.question", pathOnly: true, refusedOnly: true},
 	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "questions", "{n}", "answer"}, verb: "taskboard.answer", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "questions", "{n}", "dismiss"}, verb: "taskboard.dismiss", pathOnly: true, refusedOnly: true},
 	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "answer"}, verb: "taskboard.answer", pathOnly: true, refusedOnly: true},
+	{method: http.MethodPost, segs: []string{"taskboard", "tasks", "{id}", "dismiss"}, verb: "taskboard.dismiss", pathOnly: true, refusedOnly: true},
 
 	// What runs on a schedule or on an event.
 	{method: http.MethodPost, segs: []string{"cron", "{id}", "enable"}, verb: "cron.enable", pathOnly: true},
