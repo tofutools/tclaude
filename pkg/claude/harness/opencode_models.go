@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/common/executil"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -102,9 +103,8 @@ var runOpenCodeModels = func(path string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), openCodeModelsExecTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "models", "--verbose", "--pure")
-	// The caller's directory may be a project an agent can write, and this needs
-	// only the operator's provider config.
-	cmd.Dir = os.TempDir()
+	// This needs only the operator's provider config.
+	cmd.Dir = executil.NeutralDir
 	cmd.Env = append(os.Environ(), "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_AUTOUPDATE=1")
 	// WaitDelay is load-bearing, not a nicety. Output() reads until the stdout
 	// pipe hits EOF, and cancelling the context only kills `opencode` itself —

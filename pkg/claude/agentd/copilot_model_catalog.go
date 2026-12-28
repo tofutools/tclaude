@@ -41,7 +41,9 @@ type copilotModelCatalogDeps struct {
 var defaultCopilotModelCatalogDeps = copilotModelCatalogDeps{
 	lookPath: exec.LookPath,
 	commandOutput: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Dir = executil.NeutralDir
+		return cmd.CombinedOutput()
 	},
 	doRequest:     (&http.Client{Timeout: copilotModelCatalogRequestTimeout}).Do,
 	fetchEnriched: fetchCopilotEnrichedModels,
@@ -399,6 +401,7 @@ func callCopilotOneShotRPC(ctx context.Context, copilotPath, method string, para
 	defer stopProcess()
 	cmd := executil.CommandContextWithGrace(processCtx, copilotModelCatalogProcessGrace, copilotPath,
 		"--server", "--stdio", "--no-auto-update", "--log-level", "error")
+	cmd.Dir = executil.NeutralDir
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("open Copilot server stdin: %w", err)

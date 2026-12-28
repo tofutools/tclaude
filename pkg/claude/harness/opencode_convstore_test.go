@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -637,6 +638,40 @@ func TestOpenCodeCLIEnvironmentLoadsNothingAnAgentWrote(t *testing.T) {
 		assert.Equal(t, "1", value(isolated, "OPENCODE_PURE"))
 		assert.Equal(t, "{}", value(isolated, "OPENCODE_AUTH_CONTENT"))
 	}
+}
+
+// OpenCode asks git about the project. That git fetches nothing by itself, also
+// where the repository says that a remote has what is missing.
+func TestListOpenCodeSessionsGitFetchesNothing(t *testing.T) {
+	dir, tools := testutil.CanonicalTempDir(t), testutil.CanonicalTempDir(t)
+	fetched := filepath.Join(tools, "fetched")
+	git := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one")
+	tip := git("rev-parse", "HEAD")
+	require.NoError(t, os.Remove(filepath.Join(dir, ".git", "objects", tip[:2], tip[2:])))
+	for _, set := range [][2]string{{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "other"}, {"remote.other.promisor", "true"},
+		{"remote.other.url", "ssh://example.invalid/x"}, {"core.sshCommand", "touch " + fetched + " #"}} {
+		git("config", set[0], set[1])
+	}
+	executable := filepath.Join(tools, "opencode")
+	require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\ngit rev-list HEAD >/dev/null 2>&1\nprintf '[]'\n"), 0o755))
+
+	_, err := listOpenCodeSessions(executable, dir, []string{"GIT_NO_LAZY_FETCH=0"})
+	require.NoError(t, err)
+	assert.NoFileExists(t, fetched)
+
+	// The same git in an agent's own session does fetch: nothing is set for all.
+	cmd := exec.Command(executable)
+	cmd.Dir = dir
+	require.NoError(t, cmd.Run())
+	assert.FileExists(t, fetched, "the case would fetch")
 }
 
 func TestListOpenCodeSessionsRunsFromTheProject(t *testing.T) {

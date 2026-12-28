@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // A Claude subscription launch runs Claude Code on a peer operator's own
@@ -95,7 +96,9 @@ var claudeSubscriptionMinVersion = [3]int{2, 1, 303}
 func validateClaudeSubscriptionVersion(binary string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binary, "--version").CombinedOutput()
+	cmd := exec.CommandContext(ctx, binary, "--version")
+	cmd.Dir = executil.NeutralDir
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return errors.New("cannot verify the Claude Code version for a subscription launch; launch refused")
 	}

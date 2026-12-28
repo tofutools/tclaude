@@ -123,6 +123,11 @@ const noTransport = "GIT_ALLOW_PROTOCOL=_"
 // newerNoFetch says the same to a git that knows it.
 var newerNoFetch = "GIT_NO_LAZY_FETCH=1"
 
+// NoFetch is the environment for another program that asks git local questions:
+// git then fetches nothing, neither what a partial clone lacks. Not for an
+// agent's session, whose git may fetch.
+func NoFetch() []string { return []string{noTransport, newerNoFetch} }
+
 const maxOutput = 256 << 20
 
 // atMost keeps the beginning of what is written, and whether there was more.

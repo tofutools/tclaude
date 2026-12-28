@@ -247,7 +247,7 @@ func readCodexAppServerJSON(
 	// a different Codex build than the one that launches would mean reading a
 	// different layer precedence, so resolve against the launch environment.
 	launchEnvironment := launchModelEnvironment(environment)
-	executable, lookErr := codexEffectiveConfigLookPath(cwd, launchEnvironment["PATH"])
+	executable, lookErr := codexEffectiveConfigLookPath(launchEnvironment["PATH"])
 	if lookErr != nil {
 		return nil, fmt.Errorf(
 			"cannot locate the Codex binary to read its effective config: %w",
@@ -545,7 +545,8 @@ func sortedEnvironment(environment map[string]string) []string {
 }
 
 // codexEffectiveConfigLookPath resolves the Codex binary against the launch
-// PATH rather than the parent process's. It walks the entries itself instead of
+// PATH rather than the parent process's, in absolute folders only. It walks the
+// entries itself instead of
 // swapping os.Environ around exec.LookPath, because a launch preflight can run
 // concurrently with others and must not mutate process-global state.
 //
@@ -558,19 +559,20 @@ func sortedEnvironment(environment map[string]string) []string {
 // Codex itself had failed. A path-based LSM decides at exec rather than at
 // faccessat, so its refusals still arrive from execve; see
 // codexExecutableAccess.
-var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
+var codexEffectiveConfigLookPath = func(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return exec.LookPath("codex")
 	}
 	var unusable []string
+	relative := false
 	for _, dir := range filepath.SplitList(path) {
-		if dir == "" {
-			dir = "."
-		}
-		candidate, err := codexPathCandidate(cwd, dir)
-		if err != nil {
+		// As exec.LookPath: what a folder of the project holds isn't the
+		// operator's installed program.
+		if !filepath.IsAbs(dir) {
+			relative = relative || dir != ""
 			continue
 		}
+		candidate := filepath.Join(dir, "codex")
 		// A permission answer — from the stat as much as from the access
 		// check — is the operator's problem and has to be reported as one. A
 		// directory on the way to the candidate that this process may not
@@ -608,30 +610,11 @@ var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
 			"%q in the launch PATH at %s cannot be executed by this process: permission denied on the file, on a directory leading to it, a noexec mount, or a security policy; resolve that, or put an executable %q earlier in PATH",
 			"codex", strings.Join(unusable, ", "), "codex")
 	}
+	if relative {
+		return "", fmt.Errorf("%q not found in the launch PATH; its relative folders don't count, name them by their whole path", "codex")
+	}
 	return "", fmt.Errorf(
 		"%q not found in the launch PATH", "codex")
-}
-
-// codexPathCandidate resolves one PATH entry's codex to an absolute path,
-// against the LAUNCH working directory rather than this process's.
-//
-// A relative PATH entry means "relative to the process that uses it", and that
-// process is the launch, not the daemon running this preflight — resolving it
-// here against the parent's cwd would inspect one file while the launch runs
-// another, which defeats the point of reading the Codex the launch will get.
-// The absolute result also matters for a different reason: filepath.Join cleans
-// a leading "./" away entirely, so an empty PATH element would otherwise yield
-// the bare name "codex", and exec resolves a name with no separator against the
-// PARENT process PATH — the thing this walk exists to avoid.
-func codexPathCandidate(cwd, dir string) (string, error) {
-	candidate := filepath.Join(dir, "codex")
-	if filepath.IsAbs(candidate) {
-		return candidate, nil
-	}
-	if launchDir := strings.TrimSpace(cwd); filepath.IsAbs(launchDir) {
-		return filepath.Join(launchDir, candidate), nil
-	}
-	return filepath.Abs(candidate)
 }
 
 // boundedBuffer keeps only the tail of a stream. Codex can be chatty on stderr

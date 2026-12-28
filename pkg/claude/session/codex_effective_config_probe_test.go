@@ -64,7 +64,7 @@ func TestCodexEffectiveConfigLookPathSkipsCandidateItMayNotExecute(t *testing.T)
 	require.Error(t, codexExecutableAccess(blocked),
 		"fixture must still be unexecutable by this process")
 
-	resolved, err := codexEffectiveConfigLookPath("",
+	resolved, err := codexEffectiveConfigLookPath(
 		strings.Join([]string{shadowed, usable}, string(os.PathListSeparator)))
 	require.NoError(t, err)
 	assert.Equal(t, want, resolved)
@@ -79,7 +79,7 @@ func TestCodexEffectiveConfigLookPathSkipsNonExecutableCandidate(t *testing.T) {
 	writeCodexStub(t, shadowed, 0o644, codexStubBody)
 	want := writeCodexStub(t, usable, 0o755, codexStubBody)
 
-	resolved, err := codexEffectiveConfigLookPath("",
+	resolved, err := codexEffectiveConfigLookPath(
 		strings.Join([]string{shadowed, usable}, string(os.PathListSeparator)))
 	require.NoError(t, err)
 	assert.Equal(t, want, resolved)
@@ -92,7 +92,7 @@ func TestCodexEffectiveConfigLookPathNamesCandidateItCannotExecute(t *testing.T)
 	dir := filepath.Join(t.TempDir(), "bin")
 	blocked := writeCodexStub(t, dir, 0o644, codexStubBody)
 
-	_, err := codexEffectiveConfigLookPath("", dir)
+	_, err := codexEffectiveConfigLookPath(dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), blocked)
 	assert.Contains(t, err.Error(), "cannot be executed by this process")
@@ -111,53 +111,36 @@ func TestCodexEffectiveConfigLookPathNamesCandidateItCannotExamine(t *testing.T)
 	// traverse either.
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	_, err := codexEffectiveConfigLookPath("", dir)
+	_, err := codexEffectiveConfigLookPath(dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), candidate)
 	assert.Contains(t, err.Error(), "cannot be executed by this process")
 	assert.NotContains(t, err.Error(), "not found in the launch PATH")
 }
 
-// A relative PATH entry means "relative to the process that uses it", and that
-// process is the launch, not this one. Resolving it against the parent's cwd
-// would inspect one codex and let the launch run a different one.
-func TestCodexEffectiveConfigLookPathResolvesRelativeEntryFromLaunchCwd(t *testing.T) {
-	parent := t.TempDir()
-	launch := t.TempDir()
-	decoy := writeCodexStub(t, filepath.Join(parent, "bin"), 0o755, codexStubBody)
-	want := writeCodexStub(t, filepath.Join(launch, "bin"), 0o755, codexStubBody)
-	t.Chdir(parent)
-
-	resolved, err := codexEffectiveConfigLookPath(launch, "bin")
-	require.NoError(t, err)
-	assert.Equal(t, want, resolved)
-	assert.NotEqual(t, decoy, resolved,
-		"a relative PATH entry must not resolve against the parent process cwd")
-}
-
-// Candidates come back absolute. An empty PATH element must not collapse to the
-// bare name "codex", which exec would resolve against the PARENT process PATH.
-func TestCodexEffectiveConfigLookPathReturnsAbsoluteCandidate(t *testing.T) {
-	launch := t.TempDir()
-	want := writeCodexStub(t, launch, 0o755, codexStubBody)
-	t.Chdir(t.TempDir())
-
-	// A lone separator is two EMPTY entries, which is the case that used to
-	// collapse to the bare name; a wholly empty PATH is a different branch that
-	// defers to exec.LookPath.
-	for _, entry := range []string{string(os.PathListSeparator), "."} {
-		resolved, err := codexEffectiveConfigLookPath(launch, entry)
-		require.NoErrorf(t, err, "PATH entry %q", entry)
-		assert.Truef(t, filepath.IsAbs(resolved),
-			"PATH entry %q resolved to non-absolute %q", entry, resolved)
-		assert.Equalf(t, want, resolved, "PATH entry %q", entry)
+// Only absolute folders count, as for exec.LookPath: a program in the project's
+// folder is never the one tclaude starts.
+func TestCodexEffectiveConfigLookPathCountsAbsoluteFoldersOnly(t *testing.T) {
+	project := t.TempDir()
+	writeCodexStub(t, project, 0o755, codexStubBody)
+	writeCodexStub(t, filepath.Join(project, "bin"), 0o755, codexStubBody)
+	installed := t.TempDir()
+	want := writeCodexStub(t, installed, 0o755, codexStubBody)
+	t.Chdir(project)
+	sep := string(os.PathListSeparator)
+	for _, entry := range []string{sep, ".", "bin", "./bin"} {
+		_, err := codexEffectiveConfigLookPath(entry)
+		assert.ErrorContains(t, err, "not found in the launch PATH", "PATH entry %q", entry)
+		resolved, err := codexEffectiveConfigLookPath(entry + sep + installed)
+		require.NoError(t, err)
+		assert.Equal(t, want, resolved, "PATH entry %q", entry)
 	}
 }
 
 // A PATH with no codex at all keeps the plain not-found refusal: the two
 // diagnoses point at different fixes and must stay distinguishable.
 func TestCodexEffectiveConfigLookPathReportsAbsentCodex(t *testing.T) {
-	_, err := codexEffectiveConfigLookPath("", t.TempDir())
+	_, err := codexEffectiveConfigLookPath(t.TempDir())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found in the launch PATH")
 }
@@ -168,7 +151,7 @@ func TestCodexEffectiveConfigLookPathIgnoresDirectoryNamedCodex(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "codex"), 0o755))
 
-	_, err := codexEffectiveConfigLookPath("", dir)
+	_, err := codexEffectiveConfigLookPath(dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found in the launch PATH")
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // githubapi.go is the GitHub half of the proxy's outbound edge: credential
@@ -205,6 +206,7 @@ func runGHAuthToken(ctx context.Context) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, ghTokenCommandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, path, "auth", "token", "--hostname", "github.com")
+	cmd.Dir = executil.NeutralDir
 	// A constructed environment, for the same reason the git proxy builds one:
 	// an allow-list cannot drift where a deny-list can. What is forwarded is
 	// what gh needs to find its OWN configuration — this daemon does not read

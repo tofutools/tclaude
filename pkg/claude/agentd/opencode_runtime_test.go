@@ -957,6 +957,11 @@ func TestOpenCodeServerEnvironmentAppliesFrozenExecutorProfile(t *testing.T) {
 	assert.Equal(t, "frozen", lastOpenCodeEnvironmentValue(env, "PROFILE_VALUE"))
 	assert.Equal(t, "/tmp/agent-cache", lastOpenCodeEnvironmentValue(env, "GOCACHE"))
 	assert.Equal(t, "/usr/bin", lastOpenCodeEnvironmentValue(env, "PATH"))
+	// An agent's git may fetch, also what a partial clone lacks.
+	for _, entry := range env {
+		assert.NotContains(t, entry, "GIT_NO_LAZY_FETCH")
+		assert.NotContains(t, entry, "GIT_ALLOW_PROTOCOL")
+	}
 }
 
 func TestOpenCodeFilteredServerEnvironmentRetainsHarnessInputs(t *testing.T) {

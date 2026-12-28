@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // piModels is pi's ModelCatalog.
@@ -97,6 +99,7 @@ var listPiModels = func() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--list-models")
+	cmd.Dir = executil.NeutralDir
 	cmd.Env = append(os.Environ(), "PI_OFFLINE=1", "PI_SKIP_VERSION_CHECK=1")
 	out, err := cmd.Output()
 	if err != nil {
