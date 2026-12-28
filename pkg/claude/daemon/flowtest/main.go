@@ -20,6 +20,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
@@ -119,6 +120,7 @@ func Main(m *testing.M) {
 		os.Exit(0)
 	}
 	hub.RunExecGuardian()
+	daemon.HandIn()
 	if err := applyAgentdTestPartition(); err != nil {
 		panic(fmt.Sprintf("select agentd test partition: %v", err))
 	}
