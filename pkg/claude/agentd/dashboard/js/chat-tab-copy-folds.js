@@ -24,14 +24,15 @@ export const isFolded = (post) => !!post.folded && !opened.value.has(post.id) &&
 
 // foldCopied puts one line, { kind: 'fold', posts, open, fresh }, over the posts of a thread that
 // follow each other and are folded for the same one. The posts are behind it until it is opened,
-// with the days between them. fresh: they are below the line "New", which is never behind it.
+// with the days between them, and have ofFold: true then. fresh: they are below the line "New", which is never behind it.
 export function foldCopied(items, { runs = opened.value, kept = changing.value } = {}) {
   const out = [];
   let run = [];
   let days = [];
   let fresh = false;
   let headless = false;
-  // The first post after a line, or behind it, has nobody's name above it.
+  // The first post after a line, or behind it, has nobody's name above it. Nor has the one after
+  // those that are shown: it isn't one of them.
   const put = (item) => { out.push(headless && item.follows ? { ...item, follows: false } : item); headless = false; };
   const end = () => {
     if (run.length) {
@@ -39,7 +40,7 @@ export function foldCopied(items, { runs = opened.value, kept = changing.value }
       const open = posts.some(({ id }) => runs.has(id));
       out.push({ kind: 'fold', key: `fold-${posts[0].id}`, posts, open, fresh });
       headless = true;
-      if (open) run.forEach(put);
+      if (open) { run.forEach((item) => put({ ...item, ofFold: true })); headless = true; }
     }
     days.forEach(put);
     run = [];

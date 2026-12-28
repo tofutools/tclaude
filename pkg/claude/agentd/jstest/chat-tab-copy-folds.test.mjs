@@ -22,6 +22,9 @@ test('what follows each other and is folded for one thread is one line', async (
   assert.equal(lines([row(2, 1), day, row(3, 1), day, row(4)]), '[2,3] day po_4', 'the day between them is behind it');
   assert.equal(lines([row(2, 1), { kind: 'new', key: 'new' }, row(3, 1)]), '[2] new [3 new]', 'the line New is not');
   assert.equal(lines([row(2, 1), day, row(3, 1, true)], ['po_3']), '[2,3 open] po_2 day po_3+');
+  const open = foldCopied([row(2, 1), row(3, 1, true), row(4, 0, true), row(5, 0, true)], { runs: new Set(['po_2']), kept: new Set() });
+  assert.equal(shown(open), '[2,3 open] po_2 po_3+ po_4 po_5+', 'the first after them says who wrote it');
+  assert.deepEqual(open.map(({ ofFold }) => !!ofFold), [false, true, true, false, false], 'and which ones they are is marked');
   assert.equal(lines([row(2, 1), row(3, 1), row(4, 1)], [], ['po_3']), '[2] po_3 [4]', 'one that is being changed stays');
 });
 
