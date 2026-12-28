@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -45,7 +45,7 @@ type gateRunView struct {
 
 func showGateRun(t *testing.T, f *testharness.Flow, runID string) gateRunView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var view gateRunView
@@ -216,7 +216,7 @@ func TestProcessWaysOfWorking_EightStepsEndToEnd(t *testing.T) {
 	tmpl := waysOfWorking(t)
 	putProcessRuntimeTemplate(t, root, tmpl)
 	const runID = "run_ways_of_working"
-	t.Cleanup(agentd.SetProcessRunScopeForTest(runID, groupScope(g)))
+	t.Cleanup(processes.SetProcessRunScopeForTest(runID, groupScope(g)))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": runID, "templateId": tmpl.ID, "params": map[string]string{"task": "saved filters"},
 		"authorizeProgramProfiles": []string{},
@@ -289,7 +289,7 @@ func TestProcessWaysOfWorking_EscalationFailsTheRun(t *testing.T) {
 	tmpl := waysOfWorking(t)
 	putProcessRuntimeTemplate(t, root, tmpl)
 	const runID = "run_ways_escalate"
-	t.Cleanup(agentd.SetProcessRunScopeForTest(runID, groupScope(g)))
+	t.Cleanup(processes.SetProcessRunScopeForTest(runID, groupScope(g)))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": runID, "templateId": tmpl.ID, "params": map[string]string{"task": "a new billing model"},
 		"authorizeProgramProfiles": []string{},

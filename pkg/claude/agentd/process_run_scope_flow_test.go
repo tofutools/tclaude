@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -125,7 +126,7 @@ func TestProcessRunScopeKindsPersistAndFilter(t *testing.T) {
 	assert.Equal(t, processRunScopeWire{Kind: "agent", AgentID: workerID,
 		Owner: "human:operator", State: "bound"}, bound.Scope)
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	assert.Equal(t, group.Scope, showScopedRun(t, f, group.ID).Scope, "scope survives a runtime restart")
 
 	assert.Equal(t, []string{group.ID}, listScopedRuns(t, f, url.Values{"group": {"scope-team"}}))

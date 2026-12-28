@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
@@ -41,7 +41,7 @@ func TestProcessStuck_BlockedStepRaisesOnceToTheTemplatesOverseerAndClears(t *te
 	tmpl.Overseer = "role:qa"
 	tmpl.Patience = "10m"
 	putProcessRuntimeTemplate(t, root, tmpl)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(_ context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		return processObservation(dispatch.Command(), engine.ProgramFailed, 1), nil
 	}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
@@ -55,12 +55,12 @@ func TestProcessStuck_BlockedStepRaisesOnceToTheTemplatesOverseerAndClears(t *te
 	assert.Equal(t, "template", run.Overseer.Via, "the template's role:qa wins over the group's lead")
 
 	advance(5 * time.Minute)
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	assert.Empty(t, engineConcerns(showOversightRun(t, f, "run_st1")), "within its patience a blocked step raises nothing")
 
 	advance(6 * time.Minute)
-	agentd.SweepProcessStuckSignalsForTest()
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	raised := engineConcerns(showOversightRun(t, f, "run_st1"))
 	require.Len(t, raised, 1, "one concern per stuck spell")
 	c := raised[0]
@@ -75,7 +75,7 @@ func TestProcessStuck_BlockedStepRaisesOnceToTheTemplatesOverseerAndClears(t *te
 	// same spell is not raised again.
 	answerConcernAs(t, f, qaConv, "run_st1", c.ID, "continue", "known flake", http.StatusOK)
 	advance(time.Hour)
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	again := engineConcerns(showOversightRun(t, f, "run_st1"))
 	require.Len(t, again, 1, "an answered spell is not raised again")
 	assert.Equal(t, "resolved", again[0].State)
@@ -84,7 +84,7 @@ func TestProcessStuck_BlockedStepRaisesOnceToTheTemplatesOverseerAndClears(t *te
 	resolveBlocked(t, f, "run_st1", map[string]any{
 		"nodeId": run.Blocked[0].NodeID, "attempt": run.Blocked[0].Attempt, "action": "skip", "note": "flaky",
 	})
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	assert.Len(t, engineConcerns(showOversightRun(t, f, "run_st1")), 1, "a step that moved on raises nothing")
 }
 
@@ -111,7 +111,7 @@ func TestProcessStuck_UnreportedStepRaisesAndClearsWhenReported(t *testing.T) {
 	showOversightRun(t, f, "run_st2")
 
 	advance(25 * time.Minute)
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	raised := engineConcerns(showOversightRun(t, f, "run_st2"))
 	require.Len(t, raised, 1)
 	assert.Equal(t, "work", raised[0].NodeID)
@@ -119,7 +119,7 @@ func TestProcessStuck_UnreportedStepRaisesAndClearsWhenReported(t *testing.T) {
 	assert.Contains(t, raised[0].Reason, "has not been reported")
 
 	reportStep(t, f, devConv, "run_st2", "work", 1, nil)
-	agentd.SweepProcessStuckSignalsForTest()
+	processes.SweepProcessStuckSignalsForTest()
 	view := showOversightRun(t, f, "run_st2")
 	settled := view.concern(t, raised[0].ID)
 	assert.Equal(t, "resolved", settled.State)

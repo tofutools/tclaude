@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -271,7 +272,7 @@ func spawnUniformPerformer(t *testing.T, profile *db.SpawnProfile, setup ...func
 	performer := devPerformer()
 	performer.Spawn = model.SpawnAllowed
 	view := startPerformerRun(t, f, root, "run_uniform", performerTemplate("uniform", performer, nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.NotNil(t, view.Commands[0].Performer, "%+v", view)
 	require.Equal(t, "spawned", view.Commands[0].Performer.Resolution)
 	conv, err := db.CurrentConvForAgent(view.Commands[0].Performer.AgentID)

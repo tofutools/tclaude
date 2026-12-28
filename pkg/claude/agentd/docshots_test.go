@@ -37,6 +37,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -514,7 +515,7 @@ func seedDocTemplate(t *testing.T) {
 func seedDocProcess(t *testing.T, f *testharness.Flow) {
 	t.Helper()
 	root := filepath.Join(f.World.HomeDir, ".tclaude", "processes")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
 	fs, err := store.NewFS(root)
 	if err != nil {
 		t.Fatalf("process store: %v", err)

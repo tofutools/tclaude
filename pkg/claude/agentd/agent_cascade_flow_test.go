@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -37,7 +38,7 @@ func TestAgentCascade_RetireCancelsScopedRunAndClearsPinnedStep(t *testing.T) {
 				"id": "run_scoped", "templateId": "scoped-template", "agent": agentID, "authorizeProgramProfiles": []string{},
 			})
 			require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-			agentd.WaitForProcessDispatchForTest()
+			processes.WaitForProcessDispatchForTest()
 			require.Equal(t, engine.RunRunning, showPerformerRun(t, f, "run_scoped").Status)
 
 			t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
@@ -80,7 +81,7 @@ func TestAgentCascade_RetireCancelsScopedRunAndClearsPinnedStep(t *testing.T) {
 				} `json:"outcome"`
 			}
 			testharness.DecodeJSON(t, rec, &resp)
-			agentd.WaitForProcessDispatchForTest()
+			processes.WaitForProcessDispatchForTest()
 
 			fs, err := store.NewFS(root)
 			require.NoError(t, err)

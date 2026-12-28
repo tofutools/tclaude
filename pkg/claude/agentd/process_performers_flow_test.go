@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -102,21 +102,21 @@ func havePerformerAgent(t *testing.T, f *testharness.Flow, group, conv, name, ro
 // startPerformerRun stores the template, binds the run's scope, and creates
 // the run as the human. Dispatch happens as part of creation.
 func startPerformerRun(t *testing.T, f *testharness.Flow, root, runID string, tmpl *model.Template,
-	scope agentd.ProcessRunScopeForTest) performerRunView {
+	scope processes.ProcessRunScopeForTest) performerRunView {
 	t.Helper()
 	putProcessRuntimeTemplate(t, root, tmpl)
-	t.Cleanup(agentd.SetProcessRunScopeForTest(runID, scope))
+	t.Cleanup(processes.SetProcessRunScopeForTest(runID, scope))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": runID, "templateId": tmpl.ID, "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return showPerformerRun(t, f, runID)
 }
 
 func showPerformerRun(t *testing.T, f *testharness.Flow, runID string) performerRunView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return peekPerformerRun(t, f, runID)
 }
 
@@ -134,7 +134,7 @@ func peekPerformerRun(t *testing.T, f *testharness.Flow, runID string) performer
 func reportAs(t *testing.T, f *testharness.Flow, conv string, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := agentReq(t, f, conv, http.MethodPost, "/v1/process/report", body)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return rec
 }
 
@@ -193,7 +193,7 @@ func TestProcessPerformer_GroupRoleDispatchAndReportCompletesRun(t *testing.T) {
 	havePerformerAgent(t, f, "crew", reviewer, "carol", "reviewer", "idle")
 
 	view := startPerformerRun(t, f, root, "run_group_role", performerTemplate("group-role", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	commandID, attempt := soleAgentCommand(t, view)
 	assert.Equal(t, 1, attempt)
@@ -252,7 +252,7 @@ func TestProcessPerformer_ReportAuthenticationAndIdempotency(t *testing.T) {
 	havePerformerAgent(t, f, "crew", performer, "alice", "dev", "idle")
 	havePerformerAgent(t, f, "crew", other, "bob", "reviewer", "idle")
 	startPerformerRun(t, f, root, "run_auth", performerTemplate("auth", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	wrong := reportAs(t, f, other, map[string]any{"runId": "run_auth", "nodeId": performerNode, "outcome": "succeeded"})
 	assert.Equal(t, http.StatusForbidden, wrong.Code, wrong.Body.String())
@@ -311,7 +311,7 @@ func TestProcessPerformer_FreshAttemptRetryAndStaleReport(t *testing.T) {
 	bob := havePerformerAgent(t, f, "crew", second, "bob", "dev", "working")
 	retry := &model.RetryPolicy{MaxAttempts: 2, OnFail: model.RetryModeFreshAttempt}
 	view := startPerformerRun(t, f, root, "run_fresh", performerTemplate("fresh", devPerformer(), retry),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.Equal(t, alice, view.Commands[0].Performer.AgentID)
 
 	failed := reportAs(t, f, first, map[string]any{"runId": "run_fresh", "nodeId": performerNode, "attempt": 1,
@@ -353,7 +353,7 @@ func TestProcessPerformer_FeedbackSameSessionReturnsToPerformer(t *testing.T) {
 	havePerformerAgent(t, f, "crew", second, "bob", "dev", "idle")
 	retry := &model.RetryPolicy{MaxAttempts: 2, OnFail: model.RetryModeFeedbackSameSession}
 	startPerformerRun(t, f, root, "run_feedback", performerTemplate("feedback", devPerformer(), retry),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	failed := reportAs(t, f, first, map[string]any{"outcome": "failed", "note": "tests are red on CI"})
 	require.Equal(t, http.StatusOK, failed.Code, failed.Body.String())
@@ -379,11 +379,11 @@ func TestProcessPerformer_RestartRediscovery(t *testing.T) {
 	const performer = "rstr-1111-2222-3333-4444"
 	havePerformerAgent(t, f, "crew", performer, "alice", "dev", "idle")
 	startPerformerRun(t, f, root, "run_restart", performerTemplate("restart", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.Len(t, processInbox(t, performer), 1)
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
-	agentd.SweepProcessAgentDispatchesForTest()
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
+	processes.SweepProcessAgentDispatchesForTest()
 	assert.Len(t, processInbox(t, performer), 1, "a delivered dispatch is not re-sent after a restart")
 	assert.Equal(t, db.ProcessDispatchDelivered, showPerformerRun(t, f, "run_restart").Commands[0].State)
 
@@ -402,9 +402,9 @@ func TestProcessPerformer_RestartRediscovery(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, command)
 	createProcessRunFixtureWithCheckpoint(t, "run_lost_row", record.Ref, tmpl, checkpoint)
-	t.Cleanup(agentd.SetProcessRunScopeForTest("run_lost_row", agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
+	t.Cleanup(processes.SetProcessRunScopeForTest("run_lost_row", processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
 
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	lost := showPerformerRun(t, f, "run_lost_row")
 	assert.Equal(t, db.ProcessDispatchDelivered, lost.Commands[0].State)
 	assert.Equal(t, "awaiting_performer", lost.Action, "an agent command is never shown as needing reconciliation")
@@ -420,20 +420,20 @@ func TestProcessPerformer_OfflineWaitsRetiredIsReplaced(t *testing.T) {
 	const offline, replacement = "offl-1111-2222-3333-4444", "rplc-1111-2222-3333-4444"
 	alice := havePerformerAgent(t, f, "crew", offline, "alice", "dev", "offline")
 	view := startPerformerRun(t, f, root, "run_offline", performerTemplate("offline", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.NotNil(t, view.Commands[0].Performer)
 	assert.Equal(t, alice, view.Commands[0].Performer.AgentID)
 	assert.Equal(t, "offline", view.Commands[0].Performer.Status)
 	assert.Equal(t, "awaiting_performer", view.Action)
 	require.Len(t, processInbox(t, offline), 1)
 
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	assert.Equal(t, alice, showPerformerRun(t, f, "run_offline").Commands[0].Performer.AgentID,
 		"an offline performer is not replaced")
 
 	f.HaveRetiredAgent(offline)
 	bob := havePerformerAgent(t, f, "crew", replacement, "bob", "dev", "idle")
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	moved := showPerformerRun(t, f, "run_offline")
 	require.NotNil(t, moved.Commands[0].Performer)
 	assert.Equal(t, bob, moved.Commands[0].Performer.AgentID, "a retired performer's node is re-resolved")
@@ -453,7 +453,7 @@ func TestProcessPerformer_NeedsPerformerUntilMemberJoins(t *testing.T) {
 	g := f.HaveGroup("crew")
 	havePerformerAgent(t, f, "crew", "rvwr-1111-2222-3333-4444", "carol", "reviewer", "idle")
 	view := startPerformerRun(t, f, root, "run_needs", performerTemplate("needs", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	assert.Equal(t, "needs_performer", view.Action)
 	assert.Equal(t, db.ProcessDispatchNeedsPerformer, view.Commands[0].State)
 	require.NotNil(t, view.Commands[0].Performer)
@@ -461,7 +461,7 @@ func TestProcessPerformer_NeedsPerformerUntilMemberJoins(t *testing.T) {
 
 	const joiner = "join-1111-2222-3333-4444"
 	dave := havePerformerAgent(t, f, "crew", joiner, "dave", "dev", "idle")
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	joined := showPerformerRun(t, f, "run_needs")
 	assert.Equal(t, db.ProcessDispatchDelivered, joined.Commands[0].State)
 	assert.Equal(t, dave, joined.Commands[0].Performer.AgentID)
@@ -481,7 +481,7 @@ func TestProcessPerformer_SpawnsWhenTemplateAllows(t *testing.T) {
 	performer := devPerformer()
 	performer.Spawn = model.SpawnAllowed
 	view := startPerformerRun(t, f, root, "run_spawn", performerTemplate("spawn", performer, nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	require.NotNil(t, view.Commands[0].Performer, "%+v", view)
 	assert.Equal(t, db.ProcessDispatchDelivered, view.Commands[0].State, "%+v", view.Commands[0].Performer)
 	assert.Equal(t, "spawned", view.Commands[0].Performer.Resolution)
@@ -511,26 +511,26 @@ func TestProcessPerformer_AgentScopeUsesBoundAgent(t *testing.T) {
 	havePerformerAgent(t, f, "crew", member, "bob", "dev", "idle")
 
 	view := startPerformerRun(t, f, root, "run_bound", performerTemplate("bound", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
+		processes.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
 	require.NotNil(t, view.Commands[0].Performer)
 	assert.Equal(t, alice, view.Commands[0].Performer.AgentID)
 	assert.Equal(t, "bound", view.Commands[0].Performer.Resolution)
 	assert.Empty(t, processInbox(t, member))
 
 	f.HaveRetiredAgent(bound)
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	assert.Equal(t, alice, showPerformerRun(t, f, "run_bound").Commands[0].Performer.AgentID,
 		"an agent-scoped run is never re-resolved to another agent")
 
 	mismatch := devPerformer()
 	mismatch.Assignee = "bob"
 	other := startPerformerRun(t, f, root, "run_bound_mismatch", performerTemplate("bound-mismatch", mismatch, nil),
-		agentd.ProcessRunScopeForTest{Kind: "agent", AgentID: peerAgent(t, member)})
+		processes.ProcessRunScopeForTest{Kind: "agent", AgentID: peerAgent(t, member)})
 	assert.Equal(t, db.ProcessDispatchDelivered, other.Commands[0].State, "assignee names the bound agent")
 	wrong := devPerformer()
 	wrong.Assignee = "carol"
 	refused := startPerformerRun(t, f, root, "run_bound_wrong", performerTemplate("bound-wrong", wrong, nil),
-		agentd.ProcessRunScopeForTest{Kind: "agent", AgentID: peerAgent(t, member)})
+		processes.ProcessRunScopeForTest{Kind: "agent", AgentID: peerAgent(t, member)})
 	assert.Equal(t, "needs_performer", refused.Action)
 	assert.Contains(t, refused.Commands[0].Performer.WaitReason, "not the agent this run is bound to")
 }
@@ -550,14 +550,14 @@ func TestProcessPerformer_UnscopedRunNeedsAssignee(t *testing.T) {
 	alice := havePerformerAgent(t, f, "", conv, "alice", "", "idle")
 
 	plain := startPerformerRun(t, f, root, "run_unscoped", performerTemplate("unscoped", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "none"})
+		processes.ProcessRunScopeForTest{Kind: "none"})
 	assert.Equal(t, "needs_performer", plain.Action)
 	assert.Contains(t, plain.Commands[0].Performer.WaitReason, "name an assignee")
 
 	assigned := devPerformer()
 	assigned.Assignee = "alice"
 	view := startPerformerRun(t, f, root, "run_assigned", performerTemplate("assigned", assigned, nil),
-		agentd.ProcessRunScopeForTest{Kind: "none"})
+		processes.ProcessRunScopeForTest{Kind: "none"})
 	require.NotNil(t, view.Commands[0].Performer)
 	assert.Equal(t, alice, view.Commands[0].Performer.AgentID)
 	assert.Equal(t, "assignee", view.Commands[0].Performer.Resolution)
@@ -567,7 +567,7 @@ func TestProcessPerformer_UnscopedRunNeedsAssignee(t *testing.T) {
 	f.HaveGroup("elsewhere")
 	owner := havePerformerAgent(t, f, "elsewhere", "ownr-1111-2222-3333-4444", "owen", "lead", "idle")
 	foreign := startPerformerRun(t, f, root, "run_foreign", performerTemplate("foreign", assigned, nil),
-		agentd.ProcessRunScopeForTest{Kind: "none", Owner: "agent:" + owner})
+		processes.ProcessRunScopeForTest{Kind: "none", Owner: "agent:" + owner})
 	assert.Equal(t, "needs_performer", foreign.Action)
 	assert.Contains(t, foreign.Commands[0].Performer.WaitReason, "shares no group with the run owner")
 	assert.Len(t, processInbox(t, conv), 1, "only the operator-owned run reached alice")
@@ -578,13 +578,13 @@ func TestProcessPerformer_UnscopedRunNeedsAssignee(t *testing.T) {
 	gone := devPerformer()
 	gone.Assignee = "nobody-by-that-name"
 	waiting := startPerformerRun(t, f, root, "run_gone_wait", performerTemplate("gone-wait", gone, nil),
-		agentd.ProcessRunScopeForTest{Kind: "none"})
+		processes.ProcessRunScopeForTest{Kind: "none"})
 	assert.Equal(t, "needs_performer", waiting.Action)
 	assert.Contains(t, waiting.Commands[0].Performer.WaitReason, "is not an active agent")
 
 	gone.Fallback = &model.PerformerFallback{Action: model.FallbackFail}
 	failed := startPerformerRun(t, f, root, "run_gone_fail", performerTemplate("gone-fail", gone, nil),
-		agentd.ProcessRunScopeForTest{Kind: "none"})
+		processes.ProcessRunScopeForTest{Kind: "none"})
 	assert.Equal(t, engine.RunFailed, failed.Status, "%+v", failed)
 	require.Len(t, failed.Performers, 1)
 	assert.Equal(t, "failed", failed.Performers[0].Outcome)
@@ -600,13 +600,13 @@ func TestProcessPerformer_HumanPreemption(t *testing.T) {
 	const performer = "prmt-1111-2222-3333-4444"
 	havePerformerAgent(t, f, "crew", performer, "alice", "dev", "idle")
 	startPerformerRun(t, f, root, "run_preempt", performerTemplate("preempt", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	rec := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_preempt/record-outcome", map[string]any{
 		"nodeId": performerNode, "outcome": "succeeded", "note": "done by hand",
 	})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 
 	view := showPerformerRun(t, f, "run_preempt")
 	assert.Equal(t, engine.RunCompleted, view.Status)
@@ -649,12 +649,12 @@ func TestProcessPerformer_DoomedRunWithdrawsAgentAttempt(t *testing.T) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	letGo := func() { releaseOnce.Do(func() { close(release) }) }
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		<-release
 		return processObservation(dispatch.Command(), engine.ProgramFailed, 1), nil
 	}))
 	t.Cleanup(letGo) // before restoring the hook, which waits for the runtime
-	t.Cleanup(agentd.SetProcessRunScopeForTest("run_withdraw", agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
+	t.Cleanup(processes.SetProcessRunScopeForTest("run_withdraw", processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": "run_withdraw", "templateId": "withdraw", "authorizeProgramProfiles": []string{"safe"},
 	})
@@ -663,8 +663,8 @@ func TestProcessPerformer_DoomedRunWithdrawsAgentAttempt(t *testing.T) {
 		return len(peekPerformerRun(t, f, "run_withdraw").Performers) == 1
 	}, 5*time.Second, 10*time.Millisecond, "the agent node is delivered before the program fails")
 	letGo()
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 
 	view := showPerformerRun(t, f, "run_withdraw")
 	assert.Equal(t, engine.RunFailed, view.Status, "%+v", view)
@@ -705,12 +705,12 @@ func TestProcessPerformer_HumanPreemptionWhileSiblingProgramRuns(t *testing.T) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	letGo := func() { releaseOnce.Do(func() { close(release) }) }
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		<-release
 		return processObservation(dispatch.Command(), engine.ProgramSucceeded, 0), nil
 	}))
 	t.Cleanup(letGo) // before restoring the hook, which waits for the runtime
-	t.Cleanup(agentd.SetProcessRunScopeForTest("run_preempt_claimed", agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
+	t.Cleanup(processes.SetProcessRunScopeForTest("run_preempt_claimed", processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": "run_preempt_claimed", "templateId": "preempt-claimed", "authorizeProgramProfiles": []string{"safe"},
 	})
@@ -727,8 +727,8 @@ func TestProcessPerformer_HumanPreemptionWhileSiblingProgramRuns(t *testing.T) {
 	assert.Equal(t, engine.RunRunning, peekPerformerRun(t, f, "run_preempt_claimed").Status, "the program is still running")
 
 	letGo()
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	view := showPerformerRun(t, f, "run_preempt_claimed")
 	assert.Equal(t, engine.RunCompleted, view.Status, "%+v", view)
 	require.Len(t, view.Performers, 1)
@@ -743,7 +743,7 @@ func TestProcessPerformer_PerformerFilterFindsDispatchedRuns(t *testing.T) {
 	alice := havePerformerAgent(t, f, "crew", "pfil-1111-2222-3333-4444", "alice", "dev", "idle")
 	bob := havePerformerAgent(t, f, "crew", "pfil-5555-2222-3333-4444", "bob", "reviewer", "idle")
 	startPerformerRun(t, f, root, "run_filtered", performerTemplate("filtered", devPerformer(), nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 
 	assert.Equal(t, []string{"run_filtered"}, listScopedRuns(t, f, url.Values{"performer": {alice}}))
 	assert.Empty(t, listScopedRuns(t, f, url.Values{"performer": {bob}}))
@@ -762,7 +762,7 @@ func TestProcessPerformer_PersistedGroupScopeAndContextDispatch(t *testing.T) {
 		"id": "run_ctx", "templateId": "in-context", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/context", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

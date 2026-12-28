@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -39,11 +39,11 @@ type failedRunWire struct {
 // run to end and its end to be told.
 func failRun(t *testing.T, f *testharness.Flow, implementorConv, runID string) failedRunWire {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := reportAs(t, f, implementorConv, map[string]any{"runId": runID, "nodeId": "build", "attempt": 1,
 		"outcome": "failed", "note": "the tests do not compile"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	executor.WaitTerminalHooks()
 	view := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, view.Code, view.Body.String())

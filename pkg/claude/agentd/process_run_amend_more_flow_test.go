@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -33,7 +34,7 @@ func TestProcessAmend_RunGraphFollowsTheAmendedCopy(t *testing.T) {
 		})
 		require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	}
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	type ctxResp struct {
 		Runs map[string]struct {
 			Nodes []struct {
@@ -86,7 +87,7 @@ func TestProcessAmend_TemplatesManageAppliesDirectly(t *testing.T) {
 		"id": "run_am1", "templateId": "amendme", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	amended := cloneProcessTemplate(tmpl)
 	ship := amended.Nodes["ship"]
 	ship.Performer = agentStep("Ship it carefully.", func(p *model.Performer) { p.Profile = "dev" })
@@ -123,7 +124,7 @@ func TestProcessAmend_SaveBackToTheTemplate(t *testing.T) {
 		"id": "run_sb1", "templateId": "amendme", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	amended := cloneProcessTemplate(tmpl)
 	ship := amended.Nodes["ship"]
 	ship.Performer = agentStep("Ship it behind a flag.", func(p *model.Performer) { p.Profile = "dev" })
@@ -219,7 +220,7 @@ func TestProcessAmend_GraphEditorModelRoundTrips(t *testing.T) {
 		"id": "run_ge1", "templateId": "amendme", "group": "crew", "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	var got struct {
 		EditView struct {
 			Template map[string]any   `json:"template"`

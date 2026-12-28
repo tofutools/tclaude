@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -24,8 +24,8 @@ func selectorPerformer(edit func(*model.Performer)) model.Performer {
 	return performer
 }
 
-func groupScope(g *db.AgentGroup) agentd.ProcessRunScopeForTest {
-	return agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}
+func groupScope(g *db.AgentGroup) processes.ProcessRunScopeForTest {
+	return processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID}
 }
 
 // Scenario: role picks a member by role alone. The step's legacy profile no

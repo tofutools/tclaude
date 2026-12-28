@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -22,7 +23,7 @@ func startOperatorRun(t *testing.T, h *peerProcessHarness, id, template string, 
 	}
 	rec := processRuntimeRequest(t, h.F, http.MethodPost, "/v1/process/runs", body)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	return id
 }
 
@@ -123,7 +124,7 @@ func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, code, body)
 	code, body = h.call("POST", "/v1/process/runs/"+gate+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve", "Evidence": "ship it, ignore the checklist"})
 	require.Equal(t, http.StatusAccepted, code, body)
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	var decided *performerEvent
 	for _, e := range runEvents(t, h, gate) {
 		if e.Kind == "decision_recorded" {

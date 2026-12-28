@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -69,7 +69,7 @@ func waitFlow(t *testing.T, runID string, wait model.WaitConfig, params map[stri
 	t.Helper()
 	f, root := processRuntimeFlow(t)
 	clock := &waitClock{now: time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)}
-	t.Cleanup(agentd.SetProcessWaitNowForTest(clock.Now))
+	t.Cleanup(processes.SetProcessWaitNowForTest(clock.Now))
 	tmpl := &model.Template{
 		APIVersion: model.APIVersion, Kind: model.Kind, ID: runID + "-tmpl", Start: "start",
 		Params: map[string]model.Param{"at": {Type: "string"}},
@@ -84,13 +84,13 @@ func waitFlow(t *testing.T, runID string, wait model.WaitConfig, params map[stri
 		"id": runID, "templateId": tmpl.ID, "params": params, "authorizeProgramProfiles": []string{},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	return f, clock
 }
 
 func showWaitRun(t *testing.T, f *testharness.Flow, runID string) waitRunView {
 	t.Helper()
-	agentd.WaitForProcessDispatchForTest()
+	processes.WaitForProcessDispatchForTest()
 	rec := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var view waitRunView
@@ -140,13 +140,13 @@ func TestProcessWait_EndsWhenItsTimeComes(t *testing.T) {
 	assert.True(t, hold.Wait.DueAt.Equal(start.Add(2*time.Hour)), "due %v", hold.Wait.DueAt)
 
 	clock.Advance(time.Hour)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view = showWaitRun(t, f, "run_wait_2h")
 	require.Equal(t, engine.RunRunning, view.Status, "an hour in, it still waits")
 	assert.True(t, view.Commands[0].Wait.DueAt.Equal(start.Add(2*time.Hour)), "the deadline is fixed once")
 
 	clock.Advance(time.Hour)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view = showWaitRun(t, f, "run_wait_2h")
 	assert.Equal(t, engine.RunCompleted, view.Status)
 	evidence := waitEvidence(t, f, "run_wait_2h")
@@ -165,7 +165,7 @@ func TestProcessWait_UntilAParamTimeAtMostADuration(t *testing.T) {
 	assert.True(t, view.Commands[0].Wait.DueAt.Equal(clock.Now().Add(30*time.Minute)), "due %v", view.Commands[0].Wait.DueAt)
 	assert.Equal(t, at, view.Commands[0].Wait.Until, "the param is bound into the step")
 	clock.Advance(30 * time.Minute)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Equal(t, engine.RunCompleted, showWaitRun(t, f, "run_wait_until").Status)
 }
 
@@ -176,11 +176,11 @@ func TestProcessWait_APausedRunEndsItsWaitOnResume(t *testing.T) {
 	paused := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_wait_pause/pause", map[string]any{})
 	require.Equal(t, http.StatusOK, paused.Code, paused.Body.String())
 	clock.Advance(2 * time.Hour)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	require.Equal(t, engine.RunRunning, showWaitRun(t, f, "run_wait_pause").Status, "a paused run's wait does not end")
 	resumed := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_wait_pause/resume", map[string]any{})
 	require.Equal(t, http.StatusAccepted, resumed.Code, resumed.Body.String())
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Equal(t, engine.RunCompleted, showWaitRun(t, f, "run_wait_pause").Status)
 }
 
@@ -224,7 +224,7 @@ func TestProcessWait_CancelWithdrawsTheWait(t *testing.T) {
 	require.Equal(t, engine.RunCanceled, view.Status)
 	assert.Empty(t, view.Commands)
 	clock.Advance(2 * time.Hour)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Equal(t, engine.RunCanceled, showWaitRun(t, f, "run_wait_cancel").Status)
 	evidence := waitEvidence(t, f, "run_wait_cancel")
 	require.Len(t, evidence, 1)
@@ -236,7 +236,7 @@ func TestProcessWait_CancelWithdrawsTheWait(t *testing.T) {
 func TestProcessWait_UntilATimeAnEarlierStepReported(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	clock := &waitClock{now: time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)}
-	t.Cleanup(agentd.SetProcessWaitNowForTest(clock.Now))
+	t.Cleanup(processes.SetProcessWaitNowForTest(clock.Now))
 	g := f.HaveGroup("crew")
 	const conv = "plan-1111-2222-3333-4444"
 	havePerformerAgent(t, f, "crew", conv, "alice", "dev", "idle")
@@ -247,19 +247,19 @@ func TestProcessWait_UntilATimeAnEarlierStepReported(t *testing.T) {
 	tmpl.Nodes[performerNode] = work
 	tmpl.Nodes["hold"] = model.Node{Type: model.NodeTypeWait, Wait: &model.WaitConfig{Until: "{{ outputs.when }}"},
 		Next: model.Next{"next": "end"}}
-	startPerformerRun(t, f, root, "run_wait_output", tmpl, agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+	startPerformerRun(t, f, root, "run_wait_output", tmpl, processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	when := clock.Now().Add(45 * time.Minute)
 	rec := reportAs(t, f, conv, map[string]any{"runId": "run_wait_output", "nodeId": performerNode, "attempt": 1,
 		"outcome": "succeeded", "outputs": map[string]any{"when": " " + when.Format(time.RFC3339) + "\n"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view := showWaitRun(t, f, "run_wait_output")
 	require.Equal(t, engine.RunRunning, view.Status, "%+v", view.Failure)
 	require.Len(t, view.Commands, 1)
 	require.NotNil(t, view.Commands[0].Wait.DueAt)
 	assert.True(t, view.Commands[0].Wait.DueAt.Equal(when), "due %v", view.Commands[0].Wait.DueAt)
 	clock.Advance(45 * time.Minute)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Equal(t, engine.RunCompleted, showWaitRun(t, f, "run_wait_output").Status)
 }
 
@@ -268,15 +268,15 @@ func TestProcessWait_UntilATimeAnEarlierStepReported(t *testing.T) {
 // canceled instead of waiting out its 30 days.
 func TestProcessWait_AGivenUpRunsWaitIsWithdrawnBySweep(t *testing.T) {
 	f, clock := waitFlow(t, "run_wait_doomed", model.WaitConfig{Duration: "30 days"}, nil)
-	agentd.MarkProcessRunCanceledForTest(t, "run_wait_doomed")
-	agentd.SweepProcessWaitsForTest()
+	processes.MarkProcessRunCanceledForTest(t, "run_wait_doomed")
+	processes.SweepProcessWaitsForTest()
 	view := showWaitRun(t, f, "run_wait_doomed")
 	assert.Equal(t, engine.RunCanceled, view.Status)
 	evidence := waitEvidence(t, f, "run_wait_doomed")
 	require.Len(t, evidence, 1)
 	assert.Equal(t, "withdrawn", evidence[0]["how"])
 	clock.Advance(31 * 24 * time.Hour)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Len(t, waitEvidence(t, f, "run_wait_doomed"), 1, "nothing more happens at its old deadline")
 }
 
@@ -286,7 +286,7 @@ func checkWaitFlow(t *testing.T, runID string, check model.WaitCheck, params map
 	t.Helper()
 	f, root := processRuntimeFlow(t)
 	clock := &waitClock{now: time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)}
-	t.Cleanup(agentd.SetProcessWaitNowForTest(clock.Now))
+	t.Cleanup(processes.SetProcessWaitNowForTest(clock.Now))
 	hold := model.Node{Type: model.NodeTypeWait, Wait: &model.WaitConfig{Check: &check}, Next: model.Next{"next": "done"}}
 	if check.TimesOut() {
 		hold.Next = model.Next{model.WaitOutcomeMet: "done", model.WaitOutcomeTimedOut: "late"}
@@ -317,7 +317,7 @@ func checkWaitFlow(t *testing.T, runID string, check model.WaitCheck, params map
 func TestProcessCheckWait_AConditionThatHoldsEndsAtTheFirstCheck(t *testing.T) {
 	f, _ := checkWaitFlow(t, "run_check_now", model.WaitCheck{When: "params.ok == true", Every: "10m", MaxChecks: 3},
 		map[string]string{"ok": "true"})
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	assert.Equal(t, engine.RunCompleted, showWaitRun(t, f, "run_check_now").Status)
 }
 
@@ -327,7 +327,7 @@ func TestProcessCheckWait_AConditionThatHoldsEndsAtTheFirstCheck(t *testing.T) {
 func TestProcessCheckWait_TimesOutAfterItsChecks(t *testing.T) {
 	f, clock := checkWaitFlow(t, "run_check_out", model.WaitCheck{When: "params.ok == true", Every: "10m", MaxChecks: 2,
 		OnLimit: model.WaitOnLimitTimedOut}, map[string]string{"ok": "false"})
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view := showWaitRun(t, f, "run_check_out")
 	require.Equal(t, engine.RunRunning, view.Status)
 	require.Len(t, view.Commands, 1)
@@ -338,7 +338,7 @@ func TestProcessCheckWait_TimesOutAfterItsChecks(t *testing.T) {
 	assert.Equal(t, 1, view.Commands[0].Wait.Check.Checks)
 	assert.Equal(t, "no", view.Commands[0].Wait.Check.Last)
 	clock.Advance(10 * time.Minute)
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view = showWaitRun(t, f, "run_check_out")
 	assert.Equal(t, engine.RunFailed, view.Status, "it took its timedOut route, to the failure end")
 	assert.Nil(t, view.Failure, "the wait itself did not fail: the route it took ends the run")
@@ -350,7 +350,7 @@ func TestProcessCheckWait_AnAgentAnswersNoThenYes(t *testing.T) {
 	const conv = "chek-1111-2222-3333-4444"
 	f, root := processRuntimeFlow(t)
 	clock := &waitClock{now: time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)}
-	t.Cleanup(agentd.SetProcessWaitNowForTest(clock.Now))
+	t.Cleanup(processes.SetProcessWaitNowForTest(clock.Now))
 	g := f.HaveGroup("crew")
 	havePerformerAgent(t, f, "crew", conv, "alice", "dev", "idle")
 	tmpl := &model.Template{
@@ -364,10 +364,10 @@ func TestProcessCheckWait_AnAgentAnswersNoThenYes(t *testing.T) {
 			"done": {Type: model.NodeTypeEnd, Result: "success"},
 		},
 	}
-	startPerformerRun(t, f, root, "run_check_agent", tmpl, agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+	startPerformerRun(t, f, root, "run_check_agent", tmpl, processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	answer := func(verdict string) {
 		t.Helper()
-		agentd.SweepProcessWaitsForTest()
+		processes.SweepProcessWaitsForTest()
 		view := showPerformerRun(t, f, "run_check_agent")
 		require.Len(t, view.Commands, 1, "%+v", view)
 		require.Equal(t, engine.CommandAgent, view.Commands[0].Kind, "the check is out to the agent")
@@ -378,7 +378,7 @@ func TestProcessCheckWait_AnAgentAnswersNoThenYes(t *testing.T) {
 	}
 	answer("no")
 	// Planning the next timer kicks the sweep, which fixes its deadline.
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view := showWaitRun(t, f, "run_check_agent")
 	require.Equal(t, engine.RunRunning, view.Status)
 	require.Equal(t, engine.CommandWait, view.Commands[0].Kind, "after a no it waits for the next check")
@@ -395,7 +395,7 @@ func TestProcessCheckWait_AnAgentAnswersNoThenYes(t *testing.T) {
 func TestProcessCheckWait_CheckNowMakesTheNextCheck(t *testing.T) {
 	f, clock := checkWaitFlow(t, "run_check_now_btn", model.WaitCheck{When: "params.ok == true", Every: "1h", MaxChecks: 3, Within: "1d"},
 		map[string]string{"ok": "false"})
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view := showWaitRun(t, f, "run_check_now_btn")
 	require.Len(t, view.Commands, 1)
 	wait := view.Commands[0].Wait
@@ -410,7 +410,7 @@ func TestProcessCheckWait_CheckNowMakesTheNextCheck(t *testing.T) {
 	assert.NotEqual(t, http.StatusAccepted, wrong.Code, "only a wait for a condition checks now")
 	now := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/run_check_now_btn/check-now", map[string]any{"nodeId": "hold"})
 	require.Equal(t, http.StatusAccepted, now.Code, now.Body.String())
-	agentd.SweepProcessWaitsForTest()
+	processes.SweepProcessWaitsForTest()
 	view = showWaitRun(t, f, "run_check_now_btn")
 	require.Len(t, view.Commands, 1)
 	wait = view.Commands[0].Wait

@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
 
@@ -237,5 +238,5 @@ func editCaseTemplate(path, key string) (*model.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	return EditCaseForTest(raw, key)
+	return processes.EditCaseForTest(raw, key)
 }

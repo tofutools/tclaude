@@ -16,6 +16,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
@@ -531,8 +532,8 @@ func triggerVersion(t *testing.T, id int64) int64 {
 func TestProcessSpawn_StartsWhereItsOwnerCanWrite(t *testing.T) {
 	o := haveOwnedSchedule(t, inTheLayer())
 	root := filepath.Join(o.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	performer := model.Performer{Kind: model.PerformerAgent, Profile: "worker", Prompt: "Do it.", Spawn: model.SpawnAllowed}
 	putProcessRuntimeTemplate(t, root, performerTemplate("work", performer, nil))
 	require.NoError(t, db.GrantAgentPermission(folderOwner, agentd.PermProcessRunsStart, "test"))
@@ -543,7 +544,7 @@ func TestProcessSpawn_StartsWhereItsOwnerCanWrite(t *testing.T) {
 		require.NoError(t, err)
 		rec := agentReq(t, o.f, folderOwner, http.MethodPost, "/v1/process/runs", map[string]any{
 			"id": id, "templateId": "work", "group": "workers", "authorizeProgramProfiles": []string{}})
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 		return rec.Code, rec.Body.String()
 	}
 	code, says := start(other, "run_refused")
@@ -569,8 +570,8 @@ func TestProcessSpawn_AWaitingNodeIsToldOnce(t *testing.T) {
 	setup.trustDir = true
 	o := haveOwnedSchedule(t, setup)
 	root := filepath.Join(o.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	trusts := false
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "plain", Harness: setup.harness,
 		SandboxImplementation: setup.implementation, TrustDir: &trusts})
@@ -589,7 +590,7 @@ func TestProcessSpawn_AWaitingNodeIsToldOnce(t *testing.T) {
 		rec := agentReq(t, o.f, folderOwner, http.MethodPost, "/v1/process/runs", map[string]any{
 			"id": id, "templateId": "work" + profile, "group": "workers", "authorizeProgramProfiles": []string{}})
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 	}
 	refusals := func() (n int) {
 		for _, m := range o.ownerInbox(t) {
@@ -617,7 +618,7 @@ func TestProcessSpawn_AWaitingNodeIsToldOnce(t *testing.T) {
 	start("", "run_waits")
 	for i := range 3 {
 		start("plain", fmt.Sprintf("run_plain_%d", i))
-		agentd.SweepProcessAgentDispatchesForTest()
+		processes.SweepProcessAgentDispatchesForTest()
 		assert.Equal(t, "spawned", showPerformerRun(t, o.f, fmt.Sprintf("run_plain_%d", i)).Commands[0].Performer.Resolution)
 	}
 	assert.Equal(t, 1, refusals())

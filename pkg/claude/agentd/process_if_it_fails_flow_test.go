@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -46,7 +46,7 @@ func TestProcessRuntimeIfItFailsRunsAsTheInlineEditorSays(t *testing.T) {
 			putProcessRuntimeTemplate(t, root, tmpl)
 
 			log := &processAttemptLog{}
-			t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+			t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 				command := dispatch.Command()
 				log.record(ctx, command)
 				return processObservation(command, engine.ProgramFailed, 1), nil
@@ -58,7 +58,7 @@ func TestProcessRuntimeIfItFailsRunsAsTheInlineEditorSays(t *testing.T) {
 			require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 			var run processRuntimeRunView
 			testharness.DecodeJSON(t, created, &run)
-			agentd.WaitForProcessRunRuntimeForTest()
+			processes.WaitForProcessRunRuntimeForTest()
 
 			dispatched, _ := log.snapshot()
 			require.Len(t, dispatched, choice.attempts, "attempts, the first included")

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -91,7 +91,7 @@ func processDirectDecisionEntryTemplate(id string) *model.Template {
 // addressable while they do, and the join: all reducer runs last.
 func TestProcessRuntimeDirectParallelEntryCompletesThroughJoinAll(t *testing.T) {
 	f, root := processRuntimeFlow(t)
-	branches := agentd.ProcessRunConcurrencyForTest()
+	branches := processes.ProcessRunConcurrencyForTest()
 	putProcessRuntimeTemplate(t, root, processDirectParallelEntryTemplate("m2-parallel-joinall-validation", branches))
 	gate := newProcessProgramGate(t)
 
@@ -113,7 +113,7 @@ func TestProcessRuntimeDirectParallelEntryCompletesThroughJoinAll(t *testing.T) 
 	require.Equal(t, http.StatusAccepted, decide.Code, decide.Body.String())
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
@@ -125,7 +125,7 @@ func TestProcessRuntimeDirectParallelEntryCompletesThroughJoinAll(t *testing.T) 
 	}
 	assert.Equal(t, engine.EdgeArrived, final.Checkpoint.Edges["operator-choice"]["continue"])
 	assert.Equal(t, engine.EdgeNotTaken, final.Checkpoint.Edges["operator-choice"]["stop"])
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 }
 
 // TestProcessRuntimeDirectTaskEntryDispatchesAndCompletes proves the simplest
@@ -141,7 +141,7 @@ func TestProcessRuntimeDirectTaskEntryDispatchesAndCompletes(t *testing.T) {
 	assert.Equal(t, map[string]string{"task-01": "executing"}, commandStates(showProcessRun(t, f, run.ID)))
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)
@@ -189,7 +189,7 @@ func TestProcessRuntimeDirectDecisionEntryIsAwaitedAtCreationAndSurvivesRestart(
 
 	// Restart: a fresh OS process rebuilds the mux and runs the recovery sweep.
 	// An awaited decision is not runnable work, so nothing is dispatched.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	fresh := runProcessRuntimeFreshHost(t, f.World.HomeDir, root, run.ID)
 	assert.Equal(t, engine.RunRunning, fresh.Status)
 	assert.Equal(t, "awaiting_decision", fresh.Action)
@@ -211,7 +211,7 @@ func TestProcessRuntimeDirectDecisionEntryIsAwaitedAtCreationAndSurvivesRestart(
 	assert.Equal(t, []string{"work"}, gate.awaitEntered(t, 1))
 
 	gate.releaseAll()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, final.Status)

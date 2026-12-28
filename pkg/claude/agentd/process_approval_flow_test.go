@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -44,7 +44,7 @@ func TestProcessRuntimeRecurringPlanApprovalOverTheDecideEndpoint(t *testing.T) 
 	putProcessRuntimeTemplate(t, root, processApprovalTemplate("plan-approval"))
 
 	completed := make(chan struct{}, 8)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- struct{}{}
 		return result, err
@@ -59,7 +59,7 @@ func TestProcessRuntimeRecurringPlanApprovalOverTheDecideEndpoint(t *testing.T) 
 
 	// The plan program runs on its own; the window opens when it succeeds.
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	awaiting := showProcessApprovalRun(t, f, run.ID)
 	require.Equal(t, "awaiting_decision", awaiting.Action)
@@ -91,7 +91,7 @@ func TestProcessRuntimeRecurringPlanApprovalOverTheDecideEndpoint(t *testing.T) 
 			"attempt": 1, "evidence": "needs a rollback step"})
 	require.Equal(t, http.StatusAccepted, rework.Code, rework.Body.String())
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	reopened := showProcessApprovalRun(t, f, run.ID)
 	require.NotNil(t, reopened.AwaitingDecision)
@@ -108,7 +108,7 @@ func TestProcessRuntimeRecurringPlanApprovalOverTheDecideEndpoint(t *testing.T) 
 		map[string]any{"nodeId": "build.plan.approval", "verdict": engine.ApprovalApprove, "attempt": 2})
 	require.Equal(t, http.StatusAccepted, approve.Code, approve.Body.String())
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	finished := showProcessApprovalRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCompleted, finished.Status)

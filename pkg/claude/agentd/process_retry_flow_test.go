@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -86,7 +86,7 @@ func TestProcessRuntimeRetriesFailedProgramUntilItSucceeds(t *testing.T) {
 	putProcessRuntimeTemplate(t, root, processRetryTemplate("retrying", 3))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		if command.Attempt < 3 {
@@ -101,7 +101,7 @@ func TestProcessRuntimeRetriesFailedProgramUntilItSucceeds(t *testing.T) {
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var createdRun processRuntimeRunView
 	testharness.DecodeJSON(t, created, &createdRun)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, canceled := log.snapshot()
 	require.Len(t, dispatched, 3, "each attempt is dispatched exactly once")
@@ -178,7 +178,7 @@ func TestProcessRuntimeExhaustedRetryBudgetParksTheBranch(t *testing.T) {
 	putProcessRuntimeTemplate(t, root, processRetryTemplate("exhausting", 2))
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		return processObservation(command, engine.ProgramFailed, 4), nil
@@ -190,7 +190,7 @@ func TestProcessRuntimeExhaustedRetryBudgetParksTheBranch(t *testing.T) {
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var createdRun processRuntimeRunView
 	testharness.DecodeJSON(t, created, &createdRun)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, _ := log.snapshot()
 	require.Len(t, dispatched, 2, "the budget includes the first attempt")
@@ -228,7 +228,7 @@ func TestProcessRuntimeRetryingBranchDoesNotCancelOrStallItsSibling(t *testing.T
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		switch {
@@ -269,7 +269,7 @@ func TestProcessRuntimeRetryingBranchDoesNotCancelOrStallItsSibling(t *testing.T
 	assert.Equal(t, 2, midView.Checkpoint.Attempts["task-01"])
 
 	releaseOnce.Do(func() { close(release) })
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	_, canceled := log.snapshot()
 	assert.Empty(t, canceled, "a sibling's retry cancelled a live branch")
@@ -325,7 +325,7 @@ func TestProcessRuntimeColdLoadedRetryAttemptIsReconcilableAndReissuesInPlace(t 
 	assert.Equal(t, 2, shown.Checkpoint.Attempts["task-01"])
 
 	log := &processAttemptLog{}
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
 		log.record(ctx, command)
 		return processObservation(command, engine.ProgramSucceeded, 0), nil
@@ -334,7 +334,7 @@ func TestProcessRuntimeColdLoadedRetryAttemptIsReconcilableAndReissuesInPlace(t 
 	reissued := processRuntimeRequest(t, f, http.MethodPost,
 		"/v1/process/runs/run_cold_retry/reissue", map[string]any{"nodeId": "task-01"})
 	require.Equal(t, http.StatusAccepted, reissued.Code, reissued.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	dispatched, _ := log.snapshot()
 	require.Len(t, dispatched, 1)

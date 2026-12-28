@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -33,7 +34,7 @@ func TestProcessRuntimeCreateRunListShowAndAutomaticSequentialCompletion(t *test
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("sequential", 2))
 
 	completed := make(chan struct{}, 2)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		completed <- struct{}{}
 		return result, err
@@ -50,8 +51,8 @@ func TestProcessRuntimeCreateRunListShowAndAutomaticSequentialCompletion(t *test
 
 	<-completed
 	<-completed
-	agentd.WaitForProcessRunRuntimeForTest()
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	processes.WaitForProcessRunRuntimeForTest()
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 
 	list := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs", nil)
 	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
@@ -204,7 +205,7 @@ func TestProcessRuntimeRefusesImplicitProgramAuthorization(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("authorization", 1))
 	var dispatched atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		dispatched.Add(1)
 		return executor.Perform(ctx, dispatch)
 	}))
@@ -231,7 +232,7 @@ func TestProcessRuntimeColdOutstandingNeedsReconcileWithoutRedispatch(t *testing
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("cold", 1))
 	var attempts atomic.Int32
 	prepared := make(chan struct{}, 1)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		attempts.Add(1)
 		prepared <- struct{}{}
 		return executor.Result{}, errors.New("simulate daemon loss before dispatch")
@@ -244,18 +245,18 @@ func TestProcessRuntimeColdOutstandingNeedsReconcileWithoutRedispatch(t *testing
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
 	<-prepared
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	require.Equal(t, int32(1), attempts.Load())
 
 	// Model a restart: discard every in-memory handle, retain only SQLite, and
 	// run the production startup page. The cold outbox item is never dispatched.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), attempts.Load())
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
@@ -288,7 +289,7 @@ func TestProcessRuntimeExecutedButUnobservedNeedsReconcileWithoutRedispatch(t *t
 
 	executed := make(chan executor.Result, 1)
 	var attempts atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		attempts.Add(1)
 		result, executeErr := executor.Perform(ctx, dispatch)
 		executed <- result
@@ -301,15 +302,15 @@ func TestProcessRuntimeExecutedButUnobservedNeedsReconcileWithoutRedispatch(t *t
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	result := <-executed
 	assert.True(t, result.Dispatched, "the external program really ran before the durable observation failed")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	require.Equal(t, int32(1), attempts.Load())
 	_, err = database.Exec(`DROP TRIGGER reject_process_observation`)
 	require.NoError(t, err)
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	for range 2 {
-		agentd.RunProcessRunSweepForTest()
-		agentd.WaitForProcessRunRuntimeForTest()
+		processes.RunProcessRunSweepForTest()
+		processes.WaitForProcessRunRuntimeForTest()
 	}
 	assert.Equal(t, int32(1), attempts.Load(), "startup never silently redispatches an ambiguous command")
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/run_execution_ambiguous", nil)
@@ -324,7 +325,7 @@ func TestProcessRuntimeExecutedButUnobservedNeedsReconcileWithoutRedispatch(t *t
 			"outcome": "succeeded", "exitCode": 0, "note": "external effect confirmed",
 		})
 	require.Equal(t, http.StatusAccepted, recorded.Code, recorded.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	show = processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/run_execution_ambiguous", nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
 	var completed processRuntimeRunView
@@ -336,7 +337,7 @@ func TestProcessRuntimeExecutedButUnobservedNeedsReconcileWithoutRedispatch(t *t
 func TestProcessRuntimeExplicitReissueAndRecordOutcome(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("reconcile", 1))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		return executor.Result{}, errors.New("leave a cold outstanding command")
 	}))
 
@@ -351,10 +352,10 @@ func TestProcessRuntimeExplicitReissueAndRecordOutcome(t *testing.T) {
 	}
 	reissueRun := create("run_reissue")
 	recordRun := create("run_record")
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(executor.Perform))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessProgramPerformForTest(executor.Perform))
 	invalidReissue := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+reissueRun.ID+"/reissue", map[string]any{"outcome": "succeeded"})
 	require.Equal(t, http.StatusBadRequest, invalidReissue.Code, invalidReissue.Body.String())
 	reissue := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+reissueRun.ID+"/reissue", map[string]any{})
@@ -363,7 +364,7 @@ func TestProcessRuntimeExplicitReissueAndRecordOutcome(t *testing.T) {
 		"outcome": "succeeded", "exitCode": 0, "note": "operator observed success",
 	})
 	require.Equal(t, http.StatusAccepted, recorded.Code, recorded.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	for _, id := range []string{reissueRun.ID, recordRun.ID} {
 		show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+id, nil)
@@ -378,7 +379,7 @@ func TestProcessRuntimeExplicitReissueAndRecordOutcome(t *testing.T) {
 func TestProcessRuntimeConcurrentReconcileCannotDoubleDispatch(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("reconcile-race", 1))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		return executor.Result{}, errors.New("leave command ambiguous")
 	}))
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
@@ -386,13 +387,13 @@ func TestProcessRuntimeConcurrentReconcileCannotDoubleDispatch(t *testing.T) {
 		"authorizeProgramProfiles": []string{"safe"},
 	})
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
-	agentd.WaitForProcessRunRuntimeForTest()
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	processes.WaitForProcessRunRuntimeForTest()
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		if dispatches.Add(1) == 1 {
 			close(entered)
 		}
@@ -427,9 +428,9 @@ func TestProcessRuntimeConcurrentReconcileCannotDoubleDispatch(t *testing.T) {
 	sort.Ints(codes)
 	assert.Equal(t, []int{http.StatusAccepted, http.StatusConflict}, codes)
 	assert.Equal(t, int32(1), dispatches.Load())
-	assert.Equal(t, 1, agentd.ProcessRunClaimCountForTest(), "claim inspection succeeds while execution is blocked")
+	assert.Equal(t, 1, processes.ProcessRunClaimCountForTest(), "claim inspection succeeds while execution is blocked")
 	close(release)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load())
 }
 
@@ -467,7 +468,7 @@ func TestProcessRuntimeRestartBetweenAtomicCommandsRequiresReconciliation(t *tes
 	// runs for real, the second one's worker returns no observation at all.
 	var performs atomic.Int32
 	secondReached := make(chan struct{})
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		if performs.Add(1) == 1 {
 			return executor.Perform(ctx, dispatch)
 		}
@@ -483,7 +484,7 @@ func TestProcessRuntimeRestartBetweenAtomicCommandsRequiresReconciliation(t *tes
 	var run processRuntimeRunView
 	testharness.DecodeJSON(t, created, &run)
 	<-secondReached
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	require.Equal(t, int32(2), performs.Load())
 	between := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, between.Code, between.Body.String())
@@ -498,7 +499,7 @@ func TestProcessRuntimeRestartBetweenAtomicCommandsRequiresReconciliation(t *tes
 	// Stop the original daemon-lifetime runtime and re-exec this test binary.
 	// The child constructs a new production mux and runtime manager in a new OS
 	// process; the only state it shares is HOME (SQLite) and the authoring root.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	freshView := runProcessRuntimeFreshHost(t, f.World.HomeDir, root, run.ID)
 	assert.Equal(t, int32(2), performs.Load(),
 		"neither host re-runs the second command; the fresh host only reports it")
@@ -521,13 +522,13 @@ func TestProcessRuntimeFreshHostHelper(t *testing.T) {
 	}
 	db.ResetForTest()
 	t.Cleanup(db.ResetForTest)
-	t.Cleanup(agentd.SetProcessStoreRootForTest(os.Getenv("TCLAUDE_TEST_PROCESS_STORE_ROOT")))
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(executor.Perform))
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessStoreRootForTest(os.Getenv("TCLAUDE_TEST_PROCESS_STORE_ROOT")))
+	t.Cleanup(processes.SetProcessProgramPerformForTest(executor.Perform))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 
 	mux := agentd.BuildHandlerForTest()
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	rec := testharness.Serve(mux, agentd.AsHumanPeer(httptest.NewRequest(http.MethodGet,
 		"/v1/process/runs/"+os.Getenv("TCLAUDE_TEST_PROCESS_RUN_ID"), nil)))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -563,7 +564,7 @@ func TestProcessRuntimeConcurrentResumeCannotDoubleDispatch(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		if dispatches.Add(1) == 1 {
 			close(entered)
 		}
@@ -585,9 +586,9 @@ func TestProcessRuntimeConcurrentResumeCannotDoubleDispatch(t *testing.T) {
 		assert.Contains(t, resume.Body.String(), `"started":false`)
 	}
 	assert.Equal(t, int32(1), dispatches.Load())
-	assert.Equal(t, 1, agentd.ProcessRunClaimCountForTest())
+	assert.Equal(t, 1, processes.ProcessRunClaimCountForTest())
 	close(release)
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load())
 }
 
@@ -597,7 +598,7 @@ func TestProcessRuntimeCapacityReturnsCreatedRunnableRun(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{}, db.MaxProcessRunReadPage)
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		entered <- struct{}{}
 		<-release
@@ -614,7 +615,7 @@ func TestProcessRuntimeCapacityReturnsCreatedRunnableRun(t *testing.T) {
 	for range db.MaxProcessRunReadPage {
 		<-entered
 	}
-	require.Equal(t, db.MaxProcessRunReadPage, agentd.ProcessRunClaimCountForTest())
+	require.Equal(t, db.MaxProcessRunReadPage, processes.ProcessRunClaimCountForTest())
 
 	deferred := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
 		"id": "run_capacity_deferred", "templateId": "capacity",
@@ -625,18 +626,18 @@ func TestProcessRuntimeCapacityReturnsCreatedRunnableRun(t *testing.T) {
 	testharness.DecodeJSON(t, deferred, &view)
 	assert.Equal(t, "run_capacity_deferred", view.ID)
 	assert.Equal(t, "runnable", view.Action)
-	assert.Equal(t, db.MaxProcessRunReadPage, agentd.ProcessRunClaimCountForTest())
+	assert.Equal(t, db.MaxProcessRunReadPage, processes.ProcessRunClaimCountForTest())
 	assert.Equal(t, int32(db.MaxProcessRunReadPage), dispatches.Load())
 
 	close(release)
-	agentd.WaitForProcessRunRuntimeForTest()
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(db.MaxProcessRunReadPage), dispatches.Load(),
 		"the first bounded page advances across the reconciliation-blocked claims")
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(db.MaxProcessRunReadPage+1), dispatches.Load(),
 		"the bounded fallback sweep later discovers the capacity-deferred committed run")
 }
@@ -645,7 +646,7 @@ func TestProcessRuntimeShutdownCancelsAndRecordsActiveDispatch(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("shutdown", 1))
 	entered := make(chan struct{})
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		close(entered)
 		<-ctx.Done()
 		return executor.Perform(ctx, dispatch)
@@ -661,7 +662,7 @@ func TestProcessRuntimeShutdownCancelsAndRecordsActiveDispatch(t *testing.T) {
 
 	// Reset uses the production shutdown path: cancel every claim, wait for the
 	// executor observation to commit, then discard the process-local handles.
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	show := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+run.ID, nil)
 	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
 	var stopped processRuntimeRunView
@@ -669,14 +670,14 @@ func TestProcessRuntimeShutdownCancelsAndRecordsActiveDispatch(t *testing.T) {
 	assert.Equal(t, engine.RunFailed, stopped.Status)
 	assert.Equal(t, "terminal", stopped.Action)
 	assert.Nil(t, stopped.Checkpoint.FirstCommand())
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 }
 
 func TestProcessRuntimeShutdownReleasesFullClaimCapacity(t *testing.T) {
 	f, root := processRuntimeFlow(t)
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("shutdown-capacity", 1))
 	entered := make(chan struct{}, db.MaxProcessRunReadPage)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, _ *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, _ *executor.Dispatch) (executor.Result, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return executor.Result{}, ctx.Err()
@@ -691,13 +692,13 @@ func TestProcessRuntimeShutdownReleasesFullClaimCapacity(t *testing.T) {
 	for range db.MaxProcessRunReadPage {
 		<-entered
 	}
-	require.Equal(t, db.MaxProcessRunReadPage, agentd.ProcessRunClaimCountForTest())
+	require.Equal(t, db.MaxProcessRunReadPage, processes.ProcessRunClaimCountForTest())
 
-	remaining, restore, shutdownErr := agentd.ShutdownProcessRunRuntimeForTest()
+	remaining, restore, shutdownErr := processes.ShutdownProcessRunRuntimeForTest()
 	t.Cleanup(restore)
 	require.NoError(t, shutdownErr)
 	assert.Zero(t, remaining, "the stopped manager released every original claim")
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 	list := processRuntimeRequest(t, f, http.MethodGet,
 		fmt.Sprintf("/v1/process/runs?limit=%d", db.MaxProcessRunReadPage), nil)
 	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
@@ -738,7 +739,7 @@ func TestProcessRuntimeUnsupportedTemplateReturnsClearDiagnostic(t *testing.T) {
 	assert.Contains(t, refused.Body.String(), `"code":"process_run_invalid"`)
 	assert.Contains(t, refused.Body.String(), "nodes.task-01.performer.assignee")
 	assert.Contains(t, refused.Body.String(), "only the operator performs a person's step today")
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest())
+	assert.Zero(t, processes.ProcessRunClaimCountForTest())
 }
 
 func TestProcessRuntimeMalformedAndSemanticallyInvalidCheckpointRefusal(t *testing.T) {
@@ -766,14 +767,14 @@ func TestProcessRuntimeMalformedAndSemanticallyInvalidCheckpointRefusal(t *testi
 		"/v1/process/runs/run_checkpoint_semantic/resume", map[string]any{})
 	assert.Equal(t, http.StatusUnprocessableEntity, semanticResume.Code, semanticResume.Body.String())
 	assert.Contains(t, semanticResume.Body.String(), `"code":"process_run_invalid"`)
-	assert.Zero(t, agentd.ProcessRunClaimCountForTest(), "failed cold reconstruction releases its claim")
+	assert.Zero(t, processes.ProcessRunClaimCountForTest(), "failed cold reconstruction releases its claim")
 }
 
 // Processes are always on: a fresh config (no features block) serves the
 // runtime routes, and the permission slugs bound them.
 func TestProcessRuntimePermissionBoundaries(t *testing.T) {
 	f := newFlow(t)
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	on := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs", nil)
 	assert.Equal(t, http.StatusOK, on.Code, on.Body.String())
 
@@ -819,16 +820,16 @@ func TestProcessRuntimeStartupAndFallbackScansOneBoundedPage(t *testing.T) {
 		createRunnableProcessRunFixture(t, fmt.Sprintf("run_%03d", i), record.Ref, tmpl)
 	}
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		return executor.Result{}, errors.New("stop after the bounded page prepared")
 	}))
 
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(db.MaxProcessRunReadPage), dispatches.Load())
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(db.MaxProcessRunReadPage+1), dispatches.Load())
 }
 
@@ -862,19 +863,19 @@ func TestProcessRuntimeReconciliationOnlyPageAdvancesFallbackCursor(t *testing.T
 		WHERE id >= 'run_cursor_00' AND id <= 'run_cursor_31'`)
 	require.NoError(t, err)
 	var dispatches atomic.Int32
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(context.Context, *executor.Dispatch) (executor.Result, error) {
 		dispatches.Add(1)
 		return executor.Result{}, errors.New("stop after cursor proof")
 	}))
 
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Zero(t, dispatches.Load())
-	assert.Equal(t, "run_cursor_31", agentd.ProcessRunSweepCursorForTest())
-	agentd.RunProcessRunSweepForTest()
-	agentd.WaitForProcessRunRuntimeForTest()
+	assert.Equal(t, "run_cursor_31", processes.ProcessRunSweepCursorForTest())
+	processes.RunProcessRunSweepForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 	assert.Equal(t, int32(1), dispatches.Load())
-	assert.Empty(t, agentd.ProcessRunSweepCursorForTest())
+	assert.Empty(t, processes.ProcessRunSweepCursorForTest())
 }
 
 type processRuntimeRunView struct {
@@ -985,8 +986,8 @@ func processRuntimeFlow(t *testing.T) (*testharness.Flow, string) {
 	t.Helper()
 	f := newFlow(t)
 	root := filepath.Join(f.World.HomeDir, ".tclaude", "process-runtime-authoring")
-	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
-	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
+	t.Cleanup(processes.SetProcessStoreRootForTest(root))
+	t.Cleanup(processes.ResetProcessRunRuntimeForTest())
 	return f, root
 }
 

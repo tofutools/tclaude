@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -75,7 +75,7 @@ func fakeLayerWrap(t *testing.T, err error) *[]layerWrapCall {
 	t.Helper()
 	var mu sync.Mutex
 	calls := &[]layerWrapCall{}
-	t.Cleanup(agentd.SetProcessProgramLayerWrapForTest(func(cwd string, snapshot *sandboxpolicy.Snapshot, argv []string) ([]string, error) {
+	t.Cleanup(processes.SetProcessProgramLayerWrapForTest(func(cwd string, snapshot *sandboxpolicy.Snapshot, argv []string) ([]string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		*calls = append(*calls, layerWrapCall{cwd: cwd, snapshot: snapshot, argv: append([]string(nil), argv...)})
@@ -92,7 +92,7 @@ func fakeLayerWrap(t *testing.T, err error) *[]layerWrapCall {
 func runProgramBounds(t *testing.T, f *testharness.Flow, runID, templateID string, scope map[string]any) programBoundsAttempt {
 	t.Helper()
 	performed := make(chan struct{}, 1)
-	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
+	t.Cleanup(processes.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		result, err := executor.Perform(ctx, dispatch)
 		performed <- struct{}{}
 		return result, err
@@ -104,7 +104,7 @@ func runProgramBounds(t *testing.T, f *testharness.Flow, runID, templateID strin
 	created := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", body)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	<-performed
-	agentd.WaitForProcessRunRuntimeForTest()
+	processes.WaitForProcessRunRuntimeForTest()
 
 	evidence := processRuntimeRequest(t, f, http.MethodGet, "/v1/process/runs/"+runID+"/events", nil)
 	require.Equal(t, http.StatusOK, evidence.Code, evidence.Body.String())

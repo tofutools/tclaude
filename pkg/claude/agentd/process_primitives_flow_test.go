@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -146,7 +146,7 @@ func TestProcessPerformerConstraints_SameAsAndDifferentFrom(t *testing.T) {
 
 	bob := havePerformerAgent(t, f, "crew", bobConv, "bob", "dev", "idle")
 	setConvStatus(t, aliceConv, "working")
-	agentd.SweepProcessAgentDispatchesForTest()
+	processes.SweepProcessAgentDispatchesForTest()
 	view = showPerformerRun(t, f, runID)
 	agentID, attempt, _ = commandFor(t, view, "review")
 	require.Equal(t, bob, agentID, "a new dev who did not implement it takes the review")
@@ -175,7 +175,7 @@ func TestProcessPerformerConstraints_AgentScopedRunWaitsOnDifferentFrom(t *testi
 	})
 
 	const runID = "run_constraints_bound"
-	view := startPerformerRun(t, f, root, runID, tmpl, agentd.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
+	view := startPerformerRun(t, f, root, runID, tmpl, processes.ProcessRunScopeForTest{Kind: "agent", AgentID: alice})
 	agentID, attempt, _ := commandFor(t, view, "implement")
 	require.Equal(t, alice, agentID)
 	reportStep(t, f, aliceConv, runID, "implement", attempt, nil)
@@ -327,11 +327,11 @@ func TestProcessReport_SettledBetweenStoringAndApplying(t *testing.T) {
 	t.Run("by a pass that applied this report", func(t *testing.T) {
 		const runID = "run_report_pass"
 		f, attempt := start(t, runID)
-		agentd.SetProcessReportRecordedForTest(t, agentd.SweepProcessAgentDispatchesForTest)
+		processes.SetProcessReportRecordedForTest(t, processes.SweepProcessAgentDispatchesForTest)
 		rec := reportAs(t, f, devConv, report(runID, attempt))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"status":"accepted"`)
-		agentd.WaitForProcessDispatchForTest()
+		processes.WaitForProcessDispatchForTest()
 
 		assert.Equal(t, map[string]string{"plan": "add a filter"}, planOutputs(t, f, runID))
 		kinds, _ := performerEventKinds(t, f, runID)
@@ -341,7 +341,7 @@ func TestProcessReport_SettledBetweenStoringAndApplying(t *testing.T) {
 	t.Run("by a person", func(t *testing.T) {
 		const runID = "run_report_person"
 		f, attempt := start(t, runID)
-		agentd.SetProcessReportRecordedForTest(t, func() {
+		processes.SetProcessReportRecordedForTest(t, func() {
 			settled := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+runID+"/record-outcome", map[string]any{
 				"nodeId": "plan", "outcome": "succeeded", "note": "done by hand",
 			})

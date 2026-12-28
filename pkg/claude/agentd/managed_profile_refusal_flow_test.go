@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -162,7 +163,7 @@ func TestManagedProfileRefusal_Process_DisabledGroupDefaultFailsTheNode(t *testi
 	performer := devPerformer()
 	performer.Spawn = model.SpawnAllowed
 	view := startPerformerRun(t, f, root, "run_refused", performerTemplate("refused", performer, nil),
-		agentd.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
+		processes.ProcessRunScopeForTest{Kind: "group", GroupID: g.ID})
 	agentd.WaitForBackgroundForTest()
 
 	assert.Equal(t, engine.RunFailed, view.Status, "%+v", view)
