@@ -13,7 +13,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -266,7 +265,7 @@ func TestCopilotSpawn_DefaultSiblingWorktreeIsAutoTrusted(t *testing.T) {
 	f.HaveGroup("crew")
 
 	repo, _ := initRepoOnMain(t)
-	worktreeDir, err := worktree.AddWorktreeIn(repo, "agent-child", "main", "")
+	worktreeDir, err := addedWorktree(repo, "agent-child", "main", "")
 	require.NoError(t, err)
 
 	// No trust_dir field anywhere in this request.

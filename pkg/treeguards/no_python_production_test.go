@@ -35,6 +35,11 @@ var productionInterpreterAllowlist = []productionInterpreterAllowance{
 		Value:  ".py",
 		Reason: "SecurityRelevant classifies a filename extension for import warnings; it never chooses or executes an interpreter or file.",
 	},
+	{
+		Path:   "pkg/claude/common/gitwork/programs.go",
+		Value:  "python",
+		Reason: "fileWord reads a repository's command line, to show the operator which file it runs; tclaude never chooses the interpreter.",
+	},
 }
 
 var productionInterpreterPattern = regexp.MustCompile(

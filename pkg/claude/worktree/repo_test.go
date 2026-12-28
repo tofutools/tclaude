@@ -1,13 +1,11 @@
 package worktree
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -147,7 +145,7 @@ func TestAddWorktreeIn(t *testing.T) {
 	repoPath, parentDir := setupTestRepo(t)
 
 	// New branch, default path: ../<repo>-<branch>.
-	path, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	path, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err)
 	want := filepath.Join(parentDir, filepath.Base(repoPath)+"-feature-x")
 	assert.Equal(t, normalizePath(want), normalizePath(path))
@@ -161,11 +159,11 @@ func TestAddWorktreeIn(t *testing.T) {
 	assert.Len(t, wts, 2)
 
 	// Re-adding the same branch fails — its path already exists.
-	_, err = AddWorktreeIn(repoPath, "feature-x", "", "")
+	_, err = addedPath(repoPath, "feature-x", "", "")
 	assert.Error(t, err)
 
 	// An empty branch name is rejected.
-	_, err = AddWorktreeIn(repoPath, "", "", "")
+	_, err = addedPath(repoPath, "", "", "")
 	assert.Error(t, err)
 }
 
@@ -173,7 +171,7 @@ func TestAddWorktreeInExplicitPath(t *testing.T) {
 	repoPath, parentDir := setupTestRepo(t)
 
 	custom := filepath.Join(parentDir, "custom-worktree")
-	path, err := AddWorktreeIn(repoPath, "feature-y", "main", custom)
+	path, err := addedPath(repoPath, "feature-y", "main", custom)
 	require.NoError(t, err)
 	assert.Equal(t, normalizePath(custom), normalizePath(path))
 	info, statErr := os.Stat(path)
@@ -181,27 +179,10 @@ func TestAddWorktreeInExplicitPath(t *testing.T) {
 	assert.True(t, info.IsDir())
 }
 
-func TestAddWorktreeInWithoutTrackingIgnoresLockedConfig(t *testing.T) {
-	repoPath, parentDir := setupTestRepo(t)
-	require.NoError(t, exec.Command("git", "-C", repoPath, "remote", "add", "origin", repoPath).Run())
-	require.NoError(t, exec.Command("git", "-C", repoPath, "update-ref",
-		"refs/remotes/origin/main", "HEAD").Run())
-	lockPath := filepath.Join(repoPath, ".git", "config.lock")
-	require.NoError(t, os.WriteFile(lockPath, nil, 0o644))
-	t.Cleanup(func() { _ = os.Remove(lockPath) })
-
-	path, err := AddWorktreeInWithoutTracking(repoPath, "fallback", "refs/remotes/origin/main", "")
-	require.NoError(t, err)
-	assert.Equal(t, normalizePath(filepath.Join(parentDir, "test-repo-fallback")), normalizePath(path))
-	_, err = gitIn(repoPath, "rev-parse", "--abbrev-ref", "fallback@{upstream}")
-	assert.Error(t, err, "the fallback must not claim origin/main as its upstream")
-}
-
 func TestConfigLockErrorClassification(t *testing.T) {
 	lockErr := fmt.Errorf("failed to create worktree: git worktree add: error: could not lock config file .git/config: File exists\nerror: unable to write upstream branch configuration")
 	assert.True(t, IsConfigLockError(lockErr))
-	assert.True(t, IsUpstreamConfigLockError(lockErr))
-	assert.False(t, IsUpstreamConfigLockError(fmt.Errorf("could not lock config file .git/config: Permission denied")))
+	assert.False(t, IsConfigLockError(fmt.Errorf("could not lock config file .git/config: Permission denied")))
 }
 
 func TestRemoveSandboxConfigLockInPreservesOtherLockShapes(t *testing.T) {
@@ -381,7 +362,7 @@ func TestAddWorktreeInEmptyRepo(t *testing.T) {
 
 	// No base branch is available (nor needed) — the worktree is cut as
 	// an orphan branch. An empty from_branch is the dashboard's default.
-	path, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	path, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err, "orphan worktree should succeed in a no-commit repo")
 	want := filepath.Join(parentDir, "empty-repo-feature-x")
 	assert.Equal(t, normalizePath(want), normalizePath(path))
@@ -470,69 +451,14 @@ func TestUnmergedCommitsIn(t *testing.T) {
 	assert.Error(t, err, "no main or master to compare against")
 }
 
-// gitStartArgv records the argv of every git process the calls in fn start,
-// from Git's trace2 event stream (which, unlike GIT_TRACE, keeps the -c
-// overrides), one space-joined line per process.
-func gitStartArgv(t *testing.T, fn func()) []string {
-	t.Helper()
-	tracePath := filepath.Join(t.TempDir(), "trace2.json")
-	t.Setenv("GIT_TRACE2_EVENT", tracePath)
-	fn()
-	data, err := os.ReadFile(tracePath)
-	require.NoError(t, err)
-	var argvs []string
-	for _, line := range strings.Split(string(data), "\n") {
-		var ev struct {
-			Event string   `json:"event"`
-			Argv  []string `json:"argv"`
-		}
-		if json.Unmarshal([]byte(line), &ev) == nil && ev.Event == "start" {
-			argvs = append(argvs, strings.Join(ev.Argv, " "))
-		}
-	}
-	return argvs
-}
-
-// The dashboard's config-lock retry ladder owns the wait between attempts,
-// so its calls turn Git's own config-lock wait (Git 2.55+, 1s) off; the
-// ordinary first attempt keeps it, since it absorbs a brief writer.
-func TestConfigLockWaitIsOffOnlyForRetryLadderCalls(t *testing.T) {
-	repoPath, _ := setupTestRepo(t)
-	require.NoError(t, exec.Command("git", "-C", repoPath, "remote", "add", "origin", repoPath).Run())
-	require.NoError(t, exec.Command("git", "-C", repoPath, "update-ref",
-		"refs/remotes/origin/main", "HEAD").Run())
-	const off = "-c core.configLockTimeout=0"
-	commandWith := func(argvs []string, sub string) string {
-		for _, a := range argvs {
-			if strings.Contains(a, sub) {
-				return a
-			}
-		}
-		t.Fatalf("no git process ran %q; saw %q", sub, argvs)
-		return ""
-	}
-
-	argvs := gitStartArgv(t, func() {
-		_, err := AddWorktreeIn(repoPath, "first", "refs/remotes/origin/main", "")
-		require.NoError(t, err)
-	})
-	assert.NotContains(t, commandWith(argvs, "worktree add"), off)
-
-	argvs = gitStartArgv(t, func() {
-		_, err := AddWorktreeInNoConfigLockWait(repoPath, "retry", "refs/remotes/origin/main", "")
-		require.NoError(t, err)
-	})
-	assert.Contains(t, commandWith(argvs, "worktree add"), off)
-
-	argvs = gitStartArgv(t, func() {
-		_, err := AddWorktreeInWithoutTracking(repoPath, "fallback", "refs/remotes/origin/main", "")
-		require.NoError(t, err)
-	})
-	assert.Contains(t, commandWith(argvs, "worktree add"), off)
-}
-
 func TestIsDirtyIn_whenItCannotTell(t *testing.T) {
 	dir := t.TempDir()
 	assert.True(t, IsDirtyIn(dir), "no repository: left to the human")
 	assert.False(t, IsDirtyIn(filepath.Join(dir, "gone")), "nothing there to lose")
+}
+
+// addedPath is AddWorktreeIn for a test that needs only where it is.
+func addedPath(repoPath, branch, fromBranch, path string) (string, error) {
+	added, err := AddWorktreeIn(repoPath, branch, fromBranch, path)
+	return added.Path, err
 }

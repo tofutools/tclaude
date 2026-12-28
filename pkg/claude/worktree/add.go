@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,9 +11,12 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 type AddParams struct {
@@ -115,21 +119,25 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 	fmt.Printf("\n")
 	fmt.Printf("  Path: %s\n", worktreePath)
 
-	// Create worktree
-	var gitCmd *exec.Cmd
-	if branchExists {
-		// Use existing branch
-		gitCmd = exec.Command("git", "worktree", "add", worktreePath, branch)
+	// An agent's command line makes it as git does: it's in the agent's sandbox,
+	// where tclaude's own data isn't, and what runs there harms nobody else.
+	if agentipc.ManagedAgentProcess() {
+		args := []string{"worktree", "add", worktreePath, branch}
+		if !branchExists {
+			args = []string{"worktree", "add", "-b", branch, worktreePath, baseBranch}
+		}
+		gitCmd := exec.Command("git", args...)
+		gitCmd.Stdout = os.Stdout
+		gitCmd.Stderr = os.Stderr
+		if err := gitCmd.Run(); err != nil {
+			return fmt.Errorf("failed to create worktree: %w", err)
+		}
 	} else {
-		// Create new branch from base
-		gitCmd = exec.Command("git", "worktree", "add", "-b", branch, worktreePath, baseBranch)
-	}
-
-	gitCmd.Stdout = os.Stdout
-	gitCmd.Stderr = os.Stderr
-
-	if err := gitCmd.Run(); err != nil {
-		return fmt.Errorf("failed to create worktree: %w", err)
+		added, err := addWorktree(gitInfo.RepoRoot, branch, baseBranch, worktreePath, true)
+		if err != nil {
+			return err
+		}
+		tellAdded(os.Stderr, added)
 	}
 
 	fmt.Printf("\nWorktree created successfully.\n")
@@ -173,4 +181,33 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 	}
 
 	return nil
+}
+
+// tellAdded tells the operator, in their own terminal, what of the repository's
+// didn't run, or failed and how.
+func tellAdded(out io.Writer, added Added) {
+	waiting := false
+	for _, note := range added.LeftOut { // those that can't be allowed come first
+		if note.NameInCommand {
+			_, _ = fmt.Fprintf(out, "\nThe repository's %s %s didn't run, and can't be allowed. %s\n", note.Kind, termtext.Line(note.Name), gitallow.NameInCommandText)
+			continue
+		}
+		if !waiting {
+			_, _ = fmt.Fprintf(out, "\nThe repository names programs that you haven't allowed, so they didn't run:\n")
+			waiting = true
+		}
+		_, _ = fmt.Fprintf(out, "  %s %s\n", note.Kind, termtext.Line(note.Name))
+	}
+	if waiting {
+		_, _ = fmt.Fprintf(out, "Allow them in the dashboard, under Config, Git & forges.\n")
+	}
+	for _, failed := range added.Failed {
+		_, _ = fmt.Fprintf(out, "\n%s %s failed; the worktree is there.\n%s\n", failed.Kind, termtext.Line(failed.Name), termtext.Clean(failed.Output))
+	}
+	if added.NotFetched != nil {
+		_, _ = fmt.Fprintf(out, "\nGit LFS's files aren't all there: %s\n", termtext.Clean(added.NotFetched.Error()))
+	}
+	if added.NoUpstream != nil {
+		_, _ = fmt.Fprintf(out, "\nThe branch has no upstream: %v\n", added.NoUpstream)
+	}
 }

@@ -291,7 +291,7 @@ func TestSpawnWorktree_ForeignSiblingWorktreeIsNotVouched(t *testing.T) {
 	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
 
 	repo, _ := initRepoOnMain(t)
-	wtDir, err := worktree.AddWorktreeIn(repo, "feat-z", "main", "")
+	wtDir, err := addedWorktree(repo, "feat-z", "main", "")
 	require.NoError(t, err)
 	wtDir, err = filepath.EvalSymlinks(wtDir)
 	require.NoError(t, err)
@@ -304,4 +304,11 @@ func TestSpawnWorktree_ForeignSiblingWorktreeIsNotVouched(t *testing.T) {
 		agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn))
 	assert.Contains(t, ch.WriteProof.Dirs, wtDir,
 		"a worktree the daemon did not create for this caller must be proved")
+}
+
+// addedWorktree makes a worktree as the daemon does, for a test that needs only
+// where it is.
+func addedWorktree(repo, branch, base, path string) (string, error) {
+	added, err := worktree.AddWorktreeIn(repo, branch, base, path)
+	return added.Path, err
 }

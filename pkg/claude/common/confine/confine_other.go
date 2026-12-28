@@ -18,13 +18,17 @@ func openFolder(path string) (*os.File, error) { return os.Open(path) }
 
 func pathOf(folder *os.File) (string, error) { return filepath.EvalSymlinks(folder.Name()) }
 
-func mkdirIn(folder *os.File, name string) error {
-	return os.Mkdir(filepath.Join(folder.Name(), name), 0o777)
+func makeFolderIn(folder *os.File, name string, mode os.FileMode) error {
+	return os.Mkdir(filepath.Join(folder.Name(), name), mode)
 }
 
 func openBelow(*os.File, []string) (*os.File, error) { return nil, ErrUnavailable }
 
 func createIn(*os.File, string) (*os.File, error) { return nil, ErrUnavailable }
+
+func openFolderIn(*os.File, string) (*os.File, error) { return nil, ErrUnavailable }
+
+func linkIn(*os.File, string, string) error { return ErrUnavailable }
 
 func renameIn(*os.File, string, string) error { return ErrUnavailable }
 

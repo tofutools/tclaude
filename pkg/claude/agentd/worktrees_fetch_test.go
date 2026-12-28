@@ -112,12 +112,12 @@ func TestCreateDashboardWorktreeRetriesTrackingConfigLock(t *testing.T) {
 		}
 		return nil
 	}
-	path, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
+	added, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
 		"retry-tracking", "refs/remotes/upstream/main", "", wait, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 3, retries)
 	assert.False(t, fallback)
-	assert.DirExists(t, path)
+	assert.DirExists(t, added.Path)
 	assert.Equal(t, "upstream/main", gitOutput(t, repo,
 		"rev-parse", "--abbrev-ref", "retry-tracking@{upstream}"))
 }
@@ -131,7 +131,7 @@ func TestCreateDashboardWorktreeRemovesSandboxConfigLock(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(lockPath) })
 
 	waits := 0
-	path, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
+	added, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
 		"sandbox-lock", "refs/remotes/upstream/main", "", func(context.Context) error {
 			waits++
 			return nil
@@ -140,7 +140,7 @@ func TestCreateDashboardWorktreeRemovesSandboxConfigLock(t *testing.T) {
 	assert.Zero(t, retries)
 	assert.Zero(t, waits)
 	assert.False(t, fallback)
-	assert.DirExists(t, path)
+	assert.DirExists(t, added.Path)
 	assert.NoFileExists(t, lockPath)
 	assert.Equal(t, "upstream/main", gitOutput(t, repo,
 		"rev-parse", "--abbrev-ref", "sandbox-lock@{upstream}"))
@@ -152,7 +152,7 @@ func TestCreateDashboardWorktreeFallsBackAfterTrackingRetries(t *testing.T) {
 
 	waits := 0
 	var attempts []int
-	path, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
+	added, retries, fallback, err := createDashboardWorktree(context.Background(), repo,
 		"fallback-tracking", "refs/remotes/upstream/main", "", func(context.Context) error {
 			waits++
 			return nil
@@ -162,7 +162,7 @@ func TestCreateDashboardWorktreeFallsBackAfterTrackingRetries(t *testing.T) {
 	assert.Equal(t, dashboardWorktreeTrackingRetries, retries)
 	assert.Equal(t, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, attempts)
 	assert.True(t, fallback)
-	assert.DirExists(t, path)
+	assert.DirExists(t, added.Path)
 	assert.Empty(t, gitOutputAllowError(t, repo, "config", "--get", "branch.fallback-tracking.merge"),
 		"the config-lock failure may leave a partial remote key but no usable upstream")
 }
@@ -295,4 +295,11 @@ func TestDashboardCreateWorktree_FetchLatestWithoutRemoteUsesLocalBase(t *testin
 	})
 	require.Equalf(t, http.StatusOK, withBase.Code, "body=%s", withBase.Body.String())
 	assert.Contains(t, withBase.Body.String(), "cut from the local main without fetching")
+}
+
+// addedWorktree makes a worktree as the daemon does, for a test that needs only
+// where it is.
+func addedWorktree(repo, branch, base, path string) (string, error) {
+	added, err := worktree.AddWorktreeIn(repo, branch, base, path)
+	return added.Path, err
 }

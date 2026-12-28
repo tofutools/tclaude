@@ -45,6 +45,21 @@ agent spawn --worktree` and friends — see
 folder that holds its repository, so this is how an agent gets a sibling
 worktree: the daemon creates it on the agent's behalf.
 
+A repository whose git directory lies elsewhere (`git init --separate-git-dir`)
+has to name its work tree once, or tclaude makes no worktree of it:
+`git config core.worktree <path of the work tree>`. Linked worktrees and
+submodules say so by themselves.
+
+Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
+`tclaude worktree add` on your command line, not for worktrees that the daemon
+makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the new
+worktree: one that names a file of the repository fails there, and its files stay
+as they are stored. Git LFS works as usual.
+
+A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
+`tool "%f"` or `tool --name=%f`. One that has it elsewhere, in `sed s/x/%f/` or
+`sh -c "tool %f"`, doesn't run. Put such a line into a script and give that `%f`.
+
 ## Restoring a worktree
 
 ```bash

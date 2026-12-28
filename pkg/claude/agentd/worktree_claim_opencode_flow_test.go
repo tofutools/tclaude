@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 // exitedPID returns the pid of a process that has already exited, so
@@ -31,7 +30,7 @@ func TestCleanup_Agents_KeepsWorktreeHeldByLiveOpenCodeRuntime(t *testing.T) {
 	const leaving = "0c1e0000-1111-2222-3333-444444444444"
 	const serving = "0c1e0000-5555-6666-7777-888888888888"
 	repo, _ := initRepoOnMain(t)
-	shared, err := worktree.AddWorktreeIn(repo, "opencode-held", "main", "")
+	shared, err := addedWorktree(repo, "opencode-held", "main", "")
 	require.NoError(t, err)
 
 	// The agent being retired, recorded at the shared root and offline.
@@ -73,7 +72,7 @@ func TestCleanup_Agents_KeepsWorktreeHeldByItsOwnLiveOpenCodeRuntime(t *testing.
 
 	const owner = "0c1e5e1f-1111-2222-3333-444444444444"
 	repo, _ := initRepoOnMain(t)
-	own, err := worktree.AddWorktreeIn(repo, "opencode-self", "main", "")
+	own, err := addedWorktree(repo, "opencode-self", "main", "")
 	require.NoError(t, err)
 
 	f.HaveConvWithTitle(owner, "owns-its-server")
@@ -110,7 +109,7 @@ func TestCleanup_Agents_RemovesWorktreeWhenOpenCodeRuntimeIsDead(t *testing.T) {
 	const leaving = "dead0000-1111-2222-3333-444444444444"
 	const serving = "dead0000-5555-6666-7777-888888888888"
 	repo, _ := initRepoOnMain(t)
-	stale, err := worktree.AddWorktreeIn(repo, "opencode-stale", "main", "")
+	stale, err := addedWorktree(repo, "opencode-stale", "main", "")
 	require.NoError(t, err)
 
 	f.HaveConvWithTitle(leaving, "leaving-stale-root")

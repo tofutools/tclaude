@@ -573,7 +573,7 @@ func TestCleanup_Agents_RechecksOwnershipBeforeWorktreeRemoval(t *testing.T) {
 	const leaving = "wrcl-1111-2222-3333-4444"
 	const arriving = "wrca-1111-2222-3333-4444"
 	repo, _ := initRepoOnMain(t)
-	shared, err := worktree.AddWorktreeIn(repo, "recheck-ownership", "main", "")
+	shared, err := addedWorktree(repo, "recheck-ownership", "main", "")
 	require.NoError(t, err)
 	f.HaveConvWithTitle(leaving, "leaving-before-race")
 	f.HaveAliveSession(leaving, "spwn-wrcl", "tmux-wrcl", shared)

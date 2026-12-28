@@ -335,7 +335,7 @@ func TestRetire_DeleteWorktreeKeepsLiveSiblingStartupRoot(t *testing.T) {
 	const leaving = "rwsl-1111-2222-3333-4444"
 	const original = "rwso-1111-2222-3333-4444"
 	repo, _ := initRepoOnMain(t)
-	root, err := worktree.AddWorktreeIn(repo, "original-agent", "main", "")
+	root, err := addedWorktree(repo, "original-agent", "main", "")
 	require.NoError(t, err)
 	trackedElsewhere := t.TempDir()
 	f.HaveConvWithTitle(leaving, "disposable-sibling")
@@ -368,7 +368,7 @@ func TestRetire_DeleteWorktreeKeepsPhysicalStartupAfterAliasRemoved(t *testing.T
 	const leaving = "rwal-1111-2222-3333-4444"
 	const original = "rwap-1111-2222-3333-4444"
 	repo, base := initRepoOnMain(t)
-	root, err := worktree.AddWorktreeIn(repo, "physical-owner", "main", "")
+	root, err := addedWorktree(repo, "physical-owner", "main", "")
 	require.NoError(t, err)
 	alias := filepath.Join(base, "launch-alias")
 	trackedElsewhere := t.TempDir()

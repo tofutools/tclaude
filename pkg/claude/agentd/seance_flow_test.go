@@ -17,7 +17,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -850,7 +849,7 @@ func TestSeanceRun_HoldsItsWorktreeAgainstConcurrentRetirement(t *testing.T) {
 		otherConv = "0the4000-1111-2222-3333-444444444444"
 	)
 	repo, _ := initRepoOnMain(t)
-	shared, err := worktree.AddWorktreeIn(repo, "seance-held", "main", "")
+	shared, err := addedWorktree(repo, "seance-held", "main", "")
 	require.NoError(t, err)
 
 	// The séance target: superseded by newConv AND offline, so it claims

@@ -70,10 +70,72 @@ func (f *Folder) Mkdir(name string) error {
 	if name != filepath.Base(name) {
 		return fmt.Errorf("%q isn't the name of a folder", name)
 	}
-	if err := mkdirIn(f.file, name); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := makeFolderIn(f.file, name, 0o777); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	return nil
+}
+
+// MakeFolder makes a new folder directly in this one and opens it: that very
+// one, or it's an error.
+func (f *Folder) MakeFolder(name string, mode os.FileMode) (*Folder, error) {
+	if name != filepath.Base(name) || name == "." || name == ".." || name == "/" {
+		return nil, fmt.Errorf("%q isn't the name of a folder", name)
+	}
+	if err := makeFolderIn(f.file, name, mode); err != nil {
+		return nil, &os.PathError{Op: "mkdir", Path: filepath.Join(f.path, name), Err: err}
+	}
+	file, err := openFolderIn(f.file, name)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: filepath.Join(f.path, name), Err: err}
+	}
+	made := &Folder{file: file, path: filepath.Join(f.path, name)}
+	in, err := f.RealPath()
+	if err == nil {
+		var at string
+		if at, err = made.RealPath(); err == nil && at != filepath.Join(in, name) {
+			err = fmt.Errorf("%s is somewhere else than it was made", made.path)
+		}
+	}
+	if err != nil {
+		return nil, errors.Join(err, made.Close())
+	}
+	return made, nil
+}
+
+// LinkFile gives a file below this folder a second name, target, whose folder is
+// ours: the same file, without its content being read. No link is followed, and
+// only an ordinary file gets one.
+func (f *Folder) LinkFile(target string, names ...string) error {
+	file, err := f.OpenFile(names...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	folder := f.file
+	if len(names) > 1 {
+		if folder, err = openBelow(f.file, names[:len(names)-1]); err != nil {
+			return err
+		}
+		defer func() { _ = folder.Close() }()
+	}
+	if err := linkIn(folder, names[len(names)-1], target); err == nil {
+		// It may have become another since it was opened.
+		linked, err := os.Lstat(target)
+		if err == nil && linked.Mode().IsRegular() {
+			return nil
+		}
+		if err := os.Remove(target); err != nil {
+			return err
+		}
+	}
+	// Another file system, or one without second names.
+	to, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(to, file)
+	return errors.Join(err, to.Close())
 }
 
 func (f *Folder) Close() error { return f.file.Close() }
@@ -111,6 +173,51 @@ func (f *Folder) OpenFile(names ...string) (*os.File, error) {
 		return nil, errors.Join(fmt.Errorf("%s isn't an ordinary file", filepath.Join(names...)), err)
 	}
 	return file, nil
+}
+
+// OpenFolder opens a folder below this one, name by name, and follows no link.
+func (f *Folder) OpenFolder(names ...string) (*Folder, error) {
+	if len(names) == 0 {
+		return nil, errors.New("no folder named")
+	}
+	for _, name := range names {
+		if name != filepath.Base(name) || name == "." || name == ".." || name == "/" {
+			return nil, fmt.Errorf("%q isn't the name of a folder", name)
+		}
+	}
+	path := filepath.Join(append([]string{f.path}, names...)...)
+	file, err := openBelow(f.file, names)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	if info, err := file.Stat(); err != nil || !info.IsDir() {
+		_ = file.Close()
+		return nil, errors.Join(fmt.Errorf("%s isn't a folder", path), err)
+	}
+	return &Folder{file: file, path: path}, nil
+}
+
+// Root is this very folder for os.Root's calls, which don't leave it.
+func (f *Folder) Root() (*os.Root, error) {
+	path, err := f.RealPath()
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	is, err := root.Stat(".")
+	if err == nil {
+		var want os.FileInfo
+		if want, err = f.file.Stat(); err == nil && !os.SameFile(is, want) {
+			err = fmt.Errorf("%s has become another folder", path)
+		}
+	}
+	if err != nil {
+		return nil, errors.Join(err, root.Close())
+	}
+	return root, nil
 }
 
 // Edit changes a file directly in the folder as git changes its configuration:

@@ -12,7 +12,6 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -249,22 +248,25 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 
 	t.Run("main worktree source", func(t *testing.T) {
 		repo := newRepo(t)
-		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		wt, err := addedWorktree(repo, "member", "main", "")
 		require.NoError(t, err)
 		require.NoError(t, check(t, []string{repo}, repo, wt))
 	})
 	t.Run("linked worktree source", func(t *testing.T) {
 		repo := newRepo(t)
-		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		source, err := addedWorktree(repo, "source", "main", "")
 		require.NoError(t, err)
-		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		wt, err := addedWorktree(source, "member", "main", "")
 		require.NoError(t, err)
 		require.NoError(t, check(t, []string{source, repo}, source, wt))
 	})
 	t.Run("separate git dir", func(t *testing.T) {
 		gitDir := filepath.Join(testutil.CanonicalTempDir(t), "meta.git")
 		repo := newRepo(t, "--separate-git-dir", gitDir)
-		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		_, err := addedWorktree(repo, "member", "main", "")
+		require.ErrorContains(t, err, "config core.worktree", "nothing there says whose it is")
+		git(repo, "config", "core.worktree", repo)
+		wt, err := addedWorktree(repo, "member", "main", "")
 		require.NoError(t, err)
 		// The template challenge proves the separate common dir too (it is the
 		// repository grant for a non-".git" common dir).
@@ -274,9 +276,9 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		// The proofed source is a linked worktree; the new worktree's admin
 		// dir lives in the main repository's .git, which was not proofed.
 		repo := newRepo(t)
-		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		source, err := addedWorktree(repo, "source", "main", "")
 		require.NoError(t, err)
-		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		wt, err := addedWorktree(source, "member", "main", "")
 		require.NoError(t, err)
 		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, []string{source}, source, wt)
 		require.NoError(t, err)
@@ -324,7 +326,7 @@ func TestPreparePerAgentWorktreeWriteProof_RefusesPlantedMarkerSymlink(t *testin
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, "git %v: %s", args, out)
 	}
-	wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+	wt, err := addedWorktree(repo, "member", "main", "")
 	require.NoError(t, err)
 
 	victim := filepath.Join(root, "victim")

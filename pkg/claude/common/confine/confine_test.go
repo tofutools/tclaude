@@ -1,6 +1,7 @@
 package confine
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -246,6 +247,46 @@ func TestFolderEdit(t *testing.T) {
 	require.ErrorIs(t, open.Edit("f", 0o600, add), os.ErrExist)
 	assert.FileExists(t, filepath.Join(in, "f.lock"), "somebody else's")
 	require.Error(t, open.Edit("../theirs", 0o600, add))
+}
+
+func TestMakeFolderAndLinkFile(t *testing.T) {
+	base := testutil.CanonicalTempDir(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "in", "a"), 0o755))
+	require.NoError(t, os.Mkdir(filepath.Join(base, "out"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "in", "a", "f"), []byte("f"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "secret"), []byte("s"), 0o600))
+	require.NoError(t, os.Symlink(filepath.Join(base, "out"), filepath.Join(base, "in", "there")))
+	require.NoError(t, os.Symlink(filepath.Join(base, "secret"), filepath.Join(base, "in", "a", "link")))
+	in := folder(t, filepath.Join(base, "in"))
+	made, err := in.MakeFolder("new", 0o700)
+	require.NoError(t, err)
+	real, err := made.RealPath()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(base, "in", "new"), real)
+	require.NoError(t, made.Close())
+	for _, name := range []string{"new", "there", "..", "a/b"} {
+		_, err := in.MakeFolder(name, 0o700)
+		assert.Error(t, err, name)
+	}
+	for _, name := range []string{"there", "a/f", "none", ".."} {
+		_, err := in.OpenFolder(name)
+		assert.Error(t, err, name)
+	}
+	below, err := in.OpenFolder("a")
+	require.NoError(t, err)
+	root, err := below.Root()
+	require.NoError(t, err)
+	_, err = root.Stat("f")
+	assert.NoError(t, err)
+	require.NoError(t, errors.Join(root.Close(), below.Close()))
+	target := filepath.Join(base, "target")
+	require.Error(t, in.LinkFile(target, "a", "link"))
+	require.Error(t, in.LinkFile(target, "a"))
+	assert.NoFileExists(t, target)
+	require.NoError(t, in.LinkFile(target, "a", "f"))
+	content, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "f", string(content))
 }
 
 func TestUmask(t *testing.T) {

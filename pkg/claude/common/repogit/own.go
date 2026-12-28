@@ -23,6 +23,8 @@ import (
 // rewrites it meanwhile, and what git writes stays in the repository; see
 // confine.
 
+var plainKey = regexp.MustCompile(`^[0-9A-Za-z-]+$`)
+
 // Repository is what has to be known of a repository for that.
 type Repository struct {
 	Common           string // where its refs are, also for a linked worktree
@@ -58,7 +60,11 @@ func Look(ctx context.Context, dir string) (Repository, error) {
 // ask asks git a local question about this very directory, whatever stands in it
 // meanwhile about another one.
 func (r Repository) ask(ctx context.Context, args ...string) (string, error) {
-	return localIn(ctx, r.Common, []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}, "", args...)
+	return localIn(ctx, r.Common, r.env(), "", args...)
+}
+
+func (r Repository) env() []string {
+	return []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}
 }
 
 // setting is "" when there is none, which is an error to git.
@@ -88,6 +94,7 @@ type Options struct {
 	// right one, by the path without links of the folder that is open now.
 	Belongs func(common string) bool
 	Links   []string // what is to be linked, besides the refs and their logs
+	Folders []string // those of the links that git may have to make first
 	// Head: git shall see what the repository's own work tree has checked out,
 	// also in the middle of a rebase or a bisect.
 	Head bool
@@ -113,7 +120,12 @@ func (r Repository) Own(dir string, o Options) (own *Own, err error) {
 	if o.Belongs != nil && !o.Belongs(own.common) {
 		return own, &NotOwnError{own.common}
 	}
-	links := append([]string{"refs"}, o.Links...)
+	for _, name := range o.Folders {
+		if err = repository.Mkdir(name); err != nil {
+			return own, err
+		}
+	}
+	links := append([]string{"refs"}, append(o.Folders, o.Links...)...)
 	head := "ref: refs/heads/none\n" // HEAD can't be a link
 	bare := true
 	if o.Head {
@@ -270,14 +282,39 @@ func sweep(base string) {
 
 // Run runs git there, without a network. The error holds what git said.
 func (o *Own) Run(ctx context.Context, args ...string) (string, error) {
+	return o.RunWith(ctx, RunOptions{}, args...)
+}
+
+// RunOptions are for a git that does more than change refs.
+type RunOptions struct {
+	Folders []*confine.Folder // where it may write besides
+	// Given: the user's and the system's settings are in the git directory's own
+	// configuration already, so git reads no other.
+	Given bool
+	Input io.Reader
+	Env   []string
+	// Program is run in git's place, with the same bounds.
+	Program string
+}
+
+// RunWith is Run with options.
+func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (string, error) {
 	argv := []string{"--no-pager", "--git-dir", o.Dir}
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false") {
 		argv = append(argv, "-c", pin)
 	}
-	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
-	cmd.Dir = o.Dir
+	program := "git"
+	if options.Program != "" {
+		program, argv = options.Program, nil
+	}
+	cmd := exec.CommandContext(ctx, program, append(argv, args...)...)
+	cmd.Dir, cmd.Stdin = o.Dir, options.Input
 	// The first says so to the git that this one starts, too.
 	cmd.Env = append(Env(), "GIT_COMMON_DIR="+o.Dir, noTransport, newerNoFetch)
+	if options.Given {
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	}
+	cmd.Env = append(cmd.Env, options.Env...)
 	cmd.WaitDelay = 2 * time.Second
 	if o.Umask != "" {
 		if err := confine.Umask(cmd, o.Umask); err != nil {
@@ -285,7 +322,7 @@ func (o *Own) Run(ctx context.Context, args ...string) (string, error) {
 		}
 	}
 	// Where it isn't possible at all, git runs all the same; the doctor says so.
-	if err := confine.Command(cmd, o.Writes()...); err != nil && !errors.Is(err, confine.ErrUnavailable) {
+	if err := confine.Command(cmd, append(o.Writes(), options.Folders...)...); err != nil && !errors.Is(err, confine.ErrUnavailable) {
 		return "", err
 	}
 	out, problem := atMost{left: maxOutput}, atMost{left: 4 << 10}
@@ -295,7 +332,7 @@ func (o *Own) Run(ctx context.Context, args ...string) (string, error) {
 			err = ctx.Err()
 		}
 		said := strings.ReplaceAll(strings.TrimSpace(problem.text.String()), o.Dir, o.common)
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, said)
+		return "", fmt.Errorf("%s %s: %w: %s", program, args[0], err, said)
 	}
 	if err := o.Written(); err != nil {
 		// It has happened; at worst others can't read the refs.
@@ -314,13 +351,23 @@ func (o *Own) SetConfig(ctx context.Context, key, value string) error {
 // the copy in its place. Git itself would open the file by its path, which may
 // have become a link to another one meanwhile.
 func (o *Own) editConfig(ctx context.Context, option string, operands ...string) error {
-	copied := filepath.Join(o.Dir, "edited")
+	// Beside our git directory: in there a filter can have put a link by now.
+	folder, err := os.MkdirTemp(filepath.Dir(o.Dir), "edit")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
+	may, err := confine.Open(folder)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = may.Close() }()
+	copied := filepath.Join(folder, "config")
 	edit := func(old []byte) ([]byte, error) {
 		if err := os.WriteFile(copied, old, 0o600); err != nil {
 			return nil, err
 		}
-		defer func() { _ = os.Remove(copied) }()
-		if _, err := o.Run(ctx, append([]string{"config", "--file", copied, option, "--"}, operands...)...); err != nil {
+		if _, err := o.RunWith(ctx, RunOptions{Folders: []*confine.Folder{may}}, append([]string{"config", "--file", copied, option, "--"}, operands...)...); err != nil {
 			return nil, err
 		}
 		return os.ReadFile(copied)
@@ -363,12 +410,87 @@ func (o *Own) CopyTracking(ctx context.Context, r Repository) error {
 		name := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".fetch")
 		text += "[remote " + quoted(name) + "]\n\tfetch = " + quoted(value) + "\n"
 	}
-	file, err := os.OpenFile(filepath.Join(o.Dir, "config"), os.O_APPEND|os.O_WRONLY, 0)
+	return appendTo(filepath.Join(o.Dir, "config"), text)
+}
+
+func appendTo(name, text string) error {
+	file, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	_, err = file.WriteString(text)
 	return errors.Join(err, file.Close())
+}
+
+// Give writes settings into the git directory's own configuration, or into
+// another of its files, such as config.worktree.
+func (o *Own) Give(name string, settings []Setting) error {
+	return WriteSettings(filepath.Join(o.Dir, name), settings)
+}
+
+// WriteSettings writes settings at the end of a configuration file of ours.
+func WriteSettings(file string, settings []Setting) error {
+	var text strings.Builder
+	for _, s := range settings {
+		first, last := strings.Index(s.Key, "."), strings.LastIndex(s.Key, ".")
+		if first <= 0 || !plainKey.MatchString(s.Key[:first]) || !plainKey.MatchString(s.Key[last+1:]) || strings.ContainsAny(s.Key, "\n\x00") {
+			return fmt.Errorf("%q isn't the name of a setting", s.Key)
+		}
+		text.WriteString("[" + s.Key[:first])
+		if last > first {
+			text.WriteString(" " + quoted(s.Key[first+1:last]))
+		}
+		value := strings.NewReplacer("\n", `\n`, "\t", `\t`, "\b", `\b`).Replace(quoted(s.Value))
+		text.WriteString("]\n\t" + s.Key[last+1:] + " = " + value + "\n")
+	}
+	return appendTo(file, text.String())
+}
+
+// Common is the repository's directory, a path without links.
+func (o *Own) Common() string { return o.common }
+
+// Mkdir makes a folder directly in the repository's directory.
+func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
+
+// GiveWorktree puts a file into the repository's directory for one of its linked
+// work trees.
+func (o *Own) GiveWorktree(worktree, name string, content []byte) error {
+	folder, err := o.repository.OpenFolder("worktrees", worktree)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = folder.Close() }()
+	return folder.Edit(name, 0o644, func([]byte) ([]byte, error) { return content, nil })
+}
+
+// LinkFile is confine.Folder.LinkFile for the repository's directory.
+func (o *Own) LinkFile(target string, names ...string) error {
+	return o.repository.LinkFile(target, names...)
+}
+
+// Copy takes a small file over from the repository's git directory, if it's
+// there, to the place to in this one.
+func (o *Own) Copy(to string, names ...string) error {
+	file, err := o.repository.OpenFile(names...)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	content, err := io.ReadAll(io.LimitReader(file, maxAttributes+1))
+	if err != nil {
+		return err
+	}
+	if len(content) > maxAttributes {
+		return fmt.Errorf("%s is too long", filepath.Join(names...))
+	}
+	target := filepath.Join(o.Dir, to)
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(target, content, 0o600)
 }
 
 func quoted(text string) string {
