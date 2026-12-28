@@ -136,7 +136,7 @@ new question is both, and counts once.
 - The thread that is open has a light blue mark on the channel's scroll bar, at its post or at the
   top when that isn't loaded yet; click it to go there. A click on the title **Thread** does the
   same: the post lights up, and the thread stays open. In a narrow window and on the phone, where the
-  thread lies over the channel, the title takes you to the channel at that post A filter that
+  thread lies over the channel, the title takes you to the channel at that post. A filter that
   hides the post is taken off.
 - Automatic notices are folded into one line. One that names somebody or has a thread is not.
 - The top of a channel also says how many of its threads are open. A click shows them in the
