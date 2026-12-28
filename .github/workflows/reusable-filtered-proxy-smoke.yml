@@ -13,6 +13,7 @@ jobs:
   filtered-proxy-smoke:
     name: Filtered-network proxy smoke (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       # One red shard must not cancel its sibling. The two halves are
       # independent evidence, and losing the other half's result to a
@@ -31,6 +32,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Set up Go
         uses: actions/setup-go@v7

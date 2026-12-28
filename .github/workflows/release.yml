@@ -22,6 +22,8 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Every checkout and every job has a limit of its own: a checkout that hangs on GitHub's side
+# would hold the release, and the next one, for hours. GitHub has no default for all of them.
 jobs:
   sandbox-v2-smoke:
     if: ${{ inputs.homebrew_only != true }}
@@ -42,6 +44,7 @@ jobs:
       actions: write # Prune only this job's bounded main build snapshots.
     if: ${{ inputs.homebrew_only != true }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +54,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       # -race is OFF by default, gated behind the RUN_RACE repo variable (see ci.yml
       # for the full rationale). ubuntu+macOS only, so enabling it is race-detector-safe.
@@ -68,11 +72,13 @@ jobs:
     name: Generate Version
     if: ${{ inputs.homebrew_only != true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       new_version: ${{ steps.version.outputs.new_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -96,6 +102,7 @@ jobs:
     name: Build (${{ matrix.os }})
     if: ${{ inputs.homebrew_only != true }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       matrix:
         include:
@@ -112,6 +119,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -203,6 +211,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Test suite (agentd)
         uses: ./.github/actions/test-suite
@@ -220,6 +229,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Test suite (rest-all)
         uses: ./.github/actions/test-suite
@@ -235,6 +245,7 @@ jobs:
     name: Release
     if: ${{ inputs.homebrew_only != true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs:
       [test, macos, macos-agentd, macos-rest, lint, version, build, sandbox-v2-smoke,
        filtered-proxy-smoke, proxy-posture-e2e]
@@ -243,6 +254,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -349,6 +361,7 @@ jobs:
     # gates on !cancelled() rather than success of those jobs).
     if: ${{ !cancelled() && (inputs.homebrew_only == true || (needs.version.result == 'success' && needs.release.result == 'success' && needs['sandbox-v2-smoke'].result == 'success' && needs.macos.result == 'success' && needs['macos-agentd'].result == 'success' && needs['macos-rest'].result == 'success')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [version, release, sandbox-v2-smoke, macos, macos-agentd, macos-rest]
     permissions:
       contents: read
@@ -373,6 +386,7 @@ jobs:
       - name: Checkout tap
         if: steps.guard.outputs.enabled == 'true'
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           repository: tofutools/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
