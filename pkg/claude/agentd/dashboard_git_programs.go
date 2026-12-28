@@ -77,6 +77,7 @@ type gitProgramView struct {
 	Refused   string    `json:"refused,omitempty"` // why it can't be allowed: too_long, binary
 	SeenAt    time.Time `json:"seen_at"`
 	AllowedAt time.Time `json:"allowed_at,omitzero"`
+	Changed   bool      `json:"changed,omitempty"` // waits, while other content of it is allowed
 }
 
 func gitProgramViewOf(p *db.GitProgram) gitProgramView {
@@ -103,7 +104,16 @@ func handleGitProgramList(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"waiting": gitProgramViews(waiting), "allowed": gitProgramViews(allowed)})
+	type which struct{ repo, kind, name string }
+	has := map[which]bool{}
+	for _, p := range allowed {
+		has[which{p.Repo, p.Kind, p.Name}] = true
+	}
+	waits := gitProgramViews(waiting)
+	for i, p := range waits {
+		waits[i].Changed = has[which{p.Repo, p.Kind, p.Name}]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": waits, "allowed": gitProgramViews(allowed)})
 }
 
 // gitProgramContent is what the operator reads before allowing. A binary's text is empty.

@@ -70,10 +70,12 @@ function when(program) {
   return 'when tclaude runs git in this repository';
 }
 
+// leftOutSummary counts by kind: "2 hooks and 1 filter".
 export function leftOutSummary(notes) {
-  const kinds = new Set(notes.map((note) => note.kind));
-  const what = kinds.size === 1 ? kindOf(notes[0].kind) : 'program';
-  return `${notes.length} ${what}${notes.length === 1 ? '' : 's'}`;
+  const count = new Map();
+  for (const note of notes) count.set(kindOf(note.kind), (count.get(kindOf(note.kind)) || 0) + 1);
+  const parts = [...count].map(([kind, n]) => `${n} ${kind}${n === 1 ? '' : 's'}`);
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 
 // GitLeftOut says what was, or will be, left out. where ends the sentence
@@ -89,6 +91,7 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
   return html`<div class="git-left-out">
     ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `This repository has ${leftOutSummary(notes)} that won't run${where && ` ${where}`}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${note.name.slice(0, 80)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
     ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>Look and allow<//>`}
+    ${!done && notes.length > 0 && html` <span class="ui-hint">You can start without ${notes.length === 1 ? 'it' : 'them'}.</span>`}
     ${open && html`<${GitProgramDialog} ids=${open} fetchImpl=${fetchImpl} onAllowed=${onAllowed} onClose=${() => setOpen(null)} />`}
   </div>`;
 }
@@ -202,7 +205,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     if (mounted.current) setBusy(false);
   };
   const rows = (programs, action) => html`<ul class="git-program-list">${programs.map((program) => html`<li key=${program.id}>
-    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}</span><small><${Visible} value=${program.repo} /></small></div>
+    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}</span><small><${Visible} value=${program.repo} /></small></div>
     <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action ? 'Look' : 'Look and allow'}<//>
       ${action && html`<${Button} size="sm" disabled=${busy} onClick=${() => takeBack(program)}>Take back<//>`}</div>
   </li>`)}</ul>`;

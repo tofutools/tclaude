@@ -67,10 +67,17 @@ func TestGitProgramsDashboard_LookAllowAndTakeBack(t *testing.T) {
 	require.NotNil(t, shown.Before)
 	assert.Equal(t, "echo one\n", shown.Before.Content)
 	assert.Equal(t, []string{"./more"}, shown.CallsMore)
-	var list struct{ Waiting, Allowed []struct{ ID, Name string } }
+	var list struct {
+		Waiting, Allowed []struct {
+			ID, Name string
+			Changed  bool
+		}
+	}
 	gitProgramCall(t, http.MethodGet, "/api/git-programs", nil, &list)
-	assert.Len(t, list.Waiting, 1)
-	assert.Len(t, list.Allowed, 1)
+	require.Len(t, list.Waiting, 1)
+	assert.True(t, list.Waiting[0].Changed)
+	require.Len(t, list.Allowed, 1, "what was allowed before stays so")
+	assert.False(t, list.Allowed[0].Changed)
 
 	gitProgramCall(t, http.MethodDelete, path, nil, &struct{}{})
 	assert.Equal(t, http.StatusNotFound, gitProgramCall(t, http.MethodDelete, path, nil, nil).Code)

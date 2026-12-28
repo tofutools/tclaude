@@ -46,7 +46,7 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   const { show, calls } = await setup(t, programs, { leftOut: [
     { id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'hook', name: 'post-merge' }] });
   const line = await show('NewWorktreeLeftOut', { repo: '/work/app' });
-  assert.match(line.text(), /This repository has 2 hooks that won't run in the new worktree: post-checkout, post-merge\./);
+  assert.match(line.text(), /This repository has 2 hooks that won't run in the new worktree: post-checkout, post-merge\..*You can start without them\./);
   await line.click('Look and allow');
   assert.match(line.text(), /outside the sandbox, with your rights/);
   assert.match(line.text(), /echo one/);
@@ -60,6 +60,14 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   assert.ok(line.button('Allowed').disabled);
   await line.click('Close');
   assert.equal(line.root.textContent, '');
+});
+
+test('kinds are counted one by one', async (t) => {
+  const { page } = await setup(t);
+  const of = (...kinds) => page.leftOutSummary(kinds.map((kind) => ({ kind })));
+  assert.equal(of('hook'), '1 hook');
+  assert.equal(of('hook', 'filter', 'hook'), '2 hooks and 1 filter');
+  assert.equal(of('hook', 'lfs', 'ssh_command'), '1 hook, 1 LFS setting and 1 SSH command');
 });
 
 test('one that failed is named with what it printed, as text', async (t) => {
@@ -104,10 +112,10 @@ for (const refused of ['too_long', 'binary']) {
 }
 
 test('Config lists what is allowed and takes it back after a question', async (t) => {
-  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout' })], waiting: [hook('2', { name: 'post-merge' })] });
+  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout' })], waiting: [hook('2', { name: 'post-merge', changed: true })] });
   const asked = [];
   const list = await show('GitProgramList', { confirm: async (question) => { asked.push(question); return asked.length > 1; } });
-  assert.match(list.text(), /Allowed.*postU\+202E-checkout.*Left out.*post-merge/);
+  assert.match(list.text(), /Allowed.*postU\+202E-checkout.*Left out.*post-merge hook, changed since you allowed it/);
   await list.click('Take back');
   assert.equal(calls.filter((call) => call.method === 'DELETE').length, 0);
   assert.doesNotMatch(asked[0].body, /\u202e/);
