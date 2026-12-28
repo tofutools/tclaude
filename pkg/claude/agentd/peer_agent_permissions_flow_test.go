@@ -35,7 +35,7 @@ func peerPermissionsView(t *testing.T, h *peerProcessHarness) peerPermsSnapshot 
 func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	const conv = "proc-crew-member"
-	h.f.HaveGroup("secret")
+	h.F.HaveGroup("secret")
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermSelfRename, db.PermEffectDeny, "", "human"))
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	post := func(overrides map[string]string, scopes map[string]any) (int, string) {
@@ -91,7 +91,7 @@ func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 	require.Equal(t, map[string]string{agentd.PermSelfRename: "deny", agentd.PermGroupsPresenceRead: "deny", agentd.PermGroupsRosterRead: "deny"}, overrides)
 
 	// The agent joins a group the peer holds nothing in: every group counts.
-	h.f.HaveMemberWithRole("secret", conv, "dev")
+	h.F.HaveMemberWithRole("secret", conv, "dev")
 	code, body = post(map[string]string{agentd.PermGroupsPresenceRead: "default"}, nil)
 	require.Equal(t, 404, code, "an agent in a group the peer cannot see: %s", body)
 	require.Empty(t, peerPermissionsView(t, h).Permissions.Overrides[conv], "no longer shown")
@@ -137,7 +137,7 @@ func agentPermissionOverridesForTest(conv string) (map[string]string, error) {
 func TestPeerAgentPermissionsShowOnlyWhatThePeerSees(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	const conv = "proc-crew-member"
-	h.f.HaveGroup("secret")
+	h.F.HaveGroup("secret")
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsRosterRead, db.PermEffectGrant, `{"group":["secret"]}`, "human"))
 	h.grant(t, agentd.PermGroupsPresenceRead, "group=crew")
 	noop := map[string]any{"conv": h.member, "overrides": map[string]string{agentd.PermGroupsMembersStop: "default"}}

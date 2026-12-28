@@ -31,13 +31,13 @@ func TestNodeRunTwoLocksOwnershipAndRevocation(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	payload := noderun.Request{Script: "remote fixture secret", TimeoutSeconds: 30}
 	post := func() int {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/node/run", payload)).Code
 	}
 	require.Equal(t, 403, post())
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermNodeExec}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermNodeExec}))
 	require.Equal(t, 403, post(), "grant alone is insufficient")
 	setFedTrustLevel(t, fh, "unrestricted")
 	require.Equal(t, 403, post(), "unrestricted still requires the receiver switch")
@@ -46,20 +46,20 @@ func TestNodeRunTwoLocksOwnershipAndRevocation(t *testing.T) {
 		require.Equal(t, 403, rec.Code, "settings are local-only")
 	}
 	// Local runs need neither remote lock and retain their full output.
-	rec := fedHuman(t, fh.f, "POST", "/v1/node/run", noderun.Request{Script: "local fixture", TimeoutSeconds: 30})
+	rec := fedHuman(t, fh.F, "POST", "/v1/node/run", noderun.Request{Script: "local fixture", TimeoutSeconds: 30})
 	require.Equal(t, 202, rec.Code, rec.Body.String())
 	var local noderun.Job
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &local))
 	require.Eventually(t, func() bool {
-		rec = fedHuman(t, fh.f, "GET", "/v1/node/run/jobs/"+local.ID, nil)
+		rec = fedHuman(t, fh.F, "GET", "/v1/node/run/jobs/"+local.ID, nil)
 		return rec.Code == 200 && json.Unmarshal(rec.Body.Bytes(), &local) == nil && local.State == "completed"
 	}, 3*time.Second, 10*time.Millisecond)
-	rec = fedHuman(t, fh.f, "GET", "/v1/node/run/jobs/"+local.ID+"/logs?stream=stdout", nil)
+	rec = fedHuman(t, fh.F, "GET", "/v1/node/run/jobs/"+local.ID+"/logs?stream=stdout", nil)
 	require.Equal(t, 200, rec.Code)
 	var chunk noderun.LogChunk
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &chunk))
 	require.Equal(t, "local output", string(chunk.Data))
-	rec = fedHuman(t, fh.f, "PUT", "/v1/node/run/settings", map[string]any{"accept_remote_scripts": true})
+	rec = fedHuman(t, fh.F, "PUT", "/v1/node/run/settings", map[string]any{"accept_remote_scripts": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/node/run/jobs/"+local.ID, nil))
 	require.Equal(t, 404, rec.Code, "peer cannot read a local operator's job")
@@ -67,7 +67,7 @@ func TestNodeRunTwoLocksOwnershipAndRevocation(t *testing.T) {
 	require.Equal(t, 202, rec.Code, rec.Body.String())
 	var remote noderun.Job
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &remote))
-	require.Equal(t, fh.peer.id.ID(), remote.Peer)
+	require.Equal(t, fh.Peer.Id.ID(), remote.Peer)
 	// Wait for both executions before revoking the independent receiver lock.
 	for range 2 {
 		select {
@@ -76,18 +76,18 @@ func TestNodeRunTwoLocksOwnershipAndRevocation(t *testing.T) {
 			t.Fatal("execution not started")
 		}
 	}
-	rec = fedHuman(t, fh.f, "PUT", "/v1/node/run/settings", map[string]any{"accept_remote_scripts": false})
+	rec = fedHuman(t, fh.F, "PUT", "/v1/node/run/settings", map[string]any{"accept_remote_scripts": false})
 	require.Equal(t, 200, rec.Code)
 	require.Eventually(t, func() bool {
-		rec = fedHuman(t, fh.f, "GET", "/v1/node/run/jobs/"+remote.ID, nil)
+		rec = fedHuman(t, fh.F, "GET", "/v1/node/run/jobs/"+remote.ID, nil)
 		return rec.Code == 200 && json.Unmarshal(rec.Body.Bytes(), &remote) == nil && remote.State == "canceled"
 	}, 3*time.Second, 10*time.Millisecond)
 	require.Equal(t, 130, remote.ExitCode)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/node/run/jobs/"+remote.ID, nil))
 	require.Equal(t, 403, rec.Code)
-	rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/node/run", payload), "reader"))
+	rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/node/run", payload), "reader"))
 	require.Equal(t, 403, rec.Code, "local agents cannot execute operator scripts")
-	rec = fedHuman(t, fh.f, "GET", "/v1/federation/audit", nil)
+	rec = fedHuman(t, fh.F, "GET", "/v1/federation/audit", nil)
 	require.Equal(t, 200, rec.Code)
 	require.Contains(t, rec.Body.String(), "federation.node.exec")
 	entries, err := db.ListAuditLog(db.AuditLogFilter{Verb: "federation.node.exec"})

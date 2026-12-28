@@ -37,7 +37,7 @@ func TestDenyTakenBack_IsGiving(t *testing.T) {
 	}{
 		{"by a group", ruleSlug, func(t *testing.T, h *chatFlow) {
 			groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug})
-			h.f.HaveMember("rich", handWorker)
+			h.F.HaveMember("rich", handWorker)
 		}, nil},
 		{"by the defaults", ruleSlug, func(t *testing.T, h *chatFlow) {
 			byDefault(t, ruleSlug)
@@ -45,19 +45,19 @@ func TestDenyTakenBack_IsGiving(t *testing.T) {
 		}, nil},
 		{"by owning a group", owned, func(t *testing.T, h *chatFlow) { owns(t, h, handWorker) },
 			func(t *testing.T, h *chatFlow) { owns(t, h, handLead) }},
-		{"by being in a group", agentd.PermChatPost, func(t *testing.T, h *chatFlow) { h.f.HaveMember("rich", handWorker) },
-			func(t *testing.T, h *chatFlow) { h.f.HaveMember("rich", handLead) }},
+		{"by being in a group", agentd.PermChatPost, func(t *testing.T, h *chatFlow) { h.F.HaveMember("rich", handWorker) },
+			func(t *testing.T, h *chatFlow) { h.F.HaveMember("rich", handLead) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke)
 			tc.gives(t, h)
 			require.NoError(t, db.SetAgentPermission(handWorker, tc.slug, db.Deny(), "test"))
 			revoke := func() (int, string) {
-				rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": tc.slug})
+				rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": tc.slug})
 				return rec.Code, rec.Body.String()
 			}
 			grant := func() (int, string) {
-				rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
+				rec := h.Call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
 					"target": handWorker, "slug": tc.slug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"})
 				return rec.Code, rec.Body.String()
 			}
@@ -83,7 +83,7 @@ func TestDenyTakenBack_WithoutMoreThanOneHas(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsRevoke)
 	revoke := func(slug string) (int, string) {
 		require.NoError(t, db.SetAgentPermission(handWorker, slug, db.Deny(), "test"))
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": slug})
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": slug})
 		return rec.Code, rec.Body.String()
 	}
 	code, body := revoke(ruleSlug)
@@ -98,14 +98,14 @@ func TestDenyTakenBack_WithoutMoreThanOneHas(t *testing.T) {
 // Being in a group says nothing for somebody outside it, whom another group lets in.
 func TestDenyTakenBack_ForSomebodyOutsideTheGroup(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsRevoke)
-	h.f.HaveGroup("own")
-	h.f.HaveMember("own", handLead)
+	h.F.HaveGroup("own")
+	h.F.HaveMember("own", handLead)
 	groupGives(t, "rich", db.PermissionGrant{Slug: agentd.PermChatPost, Scope: `{"group":["own"]}`, Rule: db.GrantAdds})
-	h.f.HaveMember("rich", handWorker)
-	h.f.HaveMember("rich", handLead)
+	h.F.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handLead)
 	require.NoError(t, db.SetAgentPermission(handLead, agentd.PermChatPost, db.PermissionOverride{Effect: db.PermEffectGrant, Scope: ruleAlpha, Rule: db.GrantInstead}, "test"))
 	require.NoError(t, db.SetAgentPermission(handWorker, agentd.PermChatPost, db.Deny(), "test"))
-	rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": agentd.PermChatPost})
+	rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": agentd.PermChatPost})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 }
 
@@ -118,7 +118,7 @@ func TestDenyTakenBack_ANumberOverMembership(t *testing.T) {
 	}
 	revoke := func(own db.PermissionOverride) (int, string) {
 		require.NoError(t, db.SetAgentPermission(handWorker, slug, own, "test"))
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": slug})
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": slug})
 		return rec.Code, rec.Body.String()
 	}
 	require.NoError(t, db.SetAgentPermission(handLead, slug, number("1"), "test"))
@@ -143,7 +143,7 @@ func TestDenyTakenBack_ApprovedForAGrantWithoutAScope(t *testing.T) {
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/revoke",
 		map[string]any{"target": handWorker, "slug": slug}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	rec := testharness.Serve(h.f.Mux, req)
+	rec := testharness.Serve(h.F.Mux, req)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
@@ -154,7 +154,7 @@ func TestDenyTakenBack_AfterTheGrantItReplaced(t *testing.T) {
 	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(db.GrantInstead), "test"))
 	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, scopedGrant(db.GrantInstead), "test"))
 	call := func(verb string) (int, string) {
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/"+verb, map[string]any{"target": handWorker, "slug": ruleSlug})
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/"+verb, map[string]any{"target": handWorker, "slug": ruleSlug})
 		return rec.Code, rec.Body.String()
 	}
 	code, body := call("revoke")
@@ -174,11 +174,11 @@ func TestDenyTakenBack_RoutesAreJudgedByGroup(t *testing.T) {
 	byDefault(t, agentd.PermRoutesConsume)
 	held := db.PermissionGrant{Slug: agentd.PermRoutesConsume, Scope: `{"group":["rich"]}`, Rule: db.GrantInstead}
 	groupGives(t, "rich", held)
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	require.NoError(t, db.SetAgentPermission(handLead, held.Slug,
 		db.PermissionOverride{Effect: db.PermEffectGrant, Scope: held.Scope, Rule: db.GrantInstead}, "test"))
 	require.NoError(t, db.SetAgentPermission(handWorker, held.Slug, db.Deny(), "test"))
-	rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": held.Slug})
+	rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": held.Slug})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 }
 
@@ -223,7 +223,7 @@ func TestDenyTakenBack_ChangedWhileTheOperatorIsAsked(t *testing.T) {
 			}))
 			req := agentd.AsAgentPeer(testharness.JSONRequest(t, tc.method, tc.path, tc.body), handLead)
 			req.Header.Set("X-Tclaude-Ask-Human", "5s")
-			rec := testharness.Serve(h.f.Mux, req)
+			rec := testharness.Serve(h.F.Mux, req)
 			assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 			assert.Equal(t, questions, asked)
 			assert.Equal(t, held.Scope, groupRowOf(t, "rich", ruleSlug).ScopeJSON)
@@ -238,7 +238,7 @@ func TestDenyTakenBack_UnreadableSettings(t *testing.T) {
 	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, db.Deny(), "test"))
 	byDefault(t)
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte("{not json"), 0o600))
-	rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
+	rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
 	assert.NotEqual(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, db.Deny(), ownRowOf(t, handWorker, ruleSlug))
 }
@@ -258,7 +258,7 @@ func TestDeny_StandsThroughARetirement(t *testing.T) {
 			assert.Equal(t, int64(1), out.PermsRevoked)
 
 			// An agent doesn't take it back meanwhile.
-			taken := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
+			taken := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
 			assert.Equal(t, http.StatusConflict, taken.Code, taken.Body.String())
 
 			// The listings over all agents leave a retired one out; a look at it shows its denies.
@@ -274,18 +274,18 @@ func TestDeny_StandsThroughARetirement(t *testing.T) {
 				return body.Permissions.Overrides[handWorker][ruleSlug]
 			}
 			assert.Empty(t, snapshot())
-			rec := h.call("", http.MethodGet, "/v1/permissions", nil)
+			rec := h.Call("", http.MethodGet, "/v1/permissions", nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.NotContains(t, rec.Body.String(), handWorker)
-			rec = h.call("", http.MethodGet, "/v1/permissions?target="+handWorker, nil)
+			rec = h.Call("", http.MethodGet, "/v1/permissions?target="+handWorker, nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"effect":"deny"`)
-			bridgeAgentClientToMuxAsAgent(t, h.f.Mux, handLead)
+			bridgeAgentClientToMuxAsAgent(t, h.F.Mux, handLead)
 			var stdout, stderr bytes.Buffer
 			require.Zero(t, agent.RunPermissionsLs(handWorker, false, &stdout, &stderr), stderr.String())
 			assert.Contains(t, stdout.String(), "Denied: "+ruleSlug+"\n")
 
-			rec = h.call("", http.MethodPost, "/v1/agent/"+handWorker+"/"+verb, nil)
+			rec = h.Call("", http.MethodPost, "/v1/agent/"+handWorker+"/"+verb, nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var answer struct{ Denied []string }
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))

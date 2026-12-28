@@ -52,7 +52,7 @@ type peerLockEnv struct {
 func newPeerLockEnv(t *testing.T) *peerLockEnv {
 	t.Helper()
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	require.NoError(t, os.MkdirAll(filepath.Dir(config.ConfigPath()), 0o755))
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte(`{}`), 0o644))
 	t.Cleanup(agentd.SetProcessStoreRootForTest(filepath.Join(f.World.HomeDir, ".tclaude", "processes")))
@@ -93,12 +93,12 @@ func newPeerLockEnv(t *testing.T) *peerLockEnv {
 	}
 	testharness.DecodeJSON(t, rec, &page)
 	require.NotEmpty(t, page.ID)
-	return &peerLockEnv{fh: fh, view: agentd.PeerViewHandler(fh.peer.id.ID()), page: page.ID}
+	return &peerLockEnv{fh: fh, view: agentd.PeerViewHandler(fh.Peer.Id.ID()), page: page.ID}
 }
 
 func (e *peerLockEnv) grant(t *testing.T, slug, group string) {
 	t.Helper()
-	rec := fedHuman(t, e.fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
+	rec := fedHuman(t, e.fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
@@ -106,7 +106,7 @@ func (e *peerLockEnv) revoke(t *testing.T, slug, group string) {
 	t.Helper()
 	g, err := db.GetAgentGroupByName(group)
 	require.NoError(t, err)
-	_, err = db.DeleteFederationPeerGrant(e.fh.peer.id.ID(), slug, db.FederationGroupScope(g.ID))
+	_, err = db.DeleteFederationPeerGrant(e.fh.Peer.Id.ID(), slug, db.FederationGroupScope(g.ID))
 	require.NoError(t, err)
 }
 
@@ -207,12 +207,12 @@ func TestPeerViewResourceLockFollowsPeerGrants(t *testing.T) {
 	assert.False(t, db.GroupResourceLocked(db.GroupResourceDrawingBoard, "secret"))
 
 	// The toggle is audited as the peer's operator, never as this node's.
-	audit, err := db.ListFederationActivity(e.fh.peer.id.ID(), time.Time{}, 200)
+	audit, err := db.ListFederationActivity(e.fh.Peer.Id.ID(), time.Time{}, 200)
 	require.NoError(t, err)
 	found := false
 	for _, row := range audit {
 		if row.Kind == "federation.peer_view" && row.Status == http.StatusOK {
-			assert.Equal(t, "remote:operator@"+e.fh.peer.id.ID(), row.Actor)
+			assert.Equal(t, "remote:operator@"+e.fh.Peer.Id.ID(), row.Actor)
 			found = true
 		}
 	}
@@ -245,7 +245,7 @@ func TestPeerViewResourceLockUnrestrictedTrust(t *testing.T) {
 // TestAgentsLockGroupResourcesUnderTheLockSlug.)
 func TestResourceLockNeverReachesAFederatedAgent(t *testing.T) {
 	e := newPeerLockEnv(t)
-	f := e.fh.f
+	f := e.fh.F
 	e.grant(t, agentd.PermGroupsRosterRead, "crew")
 	e.grant(t, agentd.PermGroupsResourcesLock, "crew")
 	const conv = "fed-lock-agent"
@@ -258,7 +258,7 @@ func TestResourceLockNeverReachesAFederatedAgent(t *testing.T) {
 	body := map[string]any{"kind": "drawing_board", "id": "plan", "locked": true}
 	for _, path := range []string{
 		"/api/resource-locks",
-		"/api/peer/" + e.fh.peer.id.ID() + "/api/resource-locks",
+		"/api/peer/" + e.fh.Peer.Id.ID() + "/api/resource-locks",
 	} {
 		rec := agent(http.MethodPost, path, body)
 		assert.NotEqual(t, http.StatusOK, rec.Code, "%s: %s", path, rec.Body.String())
@@ -340,7 +340,7 @@ func TestPeerViewResourceListCanLockIsPerTemplate(t *testing.T) {
 	require.Equal(t, http.StatusOK, e.lock(t, "process", "shared", true).Code)
 
 	// A group the peer is not shown counts too, as the lock route counts it.
-	rec := processTemplateRequest(t, e.fh.f, http.MethodPost, "/v1/process/groups/hidden/processes", map[string]any{"templateId": "ship"})
+	rec := processTemplateRequest(t, e.fh.F, http.MethodPost, "/v1/process/groups/hidden/processes", map[string]any{"templateId": "ship"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, map[string]bool{"ship": false, "shared": true}, canLock(), "ship is pinned to a group hidden from the peer")
 	assert.Equal(t, http.StatusForbidden, e.lock(t, "process", "ship", true).Code)

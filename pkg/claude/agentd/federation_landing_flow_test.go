@@ -35,7 +35,7 @@ type landingFlowReply struct {
 
 func TestFederationLandingReceiverChoices(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	// Keep the flow harness HOME (and its possible alias) for config/DB state.
 	// Explicit directory choices return the canonical path, including HOME.
@@ -66,9 +66,9 @@ func TestFederationLandingReceiverChoices(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			b := fedAgentBundle(t)
 			b.Manifest.Agent.Paths.Cwd = tc.source
-			d := fedAgentOffer(t, fh.peer, "receiver", b)
-			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-			path := "/api/federation/bundle-offers/" + d.ID + "/import?peer=" + fh.peer.id.ID()
+			d := fedAgentOffer(t, fh.Peer, "receiver", b)
+			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+			path := "/api/federation/bundle-offers/" + d.ID + "/import?peer=" + fh.Peer.Id.ID()
 			rec := testharness.Serve(dash, testharness.JSONRequest(t, http.MethodPost, path, tc.body))
 			require.Equal(t, tc.status, rec.Code, rec.Body.String())
 			var reply landingFlowReply
@@ -76,13 +76,13 @@ func TestFederationLandingReceiverChoices(t *testing.T) {
 			require.Equal(t, tc.want, reply.Landing.Cwd)
 			require.Equal(t, tc.reason, reply.Landing.Reason)
 			require.Equal(t, tc.source, reply.Landing.SourceCwd)
-			v1 := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import?peer="+fh.peer.id.ID(), tc.body)
+			v1 := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import?peer="+fh.Peer.Id.ID(), tc.body)
 			require.Equal(t, rec.Code, v1.Code)
 			var cli landingFlowReply
 			testharness.DecodeJSON(t, v1, &cli)
 			require.Equal(t, reply.Landing, cli.Landing)
 			if tc.status != 200 {
-				row, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+				row, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 				require.NoError(t, err)
 				require.Empty(t, row.ImportAgent)
 				return
@@ -107,33 +107,33 @@ func TestFederationLandingReceiverChoices(t *testing.T) {
 	}
 	if os.Geteuid() != 0 {
 		b := fedAgentBundle(t)
-		d := fedAgentOffer(t, fh.peer, "receiver", b)
-		require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-		rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": "/"})
+		d := fedAgentOffer(t, fh.Peer, "receiver", b)
+		require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+		rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": "/"})
 		require.Equal(t, 403, rec.Code, rec.Body.String())
 		require.Contains(t, rec.Body.String(), "landing_unowned")
 	}
 	_, err = db.SetAgentGroupDefaultCwd("receiver", os.Getenv("HOME"))
 	require.NoError(t, err)
 	homeBundle := fedAgentBundle(t)
-	homeOffer := fedAgentOffer(t, fh.peer, "receiver", homeBundle)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, homeOffer.ID).Status)
-	homePreview := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+homeOffer.ID+"/import", nil)
+	homeOffer := fedAgentOffer(t, fh.Peer, "receiver", homeBundle)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, homeOffer.ID).Status)
+	homePreview := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+homeOffer.ID+"/import", nil)
 	require.Equal(t, 200, homePreview.Code, homePreview.Body.String())
 	require.Contains(t, homePreview.Body.String(), `"reason":"group_default"`)
 	_, err = db.SetAgentGroupDefaultCwd("receiver", "")
 	require.NoError(t, err)
 	b := fedAgentBundle(t)
-	d := fedAgentOffer(t, fh.peer, "receiver", b)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", nil)
+	d := fedAgentOffer(t, fh.Peer, "receiver", b)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", nil)
 	require.Equal(t, 409, rec.Code)
 	require.Contains(t, rec.Body.String(), "landing_unresolved")
 	require.Contains(t, rec.Body.String(), "candidates")
 }
 func TestFederationLandingAllowlistedRepoIsolated(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedReceiveAgents(t, fh, "team")
 	clone := fedJobRepo(t, fh)
 	repo, err := db.GetFederationRepo("project")
@@ -145,10 +145,10 @@ func TestFederationLandingAllowlistedRepoIsolated(t *testing.T) {
 	b := fedAgentBundle(t)
 	b.Manifest.Agent.Paths.RepoURL = "ssh://git@127.0.0.1:1/example/project.git"
 	b.Manifest.Agent.Paths.Cwd = clone
-	d := fedAgentOffer(t, fh.peer, "team", b)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	d := fedAgentOffer(t, fh.Peer, "team", b)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	path := "/v1/federation/bundle-offers/" + d.ID + "/import"
-	rec := fedHuman(t, fh.f, http.MethodPost, path, nil)
+	rec := fedHuman(t, fh.F, http.MethodPost, path, nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var preview landingFlowReply
 	testharness.DecodeJSON(t, rec, &preview)
@@ -158,16 +158,16 @@ func TestFederationLandingAllowlistedRepoIsolated(t *testing.T) {
 	require.NotEqual(t, clone, preview.Landing.Cwd)
 	_, err = os.Stat(preview.Landing.Cwd)
 	require.True(t, os.IsNotExist(err), "preview never creates checkout")
-	rec = fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"apply": true})
+	rec = fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"apply": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	data, err := os.ReadFile(filepath.Join(preview.Landing.Cwd, "hello"))
 	require.NoError(t, err)
 	require.Equal(t, "from git\n", string(data))
 	// A chosen candidate disappearing cannot silently fall back to same_path.
-	next := fedAgentOffer(t, fh.peer, "team", b)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, next.ID).Status)
+	next := fedAgentOffer(t, fh.Peer, "team", b)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, next.ID).Status)
 	require.NoError(t, db.DisableFederationRepo(repo.ID))
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+next.ID+"/import", map[string]any{"landing": "repo:" + repo.ID, "apply": true})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+next.ID+"/import", map[string]any{"landing": "repo:" + repo.ID, "apply": true})
 	require.Equal(t, 409, rec.Code)
 	require.Contains(t, rec.Body.String(), "landing_candidate_changed")
 	raw, err := json.Marshal(b.Manifest.Agent.Paths)
@@ -177,7 +177,7 @@ func TestFederationLandingAllowlistedRepoIsolated(t *testing.T) {
 
 func TestFederationLandingMovePreparationFailureRetries(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedReceiveAgents(t, fh, "team")
 	clone := fedJobRepo(t, fh)
 	repo, err := db.GetFederationRepo("project")
@@ -192,29 +192,29 @@ func TestFederationLandingMovePreparationFailureRetries(t *testing.T) {
 	d := bundletransfer.New(bundletransfer.Agent, raw, "Move", time.Now().Add(time.Hour))
 	d.Group = "team"
 	d.Move = &bundletransfer.MoveIntent{SourceAgent: "agt_bobremote0000000000000000", SourceConv: moveSourceConv}
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	database, err := db.Open()
 	require.NoError(t, err)
 	_, err = database.Exec(`CREATE TRIGGER fail_landing_move BEFORE INSERT ON federation_agent_moves BEGIN SELECT RAISE(ABORT,'injected before dispatch'); END`)
 	require.NoError(t, err)
 	path := "/v1/federation/bundle-offers/" + d.ID + "/import"
-	preview := fedHuman(t, fh.f, http.MethodPost, path, nil)
+	preview := fedHuman(t, fh.F, http.MethodPost, path, nil)
 	require.Equal(t, 200, preview.Code, preview.Body.String())
 	var result landingFlowReply
 	testharness.DecodeJSON(t, preview, &result)
-	failed := fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"apply": true})
+	failed := fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"apply": true})
 	require.Equal(t, 400, failed.Code, failed.Body.String())
-	row, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+	row, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 	require.NoError(t, err)
 	require.Empty(t, row.ImportAgent)
 	_, err = os.Stat(filepath.Dir(result.Landing.Cwd))
 	require.True(t, os.IsNotExist(err), "released undispatched checkout is removed")
 	_, err = database.Exec(`DROP TRIGGER fail_landing_move`)
 	require.NoError(t, err)
-	retried := fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"apply": true})
+	retried := fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"apply": true})
 	require.Equal(t, 200, retried.Code, retried.Body.String())
 	data, err := os.ReadFile(filepath.Join(result.Landing.Cwd, "hello"))
 	require.NoError(t, err)
@@ -223,17 +223,17 @@ func TestFederationLandingMovePreparationFailureRetries(t *testing.T) {
 }
 func TestFederationLandingPendingTeleportGroupDefault(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	cwd := testutil.CanonicalTempDir(t)
 	_, err := db.SetAgentGroupDefaultCwd("receiver", cwd)
 	require.NoError(t, err)
 	d := fedIncomingTeleport(t, fh, "local", nil)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"apply": true})
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"apply": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), `"reason":"group_default"`)
-	row, err := db.GetFederationTeleport("in", fh.peer.id.ID(), d.ID)
+	row, err := db.GetFederationTeleport("in", fh.Peer.Id.ID(), d.ID)
 	require.NoError(t, err)
 	require.Equal(t, "landed", row.State)
 	a, err := db.GetAgent(row.TargetAgent)
@@ -244,7 +244,7 @@ func TestFederationLandingPendingTeleportGroupDefault(t *testing.T) {
 }
 func TestFederationLandingAutomaticPolicyFallback(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	cwd := testutil.CanonicalTempDir(t)
 	profile := &db.SpawnProfile{Name: "landing-fallback", Harness: "claude", Approval: "default"}
 	_, err := db.CreateSpawnProfile(profile)
@@ -252,10 +252,10 @@ func TestFederationLandingAutomaticPolicyFallback(t *testing.T) {
 	policy := fedNodeProfile(t, fh, "fallback", db.FederationNodeProfileSpec{PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermAgentsTeleportReceive, Scope: "group=receiver"}}, TeleportLanding: &db.FederationTeleportLanding{Group: "receiver", Cwd: cwd, SpawnProfile: profile.Name, MaxLive: 1}})
 	fedApplyNodeProfile(t, fh, policy)
 	d := fedIncomingTeleport(t, fh, "local", nil)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	var row *db.FederationTeleport
 	fedEventually(t, "fallback teleport lands", func() bool {
-		row, _ = db.GetFederationTeleport("in", fh.peer.id.ID(), d.ID)
+		row, _ = db.GetFederationTeleport("in", fh.Peer.Id.ID(), d.ID)
 		return row != nil && row.State == "landed"
 	})
 	a, err := db.GetAgent(row.TargetAgent)
@@ -267,7 +267,7 @@ func TestFederationLandingAutomaticPolicyFallback(t *testing.T) {
 
 func TestFederationLandingRecoversUndispatchedCheckout(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedReceiveAgents(t, fh, "team")
 	fedJobRepo(t, fh)
 	repo, err := db.GetFederationRepo("project")
@@ -278,10 +278,10 @@ func TestFederationLandingRecoversUndispatchedCheckout(t *testing.T) {
 		t.Run(map[bool]string{false: "undispatched", true: "uncertain_dispatched"}[dispatched], func(t *testing.T) {
 			b := fedAgentBundle(t)
 			b.Manifest.Agent.Paths.RepoURL = repo.Definition.URL
-			d := fedAgentOffer(t, fh.peer, "team", b)
-			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+			d := fedAgentOffer(t, fh.Peer, "team", b)
+			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 			path := "/v1/federation/bundle-offers/" + d.ID + "/import"
-			rec := fedHuman(t, fh.f, http.MethodPost, path, nil)
+			rec := fedHuman(t, fh.F, http.MethodPost, path, nil)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			var reply landingFlowReply
 			testharness.DecodeJSON(t, rec, &reply)
@@ -301,22 +301,22 @@ func TestFederationLandingRecoversUndispatchedCheckout(t *testing.T) {
 			require.NoError(t, err)
 			result, err := store.Exec(`UPDATE federation_bundle_offers SET import_agent=?, import_label=?
 				WHERE direction='in' AND peer=? AND id=? AND state='ready' AND import_agent=''`,
-				reserved, label, fh.peer.id.ID(), d.ID)
+				reserved, label, fh.Peer.Id.ID(), d.ID)
 			require.NoError(t, err)
 			rows, err := result.RowsAffected()
 			require.NoError(t, err)
 			require.EqualValues(t, 1, rows)
 			// The real list route runs daemon recovery; simulate its durable crash state
 			// without killing the test process or replacing the import implementation.
-			rec = fedHuman(t, fh.f, http.MethodGet, "/v1/federation/bundle-offers?direction=in", nil)
+			rec = fedHuman(t, fh.F, http.MethodGet, "/v1/federation/bundle-offers?direction=in", nil)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
-			row, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+			row, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 			require.NoError(t, err)
 			if dispatched {
 				require.Equal(t, reserved, row.ImportAgent)
 				_, err = os.Stat(marker)
 				require.NoError(t, err)
-				rec = fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"apply": true})
+				rec = fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"apply": true})
 				require.Equal(t, 409, rec.Code)
 				require.Contains(t, rec.Body.String(), "launch_reserved")
 				return
@@ -324,7 +324,7 @@ func TestFederationLandingRecoversUndispatchedCheckout(t *testing.T) {
 			require.Empty(t, row.ImportAgent)
 			_, err = os.Stat(root)
 			require.True(t, os.IsNotExist(err))
-			rec = fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"apply": true})
+			rec = fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"apply": true})
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			_, err = os.Stat(filepath.Join(reply.Landing.Cwd, "hello"))
 			require.NoError(t, err)

@@ -169,8 +169,8 @@ func TestProfileReapplyGrants_AgentReapplierConferral(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	shown, restore := agentd.StubCapturingApprovalForTest(true)
 	t.Cleanup(restore)
-	h := &chatFlow{t: t, f: f}
-	rec := h.askHuman(caller, http.MethodPost, "/v1/spawn-profiles/worker/reapply", map[string]any{"agent_id": a.AgentID})
+	h := &chatFlow{T: t, F: f}
+	rec := h.AskHuman(caller, http.MethodPost, "/v1/spawn-profiles/worker/reapply", map[string]any{"agent_id": a.AgentID})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, a.AgentID)

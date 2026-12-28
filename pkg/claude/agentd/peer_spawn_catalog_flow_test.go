@@ -27,9 +27,9 @@ func peerViewIncludes(t *testing.T, h http.Handler, path string) []any {
 
 func TestPeerSpawnCatalogIsAGrantableReadOnlyPeerView(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("one")
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	get := func(path string) int {
 		return testharness.Serve(h, testharness.JSONRequest(t, "GET", path, nil)).Code
 	}
@@ -41,7 +41,7 @@ func TestPeerSpawnCatalogIsAGrantableReadOnlyPeerView(t *testing.T) {
 	}
 	rec := fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsRosterRead, "scope": "group=one"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	code, opts := peerSpawnOptions(t, fh.peer.id.ID(), "one")
+	code, opts := peerSpawnOptions(t, fh.Peer.Id.ID(), "one")
 	require.Equal(t, 200, code)
 	require.False(t, opts.Catalog)
 	rec = fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermNodeSpawnRead, "scope": "group=one"})
@@ -52,7 +52,7 @@ func TestPeerSpawnCatalogIsAGrantableReadOnlyPeerView(t *testing.T) {
 		require.Equal(t, 200, get(path), path)
 	}
 	require.Contains(t, peerViewIncludes(t, h, "/api/snapshot"), "spawn.catalog")
-	code, opts = peerSpawnOptions(t, fh.peer.id.ID(), "one")
+	code, opts = peerSpawnOptions(t, fh.Peer.Id.ID(), "one")
 	require.Equal(t, 200, code)
 	require.True(t, opts.Catalog, "spawn-options tells the dialog it may pre-fill from the catalogs")
 	require.Contains(t, opts.Defaults, "cwd")
@@ -92,7 +92,7 @@ func TestPeerSpawnCatalogIsAGrantableReadOnlyPeerView(t *testing.T) {
 	require.NoError(t, db.SaveSavedPrompt("", db.SavedPrompt{Name: "house-rules", Body: "Follow the house rules."}))
 	_, err = db.SetAgentGroupDefaultPrompts("one", []string{"house-rules"})
 	require.NoError(t, err)
-	code, opts = peerSpawnOptions(t, fh.peer.id.ID(), "one")
+	code, opts = peerSpawnOptions(t, fh.Peer.Id.ID(), "one")
 	require.Equal(t, 200, code)
 	require.Equal(t, []string{"house-rules"}, opts.DefaultPrompts)
 	require.Contains(t, opts.Defaults, "group_profile")
@@ -100,7 +100,7 @@ func TestPeerSpawnCatalogIsAGrantableReadOnlyPeerView(t *testing.T) {
 
 func TestUnrestrictedPeerReadsTheCatalogsAndPicksAnyProfile(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("one")
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "cheap", Harness: "claude", Model: "haiku", Effort: "low"})
 	require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestUnrestrictedPeerReadsTheCatalogsAndPicksAnyProfile(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.CreateSpawnProfile(&db.SpawnProfile{Name: "vip", Harness: "claude", OperatorOnly: true})
 	require.NoError(t, err)
-	peer := fh.peer.id.ID()
+	peer := fh.Peer.Id.ID()
 	h := agentd.PeerViewHandler(peer)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	for _, path := range []string{"/api/spawn-profiles", "/api/roles", "/api/saved-prompts", "/api/sandbox-profiles"} {
@@ -150,7 +150,7 @@ func TestUnrestrictedPeerReadsTheCatalogsAndPicksAnyProfile(t *testing.T) {
 // profile names -- read-only, in the snapshot and over the template routes.
 func TestRestrictedPeerReadsTheDockCatalogs(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("one")
 	_, err := db.CreateGroupTemplate(&db.GroupTemplate{Name: "crew"})
 	require.NoError(t, err)
@@ -159,7 +159,7 @@ func TestRestrictedPeerReadsTheDockCatalogs(t *testing.T) {
 	require.NoError(t, db.SaveSavedPrompt("", db.SavedPrompt{Name: "house-rules", Body: "Follow the house rules."}))
 	_, err = db.CreateSandboxProfile(&db.SandboxProfile{Name: "tight"})
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	snapshot := func() map[string]any {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/snapshot", nil))

@@ -14,9 +14,9 @@ import (
 // ceiling: weakening that condition flips the case.
 func TestPeerCeiling(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
-	h.f.HaveGroup("attic")
-	peer := h.peer.id.ID()
+	h.F.HaveGroup("other")
+	h.F.HaveGroup("attic")
+	peer := h.Peer.Id.ID()
 	covers := func(slug string, scope map[string][]string) error {
 		return agentd.PeerCeilingCoversForTest(peer, slug, scope)
 	}

@@ -12,29 +12,29 @@ import (
 
 func TestHarnessOperationsIndependentAuthorityAndValidation(t *testing.T) {
 	fh := newFedHarness(t)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	invalid := func() int {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/harnesses/operations", map[string]any{"action": "invalid"})).Code
 	}
 	require.Equal(t, 403, invalid())
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermNodeHarnessesRead}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermNodeHarnessesRead}))
 	require.Equal(t, 403, invalid())
 	for _, slug := range []string{agentd.PermNodeHarnessesInstall, agentd.PermNodeCredentialsReceive} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=anything"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=anything"})
 		require.Equal(t, 400, rec.Code, rec.Body.String())
 	}
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermNodeHarnessesInstall}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermNodeHarnessesInstall}))
 	require.Equal(t, 400, invalid())
 	b := harnesscredentials.Bundle{Harness: "codex", Files: []harnesscredentials.File{{Name: "auth.json", Data: []byte(`{"token":"test-only"}`)}}}
 	body := map[string]any{"action": "install", "harness": "codex", "copy_credentials": true, "credentials": b}
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/harnesses/operations", body))
 	require.Equal(t, 403, rec.Code, "install grant cannot drop credentials")
 	require.NotContains(t, rec.Body.String(), "test-only")
-	rec = fedHuman(t, fh.f, "POST", "/v1/harnesses/operations", body)
+	rec = fedHuman(t, fh.F, "POST", "/v1/harnesses/operations", body)
 	require.Equal(t, 400, rec.Code, "local callers cannot submit credential contents")
-	rec = fedHuman(t, fh.f, "POST", "/v1/harnesses/operations", map[string]any{"action": "install", "harness": "codex", "copy_credentials": true})
+	rec = fedHuman(t, fh.F, "POST", "/v1/harnesses/operations", map[string]any{"action": "install", "harness": "codex", "copy_credentials": true})
 	require.Equal(t, 400, rec.Code, "copy is a remote option")
-	rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/harnesses/operations", map[string]any{"action": "update", "all": true}), "reader"))
+	rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/harnesses/operations", map[string]any{"action": "update", "all": true}), "reader"))
 	require.Equal(t, 403, rec.Code)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/node-summary", nil))
 	require.Equal(t, 200, rec.Code)

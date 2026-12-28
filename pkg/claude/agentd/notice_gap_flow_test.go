@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,138 +17,24 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// gapFlow is a sender and a working recipient, with a clock that the test moves.
-type gapFlow struct {
-	*testharness.Flow
-	t     *testing.T
-	mu    sync.Mutex
-	now   time.Time
-	later []gapTimer
-}
-
-type gapTimer struct {
-	at  time.Time
-	run func()
-}
-
-func newGapFlow(t *testing.T) *gapFlow {
-	t.Helper()
-	g := &gapFlow{Flow: newFlow(t), t: t}
-	g.HaveGroup("team")
-	g.HaveConvWithTitle(urSender, "po-coordinator")
-	g.HaveMember("team", urSender)
-	g.HaveMember("team", urRecipient)
-	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
-	g.SetSessionStatus(urRecipient, session.StatusWorking)
-	g.now = time.Now() // after the session was started
-	t.Cleanup(agentd.SetNoticeGapForTest(3 * time.Second))
-	t.Cleanup(agentd.SetNoticeClockForTest(func() time.Time {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		return g.now
-	}, func(d time.Duration, f func()) {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		g.later = append(g.later, gapTimer{g.now.Add(d), f})
-	}))
-	t.Cleanup(agentd.WaitForBackgroundForTest)
-	return g
-}
-
-// pass moves the clock second by second, and runs what is due.
-func (g *gapFlow) pass(d time.Duration) {
-	g.t.Helper()
-	for ; d > 0; d -= time.Second {
-		g.mu.Lock()
-		g.now = g.now.Add(time.Second)
-		var due []func()
-		var rest []gapTimer
-		for _, x := range g.later {
-			if x.at.After(g.now) {
-				rest = append(rest, x)
-			} else {
-				due = append(due, x.run)
-			}
-		}
-		g.later = rest
-		g.mu.Unlock()
-		for _, run := range due {
-			run()
-		}
-		agentd.WaitForBackgroundForTest()
-	}
-}
-
-func (g *gapFlow) timers() int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return len(g.later)
-}
-
-func (g *gapFlow) send(text string) int64 {
-	g.t.Helper()
-	rec := postMessage(g.t, g.Flow, urSender, map[string]any{"to": urRecipient, "subject": text, "body": "text of " + text})
-	require.Equal(g.t, http.StatusOK, rec.Code, rec.Body.String())
-	var out sendRespView
-	require.NoError(g.t, json.Unmarshal(rec.Body.Bytes(), &out))
-	agentd.WaitForBackgroundForTest()
-	return out.ID
-}
-
-func (g *gapFlow) sendAsOperator(text string) int64 {
-	g.t.Helper()
-	id, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: text, Body: "text of " + text, OperatorAuthored: true})
-	require.NoError(g.t, err)
-	agentd.EnqueueDeliveryForTest(urRecipient)
-	agentd.WaitForBackgroundForTest()
-	return id
-}
-
-// notices are what the agent got, oldest first.
-func (g *gapFlow) notices() []string {
-	var out []string
-	for _, sk := range g.World.Tmux.Sent() {
-		if sk.Target == urTarget && strings.Contains(sk.Text, "[system: ") {
-			out = append(out, sk.Text)
-		}
-	}
-	return out
-}
-
-// took is the prompt hook of the harness, which gives the notice to the model.
-func (g *gapFlow) took(ids ...int64) {
-	g.t.Helper()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	require.NoError(g.t, db.MarkAgentNoticeTaken(urRecipient, ids, g.now))
-}
-
-func (g *gapFlow) message(id int64) *db.AgentMessage {
-	g.t.Helper()
-	m, err := db.GetAgentMessage(id)
-	require.NoError(g.t, err)
-	require.NotNil(g.t, m)
-	return m
-}
-
 // Scenario: one message alone comes at once and whole. Three that come within the gap
 // are one summary, after it: each is a line, delivered, and not read.
 func TestNoticeGap_OneAloneThenASummary(t *testing.T) {
 	g := newGapFlow(t)
-	first := g.send("first")
-	got := g.notices()
+	first := g.Send("first")
+	got := g.Notices()
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], "text of first")
-	assert.False(t, g.message(first).ReadAt.IsZero())
-	g.took(first)
+	assert.False(t, g.Message(first).ReadAt.IsZero())
+	g.Took(first)
 
-	ids := []int64{g.send("two"), g.send("three"), g.send("four")}
-	require.Len(t, g.notices(), 1, "within the gap nothing comes")
+	ids := []int64{g.Send("two"), g.Send("three"), g.Send("four")}
+	require.Len(t, g.Notices(), 1, "within the gap nothing comes")
 	for _, id := range ids {
-		assert.True(t, g.message(id).DeliveredAt.IsZero())
+		assert.True(t, g.Message(id).DeliveredAt.IsZero())
 	}
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 2)
 	summary := got[1]
 	t.Logf("a summary as the agent sees it:\n%s", summary)
@@ -160,14 +45,14 @@ func TestNoticeGap_OneAloneThenASummary(t *testing.T) {
 		assert.Greater(t, line, last, "oldest first")
 		last = line
 		assert.Contains(t, summary, fmt.Sprintf("in team: \"%s\"  → tclaude agent inbox read %d", []string{"two", "three", "four"}[i], id))
-		assert.False(t, g.message(id).DeliveredAt.IsZero())
-		assert.True(t, g.message(id).ReadAt.IsZero(), "listed is not read")
+		assert.False(t, g.Message(id).DeliveredAt.IsZero())
+		assert.True(t, g.Message(id).ReadAt.IsZero(), "listed is not read")
 	}
 	assert.NotContains(t, summary, "text of")
 
-	g.took(ids[2])
-	g.pass(time.Minute)
-	assert.Len(t, g.notices(), 2, "each came once")
+	g.Took(ids[2])
+	g.Pass(time.Minute)
+	assert.Len(t, g.Notices(), 2, "each came once")
 }
 
 // Scenario: the agent works and has not taken the last notice. What comes waits, except
@@ -175,56 +60,56 @@ func TestNoticeGap_OneAloneThenASummary(t *testing.T) {
 // minutes.
 func TestNoticeGap_WaitsUntilTheLastWasTaken(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first")) // it marks
-	g.pass(5 * time.Second)
-	second := g.send("second")
-	require.Len(t, g.notices(), 2)
-	g.send("third")
-	g.pass(5 * time.Minute)
-	require.Len(t, g.notices(), 2, "the second is not taken yet")
+	g.Took(g.Send("first")) // it marks
+	g.Pass(5 * time.Second)
+	second := g.Send("second")
+	require.Len(t, g.Notices(), 2)
+	g.Send("third")
+	g.Pass(5 * time.Minute)
+	require.Len(t, g.Notices(), 2, "the second is not taken yet")
 
-	operator := g.sendAsOperator("stop")
-	got := g.notices()
+	operator := g.SendAsOperator("stop")
+	got := g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], fmt.Sprintf("#%d from the human operator", operator))
-	g.send("fourth")
-	g.pass(time.Minute)
-	require.Len(t, g.notices(), 3)
+	g.Send("fourth")
+	g.Pass(time.Minute)
+	require.Len(t, g.Notices(), 3)
 
-	g.took(second)
-	g.pass(5 * time.Second)
-	require.Len(t, g.notices(), 3, "an older number is not the last one")
-	g.took(operator)
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Took(second)
+	g.Pass(5 * time.Second)
+	require.Len(t, g.Notices(), 3, "an older number is not the last one")
+	g.Took(operator)
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 4)
 	assert.Contains(t, got[3], "[system: 2 messages wait for you")
 
 	// The mark never comes.
-	g.send("fifth")
-	g.pass(9 * time.Minute)
-	require.Len(t, g.notices(), 4)
-	g.pass(2 * time.Minute)
-	assert.Len(t, g.notices(), 5)
+	g.Send("fifth")
+	g.Pass(9 * time.Minute)
+	require.Len(t, g.Notices(), 4)
+	g.Pass(2 * time.Minute)
+	assert.Len(t, g.Notices(), 5)
 }
 
 // Scenario: a harness that never says that it took one waits a minute at most, and not
 // at all when the agent is idle.
 func TestNoticeGap_HarnessWithoutTheMark(t *testing.T) {
 	g := newGapFlow(t)
-	g.send("first")
-	g.send("second")
-	g.pass(50 * time.Second)
-	require.Len(t, g.notices(), 1)
-	g.pass(15 * time.Second)
-	require.Len(t, g.notices(), 2)
+	g.Send("first")
+	g.Send("second")
+	g.Pass(50 * time.Second)
+	require.Len(t, g.Notices(), 1)
+	g.Pass(15 * time.Second)
+	require.Len(t, g.Notices(), 2)
 
-	g.send("third")
-	g.pass(10 * time.Second)
-	require.Len(t, g.notices(), 2)
+	g.Send("third")
+	g.Pass(10 * time.Second)
+	require.Len(t, g.Notices(), 2)
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	assert.Len(t, g.notices(), 3)
+	g.Pass(5 * time.Second)
+	assert.Len(t, g.Notices(), 3)
 }
 
 // Scenario: an agent has two queues, one of its own and one of its conversation. Mail
@@ -237,10 +122,10 @@ func TestNoticeGap_TwoQueuesShareIt(t *testing.T) {
 	require.NoError(t, err)
 	agentd.EnqueueDeliveryForTest(urRecipient)
 	agentd.WaitForBackgroundForTest()
-	require.Len(t, g.notices(), 1)
+	require.Len(t, g.Notices(), 1)
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	got := g.notices()
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 2)
 	both := got[0] + got[1]
 	assert.Equal(t, 1, strings.Count(both, "of the agent"))
@@ -252,22 +137,22 @@ func TestNoticeGap_TwoQueuesShareIt(t *testing.T) {
 func TestNoticeGap_RestartKeepsWhatWaits(t *testing.T) {
 	g := newGapFlow(t)
 	stop := func() {
-		g.mu.Lock()
-		g.later = nil // the timers are gone with the daemon
-		g.mu.Unlock()
+		g.Mu.Lock()
+		g.Later = nil // the timers are gone with the daemon
+		g.Mu.Unlock()
 	}
-	first := g.send("first")
-	g.send("second")
-	g.send("third")
-	require.Len(t, g.notices(), 1)
-	g.took(first)
+	first := g.Send("first")
+	g.Send("second")
+	g.Send("third")
+	require.Len(t, g.Notices(), 1)
+	g.Took(first)
 	stop()
 	agentd.ForgetDeliveryStateForTest()
 	agentd.RunReaperTickForTest(time.Now())
 	agentd.WaitForBackgroundForTest()
-	require.Len(t, g.notices(), 1, "the gap was stored")
-	g.pass(5 * time.Second)
-	got := g.notices()
+	require.Len(t, g.Notices(), 1, "the gap was stored")
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "[system: 2 messages wait for you")
 }
@@ -276,14 +161,14 @@ func TestNoticeGap_RestartKeepsWhatWaits(t *testing.T) {
 // waits for the gap only.
 func TestNoticeGap_OperatorWaitsForTheGapOnly(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
-	g.pass(5 * time.Second)
-	g.send("second")
-	g.send("third")
-	g.sendAsOperator("stop")
-	require.Len(t, g.notices(), 2)
-	g.pass(7 * time.Second)
-	got := g.notices()
+	g.Took(g.Send("first"))
+	g.Pass(5 * time.Second)
+	g.Send("second")
+	g.Send("third")
+	g.SendAsOperator("stop")
+	require.Len(t, g.Notices(), 2)
+	g.Pass(7 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "text of stop")
 }
@@ -292,21 +177,21 @@ func TestNoticeGap_OperatorWaitsForTheGapOnly(t *testing.T) {
 // was online, so they come when it is back.
 func TestNoticeGap_OfflineWhileItWaits(t *testing.T) {
 	g := newGapFlow(t)
-	g.send("first")
-	second := g.send("second")
+	g.Send("first")
+	second := g.Send("second")
 	g.SetSessionStatus(urRecipient, session.StatusAwaitingPermission)
-	ids := []int64{second, g.send("third")}
+	ids := []int64{second, g.Send("third")}
 	g.MarkOffline(urTmux)
-	g.pass(2 * time.Minute)
-	require.Len(t, g.notices(), 1)
+	g.Pass(2 * time.Minute)
+	require.Len(t, g.Notices(), 1)
 	for _, id := range ids {
-		assert.True(t, g.message(id).NudgeDiscardedAt.IsZero())
+		assert.True(t, g.Message(id).NudgeDiscardedAt.IsZero())
 	}
 	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
 	agentd.ForgetDeliveryStateForTest()
 	agentd.RunReaperTickForTest(time.Now())
 	agentd.WaitForBackgroundForTest()
-	got := g.notices()
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "[system: 2 messages wait for you")
 }
@@ -314,14 +199,14 @@ func TestNoticeGap_OfflineWhileItWaits(t *testing.T) {
 // Scenario: a message is read while it waits. The others are not held up.
 func TestNoticeGap_ReadWhileItWaits(t *testing.T) {
 	g := newGapFlow(t)
-	g.send("first")
-	second := g.send("second")
-	g.send("third")
-	g.send("fourth")
+	g.Send("first")
+	second := g.Send("second")
+	g.Send("third")
+	g.Send("fourth")
 	require.NoError(t, db.MarkAgentMessageRead(second))
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	got := g.notices()
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "[system: 2 messages wait for you")
 	assert.NotContains(t, got[1], `"second"`)
@@ -337,20 +222,20 @@ func TestNoticeGap_OfflineAgentComesBack(t *testing.T) {
 	}
 	agentd.EnqueueDeliveryForTest(urRecipient)
 	agentd.WaitForBackgroundForTest()
-	require.Empty(t, g.notices())
-	assert.Zero(t, g.timers(), "nothing looks after an agent that is offline")
+	require.Empty(t, g.Notices())
+	assert.Zero(t, g.Timers(), "nothing looks after an agent that is offline")
 
 	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
 	agentd.EnqueueDeliveryForTest(urRecipient)
 	agentd.WaitForBackgroundForTest()
-	got := g.notices()
+	got := g.Notices()
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], "[system: 13 messages wait for you")
 	assert.Contains(t, got[0], `"job 9"`)
 	assert.NotContains(t, got[0], `"job 10"`)
 	assert.Contains(t, got[0], "\n  … and 3 more, the newest ")
-	g.pass(2 * time.Minute)
-	assert.Len(t, g.notices(), 1)
+	g.Pass(2 * time.Minute)
+	assert.Len(t, g.Notices(), 1)
 }
 
 // Scenario: the setting 0 sends each message at once, as before.
@@ -358,9 +243,9 @@ func TestNoticeGap_SwitchedOff(t *testing.T) {
 	g := newGapFlow(t)
 	t.Cleanup(agentd.SetNoticeGapForTest(0))
 	for _, text := range []string{"one", "two", "three"} {
-		g.send(text)
+		g.Send(text)
 	}
-	got := g.notices()
+	got := g.Notices()
 	require.Len(t, got, 3)
 	for i, text := range []string{"one", "two", "three"} {
 		assert.Contains(t, got[i], "text of "+text)
@@ -371,16 +256,16 @@ func TestNoticeGap_SwitchedOff(t *testing.T) {
 // a notice does not come within the gap after it.
 func TestNoticeGap_StartupContextGoesAtOnce(t *testing.T) {
 	g := newGapFlow(t)
-	g.send("first")
+	g.Send("first")
 	_, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: db.ReinjectedAfterCompactSubject, Body: "who you are"})
 	require.NoError(t, err)
-	g.send("clone handoff") // only its name is one
-	got := g.notices()
+	g.Send("clone handoff") // only its name is one
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "who you are")
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "text of clone handoff")
 }
@@ -388,36 +273,36 @@ func TestNoticeGap_StartupContextGoesAtOnce(t *testing.T) {
 // Scenario: a handoff that the agent has not taken yet holds back the rest, too.
 func TestNoticeGap_WaitsForAHandoffToBeTaken(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
-	g.pass(5 * time.Second)
+	g.Took(g.Send("first"))
+	g.Pass(5 * time.Second)
 	id, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: db.ReincarnationHandoffSubject, Body: "go on with this"})
 	require.NoError(t, err)
 	agentd.EnqueueDeliveryForTest(urRecipient)
 	agentd.WaitForBackgroundForTest()
-	g.send("second")
-	g.pass(5 * time.Minute)
-	require.Len(t, g.notices(), 2)
-	g.took(id)
-	g.pass(5 * time.Second)
-	assert.Len(t, g.notices(), 3)
+	g.Send("second")
+	g.Pass(5 * time.Minute)
+	require.Len(t, g.Notices(), 2)
+	g.Took(id)
+	g.Pass(5 * time.Second)
+	assert.Len(t, g.Notices(), 3)
 }
 
 // Scenario: a summary says how many the agent was told of before and has not read.
 func TestNoticeGap_SummaryCountsOlderUnread(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
-	g.send("second")
-	g.send("third")
-	g.pass(5 * time.Second)
-	g.send("fourth")
-	g.send("fifth")
-	g.pass(2 * time.Minute)
-	got := g.notices()
+	g.Took(g.Send("first"))
+	g.Send("second")
+	g.Send("third")
+	g.Pass(5 * time.Second)
+	g.Send("fourth")
+	g.Send("fifth")
+	g.Pass(2 * time.Minute)
+	got := g.Notices()
 	require.Len(t, got, 2, "the harness has marked before: the summary is not taken yet")
 	assert.NotContains(t, got[1], "older unread")
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "oldest first, and 2 older unread; ")
 }
@@ -425,17 +310,17 @@ func TestNoticeGap_SummaryCountsOlderUnread(t *testing.T) {
 // Scenario: a standing order waits for an agent at rest, before newer mail.
 func TestNoticeGap_StandingOrderGoesByAge(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
+	g.Took(g.Send("first"))
 	_, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: "[standing-order:1] tests", Body: "run the tests"})
 	require.NoError(t, err)
-	g.send("second")
+	g.Send("second")
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(5 * time.Second)
-	got := g.notices()
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "run the tests")
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "text of second")
 }
@@ -444,10 +329,10 @@ func TestNoticeGap_StandingOrderGoesByAge(t *testing.T) {
 // neither a summary nor a reminder is stored, listed or counted.
 func TestNoticeGap_NoNoticeWithoutANewMessage(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
-	g.send("two")
-	g.send("three")
-	g.send("four")
+	g.Took(g.Send("first"))
+	g.Send("two")
+	g.Send("three")
+	g.Send("four")
 	state := func() string {
 		t.Helper()
 		d, err := db.Open()
@@ -465,24 +350,24 @@ func TestNoticeGap_NoNoticeWithoutANewMessage(t *testing.T) {
 		return fmt.Sprintf("%d %d %v", rows, unread, out.Waiting)
 	}
 	before := state()
-	g.pass(5 * time.Second)
-	require.Len(t, g.notices(), 2)
+	g.Pass(5 * time.Second)
+	require.Len(t, g.Notices(), 2)
 	assert.Equal(t, before, state(), "after a summary")
 
 	g.SetSessionStatus(urRecipient, session.StatusIdle)
-	g.pass(10 * time.Minute)
-	require.Len(t, g.notices(), 2, "nothing new, so nothing is said")
-	assert.Zero(t, g.timers())
+	g.Pass(10 * time.Minute)
+	require.Len(t, g.Notices(), 2, "nothing new, so nothing is said")
+	assert.Zero(t, g.Timers())
 
-	g.mu.Lock()
-	now := g.now
-	g.mu.Unlock()
+	g.Mu.Lock()
+	now := g.Now
+	g.Mu.Unlock()
 	agentd.RunUnreadReminderTickForTest(now.Add(time.Minute), agentd.NewUnreadReminderStateForTest())
-	got := g.notices()
+	got := g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "[system: reminder — still unread: 3 messages wait for you")
-	g.pass(time.Minute)
-	assert.Len(t, g.notices(), 3)
+	g.Pass(time.Minute)
+	assert.Len(t, g.Notices(), 3)
 	assert.Equal(t, before, state(), "after a reminder")
 }
 
@@ -490,18 +375,18 @@ func TestNoticeGap_NoNoticeWithoutANewMessage(t *testing.T) {
 // message. The rest is one summary when it was.
 func TestNoticeGap_SeveralFromTheOperator(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
-	g.pass(5 * time.Second)
-	one := g.sendAsOperator("one")
-	require.Len(t, g.notices(), 2)
-	g.sendAsOperator("two")
-	g.pass(5 * time.Second)
-	g.sendAsOperator("three")
-	g.pass(time.Minute)
-	require.Len(t, g.notices(), 2)
-	g.took(one)
-	g.pass(5 * time.Second)
-	got := g.notices()
+	g.Took(g.Send("first"))
+	g.Pass(5 * time.Second)
+	one := g.SendAsOperator("one")
+	require.Len(t, g.Notices(), 2)
+	g.SendAsOperator("two")
+	g.Pass(5 * time.Second)
+	g.SendAsOperator("three")
+	g.Pass(time.Minute)
+	require.Len(t, g.Notices(), 2)
+	g.Took(one)
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "[system: 2 messages wait for you")
 	assert.Contains(t, got[2], "the operator: \"two\"")
@@ -520,22 +405,22 @@ func TestNoticeGap_MailWhileOffline(t *testing.T) {
 	}
 	g.MarkOffline(urTmux)
 	for _, text := range []string{"one", "two", "three"} {
-		m := g.message(g.send(text))
+		m := g.Message(g.Send(text))
 		assert.True(t, m.NudgeDiscardedAt.IsZero())
 		assert.True(t, m.DeliveredAt.IsZero())
 		assert.Zero(t, m.NudgeAttempts, "nothing is tried")
 	}
-	require.Empty(t, g.notices())
-	assert.Zero(t, g.timers())
+	require.Empty(t, g.Notices())
+	assert.Zero(t, g.Timers())
 
 	start()
-	got := g.notices()
+	got := g.Notices()
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], "[system: 3 messages wait for you")
 	g.MarkOffline(urTmux)
 	start()
-	g.pass(time.Minute)
-	assert.Len(t, g.notices(), 1)
+	g.Pass(time.Minute)
+	assert.Len(t, g.Notices(), 1)
 }
 
 // Scenario: an agent starts with mail. It is told when its harness has reported for the
@@ -546,24 +431,24 @@ func TestNoticeGap_WaitsForAHarnessThatStarts(t *testing.T) {
 			g := newGapFlow(t)
 			t.Cleanup(agentd.SetNoticeStartMaxForTest(30 * time.Second))
 			g.MarkOffline(urTmux)
-			g.send("one")
-			g.send("two")
+			g.Send("one")
+			g.Send("two")
 			g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
 			agentd.ForgetDeliveryStateForTest()
 			agentd.RunReaperTickForTest(time.Now())
 			agentd.WaitForBackgroundForTest()
-			g.pass(10 * time.Second)
-			require.Empty(t, g.notices())
+			g.Pass(10 * time.Second)
+			require.Empty(t, g.Notices())
 			if reports {
-				g.mu.Lock()
-				now := g.now
-				g.mu.Unlock()
+				g.Mu.Lock()
+				now := g.Now
+				g.Mu.Unlock()
 				require.NoError(t, db.UpdateSessionLastHook(urLabel, now))
-				g.pass(5 * time.Second)
+				g.Pass(5 * time.Second)
 			} else {
-				g.pass(25 * time.Second)
+				g.Pass(25 * time.Second)
 			}
-			got := g.notices()
+			got := g.Notices()
 			require.Len(t, got, 1)
 			assert.Contains(t, got[0], "[system: 2 messages wait for you")
 		})
@@ -578,23 +463,23 @@ func TestNoticeGap_WhoCannotReadTheInboxGetsEachText(t *testing.T) {
 	require.NoError(t, err)
 	sess.HarnessBuiltinMode, sess.ApprovalPolicy = "off", "dontAsk"
 	require.NoError(t, db.SaveSession(sess))
-	first := g.send("first")
-	g.took(first)
+	first := g.Send("first")
+	g.Took(first)
 	long := strings.Repeat("a long way ", 500) + "to the end"
-	two := g.send("two")
+	two := g.Send("two")
 	three, err := db.InsertAgentMessage(&db.AgentMessage{FromConv: urSender, ToConv: urRecipient, Subject: "three", Body: long})
 	require.NoError(t, err)
-	g.pass(5 * time.Second)
-	got := g.notices()
+	g.Pass(5 * time.Second)
+	got := g.Notices()
 	require.Len(t, got, 2)
 	assert.Contains(t, got[1], "text of two")
-	g.took(two)
-	g.pass(5 * time.Second)
-	got = g.notices()
+	g.Took(two)
+	g.Pass(5 * time.Second)
+	got = g.Notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "to the end")
-	assert.False(t, g.message(three).ReadAt.IsZero())
-	g.took(three)
-	g.pass(time.Minute)
-	assert.Len(t, g.notices(), 3, "each came once")
+	assert.False(t, g.Message(three).ReadAt.IsZero())
+	g.Took(three)
+	g.Pass(time.Minute)
+	assert.Len(t, g.Notices(), 3, "each came once")
 }

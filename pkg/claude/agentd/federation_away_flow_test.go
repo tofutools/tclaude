@@ -15,19 +15,19 @@ import (
 
 func setFedAway(t *testing.T, fh *fedHarness, until time.Time) {
 	t.Helper()
-	r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/away", map[string]any{"cover": "bob", "until": until})
+	r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/away", map[string]any{"cover": "bob", "until": until})
 	require.Equal(t, 200, r.Code, r.Body.String())
 }
 func grantFedAnswers(t *testing.T, fh *fedHarness) {
 	t.Helper()
-	r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermApprovalsAnswer})
+	r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermApprovalsAnswer})
 	require.Equal(t, 200, r.Code, r.Body.String())
 }
 func fedAwayTicket(t *testing.T, p *fedPeer, request string) (string, string) {
 	t.Helper()
 	var epoch string
 	fedEventually(t, "approval notice", func() bool {
-		for _, e := range p.envelopes(proto.KindAwayNotice) {
+		for _, e := range p.Envelopes(proto.KindAwayNotice) {
 			var m proto.MailPayload
 			require.NoError(t, e.DecodePayload(&m))
 			if strings.Contains(m.Body, "Request: "+request+".") {
@@ -41,15 +41,15 @@ func fedAwayTicket(t *testing.T, p *fedPeer, request string) (string, string) {
 }
 func sendFedAwayDecision(t *testing.T, p *fedPeer, request, epoch, decision string) *proto.Envelope {
 	t.Helper()
-	e := p.envelope(proto.KindAwayAnswer, proto.Endpoint{}, map[string]any{"request": request, "epoch": epoch, "decision": decision})
+	e := p.Envelope(proto.KindAwayAnswer, proto.Endpoint{}, map[string]any{"request": request, "epoch": epoch, "decision": decision})
 	e.From.Agent = ""
-	p.send(e)
+	p.Send(e)
 	return e
 }
 func awaitFedAwayAck(t *testing.T, p *fedPeer, id, want string) {
 	t.Helper()
 	fedEventually(t, "answer receipt "+want, func() bool {
-		for _, e := range p.envelopes(proto.KindAck) {
+		for _, e := range p.Envelopes(proto.KindAck) {
 			if e.InReplyTo == id {
 				var a proto.AckPayload
 				require.NoError(t, e.DecodePayload(&a))
@@ -65,37 +65,37 @@ func TestFederation_AwayApprovalAuthority(t *testing.T) {
 	for _, decision := range []string{"approve", "deny"} {
 		t.Run(decision, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveConvWithTitle("away-requester", "away requester")
+			fh.F.HaveConvWithTitle("away-requester", "away requester")
 			grantFedAnswers(t, fh)
 			setFedAway(t, fh, time.Time{})
 			id := strings.Repeat("a", 32)
 			done, cleanup := agentd.StartFederationAwayApprovalForTest(id, "away-requester", 8*time.Second)
 			t.Cleanup(cleanup)
-			_, epoch := fedAwayTicket(t, fh.peer, id)
+			_, epoch := fedAwayTicket(t, fh.Peer, id)
 			// The decision is instance-only and one-shot; never an agent envelope or always grant.
-			invalid := sendFedAwayDecision(t, fh.peer, id, epoch, "always")
-			awaitFedAwayAck(t, fh.peer, invalid.ID, proto.AckRefused)
-			agent := fh.peer.envelope(proto.KindAwayAnswer, proto.Endpoint{}, map[string]any{"request": id, "epoch": epoch, "decision": "approve"})
-			fh.peer.send(agent)
-			awaitFedAwayAck(t, fh.peer, agent.ID, proto.AckRefused)
-			valid := sendFedAwayDecision(t, fh.peer, id, epoch, decision)
+			invalid := sendFedAwayDecision(t, fh.Peer, id, epoch, "always")
+			awaitFedAwayAck(t, fh.Peer, invalid.ID, proto.AckRefused)
+			agent := fh.Peer.Envelope(proto.KindAwayAnswer, proto.Endpoint{}, map[string]any{"request": id, "epoch": epoch, "decision": "approve"})
+			fh.Peer.Send(agent)
+			awaitFedAwayAck(t, fh.Peer, agent.ID, proto.AckRefused)
+			valid := sendFedAwayDecision(t, fh.Peer, id, epoch, decision)
 			select {
 			case approved := <-done:
 				require.Equal(t, decision == "approve", approved)
 			case <-time.After(5 * time.Second):
 				t.Fatal("waiter did not resolve")
 			}
-			awaitFedAwayAck(t, fh.peer, valid.ID, proto.AckAccepted)
-			fh.peer.send(valid)
-			awaitFedAwayAck(t, fh.peer, valid.ID, proto.AckAccepted)
+			awaitFedAwayAck(t, fh.Peer, valid.ID, proto.AckAccepted)
+			fh.Peer.Send(valid)
+			awaitFedAwayAck(t, fh.Peer, valid.ID, proto.AckAccepted)
 			// Replay cannot produce a second decision.
-			replay := sendFedAwayDecision(t, fh.peer, id, epoch, decision)
-			awaitFedAwayAck(t, fh.peer, replay.ID, proto.AckRefused)
+			replay := sendFedAwayDecision(t, fh.Peer, id, epoch, decision)
+			awaitFedAwayAck(t, fh.Peer, replay.ID, proto.AckRefused)
 			logs, err := db.ListAuditLog(db.AuditLogFilter{Limit: 200})
 			require.NoError(t, err)
 			found := false
 			for _, l := range logs {
-				if l.Verb == "approval."+decision && l.ActorLabel == "operator@"+fh.peer.id.ID() {
+				if l.Verb == "approval."+decision && l.ActorLabel == "operator@"+fh.Peer.Id.ID() {
 					found = true
 				}
 			}
@@ -109,7 +109,7 @@ func TestFederation_AwayInvalidation(t *testing.T) {
 	for _, boundary := range []string{"missing-grant", "return", "revoke-regrant", "change-cover", "expiry", "original-deadline", "restart", "untrust-retrust", "trust-downgrade"} {
 		t.Run(boundary, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveConvWithTitle("away-requester", "away requester")
+			fh.F.HaveConvWithTitle("away-requester", "away requester")
 			grantFedAnswers(t, fh)
 			until := time.Time{}
 			if boundary == "expiry" {
@@ -123,21 +123,21 @@ func TestFederation_AwayInvalidation(t *testing.T) {
 			id := strings.Repeat("b", 32)
 			done, cleanup := agentd.StartFederationAwayApprovalForTest(id, "away-requester", timeout)
 			t.Cleanup(cleanup)
-			_, epoch := fedAwayTicket(t, fh.peer, id)
+			_, epoch := fedAwayTicket(t, fh.Peer, id)
 			switch boundary {
 			case "missing-grant", "revoke-regrant":
-				r := fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermApprovalsAnswer})
+				r := fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermApprovalsAnswer})
 				require.Equal(t, 200, r.Code, r.Body.String())
 				if boundary == "revoke-regrant" {
 					grantFedAnswers(t, fh)
 				}
 			case "return":
-				r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/return", nil)
+				r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/return", nil)
 				require.Equal(t, 200, r.Code)
 			case "change-cover":
 				setFedAway(t, fh, time.Time{}) // even reselecting same peer starts a new epoch.
 				fedEventually(t, "pending request reforwarded", func() bool {
-					for _, notice := range fh.peer.envelopes(proto.KindAwayNotice) {
+					for _, notice := range fh.Peer.Envelopes(proto.KindAwayNotice) {
 						if notice.InReplyTo != epoch {
 							var m proto.MailPayload
 							require.NoError(t, notice.DecodePayload(&m))
@@ -162,23 +162,23 @@ func TestFederation_AwayInvalidation(t *testing.T) {
 			case "expiry":
 				time.Sleep(1600 * time.Millisecond)
 			case "restart":
-				r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": false})
+				r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": false})
 				require.Equal(t, 200, r.Code, r.Body.String())
-				r = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": true})
+				r = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": true})
 				require.Equal(t, 200, r.Code, r.Body.String())
-				fedEventually(t, "reconnected after restart", func() bool { v := fedStatus(t, fh.f); return v.Hub != nil && v.Hub.State == "connected" })
+				fedEventually(t, "reconnected after restart", func() bool { v := fedStatus(t, fh.F); return v.Hub != nil && v.Hub.State == "connected" })
 			case "untrust-retrust":
-				r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
+				r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
 				require.Equal(t, 200, r.Code, r.Body.String())
-				r = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": fh.peer.id.ID(), "label": "bob"})
+				r = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": fh.Peer.Id.ID(), "label": "bob"})
 				require.Equal(t, 200, r.Code, r.Body.String())
 				grantFedAnswers(t, fh)
 			case "trust-downgrade":
 				setFedTrustLevel(t, fh, "unrestricted")
 				setFedTrustLevel(t, fh, "restricted")
 			}
-			e := sendFedAwayDecision(t, fh.peer, id, epoch, "approve")
-			awaitFedAwayAck(t, fh.peer, e.ID, proto.AckRefused)
+			e := sendFedAwayDecision(t, fh.Peer, id, epoch, "approve")
+			awaitFedAwayAck(t, fh.Peer, e.ID, proto.AckRefused)
 			select {
 			case approved := <-done:
 				require.False(t, approved)
@@ -190,7 +190,7 @@ func TestFederation_AwayInvalidation(t *testing.T) {
 
 func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveConvWithTitle("away-agent", "away agent")
 	f.HaveGroup("team")
 	f.HaveMember("team", "away-agent")
@@ -212,7 +212,7 @@ func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 	r = testharness.Serve(f.Mux, req)
 	require.Equal(t, 200, r.Code, r.Body.String())
 	fedEventually(t, "forwarded notify human", func() bool {
-		for _, e := range p.envelopes(proto.KindAwayNotice) {
+		for _, e := range p.Envelopes(proto.KindAwayNotice) {
 			var m proto.MailPayload
 			require.NoError(t, e.DecodePayload(&m))
 			if strings.Contains(m.Body, "First line\nSecond line") {
@@ -223,7 +223,7 @@ func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 	})
 	f.SetSessionStatus("away-agent", "awaiting_input")
 	fedEventually(t, "question wait notice", func() bool {
-		for _, e := range p.envelopes(proto.KindAwayNotice) {
+		for _, e := range p.Envelopes(proto.KindAwayNotice) {
 			var m proto.MailPayload
 			require.NoError(t, e.DecodePayload(&m))
 			if strings.Contains(m.Subject, "waiting for question") {
@@ -234,10 +234,10 @@ func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 		return false
 	})
 	// Received notices land locally once and never loop back as new cover mail.
-	incoming := p.envelope(proto.KindAwayNotice, proto.Endpoint{}, proto.MailPayload{Subject: "remote needs help", Body: "attach agt_remote@instance"})
+	incoming := p.Envelope(proto.KindAwayNotice, proto.Endpoint{}, proto.MailPayload{Subject: "remote needs help", Body: "attach agt_remote@instance"})
 	incoming.From.Agent = ""
-	p.send(incoming)
-	p.send(incoming)
+	p.Send(incoming)
+	p.Send(incoming)
 	fedEventually(t, "remote operator inbox", func() bool {
 		messages, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, db.MaxHumanMessagesPage)
 		require.NoError(t, err)
@@ -251,27 +251,27 @@ func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 	})
 	r = fedHuman(t, f, http.MethodPost, "/v1/federation/return", nil)
 	require.Equal(t, 200, r.Code)
-	before := len(p.envelopes(proto.KindAwayNotice))
+	before := len(p.Envelopes(proto.KindAwayNotice))
 	req = testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human", map[string]any{"subject": "returned", "body": "local only"})
 	req = agentd.AsAgentPeer(req, "away-agent")
 	r = testharness.Serve(f.Mux, req)
 	require.Equal(t, 200, r.Code)
 	agentd.FlushFederationOutboxForTest()
-	require.Len(t, p.envelopes(proto.KindAwayNotice), before)
+	require.Len(t, p.Envelopes(proto.KindAwayNotice), before)
 }
 
 func TestFederation_AwayAnswerSubmissionAndReceipt(t *testing.T) {
 	fh := newFedHarness(t)
 	ticket := strings.Repeat("c", 32) + "." + strings.Repeat("d", 32) + "@bob"
 	for _, decision := range []string{"always", "always_scoped", "extend", ""} {
-		r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/answer", map[string]any{"ticket": ticket, "decision": decision})
+		r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/answer", map[string]any{"ticket": ticket, "decision": decision})
 		require.Equal(t, 400, r.Code, r.Body.String())
 	}
-	r := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/answer", map[string]any{"ticket": ticket, "decision": "deny"})
+	r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/answer", map[string]any{"ticket": ticket, "decision": "deny"})
 	require.Equal(t, 200, r.Code, r.Body.String())
 	var submitted *proto.Envelope
 	fedEventually(t, "submitted answer", func() bool {
-		rows := fh.peer.envelopes(proto.KindAwayAnswer)
+		rows := fh.Peer.Envelopes(proto.KindAwayAnswer)
 		if len(rows) == 0 {
 			return false
 		}
@@ -283,10 +283,10 @@ func TestFederation_AwayAnswerSubmissionAndReceipt(t *testing.T) {
 	require.NoError(t, submitted.DecodePayload(&answer))
 	require.Equal(t, "deny", answer.Decision)
 	require.Equal(t, strings.Repeat("c", 32), answer.Request)
-	receipt := fh.peer.envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckRefused, Code: "denied", Reason: "coverage expired"})
+	receipt := fh.Peer.Envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckRefused, Code: "denied", Reason: "coverage expired"})
 	receipt.From.Agent = ""
 	receipt.InReplyTo = submitted.ID
-	fh.peer.send(receipt)
+	fh.Peer.Send(receipt)
 	fedEventually(t, "refused sender outbox", func() bool {
 		row, err := db.GetFederationOutbox(submitted.ID)
 		require.NoError(t, err)
@@ -310,19 +310,19 @@ func TestFederation_AwayAnswerSubmissionAndReceipt(t *testing.T) {
 
 func TestFederation_AwayUnrestrictedCover(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveConvWithTitle("away-requester", "away requester")
+	fh.F.HaveConvWithTitle("away-requester", "away requester")
 	setFedTrustLevel(t, fh, "unrestricted")
 	setFedAway(t, fh, time.Time{})
 	id := strings.Repeat("e", 32)
 	done, cleanup := agentd.StartFederationAwayApprovalForTest(id, "away-requester", 8*time.Second)
 	t.Cleanup(cleanup)
-	_, epoch := fedAwayTicket(t, fh.peer, id)
-	e := sendFedAwayDecision(t, fh.peer, id, epoch, "approve")
+	_, epoch := fedAwayTicket(t, fh.Peer, id)
+	e := sendFedAwayDecision(t, fh.Peer, id, epoch, "approve")
 	select {
 	case approved := <-done:
 		require.True(t, approved)
 	case <-time.After(5 * time.Second):
 		t.Fatal("unrestricted selected cover could not answer")
 	}
-	awaitFedAwayAck(t, fh.peer, e.ID, proto.AckAccepted)
+	awaitFedAwayAck(t, fh.Peer, e.ID, proto.AckAccepted)
 }

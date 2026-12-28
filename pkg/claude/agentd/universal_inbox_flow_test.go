@@ -3,7 +3,6 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -20,22 +19,6 @@ import (
 // messaging off-group (a solo agent, or across a group boundary)
 // requires the elevated message.direct permission and routes as a
 // direct message (group_id 0).
-
-// postMessage POSTs /v1/messages as fromConv and returns the recorder.
-func postMessage(t *testing.T, f *testharness.Flow, fromConv string, body map[string]any) *httptest.ResponseRecorder {
-	t.Helper()
-	return testharness.Serve(f.Mux, agentd.AsAgentPeer(
-		testharness.JSONRequest(t, http.MethodPost, "/v1/messages", body), fromConv))
-}
-
-// sendRespView is the subset of the /v1/messages response the tests assert on.
-type sendRespView struct {
-	ID        int64  `json:"id"`
-	Queued    bool   `json:"queued"`
-	Pending   int    `json:"pending"`
-	Delivered bool   `json:"delivered"`
-	ViaGroup  string `json:"via_group"`
-}
 
 // Scenario 1: two solo (ungrouped) agents. The sender holds
 // message.direct, so the send is allowed and lands in the recipient's

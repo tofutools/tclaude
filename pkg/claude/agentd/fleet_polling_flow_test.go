@@ -114,24 +114,24 @@ func TestFleetPollingEfficiency(t *testing.T) {
 		identity, err := proto.NewIdentity()
 		require.NoError(t, err)
 		require.NoError(t, store.Admit(identity.ID()))
-		p := &fedPeer{t: t, id: identity, agentdID: id}
+		p := &fedPeer{T: t, Id: identity, AgentdID: id}
 		opens := make(chan *proto.Envelope, 16)
 		cl, err := client.New(client.Options{URL: hubURL, Identity: identity, Name: fmt.Sprintf("poll-peer-%d", i), OnDeliver: func(from string, s *proto.Sealed) {
-			key, ok := p.cl.LookupKey(from)
+			key, ok := p.Cl.LookupKey(from)
 			if !ok {
 				return
 			}
-			env, err := proto.Open(s, ed25519.PublicKey(key), p.id, time.Now())
+			env, err := proto.Open(s, ed25519.PublicKey(key), p.Id, time.Now())
 			if err != nil {
 				return
 			}
-			p.take(env)
+			p.Take(env)
 			if env.Kind == proto.KindPeerViewOpen {
 				opens <- env
 			}
 		}})
 		require.NoError(t, err)
-		p.cl = cl
+		p.Cl = cl
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() { cl.Run(ctx); close(done) }()
@@ -140,15 +140,15 @@ func TestFleetPollingEfficiency(t *testing.T) {
 		journeyAwait(t, "receiver directory", func() bool {
 			rows := journeyRows(t, receiver.call(t, "GET", "/api/federation/status", nil, 200)["peers"])
 			for _, row := range rows {
-				if row["instance_id"] == p.id.ID() {
+				if row["instance_id"] == p.Id.ID() {
 					return true
 				}
 			}
 			return false
 		})
-		receiver.call(t, "POST", "/api/federation/peers/trust", map[string]any{"instance": p.id.ID(), "level": "restricted"}, 200)
+		receiver.call(t, "POST", "/api/federation/peers/trust", map[string]any{"instance": p.Id.ID(), "level": "restricted"}, 200)
 		for _, slug := range []string{agentd.PermAgentsStatusRead, agentd.PermGroupsRosterRead} {
-			receiver.call(t, "POST", "/api/federation/grants", map[string]any{"peer": p.id.ID(), "slug": slug, "scope": "group=team"}, 200)
+			receiver.call(t, "POST", "/api/federation/grants", map[string]any{"peer": p.Id.ID(), "slug": slug, "scope": "group=team"}, 200)
 		}
 		// A simulated node bridges the outbound proxy request back through a
 		// separately authenticated inbound stream to the real receiving dispatcher.
@@ -164,9 +164,9 @@ func TestFleetPollingEfficiency(t *testing.T) {
 					require.NoError(t, env.DecodePayload(&opening))
 					kp, err := stream.NewKeyPair()
 					require.NoError(t, err)
-					answer := p.envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: opening.Stream, OK: true, Key: kp.Pub})
+					answer := p.Envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: opening.Stream, OK: true, Key: kp.Pub})
 					answer.InReplyTo = env.ID
-					p.send(answer)
+					p.Send(answer)
 					outbound := fedPeerStream(t, p, opening.Stream, kp, opening.Key, false)
 					request := readPeerViewWire(t, outbound)
 					inbound := openInboundPeerView(t, p)
@@ -188,7 +188,7 @@ func TestFleetPollingEfficiency(t *testing.T) {
 	}
 	request := func(peer *fedPeer, tail, tag string) response {
 		t.Helper()
-		req, err := http.NewRequest("GET", receiver.url+"/api/peer/"+peer.id.ID()+"/"+tail, nil)
+		req, err := http.NewRequest("GET", receiver.url+"/api/peer/"+peer.Id.ID()+"/"+tail, nil)
 		require.NoError(t, err)
 		req.Header.Set("If-None-Match", tag)
 		res, err := receiver.client.Do(req)
@@ -263,11 +263,11 @@ func TestFleetPollingEfficiency(t *testing.T) {
 			}
 			tag := ""
 			if scenario.conditional {
-				tag = tags[peer.id.ID()]
+				tag = tags[peer.Id.ID()]
 			}
 			res := request(peer, scenario.tail, tag)
 			bytes += res.bytes
-			tags[peer.id.ID()] = res.etag
+			tags[peer.Id.ID()] = res.etag
 			if res.status == 304 {
 				notModified++
 			}

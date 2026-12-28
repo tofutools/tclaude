@@ -104,10 +104,10 @@ func TestPeerTaskboardCommentsCLI(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
-	crew := fh.f.HaveGroup("crew")
+	crew := fh.F.HaveGroup("crew")
 	h := &peerProcessHarness{fedHarness: fh}
-	bridgeAgentClientToMux(t, fh.f.Mux)
-	receiver := agentd.PeerViewHandler(fh.peer.id.ID())
+	bridgeAgentClientToMux(t, fh.F.Mux)
+	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: crew.ID, Title: "talk it over", Actor: "human:operator"})
 	require.NoError(t, err)
 
@@ -117,7 +117,7 @@ func TestPeerTaskboardCommentsCLI(t *testing.T) {
 		stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 		done := make(chan int, 1)
 		go func() { done <- agent.RunTaskboardCLI(args, stdout, stderr) }()
-		conn := acceptOutboundPeerView(t, fh.peer, opened)
+		conn := acceptOutboundPeerView(t, fh.Peer, opened)
 		opened++
 		wire := readPeerViewWire(t, conn)
 		req := httptest.NewRequest(wire.Method, wire.URI, bytes.NewReader(wire.Body))
@@ -142,7 +142,7 @@ func TestPeerTaskboardCommentsCLI(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, comments, 1)
 	// Authorship keys on the node's instance id, not its changeable name.
-	assert.Equal(t, "peer:"+fh.peer.id.ID(), comments[0].Actor)
+	assert.Equal(t, "peer:"+fh.Peer.Id.ID(), comments[0].Actor)
 
 	rc, out, errOut = run("comment", "edit", task.ID, "#"+tbID(comments[0].ID), "from afar, edited", "--peer", "bob")
 	require.Equal(t, 0, rc, "the peer edits its own comment: out=%s err=%s", out, errOut)

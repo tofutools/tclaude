@@ -133,7 +133,7 @@ func TestFederationJoinCode_AHubInviteMintedThroughTheDashboardComesAsAJoinCode(
 		t.Helper()
 		return testharness.Serve(handler, testharness.JSONRequest(t, method, "/api/federation/"+tail, body))
 	}
-	token, err := fh.store.PrepareAdminClaim(false, time.Now())
+	token, err := fh.Store.PrepareAdminClaim(false, time.Now())
 	require.NoError(t, err)
 	_ = call("GET", "hub/status", nil) // learn the new admin generation
 	require.Equal(t, 200, call("GET", "hub/status", nil).Code)

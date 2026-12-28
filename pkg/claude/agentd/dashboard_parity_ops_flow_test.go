@@ -28,9 +28,9 @@ import (
 func TestDashboardFederationIncrementalJobOutput(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{JobOutput: true, Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{JobOutput: true, Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
 	fedEventually(t, "incremental output catalog", func() bool {
-		raw, _, _ := db.GetFederationCatalog(fh.peer.id.ID())
+		raw, _, _ := db.GetFederationCatalog(fh.Peer.Id.ID())
 		return strings.Contains(raw, `"job_output":true`)
 	})
 	h := agentd.BuildDashboardHandlerForTest()
@@ -49,22 +49,22 @@ func TestDashboardFederationIncrementalJobOutput(t *testing.T) {
 	go func() {
 		result <- testharness.Serve(h, testharness.JSONRequest(t, "GET", path+"?max_bytes=65536", nil))
 	}()
-	fedEventually(t, "bounded output request", func() bool { return len(fh.peer.envelopes(proto.KindJobOutput)) > 0 })
+	fedEventually(t, "bounded output request", func() bool { return len(fh.Peer.Envelopes(proto.KindJobOutput)) > 0 })
 	var req struct {
 		bundletransfer.Request
 		Cursor   map[string]any `json:"cursor"`
 		MaxBytes int            `json:"max_bytes"`
 	}
-	require.NoError(t, fh.peer.envelopes(proto.KindJobOutput)[0].DecodePayload(&req))
+	require.NoError(t, fh.Peer.Envelopes(proto.KindJobOutput)[0].DecodePayload(&req))
 	require.Equal(t, 65536, req.MaxBytes)
 	require.Equal(t, sent.Job.ID, req.Cursor["job"])
 	require.Equal(t, float64(0), req.Cursor["offset"])
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	a := fh.peer.envelope(proto.KindJobFollowAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
+	a := fh.Peer.Envelope(proto.KindJobFollowAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
 	a.From.Agent = ""
-	fh.peer.send(a)
-	conn := fedPeerStream(t, fh.peer, req.Stream, kp, req.Key, false)
+	fh.Peer.Send(a)
+	conn := fedPeerStream(t, fh.Peer, req.Stream, kp, req.Key, false)
 	req.Cursor["offset"] = 17
 	req.Cursor["stdout"] = 4
 	raw, err := json.Marshal(req.Cursor)
@@ -97,20 +97,20 @@ func TestDashboardFederationIncrementalJobOutput(t *testing.T) {
 	require.NoError(t, err)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", path+"?cursor="+url.QueryEscape(base64.RawURLEncoding.EncodeToString(raw)), nil))
 	require.Equal(t, 400, rec.Code)
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
 	rec = testharness.Serve(agentd.PeerViewHandler(peer.InstanceID), testharness.JSONRequest(t, "GET", path, nil))
 	require.Equal(t, 403, rec.Code)
 	// CLI agents cannot observe another operator's outbound job.
-	fh.f.HaveConvWithTitle("other-job-reader", "reader")
-	rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/jobs/"+sent.Job.ID+"/output", nil), "other-job-reader"))
+	fh.F.HaveConvWithTitle("other-job-reader", "reader")
+	rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/jobs/"+sent.Job.ID+"/output", nil), "other-job-reader"))
 	require.Equal(t, 403, rec.Code, rec.Body.String())
 	// Old peers fail immediately rather than timing out on a new protocol kind.
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
 	fedEventually(t, "legacy catalog", func() bool {
-		raw, _, _ := db.GetFederationCatalog(fh.peer.id.ID())
+		raw, _, _ := db.GetFederationCatalog(fh.Peer.Id.ID())
 		return !strings.Contains(raw, `"job_output"`)
 	})
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", path, nil))
@@ -132,7 +132,7 @@ func TestDashboardFederationIdentityTransitionReadOnly(t *testing.T) {
 	next, err := proto.NewIdentity()
 	require.NoError(t, err)
 	now := time.Now()
-	rotation, err := proto.NewRotation(fh.peer.id, next, "", 1, now, time.Hour)
+	rotation, err := proto.NewRotation(fh.Peer.Id, next, "", 1, now, time.Hour)
 	require.NoError(t, err)
 	_, err = db.ObserveFederationRotation(rotation, now, time.Hour)
 	require.NoError(t, err)
@@ -153,17 +153,17 @@ func TestDashboardFederationIdentityTransitionReadOnly(t *testing.T) {
 	require.Contains(t, string(read("/api/federation/identity/rotations")), "pending")
 	conflicting, err := proto.NewIdentity()
 	require.NoError(t, err)
-	other, err := proto.NewRotation(fh.peer.id, conflicting, "", 1, now, time.Hour)
+	other, err := proto.NewRotation(fh.Peer.Id, conflicting, "", 1, now, time.Hour)
 	require.NoError(t, err)
 	_, err = db.ObserveFederationRotation(other, now, time.Hour)
 	require.NoError(t, err)
 	require.Contains(t, string(read("/api/federation/status?summary=1")), `"state":"conflict"`)
 	for _, path := range []string{"/api/federation/status", "/api/federation/identity/rotations"} {
-		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "GET", path, nil))
+		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "GET", path, nil))
 		require.Equal(t, 403, rec.Code)
 	}
-	fh.f.HaveConvWithTitle("identity-observer", "observer")
-	rec := testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/identity/rotations", nil), "identity-observer"))
+	fh.F.HaveConvWithTitle("identity-observer", "observer")
+	rec := testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/identity/rotations", nil), "identity-observer"))
 	require.Equal(t, 403, rec.Code)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/federation/identity/rotations", nil))
 	require.Equal(t, 404, rec.Code)
@@ -173,7 +173,7 @@ func TestDashboardFederationIdentityTransitionReadOnly(t *testing.T) {
 // stream. A read never reruns the job or waits for future worker output.
 func TestFederationIncrementalJobOutputProducer(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobDirectRunnerForTest())
@@ -187,9 +187,9 @@ func TestFederationIncrementalJobOutputProducer(t *testing.T) {
 		}
 	})
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "printf hello; printf warning >&2; read ignored < '" + fifo + "'", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var j *db.FederationJob
 	fedEventually(t, "worker output ready", func() bool {
 		var err error
@@ -209,12 +209,12 @@ func TestFederationIncrementalJobOutputProducer(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		req := bundletransfer.Request{Offer: j.ID, Stream: proto.NewEnvelopeID(), SHA256: j.Fingerprint, Key: kp.Pub}
-		env := fh.peer.envelope(proto.KindJobOutput, proto.Endpoint{}, map[string]any{"offer": req.Offer, "stream": req.Stream, "sha256": req.SHA256, "key": req.Key, "cursor": cursor, "max_bytes": 65536})
+		env := fh.Peer.Envelope(proto.KindJobOutput, proto.Endpoint{}, map[string]any{"offer": req.Offer, "stream": req.Stream, "sha256": req.SHA256, "key": req.Key, "cursor": cursor, "max_bytes": 65536})
 		env.From.Agent = ""
-		fh.peer.send(env)
+		fh.Peer.Send(env)
 		var answer bundletransfer.Answer
 		fedEventually(t, "incremental producer answer", func() bool {
-			for _, e := range fh.peer.envelopes(proto.KindJobFollowAnswer) {
+			for _, e := range fh.Peer.Envelopes(proto.KindJobFollowAnswer) {
 				var a bundletransfer.Answer
 				if e.DecodePayload(&a) == nil && a.Stream == req.Stream {
 					answer = a
@@ -224,7 +224,7 @@ func TestFederationIncrementalJobOutputProducer(t *testing.T) {
 			return false
 		})
 		require.True(t, answer.OK, answer.Reason)
-		conn := fedPeerStream(t, fh.peer, req.Stream, kp, answer.Key, true)
+		conn := fedPeerStream(t, fh.Peer, req.Stream, kp, answer.Key, true)
 		defer conn.Close()
 		require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 		raw, err := io.ReadAll(conn)

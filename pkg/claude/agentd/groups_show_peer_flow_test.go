@@ -22,7 +22,7 @@ import (
 // further than bob's view of the group already does.
 func TestGroupsShowFromAPeer(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	haveShowGroup(t, f)
 	f.HaveGroup("hidden-group")
 	grant := func(slug string) {
@@ -30,7 +30,7 @@ func TestGroupsShowFromAPeer(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=alpha"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	show := func(name string) (int, agent.GroupShow, string) {
 		t.Helper()
 		rec := testharness.Serve(h, httptest.NewRequest(http.MethodGet, "/v1/groups/"+name, nil))
@@ -86,7 +86,7 @@ func TestGroupsShowFromAPeer(t *testing.T) {
 	assert.NotContains(t, w, "settings.environment_keys")
 
 	// Unrestricted trust reads it as this node's operator does.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -99,18 +99,18 @@ func TestGroupsShowFromAPeer(t *testing.T) {
 // The operator's CLI reads a peer's group through the same route.
 func TestGroupsShowNodeCLI(t *testing.T) {
 	fh := newFedHarness(t)
-	haveShowGroup(t, fh.f)
+	haveShowGroup(t, fh.F)
 	for _, slug := range []string{agentd.PermGroupsRosterRead, agentd.PermGroupsSettings} {
-		rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=alpha"})
+		rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=alpha"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	bridgeAgentClientToMux(t, fh.f.Mux)
-	receiver := agentd.PeerViewHandler(fh.peer.id.ID())
+	bridgeAgentClientToMux(t, fh.F.Mux)
+	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 	done := make(chan int, 1)
 	go func() { done <- agent.RunGroupsShowOn("bob", "alpha", false, stdout, stderr) }()
-	conn := acceptOutboundPeerView(t, fh.peer, 0)
+	conn := acceptOutboundPeerView(t, fh.Peer, 0)
 	wire := readPeerViewWire(t, conn)
 	assert.Equal(t, "/v1/groups/alpha", wire.URI)
 	req := httptest.NewRequest(wire.Method, wire.URI, bytes.NewReader(wire.Body))
@@ -130,13 +130,13 @@ func TestGroupsShowNodeCLI(t *testing.T) {
 // groups.settings: an agent gets no group settings over a peer view.
 func TestGroupsShowFromAPeerAgent(t *testing.T) {
 	fh := newFedHarness(t)
-	haveShowGroup(t, fh.f)
+	haveShowGroup(t, fh.F)
 	for _, slug := range []string{agentd.PermGroupsRosterRead, agentd.PermGroupsSettings} {
-		rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=alpha"})
+		rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=alpha"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"alpha"}}
-	reply := agentPeerViewExchange(t, fh.peer, worker, "GET", "/v1/groups/alpha", nil)
+	reply := agentPeerViewExchange(t, fh.Peer, worker, "GET", "/v1/groups/alpha", nil)
 	require.Equal(t, 200, reply.Status, string(reply.Body))
 	var g agent.GroupShow
 	require.NoError(t, json.Unmarshal(reply.Body, &g))

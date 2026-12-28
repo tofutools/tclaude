@@ -22,7 +22,7 @@ import (
 // keeps the deny, while a carried row the policy leaves alone lands.
 func TestAgentBundleImport_ReceiverWorkerDenyWinsOverACarriedGrant(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	setFedTrustLevel(t, fh, "unrestricted")
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "landing", Harness: "claude", Approval: "default"})
 	require.NoError(t, err)
@@ -50,19 +50,19 @@ func TestAgentBundleImport_ReceiverWorkerDenyWinsOverACarriedGrant(t *testing.T)
 	d := bundletransfer.New(bundletransfer.Agent, raw, "Teleport continuation", time.Now().Add(time.Hour))
 	d.Group = "receiver"
 	source := "agt_bobremote0000000000000000"
-	d.Teleport = &bundletransfer.TeleportIntent{Version: 1, Chain: proto.NewEnvelopeID(), OriginInstance: fh.peer.id.ID(),
+	d.Teleport = &bundletransfer.TeleportIntent{Version: 1, Chain: proto.NewEnvelopeID(), OriginInstance: fh.Peer.Id.ID(),
 		OriginAgent: source, SourceAgent: source, SourceConv: moveSourceConv, Note: "Finish the task",
-		Hops: []bundletransfer.TeleportHop{{Offer: d.ID, FromInstance: fh.peer.id.ID(), FromAgent: source,
-			ToInstance: fh.peer.agentdID, ToGroup: "receiver", At: time.Now().UTC()}}}
+		Hops: []bundletransfer.TeleportHop{{Offer: d.ID, FromInstance: fh.Peer.Id.ID(), FromAgent: source,
+			ToInstance: fh.Peer.AgentdID, ToGroup: "receiver", At: time.Now().UTC()}}}
 	d.Move = &bundletransfer.MoveIntent{SourceAgent: source, SourceConv: moveSourceConv}
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 
 	var row *db.FederationTeleport
 	fedEventually(t, "automatic teleport landing", func() bool {
-		row, _ = db.GetFederationTeleport("in", fh.peer.id.ID(), d.ID)
+		row, _ = db.GetFederationTeleport("in", fh.Peer.Id.ID(), d.ID)
 		return row != nil && row.State != "auto_pending" && row.State != "admitting"
 	})
 	require.Equal(t, "landed", row.State)

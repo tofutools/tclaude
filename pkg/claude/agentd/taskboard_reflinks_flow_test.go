@@ -169,10 +169,10 @@ func TestPeerTaskboardRefLinkedByTheOwningNode(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
-	crew := fh.f.HaveGroup("crew")
+	crew := fh.F.HaveGroup("crew")
 	h := &peerProcessHarness{fedHarness: fh}
-	bridgeAgentClientToMux(t, fh.f.Mux)
-	receiver := agentd.PeerViewHandler(fh.peer.id.ID())
+	bridgeAgentClientToMux(t, fh.F.Mux)
+	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	awbCLIAt(t, "")
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: crew.ID, Title: "runner seam",
 		RefKind: "awb", RefLabel: "tcl-8ab4sp", Actor: "human:operator"})
@@ -182,8 +182,10 @@ func TestPeerTaskboardRefLinkedByTheOwningNode(t *testing.T) {
 
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 	done := make(chan int, 1)
-	go func() { done <- agent.RunTaskboardCLI([]string{"show", task.ID, "--peer", "bob", "--json"}, stdout, stderr) }()
-	conn := acceptOutboundPeerView(t, fh.peer, 0)
+	go func() {
+		done <- agent.RunTaskboardCLI([]string{"show", task.ID, "--peer", "bob", "--json"}, stdout, stderr)
+	}()
+	conn := acceptOutboundPeerView(t, fh.Peer, 0)
 	wire := readPeerViewWire(t, conn)
 	req := httptest.NewRequest(wire.Method, wire.URI, bytes.NewReader(wire.Body))
 	for k, v := range wire.Header {

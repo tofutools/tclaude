@@ -74,7 +74,7 @@ func TestGrantRule_GrantSaysWhatItDoes(t *testing.T) {
 		if rule != "" {
 			body["rule"] = rule
 		}
-		rec := h.call("", http.MethodPost, "/v1/permissions/grant", body)
+		rec := h.Call("", http.MethodPost, "/v1/permissions/grant", body)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		return out, rec.Body.String()
@@ -85,7 +85,7 @@ func TestGrantRule_GrantSaysWhatItDoes(t *testing.T) {
 		require.Zero(t, agent.RunPermissionsLs(handWorker, false, &stdout, &stderr), stderr.String())
 		return stdout.String()
 	}
-	bridgeAgentClientToMuxAsAgent(t, h.f.Mux, handWorker)
+	bridgeAgentClientToMuxAsAgent(t, h.F.Mux, handWorker)
 
 	out, notes := grant("")
 	assert.Empty(t, out.Rule, "who does not say holds back")
@@ -107,7 +107,7 @@ func TestGrantRule_GrantSaysWhatItDoes(t *testing.T) {
 		{"target": handWorker, "slug": ruleSlug, "rule": "adds"},
 		{"target": handWorker, "slug": ruleSlug, "scope": map[string]any{"group": []string{"rich"}}, "rule": "whatever"},
 	} {
-		rec := h.call("", http.MethodPost, "/v1/permissions/grant", body)
+		rec := h.Call("", http.MethodPost, "/v1/permissions/grant", body)
 		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	}
 }
@@ -117,7 +117,7 @@ func TestGrantRule_GrantSaysWhatItDoes(t *testing.T) {
 func TestGrantRule_LettingThroughIsGiving(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke)
 	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug})
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	hold := func(row db.PermissionOverride) {
 		t.Helper()
 		// A write without a rule keeps that of a grant with the same scope.
@@ -127,12 +127,12 @@ func TestGrantRule_LettingThroughIsGiving(t *testing.T) {
 	}
 	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(db.GrantAdds), "test"))
 	adds := func() (int, string) {
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
 			"target": handWorker, "slug": ruleSlug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"})
 		return rec.Code, rec.Body.String()
 	}
 	revoke := func() (int, string) {
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
 		return rec.Code, rec.Body.String()
 	}
 	for name, row := range map[string]db.PermissionOverride{"from before": scopedGrant(""), "by choice": scopedGrant(db.GrantInstead)} {
@@ -169,10 +169,10 @@ func TestGrantRule_NotOnesOwn(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke)
 	groupGives(t, "alpha", db.PermissionGrant{Slug: ruleSlug})
 	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(""), "test"))
-	rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
+	rec := h.Call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
 		"target": handLead, "slug": ruleSlug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	rec = h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handLead, "slug": ruleSlug})
+	rec = h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handLead, "slug": ruleSlug})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Equal(t, scopedGrant(""), ownRowOf(t, handLead, ruleSlug))
 }
@@ -181,7 +181,7 @@ func TestGrantRule_NotOnesOwn(t *testing.T) {
 func TestGrantRule_PopupSaysWhatItLetsThrough(t *testing.T) {
 	h := newHandOut(t)
 	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug})
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, scopedGrant(""), "test"))
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	shown, restore := agentd.StubCapturingApprovalForTest(true)
@@ -189,7 +189,7 @@ func TestGrantRule_PopupSaysWhatItLetsThrough(t *testing.T) {
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant", map[string]any{
 		"target": handWorker, "slug": ruleSlug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	rec := testharness.Serve(h.f.Mux, req)
+	rec := testharness.Serve(h.F.Mux, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, "It adds to what its groups or the default list give")
@@ -207,7 +207,7 @@ func TestGrantRule_AGroupsGrantHoldsBackTheDefaults(t *testing.T) {
 		if grants == nil {
 			grants = []any{}
 		}
-		rec := h.call(caller, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": grants})
+		rec := h.Call(caller, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": grants})
 		return rec.Code, rec.Body.String()
 	}
 	entry := func(rule string) map[string]any {
@@ -383,11 +383,11 @@ func TestGrantRule_TheOtherKindHoldsNothing(t *testing.T) {
 		if rule != "" {
 			body["rule"] = rule
 		}
-		rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", body)
+		rec := h.Call(handLead, http.MethodPost, "/v1/permissions/grant", body)
 		return rec.Code, rec.Body.String()
 	}
 	groupGives(t, "rich", db.PermissionGrant{Slug: slug})
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	own(handLead, peerRow)
 	for name, stored := range map[string]db.PermissionOverride{"a hold": scopedGrant(""), "a deny": db.Deny()} {
 		for _, rule := range []string{"", "instead", "adds"} {
@@ -413,7 +413,7 @@ func TestGrantRule_TheOtherKindHoldsNothing(t *testing.T) {
 	require.NoError(t, config.Save(&config.Config{Agent: &config.AgentConfig{DefaultPermissions: []string{slug}}}))
 	groupGives(t, "rich", db.PermissionGrant{Slug: slug, Scope: ruleAlpha})
 	own(handLead, peerRow)
-	rec := h.call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{
+	rec := h.Call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{
 		map[string]any{"slug": slug, "scope": peerScope, "rule": "instead"}}})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Equal(t, ruleAlpha, groupRowOf(t, "rich", slug).ScopeJSON)
@@ -430,7 +430,7 @@ func TestGrantRule_GroupPopupSaysWhatItLetsThrough(t *testing.T) {
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{
 		map[string]any{"slug": ruleSlug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"}}}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	rec := testharness.Serve(h.f.Mux, req)
+	rec := testharness.Serve(h.F.Mux, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotEmpty(t, *shown)
 	assert.Contains(t, (*shown)[0].Body, "Beside what the default list gives: "+ruleSlug)
@@ -442,7 +442,7 @@ func TestGrantRule_GroupPopupSaysWhatItLetsThrough(t *testing.T) {
 func TestGrantRule_ANumberThatLimitsNothingSaysSo(t *testing.T) {
 	const slug = agentd.PermChatChannelsCreate
 	h := newHandOut(t)
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	dash := dashMessageMux(t)
 	for _, tc := range []struct {
 		name, group, own, rule, says string
@@ -465,7 +465,7 @@ func TestGrantRule_ANumberThatLimitsNothingSaysSo(t *testing.T) {
 			var editor struct{ Says string }
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &editor))
 
-			rec = h.call("", http.MethodPost, "/v1/permissions/grant", map[string]any{
+			rec = h.Call("", http.MethodPost, "/v1/permissions/grant", map[string]any{
 				"target": handWorker, "slug": slug, "scope": json.RawMessage(tc.own), "rule": tc.rule})
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			if tc.says == "" {
@@ -486,18 +486,18 @@ func TestGrantRule_WhatCountsAfterIsCompared(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke)
 	const slug = agentd.PermGroupsMembersRename
 	groupGives(t, "rich", db.PermissionGrant{Slug: agentd.PermGroupsAdmin})
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	alpha := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: ruleAlpha, Rule: db.GrantInstead}
 	require.NoError(t, db.SetAgentPermission(handLead, slug, alpha, "test"))
 	require.NoError(t, db.SetAgentPermission(handWorker, slug, db.Deny(), "test"))
-	rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
+	rec := h.Call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
 		"target": handWorker, "slug": slug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "instead"})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Equal(t, db.Deny(), ownRowOf(t, handWorker, slug))
 
 	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug, Scope: ruleAlpha, Rule: db.GrantAdds})
 	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, scopedGrant(""), "test"))
-	rec = h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
+	rec = h.Call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
 	assert.Equal(t, http.StatusOK, rec.Code, "its group gives the same: %s", rec.Body.String())
 }
 
@@ -527,11 +527,11 @@ func TestGrantRule_AHigherNumberCountsForUngroupedChannels(t *testing.T) {
 // What a group's row holds back can also be an umbrella that a member has of its own.
 func TestGrantRule_AGroupsGrantHoldsBackAMembersUmbrella(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions)
-	h.f.HaveMember("rich", handWorker)
+	h.F.HaveMember("rich", handWorker)
 	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug, Scope: ruleAlpha})
 	require.NoError(t, db.SetAgentPermission(handLead, ruleSlug, scopedGrant(db.GrantInstead), "test"))
 	drop := func() int {
-		return h.call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{}}).Code
+		return h.Call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{}}).Code
 	}
 	require.NoError(t, db.SetAgentPermission(handWorker, agentd.PermGroupsAdmin,
 		db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"group":["rich"]}`}, "test"))

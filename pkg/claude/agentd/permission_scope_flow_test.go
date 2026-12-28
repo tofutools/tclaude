@@ -12,13 +12,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-func postPermissionScope(t *testing.T, f *testharness.Flow, verb string, body map[string]any) *httpResult {
-	t.Helper()
-	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t,
-		http.MethodPost, "/v1/permissions/"+verb, body)))
-	return &httpResult{Code: rec.Code, Body: rec.Body.String()}
-}
-
 func TestPermissionScopeGrantWireRoundTrip(t *testing.T) {
 	f := newFlow(t)
 	const target = "scope-aaaa-bbbb-cccc-0001"
@@ -117,13 +110,13 @@ func TestPermissionSlugsAdvertiseScopeDimensions(t *testing.T) {
 func TestPermissionScopeModelProxyDocumentedGrant(t *testing.T) {
 	fh := newFedHarness(t)
 	const target = "scope-model-proxy-worker"
-	fh.f.HaveConvWithTitle(target, "worker")
-	grant := postPermissionScope(t, fh.f, "grant", map[string]any{
+	fh.F.HaveConvWithTitle(target, "worker")
+	grant := postPermissionScope(t, fh.F, "grant", map[string]any{
 		"target": target, "slug": agentd.PermModelsProxy,
 		"scope": map[string][]string{"peer": {"bob"}, "http_proxy": {"model"}},
 	})
 	require.Equal(t, http.StatusOK, grant.Code, grant.Body)
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	require.NotNil(t, peer)
 	actor, err := db.AgentIDForConv(target)

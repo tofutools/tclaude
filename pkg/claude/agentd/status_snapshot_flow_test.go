@@ -19,7 +19,7 @@ import (
 func TestSharedStatusSnapshotConcurrentConsumers(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	const conv = "status-cache-agent"
 	f.HaveConvWithTitle(conv, "shared agent")
 	f.HaveGroup("team")
@@ -35,7 +35,7 @@ func TestSharedStatusSnapshotConcurrentConsumers(t *testing.T) {
 	require.NoError(t, err)
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(g.ID)}))
 	agentd.ResetStatusSnapshotForTest()
 	var gathers atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -66,7 +66,7 @@ func TestSharedStatusSnapshotConcurrentConsumers(t *testing.T) {
 				r := fedHuman(t, f, http.MethodGet, "/v1/groups/team/context", nil)
 				results <- r.Code
 			default:
-				c, e := agentd.FederationCatalogForStatusTest(fh.peer.id.ID())
+				c, e := agentd.FederationCatalogForStatusTest(fh.Peer.Id.ID())
 				if e != nil || c == nil {
 					results <- 500
 				} else {

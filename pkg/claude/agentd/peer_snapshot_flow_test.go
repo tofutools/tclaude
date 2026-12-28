@@ -17,7 +17,7 @@ import (
 
 func TestPeerSnapshotDashboardSchemaAndSummary(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	f.HaveGroup("team")
 	f.HaveGroup("also-visible")
@@ -54,7 +54,7 @@ func TestPeerSnapshotDashboardSchemaAndSummary(t *testing.T) {
 	}
 	grant(agentd.PermGroupsRosterRead, "team")
 	grant(agentd.PermGroupsRosterRead, "also-visible")
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	read := func(path string) map[string]any {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", path, nil))
@@ -143,7 +143,7 @@ func TestPeerSnapshotDashboardSchemaAndSummary(t *testing.T) {
 	// Revocation is checked before conditional responses, even on a warm cache.
 	teamDB, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	_, err = db.DeleteFederationPeerGrant(p.id.ID(), agentd.PermAgentsStatusRead, db.FederationGroupScope(teamDB.ID))
+	_, err = db.DeleteFederationPeerGrant(p.Id.ID(), agentd.PermAgentsStatusRead, db.FederationGroupScope(teamDB.ID))
 	require.NoError(t, err)
 	after := testharness.Serve(h, conditional)
 	require.Equal(t, 200, after.Code, after.Body.String())
@@ -165,7 +165,7 @@ func TestPeerSnapshotDashboardSchemaAndSummary(t *testing.T) {
 
 func TestPeerSnapshotPollsShareGatherWithoutStalingLocalReads(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	f.HaveGroup("team")
 	f.HaveConvWithTitle("poll-cache-agent", "worker")
@@ -178,9 +178,9 @@ func TestPeerSnapshotPollsShareGatherWithoutStalingLocalReads(t *testing.T) {
 	t.Cleanup(agentd.SetPeerStatusCacheTTLForTest(time.Hour))
 	var gathers atomic.Int64
 	t.Cleanup(agentd.SetPeerStatusGatherHookForTest(func() { gathers.Add(1) }))
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	for i := 0; i < 10; i++ {
-		seen, err := db.MarkFederationEnvelopeSeen(p.id.ID(), fmt.Sprintf("poll-%d", i), time.Now().Add(time.Hour))
+		seen, err := db.MarkFederationEnvelopeSeen(p.Id.ID(), fmt.Sprintf("poll-%d", i), time.Now().Add(time.Hour))
 		require.NoError(t, err)
 		require.True(t, seen)
 		rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/snapshot", nil))
@@ -190,7 +190,7 @@ func TestPeerSnapshotPollsShareGatherWithoutStalingLocalReads(t *testing.T) {
 		require.Len(t, snapshot.Agents, 1)
 	}
 	require.Equal(t, int64(1), gathers.Load(), "ten peer polls share one gather despite persisted replay markers")
-	seen, err := db.MarkFederationEnvelopeSeen(p.id.ID(), "poll-0", time.Now().Add(time.Hour))
+	seen, err := db.MarkFederationEnvelopeSeen(p.Id.ID(), "poll-0", time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	require.False(t, seen, "replay remains refused")
 	require.NoError(t, db.UpdateSessionModel("poll-cache-session", "changed-model"))

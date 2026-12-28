@@ -38,20 +38,20 @@ func fedJobRepo(t *testing.T, fh *fedHarness) string {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "hello"), []byte("from git\n"), 0600))
 	git("add", ".")
 	git("commit", "-m", "first")
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/repos", map[string]any{"name": "project", "url": (&url.URL{Scheme: "file", Path: root}).String(), "clone": root, "groups": []string{"team"}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/repos", map[string]any{"name": "project", "url": (&url.URL{Scheme: "file", Path: root}).String(), "clone": root, "groups": []string{"team"}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	return root
 }
 func fedAllowJobs(t *testing.T, fh *fedHarness) {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermJobsRun, "scope": "group=team", "spawn_policy": map[string]any{"max_live": 2}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermJobsRun, "scope": "group=team", "spawn_policy": map[string]any{"max_live": 2}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 func fedWaitJob(t *testing.T, fh *fedHarness, id string) *db.FederationJob {
 	t.Helper()
 	var job db.FederationJob
 	fedEventually(t, "job terminal", func() bool {
-		rec := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/jobs/"+id, nil)
+		rec := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/jobs/"+id, nil)
 		if rec.Code != 200 {
 			return false
 		}
@@ -62,32 +62,32 @@ func fedWaitJob(t *testing.T, fh *fedHarness, id string) *db.FederationJob {
 }
 func TestFederation_JobsExactCheckoutNonzeroAndReplay(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobDirectRunnerForTest())
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "cat hello; printf warning >&2; exit 7", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	j := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "failed", j.State, string(j.Result))
 	var res proto.JobResult
 	require.NoError(t, json.Unmarshal(j.Result, &res))
 	require.Equal(t, 7, res.ExitCode)
 	require.Len(t, res.Commit, 40)
-	rec := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/jobs/"+q.ID+"/logs", nil)
+	rec := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/jobs/"+q.ID+"/logs", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var logs map[string]any
 	testharness.DecodeJSON(t, rec, &logs)
 	require.Equal(t, "from git\n", logs["stdout"])
 	require.Equal(t, "warning", logs["stderr"])
 	worker := j.WorkerID
-	env = fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env = fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	fedEventually(t, "replayed terminal receipt", func() bool {
-		for _, e := range fh.peer.envelopes(proto.KindJobResult) {
+		for _, e := range fh.Peer.Envelopes(proto.KindJobResult) {
 			var r proto.JobResult
 			if e.DecodePayload(&r) == nil && r.ID == q.ID && r.State == "failed" {
 				return true
@@ -101,13 +101,13 @@ func TestFederation_JobsExactCheckoutNonzeroAndReplay(t *testing.T) {
 }
 func TestFederation_JobsRequireDedicatedGrantAndAllowedRepo(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	for _, repo := range []string{"project", "unknown"} {
 		q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: repo, Ref: "main", Group: "team", Harness: "shell", Command: "echo forbidden", Timeout: 10}
-		env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+		env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 		env.From.Agent = ""
-		fh.peer.send(env)
+		fh.Peer.Send(env)
 		j := fedWaitJob(t, fh, q.ID)
 		require.Equal(t, "refused", j.State)
 	}
@@ -115,7 +115,7 @@ func TestFederation_JobsRequireDedicatedGrantAndAllowedRepo(t *testing.T) {
 
 func TestFederation_JobsWorkerDefaultsInstalledBeforeExec(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	profile := fedNodeProfile(t, fh, "worker-defaults", db.FederationNodeProfileSpec{PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermJobsRun, Scope: "group=team", SpawnPolicy: db.FederationSpawnPolicy{MaxLive: 2}}}, WorkerPermissions: map[string]db.PermissionOverride{agentd.PermGroupsCreate: {Effect: db.PermEffectDeny}}})
 	fedApplyNodeProfile(t, fh, profile)
@@ -134,16 +134,16 @@ func TestFederation_JobsWorkerDefaultsInstalledBeforeExec(t *testing.T) {
 		checked <- id
 	}))
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "printf done", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	job := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "completed", job.State, string(job.Result))
 	require.Equal(t, job.WorkerID, <-checked)
 }
 func TestFederation_JobsShareNodeAdmissionAndCancel(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	cwd := fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobDirectRunnerForTest())
@@ -153,13 +153,13 @@ func TestFederation_JobsShareNodeAdmissionAndCancel(t *testing.T) {
 	require.NoError(t, config.Save(cfg))
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "sleep 30", Timeout: 40}
 	send := func(q proto.JobRequest) {
-		env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+		env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 		env.From.Agent = ""
-		fh.peer.send(env)
+		fh.Peer.Send(env)
 	}
 	send(q)
 	fedEventually(t, "job running", func() bool { j, e := db.GetFederationJob(q.ID); return e == nil && j.State == "running" })
-	local := fh.f.AsHuman().SpawnWith("team", map[string]any{"name": "interactive", "cwd": cwd, "harness": "claude"})
+	local := fh.F.AsHuman().SpawnWith("team", map[string]any{"name": "interactive", "cwd": cwd, "harness": "claude"})
 	require.Equal(t, http.StatusConflict, local.Code, string(local.Raw))
 	require.Contains(t, string(local.Raw), "node_busy")
 	next := q
@@ -170,7 +170,7 @@ func TestFederation_JobsShareNodeAdmissionAndCancel(t *testing.T) {
 	var result proto.JobResult
 	require.NoError(t, json.Unmarshal(busy.Result, &result))
 	require.Equal(t, "node_busy", result.Code)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs/"+q.ID+"/cancel", nil)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs/"+q.ID+"/cancel", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	stopped := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "canceled", stopped.State, string(stopped.Result))
@@ -182,14 +182,14 @@ func TestFederation_JobsShareNodeAdmissionAndCancel(t *testing.T) {
 
 func TestFederation_JobsLargeLogsRequireDigestAndAuthenticatedFIN(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
-	cat := p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}})
-	p.send(cat)
+	p := fh.Peer
+	cat := p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}})
+	p.Send(cat)
 	fedEventually(t, "job capability publication", func() bool {
-		raw, _, e := db.GetFederationCatalog(p.id.ID())
+		raw, _, e := db.GetFederationCatalog(p.Id.ID())
 		return e == nil && strings.Contains(raw, `"jobs"`)
 	})
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "bob", "repo": "project", "ref": "main", "group": "team", "harness": "shell", "command": "echo result", "timeout_seconds": 10})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "bob", "repo": "project", "ref": "main", "group": "team", "harness": "shell", "command": "echo result", "timeout_seconds": 10})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var sent struct {
 		Job db.FederationJob `json:"job"`
@@ -205,17 +205,17 @@ func TestFederation_JobsLargeLogsRequireDigestAndAuthenticatedFIN(t *testing.T) 
 	require.NoError(t, e)
 	for attempt := 0; attempt < 3; attempt++ {
 		result := proto.JobResult{ID: sent.Job.ID, State: "completed", ExitCode: 0, Logs: descriptor}
-		env := p.envelope(proto.KindJobResult, proto.Endpoint{}, result)
+		env := p.Envelope(proto.KindJobResult, proto.Endpoint{}, result)
 		env.From.Agent = ""
-		p.send(env)
-		fedEventually(t, "job log fetch", func() bool { return len(p.envelopes(proto.KindBundleFetch)) > attempt })
+		p.Send(env)
+		fedEventually(t, "job log fetch", func() bool { return len(p.Envelopes(proto.KindBundleFetch)) > attempt })
 		var req bundletransfer.Request
-		require.NoError(t, p.envelopes(proto.KindBundleFetch)[attempt].DecodePayload(&req))
+		require.NoError(t, p.Envelopes(proto.KindBundleFetch)[attempt].DecodePayload(&req))
 		kp, e := stream.NewKeyPair()
 		require.NoError(t, e)
-		answer := p.envelope(proto.KindBundleAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
+		answer := p.Envelope(proto.KindBundleAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
 		answer.From.Agent = ""
-		p.send(answer)
+		p.Send(answer)
 		conn := fedPeerStream(t, p, req.Stream, kp, req.Key, false)
 		payload := append([]byte{}, raw...)
 		if attempt == 1 {
@@ -236,7 +236,7 @@ func TestFederation_JobsLargeLogsRequireDigestAndAuthenticatedFIN(t *testing.T) 
 		}
 		_ = conn.Close()
 	}
-	rec = fedHuman(t, fh.f, http.MethodGet, "/v1/federation/jobs/"+sent.Job.ID+"/logs", nil)
+	rec = fedHuman(t, fh.F, http.MethodGet, "/v1/federation/jobs/"+sent.Job.ID+"/logs", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var logs struct {
 		Stdout string `json:"stdout"`
@@ -247,26 +247,26 @@ func TestFederation_JobsLargeLogsRequireDigestAndAuthenticatedFIN(t *testing.T) 
 
 func TestFederation_JobsRestartKeepsUncertainReservation(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	cfg, e := config.Load()
 	require.NoError(t, e)
 	cfg.Federation.MaxLiveAgents = 1
 	require.NoError(t, config.Save(cfg))
-	abandoned := db.FederationJob{ID: proto.NewEnvelopeID(), Direction: "in", Peer: fh.peer.id.ID(), Fingerprint: "original", State: "running", Request: json.RawMessage(`{}`), WorkerID: db.NewAgentID(), ExpiresAt: time.Now().Add(time.Hour)}
+	abandoned := db.FederationJob{ID: proto.NewEnvelopeID(), Direction: "in", Peer: fh.Peer.Id.ID(), Fingerprint: "original", State: "running", Request: json.RawMessage(`{}`), WorkerID: db.NewAgentID(), ExpiresAt: time.Now().Add(time.Hour)}
 	require.NoError(t, db.InsertFederationJob(&abandoned))
 	fedEventually(t, "interrupted daemon reservation becomes unknown", func() bool { j, e := db.GetFederationJob(abandoned.ID); return e == nil && j.State == "unknown" })
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "echo unsafe-duplicate", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	j := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "refused", j.State)
 	path := "/v1/federation/jobs/" + abandoned.ID + "/acknowledge-stopped"
-	rec := fedHuman(t, fh.f, http.MethodPost, path, map[string]any{})
+	rec := fedHuman(t, fh.F, http.MethodPost, path, map[string]any{})
 	require.Equal(t, 400, rec.Code)
-	rec = fedHuman(t, fh.f, http.MethodPost, path, map[string]any{"acknowledge_stopped": true})
+	rec = fedHuman(t, fh.F, http.MethodPost, path, map[string]any{"acknowledge_stopped": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	saved, e := db.GetFederationJob(abandoned.ID)
 	require.NoError(t, e)
@@ -274,40 +274,40 @@ func TestFederation_JobsRestartKeepsUncertainReservation(t *testing.T) {
 }
 func TestFederation_JobsTimeoutAndRepoChangeRefuseExecution(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobDirectRunnerForTest())
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "sleep 30", Timeout: 1}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	job := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "timeout", job.State, string(job.Result))
-	rec := fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/repos/project", nil)
+	rec := fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/repos/project", nil)
 	require.Equal(t, 200, rec.Code)
 	q.ID = proto.NewEnvelopeID()
 	q.Command = "echo prohibited"
-	env = fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env = fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	require.Equal(t, "refused", fedWaitJob(t, fh, q.ID).State)
 }
 
 func TestFederation_JobsManualApprovalRechecksRepositoryRevision(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermJobsRun, "scope": "group=team", "spawn_policy": map[string]any{"max_live": 2, "job_approval": "manual"}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermJobsRun, "scope": "group=team", "spawn_policy": map[string]any{"max_live": 2, "job_approval": "manual"}})
 	require.Equal(t, 200, rec.Code)
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "echo must-not-run", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	fedEventually(t, "manual approval pending", func() bool { j, e := db.GetFederationJob(q.ID); return e == nil && j.State == "pending" })
-	rec = fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/repos/project", nil)
+	rec = fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/repos/project", nil)
 	require.Equal(t, 200, rec.Code)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs/"+q.ID+"/approve", nil)
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs/"+q.ID+"/approve", nil)
 	require.Equal(t, 200, rec.Code)
 	j := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "failed", j.State)
@@ -318,20 +318,20 @@ func TestFederation_JobsManualApprovalRechecksRepositoryRevision(t *testing.T) {
 
 func TestFederation_JobsLogQuotaFailurePreservesUnknownReservation(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobUnknownRunnerForTest())
 	kind := bundletransfer.Type{Name: "job-log", PendingLimit: 10, PendingBytes: 256 << 20}
 	for i := 0; i < 10; i++ {
 		d := bundletransfer.New(kind, []byte("quota"), "prior job", time.Now().Add(time.Hour))
-		_, e := db.InsertFederationBundleOffer(db.FederationBundleOffer{Descriptor: d, Peer: fh.peer.id.ID(), Direction: "out", State: "ready"}, kind)
+		_, e := db.InsertFederationBundleOffer(db.FederationBundleOffer{Descriptor: d, Peer: fh.Peer.Id.ID(), Direction: "out", State: "ready"}, kind)
 		require.NoError(t, e)
 	}
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "echo uncertain", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var job *db.FederationJob
 	fedEventually(t, "uncertain launch retained despite quota failure", func() bool { job, _ = db.GetFederationJob(q.ID); return job != nil && job.State == "unknown" })
 	var res proto.JobResult
@@ -354,36 +354,36 @@ func TestFederation_JobsInterruptedLogReceiptResumesOnRetry(t *testing.T) {
 	d := bundletransfer.New(kind, raw, "completed logs", time.Now().Add(time.Hour))
 	descriptor, e := json.Marshal(d)
 	require.NoError(t, e)
-	job := db.FederationJob{ID: proto.NewEnvelopeID(), Direction: "out", Peer: fh.peer.id.ID(), Fingerprint: "original", State: "receiving_logs", Request: json.RawMessage(`{}`), ExpiresAt: time.Now().Add(time.Hour)}
+	job := db.FederationJob{ID: proto.NewEnvelopeID(), Direction: "out", Peer: fh.Peer.Id.ID(), Fingerprint: "original", State: "receiving_logs", Request: json.RawMessage(`{}`), ExpiresAt: time.Now().Add(time.Hour)}
 	require.NoError(t, db.InsertFederationJob(&job))
 	result := proto.JobResult{ID: job.ID, State: "completed", ExitCode: 0, Logs: descriptor}
-	env := fh.peer.envelope(proto.KindJobResult, proto.Endpoint{}, result)
+	env := fh.Peer.Envelope(proto.KindJobResult, proto.Endpoint{}, result)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	require.Equal(t, "completed", fedWaitJob(t, fh, job.ID).State)
-	rec := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/jobs/"+job.ID+"/logs", nil)
+	rec := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/jobs/"+job.ID+"/logs", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "recovered")
 }
 
 func TestFederation_JobsAgentPeerScopeAndOwnership(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 	other := addPlacementPeer(t, fh, "carol")
 	publish := func(peer *fedPeer) {
-		peer.send(peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
+		peer.Send(peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
 		fedEventually(t, "job catalog received", func() bool {
-			raw, _, e := db.GetFederationCatalog(peer.id.ID())
+			raw, _, e := db.GetFederationCatalog(peer.Id.ID())
 			return e == nil && strings.Contains(raw, `"jobs"`)
 		})
 	}
 	publish(p)
 	publish(other)
 	const caller = "job-caller"
-	fh.f.HaveConvWithTitle(caller, "job caller")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermJobsRun, `{"peer":["`+p.id.ID()+`"]}`, "test"))
+	fh.F.HaveConvWithTitle(caller, "job caller")
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermJobsRun, `{"peer":["`+p.Id.ID()+`"]}`, "test"))
 	call := func(who, method, path string, body any) *httptest.ResponseRecorder {
-		return testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, body), who))
+		return testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, body), who))
 	}
 	body := map[string]any{"node": "carol", "repo": "project", "ref": "main", "group": "team", "harness": "shell", "command": "echo result", "timeout_seconds": 10}
 	rec := call(caller, http.MethodPost, "/v1/federation/jobs", body)
@@ -398,8 +398,8 @@ func TestFederation_JobsAgentPeerScopeAndOwnership(t *testing.T) {
 	rec = call(caller, http.MethodGet, "/v1/federation/jobs/"+sent.Job.ID, nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	const stranger = "job-stranger"
-	fh.f.HaveConvWithTitle(stranger, "stranger")
-	require.NoError(t, db.GrantAgentPermissionWithScope(stranger, agentd.PermJobsRun, `{"peer":["`+p.id.ID()+`"]}`, "test"))
+	fh.F.HaveConvWithTitle(stranger, "stranger")
+	require.NoError(t, db.GrantAgentPermissionWithScope(stranger, agentd.PermJobsRun, `{"peer":["`+p.Id.ID()+`"]}`, "test"))
 	rec = call(stranger, http.MethodPost, "/v1/federation/jobs/"+sent.Job.ID+"/cancel", nil)
 	require.Equal(t, 403, rec.Code)
 	require.NoError(t, db.SetAgentPermissionOverride(caller, agentd.PermJobsRun, db.PermEffectDeny, "test"))

@@ -16,18 +16,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// grantScoped issues a scoped per-agent grant through the production
-// permissions endpoint, as the human operator would.
-func grantScoped(t *testing.T, f *testharness.Flow, target, slug string, scope map[string]any) {
-	t.Helper()
-	body := map[string]any{"target": target, "slug": slug}
-	if scope != nil {
-		body["scope"] = scope
-	}
-	res := postPermissionScope(t, f, "grant", body)
-	require.Equal(t, http.StatusOK, res.Code, res.Body)
-}
-
 // haveSpawnCapableMember enrolls convID in group as a plain (non-owner)
 // member with the maximally-authorized launch posture the spawn path
 // requires, and NO permission grant — the grant is what each scenario varies.

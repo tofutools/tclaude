@@ -37,10 +37,10 @@ func fedDirectMoveDescriptor(t *testing.T, fh *fedHarness, alter ...func(*bundle
 func fedIncomingDirectMove(t *testing.T, fh *fedHarness, alter ...func(*bundletransfer.MoveIntent)) bundletransfer.Descriptor {
 	t.Helper()
 	d := fedDirectMoveDescriptor(t, fh, alter...)
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	return d
 }
 
@@ -48,7 +48,7 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 	for _, mode := range []string{"unrestricted", "receive_policy", "receive_only", "unresolved", "restricted_override", "revoked_at_dispatch"} {
 		t.Run(mode, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveGroup("receiver")
+			fh.F.HaveGroup("receiver")
 			t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 			dashboard := agentd.BuildDashboardHandlerForTest()
 			cwd := testutil.CanonicalTempDir(t)
@@ -90,7 +90,7 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 			})
 			if mode == "receive_only" || mode == "unresolved" || mode == "revoked_at_dispatch" {
 				fedEventually(t, "pending receiver acceptance", func() bool {
-					m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+					m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 					return m != nil && m.Disposition == "pending_acceptance"
 				})
 				require.Zero(t, births.Load())
@@ -98,21 +98,21 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 				require.Equal(t, 200, rec.Code, rec.Body.String())
 				require.Contains(t, rec.Body.String(), `"disposition":"pending_acceptance"`)
 				if mode == "receive_only" {
-					refused := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/decline", nil)
+					refused := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/decline", nil)
 					require.Equal(t, 200, refused.Code, refused.Body.String())
 					fedEventually(t, "declined incoming move is terminal", func() bool {
-						m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+						m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 						return m != nil && m.State == "declined"
 					})
 				}
 				if mode == "unresolved" {
-					m, err := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+					m, err := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 					require.NoError(t, err)
 					m.ExpiresAt = time.Now().Add(-time.Second)
 					_, err = db.TransitionFederationAgentMove(*m, m.State)
 					require.NoError(t, err)
 					fedEventually(t, "expired incoming move is terminal", func() bool {
-						m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+						m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 						return m != nil && m.State == "expired"
 					})
 				}
@@ -121,11 +121,11 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 			}
 			// A full landing, which timed out at the 10s default on macOS CI.
 			fedEventuallyWithin(t, "direct target running", 30*time.Second, func() bool {
-				m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+				m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 				return m != nil && m.State == "running"
 			})
 			require.EqualValues(t, 1, births.Load())
-			landed, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+			landed, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 			require.NoError(t, err)
 			actor, err := db.GetAgent(landed.ImportAgent)
 			require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 			require.Contains(t, rec.Body.String(), `"disposition":"landed"`)
 			require.Contains(t, rec.Body.String(), cwd)
 			fedEventually(t, "running confirmation with cwd", func() bool {
-				for _, env := range fh.peer.envelopes(proto.KindAgentMoveConfirm) {
+				for _, env := range fh.Peer.Envelopes(proto.KindAgentMoveConfirm) {
 					var c bundletransfer.MoveConfirmation
 					if env.DecodePayload(&c) == nil && c.Offer == d.ID {
 						return c.Cwd == cwd
@@ -148,31 +148,31 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 				return false
 			})
 			if mode == "receive_policy" {
-				first, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+				first, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 				require.NoError(t, err)
 				a, err := db.GetAgent(first.ImportAgent)
 				require.NoError(t, err)
-				reincarnated := fh.f.AsHuman().Reincarnate(a.CurrentConvID, "Continue in a fresh context")
+				reincarnated := fh.F.AsHuman().Reincarnate(a.CurrentConvID, "Continue in a fresh context")
 				require.NotEmpty(t, reincarnated.NewConv)
 				teleport := fedIncomingTeleport(t, fh, "local", nil)
-				require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, teleport.ID).Status)
+				require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, teleport.ID).Status)
 				fedEventually(t, "direct worker also occupies teleport policy slot", func() bool {
-					row, _ := db.GetFederationTeleport("in", fh.peer.id.ID(), teleport.ID)
+					row, _ := db.GetFederationTeleport("in", fh.Peer.Id.ID(), teleport.ID)
 					return row != nil && row.State == "pending" && row.TargetAgent == ""
 				})
 				second := fedIncomingDirectMove(t, fh)
 				fedEventually(t, "live worker occupies policy slot", func() bool {
-					m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), second.ID)
+					m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), second.ID)
 					return m != nil && m.Disposition == "pending_acceptance"
 				})
 				require.EqualValues(t, 2, births.Load())
 				ses, err := db.FindSessionByConvID(reincarnated.NewConv)
 				require.NoError(t, err)
 				require.NotNil(t, ses)
-				fh.f.World.Tmux.KillBySignalForTest(ses.TmuxSession)
+				fh.F.World.Tmux.KillBySignalForTest(ses.TmuxSession)
 				third := fedIncomingDirectMove(t, fh)
 				fedEventuallyWithin(t, "stopped worker releases policy slot", 30*time.Second, func() bool {
-					m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), third.ID)
+					m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), third.ID)
 					return m != nil && m.State == "running"
 				})
 				require.EqualValues(t, 3, births.Load())
@@ -187,7 +187,7 @@ func TestFederation_DirectMoveReceiverDecidesAndReportsDirectory(t *testing.T) {
 // came with the offer, and hold the landing locks until that fetch timed out.
 func TestFederation_InlineOfferIsReadyFromItsFirstRow(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	database, err := db.Open()
 	require.NoError(t, err)
@@ -199,16 +199,16 @@ func TestFederation_InlineOfferIsReadyFromItsFirstRow(t *testing.T) {
 	var state string
 	require.NoError(t, database.QueryRow(`SELECT state FROM inserted_offer_states`).Scan(&state))
 	require.Equal(t, "ready", state)
-	offer, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+	offer, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 	require.NoError(t, err)
 	require.Equal(t, "ready", offer.State)
-	require.Empty(t, fh.peer.envelopes(proto.KindBundleFetch))
+	require.Empty(t, fh.Peer.Envelopes(proto.KindBundleFetch))
 }
 
 func TestFederation_DirectMoveSourceDispositionAndConfirmedRetirement(t *testing.T) {
 	fh := newFedHarness(t)
 	aid := fedMoveSource(t, fh)
-	legacy := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/move-agent", map[string]any{"agent": moveSourceConv, "peer": "bob", "group": "receiver", "direct_if_allowed": true})
+	legacy := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/move-agent", map[string]any{"agent": moveSourceConv, "peer": "bob", "group": "receiver", "direct_if_allowed": true})
 	require.Equal(t, 200, legacy.Code, legacy.Body.String())
 	require.Contains(t, legacy.Body.String(), `"disposition":"pending_acceptance"`)
 	require.NotContains(t, legacy.Body.String(), `"direct_if_allowed":true`, "older receivers retain the manual offer flow")
@@ -216,10 +216,10 @@ func TestFederation_DirectMoveSourceDispositionAndConfirmedRetirement(t *testing
 		MoveID string `json:"move_id"`
 	}
 	require.NoError(t, json.Unmarshal(legacy.Body.Bytes(), &oldMove))
-	abandoned := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/moves/"+oldMove.MoveID+"/abandon", nil)
+	abandoned := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/moves/"+oldMove.MoveID+"/abandon", nil)
 	require.Equal(t, 200, abandoned.Code, abandoned.Body.String())
-	require.NoError(t, db.PutFederationCatalog(fh.peer.id.ID(), string(mustJSON(t, proto.CatalogPayload{AgentMoves: true, DirectAgentMoves: true, Groups: []proto.CatalogGroup{}})), time.Now()))
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/move-agent", map[string]any{"agent": moveSourceConv, "peer": "bob", "group": "receiver", "direct_if_allowed": true})
+	require.NoError(t, db.PutFederationCatalog(fh.Peer.Id.ID(), string(mustJSON(t, proto.CatalogPayload{AgentMoves: true, DirectAgentMoves: true, Groups: []proto.CatalogGroup{}})), time.Now()))
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/move-agent", map[string]any{"agent": moveSourceConv, "peer": "bob", "group": "receiver", "direct_if_allowed": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var response struct {
 		MoveID      string `json:"move_id"`
@@ -232,22 +232,22 @@ func TestFederation_DirectMoveSourceDispositionAndConfirmedRetirement(t *testing
 	require.Equal(t, "checking", response.Disposition)
 	require.Equal(t, response.Offer.D.ID, response.MoveID)
 	require.True(t, response.Offer.D.Move.DirectIfAllowed)
-	pending := fh.peer.envelope(proto.KindBundleResult, proto.Endpoint{}, bundletransfer.Result{Offer: response.MoveID, State: "pending", Disposition: "pending_acceptance"})
+	pending := fh.Peer.Envelope(proto.KindBundleResult, proto.Endpoint{}, bundletransfer.Result{Offer: response.MoveID, State: "pending", Disposition: "pending_acceptance"})
 	pending.From.Agent = ""
-	fh.peer.send(pending)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, pending.ID).Status)
-	m, err := db.GetFederationAgentMove("out", fh.peer.id.ID(), response.MoveID)
+	fh.Peer.Send(pending)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, pending.ID).Status)
+	m, err := db.GetFederationAgentMove("out", fh.Peer.Id.ID(), response.MoveID)
 	require.NoError(t, err)
 	require.Equal(t, "pending_acceptance", m.Disposition)
 	a, err := db.GetAgent(aid)
 	require.NoError(t, err)
 	require.True(t, a.Active())
-	env := fh.peer.envelope(proto.KindAgentMoveConfirm, proto.Endpoint{}, bundletransfer.MoveConfirmation{ObservedAt: time.Now().UTC(), Offer: response.MoveID, SHA256: response.Offer.D.SHA256, SourceAgent: aid, SourceConv: moveSourceConv, TargetAgent: "agt_bobremote0000000000000000", TargetConv: "019fe740-43a4-7023-b8ae-1ee64459f2a2", Cwd: "/receiver/project"})
+	env := fh.Peer.Envelope(proto.KindAgentMoveConfirm, proto.Endpoint{}, bundletransfer.MoveConfirmation{ObservedAt: time.Now().UTC(), Offer: response.MoveID, SHA256: response.Offer.D.SHA256, SourceAgent: aid, SourceConv: moveSourceConv, TargetAgent: "agt_bobremote0000000000000000", TargetConv: "019fe740-43a4-7023-b8ae-1ee64459f2a2", Cwd: "/receiver/project"})
 	env.From.Agent = ""
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, env.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, env.ID).Status)
 	fedEventually(t, "source retired only after running confirmation", func() bool {
-		m, _ = db.GetFederationAgentMove("out", fh.peer.id.ID(), response.MoveID)
+		m, _ = db.GetFederationAgentMove("out", fh.Peer.Id.ID(), response.MoveID)
 		return m != nil && m.State == "moved"
 	})
 	require.Equal(t, "landed", m.Disposition)
@@ -256,30 +256,30 @@ func TestFederation_DirectMoveSourceDispositionAndConfirmedRetirement(t *testing
 
 func TestFederation_DirectMoveFetchRefusalSettlesPending(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	setFedTrustLevel(t, fh, "unrestricted")
 	d := fedDirectMoveDescriptor(t, fh)
 	d.Inline = nil
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-	fedEventually(t, "automatic history fetch", func() bool { return len(fh.peer.envelopes(proto.KindBundleFetch)) > 0 })
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+	fedEventually(t, "automatic history fetch", func() bool { return len(fh.Peer.Envelopes(proto.KindBundleFetch)) > 0 })
 	var request bundletransfer.Request
-	require.NoError(t, fh.peer.envelopes(proto.KindBundleFetch)[0].DecodePayload(&request))
-	answer := fh.peer.envelope(proto.KindBundleAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: request, OK: false, Reason: "sender cancelled transfer"})
+	require.NoError(t, fh.Peer.Envelopes(proto.KindBundleFetch)[0].DecodePayload(&request))
+	answer := fh.Peer.Envelope(proto.KindBundleAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: request, OK: false, Reason: "sender cancelled transfer"})
 	answer.From.Agent = ""
-	fh.peer.send(answer)
+	fh.Peer.Send(answer)
 	fedEventually(t, "refused fetch leaves actionable pending move", func() bool {
-		m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+		m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 		return m != nil && m.Disposition == "pending_acceptance"
 	})
-	offer, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), d.ID)
+	offer, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), d.ID)
 	require.NoError(t, err)
 	require.Equal(t, "pending", offer.State, "a failed fetch does not fabricate a ready archive")
 	require.Contains(t, offer.LastError, "sender cancelled transfer")
 	fedEventually(t, "pending disposition reaches source", func() bool {
-		for _, e := range fh.peer.envelopes(proto.KindBundleResult) {
+		for _, e := range fh.Peer.Envelopes(proto.KindBundleResult) {
 			var result bundletransfer.Result
 			if e.DecodePayload(&result) == nil && result.Offer == d.ID && result.Disposition == "pending_acceptance" {
 				return true
@@ -291,7 +291,7 @@ func TestFederation_DirectMoveFetchRefusalSettlesPending(t *testing.T) {
 
 func TestFederation_DirectMovePriorFetchErrorDoesNotStickChecking(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	setFedTrustLevel(t, fh, "unrestricted")
 	database, err := db.Open()
 	require.NoError(t, err)
@@ -299,13 +299,13 @@ func TestFederation_DirectMovePriorFetchErrorDoesNotStickChecking(t *testing.T) 
 	require.NoError(t, err)
 	d := fedDirectMoveDescriptor(t, fh)
 	d.Inline = nil
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	fedEventually(t, "prior error settles actionable pending move", func() bool {
-		m, _ := db.GetFederationAgentMove("in", fh.peer.id.ID(), d.ID)
+		m, _ := db.GetFederationAgentMove("in", fh.Peer.Id.ID(), d.ID)
 		return m != nil && m.Disposition == "pending_acceptance"
 	})
-	require.Empty(t, fh.peer.envelopes(proto.KindBundleFetch), "a prior failed transfer does not loop automatically")
+	require.Empty(t, fh.Peer.Envelopes(proto.KindBundleFetch), "a prior failed transfer does not loop automatically")
 }

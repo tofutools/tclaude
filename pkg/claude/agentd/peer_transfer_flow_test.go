@@ -173,7 +173,7 @@ func TestPeerAgentBundleExportStagesUnderItsGrants(t *testing.T) {
 	h.grant(t, agentd.PermGroupsSettingsEnvironment, "group=crew")
 	code, body = h.stage(t, export)
 	require.NotEqual(t, 403, code, body)
-	rec := fedHuman(t, h.f, "POST", "/v1/spawn-profiles", map[string]any{"name": "envd", "environment": []any{map[string]any{"name": "K", "value": "v"}}})
+	rec := fedHuman(t, h.F, "POST", "/v1/spawn-profiles", map[string]any{"name": "envd", "environment": []any{map[string]any{"name": "K", "value": "v"}}})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	require.NoError(t, db.SetAgentInitialSpawnConfig(h.member, `{"profile":"envd"}`))
 	code, body = h.stage(t, export)

@@ -59,15 +59,15 @@ func TestStoredOnce_ForManyRecipients(t *testing.T) {
 	var cc []string
 	for i := range 5 {
 		conv := fmt.Sprintf("chat-many-aaaa-bbbb-cccc-%012d", i)
-		h.f.HaveConvWithTitle(conv, fmt.Sprint("many", i))
-		h.f.HaveMember("alpha", conv)
+		h.F.HaveConvWithTitle(conv, fmt.Sprint("many", i))
+		h.F.HaveMember("alpha", conv)
 		cc = append(cc, conv)
 	}
 	data := bytes.Repeat([]byte("0123456789abcdef"), (300<<10)/16)
-	rec := h.withFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "cc": cc, "body": "look"}, chatTestFile{"film.mp4", string(data)})
+	rec := h.WithFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "cc": cc, "body": "look"}, chatTestFile{Name: "film.mp4", Data: string(data)})
 	require.Less(t, rec.Code, 300, rec.Body.String())
-	names, files, taken := onDisk(t, h.stored)
-	used := h.storedFiles()
+	names, files, taken := onDisk(t, h.Stored)
+	used := h.StoredFiles()
 	t.Logf("%-30s once:  %d names, %d files, %d KiB, counted %d KiB", "to six agents", names, files, taken>>10, used.AgentsBytes>>10)
 	assert.Equal(t, 6, names)
 	assert.Equal(t, 1, files)
@@ -79,33 +79,33 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 	size := 300 << 10 // the most that every way takes
 	data := bytes.Repeat([]byte("0123456789abcdef"), size/16)
 	upload := func(h *chatFileFlow, token string) string {
-		require.NoError(t, os.MkdirAll(filepath.Join(h.staging, token), 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(h.staging, token, "film.mp4"), data, 0o600))
+		require.NoError(t, os.MkdirAll(filepath.Join(h.Staging, token), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(h.Staging, token, "film.mp4"), data, 0o600))
 		return token
 	}
 	ok := func(h *chatFileFlow, rec *httptest.ResponseRecorder) {
-		h.t.Helper()
-		require.Less(h.t, rec.Code, 300, rec.Body.String())
+		h.T.Helper()
+		require.Less(h.T, rec.Code, 300, rec.Body.String())
 	}
 	for name, send := range map[string]func(h *chatFileFlow, n int){
 		"an agent's message": func(h *chatFileFlow, n int) {
-			rec := h.withFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "body": "look"}, chatTestFile{"film.mp4", string(data)})
+			rec := h.WithFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": chatBob, "body": "look"}, chatTestFile{Name: "film.mp4", Data: string(data)})
 			ok(h, rec)
 		},
 		"a file inside the message": func(h *chatFileFlow, n int) {
-			rec := h.call(chatAnn, http.MethodPost, "/v1/messages", map[string]any{"to": chatBob, "body": "look", "attachments": []map[string]any{{"name": "log.txt", "data": data}}})
+			rec := h.Call(chatAnn, http.MethodPost, "/v1/messages", map[string]any{"to": chatBob, "body": "look", "attachments": []map[string]any{{"name": "log.txt", "data": data}}})
 			ok(h, rec)
 		},
 		"a post": func(h *chatFileFlow, n int) {
-			rec := h.postFiles(chatAnn, map[string]any{"channel": "ch:alpha/main"}, chatTestFile{"film.mp4", string(data)})
+			rec := h.PostFiles(chatAnn, map[string]any{"channel": "ch:alpha/main"}, chatTestFile{Name: "film.mp4", Data: string(data)})
 			ok(h, rec)
 		},
 		"a post from the dashboard": func(h *chatFileFlow, n int) {
-			rec := h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:alpha/main", "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))})
+			rec := h.Call("", http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:alpha/main", "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))})
 			ok(h, rec)
 		},
 		"a message from the dashboard": func(h *chatFileFlow, n int) {
-			rec := testharness.Serve(dashMessageMux(h.t), testharness.JSONRequest(h.t, http.MethodPost, "/api/operator-message", map[string]any{"to": chatBob, "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))}))
+			rec := testharness.Serve(dashMessageMux(h.T), testharness.JSONRequest(h.T, http.MethodPost, "/api/operator-message", map[string]any{"to": chatBob, "body": "look", "attachment_token": upload(h, fmt.Sprint("batch-", n))}))
 			ok(h, rec)
 		},
 		"notify-human": func(h *chatFileFlow, n int) {
@@ -115,7 +115,7 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 			req.Body, req.ContentLength = io.NopCloser(bytes.NewReader(data)), int64(len(data))
 			req.Header.Set("Content-Type", "video/mp4")
 			req.Header.Set("X-Tclaude-Notify-Metadata", base64.RawURLEncoding.EncodeToString(meta))
-			rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, chatAnn))
+			rec := testharness.Serve(h.F.Mux, agentd.AsAgentPeer(req, chatAnn))
 			ok(h, rec)
 		},
 	} {
@@ -124,10 +124,10 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 			require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermHumanNotify, db.PermEffectGrant, "test"))
 			human := filepath.Join(config.DataDir(), "human-message-files")
 			send(h, 1)
-			names, files, one := onDisk(t, h.stored, human)
+			names, files, one := onDisk(t, h.Stored, human)
 			require.Equal(t, 1, files, "%d names", names)
 			send(h, 2)
-			names, files, two := onDisk(t, h.stored, human)
+			names, files, two := onDisk(t, h.Stored, human)
 			t.Logf("%-30s twice: %d names, %d files, %d KiB", name, names, files, two>>10)
 			assert.Equal(t, 2, names)
 			assert.Equal(t, one, two, "it takes no more room")
@@ -140,12 +140,12 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 // it was sent again. At the limit of all, it still goes through, and another one doesn't.
 func TestStoredOnce_AcrossMessagesAndNotifications(t *testing.T) {
 	h := newChatFileFlow(t)
-	h.f.HaveMember("alpha", chatEve)
+	h.F.HaveMember("alpha", chatEve)
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermHumanNotify, db.PermEffectGrant, "test"))
 	path, data := bigFile(t, "film.mp4", "frame ")
-	_, errs, rc := h.cli(chatAnn, "message", "bob", "look", "--attach", path)
+	_, errs, rc := h.Cli(chatAnn, "message", "bob", "look", "--attach", path)
 	require.Zero(t, rc, errs)
-	toBob, _ := h.lastFile(chatBob)
+	toBob, _ := h.LastFile(chatBob)
 
 	meta, err := json.Marshal(map[string]any{"name": "film.mp4", "body": "look"})
 	require.NoError(t, err)
@@ -153,27 +153,27 @@ func TestStoredOnce_AcrossMessagesAndNotifications(t *testing.T) {
 	req.Body, req.ContentLength = io.NopCloser(bytes.NewReader(data)), int64(len(data))
 	req.Header.Set("Content-Type", "video/mp4")
 	req.Header.Set("X-Tclaude-Notify-Metadata", base64.RawURLEncoding.EncodeToString(meta))
-	rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, chatAnn))
+	rec := testharness.Serve(h.F.Mux, agentd.AsAgentPeer(req, chatAnn))
 	require.Less(t, rec.Code, 300, rec.Body.String())
 
 	t.Cleanup(agentd.SetAttachmentLimitsForTest(1<<30, 1<<30))
 	agentd.SetAttachmentLimitsForTest(1<<30, int64(len(data))+1000)
-	_, errs, rc = h.cli(chatEve, "post", "ch:alpha", "look", "--attach", path)
+	_, errs, rc = h.Cli(chatEve, "post", "ch:alpha", "look", "--attach", path)
 	require.Zero(t, rc, errs)
 	other, _ := bigFile(t, "other.mp4", "other ")
-	_, errs, rc = h.cli(chatEve, "post", "ch:alpha", "look", "--attach", other)
+	_, errs, rc = h.Cli(chatEve, "post", "ch:alpha", "look", "--attach", other)
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "quota is full")
 
-	names, files, _ := onDisk(t, h.stored, filepath.Join(config.DataDir(), "human-message-files"))
+	names, files, _ := onDisk(t, h.Stored, filepath.Join(config.DataDir(), "human-message-files"))
 	assert.Equal(t, 3, names)
 	assert.Equal(t, 1, files)
-	rec = h.call(chatBob, http.MethodGet, fmt.Sprintf("/v1/messages/%d/attachments/%d", toBob.MessageID, toBob.ID), nil)
+	rec = h.Call(chatBob, http.MethodGet, fmt.Sprintf("/v1/messages/%d/attachments/%d", toBob.MessageID, toBob.ID), nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Empty(t, rec.Header().Get("Last-Modified"))
 
-	for _, f := range h.storedFiles().Files {
-		out, errs, rc := h.cli("", "stored-files", "rm", f.ID)
+	for _, f := range h.StoredFiles().Files {
+		out, errs, rc := h.Cli("", "stored-files", "rm", f.ID)
 		require.Zero(t, rc, errs)
 		assert.Contains(t, out, "The same bytes are on another", "the operator's message still has it")
 	}

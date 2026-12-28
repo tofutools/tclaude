@@ -90,9 +90,9 @@ func TestSudoUses_StandingAccessSpendsNothing(t *testing.T) {
 
 func TestSudoUses_DashboardGrantValidatesTheLimit(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	steward := c.summon()
+	steward := c.Summon()
 	grant := func(slug string, uses int) int {
-		return c.post("/api/sudo", map[string]any{"agent_id": c.agentID(steward), "slugs": []string{slug},
+		return c.Post("/api/sudo", map[string]any{"agent_id": c.AgentID(steward), "slugs": []string{slug},
 			"duration": "5m", "uses": map[string]int{slug: uses}}).Code
 	}
 	assert.Equal(t, http.StatusBadRequest, grant(agentd.PermSelfSchedule, 3), "nothing to count")
@@ -100,7 +100,7 @@ func TestSudoUses_DashboardGrantValidatesTheLimit(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, grant(agentd.PermGroupsMembersSpawn, 1001))
 	require.Equal(t, http.StatusOK, grant(agentd.PermGroupsMembersSpawn, 4))
 
-	held := c.sudoSlugs(steward)[agentd.PermGroupsMembersSpawn]
+	held := c.SudoSlugs(steward)[agentd.PermGroupsMembersSpawn]
 	assert.Equal(t, int64(4), held.UsesLimit)
 	assert.Equal(t, int64(4), held.UsesLeft)
 }
@@ -108,18 +108,18 @@ func TestSudoUses_DashboardGrantValidatesTheLimit(t *testing.T) {
 // A new Steward inherits what is left, never a fresh count.
 func TestSudoUses_NewStewardNeverRefillsAStoredGrant(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/sudo", map[string]any{"agent_id": c.agentID(first), "slugs": []string{agentd.PermGroupsMembersSpawn},
+	first := c.Summon()
+	rec := c.Post("/api/sudo", map[string]any{"agent_id": c.AgentID(first), "slugs": []string{agentd.PermGroupsMembersSpawn},
 		"duration": "45s", "carry": []string{agentd.PermGroupsMembersSpawn},
 		"uses": map[string]int{agentd.PermGroupsMembersSpawn: 2}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	_, taken, err := db.TakeSudoUse(c.sudoSlugs(first)[agentd.PermGroupsMembersSpawn].ID)
+	_, taken, err := db.TakeSudoUse(c.SudoSlugs(first)[agentd.PermGroupsMembersSpawn].ID)
 	require.NoError(t, err)
 	require.True(t, taken)
-	c.shutDown(first)
+	c.ShutDown(first)
 
-	second := c.summon()
-	held := c.sudoSlugs(second)[agentd.PermGroupsMembersSpawn]
+	second := c.Summon()
+	held := c.SudoSlugs(second)[agentd.PermGroupsMembersSpawn]
 	require.NotNil(t, held)
 	assert.Equal(t, int64(2), held.UsesLimit)
 	assert.Equal(t, int64(1), held.UsesLeft)
@@ -127,8 +127,8 @@ func TestSudoUses_NewStewardNeverRefillsAStoredGrant(t *testing.T) {
 	_, taken, err = db.TakeSudoUse(held.ID)
 	require.NoError(t, err)
 	require.True(t, taken)
-	c.shutDown(second)
-	assert.Empty(t, c.sudoSlugs(c.summon()), "a used-up grant is not handed on")
+	c.ShutDown(second)
+	assert.Empty(t, c.SudoSlugs(c.Summon()), "a used-up grant is not handed on")
 }
 
 // A launch that never happened spawned nothing.
@@ -178,14 +178,14 @@ func TestSudoUses_ScribeSummonCounts(t *testing.T) {
 func TestSudoUses_PeerScopeTakesNoLimit(t *testing.T) {
 	fh := newFedHarness(t)
 	const conv = "sudouses-aaaa-bbbb-cccc-000000000003"
-	fh.f.HaveConvWithTitle(conv, "worker")
+	fh.F.HaveConvWithTitle(conv, "worker")
 	agentID, _, err := db.EnsureAgentForConv(conv, "test")
 	require.NoError(t, err)
 
 	rec := testharness.Serve(dashMessageMux(t), testharness.JSONRequest(t, http.MethodPost, "/api/sudo", map[string]any{
 		"agent_id": agentID, "slugs": []string{agentd.PermGroupsMembersSpawn}, "duration": "5m",
 		"uses":   map[string]int{agentd.PermGroupsMembersSpawn: 3},
-		"scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"peer": []string{fh.peer.id.ID() + "/builders"}}},
+		"scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"peer": []string{fh.Peer.Id.ID() + "/builders"}}},
 	}))
 	assert.Equalf(t, http.StatusBadRequest, rec.Code, "body=%s", rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "local actions only")

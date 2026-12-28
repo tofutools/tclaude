@@ -25,7 +25,7 @@ func TestDashboardFederationBundleContentsAndDownload(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	fedGrantConfig(t, fh)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	h := agentd.BuildDashboardHandlerForTest()
 	call := func(method, path string, status int) *httptest.ResponseRecorder {
@@ -37,22 +37,22 @@ func TestDashboardFederationBundleContentsAndDownload(t *testing.T) {
 		return rec
 	}
 	configRaw := fedOfferedConfig(t, "<script>Never render as HTML</script>")
-	config := fedSendOffer(t, fh.peer, configRaw)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, config.ID).Status)
+	config := fedSendOffer(t, fh.Peer, configRaw)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, config.ID).Status)
 	b := fedAgentBundle(t)
 	transcript := []byte(strings.Repeat("{\"text\":\"hello\"}\n", 20000) + string([]byte{0xff}))
 	b.SetHistory("jsonl", "source-conversation", transcript)
 	raw, err := b.Encode()
 	require.NoError(t, err)
-	agent := fedAgentOffer(t, fh.peer, "receiver", b)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, agent.ID).Status)
+	agent := fedAgentOffer(t, fh.Peer, "receiver", b)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, agent.ID).Status)
 	for _, item := range []struct {
 		d     bundletransfer.Descriptor
 		raw   []byte
 		paths []string
 	}{{config, configRaw, []string{"bundle.json", "sections/profiles.json", "sections/roles.json"}}, {agent, raw, []string{agentbundle.HistoryFile, agentbundle.ManifestFile}}} {
 		base := "/api/federation/bundle-offers/" + item.d.ID
-		suffix := "?peer=" + fh.peer.id.ID()
+		suffix := "?peer=" + fh.Peer.Id.ID()
 		rec := call("GET", base+"/contents"+suffix, 200)
 		var listing struct {
 			Type    string `json:"type"`
@@ -80,9 +80,9 @@ func TestDashboardFederationBundleContentsAndDownload(t *testing.T) {
 		call("GET", base+"/contents"+suffix+"&path=../../db.sqlite", 404)
 		for _, tail := range []string{"contents", "download"} {
 			endpoint := base + "/" + tail + suffix
-			rec = testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "GET", endpoint, nil))
+			rec = testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "GET", endpoint, nil))
 			require.Equal(t, 403, rec.Code, rec.Body.String())
-			rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", strings.Replace(endpoint, "/api/", "/v1/", 1), nil), "agent-caller"))
+			rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", strings.Replace(endpoint, "/api/", "/v1/", 1), nil), "agent-caller"))
 			require.Equal(t, 403, rec.Code, rec.Body.String())
 			mux := http.NewServeMux()
 			agentd.RegisterDashboardRoutesForTest(mux)
@@ -90,7 +90,7 @@ func TestDashboardFederationBundleContentsAndDownload(t *testing.T) {
 			require.Equal(t, 403, rec.Code, rec.Body.String())
 		}
 	}
-	base := "/api/federation/bundle-offers/" + agent.ID + "/contents?peer=" + fh.peer.id.ID() + "&path=" + url.QueryEscape(agentbundle.HistoryFile)
+	base := "/api/federation/bundle-offers/" + agent.ID + "/contents?peer=" + fh.Peer.Id.ID() + "&path=" + url.QueryEscape(agentbundle.HistoryFile)
 	var page struct {
 		Text      string `json:"text"`
 		Truncated bool   `json:"truncated"`
@@ -114,7 +114,7 @@ func TestDashboardFederationBundleContentsAndDownload(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "Never render as HTML")
 	require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 	// A real revoke removes inspection authority even though the spool is ready.
-	rec = fedHuman(t, fh.f, "DELETE", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": "config.offer"})
+	rec = fedHuman(t, fh.F, "DELETE", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": "config.offer"})
 	require.Equal(t, 200, rec.Code)
 	call("GET", "/api/federation/bundle-offers/"+config.ID+"/download", 403)
 }
@@ -130,7 +130,7 @@ func TestDashboardFederationBundleContentsUnavailableStates(t *testing.T) {
 		if state == "expired" {
 			d.ExpiresAt = time.Now().Add(-time.Hour)
 		}
-		_, err := db.InsertFederationBundleOffer(db.FederationBundleOffer{Descriptor: d, Direction: "in", Peer: fh.peer.id.ID(), State: state}, bundletransfer.Config)
+		_, err := db.InsertFederationBundleOffer(db.FederationBundleOffer{Descriptor: d, Direction: "in", Peer: fh.Peer.Id.ID(), State: state}, bundletransfer.Config)
 		require.NoError(t, err)
 		status := 410
 		if state == "pending" {
@@ -143,14 +143,14 @@ func TestDashboardFederationBundleContentsUnavailableStates(t *testing.T) {
 	}
 	// Ready metadata alone cannot turn modified spool bytes into a download.
 	raw := fedOfferedConfig(t, "verified")
-	d := fedSendOffer(t, fh.peer, raw)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	d := fedSendOffer(t, fh.Peer, raw)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	// Replace through the bounded spool writer using the same key but new digest.
 	changed := bytes.ReplaceAll(raw, []byte("verified"), []byte("tampered"))
 	other := bundletransfer.New(bundletransfer.Config, changed, "test", d.ExpiresAt)
 	other.ID = d.ID
 	spool := bundletransfer.Spool{Root: config.DataDir() + "/federation/bundles"}
-	require.NoError(t, spool.Receive("in", fh.peer.id.ID(), other, bytes.NewReader(changed)))
+	require.NoError(t, spool.Receive("in", fh.Peer.Id.ID(), other, bytes.NewReader(changed)))
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/federation/bundle-offers/"+d.ID+"/download", nil))
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 }

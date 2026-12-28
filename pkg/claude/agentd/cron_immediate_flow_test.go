@@ -1,7 +1,6 @@
 package agentd_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"testing"
@@ -14,28 +13,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
-
-func createCronAsHuman(t *testing.T, f *testharness.Flow, body map[string]any) *db.AgentCronJob {
-	t.Helper()
-	// These tests exercise immediate/cadence semantics, not offline policy.
-	// Preserve durable delivery without requiring a live pane in every case.
-	if _, ok := body["queue_when_offline"]; !ok {
-		body["queue_when_offline"] = true
-	}
-	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(
-		testharness.JSONRequest(t, http.MethodPost, "/v1/cron", body)))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var out struct {
-		ID             int64 `json:"id"`
-		RunImmediately bool  `json:"run_immediately"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-	job, err := db.GetAgentCronJob(out.ID)
-	require.NoError(t, err)
-	require.NotNil(t, job)
-	assert.Equal(t, job.RunImmediately, out.RunImmediately, "wire and persisted setting agree")
-	return job
-}
 
 func patchCronAsHuman(t *testing.T, f *testharness.Flow, id int64, body map[string]any) {
 	t.Helper()

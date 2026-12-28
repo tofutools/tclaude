@@ -27,9 +27,9 @@ import (
 // from tclaude, and returns the archive.
 func operatorMailSquad(t *testing.T, h *peerProcessHarness) []byte {
 	t.Helper()
-	squad := h.f.HaveGroup("squad")
+	squad := h.F.HaveGroup("squad")
 	conv := uuid.NewString()
-	havePerformerAgent(t, h.f, "squad", conv, "sq-dev", "dev", "offline")
+	havePerformerAgent(t, h.F, "squad", conv, "sq-dev", "dev", "offline")
 	_, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: squad.ID, FromConv: "", ToConv: conv, Subject: "from-operator", Body: "ship it", OperatorAuthored: true})
 	require.NoError(t, err)
 	_, err = db.InsertAgentMessage(&db.AgentMessage{GroupID: squad.ID, ToConv: conv, Subject: db.StartupContextSubject, Body: "you are in squad"})
@@ -94,10 +94,10 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 		return len(all)
 	}
 	before := humanMail()
-	res := importArchiveOK(t, h.f, archive, t.TempDir(), "squad2")
+	res := importArchiveOK(t, h.F, archive, t.TempDir(), "squad2")
 	assert.Contains(t, strings.Join(res.FileWarnings, "\n"), "1 archived message from the operator of the file")
-	archive = exportGroupAs(t, h.f, "squad2", "zip")
-	res = importArchiveOK(t, h.f, archive, t.TempDir(), "squad3")
+	archive = exportGroupAs(t, h.F, "squad2", "zip")
+	res = importArchiveOK(t, h.F, archive, t.TempDir(), "squad3")
 	require.Len(t, res.ConvRemaps, 1)
 	var agentConv string
 	for _, agentConv = range res.ConvRemaps {
@@ -128,7 +128,7 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 
 	call := func(method, path string, body any) *httptest.ResponseRecorder {
 		t.Helper()
-		return testharness.Serve(h.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, body), agentConv))
+		return testharness.Serve(h.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, body), agentConv))
 	}
 	var list []struct {
 		Subject   string `json:"subject"`
@@ -153,18 +153,18 @@ func TestGroupImport_TheFilesOperatorIsNotTheOneHereInMail(t *testing.T) {
 	assert.Equal(t, before, humanMail(), "an answer does not go to the operator here")
 
 	// Once somebody starts the agent, the mail that nobody had delivered is.
-	h.f.HaveAliveSession(agentConv, "sq-dev", "tclaude-spwn-imported", "/tmp")
+	h.F.HaveAliveSession(agentConv, "sq-dev", "tclaude-spwn-imported", "/tmp")
 	require.Eventually(t, func() bool {
 		agentd.WaitForBackgroundForTest()
 		agentd.FlushUndeliveredForTest(agentConv)
-		return h.f.World.Tmux.WaitForSendKeys("tclaude-spwn-imported:0.0", "from "+db.ChatImportedOperator, 200*time.Millisecond)
+		return h.F.World.Tmux.WaitForSendKeys("tclaude-spwn-imported:0.0", "from "+db.ChatImportedOperator, 200*time.Millisecond)
 	}, 30*time.Second, 10*time.Millisecond, "the nudge names the sender")
 }
 
 func TestGroupImport_NoAgentIsTheFilesOperator(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	operatorMailSquad(t, h)
-	archive := rewriteZipEntry(t, exportGroupAs(t, h.f, "squad", "zip"), "manifest.json", func(raw []byte) []byte {
+	archive := rewriteZipEntry(t, exportGroupAs(t, h.F, "squad", "zip"), "manifest.json", func(raw []byte) []byte {
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(raw, &m))
 		members, _ := m["members"].([]any)
@@ -173,7 +173,7 @@ func TestGroupImport_NoAgentIsTheFilesOperator(t *testing.T) {
 		require.NoError(t, err)
 		return out
 	})
-	rec := importArchive(h.f, archive, t.TempDir(), "squad2")
+	rec := importArchive(h.F, archive, t.TempDir(), "squad2")
 	assert.NotEqual(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "is no conversation")
 	id, err := db.AgentIDForConv(db.ChatImportedOperator)

@@ -17,7 +17,7 @@ import (
 // revoke takes a grant back.
 func (h *peerProcessHarness) revoke(t *testing.T, slug, scope string) {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
+	rec := fedHuman(t, h.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 
@@ -51,7 +51,7 @@ func createdJobID(t *testing.T, body string) int64 {
 // mail under the untrusted-content banner.
 func TestPeerOwnedCronJobs(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
+	h.F.HaveGroup("other")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	job := map[string]any{"name": "nudge", "target": "group:crew", "interval": "1h", "subject": "standup", "body": "post your status", "queue_when_offline": true}
 
@@ -77,15 +77,15 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 	require.Equal(t, 200, code, body)
 	id := createdJobID(t, body)
 	path := "/v1/cron/" + strconv.FormatInt(id, 10)
-	require.Contains(t, body, `"owner_peer":"`+h.peer.id.ID()+`"`)
+	require.Contains(t, body, `"owner_peer":"`+h.Peer.Id.ID()+`"`)
 	stored := operatorJobs(t, h)[id]
-	require.Equal(t, h.peer.id.ID(), stored["owner_peer"])
+	require.Equal(t, h.Peer.Id.ID(), stored["owner_peer"])
 	require.Nil(t, stored["operator_authored"], "never this node's operator's")
 	require.Equal(t, "", stored["owner_conv"])
 
 	// The member is offline, so the fires queue (queue_when_offline) and the
 	// nudge worker cannot deliver the first tick before the second coalesces it.
-	h.f.World.Tmux.KillBySignalForTest("tmux-worker")
+	h.F.World.Tmux.KillBySignalForTest("tmux-worker")
 	// A fire delivers the peer's mail, bannered, never as this operator.
 	code, body = h.call("POST", path+"/run-now", map[string]any{})
 	require.Equal(t, 200, code, body)
@@ -114,10 +114,10 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 
 	// This node's operator changes when it runs, never what it says or as whom.
 	for _, patch := range []map[string]any{{"body": "forged"}, {"subject": "forged"}, {"owner": "proc-crew-member"}, {"action_kind": "spawn"}} {
-		rec := fedHuman(t, h.f, http.MethodPatch, path, patch)
+		rec := fedHuman(t, h.F, http.MethodPatch, path, patch)
 		require.NotEqual(t, 200, rec.Code, "%v: %s", patch, rec.Body.String())
 	}
-	rec := fedHuman(t, h.f, http.MethodPatch, path, map[string]any{"interval": "2h"})
+	rec := fedHuman(t, h.F, http.MethodPatch, path, map[string]any{"interval": "2h"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Equal(t, "post your status", operatorJobs(t, h)[id]["body"])
 
@@ -166,7 +166,7 @@ func TestPeerOwnedCronJobsForAMemberGoWithThePeer(t *testing.T) {
 	require.Len(t, msgs, 1)
 	require.Contains(t, msgs[0].Body, "check in")
 
-	ok, err := db.UntrustFederationPeer(h.peer.id.ID())
+	ok, err := db.UntrustFederationPeer(h.Peer.Id.ID())
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NotContains(t, operatorJobs(t, h), id, "the jobs a peer scheduled go with it")
@@ -180,7 +180,7 @@ func TestPeerOwnedCronJobsAsAgentPrincipal(t *testing.T) {
 	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"crew"}}
 	call := func(method, path string, body any) (int, string) {
-		reply := agentPeerViewExchange(t, h.peer, worker, method, path, body)
+		reply := agentPeerViewExchange(t, h.Peer, worker, method, path, body)
 		return reply.Status, string(reply.Body)
 	}
 	local := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup"})
@@ -226,7 +226,7 @@ func TestPeerOwnedCronJobsAsAgentPrincipal(t *testing.T) {
 	// With agent views turned off here, the agent's job no longer fires.
 	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/enable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/agent-views", map[string]any{"instance": "bob", "policy": "deny"})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/agent-views", map[string]any{"instance": "bob", "policy": "deny"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	agentd.RunCronTickForTest(time.Now().Add(2 * time.Hour))
 	agentd.WaitForBackgroundForTest()

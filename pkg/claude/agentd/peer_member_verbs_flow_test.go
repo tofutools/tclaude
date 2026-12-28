@@ -18,7 +18,7 @@ import (
 // a peer operator's view metadata names its real trust and grants.
 func TestPeerMemberVerbPins(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	f.HaveAliveSession(moveSourceConv, "pin-local", "pin-local-pane", testutil.CanonicalTempDir(t))
 	f.HaveConvWithTitle(moveSourceConv, "worker@bob")
@@ -27,7 +27,7 @@ func TestPeerMemberVerbPins(t *testing.T) {
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), moveSourceConv, "a local title wins over a peer label")
 
-	inst := fh.peer.id.ID()
+	inst := fh.Peer.Id.ID()
 	rec = fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersStop, "scope": "group=crew"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	meta := func() map[string]any {
@@ -56,23 +56,23 @@ func TestPeerMemberVerbPins(t *testing.T) {
 // peer's agent: the verb never reaches the peer.
 func TestRemoteMemberVerbAmbiguousLocalStaysLocal(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	remoteMemberCatalog(t, fh)
 	f.HaveConvWithTitle("019fe740-43a4-7023-b8ae-0000000a1b01", "target@bob")
 	f.HaveConvWithTitle("019fe740-43a4-7023-b8ae-0000000a1b02", "target@bob")
 	rec := fedHuman(t, f, http.MethodPost, "/v1/agent/target@bob/stop", nil)
 	require.Equal(t, 404, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "multiple")
-	require.Empty(t, fh.peer.envelopes(proto.KindPeerViewOpen), "an ambiguous local selector opens no peer view")
+	require.Empty(t, fh.Peer.Envelopes(proto.KindPeerViewOpen), "an ambiguous local selector opens no peer view")
 }
 
 // remoteMemberCatalog has the test peer advertise one shared agent, plus two
 // that share a name.
 func remoteMemberCatalog(t *testing.T, fh *fedHarness) {
 	t.Helper()
-	inst := fh.peer.id.ID()
+	inst := fh.Peer.Id.ID()
 	before, _, _ := db.GetFederationCatalog(inst)
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{
 		{Name: "lab", Members: []proto.CatalogMember{{Agent: "agt_remotetarget000000000000", Name: "target"}, {Agent: "agt_twinone00000000000000000", Name: "twin"}, {Agent: "agt_twintwo00000000000000000", Name: "twin"}}},
 	}}))
 	fedEventually(t, "catalog stored", func() bool {
@@ -88,7 +88,7 @@ func answerRemoteMemberVerb(t *testing.T, p *fedPeer, n int, reply string) (prot
 	conn := acceptOutboundPeerView(t, p, n)
 	defer conn.Close()
 	var open proto.PeerViewOpenPayload
-	require.NoError(t, p.envelopes(proto.KindPeerViewOpen)[n].DecodePayload(&open))
+	require.NoError(t, p.Envelopes(proto.KindPeerViewOpen)[n].DecodePayload(&open))
 	wire := readPeerViewWire(t, conn)
 	writePeerViewWire(t, conn, peerViewWire{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(reply)})
 	return open, wire
@@ -98,7 +98,7 @@ func answerRemoteMemberVerb(t *testing.T, p *fedPeer, n int, reply string) (prot
 // the operator's own peer view; local-only options never cross.
 func TestRemoteMemberVerbsAsOperator(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	remoteMemberCatalog(t, fh)
 	run := func(method, path string, body any) chan *httptest.ResponseRecorder {
 		ch := make(chan *httptest.ResponseRecorder, 1)
@@ -153,13 +153,13 @@ func TestRemoteMemberVerbsAsOperator(t *testing.T) {
 		rec := fedHuman(t, f, c.method, c.path, c.body)
 		require.Equal(t, c.code, rec.Code, "%s %s: %s", c.method, c.path, rec.Body.String())
 	}
-	require.Len(t, p.envelopes(proto.KindPeerViewOpen), 4)
+	require.Len(t, p.Envelopes(proto.KindPeerViewOpen), 4)
 }
 
 // An agent's member@peer verb is an agent peer view under its peer= grants.
 func TestRemoteMemberVerbsAsAgent(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
 	remoteMemberCatalog(t, fh)
@@ -174,8 +174,8 @@ func TestRemoteMemberVerbsAsAgent(t *testing.T) {
 	}
 	rec := <-call()
 	require.Equal(t, 403, rec.Code, "no peer= grant: %s", rec.Body.String())
-	require.Empty(t, p.envelopes(proto.KindPeerViewOpen))
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermAgentStop, `{"peer":["`+p.id.ID()+`/lab"]}`, "test"))
+	require.Empty(t, p.Envelopes(proto.KindPeerViewOpen))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermAgentStop, `{"peer":["`+p.Id.ID()+`/lab"]}`, "test"))
 	ch := call()
 	open, wire := answerRemoteMemberVerb(t, p, 0, `{"action":"stopped"}`)
 	rec = <-ch
@@ -191,8 +191,8 @@ func TestRemoteMemberVerbsAsAgent(t *testing.T) {
 // the agent principal and only what agent views reach.
 func TestPeerFleetReadAndAgentMetadata(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
-	inst := p.id.ID()
+	f, p := fh.F, fh.Peer
+	inst := p.Id.ID()
 	f.HaveGroup("crew")
 	f.HaveAliveSession(moveSourceConv, "fleet-source", "fleet-pane", testutil.CanonicalTempDir(t))
 	f.HaveConvWithTitle(moveSourceConv, "fleet-worker")
@@ -247,7 +247,7 @@ func TestPeerFleetReadAndAgentMetadata(t *testing.T) {
 // reach through one of its groups.
 func TestPeerFleetReachThroughGroupKeepsLocalGrant(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
 	remoteMemberCatalog(t, fh)
@@ -276,7 +276,7 @@ func TestPeerFleetReachThroughGroupKeepsLocalGrant(t *testing.T) {
 // node-wide route lists none.
 func TestPeerViewAgentMetadataFootprint(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveGroup("other")
 	for _, g := range []string{"crew", "other"} {

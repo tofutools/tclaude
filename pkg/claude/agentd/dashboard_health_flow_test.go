@@ -42,7 +42,7 @@ func TestDashboardFederationHealthPolicy(t *testing.T) {
 	require.Equal(t, 400, rec.Code, rec.Body.String())
 
 	// Peer views never reach the policy, even for an unrestricted peer.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -75,7 +75,7 @@ func TestDashboardFederationPartTimePeer(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &st))
 		for _, p := range st.Peers {
-			if p.InstanceID == fh.peer.id.ID() {
+			if p.InstanceID == fh.Peer.Id.ID() {
 				return p.PartTime
 			}
 		}
@@ -109,7 +109,7 @@ func TestDashboardFederationPartTimePeer(t *testing.T) {
 	require.Equal(t, 400, rec.Code, rec.Body.String())
 
 	// A peer view never changes this node's notices.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

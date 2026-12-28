@@ -2,36 +2,9 @@ package agentd
 
 import (
 	"context"
-	"errors"
-	"os"
-	"sync"
 
 	"github.com/tofutools/tclaude/pkg/launcher"
 )
-
-// InstallLauncherTestDefaults keeps every agentd test away from the real
-// systemctl and launchctl: detection sees a plain unsupervised process and
-// both runners refuse. Tests that need a supervisor use SetLauncherForTest.
-func InstallLauncherTestDefaults() {
-	refuse := func(context.Context, string, ...string) ([]byte, error) {
-		return nil, errors.New("agentd tests: supervisor commands are suppressed")
-	}
-	launcherRunner, launcherRestartRunner = refuse, refuse
-	launcherProcessEnv = func() launcher.Env {
-		return launcher.Env{GOOS: "linux", PID: 1, Args: []string{"tclaude", "agentd", "serve"},
-			Getenv: func(string) string { return "" }, ReadFile: func(string) ([]byte, error) { return nil, errors.New("suppressed") }}
-	}
-	restartDelay = 0
-	autostartFactory = func() launcher.Autostart {
-		return launcher.Autostart{GOOS: "linux", UID: 1000, User: "tester",
-			Paths: launcher.AutostartPaths("linux", "/nonexistent-test-home", ""), Run: refuse, FS: NewMemFS()}
-	}
-	autostartLookupEnv = func(string) (string, bool) { return "", false }
-	appLauncherFactory = func() launcher.AppLauncher {
-		return launcher.AppLauncher{GOOS: "linux", Paths: launcher.AppLauncherPathsFor("linux", "/nonexistent-test-home", ""),
-			Run: refuse, FS: NewMemFS(), Current: launcher.AppLauncherSpec{Exe: "/nonexistent-test-home/bin/tclaude", Version: "v0.0.0-test"}}
-	}
-}
 
 // SetAppLauncherForTest swaps the AppLauncher (paths, FS, runner and the
 // binary an install writes).
@@ -76,45 +49,6 @@ func ExecRestartRequestedForTest() bool {
 	updateRestartState.Lock()
 	defer updateRestartState.Unlock()
 	return updateRestartState.requested
-}
-
-// MemFS is an in-memory launcher.FS for autostart tests.
-type MemFS struct {
-	mu    sync.Mutex
-	Files map[string][]byte
-	Modes map[string]os.FileMode
-}
-
-func NewMemFS() *MemFS {
-	return &MemFS{Files: map[string][]byte{}, Modes: map[string]os.FileMode{}}
-}
-
-func (m *MemFS) ReadFile(p string) ([]byte, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if b, ok := m.Files[p]; ok {
-		return append([]byte(nil), b...), nil
-	}
-	return nil, os.ErrNotExist
-}
-
-func (m *MemFS) WriteFile(p string, b []byte, mode os.FileMode) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.Files[p], m.Modes[p] = append([]byte(nil), b...), mode
-	return nil
-}
-
-func (m *MemFS) MkdirAll(string, os.FileMode) error { return nil }
-
-func (m *MemFS) Remove(p string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, ok := m.Files[p]; !ok {
-		return os.ErrNotExist
-	}
-	delete(m.Files, p)
-	return nil
 }
 
 // SetAutostartForTest swaps the Autostart (paths, FS, runner) and the

@@ -21,14 +21,14 @@ import (
 // tasks, and their queue facts, stay.
 func TestPeerViewAgentContextOptionsSummary(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const caller = "019fe740-43a4-7023-b8ae-0000000a6e77"
 	f.HaveEnrolledAgent(caller)
 	before, _, _ := db.GetFederationCatalog(inst)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}, {Name: "ops"}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}, {Name: "ops"}}}))
 	fedEventually(t, "catalog stored", func() bool {
 		after, _, _ := db.GetFederationCatalog(inst)
 		return after != before && after != ""

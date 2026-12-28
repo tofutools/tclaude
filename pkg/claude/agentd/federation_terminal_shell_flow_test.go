@@ -19,7 +19,7 @@ import (
 // would.
 func TestFederation_TerminalShellOpenNeedsShellGrant(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-shell"
 	f.HaveGroup("team")
 	_, err := db.SetAgentGroupDefaultCwd("team", f.TestCwd("team"))
@@ -47,7 +47,7 @@ func TestFederation_TerminalShellOpenNeedsShellGrant(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		sid := proto.NewEnvelopeID()
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, proto.SessionOpenPayload{Shell: shell, Agent: agent, Group: "team", Stream: sid, Key: kp.Pub, Cols: 80, Rows: 24}))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, proto.SessionOpenPayload{Shell: shell, Agent: agent, Group: "team", Stream: sid, Key: kp.Pub, Cols: 80, Rows: 24}))
 		ans := terminalAnswer(t, p, sid)
 		if ans.OK {
 			c := fedPeerStream(t, p, sid, kp, ans.Key, true)

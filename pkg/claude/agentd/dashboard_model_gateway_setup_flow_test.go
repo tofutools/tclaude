@@ -89,7 +89,7 @@ func TestDashboardModelGatewaySetupEndToEnd(t *testing.T) {
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	require.Equal(t, "managed", call("GET", "gateways/model", nil, 200)["credential"])
 
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	status, result := fedModelCall(t, fh, `{"model":"test-model","max_tokens":5,"messages":[{"role":"user","content":"hello"}]}`)
 	require.Equal(t, 200, status, result)

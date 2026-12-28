@@ -52,7 +52,7 @@ func TestDashboardFederationTerminalImageUploadProxy(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	row := dashboardRemoteTerminalCatalog(t, fh, proto.CapSessionsWatch, proto.CapSessionsAttach)
 	raw, contentType := terminalImageMultipart(t, "image/png")
-	path := "/api/federation/terminal?peer=" + fh.peer.id.ID() + "&agent=" + row.Agent + "&mode=interactive"
+	path := "/api/federation/terminal?peer=" + fh.Peer.Id.ID() + "&agent=" + row.Agent + "&mode=interactive"
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		req := httptest.NewRequest("POST", "/api/federation/terminal-attachments?terminal="+url.QueryEscape(path), bytes.NewReader(raw))
@@ -61,7 +61,7 @@ func TestDashboardFederationTerminalImageUploadProxy(t *testing.T) {
 	}()
 	var env *proto.Envelope
 	fedEventually(t, "image upload open", func() bool {
-		es := fh.peer.envelopes(proto.KindTerminalUpload)
+		es := fh.Peer.Envelopes(proto.KindTerminalUpload)
 		if len(es) > 0 {
 			env = es[len(es)-1]
 			return true
@@ -83,11 +83,11 @@ func TestDashboardFederationTerminalImageUploadProxy(t *testing.T) {
 	require.NoError(t, err)
 	answer := bundletransfer.Answer{Request: request.Request, OK: true}
 	answer.Key = kp.Pub
-	reply := fh.peer.envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
+	reply := fh.Peer.Envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
 	reply.InReplyTo = env.ID
 	reply.From.Agent = ""
-	fh.peer.send(reply)
-	conn := fedPeerStream(t, fh.peer, request.Stream, kp, request.Key, false)
+	fh.Peer.Send(reply)
+	conn := fedPeerStream(t, fh.Peer, request.Stream, kp, request.Key, false)
 	defer conn.Close()
 	received, err := io.ReadAll(conn)
 	require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestFederationTerminalFileUploadTargetAuthority(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fh := newFedHarness(t)
-			f, p := fh.f, fh.peer
+			f, p := fh.F, fh.Peer
 			root := testutil.CanonicalTempDir(t)
 			t.Cleanup(agentd.SetOperatorMessageAttachmentBasesForTest(root, testutil.CanonicalTempDir(t)))
 			const conv = "remote-image-target"
@@ -158,17 +158,17 @@ func TestFederationTerminalFileUploadTargetAuthority(t *testing.T) {
 			sid := proto.NewEnvelopeID()
 			request := bundletransfer.Request{Offer: d.ID, Stream: sid, SHA256: d.SHA256, Key: kp.Pub}
 			target := proto.SessionOpenPayload{Agent: aid, Session: "image-runtime", Group: "team", Incarnation: incarnation}
-			requestEnvelope := p.envelope(proto.KindTerminalUpload, proto.Endpoint{}, struct {
+			requestEnvelope := p.Envelope(proto.KindTerminalUpload, proto.Endpoint{}, struct {
 				bundletransfer.Request
 				Descriptor  bundletransfer.Descriptor `json:"descriptor"`
 				Target      proto.SessionOpenPayload  `json:"target"`
 				ContentType string                    `json:"content_type"`
 			}{request, d, target, contentType})
 			requestEnvelope.From.Agent = ""
-			p.send(requestEnvelope)
+			p.Send(requestEnvelope)
 			var answer bundletransfer.Answer
 			fedEventually(t, "upload admission", func() bool {
-				for _, env := range p.envelopes(proto.KindBundleAnswer) {
+				for _, env := range p.Envelopes(proto.KindBundleAnswer) {
 					var a bundletransfer.Answer
 					if env.DecodePayload(&a) == nil && a.Stream == sid {
 						answer = a

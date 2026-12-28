@@ -274,8 +274,8 @@ func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	shown, restore := agentd.StubCapturingApprovalForTest(true)
 	t.Cleanup(restore)
-	h := &chatFlow{t: t, f: f}
-	rec = h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": "gives", "to": "other"})
+	h := &chatFlow{T: t, F: f}
+	rec = h.AskHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": "gives", "to": "other"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, `"other", named "gives" until now`)
@@ -354,7 +354,7 @@ func TestLibraryConferral_NoPopupForATakenName(t *testing.T) {
 	}
 	shown := approving(t, true)
 	for _, kind := range []string{"roles", "profiles"} {
-		rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/library/rename",
+		rec := (&chatFlow{T: t, F: f}).AskHuman(librarian, http.MethodPost, "/v1/library/rename",
 			map[string]any{"kind": kind, "name": "gives", "to": "taken"})
 		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
 	}
@@ -368,7 +368,7 @@ func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
 		map[string]any{"name": "shown", "permissions": []string{reviewerSlug}}).Code)
 	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("shown", grantsReviewer)).Code)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	h := &chatFlow{t: t, f: f}
+	h := &chatFlow{T: t, F: f}
 	for kind, edit := range map[string]func() int{
 		"roles": func() int {
 			return humanReq(t, f, http.MethodPatch, "/v1/roles/shown",
@@ -380,7 +380,7 @@ func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
 		},
 	} {
 		restore := agentd.StubApprovalWithSideEffectForTest(true, func() { assert.Equal(t, http.StatusOK, edit()) })
-		rec := h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": kind, "name": "shown", "to": "other"})
+		rec := h.AskHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": kind, "name": "shown", "to": "other"})
 		restore()
 		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
 	}

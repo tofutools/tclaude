@@ -93,7 +93,7 @@ func TestExternalStewardDashboard_NeverReachesPeersOrOtherOrigins(t *testing.T) 
 		{http.MethodPost, "/api/external-stewards/assistant/revoke"},
 	}
 	for _, route := range routes {
-		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()),
+		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()),
 			testharness.JSONRequest(t, route.method, route.path, map[string]any{"name": "assistant"}))
 		assert.Equal(t, http.StatusForbidden, rec.Code, route.path)
 		assert.NotContains(t, rec.Body.String(), "tcls_")

@@ -282,7 +282,7 @@ func TestDashboardCapture_FormTextNeedsItsOwnPermission(t *testing.T) {
 
 func TestDashboardFormsCapture_IsNotGivenToASteward(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	_, held := stewardOverrideHeld(t, conv, agentd.PermDashboardFormsCapture)
 	assert.False(t, held, "form values are opt-in, for the Steward like any agent")
 }
@@ -428,7 +428,7 @@ func TestDashboardFill_NeedsItsOwnPermission(t *testing.T) {
 
 func TestDashboardFormsFill_IsNotGivenToASteward(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	_, held := stewardOverrideHeld(t, conv, agentd.PermDashboardFormsFill)
 	assert.False(t, held, "filling is opt-in, for the Steward like any agent")
 }

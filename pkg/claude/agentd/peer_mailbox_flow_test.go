@@ -13,14 +13,14 @@ import (
 
 func TestPeerMailboxReadGrantPagingAndLiveRevocation(t *testing.T) {
 	fh := newFedHarness(t)
-	seedMailboxes(t, fh.f)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	seedMailboxes(t, fh.F)
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	serve := func(method, path string, body any) *httptest.ResponseRecorder {
 		return testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 	}
 	grant := func(method, slug, scope string) {
 		t.Helper()
-		rec := fedHuman(t, fh.f, method, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
+		rec := fedHuman(t, fh.F, method, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	for _, path := range []string{"/api/mailboxes", "/api/mailbox?id=all", "/api/mailbox?id=human"} {
@@ -29,7 +29,7 @@ func TestPeerMailboxReadGrantPagingAndLiveRevocation(t *testing.T) {
 	// Delivery/roster authority cannot expose private node-wide mail.
 	grant("POST", agentd.PermMessageDirect, "group=team")
 	require.Equal(t, 403, serve("GET", "/api/mailbox?id=all", nil).Code)
-	bad := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermNodeMessagesRead, "scope": "group=team"})
+	bad := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermNodeMessagesRead, "scope": "group=team"})
 	require.Equal(t, 400, bad.Code)
 	grant("POST", agentd.PermNodeMessagesRead, "")
 	boxes := serve("GET", "/api/mailboxes", nil)
@@ -85,7 +85,7 @@ func TestPeerMailboxReadGrantPagingAndLiveRevocation(t *testing.T) {
 	grant("DELETE", agentd.PermNodeMessagesManage, "")
 	require.Equal(t, 403, serve("POST", "/api/mailbox/mark-read", body).Code)
 	// Unrestricted still covers normal peer-grantable history permissions.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -109,14 +109,14 @@ func TestPeerMailboxReadGrantPagingAndLiveRevocation(t *testing.T) {
 // answer, delete or agent-mail authority. Unrestricted trust holds it.
 func TestPeerHumanNotificationMarkReadGrant(t *testing.T) {
 	fh := newFedHarness(t)
-	seedMailboxes(t, fh.f)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	seedMailboxes(t, fh.F)
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	serve := func(method, path string, body any) *httptest.ResponseRecorder {
 		return testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 	}
 	grant := func(method, slug string) {
 		t.Helper()
-		rec := fedHuman(t, fh.f, method, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug})
+		rec := fedHuman(t, fh.F, method, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	id, err := db.InsertHumanMessage(&db.HumanMessage{FromConv: mbAlice, FromTitle: "alice", Body: "open me"})
@@ -163,7 +163,7 @@ func TestPeerHumanNotificationMarkReadGrant(t *testing.T) {
 	grant("DELETE", agentd.PermNodeMessagesMarkRead)
 	require.Equal(t, 403, serve("POST", "/api/human-inbox/read", map[string]any{"id": id}).Code)
 
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

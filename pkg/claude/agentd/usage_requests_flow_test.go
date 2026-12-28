@@ -15,12 +15,12 @@ import (
 // gateway; the approver picks the gateway and may only lower the amount.
 func TestPeerAccessUsageRequest(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("shared")
+	fh.F.HaveGroup("shared")
 	fedModelPolicy(t, fh, "http://127.0.0.1:1")
-	bob := fh.peer.id.ID()
+	bob := fh.Peer.Id.ID()
 	_, err := db.DeleteFederationPeerGrant(bob, agentd.PermModelsProxy, "http_proxy=model")
 	require.NoError(t, err)
-	require.Equal(t, 200, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsRosterRead, "scope": "group=shared"}).Code)
+	require.Equal(t, 200, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsRosterRead, "scope": "group=shared"}).Code)
 	h := agentd.PeerViewHandler(bob)
 	ask := func(body map[string]any) (int, db.FederationPeerAccessRequest) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/peer-access-requests", body))
@@ -36,13 +36,13 @@ func TestPeerAccessUsageRequest(t *testing.T) {
 	require.Equal(t, 202, code)
 	require.Equal(t, 20.0, row.MaxUSD)
 
-	rec := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/access-requests", nil)
+	rec := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/access-requests", nil)
 	require.Equal(t, 200, rec.Code)
 	require.Contains(t, rec.Body.String(), `"usage_gateways":["model"]`)
 	require.Contains(t, rec.Body.String(), `"scope_display":"up to $20.00 on any gateway"`)
 	decide := func(id string, body map[string]any) int {
 		body["decision"] = "approve"
-		return fedHuman(t, fh.f, http.MethodPost, "/v1/federation/access-requests/"+id+"/decision", body).Code
+		return fedHuman(t, fh.F, http.MethodPost, "/v1/federation/access-requests/"+id+"/decision", body).Code
 	}
 	require.Equal(t, 400, decide(row.ID, map[string]any{"http_proxy": "model", "max_usd": 30}), "cannot raise the amount")
 	require.Equal(t, 400, decide(row.ID, map[string]any{"http_proxy": "model", "max_usd": 0}), "cannot drop the cap")
@@ -80,7 +80,7 @@ func TestPeerAccessUsageRequest(t *testing.T) {
 	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: bob, Slug: agentd.PermModelsProxy, Scope: ""}))
 	code, wide := ask(map[string]any{"permission": agentd.PermModelsProxy, "max_usd": 5})
 	require.Equal(t, 202, code)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/access-requests/"+wide.ID+"/decision", map[string]any{"decision": "approve", "http_proxy": "", "max_usd": 5})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/access-requests/"+wide.ID+"/decision", map[string]any{"decision": "approve", "http_proxy": "", "max_usd": 5})
 	require.Equal(t, 400, rec.Code)
 	require.Contains(t, rec.Body.String(), "with no cap")
 }

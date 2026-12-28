@@ -14,7 +14,7 @@ import (
 // that carries profiles or roles.
 func TestPeerLibraryAuthoring(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("hidden")
+	h.F.HaveGroup("hidden")
 
 	code, body := h.call("POST", "/api/saved-prompts", map[string]any{"name": "triage", "body": "look first"})
 	require.Equal(t, 403, code, "no grant: %s", body)
@@ -39,7 +39,7 @@ func TestPeerLibraryAuthoring(t *testing.T) {
 	require.Equal(t, 403, code, body)
 	// A role this node's operator gave grants keeps them through the peer's
 	// brief edit.
-	rec := fedHuman(t, h.f, http.MethodPatch, "/v1/roles/scout", map[string]any{"name": "scout", "brief": "find more", "permissions": grant})
+	rec := fedHuman(t, h.F, http.MethodPatch, "/v1/roles/scout", map[string]any{"name": "scout", "brief": "find more", "permissions": grant})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	code, body = h.call("PATCH", "/api/roles/scout", map[string]any{"name": "scout", "brief": "find it all", "permissions": grant})
 	require.Less(t, code, 300, body)
@@ -87,7 +87,7 @@ func TestPeerLibraryAuthoring(t *testing.T) {
 // grant for every group.
 func TestPeerProfileEditsStayWithinItsSpawnGrants(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "default-dev", "model": "opus", "initial_message": "hello"})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "default-dev", "model": "opus", "initial_message": "hello"})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	edit := func(fields map[string]any) (int, string) {
 		body := map[string]any{"name": "default-dev", "model": "opus", "initial_message": "hello"}
@@ -120,13 +120,13 @@ func TestPeerProfileEditsStayWithinItsSpawnGrants(t *testing.T) {
 	code, body = edit(map[string]any{"aliases": []string{"nightly"}})
 	require.Equal(t, 403, code, "an alias: %s", body)
 	// An explicit false is a choice: unset inherits a lower tier's true.
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "solo", "is_owner": false})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "solo", "is_owner": false})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	code, body = h.call("PATCH", "/api/spawn-profiles/solo", map[string]any{"name": "solo"})
 	require.Equal(t, 403, code, "false to unset: %s", body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawnOwner)
 	// A disabled profile's values come back when it is enabled again.
-	rec = fedHuman(t, h.f, http.MethodPatch, "/v1/spawn-profiles/solo", map[string]any{"name": "solo", "is_owner": false, "disabled": true, "disabled_reason": "paused"})
+	rec = fedHuman(t, h.F, http.MethodPatch, "/v1/spawn-profiles/solo", map[string]any{"name": "solo", "is_owner": false, "disabled": true, "disabled_reason": "paused"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	code, body = h.call("PATCH", "/api/spawn-profiles/solo", map[string]any{"name": "solo", "is_owner": false, "disabled": true, "disabled_reason": "paused", "approval": "bypassPermissions"})
 	require.Equal(t, 403, code, "a disabled profile's values: %s", body)
@@ -141,13 +141,13 @@ func TestPeerProfileEditsStayWithinItsSpawnGrants(t *testing.T) {
 	code, body = edit(map[string]any{"model": "haiku"})
 	require.Equal(t, 200, code, body)
 	// A group whose own spawn grant opens no model is not every group.
-	h.f.HaveGroup("locked")
+	h.F.HaveGroup("locked")
 	h.grant(t, agentd.PermGroupsMembersSpawn, "group=locked")
 	code, body = edit(map[string]any{"model": "sonnet"})
 	require.Equal(t, 403, code, "narrowed in one group: %s", body)
 	h.revoke(t, agentd.PermGroupsMembersSpawn, "group=locked")
 
-	rec = fedHuman(t, h.f, http.MethodPatch, "/v1/spawn-profiles/default-dev", map[string]any{"name": "default-dev", "model": "haiku", "operator_only": true})
+	rec = fedHuman(t, h.F, http.MethodPatch, "/v1/spawn-profiles/default-dev", map[string]any{"name": "default-dev", "model": "haiku", "operator_only": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	code, body = h.call("PATCH", "/api/spawn-profiles/default-dev", map[string]any{"name": "default-dev", "model": "haiku", "operator_only": false})
 	require.Equal(t, 403, code, "opening it to agents takes unrestricted trust: %s", body)

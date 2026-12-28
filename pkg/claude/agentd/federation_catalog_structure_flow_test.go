@@ -14,7 +14,7 @@ func TestFederation_CatalogTracksGroupsCreatedAfterTrust(t *testing.T) {
 	setFedTrustLevel(t, fh, "unrestricted")
 	latest := func() proto.CatalogPayload {
 		var cat proto.CatalogPayload
-		cats := fh.peer.envelopes(proto.KindCatalog)
+		cats := fh.Peer.Envelopes(proto.KindCatalog)
 		if len(cats) > 0 {
 			require.NoError(t, cats[len(cats)-1].DecodePayload(&cat))
 		}
@@ -22,7 +22,7 @@ func TestFederation_CatalogTracksGroupsCreatedAfterTrust(t *testing.T) {
 	}
 	mutate := func(method, path string, body any, status int) {
 		t.Helper()
-		rec := fedHuman(t, fh.f, method, path, body)
+		rec := fedHuman(t, fh.F, method, path, body)
 		require.Equal(t, status, rec.Code, rec.Body.String())
 	}
 	// Trust is established while no groups exist. Every subsequent catalog must
@@ -33,7 +33,7 @@ func TestFederation_CatalogTracksGroupsCreatedAfterTrust(t *testing.T) {
 	require.Contains(t, latest().Groups[0].Caps, proto.CapRoster)
 
 	const conv = "fed-catalog-late-reviewer"
-	fh.f.HaveConvWithTitle(conv, "reviewer-1")
+	fh.F.HaveConvWithTitle(conv, "reviewer-1")
 	mutate("POST", "/v1/groups/reviewers/members", map[string]any{"conv": conv, "role": "reviewer"}, http.StatusOK)
 	fedEventually(t, "new roster member", func() bool { return len(latest().Groups[0].Members) == 1 })
 	require.Equal(t, "reviewer-1", latest().Groups[0].Members[0].Name)
@@ -52,7 +52,7 @@ func TestFederation_CatalogTracksGroupsCreatedAfterTrust(t *testing.T) {
 
 	// The two-minute safety refresh uses live DB structure too. A write outside
 	// the request handlers must not need re-trust or a cached export payload.
-	fh.f.HaveGroup("external-write")
+	fh.F.HaveGroup("external-write")
 	agentd.RefreshFederationCatalogsForTest()
 	fedEventually(t, "periodic refresh rebuilds live groups", func() bool { return len(latest().Groups) == 1 && latest().Groups[0].Name == "external-write" })
 }

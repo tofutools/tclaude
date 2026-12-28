@@ -23,16 +23,16 @@ func TestPeerTaskboardMoveToGroup(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
-	fh.f.HaveGroup("crew")
-	fh.f.HaveGroup("ops")
+	fh.F.HaveGroup("crew")
+	fh.F.HaveGroup("ops")
 	h := &peerProcessHarness{fedHarness: fh}
-	view := agentd.PeerViewHandler(fh.peer.id.ID())
+	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(view, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()
 	}
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "hop", "stage": "next"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "hop", "stage": "next"})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var task tbTask
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))

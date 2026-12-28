@@ -15,7 +15,7 @@ import (
 
 func TestDashboardFederationAdministrationSharedHandlers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	f.HaveGroup("team")
 	h := agentd.BuildDashboardHandlerForTest()
@@ -29,18 +29,18 @@ func TestDashboardFederationAdministrationSharedHandlers(t *testing.T) {
 		return out
 	}
 	// Trust keeps the CLI's fingerprint confirmation gate, even for a local UI.
-	trust := map[string]any{"instance": p.id.ID(), "level": "unrestricted"}
+	trust := map[string]any{"instance": p.Id.ID(), "level": "unrestricted"}
 	require.Equal(t, "confirmation_required", call("POST", "peers/trust", trust, 400)["code"])
-	trust["confirm_fingerprint"] = proto.Fingerprint(p.id.Pub)
+	trust["confirm_fingerprint"] = proto.Fingerprint(p.Id.Pub)
 	call("POST", "peers/trust", trust, 200)
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, db.FederationTrustUnrestricted, peer.TrustLevel)
 	// Administration stays local-only for unrestricted peers too.
-	peerHandler := agentd.PeerViewHandler(p.id.ID())
+	peerHandler := agentd.PeerViewHandler(p.Id.ID())
 	for _, req := range []*http.Request{
 		testharness.JSONRequest(t, "GET", "/api/federation/audit", nil),
-		testharness.JSONRequest(t, "POST", "/api/federation/peers/untrust", map[string]any{"instance": p.id.ID()}),
+		testharness.JSONRequest(t, "POST", "/api/federation/peers/untrust", map[string]any{"instance": p.Id.ID()}),
 		testharness.JSONRequest(t, "PUT", "/api/federation/profiles/demo", map[string]any{}),
 		testharness.JSONRequest(t, "POST", "/api/federation/enroll-tokens", map[string]any{}),
 	} {
@@ -60,7 +60,7 @@ func TestDashboardFederationAdministrationSharedHandlers(t *testing.T) {
 	members, err := db.ListFederationNodeGroupMembers(pool.ID)
 	require.NoError(t, err)
 	require.Len(t, members, 1)
-	require.Equal(t, p.id.ID(), members[0].InstanceID)
+	require.Equal(t, p.Id.ID(), members[0].InstanceID)
 	call("DELETE", "nodes/groups/fleet/members", map[string]any{"peer": "bob"}, 200)
 	call("DELETE", "nodes/groups/fleet", nil, 200)
 	// Profile edits preserve revision checks; applying preserves preview tokens.
@@ -114,8 +114,8 @@ func TestDashboardFederationAdministrationSharedHandlers(t *testing.T) {
 	call("PUT", "default-peer-profile", map[string]any{"profile": ""}, 200)
 	// Joining a node is still a previewed CLI operation, with identical validation.
 	require.Equal(t, "enrollment", call("POST", "enroll/preview", map[string]any{"token": "bad"}, 409)["code"])
-	call("POST", "peers/untrust", map[string]any{"instance": p.id.ID()}, 200)
-	peer, err = db.GetFederationPeer(p.id.ID())
+	call("POST", "peers/untrust", map[string]any{"instance": p.Id.ID()}, 200)
+	peer, err = db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	require.Nil(t, peer)
 	// Audit is an array surface, rather than an altered dashboard schema.

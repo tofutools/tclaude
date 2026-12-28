@@ -25,9 +25,9 @@ func dashboardRemoteTerminalCatalog(t *testing.T, fh *fedHarness, caps ...string
 	t.Helper()
 	row := proto.CatalogSession{Agent: "agt_remote00001", Session: "runtime", Incarnation: "pinned-runtime", Name: "remote"}
 	caps = append(caps, proto.CapSessions)
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
 	fedEventually(t, "catalog received", func() bool {
-		return strings.Contains(fedHuman(t, fh.f, "GET", "/v1/federation/sessions", nil).Body.String(), row.Agent)
+		return strings.Contains(fedHuman(t, fh.F, "GET", "/v1/federation/sessions", nil).Body.String(), row.Agent)
 	})
 	return row
 }
@@ -71,14 +71,14 @@ func dashboardTerminalOpenWith(t *testing.T, fh *fedHarness, mode, extraQuery st
 		err error
 	}
 	ready := make(chan result, 1)
-	previous := len(fh.peer.envelopes(proto.KindSessionOpen))
+	previous := len(fh.Peer.Envelopes(proto.KindSessionOpen))
 	go func() {
-		ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent="+row.Agent+"&mode="+mode+extraQuery, nil)
+		ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent="+row.Agent+"&mode="+mode+extraQuery, nil)
 		ready <- result{ws, err}
 	}()
 	var env *proto.Envelope
 	fedEventually(t, "dashboard session open", func() bool {
-		es := fh.peer.envelopes(proto.KindSessionOpen)
+		es := fh.Peer.Envelopes(proto.KindSessionOpen)
 		if len(es) > previous {
 			env = es[len(es)-1]
 			return true
@@ -93,10 +93,10 @@ func dashboardTerminalOpenWith(t *testing.T, fh *fedHarness, mode, extraQuery st
 	require.NoError(t, err)
 	require.True(t, open.ShareSize, "a browser view always asks to share the size")
 	answerWith.Stream, answerWith.OK, answerWith.Key, answerWith.Cols, answerWith.Rows = open.Stream, true, kp.Pub, 120, 40
-	answer := fh.peer.envelope(proto.KindSessionAnswer, proto.Endpoint{}, answerWith)
+	answer := fh.Peer.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, answerWith)
 	answer.InReplyTo = env.ID
-	fh.peer.send(answer)
-	conn := fedPeerStream(t, fh.peer, open.Stream, kp, open.Key, false)
+	fh.Peer.Send(answer)
+	conn := fedPeerStream(t, fh.Peer, open.Stream, kp, open.Key, false)
 	t.Cleanup(func() { _ = conn.Close() })
 	got := <-ready
 	require.NoError(t, got.err)
@@ -108,7 +108,7 @@ func dashboardTerminalOpenWith(t *testing.T, fh *fedHarness, mode, extraQuery st
 	require.Equal(t, mode, hello.Mode)
 	require.Equal(t, 120, hello.Cols)
 	require.Equal(t, 40, hello.Rows)
-	require.Equal(t, fh.peer.id.ID(), hello.Peer)
+	require.Equal(t, fh.Peer.Id.ID(), hello.Peer)
 	return got.ws, conn, open, hello
 }
 
@@ -167,7 +167,7 @@ func TestDashboardFederationTerminalSharedSizeAndTakeOver(t *testing.T) {
 		row := dashboardRemoteTerminalCatalog(t, fh, proto.CapSessionsWatch, proto.CapSessionsAttach)
 		server := httptest.NewServer(agentd.BuildDashboardHandlerForTest())
 		t.Cleanup(server.Close)
-		ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent="+row.Agent+"&mode=interactive&take_over=1", nil)
+		ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent="+row.Agent+"&mode=interactive&take_over=1", nil)
 		require.NoError(t, err)
 		defer ws.Close()
 		require.NoError(t, ws.SetReadDeadline(time.Now().Add(5*time.Second)))
@@ -175,7 +175,7 @@ func TestDashboardFederationTerminalSharedSizeAndTakeOver(t *testing.T) {
 		require.NoError(t, ws.ReadJSON(&closed))
 		require.Equal(t, "denied", closed["reason"])
 		require.Contains(t, closed["message"], "sessions.takeover")
-		require.Empty(t, fh.peer.envelopes(proto.KindSessionOpen), "a refused take-over never reaches the peer")
+		require.Empty(t, fh.Peer.Envelopes(proto.KindSessionOpen), "a refused take-over never reaches the peer")
 	})
 }
 
@@ -223,35 +223,35 @@ func TestDashboardFederationTerminalRefusalAndAuthority(t *testing.T) {
 	row := dashboardRemoteTerminalCatalog(t, fh, proto.CapSessionsWatch)
 	server := httptest.NewServer(agentd.BuildDashboardHandlerForTest())
 	t.Cleanup(server.Close)
-	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent="+row.Agent+"&mode=interactive", nil)
+	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent="+row.Agent+"&mode=interactive", nil)
 	require.NoError(t, err)
 	defer ws.Close()
 	require.NoError(t, ws.SetReadDeadline(time.Now().Add(5*time.Second)))
 	var closed map[string]any
 	require.NoError(t, ws.ReadJSON(&closed))
 	require.Equal(t, "denied", closed["reason"])
-	require.Empty(t, fh.peer.envelopes(proto.KindSessionOpen))
+	require.Empty(t, fh.Peer.Envelopes(proto.KindSessionOpen))
 	refused, err := db.ListAuditLog(db.AuditLogFilter{Verb: "sessions.attach.open"})
 	require.NoError(t, err)
 	require.Len(t, refused, 1)
 	require.GreaterOrEqual(t, refused[0].Status, 400)
 	require.Contains(t, refused[0].Detail, row.Agent)
 	for _, path := range []string{"/api/federation/terminal?mode=watch", "/api/federation/sessions"} {
-		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "GET", path, nil))
+		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "GET", path, nil))
 		require.Equal(t, 403, rec.Code)
 		mux := http.NewServeMux()
 		agentd.RegisterDashboardRoutesForTest(mux)
 		rec = testharness.Serve(mux, testharness.JSONRequest(t, "GET", path, nil))
 		require.Equal(t, 403, rec.Code)
 	}
-	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, "GET", "/api/federation/sessions?peer="+fh.peer.id.ID(), nil))
+	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, "GET", "/api/federation/sessions?peer="+fh.Peer.Id.ID(), nil))
 	require.Equal(t, 200, rec.Code)
 	var rows []map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rows))
 	require.Len(t, rows, 1)
 	require.Equal(t, true, rows[0]["watch"])
 	require.Equal(t, false, rows[0]["attach"])
-	require.Equal(t, fh.peer.id.ID(), rows[0]["instance"])
+	require.Equal(t, fh.Peer.Id.ID(), rows[0]["instance"])
 }
 
 func TestDashboardFederationTerminalRevocationAndIncarnation(t *testing.T) {
@@ -266,7 +266,7 @@ func TestDashboardFederationTerminalRevocationAndIncarnation(t *testing.T) {
 				row.Incarnation = "replacement-runtime"
 				caps = append(caps, proto.CapSessionsWatch)
 			}
-			fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
+			fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
 			var closed map[string]any
 			require.NoError(t, ws.ReadJSON(&closed))
 			require.Equal(t, change, closed["reason"])
@@ -280,7 +280,7 @@ func TestFederationTerminalPinnedBrowserSizeAndClosedReasons(t *testing.T) {
 	for _, change := range []string{"kicked", "revoked", "reincarnated", "relaunched", "ended"} {
 		t.Run(change, func(t *testing.T) {
 			fh := newFedHarness(t)
-			f, p := fh.f, fh.peer
+			f, p := fh.F, fh.Peer
 			const conv = "browser-pinned-target"
 			f.HaveGroup("team")
 			f.HaveConvWithTitle(conv, "pinned")
@@ -298,7 +298,7 @@ func TestFederationTerminalPinnedBrowserSizeAndClosedReasons(t *testing.T) {
 			kp, err := stream.NewKeyPair()
 			require.NoError(t, err)
 			open := proto.SessionOpenPayload{Agent: aid, Session: "browser-pinned-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, FixedSize: true, Cols: 80, Rows: 24}
-			p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
+			p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
 			answer := terminalAnswer(t, p, open.Stream)
 			require.True(t, answer.OK, answer.Reason)
 			require.Equal(t, 120, answer.Cols)
@@ -347,7 +347,7 @@ func TestFederationTerminalPinnedBrowserSizeAndClosedReasons(t *testing.T) {
 // back as the shared size. A take-over needs its own grant.
 func TestFederationTerminalSharedViewerSizesWindow(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "browser-owner-target"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "owner")
@@ -365,13 +365,13 @@ func TestFederationTerminalSharedViewerSizesWindow(t *testing.T) {
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	refused := proto.SessionOpenPayload{Agent: aid, Session: "browser-owner-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, FixedSize: true, ShareSize: true, TakeOver: true, Cols: 80, Rows: 24}
-	p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, refused))
+	p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, refused))
 	answer := terminalAnswer(t, p, refused.Stream)
 	require.False(t, answer.OK, "a watch grant alone does not allow a take-over")
 	require.Contains(t, answer.Reason, agentd.PermSessionsTakeover)
 
 	open := proto.SessionOpenPayload{Agent: aid, Session: "browser-owner-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, FixedSize: true, ShareSize: true, Cols: 80, Rows: 24}
-	p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
+	p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
 	answer = terminalAnswer(t, p, open.Stream)
 	require.True(t, answer.OK, answer.Reason)
 	require.True(t, answer.SharedSize)
@@ -411,14 +411,14 @@ func TestDashboardFederationTerminalViewerLimit(t *testing.T) {
 	}
 	server := httptest.NewServer(agentd.BuildDashboardHandlerForTest())
 	t.Cleanup(server.Close)
-	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent=agt_remote00001&mode=watch", nil)
+	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent=agt_remote00001&mode=watch", nil)
 	require.NoError(t, err)
 	defer ws.Close()
 	require.NoError(t, ws.SetReadDeadline(time.Now().Add(5*time.Second)))
 	var closed map[string]any
 	require.NoError(t, ws.ReadJSON(&closed))
 	require.Equal(t, "limit", closed["reason"])
-	require.Len(t, fh.peer.envelopes(proto.KindSessionOpen), 8)
+	require.Len(t, fh.Peer.Envelopes(proto.KindSessionOpen), 8)
 }
 
 func TestDashboardFederationTerminalRejectsForgedCredit(t *testing.T) {
@@ -454,7 +454,7 @@ func TestDashboardFederationTerminalShellNeedsShellCap(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&group=builders&shell=group&mode=interactive", nil)
+				ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&group=builders&shell=group&mode=interactive", nil)
 				if err != nil {
 					done <- result{err: err}
 					return
@@ -468,13 +468,13 @@ func TestDashboardFederationTerminalShellNeedsShellCap(t *testing.T) {
 				got := <-done
 				require.NoError(t, got.err)
 				require.Equal(t, "denied", got.closed["reason"])
-				require.Empty(t, fh.peer.envelopes(proto.KindSessionOpen))
+				require.Empty(t, fh.Peer.Envelopes(proto.KindSessionOpen))
 				return
 			}
 			var env *proto.Envelope
 			var open proto.SessionOpenPayload
 			fedEventually(t, "shell open sent", func() bool {
-				for _, e := range fh.peer.envelopes(proto.KindSessionOpen) {
+				for _, e := range fh.Peer.Envelopes(proto.KindSessionOpen) {
 					var p proto.SessionOpenPayload
 					if e.DecodePayload(&p) == nil && p.Shell == proto.ShellGroup && p.Group == "builders" && p.Agent == "" {
 						env, open = e, p
@@ -485,9 +485,9 @@ func TestDashboardFederationTerminalShellNeedsShellCap(t *testing.T) {
 			})
 			// Answer it (a refusal is enough), rather than leave the open to
 			// wait out its whole timeout for a peer that never replies.
-			answer := fh.peer.envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: "the agent is starting"})
+			answer := fh.Peer.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: "the agent is starting"})
 			answer.InReplyTo = env.ID
-			fh.peer.send(answer)
+			fh.Peer.Send(answer)
 			got := <-done
 			require.NoError(t, got.err)
 			require.Equal(t, "starting", got.closed["reason"], "the browser hears the peer's answer, not a timeout")
@@ -510,7 +510,7 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 	ws, _, first := dashboardTerminalOpen(t, fh, "watch")
 	caps := []string{proto.CapSessions, proto.CapSessionsWatch, proto.CapSessionsAttach}
 	catalog := func(sessions ...proto.CatalogSession) {
-		fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: sessions, SessionsAt: time.Now()}}}))
+		fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: caps, Sessions: sessions, SessionsAt: time.Now()}}}))
 	}
 	// The relaunch takes the pane down: the peer's catalog lists none.
 	catalog()
@@ -523,14 +523,14 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 	t.Cleanup(server.Close)
 	redial := func(refusal string) (proto.SessionOpenPayload, string) {
 		t.Helper()
-		previous := len(fh.peer.envelopes(proto.KindSessionOpen))
+		previous := len(fh.Peer.Envelopes(proto.KindSessionOpen))
 		type result struct {
 			reason string
 			err    error
 		}
 		done := make(chan result, 1)
 		go func() {
-			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent="+first.Agent+"&mode=watch", nil)
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent="+first.Agent+"&mode=watch", nil)
 			if err != nil {
 				done <- result{err: err}
 				return
@@ -544,7 +544,7 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 		}()
 		var env *proto.Envelope
 		fedEventually(t, "redial reaches the peer", func() bool {
-			es := fh.peer.envelopes(proto.KindSessionOpen)
+			es := fh.Peer.Envelopes(proto.KindSessionOpen)
 			if len(es) > previous {
 				env = es[len(es)-1]
 				return true
@@ -553,9 +553,9 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 		})
 		var open proto.SessionOpenPayload
 		require.NoError(t, env.DecodePayload(&open))
-		answer := fh.peer.envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: refusal})
+		answer := fh.Peer.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: refusal})
 		answer.InReplyTo = env.ID
-		fh.peer.send(answer)
+		fh.Peer.Send(answer)
 		got := <-done
 		require.NoError(t, got.err)
 		return open, got.reason
@@ -568,11 +568,11 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 	require.Empty(t, open.Session, "no session is named while the catalog lists none")
 	require.Empty(t, open.Incarnation)
 
-	catalogRequests := len(fh.peer.envelopes(proto.KindCatalogReq))
+	catalogRequests := len(fh.Peer.Envelopes(proto.KindCatalogReq))
 	_, reason = redial("session incarnation changed; list sessions again")
 	require.Equal(t, "starting", reason, "a newer launch than the catalog lists is waited for")
 	fedEventually(t, "a fresh catalog is asked for", func() bool {
-		return len(fh.peer.envelopes(proto.KindCatalogReq)) > catalogRequests
+		return len(fh.Peer.Envelopes(proto.KindCatalogReq)) > catalogRequests
 	})
 
 	_, reason = redial("advertised session is no longer live; list sessions again")
@@ -581,7 +581,7 @@ func TestDashboardFederationTerminalFollowsARelaunch(t *testing.T) {
 	// The catalog lists the new launch: the redial names it.
 	catalog(proto.CatalogSession{Agent: first.Agent, Session: "runtime-2", Incarnation: "relaunched-runtime", Name: "remote"})
 	fedEventually(t, "new launch listed", func() bool {
-		return strings.Contains(fedHuman(t, fh.f, "GET", "/v1/federation/sessions", nil).Body.String(), "relaunched-runtime")
+		return strings.Contains(fedHuman(t, fh.F, "GET", "/v1/federation/sessions", nil).Body.String(), "relaunched-runtime")
 	})
 	open, _ = redial("the agent is starting")
 	require.Equal(t, "runtime-2", open.Session)
@@ -597,12 +597,12 @@ func TestDashboardFederationTerminalOpensARelaunchingMember(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	const member = "agt_remote00001"
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
 		Name: "builders", Caps: []string{proto.CapSessions, proto.CapSessionsWatch},
 		Members: []proto.CatalogMember{{Agent: member, Name: "remote"}}, SessionsAt: time.Now(),
 	}}}))
 	fedEventually(t, "catalog received", func() bool {
-		raw, _, _ := db.GetFederationCatalog(fh.peer.id.ID())
+		raw, _, _ := db.GetFederationCatalog(fh.Peer.Id.ID())
 		return strings.Contains(raw, member)
 	})
 	server := httptest.NewServer(agentd.BuildDashboardHandlerForTest())
@@ -612,7 +612,7 @@ func TestDashboardFederationTerminalOpensARelaunchingMember(t *testing.T) {
 	dial := func(agentID string) <-chan string {
 		done := make(chan string, 1)
 		go func() {
-			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.peer.id.ID()+"&agent="+agentID+"&mode=watch", nil)
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/federation/terminal?peer="+fh.Peer.Id.ID()+"&agent="+agentID+"&mode=watch", nil)
 			if err != nil {
 				done <- "dial: " + err.Error()
 				return
@@ -631,12 +631,12 @@ func TestDashboardFederationTerminalOpensARelaunchingMember(t *testing.T) {
 	}
 
 	require.Equal(t, "denied", <-dial("agt_stranger01"))
-	require.Empty(t, fh.peer.envelopes(proto.KindSessionOpen), "an agent the catalog does not list is not asked about")
+	require.Empty(t, fh.Peer.Envelopes(proto.KindSessionOpen), "an agent the catalog does not list is not asked about")
 
 	closed := dial(member)
 	var env *proto.Envelope
 	fedEventually(t, "the open reaches the peer", func() bool {
-		es := fh.peer.envelopes(proto.KindSessionOpen)
+		es := fh.Peer.Envelopes(proto.KindSessionOpen)
 		if len(es) > 0 {
 			env = es[0]
 			return true
@@ -648,8 +648,8 @@ func TestDashboardFederationTerminalOpensARelaunchingMember(t *testing.T) {
 	require.Equal(t, member, open.Agent)
 	require.Equal(t, "builders", open.Group)
 	require.Empty(t, open.Session)
-	answer := fh.peer.envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: "the agent is starting"})
+	answer := fh.Peer.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, Reason: "the agent is starting"})
 	answer.InReplyTo = env.ID
-	fh.peer.send(answer)
+	fh.Peer.Send(answer)
 	require.Equal(t, "starting", <-closed)
 }

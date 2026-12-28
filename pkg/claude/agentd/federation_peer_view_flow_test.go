@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/binary"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,47 +18,11 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-type peerViewWire struct {
-	Method string      `json:"method"`
-	URI    string      `json:"uri"`
-	Status int         `json:"status"`
-	Header http.Header `json:"header"`
-	Body   []byte      `json:"body"`
-}
-
-func readPeerViewWire(t *testing.T, c *stream.Conn) peerViewWire {
-	t.Helper()
-	require.NoError(t, c.SetDeadline(time.Now().Add(eventNeverComes)))
-	var prefix [4]byte
-	_, err := io.ReadFull(c, prefix[:])
-	require.NoError(t, err)
-	size := binary.BigEndian.Uint32(prefix[:])
-	require.Less(t, size, uint32(12<<20))
-	raw := make([]byte, size)
-	_, err = io.ReadFull(c, raw)
-	require.NoError(t, err)
-	var out peerViewWire
-	require.NoError(t, json.Unmarshal(raw, &out))
-	return out
-}
-
-func writePeerViewWire(t *testing.T, c *stream.Conn, w peerViewWire) {
-	t.Helper()
-	raw, err := json.Marshal(w)
-	require.NoError(t, err)
-	var prefix [4]byte
-	binary.BigEndian.PutUint32(prefix[:], uint32(len(raw)))
-	_, err = c.Write(prefix[:])
-	require.NoError(t, err)
-	_, err = c.Write(raw)
-	require.NoError(t, err)
-}
-
 func acceptOutboundPeerView(t *testing.T, p *fedPeer, after int) *stream.Conn {
 	t.Helper()
 	var env *proto.Envelope
 	fedEventually(t, "peer view open", func() bool {
-		es := p.envelopes(proto.KindPeerViewOpen)
+		es := p.Envelopes(proto.KindPeerViewOpen)
 		if len(es) <= after {
 			return false
 		}
@@ -71,36 +33,23 @@ func acceptOutboundPeerView(t *testing.T, p *fedPeer, after int) *stream.Conn {
 	require.NoError(t, env.DecodePayload(&payload))
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	answer := p.envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: payload.Stream, OK: true, Key: kp.Pub, AgentPrincipal: payload.Agent != nil})
+	answer := p.Envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: payload.Stream, OK: true, Key: kp.Pub, AgentPrincipal: payload.Agent != nil})
 	answer.InReplyTo = "wrong-request"
-	p.send(answer)
+	p.Send(answer)
 	answer.InReplyTo = env.ID
-	p.send(answer)
+	p.Send(answer)
 	return fedPeerStream(t, p, payload.Stream, kp, payload.Key, false)
-}
-
-func openInboundPeerView(t *testing.T, p *fedPeer) *stream.Conn {
-	t.Helper()
-	kp, err := stream.NewKeyPair()
-	require.NoError(t, err)
-	sid := proto.NewEnvelopeID()
-	env := p.envelope(proto.KindPeerViewOpen, proto.Endpoint{}, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub})
-	p.send(env)
-	var answer proto.PeerViewAnswerPayload
-	require.NoError(t, p.awaitAnswer(proto.KindPeerViewAnswer, env.ID).DecodePayload(&answer))
-	require.True(t, answer.OK, answer.Reason)
-	return fedPeerStream(t, p, sid, kp, answer.Key, true)
 }
 
 func TestFederationPeerViewProxyWireAndFailures(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	p := fh.peer
+	p := fh.Peer
 	h := agentd.BuildDashboardHandlerForTest()
 	request := func(method, tail string, body any) chan *httptest.ResponseRecorder {
 		t.Helper()
 		ch := make(chan *httptest.ResponseRecorder, 1)
-		req := testharness.JSONRequest(t, method, "/api/peer/"+p.id.ID()+"/"+tail, body)
+		req := testharness.JSONRequest(t, method, "/api/peer/"+p.Id.ID()+"/"+tail, body)
 		req.Header.Set("Authorization", "Bearer private-token")
 		req.Header.Set("If-None-Match", `"map-version"`)
 		go func() { ch <- testharness.Serve(h, req) }()
@@ -166,19 +115,19 @@ func TestFederationPeerViewProxyWireAndFailures(t *testing.T) {
 	// A slow peer cannot hang the browser, even if it never answers the open.
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.id.ID()+"/snapshot", nil).WithContext(ctx))
+	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.Id.ID()+"/snapshot", nil).WithContext(ctx))
 	require.Equal(t, 504, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "peer_timeout")
 	require.Contains(t, rec.Body.String(), "last_seen")
 	// With no live runtime, fail immediately rather than starting a retry loop.
 	agentd.ResetFederationForTest()
-	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.id.ID()+"/snapshot", nil))
+	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.Id.ID()+"/snapshot", nil))
 	require.Equal(t, 502, rec.Code)
 	require.Contains(t, rec.Body.String(), "peer_unreachable")
 	require.Contains(t, rec.Body.String(), "peer_offline")
-	_, err := db.UntrustFederationPeer(p.id.ID())
+	_, err := db.UntrustFederationPeer(p.Id.ID())
 	require.NoError(t, err)
-	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.id.ID()+"/snapshot", nil))
+	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/peer/"+p.Id.ID()+"/snapshot", nil))
 	require.Equal(t, 403, rec.Code)
 	require.Contains(t, rec.Body.String(), "not_trusted")
 }
@@ -189,9 +138,9 @@ func TestFederationPeerViewProxyWireAndFailures(t *testing.T) {
 func TestFederationPeerViewProxyGzipsReplies(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	p := fh.peer
+	p := fh.Peer
 	h := agentd.BuildDashboardHandlerForTest()
-	req := testharness.JSONRequest(t, "GET", "/api/peer/"+p.id.ID()+"/snapshot?static_version=v1", nil)
+	req := testharness.JSONRequest(t, "GET", "/api/peer/"+p.Id.ID()+"/snapshot?static_version=v1", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	ch := make(chan *httptest.ResponseRecorder, 1)
 	go func() { ch <- testharness.Serve(h, req) }()
@@ -225,7 +174,7 @@ func TestFederationPeerViewProxyGzipsReplies(t *testing.T) {
 
 func TestFederationPeerViewIncomingDispatcherAndRevocation(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("visible")
 	f.HaveGroup("secret")
 	f.HaveConvWithTitle("visible-conv", "shown")
@@ -267,7 +216,7 @@ func TestFederationPeerViewIncomingDispatcherAndRevocation(t *testing.T) {
 	// Trust is checked at dispatch, not only when the stream was opened.
 	c = openInboundPeerView(t, p)
 	defer c.Close()
-	_, err = db.UntrustFederationPeer(p.id.ID())
+	_, err = db.UntrustFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	writePeerViewWire(t, c, peerViewWire{Method: "GET", URI: "/api/snapshot"})
 	reply = readPeerViewWire(t, c)
@@ -276,15 +225,15 @@ func TestFederationPeerViewIncomingDispatcherAndRevocation(t *testing.T) {
 
 func TestFederationPeerViewOperatorAPI(t *testing.T) {
 	fh := newFedHarness(t)
-	local := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/node-summary", nil)
+	local := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/node-summary", nil)
 	require.Equal(t, 200, local.Code, local.Body.String())
 	require.Contains(t, local.Body.String(), "shared_agents")
 	require.NotEmpty(t, local.Header().Get("ETag"))
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		done <- fedHuman(t, fh.f, http.MethodGet, "/v1/federation/peer/bob/node-summary?scope=visible", nil)
+		done <- fedHuman(t, fh.F, http.MethodGet, "/v1/federation/peer/bob/node-summary?scope=visible", nil)
 	}()
-	conn := acceptOutboundPeerView(t, fh.peer, 0)
+	conn := acceptOutboundPeerView(t, fh.Peer, 0)
 	request := readPeerViewWire(t, conn)
 	require.Equal(t, "/api/node-summary?scope=visible", request.URI)
 	writePeerViewWire(t, conn, peerViewWire{Status: 200, Body: []byte(`{"shared_groups":0,"peer_view":{"omitted":[]}}`), Header: http.Header{"Cache-Control": {"public, max-age=31536000"}}})
@@ -296,11 +245,11 @@ func TestFederationPeerViewOperatorAPI(t *testing.T) {
 		t.Fatal("operator proxy did not return")
 	}
 	_ = conn.Close()
-	unknown := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/peer/unknown/snapshot", nil)
+	unknown := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/peer/unknown/snapshot", nil)
 	require.Equal(t, 404, unknown.Code)
-	fh.f.HaveEnrolledAgent("reader")
+	fh.F.HaveEnrolledAgent("reader")
 	for _, path := range []string{"/v1/federation/node-summary", "/v1/federation/peer/bob/snapshot"} {
-		rec := testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, path, nil), "reader"))
+		rec := testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, path, nil), "reader"))
 		require.Equal(t, 403, rec.Code, rec.Body.String())
 	}
 }

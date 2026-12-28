@@ -17,33 +17,33 @@ import (
 // "Also future Stewards" is the old Default save and ends both.
 func TestSteward_RevokeThisStewardOnlyKeepsTheStoredGrant(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/permissions", map[string]any{
+	first := c.Summon()
+	rec := c.Post("/api/permissions", map[string]any{
 		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "grant", agentd.PermNodeExec: "grant"},
 		"carry": map[string]bool{agentd.PermAgentStop: true, agentd.PermNodeExec: true},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 
 	// This Steward only.
-	rec = c.post("/api/permissions", map[string]any{
+	rec = c.Post("/api/permissions", map[string]any{
 		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "default"}, "carry": map[string]bool{agentd.PermAgentStop: true},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	assert.Equal(t, "", stewardOverride(t, first, agentd.PermAgentStop), "off the running Steward")
 
 	// Also future Stewards.
-	rec = c.post("/api/permissions", map[string]any{
+	rec = c.Post("/api/permissions", map[string]any{
 		"conv": first, "overrides": map[string]string{agentd.PermNodeExec: "default"}, "carry": map[string]bool{agentd.PermNodeExec: false},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 
-	c.shutDown(first)
-	second := c.summon()
+	c.ShutDown(first)
+	second := c.Summon()
 	assert.Equal(t, "grant", stewardOverride(t, second, agentd.PermAgentStop), "still stored for later Stewards")
 	assert.Equal(t, "", stewardOverride(t, second, agentd.PermNodeExec), "ended for later Stewards too")
 
 	// Keeping something that is not stored is refused, and changes nothing.
-	rec = c.post("/api/permissions", map[string]any{
+	rec = c.Post("/api/permissions", map[string]any{
 		"conv": second, "overrides": map[string]string{agentd.PermAgentDelete: "default"}, "carry": map[string]bool{agentd.PermAgentDelete: true},
 	})
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
@@ -53,15 +53,15 @@ func TestSteward_RevokeThisStewardOnlyKeepsTheStoredGrant(t *testing.T) {
 // group's permissions.
 func TestSteward_ElevatedInheritedNamesItsGroup(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
-	agentID := c.agentID(conv)
-	c.f.HaveGroup("ops")
-	c.f.HaveMember("ops", conv)
+	conv := c.Summon()
+	agentID := c.AgentID(conv)
+	c.F.HaveGroup("ops")
+	c.F.HaveMember("ops", conv)
 	g, err := db.GetAgentGroupByName("ops")
 	require.NoError(t, err)
 	require.NoError(t, db.ReplaceAgentGroupPermissions(g.ID, []string{agentd.PermAgentSpawn}, "test"))
 
-	rec := testharness.Serve(c.dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
+	rec := testharness.Serve(c.Dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	var snap struct {
 		Elevated map[string]struct {
@@ -78,17 +78,17 @@ func TestSteward_ElevatedInheritedNamesItsGroup(t *testing.T) {
 // running Steward holds for the same slug, whatever carry choice comes with it.
 func TestSteward_RevokeNeverLiftsAStoredDeny(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/permissions", map[string]any{
+	first := c.Summon()
+	rec := c.Post("/api/permissions", map[string]any{
 		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "deny"}, "carry": map[string]bool{agentd.PermAgentStop: true},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	rec = c.post("/api/permissions", map[string]any{"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "grant"}})
+	rec = c.Post("/api/permissions", map[string]any{"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "grant"}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	rec = c.post("/api/permissions", map[string]any{
+	rec = c.Post("/api/permissions", map[string]any{
 		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "default"}, "carry": map[string]bool{agentd.PermAgentStop: false},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(first)
-	assert.Equal(t, "deny", stewardOverride(t, c.summon(), agentd.PermAgentStop), "the stored deny holds")
+	c.ShutDown(first)
+	assert.Equal(t, "deny", stewardOverride(t, c.Summon(), agentd.PermAgentStop), "the stored deny holds")
 }

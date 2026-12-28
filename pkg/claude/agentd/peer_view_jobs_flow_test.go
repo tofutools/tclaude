@@ -18,7 +18,7 @@ import (
 // that started it.
 func TestPeerViewLongOperationRunsAsJob(t *testing.T) {
 	fh := newFedHarness(t)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	cleanup := func() *httptest.ResponseRecorder {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/worktrees/cleanup", map[string]any{"paths": []string{}}))
 	}
@@ -62,10 +62,10 @@ func TestPeerViewLongOperationRunsAsJob(t *testing.T) {
 func TestFederationPeerViewProxyAwaitsAJob(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	p := fh.peer
+	p := fh.Peer
 	h := agentd.BuildDashboardHandlerForTest()
 	ch := make(chan *httptest.ResponseRecorder, 1)
-	req := testharness.JSONRequest(t, "POST", "/api/peer/"+p.id.ID()+"/git-repositories/batch", map[string]any{"requests": []any{}})
+	req := testharness.JSONRequest(t, "POST", "/api/peer/"+p.Id.ID()+"/git-repositories/batch", map[string]any{"requests": []any{}})
 	go func() { ch <- testharness.Serve(h, req) }()
 
 	conn := acceptOutboundPeerView(t, p, 0)
@@ -99,10 +99,10 @@ func TestFederationPeerViewProxyAwaitsAJob(t *testing.T) {
 func TestFederationPeerViewProxyAwaitsOnlyJobRoutes(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	p := fh.peer
+	p := fh.Peer
 	h := agentd.BuildDashboardHandlerForTest()
 	ch := make(chan *httptest.ResponseRecorder, 1)
-	req := testharness.JSONRequest(t, "POST", "/api/peer/"+p.id.ID()+"/operator-message", map[string]any{"to": "x", "body": "y"})
+	req := testharness.JSONRequest(t, "POST", "/api/peer/"+p.Id.ID()+"/operator-message", map[string]any{"to": "x", "body": "y"})
 	go func() { ch <- testharness.Serve(h, req) }()
 	conn := acceptOutboundPeerView(t, p, 0)
 	_ = readPeerViewWire(t, conn)

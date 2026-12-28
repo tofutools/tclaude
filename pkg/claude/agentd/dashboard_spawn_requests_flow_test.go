@@ -17,7 +17,7 @@ import (
 
 func TestDashboardFederationSpawnRequestsAndOutbox(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	f.HaveGroup("team")
 	require.Equal(t, 200, fedGrantCaps(t, f, "POST", "/v1/federation/grants", map[string]any{"group": "team", "peer": "bob", "caps": []string{"mail"}}).Code)
@@ -30,8 +30,8 @@ func TestDashboardFederationSpawnRequestsAndOutbox(t *testing.T) {
 		return rec
 	}
 	for _, name := range []string{"approve-me", "deny-me", "abandon-me"} {
-		env := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: name, Brief: "review the change"})
-		p.send(env)
+		env := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: name, Brief: "review the change"})
+		p.Send(env)
 		require.Equal(t, proto.AckAccepted, fedAckFor(t, p, env.ID).Status)
 	}
 	var rows []struct {
@@ -69,8 +69,8 @@ func TestDashboardFederationSpawnRequestsAndOutbox(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, db.FedSpawnPending, pending.Status)
 	// Outgoing requests use the same catalog admission and durable outbox as CLI.
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapMail, proto.CapSpawn}}}}))
-	fedEventually(t, "remote catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return raw != "" })
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapMail, proto.CapSpawn}}}}))
+	fedEventually(t, "remote catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.Id.ID()); return raw != "" })
 	rec = call("POST", "spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "build the thing"}, 200)
 	var sent struct {
 		ID string `json:"envelope_id"`
@@ -90,7 +90,7 @@ func TestDashboardFederationSpawnRequestsAndOutbox(t *testing.T) {
 		}
 	}
 	require.True(t, found)
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

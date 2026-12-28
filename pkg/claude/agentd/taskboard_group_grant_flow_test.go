@@ -105,14 +105,14 @@ func TestTaskboardGroupGrantOpensAnotherGroupsBoard(t *testing.T) {
 // node plays bob's receiving side for itself, as the other --peer CLI tests do.
 func TestTaskboardGroupGrantReachesAPeersBoard(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	cfg, err := config.Load()
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const member = "019fe740-43a4-7023-b8ae-0000000a7b01"
 	f.HaveEnrolledAgent(member)
 	f.HaveGroup("website")
@@ -127,7 +127,7 @@ func TestTaskboardGroupGrantReachesAPeersBoard(t *testing.T) {
 		for _, g := range groups {
 			cat.Groups = append(cat.Groups, proto.CatalogGroup{Name: g})
 		}
-		p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, cat))
+		p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, cat))
 		fedEventually(t, "catalog stored", func() bool { after, _, _ := db.GetFederationCatalog(inst); return after != before && after != "" })
 	}
 	sendCatalog("other")
@@ -195,9 +195,9 @@ func TestTaskboardGroupGrantReachesAPeersBoard(t *testing.T) {
 // A linked node reaching the editor as local does not see this node's peers.
 func TestPermissionScopeValues_PeerCatalogue(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
-	inst := p.id.ID()
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "crew"}, {Name: "ops"}}}))
+	p := fh.Peer
+	inst := p.Id.ID()
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "crew"}, {Name: "ops"}}}))
 	fedEventually(t, "catalog stored", func() bool { raw, _, _ := db.GetFederationCatalog(inst); return raw != "" })
 	mux := agentd.BuildDashboardHandlerForTest()
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))

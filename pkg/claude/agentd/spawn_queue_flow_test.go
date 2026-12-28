@@ -21,18 +21,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
-func setCapacity(t *testing.T, k config.CapacityConfig) {
-	t.Helper()
-	_, err := config.Update(func(c *config.Config, e error) error {
-		if e != nil {
-			return e
-		}
-		c.Capacity = &k
-		return nil
-	})
-	require.NoError(t, err)
-}
-
 func spawnQueueList(t *testing.T, f *testharness.Flow, asAgent string) (agent.SpawnQueueList, string) {
 	t.Helper()
 	r := testharness.JSONRequest(t, http.MethodGet, "/v1/spawn-queue", nil)

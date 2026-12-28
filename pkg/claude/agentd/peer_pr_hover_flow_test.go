@@ -26,7 +26,7 @@ func TestPeerViewPRHoverCardsUnrestrictedOnly(t *testing.T) {
 	t.Cleanup(agentd.SetPRChecksResolverForTest(func(string) (string, bool) {
 		return `[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]`, true
 	}))
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	paths := []string{"/api/pr-details?url=" + url.QueryEscape(prURL), "/api/pr-checks?url=" + url.QueryEscape(prURL)}
 
 	for _, path := range paths {
@@ -34,7 +34,7 @@ func TestPeerViewPRHoverCardsUnrestrictedOnly(t *testing.T) {
 		require.Equalf(t, http.StatusForbidden, rec.Code, "restricted peer %s: %s", path, rec.Body.String())
 	}
 
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

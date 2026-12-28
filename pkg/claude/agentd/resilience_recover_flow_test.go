@@ -23,7 +23,7 @@ import (
 // one agent signed by signer, sealed to this node's key.
 func fedPeerSnapshot(t *testing.T, fh *fedHarness, conv string, signer *proto.Identity) []byte {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodGet, "/v1/agent-bundle/export?agent="+conv+"&history=true&format=paf", nil)
+	rec := fedHuman(t, fh.F, http.MethodGet, "/v1/agent-bundle/export?agent="+conv+"&history=true&format=paf", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	raw := rec.Body.Bytes()
 	a, err := paf.Open(bytes.NewReader(raw), int64(len(raw)), paf.Options{})
@@ -32,7 +32,7 @@ func fedPeerSnapshot(t *testing.T, fh *fedHarness, conv string, signer *proto.Id
 	_, err = privacy.AddConsent(a, &signed, privacy.ConsentRequest{By: "test", Audience: privacy.AudienceSelf}, paf.DefaultLimits(), paf.Producer{Name: "test", Version: "0"},
 		paf.SigningKey{Key: signer.Priv, KeyID: signer.ID(), Signer: &paf.Signer{Kind: "instance"}})
 	require.NoError(t, err)
-	key, ok := fh.peer.cl.LookupKey(fh.peer.agentdID)
+	key, ok := fh.Peer.Cl.LookupKey(fh.Peer.AgentdID)
 	require.True(t, ok)
 	r, err := seal.Recipient(ed25519.PublicKey(key))
 	require.NoError(t, err)
@@ -43,7 +43,7 @@ func fedPeerSnapshot(t *testing.T, fh *fedHarness, conv string, signer *proto.Id
 
 func TestResilience_RecoverHeldSnapshotKeepsAgentID(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("recovered")
 	const conv = "019fe740-43a4-7023-b8ae-1ee64459f2d3"
 	f.HaveAliveSession(conv, "lost", "lost-pane", testutil.CanonicalTempDir(t))
@@ -51,13 +51,13 @@ func TestResilience_RecoverHeldSnapshotKeepsAgentID(t *testing.T) {
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 
 	now := time.Now().UTC().Truncate(time.Second)
-	good := fedSendSnapshot(t, p, fedPeerSnapshot(t, fh, conv, p.id), now, 5)
+	good := fedSendSnapshot(t, p, fedPeerSnapshot(t, fh, conv, p.Id), now, 5)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, good.ID).Status)
 	stranger, err := proto.NewIdentity()
 	require.NoError(t, err)
 	forged := fedSendSnapshot(t, p, fedPeerSnapshot(t, fh, conv, stranger), now.Add(-time.Hour), 5)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, forged.ID).Status)
-	older := fedSendSnapshot(t, p, fedPeerSnapshot(t, fh, conv, p.id), now.Add(-2*time.Hour), 5)
+	older := fedSendSnapshot(t, p, fedPeerSnapshot(t, fh, conv, p.Id), now.Add(-2*time.Hour), 5)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, older.ID).Status)
 	fedEventually(t, "snapshots held", func() bool { return len(fedHeld(t, f).Held) == 3 })
 

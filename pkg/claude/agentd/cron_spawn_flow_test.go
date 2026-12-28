@@ -14,24 +14,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-func cronSpawnFixture(t *testing.T, policy string, maxLive int) (*testharness.Flow, *db.AgentCronJob) {
-	t.Helper()
-	f := triggerFlow(t)
-	f.HaveGroup("alpha")
-	_, err := db.SetAgentGroupDefaultCwd("alpha", t.TempDir())
-	require.NoError(t, err)
-	_, err = db.CreateSpawnProfile(&db.SpawnProfile{Name: "scanner", Harness: "claude", Model: "sonnet"})
-	require.NoError(t, err)
-	job := createCronAsHuman(t, f, map[string]any{
-		"name": "flaky-scanner", "target": "group:alpha", "interval": "8h",
-		"action_kind": "spawn", "spawn_profile": "scanner",
-		"spawn_instruction_template": "Check Linear for flaky-test tickets at {{fire_time}}; fix one unless a PR already exists.",
-		"spawn_name_template":        "flaky-scanner-{{fire_time}}",
-		"spawn_concurrency_policy":   policy, "spawn_max_live_workers": maxLive,
-	})
-	return f, job
-}
-
 // runCronNowWithDetail is runCronNow plus the recorded failure message, for
 // tests that must prove WHICH gate decided rather than merely that something
 // refused. run-now answers with the status alone; the reason is written to the
@@ -43,17 +25,6 @@ func runCronNowWithDetail(t *testing.T, f *testharness.Flow, id int64) (string, 
 	require.NoError(t, err)
 	require.NotEmpty(t, runs, "a fire must leave a run row")
 	return status, runs[0].ErrorMsg
-}
-
-func runCronNow(t *testing.T, f *testharness.Flow, id int64) string {
-	t.Helper()
-	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/cron/%d/run-now", id), nil)))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var out struct {
-		Status string `json:"status"`
-	}
-	testharness.DecodeJSON(t, rec, &out)
-	return out.Status
 }
 
 func TestCronSpawnConcurrencyPolicies(t *testing.T) {

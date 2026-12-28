@@ -19,53 +19,6 @@ import (
 // side), then the node whose group is looked at (its receiving side), with
 // the scripted peer playing the other node over the real signed protocol.
 
-const linkRemoteGroup = "grp_88888888888888888888888888888888"
-
-// openTwoWayLink links group here with the peer's "counterslop" in both
-// directions, the peer accepting everything, and returns the two edges.
-func openTwoWayLink(t *testing.T, fh *fedHarness, group string, body map[string]any) (out, in xlinkRow) {
-	t.Helper()
-	f, p := fh.f, fh.peer
-	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
-	fedEventually(t, "link capable catalog", func() bool {
-		raw, _, _ := db.GetFederationCatalog(p.id.ID())
-		return strings.Contains(raw, linkRemoteGroup)
-	})
-	req := map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers, "bidir": true}
-	for k, v := range body {
-		req[k] = v
-	}
-	rec := fedHuman(t, f, http.MethodPost, "/v1/groups/"+group+"/links", req)
-	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	var proposal proto.PeerProposalPayload
-	fedEventually(t, "two-way proposal at peer", func() bool {
-		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
-		if len(envs) == 0 {
-			return false
-		}
-		require.NoError(t, envs[len(envs)-1].DecodePayload(&proposal))
-		return true
-	})
-	all, applied := []string{}, []string{}
-	for _, item := range proposal.Items {
-		all = append(all, item.ID)
-		if item.Kind == proto.ProposalGroupLink {
-			applied = append(applied, item.ID)
-		}
-	}
-	decision := proto.PeerProposalDecisionPayload{ID: proposal.ID, Revision: 1, RevisionHash: proposalDigest(t, proposal), Decision: "accept", ItemIDs: all, AppliedIDs: applied}
-	id := sendProposalControl(p, proto.KindPeerProposalDecision, decision)
-	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, id).Status)
-	fedEventually(t, "both directions active", func() bool {
-		links := groupXLinks(t, f, group)
-		return links["out"].LocalState == "active" && links["out"].RemoteState == "active" &&
-			links["in"].LocalState == "active" && links["in"].RemoteState == "active"
-	})
-	links := groupXLinks(t, f, group)
-	return links["out"], links["in"]
-}
-
 func setLinkMemberVisibility(t *testing.T, f *testharness.Flow, group, id string, visible bool) {
 	t.Helper()
 	rec := fedHuman(t, f, http.MethodPatch, "/v1/groups/"+group+"/links/"+id, map[string]any{"member_visibility": visible})
@@ -79,7 +32,7 @@ func setLinkMemberVisibility(t *testing.T, f *testharness.Flow, group, id string
 // explicit deny.
 func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("counterslop")
 	const member, outsider = "link-viewer-000001", "link-outsider-0001"
 	f.HaveConvWithTitle(member, "viewer")
@@ -152,7 +105,7 @@ func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 	require.Contains(t, perms.Effective, agentd.PermAgentsStatusRead)
 	prov := perms.Provenance[agentd.PermAgentsStatusRead]
 	require.True(t, strings.HasPrefix(prov, "link:link "+out.ID+": counterslop -> counterslop@bob"), prov)
-	require.Contains(t, prov, "peer="+p.id.ID()+"/counterslop")
+	require.Contains(t, prov, "peer="+p.Id.ID()+"/counterslop")
 
 	// This node's half can be turned off and on again.
 	setLinkMemberVisibility(t, f, g.Name, out.ID, false)
@@ -183,7 +136,7 @@ func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 // sharing it, until the link or its visibility goes.
 func TestFederation_InboundLinkSharesMemberStatusWithTheLinkingPeer(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("counterslop")
 	const alice = "link-alice-0000001"
 	f.HaveConvWithTitle(alice, "alice")
@@ -195,7 +148,7 @@ func TestFederation_InboundLinkSharesMemberStatusWithTheLinkingPeer(t *testing.T
 
 	latest := func() *proto.CatalogGroup {
 		agentd.FlushFederationOutboxForTest()
-		es := p.envelopes(proto.KindCatalog)
+		es := p.Envelopes(proto.KindCatalog)
 		if len(es) == 0 {
 			return nil
 		}
@@ -238,8 +191,8 @@ func TestFederation_InboundLinkSharesMemberStatusWithTheLinkingPeer(t *testing.T
 // messages only then.
 func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
-	bob := p.id.ID()
+	f, p := fh.F, fh.Peer
+	bob := p.Id.ID()
 	linked, shared := f.HaveGroup("counterslop"), f.HaveGroup("shared")
 	const alice, carol = "link-alice-0000001", "link-carol-0000001"
 	for conv, group := range map[string]string{alice: linked.Name, carol: shared.Name} {
@@ -253,7 +206,7 @@ func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
 	// on, and whether carol's status is among them.
 	told := func(from int, status string) (groups map[string]bool, carols bool) {
 		groups = map[string]bool{}
-		for _, e := range p.envelopes(proto.KindAgentStatusUpdate)[from:] {
+		for _, e := range p.Envelopes(proto.KindAgentStatusUpdate)[from:] {
 			var u proto.AgentStatusUpdatePayload
 			require.NoError(t, e.DecodePayload(&u))
 			for _, g := range u.Groups {
@@ -268,7 +221,7 @@ func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
 	fedEventually(t, "the linked group's status is sent", func() bool { groups, _ := told(0, ""); return groups[linked.Name] })
 
 	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
-	from := len(p.envelopes(proto.KindAgentStatusUpdate))
+	from := len(p.Envelopes(proto.KindAgentStatusUpdate))
 	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "label": "bob"}).Code)
 	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: bob, Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(shared.ID)}))
 	require.False(t, allows(linked.ID), "while it isn't shared")
@@ -288,7 +241,7 @@ func TestFederation_LinkMemberStatusFollowsTheGroupsSharing(t *testing.T) {
 // out when creating the link; both of this node's halves stay off.
 func TestFederation_LinkCreatedWithoutMemberVisibility(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	g := f.HaveGroup("counterslop")
 	out, in := openTwoWayLink(t, fh, g.Name, map[string]any{"member_visibility": false})
 	for _, id := range []string{out.ID, in.ID} {
@@ -307,28 +260,28 @@ func TestFederation_LinkCreatedWithoutMemberVisibility(t *testing.T) {
 // authorizes the edge alone; messaging over it still works.
 func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	auto, manual := f.HaveGroup("auto-ingress"), f.HaveGroup("manual-ingress")
 	autoID, err := db.FederationGroupIdentity(auto.ID)
 	require.NoError(t, err)
 	manualID, err := db.FederationGroupIdentity(manual.ID)
 	require.NoError(t, err)
 	for _, g := range []int64{auto.ID, manual.ID} {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g)}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g)}))
 	}
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(auto.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(auto.ID)}))
 	item := func(gid, name string) proto.ProposalItem {
-		return proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: name, Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+		return proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.AgentdID, GroupID: gid, GroupName: name, Source: p.Id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
 	}
 	autoItem, manualItem := item(autoID, auto.Name), item(manualID, manual.Name)
-	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{autoItem, manualItem}}
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.Id.ID(), Author: p.Id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{autoItem, manualItem}}
 	sendProposalControl(p, proto.KindPeerProposal, proposal)
 	autoLink := "xlink_" + proposal.ID + "_" + autoItem.ID
 	fedEventually(t, "the delegated ingress auto-applies", func() bool {
 		l, _ := db.GetFederationGroupLink(autoLink)
 		return l != nil && l.LocalState == "active"
 	})
-	require.Equal(t, xlinkFlags{members: "off", messaging: "on"}, groupXLinkFlags(t, f, auto.Name, autoLink),
+	require.Equal(t, xlinkFlags{Members: "off", Messaging: "on"}, groupXLinkFlags(t, f, auto.Name, autoLink),
 		"a delegation authorizes the edge, not sharing who is in the group")
 
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 1, "decision": "accept_items", "item_ids": []string{manualItem.ID}})
@@ -338,9 +291,9 @@ func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *test
 		l, _ := db.GetFederationGroupLink(manualLink)
 		return l != nil && l.LocalState == "active"
 	})
-	require.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, manual.Name, manualLink),
+	require.Equal(t, xlinkFlags{Members: "on", Messaging: "on"}, groupXLinkFlags(t, f, manual.Name, manualLink),
 		"the operator accepted the link, and member visibility is on by default")
-	require.Equal(t, "off", groupXLinkFlags(t, f, auto.Name, autoLink).members, "accepting another item does not share this one")
+	require.Equal(t, "off", groupXLinkFlags(t, f, auto.Name, autoLink).Members, "accepting another item does not share this one")
 	require.True(t, linkChannelsOff(t, autoLink), "nor does a delegation open the chat channels")
 	require.False(t, linkChannelsOff(t, manualLink))
 }
@@ -351,45 +304,40 @@ func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *test
 // groups.link.accept delegation, keeps our group's member status withheld.
 func TestFederation_PeerCounterAddingAnInboundLinkDoesNotShareMembers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	source, target := f.HaveGroup("our-source"), f.HaveGroup("delegated-target")
 	targetID, err := db.FederationGroupIdentity(target.ID)
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(target.ID)}))
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(target.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(target.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(target.ID)}))
 	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
-	fedEventually(t, "catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, linkRemoteGroup) })
+	fedEventually(t, "catalog", func() bool {
+		raw, _, _ := db.GetFederationCatalog(p.Id.ID())
+		return strings.Contains(raw, linkRemoteGroup)
+	})
 	created := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers})
 	require.Equal(t, http.StatusAccepted, created.Code, created.Body.String())
 	var original proto.PeerProposalPayload
 	fedEventually(t, "our proposal at the peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
+		envs := p.Envelopes(proto.KindPeerProposal)
 		if len(envs) == 0 {
 			return false
 		}
 		require.NoError(t, envs[len(envs)-1].DecodePayload(&original))
 		return true
 	})
-	added := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: targetID, GroupName: target.Name, Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	added := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.AgentdID, GroupID: targetID, GroupName: target.Name, Source: p.Id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
 	counter := original
 	counter.Items = append(append([]proto.ProposalItem(nil), original.Items...), added)
-	counter.Author, counter.Revision, counter.PreviousHash = p.id.ID(), 2, proposalDigest(t, original)
+	counter.Author, counter.Revision, counter.PreviousHash = p.Id.ID(), 2, proposalDigest(t, original)
 	sendProposalControl(p, proto.KindPeerProposal, counter)
 	addedLink := "xlink_" + original.ID + "_" + added.ID
 	fedEventually(t, "the peer-added inbound edge auto-applies", func() bool {
 		l, _ := db.GetFederationGroupLink(addedLink)
 		return l != nil && l.LocalState == "active"
 	})
-	require.Equal(t, xlinkFlags{members: "off", messaging: "on"}, groupXLinkFlags(t, f, target.Name, addedLink),
+	require.Equal(t, xlinkFlags{Members: "off", Messaging: "on"}, groupXLinkFlags(t, f, target.Name, addedLink),
 		"an edge the peer added under a delegation does not share our members")
 	require.True(t, linkChannelsOff(t, addedLink))
-}
-
-func linkChannelsOff(t *testing.T, id string) bool {
-	t.Helper()
-	l, err := db.GetFederationGroupLink(id)
-	require.NoError(t, err)
-	require.NotNil(t, l)
-	return l.ChannelsOff
 }

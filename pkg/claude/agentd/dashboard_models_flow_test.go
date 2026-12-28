@@ -29,7 +29,7 @@ func TestDashboardFederationModelsSharedHandlers(t *testing.T) {
 	require.NotContains(t, rec.Body.String(), "provider-secret")
 	require.NotContains(t, rec.Body.String(), "credential")
 	require.Contains(t, rec.Body.String(), "test-model")
-	lease := db.ModelProxyLease{ID: proto.NewEnvelopeID(), Peer: fh.peer.id.ID(), Request: proto.NewEnvelopeID(), Proxy: "model", IdleSeconds: 3600}
+	lease := db.ModelProxyLease{ID: proto.NewEnvelopeID(), Peer: fh.Peer.Id.ID(), Request: proto.NewEnvelopeID(), Proxy: "model", IdleSeconds: 3600}
 	require.NoError(t, db.IssueModelProxyLease(lease))
 	var leases []db.ModelProxyLease
 	require.NoError(t, json.Unmarshal(call("GET", "leases", nil, 200).Body.Bytes(), &leases))
@@ -46,7 +46,7 @@ func TestDashboardFederationModelsSharedHandlers(t *testing.T) {
 			if prefix == "/api/federation/models/" {
 				got = testharness.Serve(h, req)
 			} else {
-				got = testharness.Serve(fh.f.Mux, agentd.AsHumanPeer(req))
+				got = testharness.Serve(fh.F.Mux, agentd.AsHumanPeer(req))
 			}
 			require.Equal(t, 200, got.Code, got.Body.String())
 		}
@@ -63,7 +63,7 @@ func TestDashboardFederationModelsSharedHandlers(t *testing.T) {
 	require.JSONEq(t, `{"revoked":true}`, call("POST", "leases", map[string]string{"id": lease.ID}, 200).Body.String())
 	call("GET", "usage?day=2026-10-10", nil, 200)
 	call("GET", "usage?day=bad", nil, 400)
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

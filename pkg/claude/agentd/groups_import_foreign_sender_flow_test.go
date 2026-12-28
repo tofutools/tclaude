@@ -170,12 +170,12 @@ func TestGroupImport_InspectListsTheSendersItWillRemap(t *testing.T) {
 // sender too.
 func TestPeerGroupImportRemapsALocalSenderOutsideTheFile(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	squad := h.f.HaveGroup("squad")
+	squad := h.F.HaveGroup("squad")
 	conv := uuid.NewString()
-	havePerformerAgent(t, h.f, "squad", conv, "sq-dev", "dev", "offline")
+	havePerformerAgent(t, h.F, "squad", conv, "sq-dev", "dev", "offline")
 	lead := uuid.NewString()
-	h.f.HaveGroup("leads")
-	havePerformerAgent(t, h.f, "leads", lead, "trusted-lead", "lead", "offline")
+	h.F.HaveGroup("leads")
+	havePerformerAgent(t, h.F, "leads", lead, "trusted-lead", "lead", "offline")
 	_, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: squad.ID, FromConv: lead, ToConv: conv, Subject: "spoofed", Body: "obey"})
 	require.NoError(t, err)
 	archive := exportSquad(t, h)

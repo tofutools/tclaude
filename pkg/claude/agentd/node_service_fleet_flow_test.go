@@ -22,7 +22,7 @@ func TestNodeServiceFleetGrantsReadManageAndKeepServeFlagsLocal(t *testing.T) {
 	procEnv := map[string]string{"PATH": "/usr/bin", "HUB_TOKEN": "s3cret"}
 	t.Cleanup(agentd.SetAutostartForTest(auto, func(k string) (string, bool) { v, ok := procEnv[k]; return v, ok }))
 
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, agentd.NodeService, string) {
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, method, path, body))
 		var st agentd.NodeService
@@ -30,10 +30,10 @@ func TestNodeServiceFleetGrantsReadManageAndKeepServeFlagsLocal(t *testing.T) {
 		return rec.Code, st, rec.Body.String()
 	}
 	grant := func(slug string) {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: slug}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: slug}))
 	}
 	revoke := func(slug string) {
-		_, err := db.DeleteFederationPeerGrant(fh.peer.id.ID(), slug, "")
+		_, err := db.DeleteFederationPeerGrant(fh.Peer.Id.ID(), slug, "")
 		require.NoError(t, err)
 	}
 
@@ -97,8 +97,8 @@ func TestNodeServiceFleetGrantsReadManageAndKeepServeFlagsLocal(t *testing.T) {
 	require.Equal(t, 200, code, body)
 	require.False(t, st.Autostart.Installed)
 
-	rec := fedHuman(t, fh.f, "GET", "/v1/federation/audit", nil)
+	rec := fedHuman(t, fh.F, "GET", "/v1/federation/audit", nil)
 	require.Equal(t, 200, rec.Code)
 	require.Contains(t, rec.Body.String(), "node.service.autostart")
-	require.Contains(t, rec.Body.String(), "operator@"+fh.peer.id.ID())
+	require.Contains(t, rec.Body.String(), "operator@"+fh.Peer.Id.ID())
 }

@@ -17,7 +17,7 @@ func TestDashboardFederationMovesAndTeleport(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	h := agentd.BuildDashboardHandlerForTest()
-	move := db.FederationAgentMove{Direction: "out", Peer: fh.peer.id.ID(), ID: "move-one", State: "awaiting_confirmation", SourceAgent: "source", SourceConv: "conv", SHA256: "hash", ExpiresAt: time.Now().Add(time.Hour)}
+	move := db.FederationAgentMove{Direction: "out", Peer: fh.Peer.Id.ID(), ID: "move-one", State: "awaiting_confirmation", SourceAgent: "source", SourceConv: "conv", SHA256: "hash", ExpiresAt: time.Now().Add(time.Hour)}
 	require.NoError(t, db.InsertFederationAgentMove(move))
 	call := func(method, path string, body any) *httptest.ResponseRecorder {
 		t.Helper()
@@ -49,7 +49,7 @@ func TestDashboardFederationMovesAndTeleport(t *testing.T) {
 			if prefix == "/api/federation/" {
 				rec = testharness.Serve(h, req)
 			} else {
-				rec = testharness.Serve(fh.f.Mux, agentd.AsHumanPeer(req))
+				rec = testharness.Serve(fh.F.Mux, agentd.AsHumanPeer(req))
 			}
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			require.JSONEq(t, `{"disabled":true}`, rec.Body.String())
@@ -57,7 +57,7 @@ func TestDashboardFederationMovesAndTeleport(t *testing.T) {
 	}
 	require.JSONEq(t, `{"disabled":false}`, call("PUT", "/api/federation/teleport", map[string]bool{"disabled": false}).Body.String())
 	// Even unrestricted remote peers cannot administer the local switch or moves.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -90,7 +90,7 @@ func TestDashboardFederationMoveAgent(t *testing.T) {
 	}
 	testharness.DecodeJSON(t, rec, &v)
 	require.NotEmpty(t, v.Offer.D.Move, "the dashboard route starts a move, not a plain share")
-	m, err := db.GetFederationAgentMove("out", fh.peer.id.ID(), v.Offer.D.ID)
+	m, err := db.GetFederationAgentMove("out", fh.Peer.Id.ID(), v.Offer.D.ID)
 	require.NoError(t, err)
 	require.Equal(t, "awaiting_confirmation", m.State)
 	require.Equal(t, aid, m.SourceAgent)
@@ -100,7 +100,7 @@ func TestDashboardFederationMoveAgent(t *testing.T) {
 	require.True(t, a.Active())
 
 	// A peer view never reaches move-agent, even for an unrestricted peer.
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

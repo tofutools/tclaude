@@ -157,9 +157,9 @@ func TestSpawnPreview_HasNoSideEffects(t *testing.T) {
 // spawn handler's own permission gate runs for everyone else.
 func TestSpawnPreview_RestrictedPeerIsRefused(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("crew")
+	fh.F.HaveGroup("crew")
 	setFedTrustLevel(t, fh, db.FederationTrustRestricted)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(h, testharness.JSONRequest(t, http.MethodPost, "/api/groups/crew/spawn-preview?as=local", map[string]any{"name": "w"}))
 	assert.NotEqual(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.NotContains(t, rec.Body.String(), `"resolved"`)

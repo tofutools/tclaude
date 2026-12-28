@@ -18,7 +18,7 @@ import (
 // terminal. None is killable from there, and the kill route stays refused.
 func TestPeerView_BackgroundTerminalsFollowGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	member := func(group, conv, title string) {
 		f.HaveGroup(group)
 		f.HaveConvWithTitle(conv, title)
@@ -44,7 +44,7 @@ func TestPeerView_BackgroundTerminalsFollowGrants(t *testing.T) {
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/background-terminals", nil))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var out struct {
@@ -69,7 +69,7 @@ func TestPeerView_BackgroundTerminalsFollowGrants(t *testing.T) {
 // terminal, gets no drawing board row.
 func TestPeerView_BackgroundTerminalsLeaveDrawingBoardsOut(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	f.World.Tmux.MarkAlive("someone-elses-session")
 	const conv = "pbg-drawing-board-conv"
@@ -81,7 +81,7 @@ func TestPeerView_BackgroundTerminalsLeaveDrawingBoardsOut(t *testing.T) {
 	_, err = db.OpenCollabDrawingBoardSession("plan", agentID)
 	require.NoError(t, err)
 
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "GET", "/api/background-terminals", nil))
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "GET", "/api/background-terminals", nil))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var out struct {
 		Terminals []backgroundTerminalRow `json:"terminals"`

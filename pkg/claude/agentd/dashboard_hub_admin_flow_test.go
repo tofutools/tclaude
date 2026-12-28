@@ -32,11 +32,11 @@ func TestDashboardHubAdminClaimAndManagement(t *testing.T) {
 	// Non-admin sees bootstrap/status only. Ordinary node trust is irrelevant.
 	before := must("GET", "status", nil)
 	require.Equal(t, false, before["admin"])
-	require.Equal(t, fh.url, before["hub_url"])
+	require.Equal(t, fh.Url, before["hub_url"])
 	denied := call("GET", "admins", nil)
 	require.Equal(t, 403, denied.Code, denied.Body.String())
 	require.Equal(t, 403, call("POST", "admissions/cleanup", map[string]any{"days": 30}).Code)
-	token, err := fh.store.PrepareAdminClaim(false, time.Now())
+	token, err := fh.Store.PrepareAdminClaim(false, time.Now())
 	require.NoError(t, err)
 	// A newly generated token changes the generation: learn it from status first.
 	conflict := call("GET", "status", nil)
@@ -54,8 +54,8 @@ func TestDashboardHubAdminClaimAndManagement(t *testing.T) {
 	// Browser and CLI use the signed operator cleanup path with an exact cleanupPreview.
 	stale, err := proto.NewIdentity()
 	require.NoError(t, err)
-	require.NoError(t, fh.store.Admit(stale.ID()))
-	require.NoError(t, fh.store.RecordSeen(stale.ID(), stale.Pub, "old laptop", "test", time.Now().Add(-45*24*time.Hour)))
+	require.NoError(t, fh.Store.Admit(stale.ID()))
+	require.NoError(t, fh.Store.RecordSeen(stale.ID(), stale.Pub, "old laptop", "test", time.Now().Add(-45*24*time.Hour)))
 	cleanupPreview := must("POST", "admissions/cleanup", map[string]any{"days": 30})
 	require.Len(t, cleanupPreview["instances"], 1)
 	require.Equal(t, stale.ID(), cleanupPreview["instances"].([]any)[0].(map[string]any)["instance"])
@@ -65,19 +65,19 @@ func TestDashboardHubAdminClaimAndManagement(t *testing.T) {
 	require.Len(t, must("GET", "admins", nil)["admins"], 1)
 	last := call("DELETE", "admins/"+local, nil)
 	require.Equal(t, 409, last.Code, last.Body.String())
-	must("POST", "admins", map[string]any{"instance": fh.peer.id.ID(), "capabilities": []string{"hub.health.read"}})
-	peerResult, err := fh.peer.cl.AdminCall(context.Background(), "health", nil)
+	must("POST", "admins", map[string]any{"instance": fh.Peer.Id.ID(), "capabilities": []string{"hub.health.read"}})
+	peerResult, err := fh.Peer.Cl.AdminCall(context.Background(), "health", nil)
 	require.NoError(t, err)
 	if peerResult.Code == "admin_generation" {
-		peerResult, err = fh.peer.cl.AdminCall(context.Background(), "health", nil)
+		peerResult, err = fh.Peer.Cl.AdminCall(context.Background(), "health", nil)
 		require.NoError(t, err)
 	}
 	require.Equal(t, 200, peerResult.Status)
-	peerResult, err = fh.peer.cl.AdminCall(context.Background(), "settings.patch", map[string]any{"overrides": map[string]int{"max_connections": 1}})
+	peerResult, err = fh.Peer.Cl.AdminCall(context.Background(), "settings.patch", map[string]any{"overrides": map[string]int{"max_connections": 1}})
 	require.NoError(t, err)
 	require.Equal(t, 403, peerResult.Status)
-	must("DELETE", "admins/"+fh.peer.id.ID(), nil)
-	peerResult, err = fh.peer.cl.AdminCall(context.Background(), "health", nil)
+	must("DELETE", "admins/"+fh.Peer.Id.ID(), nil)
+	peerResult, err = fh.Peer.Cl.AdminCall(context.Background(), "health", nil)
 	require.NoError(t, err)
 	require.Equal(t, 403, peerResult.Status)
 	// Admission and spaces use immutable IDs, with bounded list envelopes.
@@ -125,7 +125,7 @@ func TestDashboardHubAdminClaimAndManagement(t *testing.T) {
 	require.NotContains(t, string(raw), token)
 	require.NotContains(t, string(raw), invite["token"])
 	// /v1 CLI surface calls the same signed handler, with normal human authority.
-	rec = fedHuman(t, fh.f, "GET", "/v1/federation/hub/status", nil)
+	rec = fedHuman(t, fh.F, "GET", "/v1/federation/hub/status", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 func TestDashboardHubAdminRoutesNeverReachPeersOrAgents(t *testing.T) {
@@ -133,16 +133,16 @@ func TestDashboardHubAdminRoutesNeverReachPeersOrAgents(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	handler := agentd.BuildDashboardHandlerForTest()
 	routes := []struct{ method, tail string }{
-		{"GET", "status"}, {"POST", "claim"}, {"GET", "admins"}, {"POST", "admins"}, {"DELETE", "admins/" + fh.peer.id.ID()},
-		{"POST", "admissions/cleanup"}, {"GET", "admissions"}, {"POST", "admissions"}, {"DELETE", "admissions/" + fh.peer.id.ID()},
+		{"GET", "status"}, {"POST", "claim"}, {"GET", "admins"}, {"POST", "admins"}, {"DELETE", "admins/" + fh.Peer.Id.ID()},
+		{"POST", "admissions/cleanup"}, {"GET", "admissions"}, {"POST", "admissions"}, {"DELETE", "admissions/" + fh.Peer.Id.ID()},
 		{"GET", "invites"}, {"POST", "invites"}, {"DELETE", "invites/hash"}, {"GET", "spaces"}, {"PUT", "spaces"},
 		{"GET", "settings"}, {"PATCH", "settings"}, {"POST", "identity/recover"}, {"POST", "identity/revoke-old"}, {"GET", "health"}, {"GET", "logs"},
 	}
 	for _, route := range routes {
 		path := "/api/federation/hub/" + route.tail
-		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, route.method, path, map[string]any{}))
+		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, route.method, path, map[string]any{}))
 		require.Equal(t, 403, rec.Code, path)
-		rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, route.method, "/v1/federation/hub/"+route.tail, map[string]any{}), "hub-agent"))
+		rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, route.method, "/v1/federation/hub/"+route.tail, map[string]any{}), "hub-agent"))
 		require.Equal(t, 403, rec.Code, path)
 	}
 	// Real authenticated browser denied when an origin attempts a mutation.

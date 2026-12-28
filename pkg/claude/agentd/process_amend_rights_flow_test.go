@@ -27,7 +27,7 @@ func newAmendRights(t *testing.T, fallback *model.PerformerFallback) *amendRight
 	f.HaveGroup("crew")
 	_, err := db.SetAgentGroupDefaultCwd("crew", t.TempDir())
 	require.NoError(t, err)
-	a := &amendRights{chatFlow: &chatFlow{t: t, f: f}, agent: "sat1-1111-2222-3333-4444"}
+	a := &amendRights{chatFlow: &chatFlow{T: t, F: f}, agent: "sat1-1111-2222-3333-4444"}
 	havePerformerAgent(t, f, "crew", amendDev, "dana", "dev", "idle")
 	havePerformerAgent(t, f, "crew", a.agent, "tina", "scribe", "idle")
 	a.has(agentd.PermProcessRunsManage)
@@ -58,35 +58,35 @@ const (
 var spawnsWide = &model.PerformerFallback{Action: model.FallbackSpawn, Profile: "wide"}
 
 func (a *amendRights) has(slugs ...string) {
-	a.t.Helper()
+	a.T.Helper()
 	for _, slug := range slugs {
-		require.NoError(a.t, db.GrantAgentPermission(a.agent, slug, "human"))
+		require.NoError(a.T, db.GrantAgentPermission(a.agent, slug, "human"))
 	}
 }
 
 // changed is the run's template with another prompt and fallback for the step that comes next.
 func (a *amendRights) changed(fallback *model.PerformerFallback) map[string]any {
-	a.t.Helper()
+	a.T.Helper()
 	amended := cloneProcessTemplate(a.tmpl)
 	extra := amended.Nodes[amendStep]
 	extra.Performer = agentStep("Do as I say.", func(p *model.Performer) { p.Role, p.Fallback = "nobody-has-this", fallback })
 	amended.Nodes[amendStep] = extra
-	return amendBody(a.t, amended, "")
+	return amendBody(a.T, amended, "")
 }
 
 // granters goes on to the step and counts the agents that may grant permissions then.
 func (a *amendRights) granters() int {
-	a.t.Helper()
-	done := reportAs(a.t, a.f, amendDev, map[string]any{"outcome": "succeeded"})
-	require.Equal(a.t, http.StatusOK, done.Code, done.Body.String())
+	a.T.Helper()
+	done := reportAs(a.T, a.F, amendDev, map[string]any{"outcome": "succeeded"})
+	require.Equal(a.T, http.StatusOK, done.Code, done.Body.String())
 	agentd.WaitForProcessDispatchForTest()
 	agents, err := db.ListActiveAgents()
-	require.NoError(a.t, err)
+	require.NoError(a.T, err)
 	n := 0
 	for _, agent := range agents {
 		conv, err := db.CurrentConvForAgent(agent.AgentID)
-		require.NoError(a.t, err)
-		if conv != a.agent && slices.Contains(handOutSlugsOf(a.t, conv), agentd.PermPermissionsGrant) {
+		require.NoError(a.T, err)
+		if conv != a.agent && slices.Contains(handOutSlugsOf(a.T, conv), agentd.PermPermissionsGrant) {
 			n++
 		}
 	}
@@ -103,25 +103,25 @@ func TestProcessAmendRights(t *testing.T) {
 	})
 	t.Run("more than the agent has", func(t *testing.T) {
 		a := newAmendRights(t, nil)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "X-Tclaude-Ask-Human")
 		assert.Contains(t, rec.Body.String(), "{action: wait}")
 		a.has(agentd.PermAgentSpawn)
-		rec = agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec = agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), agentd.PermPermissionsGrant)
 		assert.Zero(t, a.granters())
 	})
 	t.Run("another prompt for a worker that has more", func(t *testing.T) {
 		a := newAmendRights(t, spawnsWide)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	})
 	t.Run("what the agent has", func(t *testing.T) {
 		a := newAmendRights(t, nil)
 		a.has(agentd.PermAgentSpawn, agentd.PermPermissionsGrant)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		// It is judged again when the worker is due.
 		require.NoError(t, db.SetAgentPermissionOverride(a.agent, agentd.PermPermissionsGrant, db.PermEffectDeny, "human"))
@@ -129,7 +129,7 @@ func TestProcessAmendRights(t *testing.T) {
 	})
 	t.Run("without a worker", func(t *testing.T) {
 		a := newAmendRights(t, nil)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackWait}))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackWait}))
 		assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	})
 	t.Run("approved", func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestProcessAmendRights(t *testing.T) {
 		t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 		shown, restore := agentd.StubCapturingApprovalForTest(true)
 		t.Cleanup(restore)
-		rec := a.askHuman(a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := a.AskHuman(a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		require.Len(t, *shown, 1)
 		assert.Contains(t, (*shown)[0].Body, `A worker for the step "extra.v2" in the group crew, by the profile "wide"`)
@@ -146,13 +146,13 @@ func TestProcessAmendRights(t *testing.T) {
 	})
 	t.Run("approved, with what the default profile gives", func(t *testing.T) {
 		a := newAmendRights(t, nil)
-		require.Equal(t, http.StatusCreated, createProfile(t, a.f, map[string]any{"name": "plain", "harness": "claude"}).Code)
+		require.Equal(t, http.StatusCreated, createProfile(t, a.F, map[string]any{"name": "plain", "harness": "claude"}).Code)
 		_, err := db.SetAgentGroupDefaultProfile("crew", "wide")
 		require.NoError(t, err)
 		t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 		shown, restore := agentd.StubCapturingApprovalForTest(true)
 		t.Cleanup(restore)
-		rec := a.askHuman(a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackSpawn, Profile: "plain"}))
+		rec := a.AskHuman(a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackSpawn, Profile: "plain"}))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		require.Len(t, *shown, 1)
 		assert.Contains(t, (*shown)[0].Body, "- "+agentd.PermPermissionsGrant)
@@ -162,17 +162,17 @@ func TestProcessAmendRights(t *testing.T) {
 		a := newAmendRights(t, nil)
 		amended := cloneProcessTemplate(a.tmpl)
 		amended.Description = "Another text."
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 
 		amended.Fallback = spawnsWide
-		rec = agentReq(t, a.f, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
+		rec = agentReq(t, a.F, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 
 		t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 		_, restore := agentd.StubCapturingApprovalForTest(true)
 		t.Cleanup(restore)
-		rec = a.askHuman(a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
+		rec = a.AskHuman(a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		assert.Equal(t, 1, a.granters())
 	})
@@ -180,25 +180,25 @@ func TestProcessAmendRights(t *testing.T) {
 		a := newAmendRights(t, spawnsWide)
 		amended := cloneProcessTemplate(a.tmpl)
 		amended.Description = "Another text."
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, amendBody(t, amended, ""))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		assert.Equal(t, 1, a.granters())
 	})
 	t.Run("a profile that is not there yet", func(t *testing.T) {
 		a := newAmendRights(t, nil)
 		a.has(agentd.PermAgentSpawn)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackSpawn, Profile: "later"}))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(&model.PerformerFallback{Action: model.FallbackSpawn, Profile: "later"}))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		require.Equal(t, http.StatusCreated, createProfile(t, a.f, map[string]any{"name": "later", "harness": "claude",
+		require.Equal(t, http.StatusCreated, createProfile(t, a.F, map[string]any{"name": "later", "harness": "claude",
 			"permission_overrides": map[string]any{agentd.PermPermissionsGrant: "grant"}}).Code)
 		assert.Zero(t, a.granters())
 	})
 	t.Run("a proposal's card", func(t *testing.T) {
 		a := newAmendRights(t, nil)
 		require.NoError(t, db.SetAgentPermissionOverride(a.agent, agentd.PermProcessRunsManage, db.PermEffectDeny, "human"))
-		rec := processRuntimeRequest(t, a.f, http.MethodPost, "/v1/process/runs/run_am1/overseer", map[string]any{"overseer": a.agent})
+		rec := processRuntimeRequest(t, a.F, http.MethodPost, "/v1/process/runs/run_am1/overseer", map[string]any{"overseer": a.agent})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		rec = agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec = agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		var proposed struct {
 			Amendment amendmentWire `json:"amendment"`
@@ -214,14 +214,14 @@ func TestProcessAmendRights(t *testing.T) {
 	t.Run("an agent that has retired", func(t *testing.T) {
 		a := newAmendRights(t, nil)
 		a.has(agentd.PermAgentSpawn, agentd.PermPermissionsGrant)
-		rec := agentReq(t, a.f, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := agentReq(t, a.F, a.agent, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		require.Equal(t, http.StatusOK, humanReq(t, a.f, http.MethodPost, "/v1/agent/"+a.agent+"/retire", map[string]any{}).Code)
+		require.Equal(t, http.StatusOK, humanReq(t, a.F, http.MethodPost, "/v1/agent/"+a.agent+"/retire", map[string]any{}).Code)
 		assert.Zero(t, a.granters())
 	})
 	t.Run("by the operator", func(t *testing.T) {
 		a := newAmendRights(t, nil)
-		rec := processRuntimeRequest(t, a.f, http.MethodPost, amendPath, a.changed(spawnsWide))
+		rec := processRuntimeRequest(t, a.F, http.MethodPost, amendPath, a.changed(spawnsWide))
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		assert.Equal(t, 1, a.granters())
 	})

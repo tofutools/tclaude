@@ -18,16 +18,16 @@ import (
 
 func TestFederation_NodeExportLabelsAndWithdrawal(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	latest := func() proto.CatalogPayload {
 		var c proto.CatalogPayload
-		es := p.envelopes(proto.KindCatalog)
+		es := p.Envelopes(proto.KindCatalog)
 		if len(es) > 0 {
 			require.NoError(t, es[len(es)-1].DecodePayload(&c))
 		}
 		return c
 	}
-	fedEventually(t, "initial catalog", func() bool { return len(p.envelopes(proto.KindCatalog)) > 0 })
+	fedEventually(t, "initial catalog", func() bool { return len(p.Envelopes(proto.KindCatalog)) > 0 })
 	require.Nil(t, latest().Node)
 	r := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermNodeRead, "scope": "group=private"})
 	require.Equal(t, 400, r.Code)
@@ -65,13 +65,13 @@ func TestFederation_NodeExportLabelsAndWithdrawal(t *testing.T) {
 	require.Equal(t, 4, n.MaxLiveAgents)
 	require.Equal(t, []string{"gpu", "mac"}, n.Labels)
 	require.NotNil(t, n.Resources.ObservedAt)
-	es := p.envelopes(proto.KindCatalog)
+	es := p.Envelopes(proto.KindCatalog)
 	raw := string(es[len(es)-1].Payload)
 	require.NotContains(t, raw, config.DataDir())
 	require.NotContains(t, raw, `"path"`)
 	require.NotContains(t, raw, `"errors"`)
 	require.NotContains(t, raw, `"hostname"`)
-	fedEventually(t, "dedicated node publication", func() bool { return len(p.envelopes(proto.KindNodeUpdate)) > 0 })
+	fedEventually(t, "dedicated node publication", func() bool { return len(p.Envelopes(proto.KindNodeUpdate)) > 0 })
 	r = fedHuman(t, f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermNodeRead})
 	require.Equal(t, 200, r.Code)
 	fedEventually(t, "node withdrawal", func() bool { return latest().Node == nil })
@@ -85,15 +85,15 @@ func TestFederation_NodeExportLabelsAndWithdrawal(t *testing.T) {
 	cfg, err := config.Load()
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte("{"), 0600))
-	p.send(p.envelope(proto.KindCatalogReq, proto.Endpoint{}, struct{}{}))
+	p.Send(p.Envelope(proto.KindCatalogReq, proto.Endpoint{}, struct{}{}))
 	fedEventually(t, "unknown capacity withheld", func() bool { return latest().Node == nil })
 	require.NoError(t, config.Save(cfg))
-	p.send(p.envelope(proto.KindCatalogReq, proto.Endpoint{}, struct{}{}))
+	p.Send(p.Envelope(proto.KindCatalogReq, proto.Endpoint{}, struct{}{}))
 	fedEventually(t, "capacity restored", func() bool { return latest().Node != nil })
 }
 func TestFederation_NodeReadScopeFreshnessAndOrdering(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const caller = "node-reader"
 	f.HaveConvWithTitle(caller, "reader")
 	type view struct {
@@ -115,30 +115,30 @@ func TestFederation_NodeReadScopeFreshnessAndOrdering(t *testing.T) {
 	}
 	at := time.Now().UTC()
 	n := proto.NodeMetadata{Schema: 1, OS: "darwin", Arch: "arm64", Labels: []string{"gpu"}, Harnesses: []proto.NodeHarness{{Name: "codex", Version: "1"}}, Resources: proto.NodeResources{Status: "current", ObservedAt: &at, CPU: proto.NodeCPU{LogicalCores: 8}}}
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: &n, NodeAt: at, NodeReceivedAt: at.Add(time.Hour), Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapRoster}}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: &n, NodeAt: at, NodeReceivedAt: at.Add(time.Hour), Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapRoster}}}}))
 	fedEventually(t, "node stored", func() bool { return len(list(true, "")) == 1 })
 	require.Empty(t, list(false, ""))
 	require.False(t, list(true, "")[0].Stale)
 	require.NoError(t, db.GrantAgentPermission(caller, agentd.PermNodeRead, "test"))
 	require.Empty(t, list(false, ""), "restricted peer requires peer= even with unscoped local grant")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	require.Empty(t, list(false, ""), "group-scoped grant cannot expose whole-node metadata")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.id.ID()+`"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.Id.ID()+`"]}`, "test"))
 	require.Len(t, list(false, "os=darwin,label=gpu,harness=codex"), 1)
 	require.Empty(t, list(false, "os=linux"))
-	_, catalogAt, err := db.GetFederationCatalog(p.id.ID())
+	_, catalogAt, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	updated := at.Add(100 * time.Millisecond)
 	n.Labels = []string{"new"}
-	p.send(p.envelope(proto.KindNodeUpdate, proto.Endpoint{}, proto.NodeUpdatePayload{Node: &n, At: updated}))
+	p.Send(p.Envelope(proto.KindNodeUpdate, proto.Endpoint{}, proto.NodeUpdatePayload{Node: &n, At: updated}))
 	fedEventually(t, "node update", func() bool { return len(list(true, "label=new")) == 1 })
-	_, after, err := db.GetFederationCatalog(p.id.ID())
+	_, after, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, catalogAt, after, "node updates do not freshen group presence")
 	n.Labels = []string{"old"}
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: &n, NodeAt: at, Groups: []proto.CatalogGroup{}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: &n, NodeAt: at, Groups: []proto.CatalogGroup{}}))
 	fedEventually(t, "older full catalog processed", func() bool {
-		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		raw, _, _ := db.GetFederationCatalog(p.Id.ID())
 		var c proto.CatalogPayload
 		require.NoError(t, json.Unmarshal([]byte(raw), &c))
 		return len(c.Groups) == 0
@@ -146,8 +146,8 @@ func TestFederation_NodeReadScopeFreshnessAndOrdering(t *testing.T) {
 	require.Len(t, list(true, "label=new"), 1, "delayed catalogs cannot roll node back")
 	old := time.Now().Add(-time.Hour)
 	n.Resources.ObservedAt = &old
-	p.send(p.envelope(proto.KindNodeUpdate, proto.Endpoint{}, proto.NodeUpdatePayload{Node: &n, At: updated.Add(100 * time.Millisecond)}))
+	p.Send(p.Envelope(proto.KindNodeUpdate, proto.Endpoint{}, proto.NodeUpdatePayload{Node: &n, At: updated.Add(100 * time.Millisecond)}))
 	fedEventually(t, "old source observation stale", func() bool { return list(true, "")[0].Stale })
-	fh.hub.Close()
+	fh.Hub.Close()
 	fedEventually(t, "offline marked stale", func() bool { return list(true, "")[0].Stale })
 }

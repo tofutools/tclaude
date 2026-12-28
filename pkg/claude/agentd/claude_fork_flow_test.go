@@ -77,13 +77,6 @@ func setRowPID(t *testing.T, label string, pid int) {
 	require.NoError(t, session.SaveSessionState(state))
 }
 
-// harnessStandInEnv makes the test binary, re-executed, a do-nothing process
-// that lives until its stdin closes (see TestMain).
-const harnessStandInEnv = "TCLAUDE_AGENTD_TEST_HARNESS_STANDIN"
-
-// harnessStandInUp is the line that the stand-in prints first.
-const harnessStandInUp = "stand-in up"
-
 // liveClaudeProcess starts a live process whose executable is named
 // "claude", so it reads as a running Claude Code harness. It is this test
 // binary, hard-linked (or copied) under that name and re-executed as a

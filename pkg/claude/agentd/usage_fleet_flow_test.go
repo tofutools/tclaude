@@ -32,10 +32,10 @@ func peerJSON(t *testing.T, h http.Handler, method, path string, body any) (int,
 // node's usage rules only under usage-rules.manage.
 func TestUsageFleet_PeerSummaryAndManageFollowGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	t.Cleanup(agentd.SetHumanMessageNotifierForTest(func(_, _, _, _, _ string) {}))
 	seedAgentCostSession(t, "fleet-session", "fleet-conv", 30)
-	peer := fh.peer.id.ID()
+	peer := fh.Peer.Id.ID()
 	h := agentd.PeerViewHandler(peer)
 
 	code, out := peerJSON(t, h, http.MethodGet, "/api/usage/node-summary", nil)
@@ -77,7 +77,7 @@ func TestUsageFleet_PeerSummaryAndManageFollowGrants(t *testing.T) {
 // when its lease runs out).
 func TestUsageFleet_EnforcementFollowsGrantScope(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	var messages []string
 	var mu sync.Mutex
 	t.Cleanup(agentd.SetHumanMessageNotifierForTest(func(_, _, _, subject, _ string) {
@@ -89,7 +89,7 @@ func TestUsageFleet_EnforcementFollowsGrantScope(t *testing.T) {
 	t.Cleanup(agentd.SetUsageFleetExchangeForTest(func(string, string, string, []byte) (int, []byte, error) { return 0, nil, nil }))
 	alpha := f.HaveGroup("alpha")
 	f.HaveGroup("beta")
-	peer := fh.peer.id.ID()
+	peer := fh.Peer.Id.ID()
 	h := agentd.PeerViewHandler(peer)
 	enforce := map[string]any{"rule_key": "fleet:1", "rule_name": "team cap", "fleet": "all nodes", "period_key": "2026-10|b=100",
 		"metric": "total_usd", "period": "month", "value": 120, "budget": 100, "pct": 120,

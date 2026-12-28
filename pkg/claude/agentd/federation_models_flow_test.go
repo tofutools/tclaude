@@ -39,7 +39,7 @@ func fedModelPolicy(t *testing.T, fh *fedHarness, upstream string) {
 		return nil
 	})
 	require.NoError(t, err)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 func fedModelFlow(t *testing.T, fh *fedHarness, opening ...proto.ModelOpenPayload) *routebroker.FlowStream {
@@ -55,12 +55,12 @@ func fedModelFlow(t *testing.T, fh *fedHarness, opening ...proto.ModelOpenPayloa
 	if p.Dialect == "openai" {
 		p.Version = 2
 	}
-	env := fh.peer.envelope(proto.KindModelOpen, proto.Endpoint{}, p)
+	env := fh.Peer.Envelope(proto.KindModelOpen, proto.Endpoint{}, p)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var answer proto.ModelAnswerPayload
 	fedEventually(t, "model answer", func() bool {
-		for _, env := range fh.peer.envelopes(proto.KindModelAnswer) {
+		for _, env := range fh.Peer.Envelopes(proto.KindModelAnswer) {
 			var a proto.ModelAnswerPayload
 			if env.DecodePayload(&a) == nil && a.Stream == sid {
 				answer = a
@@ -70,7 +70,7 @@ func fedModelFlow(t *testing.T, fh *fedHarness, opening ...proto.ModelOpenPayloa
 		return false
 	})
 	require.True(t, answer.OK, answer.Reason)
-	flow := routebroker.NewFlowStream(fedPeerStream(t, fh.peer, sid, kp, answer.Key, true))
+	flow := routebroker.NewFlowStream(fedPeerStream(t, fh.Peer, sid, kp, answer.Key, true))
 	t.Cleanup(func() { _ = flow.Close() })
 	return flow
 }
@@ -127,7 +127,7 @@ func TestFederation_ModelGatewayTokensSSECredentialsAndSwitch(t *testing.T) {
 	require.Contains(t, result, "message_stop")
 	var usage []db.ModelProxyUsage
 	fedEventually(t, "usage settled", func() bool {
-		rec := fedHuman(t, fh.f, http.MethodGet, "/v1/models/usage", nil)
+		rec := fedHuman(t, fh.F, http.MethodGet, "/v1/models/usage", nil)
 		if rec.Code != 200 {
 			return false
 		}
@@ -139,9 +139,9 @@ func TestFederation_ModelGatewayTokensSSECredentialsAndSwitch(t *testing.T) {
 	status, result = fedModelCall(t, fh, body)
 	require.Equal(t, 413, status, result)
 	require.EqualValues(t, 1, generations.Load())
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "peer": "bob", "disabled": true})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "peer": "bob", "disabled": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	rec = fedHuman(t, fh.f, http.MethodGet, "/v1/models/control", nil)
+	rec = fedHuman(t, fh.F, http.MethodGet, "/v1/models/control", nil)
 	require.Equal(t, 200, rec.Code)
 	require.False(t, bytes.Contains(rec.Body.Bytes(), []byte("provider-secret-test")))
 	require.NotContains(t, rec.Body.String(), upstream.URL)
@@ -177,7 +177,7 @@ func TestFederation_ModelGatewayDisconnectAndRevocationCancelProvider(t *testing
 				t.Fatal("provider did not receive request")
 			}
 			if revoke {
-				rec := fedHuman(t, fh.f, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "disabled": true})
+				rec := fedHuman(t, fh.F, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "disabled": true})
 				require.Equal(t, 200, rec.Code)
 			} else {
 				require.NoError(t, flow.Close())

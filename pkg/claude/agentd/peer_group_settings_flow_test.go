@@ -18,7 +18,7 @@ import (
 // except what no peer is granted.
 func TestPeerGroupSettingsThroughDashboardHandlers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("visible")
 	f.HaveGroup("hidden-group")
 	dir := testutil.CanonicalTempDir(t)
@@ -27,7 +27,7 @@ func TestPeerGroupSettingsThroughDashboardHandlers(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=visible"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -116,7 +116,7 @@ func TestPeerGroupSettingsThroughDashboardHandlers(t *testing.T) {
 	// Unrestricted trust holds every peer grant, environment and sandbox
 	// included, and sets what no grant covers (member permissions) as this
 	// node's operator does.
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -134,7 +134,7 @@ func TestPeerGroupSettingsThroughDashboardHandlers(t *testing.T) {
 // every spawn's brief, also need the grant to choose a spawn's prompts.
 func TestPeerGroupNestingAndDefaultPrompts(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("child")
 	f.HaveGroup("shown")
 	f.HaveGroup("hidden-group")
@@ -143,7 +143,7 @@ func TestPeerGroupNestingAndDefaultPrompts(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -199,7 +199,7 @@ func TestPeerGroupNestingAndDefaultPrompts(t *testing.T) {
 // every group grants them (as a per-agent stop or wake).
 func TestPeerGroupPowerUnderLifecycleGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveGroup("secret")
 	f.HaveConvWithTitle("pwr-solo", "solo")
@@ -214,7 +214,7 @@ func TestPeerGroupPowerUnderLifecycleGrants(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(path string) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", path, map[string]any{"grace_ms": 60}))
@@ -273,7 +273,7 @@ func TestPeerGroupPowerUnderLifecycleGrants(t *testing.T) {
 // it holds in the group, and unrestricted trust runs them on this node.
 func TestPeerGroupDeleteAndCleanupUnderUnrestrictedTrust(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveGroup("doomed")
 	f.HaveConvWithTitle("cln-off", "offline")
@@ -286,7 +286,7 @@ func TestPeerGroupDeleteAndCleanupUnderUnrestrictedTrust(t *testing.T) {
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 		}
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -318,7 +318,7 @@ func TestPeerGroupDeleteAndCleanupUnderUnrestrictedTrust(t *testing.T) {
 	require.Equal(t, 1, members("crew"))
 	require.Equal(t, 1, members("doomed"))
 
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -343,7 +343,7 @@ func TestPeerGroupDeleteAndCleanupUnderUnrestrictedTrust(t *testing.T) {
 // the peer's metadata names the agents it may change.
 func TestPeerMemberSettingsUnderManageGrant(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveGroup("secret")
 	f.HaveConvWithTitle("mbr-solo", "solo")
@@ -361,7 +361,7 @@ func TestPeerMemberSettingsUnderManageGrant(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -445,7 +445,7 @@ func TestPeerMemberSettingsUnderManageGrant(t *testing.T) {
 // it holds, and unrestricted trust runs them on this node.
 func TestPeerAgentManagementUnderUnrestrictedTrust(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveConvWithTitle("full-keep", "keep")
 	f.HaveConvWithTitle("full-gone", "gone")
@@ -459,7 +459,7 @@ func TestPeerAgentManagementUnderUnrestrictedTrust(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=crew"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -491,7 +491,7 @@ func TestPeerAgentManagementUnderUnrestrictedTrust(t *testing.T) {
 	}
 	require.Equal(t, 2, members())
 
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

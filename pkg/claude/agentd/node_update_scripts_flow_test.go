@@ -22,7 +22,7 @@ func TestNodeUpdateScriptsReportPendingAndRunUnderNodeUpdate(t *testing.T) {
 		{Name: "tools", Label: "Dev tools", Status: `if [ -f "$HOME/updated" ]; then echo '{"items":[{"name":"jq","current":"1.8","latest":"1.8","update_available":false}]}'; else echo '{"summary":"1 pending","items":[{"name":"jq","current":"1.7","latest":"1.8","update_available":true}]}'; fi`, Update: `touch "$HOME/updated"; echo upgraded jq`},
 		{Name: "os", Status: "echo 'OS current'"},
 	}}}))
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	get := func() (int, updatescripts.Overview) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/node/update-scripts", nil))
 		var o updatescripts.Overview
@@ -31,7 +31,7 @@ func TestNodeUpdateScriptsReportPendingAndRunUnderNodeUpdate(t *testing.T) {
 	}
 	code, _ := get()
 	require.Equal(t, 403, code, "a peer needs node.update")
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermNodeUpdate}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermNodeUpdate}))
 
 	// When: the peer reads the overview, the never-checked scripts are checked.
 	var o updatescripts.Overview
@@ -65,7 +65,7 @@ func TestNodeUpdateScriptsReportPendingAndRunUnderNodeUpdate(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond)
 	require.Equal(t, "succeeded", job.State, job.Error)
 	require.Equal(t, "upgraded jq", job.Output)
-	require.Equal(t, "operator@"+fh.peer.id.ID(), job.Actor)
+	require.Equal(t, "operator@"+fh.Peer.Id.ID(), job.Actor)
 	require.Eventually(t, func() bool {
 		code, o = get()
 		return code == 200 && o.Scripts[0].State == "ok" && o.Scripts[0].UpdateAvailable != nil && !*o.Scripts[0].UpdateAvailable

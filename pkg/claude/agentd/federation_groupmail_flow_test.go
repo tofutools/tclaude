@@ -14,21 +14,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-func fedAckOf(t *testing.T, p *fedPeer, id string) proto.AckPayload {
-	t.Helper()
-	var out proto.AckPayload
-	fedEventually(t, "ack for "+id, func() bool {
-		for _, a := range p.envelopes(proto.KindAck) {
-			if a.InReplyTo == id {
-				require.NoError(t, a.DecodePayload(&out))
-				return true
-			}
-		}
-		return false
-	})
-	return out
-}
-
 func fedRemoteBodies(t *testing.T, conv string) []string {
 	t.Helper()
 	msgs, err := db.ListAgentMessagesForConv(conv, 50)
@@ -44,7 +29,7 @@ func fedRemoteBodies(t *testing.T, conv string) []string {
 // instance delivers to the group's current members, narrowed by role.
 func TestFederation_InboundGroupMail(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const rev = "fedg1-rev-bbbb-cccc-000000000001"
 	const dev = "fedg1-dev-bbbb-cccc-000000000002"
@@ -65,8 +50,8 @@ func TestFederation_InboundGroupMail(t *testing.T) {
 	rec = fedGrantCaps(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"group": "quiet", "peer": "bob", "caps": []string{"mail"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	all := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Subject: "standup", Body: "status please"})
-	p.send(all)
+	all := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Subject: "standup", Body: "status please"})
+	p.Send(all)
 	require.Equal(t, proto.AckPayload{Status: proto.AckAccepted, Delivered: 2}, fedAckOf(t, p, all.ID))
 	for _, c := range []string{rev, dev} {
 		bodies := fedRemoteBodies(t, c)
@@ -77,10 +62,10 @@ func TestFederation_InboundGroupMail(t *testing.T) {
 	}
 
 	// A resend is acked but delivers nothing new.
-	p.send(all)
+	p.Send(all)
 	fedEventually(t, "second ack", func() bool {
 		n := 0
-		for _, a := range p.envelopes(proto.KindAck) {
+		for _, a := range p.Envelopes(proto.KindAck) {
 			if a.InReplyTo == all.ID {
 				n++
 			}
@@ -90,16 +75,16 @@ func TestFederation_InboundGroupMail(t *testing.T) {
 	require.Len(t, fedRemoteBodies(t, rev), 1)
 
 	// --role narrows on the receiving side, case-insensitively.
-	reviewers := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Role: "reviewer", Body: "please review #42"})
-	p.send(reviewers)
+	reviewers := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Role: "reviewer", Body: "please review #42"})
+	p.Send(reviewers)
 	require.Equal(t, 1, fedAckOf(t, p, reviewers.ID).Delivered)
 	require.Len(t, fedRemoteBodies(t, rev), 2)
 	require.Len(t, fedRemoteBodies(t, dev), 1)
 
 	// An unexported group is refused like a missing one.
 	for _, g := range []string{"private", "nonexistent"} {
-		e := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g, Body: "hello?"})
-		p.send(e)
+		e := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g, Body: "hello?"})
+		p.Send(e)
 		ack := fedAckOf(t, p, e.ID)
 		require.Equal(t, proto.AckRefused, ack.Status)
 		require.Equal(t, "not_exported", ack.Code)
@@ -107,31 +92,31 @@ func TestFederation_InboundGroupMail(t *testing.T) {
 	require.Empty(t, fedRemoteBodies(t, out))
 
 	// A role nobody holds is refused, not silently accepted.
-	none := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Role: "reviwer", Body: "typo"})
-	p.send(none)
+	none := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "builders", Role: "reviwer", Body: "typo"})
+	p.Send(none)
 	require.Equal(t, "no_recipients", fedAckOf(t, p, none.ID).Code)
 
 	// Without the roster, role filters are refused (they would reveal
 	// roles) and acks carry no counts.
-	probe := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "quiet", Role: "lead", Body: "who leads?"})
-	p.send(probe)
+	probe := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "quiet", Role: "lead", Body: "who leads?"})
+	p.Send(probe)
 	ack := fedAckOf(t, p, probe.ID)
 	require.Equal(t, proto.AckRefused, ack.Status)
 	require.Equal(t, "not_exported", ack.Code)
-	plain := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "quiet", Body: "hello quiet"})
-	p.send(plain)
+	plain := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: "quiet", Body: "hello quiet"})
+	p.Send(plain)
 	require.Equal(t, proto.AckPayload{Status: proto.AckAccepted}, fedAckOf(t, p, plain.ID))
 	require.Len(t, fedRemoteBodies(t, out), 1)
 
 	// A member replies; the reply goes back to the sender as mail.
-	in, err := db.FederationInboundByEnvelope(p.id.ID(), reviewers.ID)
+	in, err := db.FederationInboundByEnvelope(p.Id.ID(), reviewers.ID)
 	require.NoError(t, err)
 	rep := testharness.Serve(f.Mux, agentd.AsAgentPeer(
 		testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", in.MessageID), map[string]any{"body": "on it"}), rev))
 	require.Equal(t, http.StatusOK, rep.Code, rep.Body.String())
 	fedEventually(t, "reply at peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, m := range p.envelopes(proto.KindMail) {
+		for _, m := range p.Envelopes(proto.KindMail) {
 			var mp proto.MailPayload
 			_ = m.DecodePayload(&mp)
 			if m.InReplyTo == reviewers.ID && mp.Body == "on it" {
@@ -145,13 +130,13 @@ func TestFederation_InboundGroupMail(t *testing.T) {
 // TestFederation_OutboundGroupMail: an agent mails a remote group covered by its peer grant.
 func TestFederation_OutboundGroupMail(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const alice = "fedg2-alice-bbbb-cccc-000000000001"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(alice, "alice-agent")
 	f.HaveMember("team", alice)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{
 		{Name: "builders", Caps: []string{proto.CapRoster, proto.CapMail}, Members: []proto.CatalogMember{{Agent: "agt_bobremote0000000000000000", Name: "bob-agent"}}},
 		{Name: "lurkers", Caps: []string{proto.CapRoster}},
 		{Name: "quiet", Caps: []string{proto.CapMail}},
@@ -192,7 +177,7 @@ func TestFederation_OutboundGroupMail(t *testing.T) {
 	testharness.DecodeJSON(t, rec, &opResp)
 	fedEventually(t, "operator group mail at peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, m := range p.envelopes(proto.KindGroupMail) {
+		for _, m := range p.Envelopes(proto.KindGroupMail) {
 			if m.ID == opResp.EnvelopeID {
 				return m.From.Agent == "" && m.From.Name == "human operator"
 			}
@@ -200,7 +185,7 @@ func TestFederation_OutboundGroupMail(t *testing.T) {
 		return false
 	})
 
-	g := postPermissionScope(t, f, "grant", map[string]any{"target": alice, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.id.ID() + "/builders"}}})
+	g := postPermissionScope(t, f, "grant", map[string]any{"target": alice, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.Id.ID() + "/builders"}}})
 	require.Equal(t, http.StatusOK, g.Code, g.Body)
 
 	// A group without mail is not addressable; cc is refused.
@@ -220,7 +205,7 @@ func TestFederation_OutboundGroupMail(t *testing.T) {
 	var got *proto.Envelope
 	fedEventually(t, "group mail at peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, m := range p.envelopes(proto.KindGroupMail) {
+		for _, m := range p.Envelopes(proto.KindGroupMail) {
 			if m.ID == envID {
 				got = m
 				return true
@@ -235,16 +220,16 @@ func TestFederation_OutboundGroupMail(t *testing.T) {
 	// A remote member's reply to the group mail is accepted.
 	aliceAgent, err := db.AgentIDForConv(alice)
 	require.NoError(t, err)
-	ack := p.envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted, Delivered: 3})
+	ack := p.Envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted, Delivered: 3})
 	ack.InReplyTo = envID
-	p.send(ack)
+	p.Send(ack)
 	fedEventually(t, "outbox notes delivery", func() bool {
 		row, _ := db.GetFederationOutbox(envID)
 		return row != nil && row.State == db.FedOutboxAccepted && row.LastError == "delivered to 3 members"
 	})
-	reply := p.envelope(proto.KindMail, proto.Endpoint{Agent: aliceAgent}, proto.MailPayload{Body: "ack from builders"})
+	reply := p.Envelope(proto.KindMail, proto.Endpoint{Agent: aliceAgent}, proto.MailPayload{Body: "ack from builders"})
 	reply.InReplyTo = envID
-	p.send(reply)
+	p.Send(reply)
 	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, reply.ID).Status)
 }
 
@@ -252,7 +237,7 @@ func TestFederation_OutboundGroupMail(t *testing.T) {
 // own sealed copy; they are authorized before anything is written.
 func TestFederation_RemoteCC(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const alice = "fedc1-alice-bbbb-cccc-000000000001"
 	const carol = "fedc1-carol-bbbb-cccc-000000000002"
@@ -261,7 +246,7 @@ func TestFederation_RemoteCC(t *testing.T) {
 	f.HaveConvWithTitle(carol, "carol-agent")
 	f.HaveMember("team", alice)
 	f.HaveMember("team", carol)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
 		Name: "builders", Caps: []string{proto.CapMail},
 		Members: []proto.CatalogMember{
 			{Agent: "agt_bobremote0000000000000000", Name: "bob-agent"},
@@ -296,7 +281,7 @@ func TestFederation_RemoteCC(t *testing.T) {
 	require.Contains(t, out["error"], "dan-agent@bob")
 	require.Empty(t, fedRemoteBodies(t, carol))
 
-	g := postPermissionScope(t, f, "grant", map[string]any{"target": alice, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.id.ID() + "/builders"}}})
+	g := postPermissionScope(t, f, "grant", map[string]any{"target": alice, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.Id.ID() + "/builders"}}})
 	require.Equal(t, http.StatusOK, g.Code, g.Body)
 
 	code, out = send(map[string]any{"to": "carol-agent", "cc": []string{"bob-agent@bob"}})
@@ -311,7 +296,7 @@ func TestFederation_RemoteCC(t *testing.T) {
 	require.Len(t, fedRemoteBodies(t, carol), 1)
 	fedEventually(t, "cc copy at peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, m := range p.envelopes(proto.KindMail) {
+		for _, m := range p.Envelopes(proto.KindMail) {
 			if m.ID == envID && m.To.Agent == "agt_bobremote0000000000000000" {
 				return true
 			}

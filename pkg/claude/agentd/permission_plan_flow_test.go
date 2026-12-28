@@ -47,7 +47,7 @@ func TestHandOutPlan_ProfileImportAsksOnce(t *testing.T) {
 				{"name": "two", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{agentd.PermHumanNotify: "grant"}},
 			}}
 			shown := approving(t, true)
-			rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", body)
+			rec := (&chatFlow{T: t, F: f}).AskHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			require.Len(t, *shown, 1)
 			for _, want := range []string{`"one", from now on also as "uno"`, `"two"`, "- " + reviewerSlug, "- " + agentd.PermHumanNotify} {
@@ -85,15 +85,15 @@ func TestHandOutPlan_ConfigBundleAsksOnce(t *testing.T) {
 				assert.Contains(t, rec.Body.String(), "needs_human")
 			}
 			apply := map[string]any{"bundle": b, "apply": true}
-			h := &chatFlow{t: t, f: f}
+			h := &chatFlow{T: t, F: f}
 			approving(t, false)
-			require.Equal(t, http.StatusForbidden, h.askHuman(librarian, http.MethodPost, "/v1/config-bundle/import", apply).Code)
+			require.Equal(t, http.StatusForbidden, h.AskHuman(librarian, http.MethodPost, "/v1/config-bundle/import", apply).Code)
 			role, err := db.GetRole("bundled-role")
 			require.NoError(t, err)
 			require.Nil(t, role, "declined: nothing is written")
 
 			shown := approving(t, true)
-			rec = h.askHuman(librarian, http.MethodPost, "/v1/config-bundle/import", apply)
+			rec = h.AskHuman(librarian, http.MethodPost, "/v1/config-bundle/import", apply)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			require.Len(t, *shown, 1)
 			assert.Contains(t, (*shown)[0].Body, `the role "bundled-role"`)
@@ -118,7 +118,7 @@ func TestHandOutPlan_NoPopupForWhatFailsAnyway(t *testing.T) {
 			}
 			require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("two", nil)).Code)
 			shown := approving(t, true)
-			rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", map[string]any{
+			rec := (&chatFlow{T: t, F: f}).AskHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", map[string]any{
 				"format": "tclaude-spawn-profiles", "format_version": 4, "profiles": []map[string]any{
 					{"name": "one", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{reviewerSlug: "grant"}},
 					{"name": "two", "harness": "claude", "disabled": false},
@@ -139,7 +139,7 @@ func TestHandOutPlan_TemplateRolesAndOwnerScopesAreTwoQuestions(t *testing.T) {
 	env := crewExportWithScopes(t, f, "")
 	env["roles"] = []map[string]any{{"name": "brought", "permissions": []string{reviewerSlug}}}
 	shown := approving(t, true)
-	rec := (&chatFlow{t: t, f: f}).askHuman(templateScribe, http.MethodPost, "/v1/templates/import?update=true", env)
+	rec := (&chatFlow{T: t, F: f}).AskHuman(templateScribe, http.MethodPost, "/v1/templates/import?update=true", env)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Len(t, *shown, 2)
 }
@@ -149,11 +149,11 @@ func TestHandOutPlan_FirstGateNamesTheWholeFile(t *testing.T) {
 	f.HaveGroup("alpha")
 	f.HaveMember("alpha", librarian)
 	shown := approving(t, true)
-	h := &chatFlow{t: t, f: f}
+	h := &chatFlow{T: t, F: f}
 	profiles := func(all ...map[string]any) map[string]any {
 		return map[string]any{"format": "tclaude-spawn-profiles", "format_version": 4, "profiles": all}
 	}
-	rec := h.askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(
+	rec := h.AskHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(
 		map[string]any{"name": "gives", "harness": "claude", "disabled": false, "permission_overrides": map[string]string{reviewerSlug: "grant"}},
 		map[string]any{"name": "plain", "harness": "claude", "disabled": false}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -164,7 +164,7 @@ func TestHandOutPlan_FirstGateNamesTheWholeFile(t *testing.T) {
 	for i := range many {
 		many[i] = map[string]any{}
 	}
-	rec = h.askHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(many...))
+	rec = h.AskHuman(librarian, http.MethodPost, "/v1/spawn-profiles/import", profiles(many...))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "too many items")
 	assert.Len(t, *shown, 1, "nobody is asked")
@@ -198,7 +198,7 @@ func TestHandOutPlan_TemplateImportAsksOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	shown := approving(t, true)
-	rec = (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/templates/import", env)
+	rec = (&chatFlow{T: t, F: f}).AskHuman(librarian, http.MethodPost, "/v1/templates/import", env)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, "- "+reviewerSlug)

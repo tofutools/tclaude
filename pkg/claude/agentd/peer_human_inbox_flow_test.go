@@ -21,7 +21,7 @@ import (
 func TestPeerHumanInboxUnrestrictedAndOneShot(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	var clip clipRecorder
 	clip.install(t)
 	f.HaveGroup("shared")
@@ -29,7 +29,7 @@ func TestPeerHumanInboxUnrestrictedAndOneShot(t *testing.T) {
 	f.HaveMember("shared", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	serve := func(method, path string, body any) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()
@@ -51,7 +51,7 @@ func TestPeerHumanInboxUnrestrictedAndOneShot(t *testing.T) {
 	code, body := serve("POST", "/api/peer-access-requests", map[string]any{"permission": agentd.PermMessageDirect, "reason": "coordinate"})
 	require.Equal(t, 202, code, body)
 
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -175,7 +175,7 @@ type peerInboxView struct {
 // when it answers. Every answer is audited with the peer and the slug.
 func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	f := h.f
+	f := h.F
 	f.HaveGroup("secret")
 	secret := havePerformerAgent(t, f, "secret", "sec-conv", "sec", "dev", "idle")
 	both := havePerformerAgent(t, f, "crew", "both-conv", "both", "dev", "idle")

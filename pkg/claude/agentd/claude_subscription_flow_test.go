@@ -53,11 +53,11 @@ func recordSpawns(t *testing.T) func() []clcommon.SpawnArgs {
 // record, and the launch is marked to receive it through a pipe.
 func TestPeerSpawnOnTheirClaudeSubscription(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	spawns := recordSpawns(t)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	post := func(body map[string]any) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/groups/crew/spawn?as=local", body))
 		return rec.Code, rec.Body.String()
@@ -78,7 +78,7 @@ func TestPeerSpawnOnTheirClaudeSubscription(t *testing.T) {
 	marker, err := db.GetAgentClaudeSubscription(last.ClaudeSubscriptionAgentID)
 	require.NoError(t, err)
 	require.NotNil(t, marker)
-	require.Equal(t, fh.peer.id.ID(), marker.Peer)
+	require.Equal(t, fh.Peer.Id.ID(), marker.Peer)
 
 	// Neither the spawn audit nor any stored row holds the token.
 	d, err := db.Open()
@@ -90,7 +90,7 @@ func TestPeerSpawnOnTheirClaudeSubscription(t *testing.T) {
 	// The peer sees the agent as running on its own subscription.
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/snapshot", nil))
 	require.Equal(t, 200, rec.Code)
-	require.Contains(t, rec.Body.String(), `"claude_subscription":{"held":true,"label":"bob","peer":"`+fh.peer.id.ID()+`"}`)
+	require.Contains(t, rec.Body.String(), `"claude_subscription":{"held":true,"label":"bob","peer":"`+fh.Peer.Id.ID()+`"}`)
 	require.NotContains(t, rec.Body.String(), fakeSubscriptionToken)
 }
 
@@ -129,11 +129,11 @@ func TestPeerSpawnRequestOnTheirClaudeSubscription(t *testing.T) {
 // resumes on it, or switches it to the node's own login.
 func TestClaudeSubscriptionResendAndSwitchLogin(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	spawns := recordSpawns(t)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()

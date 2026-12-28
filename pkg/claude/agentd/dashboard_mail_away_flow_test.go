@@ -24,23 +24,23 @@ func TestDashboardFederationMailAndAway(t *testing.T) {
 		require.Contains(t, rec.Header().Get("Cache-Control"), "no-store")
 		return rec.Body.Bytes()
 	}
-	incoming := fh.peer.envelope(proto.KindOperatorMail, proto.Endpoint{}, proto.MailPayload{Subject: "hello", Body: "how is the work?"})
-	fh.peer.send(incoming)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, incoming.ID).Status)
+	incoming := fh.Peer.Envelope(proto.KindOperatorMail, proto.Endpoint{}, proto.MailPayload{Subject: "hello", Body: "how is the work?"})
+	fh.Peer.Send(incoming)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, incoming.ID).Status)
 	var inbox []struct {
 		Instance string `json:"instance"`
 		Subject  string `json:"subject"`
 	}
 	require.NoError(t, json.Unmarshal(call("GET", "inbox", nil, 200), &inbox))
 	require.Len(t, inbox, 1)
-	require.Equal(t, fh.peer.id.ID(), inbox[0].Instance)
+	require.Equal(t, fh.Peer.Id.ID(), inbox[0].Instance)
 	var sent struct {
 		ID string `json:"envelope_id"`
 	}
 	require.NoError(t, json.Unmarshal(call("POST", "notify", map[string]any{"peer": inbox[0].Instance, "subject": "Re: hello", "body": "ready"}, 200), &sent))
 	fedEventually(t, "dashboard operator reply", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, env := range fh.peer.envelopes(proto.KindOperatorMail) {
+		for _, env := range fh.Peer.Envelopes(proto.KindOperatorMail) {
 			if env.ID == sent.ID {
 				var mail proto.MailPayload
 				require.NoError(t, env.DecodePayload(&mail))
@@ -60,18 +60,18 @@ func TestDashboardFederationMailAndAway(t *testing.T) {
 		req := testharness.JSONRequest(t, "HEAD", prefix+"away", map[string]string{"cover": "unknown-peer"})
 		handler := h
 		if prefix == "/v1/federation/" {
-			handler = fh.f.Mux
+			handler = fh.F.Mux
 			req = agentd.AsHumanPeer(req)
 		}
 		rec := testharness.Serve(handler, req)
 		require.Equal(t, 200, rec.Code, rec.Body.String())
-		require.Contains(t, rec.Body.String(), fh.peer.id.ID())
+		require.Contains(t, rec.Body.String(), fh.Peer.Id.ID())
 	}
 	ticket := strings.Repeat("c", 32) + "." + strings.Repeat("d", 32) + "@bob"
 	call("POST", "answer", map[string]string{"ticket": ticket, "decision": "always"}, 400)
 	call("POST", "answer", map[string]string{"ticket": ticket, "decision": "deny"}, 200)
 	require.JSONEq(t, `{"away":null}`, string(call("POST", "return", nil, 200)))
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

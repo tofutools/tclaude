@@ -17,7 +17,7 @@ import (
 
 func TestFederation_AgentStatusExportTransitionsAndSecrecy(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const alice = "status-alice"
 	f.HaveGroup("team")
 	f.HaveGroup("private")
@@ -40,7 +40,7 @@ func TestFederation_AgentStatusExportTransitionsAndSecrecy(t *testing.T) {
 	}
 	latest := func() proto.CatalogPayload {
 		var c proto.CatalogPayload
-		es := p.envelopes(proto.KindCatalog)
+		es := p.Envelopes(proto.KindCatalog)
 		if len(es) > 0 {
 			require.NoError(t, es[len(es)-1].DecodePayload(&c))
 		}
@@ -65,7 +65,7 @@ func TestFederation_AgentStatusExportTransitionsAndSecrecy(t *testing.T) {
 	}
 	f.SetSessionStatus(alice, "awaiting_input")
 	fedEventually(t, "status transition through existing observer", func() bool {
-		for _, e := range p.envelopes(proto.KindAgentStatusUpdate) {
+		for _, e := range p.Envelopes(proto.KindAgentStatusUpdate) {
 			var u proto.AgentStatusUpdatePayload
 			require.NoError(t, e.DecodePayload(&u))
 			for _, g := range u.Groups {
@@ -94,7 +94,7 @@ func TestFederation_AgentStatusExportTransitionsAndSecrecy(t *testing.T) {
 }
 func TestFederation_AgentStatusReadScopesOrderingAndStaleness(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const caller = "status-reader"
 	f.HaveConvWithTitle(caller, "reader")
 	type view struct {
@@ -120,12 +120,12 @@ func TestFederation_AgentStatusReadScopesOrderingAndStaleness(t *testing.T) {
 	at := time.Now().UTC()
 	activity := at.Add(-time.Minute)
 	status := proto.AgentStatus{Agent: "agt_remote", Name: "remote", Status: "idle", Online: true, Harness: "codex", Model: "model", LastActivity: &activity, TaskURL: "https://tracker.test/issue?secret=x"}
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{status}, AgentStatusesAt: at, AgentStatusesUpdatedAt: at}, {Name: "private", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{{Agent: "agt_hidden", Name: "hidden"}}, AgentStatusesAt: at}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{status}, AgentStatusesAt: at, AgentStatusesUpdatedAt: at}, {Name: "private", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{{Agent: "agt_hidden", Name: "hidden"}}, AgentStatusesAt: at}}}))
 	fedEventually(t, "remote status catalog stored", func() bool { return len(list(true)) == 2 })
 	require.Empty(t, list(false))
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsRead, `{"peer":["`+p.id.ID()+`/team"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsRead, `{"peer":["`+p.Id.ID()+`/team"]}`, "test"))
 	require.Empty(t, list(false), "sessions read does not grant status")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermAgentsStatusRead, `{"peer":["`+p.id.ID()+`/team"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermAgentsStatusRead, `{"peer":["`+p.Id.ID()+`/team"]}`, "test"))
 	rows := list(false)
 	require.Len(t, rows, 1)
 	require.Equal(t, "team", rows[0].RemoteGroup)
@@ -133,27 +133,27 @@ func TestFederation_AgentStatusReadScopesOrderingAndStaleness(t *testing.T) {
 	require.NotNil(t, rows[0].IdleSeconds)
 	require.GreaterOrEqual(t, *rows[0].IdleSeconds, int64(60))
 	require.Equal(t, "https://tracker.test/issue", rows[0].State.TaskURL)
-	_, catalogAt, err := db.GetFederationCatalog(p.id.ID())
+	_, catalogAt, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	status.Model = "new-model"
 	pub := at.Add(100 * time.Millisecond)
-	p.send(p.envelope(proto.KindAgentStatusUpdate, proto.Endpoint{}, proto.AgentStatusUpdatePayload{Groups: []proto.AgentStatusGroupUpdate{{Name: "team", Statuses: []proto.AgentStatus{status}, At: at, PublishedAt: pub}}}))
+	p.Send(p.Envelope(proto.KindAgentStatusUpdate, proto.Endpoint{}, proto.AgentStatusUpdatePayload{Groups: []proto.AgentStatusGroupUpdate{{Name: "team", Statuses: []proto.AgentStatus{status}, At: at, PublishedAt: pub}}}))
 	fedEventually(t, "same-observation newer publication accepted", func() bool { return list(false)[0].State.Model == "new-model" })
-	_, after, err := db.GetFederationCatalog(p.id.ID())
+	_, after, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, catalogAt, after, "status push does not refresh roster/presence")
 	status.Model = "old-model"
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{status}, AgentStatusesAt: at, AgentStatusesUpdatedAt: at}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapAgentStatus}, AgentStatuses: []proto.AgentStatus{status}, AgentStatusesAt: at, AgentStatusesUpdatedAt: at}}}))
 	fedEventually(t, "delayed full catalog processed", func() bool { return len(list(true)) == 1 })
 	require.Equal(t, "new-model", list(false)[0].State.Model)
-	fh.hub.Close()
+	fh.Hub.Close()
 	fedEventually(t, "status stale on disconnect", func() bool { return list(false)[0].StatusStale })
 	require.Equal(t, int64(60), *list(false)[0].IdleSeconds, "stale idle age freezes at observation")
 }
 
 func TestFederation_AgentStatusExplicitNameAndCoarseExit(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	const conv = "status-unnamed"
 	f.HaveGroup("team")
 	f.HaveConvWithPrompt(conv, "private prompt content")
@@ -167,9 +167,9 @@ func TestFederation_AgentStatusExplicitNameAndCoarseExit(t *testing.T) {
 	require.NoError(t, err)
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermAgentsStatusRead, Scope: db.FederationGroupScope(g.ID)}))
 	agentd.ResetStatusSnapshotForTest()
-	c, err := agentd.FederationCatalogForStatusTest(fh.peer.id.ID())
+	c, err := agentd.FederationCatalogForStatusTest(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	require.Len(t, c.Groups, 1)
 	require.Len(t, c.Groups[0].AgentStatuses, 1)
@@ -184,10 +184,10 @@ func TestFederation_AgentStatusExplicitNameAndCoarseExit(t *testing.T) {
 
 func TestFederation_AgentStatusWarmCacheIncludesTransactionalImport(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("existing")
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermAgentsStatusRead}))
-	before, err := agentd.FederationCatalogForStatusTest(fh.peer.id.ID())
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermAgentsStatusRead}))
+	before, err := agentd.FederationCatalogForStatusTest(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	require.Len(t, before.Groups, 1)
 	const conv = "imported-status-member"
@@ -196,7 +196,7 @@ func TestFederation_AgentStatusWarmCacheIncludesTransactionalImport(t *testing.T
 		TargetName: "imported", TargetCwd: f.TestCwd("imported"), ConvRemap: map[string]string{conv: conv},
 	})
 	require.NoError(t, err)
-	after, err := agentd.FederationCatalogForStatusTest(fh.peer.id.ID())
+	after, err := agentd.FederationCatalogForStatusTest(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	for _, g := range after.Groups {
 		if g.Name == "imported" {

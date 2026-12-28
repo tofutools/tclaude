@@ -22,10 +22,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// An agent gives others only what it has itself, by every way of giving it; the operator
-// gives what they like, and what they approve is theirs to give.
-const handLead, handWorker = "hand-lead-aaaa-bbbb-000000000001", "hand-work-aaaa-bbbb-000000000002"
-
 func newHandOut(t *testing.T, slugs ...string) *chatFlow {
 	t.Helper()
 	f := newFlow(t)
@@ -35,16 +31,9 @@ func newHandOut(t *testing.T, slugs ...string) *chatFlow {
 		f.HaveConvWithTitle(conv, conv[5:9])
 		f.HaveMember("alpha", conv)
 	}
-	h := &chatFlow{t, f}
-	h.leadHas(slugs...)
+	h := &chatFlow{T: t, F: f}
+	h.LeadHas(slugs...)
 	return h
-}
-
-func (h *chatFlow) leadHas(slugs ...string) {
-	h.t.Helper()
-	for _, s := range slugs {
-		require.NoError(h.t, db.GrantAgentPermission(handLead, s, "test"))
-	}
 }
 
 func handOutSlugsOf(t *testing.T, conv string) []string {
@@ -57,7 +46,7 @@ func handOutSlugsOf(t *testing.T, conv string) []string {
 func TestHandOut_Grant(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant)
 	grant := func(caller, target, slug string) (int, string) {
-		rec := h.call(caller, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": target, "slug": slug})
+		rec := h.Call(caller, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": target, "slug": slug})
 		return rec.Code, rec.Body.String()
 	}
 	for _, target := range []string{handWorker, handLead, "default"} {
@@ -69,7 +58,7 @@ func TestHandOut_Grant(t *testing.T) {
 	code, body := grant("", handWorker, agentd.PermHumanNotify)
 	assert.Equal(t, http.StatusOK, code, "the operator: %s", body)
 
-	h.leadHas(agentd.PermHumanNotify)
+	h.LeadHas(agentd.PermHumanNotify)
 	code, body = grant(handLead, handWorker, agentd.PermHumanNotify)
 	assert.Equal(t, http.StatusOK, code, body)
 
@@ -77,7 +66,7 @@ func TestHandOut_Grant(t *testing.T) {
 	// who has it, and by nobody who is denied one of them.
 	code, _ = grant(handLead, handWorker, agentd.PermGroupsAdmin)
 	assert.Equal(t, http.StatusForbidden, code)
-	h.leadHas(agentd.PermGroupsAdmin)
+	h.LeadHas(agentd.PermGroupsAdmin)
 	code, body = grant(handLead, handWorker, agentd.PermGroupsMembersAdd)
 	assert.Equal(t, http.StatusOK, code, "a part of what it has: %s", body)
 	require.NoError(t, db.SetAgentPermissionOverride(handLead, agentd.PermGroupsDelete, db.PermEffectDeny, "test"))
@@ -98,7 +87,7 @@ func TestHandOut_ApprovedByTheOperator(t *testing.T) {
 				req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
 					map[string]any{"target": handWorker, "slug": agentd.PermHumanNotify}), handLead)
 				req.Header.Set("X-Tclaude-Ask-Human", "5s")
-				rec := testharness.Serve(h.f.Mux, req)
+				rec := testharness.Serve(h.F.Mux, req)
 				assert.Equal(t, int32(1), asked(), "asked once")
 				if approve {
 					assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -115,7 +104,7 @@ func TestHandOut_ApprovedByTheOperator(t *testing.T) {
 func TestHandOut_Ownership(t *testing.T) {
 	h := newHandOut(t, agentd.PermGroupsOwnersManage)
 	own := func(caller, group, conv string) int {
-		return h.call(caller, http.MethodPost, "/v1/groups/"+group+"/owners", map[string]any{"conv": conv}).Code
+		return h.Call(caller, http.MethodPost, "/v1/groups/"+group+"/owners", map[string]any{"conv": conv}).Code
 	}
 	assert.Equal(t, http.StatusForbidden, own(handLead, "rich", handLead), "itself")
 	assert.Equal(t, http.StatusForbidden, own(handLead, "rich", handWorker))
@@ -128,7 +117,7 @@ func TestHandOut_OwnerScopesAndGroupGrants(t *testing.T) {
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke,
 		agentd.PermGroupsSettingsOwnerScopes, agentd.PermGroupsSettingsMemberPermissions)
 	patch := func(caller string, body map[string]any) (int, string) {
-		rec := h.call(caller, http.MethodPatch, "/v1/groups/rich", body)
+		rec := h.Call(caller, http.MethodPatch, "/v1/groups/rich", body)
 		return rec.Code, rec.Body.String()
 	}
 	narrow := map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"spawn_profile": []string{"p1"}}}}
@@ -141,7 +130,7 @@ func TestHandOut_OwnerScopesAndGroupGrants(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, code)
 	code, body = patch("", map[string]any{"permissions": []string{agentd.PermHumanNotify}})
 	require.Equal(t, http.StatusOK, code, body)
-	h.leadHas(agentd.PermHumanClipboard)
+	h.LeadHas(agentd.PermHumanClipboard)
 	code, body = patch(handLead, map[string]any{"permissions": []string{agentd.PermHumanNotify, agentd.PermHumanClipboard}})
 	assert.Equal(t, http.StatusOK, code, "what the group has stays, and is not judged again: %s", body)
 }
@@ -149,7 +138,7 @@ func TestHandOut_OwnerScopesAndGroupGrants(t *testing.T) {
 func TestHandOut_DefaultListByABundle(t *testing.T) {
 	h := newHandOut(t, agentd.PermConfigImport)
 	var b configbundle.Bundle
-	testharness.DecodeJSON(t, h.call("", http.MethodGet, "/v1/config-bundle/export?only=default-permissions", nil), &b)
+	testharness.DecodeJSON(t, h.Call("", http.MethodGet, "/v1/config-bundle/export?only=default-permissions", nil), &b)
 	b.Sections["default-permissions"][0].Value = json.RawMessage(`["human.notify"]`)
 	in := map[string]any{"apply": true, "replace": true, "bundle": b}
 	has := func() bool {
@@ -157,10 +146,10 @@ func TestHandOut_DefaultListByABundle(t *testing.T) {
 		require.NoError(t, err)
 		return cfg.HasDefaultPermission(agentd.PermHumanNotify)
 	}
-	rec := h.call(handLead, http.MethodPost, "/v1/config-bundle/import", in)
+	rec := h.Call(handLead, http.MethodPost, "/v1/config-bundle/import", in)
 	assert.NotEqual(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.False(t, has())
-	rec = h.call("", http.MethodPost, "/v1/config-bundle/import", in)
+	rec = h.Call("", http.MethodPost, "/v1/config-bundle/import", in)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.True(t, has())
 }
@@ -169,7 +158,7 @@ func TestHandOut_DefaultListByABundle(t *testing.T) {
 func TestHandOut_ScheduleOfTheOperator(t *testing.T) {
 	h := newHandOut(t, agentd.PermGroupsMessagesSchedule, agentd.PermGroupsMembersSpawn)
 	for _, conv := range []string{handLead, handWorker} {
-		haveLaunchedIn(t, conv, h.f.World.HomeDir, harness.DefaultName, harness.ClaudeSandboxOff)
+		haveLaunchedIn(t, conv, h.F.World.HomeDir, harness.DefaultName, harness.ClaudeSandboxOff)
 	}
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "p1"})
 	require.NoError(t, err)
@@ -180,7 +169,7 @@ func TestHandOut_ScheduleOfTheOperator(t *testing.T) {
 	require.NoError(t, err)
 	patch := func(caller string, body map[string]any) *db.AgentCronJob {
 		t.Helper()
-		rec := h.call(caller, http.MethodPatch, fmt.Sprintf("/v1/cron/%d", id), body)
+		rec := h.Call(caller, http.MethodPatch, fmt.Sprintf("/v1/cron/%d", id), body)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		job, err := db.GetAgentCronJob(id)
 		require.NoError(t, err)
@@ -211,13 +200,13 @@ func TestHandOut_SudoPopupSaysWhatStays(t *testing.T) {
 	says := func(slug string) bool {
 		t.Helper()
 		*shown = nil
-		h.call(handLead, http.MethodPost, "/v1/sudo", map[string]any{"slugs": []string{slug}, "duration": "5m"})
+		h.Call(handLead, http.MethodPost, "/v1/sudo", map[string]any{"slugs": []string{slug}, "duration": "5m"})
 		require.Len(t, *shown, 1)
 		return strings.Contains((*shown)[0].Body, "stays after it ends")
 	}
 	assert.False(t, says(agentd.PermHumanNotify))
 	assert.True(t, says(agentd.PermGroupsOwnersManage))
-	h.leadHas(agentd.PermPermissionsGrant)
+	h.LeadHas(agentd.PermPermissionsGrant)
 	assert.True(t, says(agentd.PermHumanNotify), "an agent that may grant can hand on whatever it gets")
 }
 
@@ -231,7 +220,7 @@ func TestHandOut_SudoForAUseIsNotHandedOn(t *testing.T) {
 		require.NoError(t, err)
 	}
 	grant := func() int {
-		return h.call(handLead, http.MethodPost, "/v1/permissions/grant",
+		return h.Call(handLead, http.MethodPost, "/v1/permissions/grant",
 			map[string]any{"target": handWorker, "slug": agentd.PermHumanNotify}).Code
 	}
 	sudo(1)
@@ -249,7 +238,7 @@ func TestHandOut_CoOwners(t *testing.T) {
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, handLead, "test"))
 	require.NoError(t, db.GrantAgentPermissionWithScope(handLead, agentd.PermChatChannelsCreate, `{"group":["alpha"],"max":["10"]}`, "test"))
 	own := func() int {
-		return h.call(handLead, http.MethodPost, "/v1/groups/alpha/owners", map[string]any{"conv": handWorker}).Code
+		return h.Call(handLead, http.MethodPost, "/v1/groups/alpha/owners", map[string]any{"conv": handWorker}).Code
 	}
 	assert.Equal(t, http.StatusOK, own())
 	require.NoError(t, db.SetAgentPermissionOverride(handLead, agentd.PermGroupsMembersSpawn, db.PermEffectDeny, "test"))
@@ -261,19 +250,19 @@ func TestHandOut_OwnerScopesOfAnotherGroupsName(t *testing.T) {
 	h := newHandOut(t, agentd.PermGroupsOwnersManage)
 	for _, slug := range agentd.OwnerImpliedSlugs() {
 		if slug != agentd.PermGroupsMembersSpawn {
-			h.leadHas(slug)
+			h.LeadHas(slug)
 		}
 	}
-	rec := h.call("", http.MethodPatch, "/v1/groups/rich",
+	rec := h.Call("", http.MethodPatch, "/v1/groups/rich",
 		map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"group": []string{"other"}}}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	own := func() *httptest.ResponseRecorder {
-		return h.call(handLead, http.MethodPost, "/v1/groups/rich/owners", map[string]any{"conv": handLead})
+		return h.Call(handLead, http.MethodPost, "/v1/groups/rich/owners", map[string]any{"conv": handLead})
 	}
 	rec = own()
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), agentd.PermGroupsMembersSpawn)
-	h.leadHas(agentd.PermGroupsMembersSpawn)
+	h.LeadHas(agentd.PermGroupsMembersSpawn)
 	rec = own()
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
@@ -287,7 +276,7 @@ func TestHandOut_GroupSettingsApproved(t *testing.T) {
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/rich",
 		map[string]any{"permissions": []string{agentd.PermHumanNotify}}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	rec := testharness.Serve(h.f.Mux, req)
+	rec := testharness.Serve(h.F.Mux, req)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, agentd.PermHumanNotify)
@@ -303,7 +292,7 @@ func TestHandOut_PopupNamesTheGrant(t *testing.T) {
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
 		map[string]any{"target": "default", "slug": agentd.PermHumanNotify}), handLead)
 	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	rec := testharness.Serve(h.f.Mux, req)
+	rec := testharness.Serve(h.F.Mux, req)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, agentd.PermHumanNotify)
@@ -317,7 +306,7 @@ func TestHandOut_ClearingAnOwnerScopeOfAnotherName(t *testing.T) {
 		return map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"group": []string{group}}}}
 	}
 	patch := func(caller string, body map[string]any) int {
-		return h.call(caller, http.MethodPatch, "/v1/groups/rich", body).Code
+		return h.Call(caller, http.MethodPatch, "/v1/groups/rich", body).Code
 	}
 	require.Equal(t, http.StatusOK, patch("", scoped("other")))
 	assert.Equal(t, http.StatusOK, patch(handLead, scoped("other")), "as it is")
@@ -329,7 +318,7 @@ func TestHandOut_ClearingAnOwnerScopeOfAnotherName(t *testing.T) {
 // was off then, nor what a profile got since.
 func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 	h := newHandOut(t)
-	spawned := h.f.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
+	spawned := h.F.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
 	require.Equal(t, http.StatusOK, spawned.Code)
 	deployer := spawned.ConvID
 	require.NoError(t, db.GrantAgentPermission(deployer, agentd.PermTemplatesUse, "test"))
@@ -338,13 +327,13 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 		if slug != "" {
 			body["permission_overrides"] = map[string]any{slug: "grant"}
 		}
-		require.Equal(t, http.StatusCreated, createProfile(t, h.f, body).Code)
+		require.Equal(t, http.StatusCreated, createProfile(t, h.F, body).Code)
 	}
 	off, err := db.ResolveSpawnProfile("off")
 	require.NoError(t, err)
 	off.Disabled, off.DisabledReason = true, "for now"
 	require.NoError(t, db.UpdateSpawnProfile(off))
-	require.Equal(t, http.StatusCreated, humanReq(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "staged",
+	require.Equal(t, http.StatusCreated, humanReq(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "staged",
 		"agents": []any{
 			map[string]any{"name": "lead", "role": "lead"},
 			map[string]any{"name": "late", "role": "late", "wave": 1, "spawn_profile": "off"},
@@ -352,7 +341,7 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 		}}).Code)
 
 	deploy := map[string]any{"group_name": "made", "mission": "m", "cwd": t.TempDir()}
-	rec := agentReqProof(t, h.f, deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
+	rec := agentReqProof(t, h.F, deployer, http.MethodPost, "/v1/templates/staged/deploy", deploy)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var res struct {
 		Failed        int `json:"failed"`
@@ -372,7 +361,7 @@ func TestHandOut_LaterWavesOfADeploy(t *testing.T) {
 
 	lead := memberByRole(t, "made", "lead")
 	require.NotEmpty(t, lead, rec.Body.String())
-	settleWaveMember(t, h.f, lead)
+	settleWaveMember(t, h.F, lead)
 	agentd.WaitForBackgroundForTest()
 	assert.Empty(t, memberByRole(t, "made", "late"), "its rights were not judged at the deploy")
 	dev := memberByRole(t, "made", "dev")
@@ -389,7 +378,7 @@ func TestHandOut_GroupGrantThatStaysAsItIs(t *testing.T) {
 	limited := `{"group":["alpha"]}`
 	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(g.ID, []db.PermissionGrant{
 		{Slug: agentd.PermGroupsMembersSpawn, Scope: limited, ScopeSpecified: true}}, "test"))
-	rec := h.call(handLead, http.MethodPatch, "/v1/groups/rich",
+	rec := h.Call(handLead, http.MethodPatch, "/v1/groups/rich",
 		map[string]any{"permissions": []string{agentd.PermGroupsMembersSpawn, agentd.PermHumanNotify}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rows, err := db.ListAgentGroupPermissionRows(g.ID)
@@ -405,12 +394,12 @@ func TestHandOut_GroupGrantThatStaysAsItIs(t *testing.T) {
 // A group can change while the operator looks at what a deploy into it gives.
 func TestHandOut_GroupArchivedWhileAsking(t *testing.T) {
 	h := newHandOut(t)
-	spawned := h.f.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
+	spawned := h.F.AsHuman().SpawnWith("alpha", map[string]any{"name": "deployer"})
 	require.Equal(t, http.StatusOK, spawned.Code)
 	for _, slug := range []string{agentd.PermTemplatesUse, agentd.PermAgentSpawn, agentd.PermGroupsMembersSpawn} {
 		require.NoError(t, db.GrantAgentPermission(spawned.ConvID, slug, "test"))
 	}
-	require.Equal(t, http.StatusCreated, humanReq(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "more",
+	require.Equal(t, http.StatusCreated, humanReq(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "more",
 		"agents": []any{map[string]any{"name": "dev", "role": "dev", "permissions": []string{agentd.PermHumanNotify}}}}).Code)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	asked := 0
@@ -422,7 +411,7 @@ func TestHandOut_GroupArchivedWhileAsking(t *testing.T) {
 	send := func() *httptest.ResponseRecorder {
 		req := testharness.JSONRequest(t, http.MethodPost, "/v1/templates/more/reinforce", body)
 		req.Header.Set("X-Tclaude-Ask-Human", "5s")
-		return testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, spawned.ConvID))
+		return testharness.Serve(h.F.Mux, agentd.AsAgentPeer(req, spawned.ConvID))
 	}
 	rec := send()
 	if proof := proofAsked.FindStringSubmatch(rec.Body.String()); proof != nil {

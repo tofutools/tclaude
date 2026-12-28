@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
@@ -18,39 +17,6 @@ import (
 // copy resumes a copied conversation. Both must hand the spawner the same
 // launch posture, the source's, and differ only in the fields that name what
 // is launched. These pins read that from the SpawnArgs the spawner receives.
-
-// spawnArgsRecorder wraps the flow's simulator spawner and keeps every
-// SpawnArgs it is handed. fail, when set, refuses every launch with it.
-type spawnArgsRecorder struct {
-	inner   agentd.Spawner
-	fail    error
-	news    []clcommon.SpawnArgs
-	resumes []clcommon.SpawnArgs
-}
-
-func (r *spawnArgsRecorder) SpawnNew(args clcommon.SpawnArgs) error {
-	r.news = append(r.news, args)
-	if r.fail != nil {
-		return r.fail
-	}
-	return r.inner.SpawnNew(args)
-}
-
-func (r *spawnArgsRecorder) SpawnResume(args clcommon.SpawnArgs) error {
-	r.resumes = append(r.resumes, args)
-	if r.fail != nil {
-		return r.fail
-	}
-	return r.inner.SpawnResume(args)
-}
-
-func recordSpawnArgs(t *testing.T) *spawnArgsRecorder {
-	t.Helper()
-	r := &spawnArgsRecorder{inner: agentd.Spawn}
-	agentd.Spawn = r
-	t.Cleanup(func() { agentd.Spawn = r.inner })
-	return r
-}
 
 // clonePosture is a clone launch's SpawnArgs with the fields that name what is
 // launched blanked: the label or conv it is launched as, its preset session
@@ -81,9 +47,9 @@ func cloneBothWays(t *testing.T, spawnBody map[string]any) (noCopy, copied clcom
 	require.Equalf(t, http.StatusOK, cp.Code, "copy clone body=%s", cp.Raw)
 	require.True(t, cp.CopyConv)
 
-	require.Len(t, rec.news, 1, "the no-copy clone is a fresh session new")
-	require.Len(t, rec.resumes, 1, "the copy clone resumes its copied conversation")
-	return rec.news[0], rec.resumes[0], nc.NewConv, cp.NewConv
+	require.Len(t, rec.News, 1, "the no-copy clone is a fresh session new")
+	require.Len(t, rec.Resumes, 1, "the copy clone resumes its copied conversation")
+	return rec.News[0], rec.Resumes[0], nc.NewConv, cp.NewConv
 }
 
 func assertCloneBranchesShareThePosture(t *testing.T, noCopy, copied clcommon.SpawnArgs, noCopyConv, copiedConv string) {
@@ -158,10 +124,10 @@ func TestCloneSpawnArgs_RefusedLaunchIsATypedSpawnError(t *testing.T) {
 			spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker"})
 			require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
 			rec := recordSpawnArgs(t)
-			rec.fail = errors.New("pinned launch refusal")
+			rec.Fail = errors.New("pinned launch refusal")
 
 			clone := f.AsHuman().CloneWith(spawn.ConvID, tc.body)
-			require.Equal(t, 1, len(rec.news)+len(rec.resumes), "exactly one launch was attempted")
+			require.Equal(t, 1, len(rec.News)+len(rec.Resumes), "exactly one launch was attempted")
 			assert.Equal(t, http.StatusInternalServerError, clone.Code, "body=%s", clone.Raw)
 			var body struct {
 				Code  string `json:"code"`

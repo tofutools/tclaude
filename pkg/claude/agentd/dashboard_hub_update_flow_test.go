@@ -26,7 +26,7 @@ func TestDashboardHubUpdateCapabilityUnsupervisedAndHumanOnly(t *testing.T) {
 		testharness.DecodeJSON(t, rec, &out)
 		return out
 	}
-	token, err := fh.store.PrepareAdminClaim(false, time.Now())
+	token, err := fh.Store.PrepareAdminClaim(false, time.Now())
 	require.NoError(t, err)
 	call("GET", "status", nil)
 	status := must("GET", "status", nil)
@@ -46,7 +46,7 @@ func TestDashboardHubUpdateCapabilityUnsupervisedAndHumanOnly(t *testing.T) {
 	require.Equal(t, 400, call("POST", "update", map[string]any{"action": "execute", "script": "no"}).Code)
 	require.Equal(t, 404, call("GET", "update/jobs/not-a-job", nil).Code)
 	// The same /v1 path has the identical hub capability and supervisor gates.
-	rec := fedHuman(t, fh.f, "POST", "/v1/federation/hub/update", map[string]any{"action": "apply"})
+	rec := fedHuman(t, fh.F, "POST", "/v1/federation/hub/update", map[string]any{"action": "apply"})
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 }
 
@@ -56,9 +56,9 @@ func TestDashboardHubUpdateRoutesAreLocalHumanOnly(t *testing.T) {
 	handler := agentd.BuildDashboardHandlerForTest()
 	for _, route := range []struct{ method, tail string }{{"GET", "update"}, {"POST", "update"}, {"GET", "update/jobs/00000000000000000000000000000000"}} {
 		req := testharness.JSONRequest(t, route.method, "/api/federation/hub/"+route.tail, map[string]any{})
-		require.Equal(t, 403, testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), req).Code)
+		require.Equal(t, 403, testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), req).Code)
 		req = testharness.JSONRequest(t, route.method, "/v1/federation/hub/"+route.tail, map[string]any{})
-		require.Equal(t, 403, testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(req, "hub-agent")).Code)
+		require.Equal(t, 403, testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(req, "hub-agent")).Code)
 	}
 	req := testharness.JSONRequest(t, "POST", "/api/federation/hub/update", map[string]any{"action": "apply"})
 	req.Header.Set("Origin", "https://evil.invalid")

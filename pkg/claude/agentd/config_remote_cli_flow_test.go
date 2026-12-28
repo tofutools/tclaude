@@ -26,8 +26,8 @@ func TestConfigNodeCLI(t *testing.T) {
 	fh := newFedHarness(t)
 	seedRemoteConfigSecrets(t)
 	h := &peerProcessHarness{fedHarness: fh}
-	bridgeAgentClientToMux(t, fh.f.Mux)
-	receiver := agentd.PeerViewHandler(fh.peer.id.ID())
+	bridgeAgentClientToMux(t, fh.F.Mux)
+	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 
 	// run runs one CLI invocation, answering each peer view it opens (a read,
 	// then a change) with the receiving side.
@@ -39,7 +39,7 @@ func TestConfigNodeCLI(t *testing.T) {
 		done := make(chan int, 1)
 		go func() { done <- agent.RunConfigCLI(args, stdout, stderr) }()
 		for i := range views {
-			conn := acceptOutboundPeerView(t, fh.peer, opened)
+			conn := acceptOutboundPeerView(t, fh.Peer, opened)
 			if beforeView != nil {
 				beforeView(i)
 			}
