@@ -1,0 +1,123 @@
+// Package gitallow holds which hooks, filters and other programs of a repository the operator allowed.
+// Who runs git hands in what the repository names, and runs only what comes back as allowed.
+package gitallow
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// Kind says what sort of program it is.
+type Kind string
+
+const (
+	Hook       Kind = "hook"
+	Filter     Kind = "filter"
+	SSHCommand Kind = "ssh_command"
+	LFS        Kind = "lfs"
+)
+
+const (
+	// MaxContent is the most that can be shown, and so allowed, of a program and of its file.
+	MaxContent = 64 << 10
+	// maxLabel bounds names and paths.
+	maxLabel = 4 << 10
+)
+
+// Program is what a repository names to be run, as it was found.
+type Program struct {
+	Repo        string // the common git folder, absolute, symlinks resolved: all worktrees are one
+	Kind        Kind
+	Name        string // "post-checkout", "filter.x.smudge", "core.sshCommand"
+	Origin      string // where it was found, for the eye: ".git/config"
+	Content     []byte // the hook's bytes, or the command line exactly as configured
+	File        string // the file in the repository that the command runs, or ""
+	FileContent []byte // and its bytes
+	TooLong     bool   // Content or FileContent is only the beginning
+}
+
+// Note is one program that was left out, without its content.
+type Note struct {
+	ID      string `json:"id,omitempty"` // missing when too many wait
+	Repo    string `json:"repo"`
+	Kind    Kind   `json:"kind"`
+	Name    string `json:"name"`
+	Changed bool   `json:"changed,omitempty"`  // other content of it is allowed
+	TooLong bool   `json:"too_long,omitempty"` // can't be allowed
+	Binary  bool   `json:"binary,omitempty"`   // not text, and so can't be allowed either
+}
+
+// Fingerprint covers all that the operator is shown and that is run.
+func (p Program) Fingerprint() string {
+	h := sha256.New()
+	for _, part := range [][]byte{
+		[]byte("git-program-1"), []byte(p.Repo), []byte(p.Kind), []byte(p.Name), p.Content, []byte(p.File), p.FileContent,
+	} {
+		var size [8]byte
+		binary.BigEndian.PutUint64(size[:], uint64(len(part)))
+		h.Write(size[:])
+		h.Write(part)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// isText is whether all of it can be shown as what it is.
+func isText(parts ...string) bool {
+	for _, s := range parts {
+		if !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// Check says for each program whether exactly this content is allowed, and writes down the others as
+// waiting for the operator. ok[i] belongs to programs[i]. With an error none is allowed.
+func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
+	ok = make([]bool, len(programs))
+	rows := make([]db.GitProgram, len(programs))
+	for i, p := range programs {
+		if !filepath.IsAbs(p.Repo) || p.Kind == "" || p.Name == "" {
+			return ok, nil, fmt.Errorf("a program needs its repository's absolute git folder, a kind and a name (%q, %q, %q)", p.Repo, p.Kind, p.Name)
+		}
+		if len(p.Content) > MaxContent || len(p.FileContent) > MaxContent || len(p.Name) > maxLabel || len(p.File) > maxLabel {
+			p.TooLong = true
+		}
+		p.Name, p.File, p.Origin = p.Name[:min(len(p.Name), maxLabel)], p.File[:min(len(p.File), maxLabel)], p.Origin[:min(len(p.Origin), maxLabel)]
+		p.Content, p.FileContent = p.Content[:min(len(p.Content), MaxContent)], p.FileContent[:min(len(p.FileContent), MaxContent)]
+		refused := ""
+		if p.TooLong {
+			refused = db.GitProgramTooLong
+		} else if !isText(p.Name, p.Origin, string(p.Content), p.File, string(p.FileContent)) {
+			refused = db.GitProgramBinary
+		}
+		rows[i] = db.GitProgram{Repo: p.Repo, Kind: string(p.Kind), Name: p.Name, Fingerprint: p.Fingerprint(), Origin: p.Origin,
+			Content: p.Content, File: p.File, FileContent: p.FileContent, Refused: refused}
+	}
+	checks, err := db.CheckGitPrograms(rows, time.Now())
+	if err != nil {
+		return ok, nil, err
+	}
+	for i, c := range checks {
+		// One that is too long shares its fingerprint with others that begin the same.
+		if ok[i] = c.Allowed && rows[i].Refused == ""; ok[i] {
+			continue
+		}
+		note := Note{Repo: rows[i].Repo, Kind: programs[i].Kind, Name: rows[i].Name, Changed: c.Changed,
+			TooLong: rows[i].Refused == db.GitProgramTooLong, Binary: rows[i].Refused == db.GitProgramBinary}
+		if c.ID != 0 {
+			note.ID = strconv.FormatInt(c.ID, 10)
+		}
+		leftOut = append(leftOut, note)
+	}
+	return ok, leftOut, nil
+}
