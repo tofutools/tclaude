@@ -151,7 +151,7 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("still running when the process ended: TestFederationMail", result.stdout)
         self.assertIn("assertion before the hang", result.stdout)
         self.assertIn("fake dump", result.stdout)
-        self.assertRegex(result.stdout, r"Failing tests .*TestFederationMail \(stopped after \d+s, not failed by itself\)")
+        self.assertRegex(result.stdout, r"Failing tests .*TestFederationMail \(stopped after \d+s; its output says if it had failed\)")
 
     def test_a_leaked_child_holding_the_output_cannot_hang_the_runner(self):
         began = time.monotonic()
