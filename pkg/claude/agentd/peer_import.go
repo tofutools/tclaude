@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -110,7 +111,7 @@ func servePeerUploadFinish(w http.ResponseWriter, r *http.Request, v *peerView, 
 		}
 		a := &peerGrantAuthority{peer: peer, gates: map[string]bool{PermGroupsImport: true}, author: peerFollowUpAuthor(v, peer)}
 		ctx := context.WithValue(sub.Context(), peerGrantKey{}, a)
-		ctx = context.WithValue(ctx, processActorKey{}, peerLibraryActor(peer))
+		ctx = processseam.WithActor(ctx, peerLibraryActor(peer))
 		sub = sub.Clone(ctx)
 		if pattern == "POST /api/groups/import/inspect" {
 			servePeerImportInspect(w, sub, check.members)

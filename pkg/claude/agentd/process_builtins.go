@@ -144,6 +144,6 @@ func handleProcessBuiltinUse(w http.ResponseWriter, r *http.Request) {
 	inner.Body = io.NopCloser(bytes.NewReader(payload))
 	inner.ContentLength = int64(len(payload))
 	inner.Header.Set("Content-Type", "application/json")
-	setAuditDetail(r, "use built-in "+b.ID+" in "+body.Group)
+	need.Audit.Detail(r, "use built-in "+b.ID+" in "+body.Group)
 	handleProcessTemplateCreate(w, inner)
 }

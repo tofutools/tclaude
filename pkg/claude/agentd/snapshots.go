@@ -19,6 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/snapshotlib"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/paf"
 )
@@ -170,12 +171,12 @@ func handleSnapshotCreate(w http.ResponseWriter, r *http.Request) {
 		// rewriting it then.
 		LossCountsOnly: true,
 	}
-	workflows, ok := loadCarriedWorkflows(w, r, req.carried(), agentOwnWorkflows(res.ConvID))
+	workflows, ok := theProcesses.Carried.Load(w, r, req.carried(), theProcesses.Carried.OfAgent(res.ConvID))
 	if !ok {
 		return
 	}
 	parts.Workflows = workflows
-	carriedFindings := scanWorkflowBundles(workflows)
+	carriedFindings := theProcesses.Carried.Scan(workflows)
 	meta.Findings = append(meta.Findings, carriedFindings...)
 	b.Manifest.Findings = append(b.Manifest.Findings, core.BundleFindings(carriedFindings)...)
 	archive, err := archiveAgentPAFWith(b, false, parts)
@@ -199,8 +200,8 @@ func handleSnapshotCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, meta)
 }
 
-func (req snapshotCreateRequest) carried() carriedWorkflows {
-	return carriedWorkflows{IDs: req.Workflow, Own: req.OwnWorkflows}
+func (req snapshotCreateRequest) carried() processseam.Carried {
+	return processseam.Carried{IDs: req.Workflow, Own: req.OwnWorkflows}
 }
 
 var nonNameChars = regexp.MustCompile(`[^a-z0-9._-]+`)

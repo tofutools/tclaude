@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -49,24 +50,24 @@ func resolveProcessGroupForPin(w http.ResponseWriter, r *http.Request, name stri
 		writeError(w, http.StatusNotFound, "not_found", "no such group")
 		return nil, false
 	}
-	p := peerFromContext(r.Context())
-	if classify(p) == classHuman {
+	by := need.Who.Of(r)
+	if by.Kind == processseam.Operator {
 		return group, true
 	}
 	// A linked node's operator on the group's own peer-granted route
 	// (peer_library.go), which already holds groups.settings there.
-	if a := peerGrantFromRequest(r); a != nil {
-		if a.group != nil && a.group.ID == group.ID {
+	if granted, is := need.Who.GrantedGroup(r); is {
+		if granted == group.ID {
 			return group, true
 		}
 		writeError(w, http.StatusNotFound, "not_found", "no such group")
 		return nil, false
 	}
-	if p.ConvID != "" {
-		if member, _ := db.FindMemberInGroup(group.ID, p.ConvID); member != nil {
+	if by.Conv != "" {
+		if member, _ := db.FindMemberInGroup(group.ID, by.Conv); member != nil {
 			return group, true
 		}
-		if owner, _ := db.IsAgentGroupOwner(group.ID, p.ConvID); owner {
+		if owner, _ := db.IsAgentGroupOwner(group.ID, by.Conv); owner {
 			return group, true
 		}
 	}
@@ -127,7 +128,7 @@ func applyProcessTemplateMeta(w http.ResponseWriter, templateID, ref string, lis
 
 // POST /v1/process/templates/{id}/listing {listed}
 func handleProcessTemplateListing(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesManage); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{}); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -145,7 +146,7 @@ func handleProcessTemplateListing(w http.ResponseWriter, r *http.Request) {
 	if !processTemplateExists(w, r, id) {
 		return
 	}
-	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
+	if need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	if err := db.SetProcessTemplateListed(id, *body.Listed); err != nil {
@@ -157,7 +158,7 @@ func handleProcessTemplateListing(w http.ResponseWriter, r *http.Request) {
 
 // POST /v1/process/groups/{group}/processes {templateId}
 func handleProcessGroupPin(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesManage); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{}); !ok {
 		return
 	}
 	var body struct {
@@ -183,7 +184,7 @@ func handleProcessGroupPin(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /v1/process/groups/{group}/processes/{templateId}
 func handleProcessGroupUnpin(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesManage); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{}); !ok {
 		return
 	}
 	group, ok := resolveProcessGroupForPin(w, r, r.PathValue("group"))
@@ -191,7 +192,7 @@ func handleProcessGroupUnpin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("templateId")
-	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
+	if need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	removed, err := db.UnpinProcessFromGroup(group.ID, id)

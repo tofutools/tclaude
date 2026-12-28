@@ -1228,7 +1228,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a process runs for a live task, not an epic or one logged done")
 		return
 	}
-	if !validateTaskProcessChoice(w, r, g, process) {
+	if !theProcesses.Tasks.Valid(w, r, g, process) {
 		return
 	}
 	actor := taskboardActor(r)
@@ -1273,10 +1273,10 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		}
 	}
 	if process != "" && process != db.GroupTaskProcessNone {
-		run := startTaskProcess(r, g, t, process, true)
+		run := theProcesses.Tasks.Start(r, g, t, process, true)
 		started = &run
 	} else {
-		started = startTaskProcessOnStart(r, g, t)
+		started = theProcesses.Tasks.OnStart(r, g, t)
 	}
 	// Someone else's new task is briefed as an assign is; work logged as
 	// done tells nobody.
@@ -1382,7 +1382,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 			writeError(w, http.StatusBadRequest, "invalid_arg", "an epic runs no process: give one to its tasks")
 			return
 		}
-		if !validateTaskProcessChoice(w, r, g, choice) {
+		if !theProcesses.Tasks.Valid(w, r, g, choice) {
 			return
 		}
 		body.Process = &choice
@@ -1526,7 +1526,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		// its editor's run when the edit named it, as the board's way of
 		// working when it went back to the board's default.
 		named := *body.Process != "" && *body.Process != db.GroupTaskProcessNone
-		started = startTaskProcessOnStart(r, g, out, named)
+		started = theProcesses.Tasks.OnStart(r, g, out, named)
 	}
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{out})
 	if err != nil {

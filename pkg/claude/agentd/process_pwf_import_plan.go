@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/pwf"
@@ -206,18 +207,18 @@ func pwfLocalRoleNames(r *http.Request) ([]string, error) {
 // import needs process.templates.manage, not process.runs.read, so a caller
 // that cannot see groups simply gets no group roles to map to.
 func pwfRoleVisibility(r *http.Request) (bool, map[int64]bool) {
-	p := peerFromContext(r.Context())
-	switch classify(p) {
-	case classHuman:
+	by := need.Who.Of(r)
+	switch by.Kind {
+	case processseam.Operator:
 		return true, nil
-	case classAgent:
+	case processseam.Agent:
 	default:
 		return false, nil
 	}
-	if allowed, _, err := permissionAllowsAction(r, p.ConvID, PermProcessRunsRead, ActionContext{}); err == nil && allowed {
+	if need.Rights.Allows(r, by.Conv, PermProcessRunsRead) {
 		return true, nil
 	}
-	groups, err := db.ListGroupsForAgent(peerAgentID(p.ConvID))
+	groups, err := db.ListGroupsForAgent(peerAgentID(by.Conv))
 	if err != nil {
 		return false, nil
 	}

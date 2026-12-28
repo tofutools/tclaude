@@ -305,11 +305,11 @@ func finishAgentCascade(ctx context.Context, agentID, by, verb string, keep bool
 		runs = nil
 	}
 	for _, run := range runs {
-		if _, err := processRuns.submit(run.ID, cancelActor, processRunInput{cancel: &processRunCancelInput{note: note}}); err != nil {
+		if err := theProcesses.Runs.Cancel(run.ID, cancelActor, note); err != nil {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("cancel run %s: %v", run.ID, err))
 			continue
 		}
-		kickProcessAgentDispatch(run.ID)
+		theProcesses.Runs.Wake(run.ID)
 		out.RunsCancelled = append(out.RunsCancelled, run)
 	}
 	if !canAct || matches == nil {
@@ -377,7 +377,7 @@ func kickAgentProcessDispatches(agentID string) {
 	for _, d := range dispatches {
 		if !seen[d.RunID] {
 			seen[d.RunID] = true
-			kickProcessAgentDispatch(d.RunID)
+			theProcesses.Runs.Wake(d.RunID)
 		}
 	}
 }

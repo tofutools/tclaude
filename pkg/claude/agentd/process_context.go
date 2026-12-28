@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -332,20 +333,20 @@ func (v processContextVisible) allows(scope db.ProcessRunScope) bool {
 }
 
 func processContextVisibility(w http.ResponseWriter, r *http.Request) (processContextVisible, bool) {
-	p := peerFromContext(r.Context())
-	switch classify(p) {
-	case classHuman:
+	by := need.Who.Of(r)
+	switch by.Kind {
+	case processseam.Operator:
 		return processContextVisible{all: true, human: true}, true
-	case classAgent:
+	case processseam.Agent:
 	default:
 		// Unidentified and unconfirmed callers get the ordinary gate's answer.
-		_, ok := requirePermission(w, r, PermProcessRunsRead)
+		_, ok := need.Rights.Require(w, r, PermProcessRunsRead, processseam.About{})
 		return processContextVisible{all: ok}, ok
 	}
-	if allowed, _, err := permissionAllowsAction(r, p.ConvID, PermProcessRunsRead, ActionContext{}); err == nil && allowed {
+	if need.Rights.Allows(r, by.Conv, PermProcessRunsRead) {
 		return processContextVisible{all: true}, true
 	}
-	agentID := peerAgentID(p.ConvID)
+	agentID := peerAgentID(by.Conv)
 	groups, err := db.ListGroupsForAgent(agentID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "process_context", err.Error())
@@ -464,7 +465,7 @@ func buildProcessContext(ctx context.Context, visible processContextVisible) (pr
 	var drawingBoards map[int64][]core.ProcessGroupDrawingBoard
 	var pages map[int64][]core.ProcessGroupPage
 	if visible.human {
-		drawingBoards, pages = groupResources()
+		drawingBoards, pages = need.GroupPages()
 	}
 	for _, group := range all {
 		if group.IsArchived() || (!visible.all && !visible.groups[group.ID]) {

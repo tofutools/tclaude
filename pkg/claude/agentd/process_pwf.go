@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
@@ -58,7 +59,7 @@ const maxPWFUpload = 32 << 20
 // performer= ships an agent for a role, which makes the file a .paf that holds
 // both (see process_envelope.go).
 func handleProcessTemplateExport(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 		return
 	}
 	fs, err := store.NewFS(processStoreRoot())
@@ -314,8 +315,8 @@ func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 	// A .paf carries whole conversations, so the body is spooled to disk under
 	// the agent transfer limit; a .pwf keeps its own, smaller bound.
 	r.Body = http.MaxBytesReader(w, r.Body, max(maxPWFUpload, core.AgentTransferLimit()))
-	r = withApprovalFacts(r, func(body []byte) string { return processImportApprovalFacts(r, body) })
-	caller, ok := requirePermission(w, r, PermProcessTemplatesManage)
+	r = need.Rights.Facts(r, func(body []byte) string { return processImportApprovalFacts(r, body) })
+	caller, ok := need.Rights.Require(w, r, PermProcessTemplatesManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -395,7 +396,7 @@ func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if q.Get("apply") != "1" {
-		auditNothingDone(r)
+		need.Audit.NothingDone(r)
 		writeProcessJSON(w, http.StatusOK, view)
 		return
 	}
@@ -444,7 +445,7 @@ func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 		if row.Status == "identical" {
 			continue
 		}
-		if id := planned[row.Ref].Tmpl.ID; refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
+		if id := planned[row.Ref].Tmpl.ID; need.Rights.RefuseLocked(w, r, core.ResourceKindProcess, id, "process template "+id) {
 			return
 		}
 	}
@@ -519,7 +520,7 @@ func processImportApprovalText(review agentwire.ImportReview, apply, replace boo
 	case review.Refused != "":
 		lead += " This node would refuse it: " + review.Refused
 	}
-	return approvalReviewText(lead, review)
+	return need.Rights.Review(lead, review)
 }
 
 func processImportReview(r *http.Request, data []byte) (agentwire.ImportReview, error) {

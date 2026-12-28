@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
 
@@ -25,7 +27,7 @@ type processRunMarkBlockedRequest struct {
 // process.runs.manage: an overseer steers a run but does not end it (it
 // raises a concern, and the operator's card offers the cancel).
 func handleProcessRunCancel(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -40,7 +42,7 @@ func handleProcessRunCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := strings.TrimSpace(r.PathValue("id"))
-	setAuditDetail(r, "run: "+runID+", cancel")
+	need.Audit.Detail(r, "run: "+runID+", cancel")
 	submitProcessRunSteer(w, runID, string(actor), processRunInput{cancel: &processRunCancelInput{note: request.Note}})
 }
 
@@ -63,7 +65,7 @@ func handleProcessRunMarkBlocked(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "process_run_actor", err.Error())
 		return
 	}
-	setAuditDetail(r, "run: "+runID+", block node: "+stripControl(request.NodeID)+", attempt: "+strconv.Itoa(request.Attempt))
+	need.Audit.Detail(r, "run: "+runID+", block node: "+core.StripControl(request.NodeID)+", attempt: "+strconv.Itoa(request.Attempt))
 	submitProcessRunSteer(w, runID, string(actor), processRunInput{block: &executor.MarkBlockInput{
 		NodeID: request.NodeID, Attempt: request.Attempt, Reason: strings.TrimSpace(request.Reason),
 	}})
@@ -97,7 +99,7 @@ type processRunSendBackRequest struct {
 // and the step runs again. An overseer raises a concern instead; the
 // operator's card offers the send-back to the concern's step.
 func handleProcessRunSendBack(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -112,7 +114,7 @@ func handleProcessRunSendBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := strings.TrimSpace(r.PathValue("id"))
-	setAuditDetail(r, "run: "+runID+", send back to: "+stripControl(request.NodeID))
+	need.Audit.Detail(r, "run: "+runID+", send back to: "+core.StripControl(request.NodeID))
 	submitProcessRunSteer(w, runID, string(actor), processRunInput{back: &executor.SendBackInput{
 		NodeID: strings.TrimSpace(request.NodeID), Note: strings.TrimSpace(request.Note),
 	}})

@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -306,8 +307,10 @@ type processPerformerCandidate struct {
 // processPerformerChoice is the outcome of resolution: an existing agent, a
 // spawn plan, or the reason nobody can take the node.
 type processPerformerChoice struct {
-	candidate  *processPerformerCandidate
-	spawn      *managedSpawn
+	candidate *processPerformerCandidate
+	spawn     processseam.Worker
+	// source is what a notice says of the spawn when it fails.
+	source     core.ManagedRefusalSource
 	resolution string
 	waitReason string
 	// failReason, when set, fails the attempt: the node's fallback says to
@@ -348,7 +351,7 @@ func resolveAndDeliverProcessDispatch(row db.ProcessAgentDispatch, command engin
 		}
 		switch {
 		case choice.candidate != nil:
-			messageID, err := queueAgentMessage(&db.AgentMessage{
+			messageID, err := need.Mail.Queue(&db.AgentMessage{
 				GroupID: scope.GroupID, ToConv: choice.candidate.ConvID,
 				Subject: processDispatchSubject(row.RunID, command), Body: body,
 			})
@@ -364,14 +367,13 @@ func resolveAndDeliverProcessDispatch(row db.ProcessAgentDispatch, command engin
 		case choice.spawn != nil:
 			// The final brief (feedback may have changed it since the plan) still
 			// opens with the profile's or group's saved prompts.
-			if fail := choice.spawn.setInitialMessage(body); fail != nil {
+			if fail := choice.spawn.SetBrief(body); fail != nil {
 				choice.waitReason = "composing the performer's brief failed: " + fail.Msg
 				break
 			}
-			choice.spawn.params.AgentID = db.NewAgentID()
-			out, fail := choice.spawn.launch()
+			out, fail := choice.spawn.Launch(row.RunID, command.NodeID, db.NewAgentID())
 			if fail != nil {
-				announceManagedLaunchFailure(choice.spawn.source, fail)
+				need.Workers.NotLaunched(choice.source, fail)
 				choice.waitReason = "spawning a performer failed: " + fail.Msg
 				break
 			}
@@ -383,7 +385,7 @@ func resolveAndDeliverProcessDispatch(row db.ProcessAgentDispatch, command engin
 				choice.waitReason = "spawning a performer returned no stable agent identity"
 				break
 			}
-			rearmManagedRefusal(choice.spawn.source.Key)
+			need.Workers.Rearm(choice.source.Key)
 			if err := db.MarkProcessAgentDispatchDelivered(row.RunID, row.CommandID, row.State,
 				agentID, processResolutionSpawned, 0); err != nil {
 				slog.Warn("process performers: spawned delivery not recorded", "run", row.RunID, "node", row.NodeID, "error", err)
@@ -541,8 +543,7 @@ func resolveProcessPerformer(runID string, scope core.ProcessRunScope, command e
 			} else {
 				plan, status, detail := planProcessPerformerSpawn(runID, scope, group, command, profile, body)
 				if plan != nil {
-					plan.source = processRefusalSource(runID, scope, group, command, profile)
-					return processPerformerChoice{spawn: plan}
+					return processPerformerChoice{spawn: plan, source: processRefusalSource(runID, scope, group, command, profile)}
 				}
 				waitReason = fmt.Sprintf("no member can take the node and spawning a %q performer was refused (%s): %s",
 					profile, status, detail)
@@ -569,7 +570,7 @@ func resolveProcessPerformer(runID string, scope core.ProcessRunScope, command e
 		// Announced only now: a node handed back to its previous performer
 		// above did not stop.
 		if refusalKind != "" {
-			announceManagedRefusal(processRefusalSource(runID, scope, group, command, profile), refusalKind, refusalDetail)
+			need.Workers.Refused(processRefusalSource(runID, scope, group, command, profile), refusalKind, refusalDetail)
 		}
 		if refusal != "" {
 			return processPerformerChoice{failReason: refusal}
@@ -776,7 +777,7 @@ func processNoMemberReason(spec *engine.AgentCommand) string {
 // (processStepAuthor). It reuses the managed-worker policy path, so a process can
 // never spawn anything that one could not.
 func planProcessPerformerSpawn(runID string, scope core.ProcessRunScope, group *db.AgentGroup,
-	command engine.Command, profile, body string) (*managedSpawn, string, string) {
+	command engine.Command, profile, body string) (processseam.Worker, string, string) {
 	if core.ProcessOwnerIsPeer(scope.Owner) {
 		// A linked node's run tasks only the members already in its scope,
 		// whoever amended it: it borrows no spawn authority of this node's
@@ -802,8 +803,8 @@ func planProcessPerformerSpawn(runID string, scope core.ProcessRunScope, group *
 			return nil, "permission_denied", who + " has no current conversation"
 		}
 	}
-	name := processPerformerSpawnName(command)
-	return planManagedSpawn(group, profile, nil, ownerConv, "process:"+runID, name, body, nil)
+	return need.Workers.Plan(processseam.Plan{Run: runID, Node: command.NodeID, Group: group, Profile: profile,
+		Owner: ownerConv, Name: processPerformerSpawnName(command), Brief: body})
 }
 
 // processRefusalSource is the automation a refused performer spawn stopped,
@@ -1087,7 +1088,7 @@ func notifyProcessPerformerReleased(row db.ProcessAgentDispatch, text string) {
 		return
 	}
 	body := fmt.Sprintf("%s\n\nRun:     %s\nNode:    %s\nAttempt: %d\n", text, row.RunID, row.NodeID, row.Attempt)
-	if _, err := queueAgentMessage(&db.AgentMessage{
+	if _, err := need.Mail.Queue(&db.AgentMessage{
 		ToConv:  conv,
 		Subject: fmt.Sprintf("[process] %s · %s (attempt %d) withdrawn", row.RunID, row.NodeID, row.Attempt),
 		Body:    body,
@@ -1221,7 +1222,7 @@ type processReportResponse struct {
 // an older attempt, or a node a person already settled is refused, and a
 // repeated identical report is acknowledged without being applied twice.
 func handleProcessReport(w http.ResponseWriter, r *http.Request) {
-	conv, ok := requireAgent(w, r)
+	conv, ok := need.Rights.RequireAgent(w, r)
 	if !ok {
 		return
 	}
@@ -1247,8 +1248,8 @@ func handleProcessReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "process_report_note", err.Error())
 		return
 	}
-	setAuditDetail(r, "run: "+stripControl(request.RunID)+", node: "+stripControl(request.NodeID)+
-		", attempt: "+strconv.Itoa(request.Attempt)+", outcome: "+stripControl(string(request.Outcome)))
+	need.Audit.Detail(r, "run: "+core.StripControl(request.RunID)+", node: "+core.StripControl(request.NodeID)+
+		", attempt: "+strconv.Itoa(request.Attempt)+", outcome: "+core.StripControl(string(request.Outcome)))
 
 	row, status, code, message := selectProcessReportDispatch(agentID, request)
 	if row == nil {

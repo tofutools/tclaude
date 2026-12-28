@@ -135,7 +135,7 @@ func postProcessWaitingCard(view processRunView, d processRunDecisionView) {
 		return
 	}
 	if inserted {
-		dispatchHumanQuestionNotification("", "", m.FromTitle, m.GroupName, m.Subject, m.Body)
+		need.Mail.Ask(m)
 		slog.Debug("process waiting cards: put up", "run", view.ID, "node", d.NodeID, "message", id)
 	}
 }

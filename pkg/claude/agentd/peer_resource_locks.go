@@ -194,7 +194,7 @@ func servePeerGroupResources(w http.ResponseWriter, r *http.Request, v *peerView
 	if out.Pages == nil {
 		out.Pages = []core.ProcessGroupPage{}
 	}
-	for _, p := range processSavedTemplates().groupProcesses(r.Context(), g.ID) {
+	for _, p := range theProcesses.Saved.Of(r.Context(), g.ID) {
 		out.Processes = append(out.Processes, peerGroupProcess{TemplateID: p.TemplateID, Name: p.Name, AgentsLocked: p.AgentsLocked,
 			CanLock: peerMayLockProcess(v.peer.InstanceID, p.TemplateID)})
 	}

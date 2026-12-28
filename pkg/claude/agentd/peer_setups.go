@@ -78,8 +78,7 @@ func endPeerSetups(machine db.FederationPeer, unlinked bool, change func() ([]db
 		defer triggerAuthorityMu.Unlock()
 		cronAuthorityMu.Lock()
 		defer cronAuthorityMu.Unlock()
-		processRunPauseGate.Lock()
-		defer processRunPauseGate.Unlock()
+		defer theProcesses.Upkeep.HoldStarts()()
 		return change()
 	}()
 	if err != nil {
@@ -93,7 +92,7 @@ func endPeerSetups(machine db.FederationPeer, unlinked bool, change func() ([]db
 		switch s.Kind {
 		case db.PeerSetupRun:
 			// Its undelivered steps now wait with a visible reason.
-			kickProcessAgentDispatch(s.ID)
+			theProcesses.Runs.Wake(s.ID)
 		case db.PeerSetupWaves:
 			for _, c := range waves {
 				if fmt.Sprint(c.GroupID) == s.ID {

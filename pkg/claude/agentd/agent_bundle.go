@@ -27,6 +27,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -413,16 +414,16 @@ func handleAgentBundleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "format", "format must be paf (the default) or v1")
 		return
 	}
-	carried := carriedWorkflowsFromQuery(r.URL.Query())
-	if carried.any() && format != agentArchivePAF {
+	carried := processseam.CarriedFromQuery(r.URL.Query())
+	if carried.Any() && format != agentArchivePAF {
 		writeError(w, 400, "format", "only a PAF can carry workflows: drop --format v1")
 		return
 	}
-	workflows, ok := loadCarriedWorkflows(w, r, carried, agentOwnWorkflows(res.ConvID))
+	workflows, ok := theProcesses.Carried.Load(w, r, carried, theProcesses.Carried.OfAgent(res.ConvID))
 	if !ok {
 		return
 	}
-	if fs := scanWorkflowBundles(workflows); len(fs) > 0 {
+	if fs := theProcesses.Carried.Scan(workflows); len(fs) > 0 {
 		b.Manifest.Findings = append(b.Manifest.Findings, core.BundleFindings(fs)...)
 		if flaggedCredentials(b.Manifest.Findings) && r.URL.Query().Get("allow_flagged") != "true" {
 			writeJSON(w, 422, map[string]any{"error": "suspected credentials in a carried workflow: use --allow-flagged, or leave the workflow out", "code": "flagged_credentials", "findings": b.Manifest.Findings})
