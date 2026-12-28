@@ -87,7 +87,7 @@ func chatReactThere(w http.ResponseWriter, r *http.Request, by chatCaller, ref, 
 		writeChatError(w, err)
 		return true
 	}
-	setAuditDetail(r, "to "+there.peer.InstanceID)
+	need.Audit.Detail(r, "to "+there.peer.InstanceID)
 	done, err := admitChatMachine(by)
 	if err != nil {
 		writeChatError(w, err)

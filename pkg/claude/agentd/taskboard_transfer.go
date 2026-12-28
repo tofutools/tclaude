@@ -88,7 +88,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	if !requireGroupActive(w, target) || !requireTaskboardTransfer(w, r, t, g, target, body.Clone) {
 		return
 	}
-	core.SetAuditGroup(r, target.Name)
+	setAuditGroup(r, target.Name)
 	actor := taskboardActor(r)
 	if body.Clone {
 		// The clone shares the original's files: the rows are copied, the
@@ -324,7 +324,7 @@ func handleTaskboardTransferIn(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeTaskboardError(w, err)
 		return
 	}
-	core.SetAuditGroup(r, g.Name)
+	setAuditGroup(r, g.Name)
 	setAuditDetail(r, fmt.Sprintf("%s%s as %s", verb, body.Origin.String(), out.ID))
 	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }

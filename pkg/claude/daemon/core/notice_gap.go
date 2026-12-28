@@ -7,7 +7,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// noticeNow and noticeAfter are the clock, which tests move.
+// NoticeNow and NoticeAfter are the clock, which tests move.
 var NoticeNow = time.Now
 
 var NoticeAfter = func(d time.Duration, f func()) { time.AfterFunc(d, f) }

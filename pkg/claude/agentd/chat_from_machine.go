@@ -592,7 +592,7 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		writeChatError(w, err)
 		return true
 	}
-	setAuditDetail(r, "to "+there.peer.InstanceID)
+	need.Audit.Detail(r, "to "+there.peer.InstanceID)
 	done, err := admitChatMachine(by)
 	if err != nil {
 		writeChatError(w, err)
@@ -712,7 +712,7 @@ func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatCaller, body c
 		writeChatError(w, err)
 		return true
 	}
-	setAuditDetail(r, "to "+there.peer.InstanceID)
+	need.Audit.Detail(r, "to "+there.peer.InstanceID)
 	done, err := admitChatMachine(by)
 	if err != nil {
 		writeChatError(w, err)

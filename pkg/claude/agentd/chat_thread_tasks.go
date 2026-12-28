@@ -92,9 +92,9 @@ func changeChatThreadTask(w http.ResponseWriter, r *http.Request, by chatCaller,
 		}
 	}
 	if on {
-		setAuditDetail(r, "linked "+task)
+		need.Audit.Detail(r, "linked "+task)
 	} else {
-		setAuditDetail(r, "unlinked "+task)
+		need.Audit.Detail(r, "unlinked "+task)
 	}
 	if _, err := db.SetChatThreadTask(p.ID, task, by.ID, on); err != nil {
 		writeChatError(w, err)

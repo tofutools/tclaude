@@ -121,7 +121,7 @@ func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, chann
 			return m, nil, false
 		}
 		if there != nil {
-			setAuditDetail(r, "on "+there.Peer)
+			need.Audit.Detail(r, "on "+there.Peer)
 			return m, there, true
 		}
 	}
@@ -140,7 +140,7 @@ func chatMuteHere(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 			writeError(w, http.StatusNotFound, "not_found", "no group "+group)
 			return m, false
 		}
-		core.SetAuditGroup(r, g.Name)
+		need.Audit.Group(r, g.Name)
 		return db.ChatMute{GroupID: g.ID, GroupName: g.Name}, true
 	}
 	var c *db.ChatChannel

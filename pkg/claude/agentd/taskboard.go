@@ -265,7 +265,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		if access != taskboardReadAccess && !requireGroupActive(w, g) {
 			return
 		}
-		core.SetAuditGroup(r, g.Name)
+		setAuditGroup(r, g.Name)
 		fn(w, r, t, g)
 		// A change may have freed a slot in a full lane: let the first in
 		// line in (taskboard_limits.go).

@@ -136,7 +136,7 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 	}
 	switch {
 	case *body.End && !p.IsEnded() && (by.ID == p.Asks || why != "" || body.Explain):
-		setAuditDetail(r, "ended a question")
+		need.Audit.Detail(r, "ended a question")
 		sent, ok := sendChatQuestionEnd(w, r, by, p, body.Explain, why, body.Key)
 		if !ok {
 			return
@@ -151,7 +151,7 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 		}
 		out["post"], out["seq"] = sent.post.ID, sent.post.Seq
 	default:
-		setAuditDetail(r, "ended a question or opened it again")
+		need.Audit.Detail(r, "ended a question or opened it again")
 		if _, err := db.EndChatQuestion(p.ID, by.ID, why, *body.End); err != nil {
 			writeChatError(w, err)
 			return

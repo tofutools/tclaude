@@ -709,7 +709,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusNotFound, "not_found", "no such group")
 		return
 	}
-	core.SetAuditGroup(r, g.Name)
+	need.Audit.Group(r, g.Name)
 	if !by.Operator() {
 		// Count 1 asks for the right; how many are allowed is asked with the channel.
 		if _, ok := need.Rights.RequireGroup(w, r, PermChatChannelsCreate, g, chatseam.About{Making: true}); !ok {
@@ -755,14 +755,14 @@ func chatMakeChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *d
 		writeChatError(w, err)
 		return
 	}
-	setAuditTargetLabel(r, chatAddress(c))
+	need.Audit.Label(r, chatAddress(c))
 	var out struct {
 		chatChannelJSON
 		chatFirstResult
 	}
 	if first.any() {
 		out.chatFirstResult = chatAddFirst(by, c, first)
-		setAuditDetail(r, fmt.Sprintf("%d agents added, %d not", len(out.Added), len(out.NotAdded)))
+		need.Audit.Detail(r, fmt.Sprintf("%d agents added, %d not", len(out.Added), len(out.NotAdded)))
 		if now, err := db.GetChatChannel(c.ID); err == nil {
 			c = now
 		}
@@ -796,8 +796,8 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message has no name and is not archived")
 		return
 	}
-	core.SetAuditGroup(r, c.GroupName)
-	setAuditTargetLabel(r, chatAddress(c))
+	need.Audit.Group(r, c.GroupName)
+	need.Audit.Label(r, chatAddress(c))
 	if !requireChatManage(w, r, by, c) {
 		return
 	}

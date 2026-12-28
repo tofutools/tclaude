@@ -280,7 +280,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 			refuse("invalid_arg", "it is there by the task "+view.PRs[at].Task+": take the task off the thread, or the pull request off the task")
 			return
 		}
-		setAuditDetail(r, "unlinked "+url)
+		need.Audit.Detail(r, "unlinked "+url)
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
@@ -324,7 +324,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 			}
 		}
 	}
-	setAuditDetail(r, "linked "+url)
+	need.Audit.Detail(r, "linked "+url)
 	if _, err := db.LinkChatThreadPR(p.ID, db.ChatThreadPR{Key: need.PRs.Key(url), URL: url, Summary: summary, By: whose}); err != nil {
 		writeChatError(w, err)
 		return

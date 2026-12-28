@@ -573,7 +573,7 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	who = strings.TrimPrefix(strings.TrimSpace(who), "@")
 	defer func() {
 		if ok {
-			setAuditDetail(r, "agent="+id)
+			need.Audit.Detail(r, "agent="+id)
 		}
 	}()
 	switch {

@@ -140,6 +140,7 @@ func ForChat() chatseam.Agentd {
 			SeesGroup: fedPeerGroupVisible, HoldsUnscoped: fedPeerHoldsUnscoped, HoldsSomewhere: fedPeerHoldsSomewhere, HumanChat: peerHumanChatHolds,
 			Carries: chatLinkCarries, LinkTo: chatLinkToMachine, MailLink: outboundGroupLink, Opened: machineLinksNotice,
 		},
+		Audit: chatseam.Audit{Label: setAuditTargetLabel, Group: setAuditGroup, Detail: setAuditDetail},
 	}
 }
 

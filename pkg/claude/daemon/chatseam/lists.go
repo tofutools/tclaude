@@ -31,6 +31,7 @@ type Agentd struct {
 	Files    Files
 	PRs      PRs
 	Machines Machines
+	Audit    Audit
 }
 
 // Who says whose a request is, and makes requests in somebody's name.
@@ -59,6 +60,15 @@ type Who struct {
 	DashboardLogin func(w http.ResponseWriter, r *http.Request) bool
 	// LoginOver reports whether the login of a remote dashboard has ended.
 	LoginOver func(r *http.Request) bool
+}
+
+// Audit notes something for the audit's row of the request. The record itself is agentd's.
+type Audit struct {
+	// Label is what was acted on, and Group the group it was in.
+	Label func(r *http.Request, label string)
+	Group func(r *http.Request, group string)
+	// Detail is short and never holds what somebody wrote.
+	Detail func(r *http.Request, detail string)
 }
 
 // About is what an action is about, as far as the chat's rights go.

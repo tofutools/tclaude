@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // An archive import has nothing a person can read in its body, so its popup shows
@@ -54,7 +53,7 @@ func (w *approvalReviewResponse) Write(p []byte) (int, error) {
 func previewForApproval(r *http.Request, body []byte, preview http.HandlerFunc) ([]byte, string) {
 	ctx := context.WithValue(r.Context(), approvalReviewKey{}, true)
 	// What the preview notes for the audit row is not what the request did.
-	ctx = context.WithValue(ctx, core.AuditResultContextKey{}, &core.AuditResult{})
+	ctx = context.WithValue(ctx, auditResultContextKey{}, &auditResult{})
 	copied := r.Clone(ctx)
 	q := copied.URL.Query()
 	q.Del("apply")

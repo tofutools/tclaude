@@ -140,8 +140,8 @@ func chatNamesOf(who []chatParticipant) (ids []string, names map[string]string) 
 }
 
 func auditChat(r *http.Request, c *db.ChatChannel) {
-	core.SetAuditGroup(r, c.GroupName)
-	setAuditTargetLabel(r, chatAddress(c))
+	need.Audit.Group(r, c.GroupName)
+	need.Audit.Label(r, chatAddress(c))
 }
 
 // chatPostBody is what a sender sends as a post.
@@ -896,7 +896,7 @@ func setChatDone(w http.ResponseWriter, r *http.Request, by chatCaller, p *db.Ch
 	}
 	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose, confirm: body.Confirm}
 	if body.Propose {
-		setAuditDetail(r, "proposed as done")
+		need.Audit.Detail(r, "proposed as done")
 		if strings.TrimSpace(post.Body) == "" {
 			post.Body = chatProposalText
 		}
@@ -1010,7 +1010,7 @@ func renameChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 			return
 		}
 	}
-	setAuditDetail(r, "named the thread")
+	need.Audit.Detail(r, "named the thread")
 	if err := db.RenameChatThread(first.ID, by.ID, name); err != nil {
 		writeChatError(w, err)
 		return

@@ -18,7 +18,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // audit.go records the persistent trail of daemon-proxied tclaude
@@ -61,7 +60,7 @@ type auditCtx struct {
 
 // setAuditBody gives the describer the JSON of a request that has files behind it.
 func setAuditBody(r *http.Request, body []byte) {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.RequestBody = body
 	}
 }
@@ -82,20 +81,20 @@ func auditOpened(r *http.Request) { auditAtOnce(r, http.StatusOK) }
 // auditAtOnce writes the row now, with a status that the answer itself can't
 // carry, as on a socket.
 func auditAtOnce(r *http.Request, status int) {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok && !result.Settled && result.Record != nil {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && !result.Settled && result.Record != nil {
 		result.Record(status)
 		result.Settled = true
 	}
 }
 
 func settleAudit(r *http.Request) {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.Settled = true
 	}
 }
 
 func setAuditTargetConv(r *http.Request, conv string) {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.TargetConv = auditClip(conv, 120)
 	}
 }
@@ -113,7 +112,7 @@ func recordAuditPermissionScope(r *http.Request, perm, scope string) {
 	if scope == "" {
 		return
 	}
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok && result.PermScope == "" {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok && result.PermScope == "" {
 		result.PermScope = auditClip(perm+" ["+scope+"]", 200)
 	}
 }
@@ -122,7 +121,7 @@ func recordAuditPermissionScope(r *http.Request, perm, scope string) {
 // after request/profile/default resolution. It is kept separate from the
 // short table detail and is only serialized for spawn audit rows.
 func setAuditSpawnResolved(r *http.Request, resolved any) {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.SpawnResolved = resolved
 	}
 }
@@ -132,7 +131,7 @@ func setAuditSpawnResolved(r *http.Request, resolved any) {
 // audit row after the handler returns, letting the later exit observation link
 // back to the actual requester without pretending the system observer was it.
 func auditRequestEventID(r *http.Request) string {
-	if result, ok := r.Context().Value(core.AuditResultContextKey{}).(*core.AuditResult); ok {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		return result.EventID
 	}
 	return ""
@@ -1022,16 +1021,16 @@ func auditRequests(h http.Handler) http.Handler {
 	h = refuseWhileHeld(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, vars, source, ok := matchAuditRoute(r.Method, r.URL.Path)
-		var result *core.AuditResult
+		var result *auditResult
 		if ok {
 			source = auditRequestSource(r, source)
-			result = &core.AuditResult{}
+			result = &auditResult{}
 			if eventID, err := db.NewAuditEventID(); err == nil {
 				result.EventID = eventID
 			} else {
 				slog.Warn("audit: correlation id generation failed", "err", err)
 			}
-			r = r.WithContext(context.WithValue(r.Context(), core.AuditResultContextKey{}, result))
+			r = r.WithContext(context.WithValue(r.Context(), auditResultContextKey{}, result))
 		}
 		var body []byte
 		if ok && route.describe != nil && !route.pathOnly {
@@ -1328,7 +1327,7 @@ type readCloser struct {
 // recordAuditRow assembles and writes one audit_log row. Best-effort: a
 // logging failure is warned and swallowed — it must never fail the
 // command, which has already completed by the time this runs.
-func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, body []byte, result *core.AuditResult, status int, source string) {
+func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, body []byte, result *auditResult, status int, source string) {
 	fields := auditFields{
 		Verb:      route.verb,
 		GroupName: vars["name"],
