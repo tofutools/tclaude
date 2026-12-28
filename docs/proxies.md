@@ -88,6 +88,12 @@ tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
 Pushes to `protected_refs` are refused.
 
+The proxy works on a repository whose git directory is the work tree's own, and
+on its linked worktrees (`git worktree add`). It refuses one whose refs, config,
+logs or objects are links that lead out of the git directory, as
+`git-new-workdir` makes them. For objects on another disk use
+`objects/info/alternates`, or keep the whole repository there.
+
 Permissions, both scopable to a `remote` dimension:
 
 - `proxy.git.read` — `remotes`, `ls-remote`, `fetch`, `pull`.

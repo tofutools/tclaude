@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -520,13 +522,8 @@ type gitProxyXfer struct {
 	// two modes: alternates only ever READ through the agent-named path, while
 	// this one has the daemon WRITE there, as the unsandboxed operator.
 	//
-	// It is deliberately left as it is. An in-repo `git fetch` — what this
-	// replaced — wrote to exactly the same place, so it is not a regression;
-	// and it is a poor primitive, since git names packs by content hash, the
-	// agent's own repository is destroyed in the process, and nothing is read
-	// back. Constraining it to the git common dir would break operators who
-	// legitimately relocate an object store, which is a worse trade than the
-	// narrowing buys.
+	// resolveProxyRepo refuses a repository whose object store is a link that
+	// leads out of the git directory; see refuseLinksOut.
 	objectDir string
 
 	// seeded is what the agent's repository held in the mirrored namespaces
@@ -1289,19 +1286,27 @@ func resolveProxyRepoAt(ctx context.Context, gitPath, convID, requestedDir strin
 		return "", faultf(409, "repo_unresolved",
 			"the recorded launch directory %s is not reachable: %v", launchDir, err)
 	}
+	return ownWorkTree(ctx, gitPath, resolved, nil)
+}
+
+// ownWorkTree is the root of the work tree that resolved, a path without links,
+// lies in, when its repository can be attributed to whoever works there: the git
+// directory that was looked at is the one that git finds from that root. options
+// go to git first.
+func ownWorkTree(ctx context.Context, gitPath, resolved string, options []string) (string, *proxyFault) {
 	probeCtx, cancel := context.WithTimeout(ctx, gitProxyProbeTimeout)
 	defer cancel()
 	res, err := proxyExec(probeCtx, ProxyCommand{
 		Tool: "git",
 		Path: gitPath,
-		Args: []string{"-C", resolved, "rev-parse", "--path-format=absolute", "--show-toplevel"},
+		Args: append(slices.Clone(options), "-C", resolved, "rev-parse", "--path-format=absolute", "--show-toplevel"),
 		Dir:  resolved,
 		Env:  gitProxyEnv(),
 	})
 	if err != nil {
 		return "", faultf(500, "repo_unresolved", "could not inspect the repository: %v", err)
 	}
-	root := strings.TrimSpace(res.Stdout)
+	root := pathLine(res.Stdout)
 	if res.ExitCode != 0 || root == "" {
 		return "", faultf(409, "not_a_repo",
 			"your launch directory %s is not inside a git work tree", resolved)
@@ -1309,6 +1314,9 @@ func resolveProxyRepoAt(ctx context.Context, gitPath, convID, requestedDir strin
 	if !filepath.IsAbs(root) {
 		return "", faultf(500, "repo_unresolved",
 			"git reported a non-absolute work-tree root %q", root)
+	}
+	if !plainPath(root) {
+		return "", faultf(http.StatusConflict, "repo_unresolved", "the work tree's path %q starts or ends with a space, or has a line end in it", root)
 	}
 	root = filepath.Clean(root)
 
@@ -1324,29 +1332,23 @@ func resolveProxyRepoAt(ctx context.Context, gitPath, convID, requestedDir strin
 	// are admitted by acceptLinkedWorktree below, which proves the link is real
 	// rather than assuming it — see there for why the shape alone is not
 	// enough.
-	gitDirRes, err := proxyExec(probeCtx, ProxyCommand{
-		Tool: "git",
-		Path: gitPath,
-		Args: []string{"-C", resolved, "rev-parse", "--absolute-git-dir"},
-		Dir:  resolved,
-		Env:  gitProxyEnv(),
-	})
-	if err != nil {
-		return "", faultf(500, "repo_unresolved", "could not inspect the repository: %v", err)
+	gitDir, fault := gitDirFrom(probeCtx, gitPath, resolved, options)
+	if fault != nil {
+		return "", fault
 	}
-	gitDir := strings.TrimSpace(gitDirRes.Stdout)
-	if gitDirRes.ExitCode != 0 || gitDir == "" {
-		return "", faultf(409, "not_a_repo",
-			"could not resolve the git directory for %s", resolved)
-	}
-	if resolvedGitDir, err := filepath.EvalSymlinks(gitDir); err == nil {
-		gitDir = resolvedGitDir
-	}
-	gitDir = filepath.Clean(gitDir)
-	if !sandboxpolicy.PathContainsOrEqual(root, gitDir) {
-		if fault := acceptLinkedWorktree(ctx, gitPath, resolved, root, gitDir); fault != nil {
+	// Everything after this runs git in root, and that may find another one.
+	if root != resolved {
+		fromRoot, fault := gitDirFrom(probeCtx, gitPath, root, options)
+		if fault != nil {
 			return "", fault
 		}
+		if fromRoot != gitDir {
+			return "", faultf(http.StatusConflict, "git_dir_redirected",
+				"git uses %s in %s, but %s in its work tree %s", gitDir, resolved, fromRoot, root)
+		}
+	}
+	if fault := attributeGitDir(probeCtx, gitPath, resolved, root, gitDir, options); fault != nil {
+		return "", fault
 	}
 
 	// An agent launched somewhere that is not itself a repository makes git
@@ -1365,6 +1367,47 @@ func resolveProxyRepoAt(ctx context.Context, gitPath, convID, requestedDir strin
 		}
 	}
 	return root, nil
+}
+
+// gitDirFrom is the git directory, without links, that git uses in dir.
+func gitDirFrom(ctx context.Context, gitPath, dir string, options []string) (string, *proxyFault) {
+	res, err := proxyExec(ctx, ProxyCommand{
+		Tool: "git",
+		Path: gitPath,
+		Args: append(slices.Clone(options), "-C", dir, "rev-parse", "--absolute-git-dir"),
+		Dir:  dir,
+		Env:  gitProxyEnv(),
+	})
+	if err != nil {
+		return "", faultf(http.StatusInternalServerError, "repo_unresolved", "could not inspect the repository: %v", err)
+	}
+	gitDir := pathLine(res.Stdout)
+	if res.ExitCode != 0 || gitDir == "" {
+		return "", faultf(http.StatusConflict, "not_a_repo", "could not resolve the git directory for %s", dir)
+	}
+	gitDir = canonicalProxyPath(gitDir)
+	if !plainPath(gitDir) {
+		return "", faultf(http.StatusConflict, "repo_unresolved",
+			"the git directory's path %q starts or ends with a space, or has a line end in it", gitDir)
+	}
+	return gitDir, nil
+}
+
+// attributeGitDir: gitDir, a path without links, belongs to the work tree root,
+// whose .git leads to it. It lies in it and is a whole one, or it's a linked
+// worktree's.
+func attributeGitDir(ctx context.Context, gitPath, dir, root, gitDir string, options []string) *proxyFault {
+	if !sandboxpolicy.PathContainsOrEqual(root, gitDir) {
+		return acceptLinkedWorktree(ctx, gitPath, dir, root, gitDir, options)
+	}
+	if _, err := os.Lstat(filepath.Join(gitDir, "commondir")); !errors.Is(err, os.ErrNotExist) {
+		return acceptLinkedWorktree(ctx, gitPath, dir, root, gitDir, options)
+	}
+	if canonicalProxyPath(filepath.Join(root, ".git")) != gitDir && !namesGitDir(root, gitDir) {
+		return faultf(http.StatusConflict, "git_dir_redirected",
+			"the .git of the work tree %s doesn't lead to the git directory in use, %s", root, gitDir)
+	}
+	return refuseLinksOut(ctx, gitDir)
 }
 
 // gitDirRedirected is the refusal for a git directory the proxy will not
@@ -1400,12 +1443,21 @@ func gitDirRedirected(gitDir, root, because string) *proxyFault {
 // registered in its main repository: `<common>/worktrees/<name>/gitdir` holds
 // the path of that work tree's own `.git` file. A forged link necessarily
 // points at an entry whose back-pointer names a DIFFERENT work tree, so
-// requiring the two to agree is what separates the cases. Writing a matching
+// requiring the two to agree is what separates the cases. Both directions are
+// asked for: the work tree's .git file names gitDir, and gitDir names it. Writing a matching
 // back-pointer needs write access to the main repository's admin directory, and
 // an agent with that can already rewrite the repository's config — so honouring
 // the link grants no reach it did not already have. That is the invariant this
 // whole feature rests on: credentials, never reach.
-func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string) *proxyFault {
+func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string, options []string) *proxyFault {
+	// A linked worktree is one whose .git is a file of its own.
+	if info, err := os.Lstat(filepath.Join(root, ".git")); err != nil || !info.Mode().IsRegular() {
+		return gitDirRedirected(gitDir, root,
+			", and a linked worktree is one whose .git is a file of its own")
+	}
+	if !namesGitDir(root, gitDir) {
+		return gitDirRedirected(gitDir, root, " and isn't the one that its .git file names")
+	}
 	// Bounded like every other local probe. This one runs on the request path,
 	// and a work tree on a stalled filesystem would otherwise pin the request
 	// goroutine here with no deadline of its own.
@@ -1414,7 +1466,7 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 	commonRes, err := proxyExec(probeCtx, ProxyCommand{
 		Tool: "git",
 		Path: gitPath,
-		Args: []string{"-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"},
+		Args: append(slices.Clone(options), "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"),
 		Dir:  dir,
 		Env:  gitProxyEnv(),
 	})
@@ -1426,8 +1478,8 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 	// symlinked component compares two different spellings of the same place —
 	// and a work tree reached through, say, a symlinked /home would be refused
 	// as redirected. Both sides go through the same resolution.
-	commonDir := canonicalProxyPath(strings.TrimSpace(commonRes.Stdout))
-	if !filepath.IsAbs(commonDir) || commonDir == gitDir {
+	commonDir := canonicalProxyPath(pathLine(commonRes.Stdout))
+	if !filepath.IsAbs(commonDir) || commonDir == gitDir || !plainPath(commonDir) {
 		return gitDirRedirected(gitDir, root, "")
 	}
 	// Structure: a linked worktree's git dir is always <common>/worktrees/<name>.
@@ -1440,12 +1492,96 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 		return gitDirRedirected(gitDir, root,
 			" and is not registered as a linked worktree of that repository")
 	}
-	if canonicalProxyPath(strings.TrimSpace(string(registered))) !=
-		canonicalProxyPath(filepath.Join(root, ".git")) {
+	if !registersWorkTree(string(registered), gitDir, canonicalProxyPath(root)) {
 		return gitDirRedirected(gitDir, root,
 			" and that repository has it registered against a different work tree")
 	}
+	if fault := refuseLinksOut(probeCtx, gitDir); fault != nil {
+		return fault
+	}
+	return refuseLinksOut(probeCtx, commonDir)
+}
+
+// refuseLinksOut: nothing that says what is in a repository is a link that leads
+// out of the git directory, a path without links, or to a folder, which may hold
+// such links itself. What they lead to can't be told from somebody else's
+// repository.
+func refuseLinksOut(ctx context.Context, gitDir string) *proxyFault {
+	for _, name := range []string{"HEAD", "config", "config.worktree", "packed-refs", "shallow", "refs", "reftable", "logs", "objects"} {
+		top := filepath.Join(gitDir, name)
+		err := filepath.WalkDir(top, func(path string, entry fs.DirEntry, err error) error {
+			switch {
+			case ctx.Err() != nil:
+				return ctx.Err()
+			case errors.Is(err, os.ErrNotExist):
+				return nil
+			case err != nil:
+				return err
+			case entry.Type()&fs.ModeSymlink != 0:
+				to, err := filepath.EvalSymlinks(path)
+				if err != nil || !sandboxpolicy.PathContainsOrEqual(gitDir, to) {
+					return &linkOutError{path}
+				}
+				if info, err := os.Lstat(to); err != nil || !info.Mode().IsRegular() {
+					return &linkOutError{path}
+				}
+			case entry.IsDir() && name == "objects" && path != top:
+				return fs.SkipDir // many files, and none of them says more than an alternate
+			}
+			return nil
+		})
+		var out *linkOutError
+		if errors.As(err, &out) {
+			return faultf(http.StatusConflict, "git_dir_redirected",
+				"%s is a link that leads out of the git directory or to a folder, and the proxy only operates on a repository "+
+					"whose own metadata it can attribute to you. For a second work tree use `git worktree add`; "+
+					"for objects on another disk use objects/info/alternates, or keep the whole repository there", out.path)
+		}
+		if err != nil {
+			return faultf(http.StatusConflict, "repo_unresolved", "could not look through the git directory: %v", err)
+		}
+	}
 	return nil
+}
+
+type linkOutError struct{ path string }
+
+func (e *linkOutError) Error() string { return e.path + " leads out" }
+
+// pathLine is the path that git printed. All but the last line end is the
+// path's; see plainPath.
+func pathLine(printed string) string { return strings.TrimSuffix(printed, "\n") }
+
+// plainPath: path has no space around it and no line end in it, so it's the same
+// wherever it is read from an answer of git's.
+func plainPath(path string) bool {
+	return path == strings.TrimSpace(path) && !strings.ContainsAny(path, "\r\n")
+}
+
+// namesGitDir: the .git file of the work tree root names gitDir, a path without
+// links.
+func namesGitDir(root, gitDir string) bool {
+	content, err := os.ReadFile(filepath.Join(root, ".git"))
+	path, found := strings.CutPrefix(strings.TrimRight(string(content), "\r\n"), "gitdir: ")
+	if err != nil || !found {
+		return false
+	}
+	if !filepath.IsAbs(path) {
+		path = root + "/" + path // Join would drop a link before a ".."
+	}
+	return canonicalProxyPath(path) == gitDir
+}
+
+// registersWorkTree: registered, the content of a linked worktree's gitdir file
+// in the folder admin, names the .git of the work tree root, a path without
+// links.
+func registersWorkTree(registered, admin, root string) bool {
+	path := strings.TrimRight(registered, "\r\n")
+	if !filepath.IsAbs(path) { // worktree.useRelativePaths
+		path = admin + "/" + path // as in namesGitDir
+	}
+	folder, found := strings.CutSuffix(path, "/.git")
+	return found && canonicalProxyPath(folder) == root
 }
 
 // canonicalProxyPath resolves a path as far as the filesystem allows, so two
