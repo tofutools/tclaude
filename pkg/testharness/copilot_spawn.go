@@ -136,6 +136,7 @@ func (s *simSpawner) spawnResumeCopilot(args clcommon.SpawnArgs) error {
 		sim.launch = relaunch
 		sim.alive = false
 		sim.mu.Unlock()
+		s.w.Tmux.endExitedPanes(sim)
 	}
 	s.w.RecordCopilotLaunchCommand(convID, cmd)
 	s.seedCopilotDirTrust(args, sim.Cwd)
