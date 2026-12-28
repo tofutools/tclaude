@@ -84,6 +84,14 @@ func plain() bool {
 	return on && err == nil
 }
 
+func defaultPlain(ctx context.Context, root, name string) (string, error) {
+	said, err := runPlain(ctx, root, Worktree{}.plainEnv(), "ls-remote", "--symref", "--", name, "HEAD")
+	if err != nil {
+		return "", plainError("ls-remote", err, said)
+	}
+	return defaultOf(said)
+}
+
 func fetchPlain(ctx context.Context, root, name string, prune bool) error {
 	args := []string{"fetch", "--quiet", "--no-recurse-submodules"}
 	if prune {

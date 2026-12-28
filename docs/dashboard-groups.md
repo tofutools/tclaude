@@ -724,4 +724,11 @@ not finished.
 Hooks and filters of a repository run only once you allow them, as for a
 [worktree](worktrees.md). For a pull that's its `post-merge` hook, `post-checkout`
 when it switches branches, and the filters in use. A filter that isn't allowed
-leaves its files as they are stored. Git LFS works as usual.
+leaves its files as they are stored. Git LFS works as usual. Your own global
+hooks (`core.hooksPath` in `~/.gitconfig`) don't run here; a `git pull` on your
+command line runs them.
+
+The fetch uses your own login and settings. A repository's own `core.sshCommand`,
+such as another key, is used once you allow it. Its `credential.*` and `http.*`
+settings aren't: put them into your `~/.gitconfig`, for one folder with
+`includeIf`.

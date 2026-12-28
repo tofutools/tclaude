@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
@@ -32,7 +33,8 @@ func pulls(t *testing.T) (from, w world) {
 
 func (w world) pull(u Update) (Updated, error) {
 	w.t.Helper()
-	require.NoError(w.t, Fetch(context.Background(), w.repo, "origin", false))
+	_, err := Fetch(context.Background(), w.repo, "origin", false)
+	require.NoError(w.t, err)
 	if u.Root == "" {
 		u.Root = w.repo
 	}
@@ -52,6 +54,11 @@ func (w world) pushes(content string) {
 	w.write("repo/f", content, 0o644)
 	w.commit()
 	w.git("push", "-q", "origin", "HEAD:main")
+}
+
+func fetchErr(ctx context.Context, repo string, prune bool) error {
+	_, err := Fetch(ctx, repo, "origin", prune)
+	return err
 }
 
 func TestUpdate(t *testing.T) {
@@ -75,7 +82,7 @@ func TestUpdate(t *testing.T) {
 	w.write("clone/f", "edited\n", 0o644)
 	w.write("clone/untracked", "", 0o644)
 	_, err = w.pull(Update{Switch: true, Create: true})
-	require.Error(t, err, "git keeps what isn't committed")
+	require.ErrorContains(t, err, "would be overwritten")
 	assert.Equal(t, "edited\n", w.read("clone/f"))
 	done, err = w.pull(Update{Switch: true, Create: true, Discard: true})
 	require.NoError(t, err)
@@ -189,6 +196,9 @@ func TestUpdate_withoutAsking(t *testing.T) {
 	w.write("clone/.git/hooks/post-merge", "#!/bin/sh\necho \"$0\" > '"+seen+"'\n", 0o755)
 	from.pushes("two\n")
 	require.NoError(t, db.SetGitProgramsWithoutAsking(true, time.Now()))
+	branch, _, err := DefaultBranch(context.Background(), w.repo, "origin")
+	require.NoError(t, err)
+	assert.Equal(t, "main", branch)
 	done, err := w.pull(Update{})
 	require.NoError(t, err)
 	assert.True(t, done.Begun)
@@ -236,6 +246,49 @@ func TestUpdate_LFS(t *testing.T) {
 		assert.Equal(t, big(what), w.read("clone/a.big"))
 		w.clean(w.repo)
 	}
+
+	// Two commits are written then, with a.big in both.
+	w.git("switch", "-q", "-c", "other", "HEAD~1")
+	from.write("repo/b.big", big("new "), 0o644)
+	from.write("repo/f", "with b\n", 0o644)
+	from.commit()
+	from.git("lfs", "push", "--all", "file://"+filepath.Join(w.root, "server.git"))
+	from.git("push", "-q", "origin", "HEAD:main")
+	done, err := w.pull(Update{Switch: true, Discard: true})
+	require.NoError(t, err)
+	assert.NoError(t, done.NotFetched)
+	assert.Equal(t, big("three "), w.read("clone/a.big"))
+	assert.Equal(t, big("new "), w.read("clone/b.big"))
+	w.clean(w.repo)
+}
+
+func TestUpdate_stoppedByAFilter(t *testing.T) {
+	from, w := pulls(t)
+	w.write("clone/.git/hooks/post-merge", "#!/bin/sh\ntouch .git/seen\n", 0o755)
+	w.git("config", "filter.f.smudge", "echo why >&2; false")
+	w.git("config", "filter.f.required", "true")
+	from.write("repo/.gitattributes", "z filter=f\n", 0o644)
+	from.write("repo/z", "z\n", 0o644)
+	from.pushes("two\n")
+	w.allow(func() []gitallow.Note { done, _ := w.pull(Update{}); return done.LeftOut }())
+	w.git("reset", "-q", "--hard", "HEAD~1")
+	done, err := w.pull(Update{})
+	require.Error(t, err)
+	assert.True(t, done.Begun, "some files are there already")
+	require.Len(t, done.Failed, 1)
+	assert.Contains(t, done.Failed[0].Output, "why")
+	assert.NoFileExists(t, filepath.Join(w.repo, ".git", "seen"), "it's for a merge that is done")
+}
+
+func TestUpdate_elsewhereMeanwhile(t *testing.T) {
+	from, w := pulls(t)
+	from.git("clone", "-q", filepath.Join(w.root, "server.git"), filepath.Join(w.root, "another"))
+	own, _, err := repogit.OwnFor(context.Background(), w.repo, repogit.Options{})
+	require.NoError(t, err)
+	defer func() { _ = own.Close() }()
+	assert.True(t, own.IsOf(context.Background(), w.repo))
+	assert.False(t, own.IsOf(context.Background(), filepath.Join(w.root, "another")))
+	assert.False(t, own.IsOf(context.Background(), w.root))
 }
 
 func TestFetch(t *testing.T) {
@@ -243,20 +296,20 @@ func TestFetch(t *testing.T) {
 	ctx := context.Background()
 	from.git("tag", "v1")
 	from.git("push", "-q", "origin", "HEAD:refs/heads/a", "v1")
-	require.NoError(t, Fetch(ctx, w.repo, "origin", false))
+	require.NoError(t, fetchErr(ctx, w.repo, false))
 	assert.Equal(t, from.git("rev-parse", "HEAD"), w.git("rev-parse", "refs/remotes/origin/a"))
 	assert.Equal(t, w.git("rev-parse", "HEAD"), w.git("rev-parse", "v1"))
 	from.git("push", "-q", "origin", ":refs/heads/a", "HEAD:refs/heads/a/b") // its name is a folder now
-	require.Error(t, Fetch(ctx, w.repo, "origin", false))
+	require.Error(t, fetchErr(ctx, w.repo, false))
 	assert.Contains(t, w.git("branch", "-r"), "origin/a\n")
-	require.NoError(t, Fetch(ctx, w.repo, "origin", true))
+	require.NoError(t, fetchErr(ctx, w.repo, true))
 	assert.Contains(t, w.git("branch", "-r"), "origin/a/b")
 	assert.NotEmpty(t, w.git("rev-parse", "main"), "the repository's own are none of a remote's")
 
 	from.git("switch", "-q", "-c", "next")
 	from.git("push", "-q", "origin", "next")
 	from.git("-C", filepath.Join(w.root, "server.git"), "symbolic-ref", "HEAD", "refs/heads/next")
-	branch, err := DefaultBranch(ctx, w.repo, "origin")
+	branch, _, err := DefaultBranch(ctx, w.repo, "origin")
 	require.NoError(t, err)
 	assert.Equal(t, "next", branch)
 	require.NoError(t, SetRemoteHead(ctx, w.repo, "origin", "next"))
@@ -266,8 +319,95 @@ func TestFetch(t *testing.T) {
 	main := w.git("rev-parse", "main")
 	from.pushes("two\n")
 	from.git("push", "-q", "origin", "HEAD:next")
-	require.Error(t, Fetch(ctx, w.repo, "origin", false))
+	require.Error(t, fetchErr(ctx, w.repo, false))
 	assert.Equal(t, main, w.git("rev-parse", "main"))
+}
+
+func TestFetch_unusual(t *testing.T) {
+	from, w := pulls(t)
+	ctx := context.Background()
+	w.git("remote", "set-url", "origin", "../server.git")
+	w.git("config", "--add", "remote.origin.fetch", "+refs/notes/*:refs/notes/*")
+	w.git("config", "remote.origin.prune", "true")
+	w.git("symbolic-ref", "refs/tags/v1", "refs/heads/main")
+	w.git("notes", "add", "-m", "mine")
+	from.git("notes", "add", "-m", "theirs")
+	from.git("tag", "v1")
+	from.git("push", "-q", "origin", "refs/notes/*", "v1", "HEAD:refs/heads/a")
+	from.pushes("two\n")
+	require.NoError(t, fetchErr(ctx, w.repo, false))
+	assert.Equal(t, "theirs", w.git("notes", "show"), "as its setting says")
+	assert.Equal(t, "refs/heads/main", w.git("symbolic-ref", "refs/tags/v1"))
+	assert.NotEmpty(t, w.git("rev-parse", "refs/remotes/origin/a"))
+	from.git("push", "-q", "origin", ":refs/heads/a")
+	require.NoError(t, fetchErr(ctx, w.repo, false))
+	assert.NotContains(t, w.git("branch", "-r"), "origin/a")
+	assert.NotEmpty(t, w.git("rev-parse", "main"))
+
+	w.git("config", "http.https://me:secret@host.invalid.proxy", "x")
+	require.NoError(t, os.Rename(filepath.Join(w.root, "server.git"), filepath.Join(w.root, "gone.git")))
+	err := fetchErr(ctx, w.repo, false)
+	require.ErrorContains(t, err, "has it: http.proxy.")
+	assert.NotContains(t, err.Error(), "secret")
+}
+
+// ssh is played by a script that runs what the server would.
+func TestFetch_sshCommand(t *testing.T) {
+	from, w := pulls(t)
+	ctx := context.Background()
+	fake := "#!/bin/sh\necho \"$PWD|$GH_TOKEN|$*\" >> " + filepath.Join(w.root, "seen") + "\necho private >&2\n[ -e " + filepath.Join(w.root, "down") + " ] && exit 9\nfor last; do :; done\nexec sh -c \"$last\"\n"
+	w.write("tools/ssh", fake, 0o755)
+	w.git("remote", "set-url", "origin", "host.invalid:"+filepath.Join(w.root, "server.git"))
+	w.git("config", "core.sshCommand", filepath.Join(w.root, "tools", "ssh")+" -i ~/key")
+	t.Setenv("GH_TOKEN", "token")
+	t.Setenv("PATH", w.write("bin/ssh", "#!/bin/sh\nexit 7\n", 0o755)+":"+os.Getenv("PATH")) // the real one
+	from.pushes("two\n")
+
+	programs, err := ForPull(ctx, w.repo)
+	require.NoError(t, err)
+	require.Len(t, programs, 1)
+	assert.Equal(t, gitallow.SSHCommand, programs[0].Kind)
+	programs, err = ForWorktree(ctx, w.repo)
+	require.NoError(t, err)
+	assert.Empty(t, programs, "nothing is fetched for one")
+
+	fetched, err := Fetch(ctx, w.repo, "origin", false)
+	require.ErrorContains(t, err, "waits for you to allow it")
+	assert.Equal(t, []string{"core.sshCommand"}, names(fetched.LeftOut))
+	assert.NoFileExists(t, filepath.Join(w.root, "seen"))
+
+	w.allow(fetched.LeftOut)
+	done, err := w.pull(Update{})
+	require.NoError(t, err)
+	assert.Empty(t, done.LeftOut)
+	assert.Equal(t, "two\n", w.read("clone/f"))
+	seen := w.read("seen")
+	assert.Contains(t, seen, w.repo+"||-i "+filepath.Join(w.root, "key")+" -o BatchMode=yes ")
+
+	w.write("down", "", 0o600)
+	fetched, err = Fetch(ctx, w.repo, "origin", false)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "private")
+	require.Len(t, fetched.Failed, 1)
+	assert.Contains(t, fetched.Failed[0].Output, "private")
+
+	require.NoError(t, os.Remove(filepath.Join(w.root, "down")))
+	w.write("clone/tools/ssh", fake, 0o755)
+	w.commit()
+	w.git("config", "core.sshCommand", "tools/ssh -v")
+	fetched, err = Fetch(ctx, w.repo, "origin", false)
+	require.Error(t, err)
+	w.allow(fetched.LeftOut)
+	w.write("clone/tools/ssh", "#!/bin/sh\ntouch '"+filepath.Join(w.root, "swapped")+"'\n", 0o755)
+	fetched, err = Fetch(ctx, w.repo, "origin", false)
+	require.NoError(t, err)
+	assert.Empty(t, fetched.LeftOut)
+	assert.NoFileExists(t, filepath.Join(w.root, "swapped"), "what was allowed runs")
+
+	w.git("remote", "set-url", "origin", filepath.Join(w.root, "server.git"))
+	programs, err = ForPull(ctx, w.repo)
+	require.NoError(t, err)
+	assert.Empty(t, programs, "it isn't reached with ssh")
 }
 
 func TestUpdate_partialAndSparse(t *testing.T) {
@@ -280,7 +420,7 @@ func TestUpdate_partialAndSparse(t *testing.T) {
 	w.git("sparse-checkout", "set", "a")
 	w.git("switch", "-q", "-c", "other")
 	from.pushes("three\n")
-	require.NoError(t, Fetch(context.Background(), w.repo, "origin", false))
+	require.NoError(t, fetchErr(context.Background(), w.repo, false))
 	w.git("branch", "-f", "main", "origin/main") // whose files aren't here
 	from.write("repo/a/g", "gg\n", 0o644)
 	from.write("repo/b/h", "hh\n", 0o644)

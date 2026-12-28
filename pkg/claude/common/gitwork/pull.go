@@ -19,24 +19,30 @@ import (
 // in a folder of ours, and then git writes in the repository without one.
 
 // remote is a repository's one, reached from a folder of ours.
-func remote(ctx context.Context, root, name string, do func(*looked, *transfer) error) error {
+func remote(ctx context.Context, root, name string, do func(*looked, *transfer) error) (Fetched, error) {
 	own, repository, err := repogit.OwnFor(ctx, root, repogit.Options{Folders: []string{"objects"}, Links: []string{"shallow"}})
 	if err != nil {
-		return err
+		return Fetched{}, err
 	}
 	defer func() { _ = own.Close() }()
 	l, err := look(ctx, repository, "HEAD")
 	if err != nil {
-		return err
+		return Fetched{}, err
 	}
+	l.root = root
 	t := l.transfer(own)
 	t.whole = l.promisor() != name
-	return do(l, t)
+	err = do(l, t)
+	return l.fetched, err
 }
 
 // DefaultBranch asks a remote for its default branch.
-func DefaultBranch(ctx context.Context, root, name string) (branch string, err error) {
-	err = remote(ctx, root, name, func(_ *looked, t *transfer) error {
+func DefaultBranch(ctx context.Context, root, name string) (branch string, fetched Fetched, err error) {
+	if plain() {
+		branch, err = defaultPlain(ctx, root, name)
+		return branch, Fetched{}, err
+	}
+	fetched, err = remote(ctx, root, name, func(_ *looked, t *transfer) error {
 		if err := t.prepare(ctx, name); err != nil {
 			return err
 		}
@@ -44,23 +50,27 @@ func DefaultBranch(ctx context.Context, root, name string) (branch string, err e
 		if err != nil {
 			return err
 		}
-		for line := range strings.Lines(out) {
-			fields := strings.Fields(line)
-			if len(fields) == 3 && fields[0] == "ref:" && fields[2] == "HEAD" && strings.HasPrefix(fields[1], "refs/heads/") {
-				branch = strings.TrimPrefix(fields[1], "refs/heads/")
-				return nil
-			}
-		}
-		return errors.New("remote default branch could not be determined")
+		branch, err = defaultOf(out)
+		return err
 	})
-	return branch, err
+	return branch, fetched, err
+}
+
+func defaultOf(listed string) (branch string, err error) {
+	for line := range strings.Lines(listed) {
+		fields := strings.Fields(line)
+		if len(fields) == 3 && fields[0] == "ref:" && fields[2] == "HEAD" && strings.HasPrefix(fields[1], "refs/heads/") {
+			return strings.TrimPrefix(fields[1], "refs/heads/"), nil
+		}
+	}
+	return "", errors.New("remote default branch could not be determined")
 }
 
 // Fetch gets what is new at a remote, as git fetch does with the repository's
 // own remote.<name>.fetch.
-func Fetch(ctx context.Context, root, name string, prune bool) error {
+func Fetch(ctx context.Context, root, name string, prune bool) (Fetched, error) {
 	if plain() {
-		return fetchPlain(ctx, root, name, prune)
+		return Fetched{}, fetchPlain(ctx, root, name, prune)
 	}
 	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune) })
 }
@@ -68,17 +78,15 @@ func Fetch(ctx context.Context, root, name string, prune bool) error {
 func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool) error {
 	more := []repogit.Setting{{Key: "fetch.unpackLimit", Value: "1"}} // packs, never single objects
 	for _, s := range l.settings {
-		if !s.Theirs {
-			continue
-		}
-		switch s.Key {
-		case "remote." + name + ".fetch", "remote." + name + ".tagopt":
-			more = append(more, repogit.Setting{Key: "remote.here" + s.Key[strings.LastIndex(s.Key, "."):], Value: s.Value})
-		case "remote." + name + ".partialclonefilter":
-			if !t.whole {
-				more = append(more, repogit.Setting{Key: "remote.here.partialclonefilter", Value: s.Value},
-					repogit.Setting{Key: "remote.here.promisor", Value: "true"})
-			}
+		setting, isRemotes := strings.CutPrefix(s.Key, "remote."+name+".")
+		switch {
+		case isRemotes && slices.Contains([]string{"fetch", "tagopt", "prune", "prunetags"}, setting): // the user's, too
+			more = append(more, repogit.Setting{Key: "remote.here." + setting, Value: s.Value})
+		case s.Theirs && (s.Key == "fetch.prune" || s.Key == "fetch.prunetags"):
+			more = append(more, s)
+		case s.Theirs && isRemotes && setting == "partialclonefilter" && !t.whole:
+			more = append(more, repogit.Setting{Key: "remote.here.partialclonefilter", Value: s.Value},
+				repogit.Setting{Key: "remote.here.promisor", Value: "true"})
 		}
 	}
 	if err := t.prepare(ctx, name, more...); err != nil {
@@ -107,39 +115,49 @@ func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool
 		return errors.Join(fetched, err)
 	}
 	if now, _ := os.ReadFile(shallow); string(now) != string(ends) {
-		if err := t.own.Put("shallow", now); err != nil {
+		if err := t.own.Put("shallow", ends, now); err != nil {
 			return errors.Join(fetched, err)
 		}
 	}
 	return errors.Join(fetched, t.giveRefs(ctx, name, had))
 }
 
+const seeded = "refs/tclaude-seed/"
+
 const listRefs = "--format=%(objectname) %(refname) %(symref)"
 
-func refsOf(list string) map[string]string {
-	refs := map[string]string{}
+// refsOf are the refs of a list; those that name another are in links.
+func refsOf(list string) (refs map[string]string, links map[string]bool) {
+	refs, links = map[string]string{}, map[string]bool{}
 	for line := range strings.Lines(list) {
-		// Of one that names another there is nothing to fetch.
 		if fields := strings.Fields(line); len(fields) == 2 {
 			refs[fields[1]] = fields[0]
+		} else if len(fields) == 3 {
+			links[fields[1]] = true
 		}
 	}
-	return refs
+	return refs, links
 }
 
-// seed tells git what the repository has: its remotes' branches and tags under
-// their names, for git to change, and its own branches under others.
+// notFetched: a ref of the repository's own work, or of one work tree.
+func notFetched(ref string) bool {
+	return ref == "refs/stash" || slices.ContainsFunc([]string{"refs/heads/", "refs/bisect/", "refs/worktree/", "refs/rewritten/"},
+		func(folder string) bool { return strings.HasPrefix(ref, folder) })
+}
+
+// seed tells git what the repository has: its refs under their names, for git to
+// change, but its own work under others.
 func (t *transfer) seed(ctx context.Context) (map[string]string, error) {
-	list, err := t.repository.Ask(ctx, "for-each-ref", listRefs, "refs/remotes/", "refs/tags/", "refs/heads/")
+	list, err := t.repository.Ask(ctx, "for-each-ref", listRefs)
 	if err != nil {
 		return nil, err
 	}
-	had := refsOf(list)
+	had, _ := refsOf(list)
 	var text strings.Builder
 	for name, id := range had {
-		if branch, ok := strings.CutPrefix(name, "refs/heads/"); ok {
+		if notFetched(name) {
 			delete(had, name)
-			name = "refs/seed/" + branch
+			name = seeded + strings.TrimPrefix(name, "refs/")
 		}
 		text.WriteString(id + " " + name + "\n")
 	}
@@ -153,14 +171,18 @@ func (t *transfer) giveRefs(ctx context.Context, name string, had map[string]str
 	if err != nil {
 		return err
 	}
+	has, _ := refsOf(list)
+	if list, err = t.repository.Ask(ctx, "for-each-ref", listRefs); err != nil {
+		return err
+	}
+	now, links := refsOf(list)
 	var gone, changed strings.Builder
 	var others []string
-	has := refsOf(list)
 	for ref, id := range has {
-		if had[ref] == id || strings.HasPrefix(ref, "refs/seed/") {
+		if had[ref] == id || strings.HasPrefix(ref, seeded) || now[ref] == id || links[ref] {
 			continue
 		}
-		if !strings.HasPrefix(ref, "refs/remotes/") && !strings.HasPrefix(ref, "refs/tags/") {
+		if notFetched(ref) {
 			others = append(others, ref)
 			continue
 		}
@@ -187,14 +209,14 @@ func (t *transfer) giveRefs(ctx context.Context, name string, had map[string]str
 	}
 	if len(others) > 0 {
 		slices.Sort(others)
-		return fmt.Errorf("the remote's fetch setting names refs that are neither a remote's branches nor tags, and stay as they were: %s", others[0])
+		return fmt.Errorf("the remote's fetch setting names the repository's own branches or work, which stay as they were: %s", others[0])
 	}
 	return nil
 }
 
 // ForPull names what a pull in the work tree root can run, as ForWorktree does.
 func ForPull(ctx context.Context, root string) ([]gitallow.Program, error) {
-	return programsOf(ctx, root, "post-merge", "post-checkout")
+	return programsOf(ctx, root, true, "post-merge", "post-checkout")
 }
 
 // clockTick is longer than the kernel takes to the next time that a file can have.
@@ -212,9 +234,8 @@ type Update struct {
 
 // Updated is what an Update did.
 type Updated struct {
+	Fetched
 	Begun      bool // something was changed, also when there is an error
-	LeftOut    []gitallow.Note
-	Failed     []ProgramFailed
 	NotFetched error
 	NoUpstream error
 }
@@ -234,6 +255,9 @@ func (u Update) steps() [][]string {
 	return steps
 }
 
+// Add adds what an earlier step had to say.
+func (d *Updated) Add(f Fetched) { d.add(f) }
+
 // Do does it, with git's own commands and all that they refuse.
 func (u Update) Do(ctx context.Context) (done Updated, err error) {
 	if plain() {
@@ -252,6 +276,13 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		return done, err
 	}
 	defer func() { _ = target.Close() }()
+	// It's the one that is open now that has to be the repository's.
+	if u.Root, err = target.RealPath(); err != nil {
+		return done, err
+	}
+	if !own.IsOf(ctx, u.Root) {
+		return done, fmt.Errorf("%s isn't a work tree of the repository any more", u.Root)
+	}
 
 	before := "" // a branch without a commit yet
 	if _, err := repogit.Ask(ctx, u.Root, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
@@ -271,6 +302,7 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 	if err != nil {
 		return done, err
 	}
+	defer func() { done.Add(l.fetched) }()
 	if l.commit == "" {
 		return done, fmt.Errorf("%s isn't a commit", to)
 	}
@@ -310,14 +342,15 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 
 	type run struct {
 		program gitallow.Program
+		after   string // which step
 		args    []string
 	}
 	var runs []run
 	var asked []gitallow.Program
-	add := func(event string, args ...string) error {
+	add := func(after, event string, args ...string) error {
 		hooks, err := l.hooks(ctx, event)
 		for _, h := range hooks {
-			runs, asked = append(runs, run{h, args}), append(asked, h)
+			runs, asked = append(runs, run{h, after, args}), append(asked, h)
 		}
 		return err
 	}
@@ -326,12 +359,12 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		if old == "" {
 			old = strings.Repeat("0", len(after))
 		}
-		if err := add("post-checkout", old, from, "1"); err != nil {
+		if err := add("switch", "post-checkout", old, from, "1"); err != nil {
 			return done, err
 		}
 	}
 	if from != after && (before != "" || u.Switch) { // git runs none when nothing is new
-		if err := add("post-merge", "0"); err != nil {
+		if err := add("merge", "post-merge", "0"); err != nil {
 			return done, err
 		}
 	}
@@ -366,13 +399,16 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 	defer cancel()
 	options := repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true,
 		GitDir: repogit.WorktreeDir(u.Root, own.Common()), Env: []string{"GIT_WORK_TREE=" + u.Root}}
+	made := map[string]bool{}
 	for _, step := range u.steps() {
-		if _, err := own.RunWith(ctx, options, step...); err != nil {
-			done.Failed = l.failedFilters()
-			return done, err
+		if _, err = own.RunWith(ctx, options, step...); err != nil {
+			break // what was made before stays, with all that belongs to it
 		}
-		done.Begun = true
+		made[step[0]] = true
 	}
+	done.Failed = l.failedFilters()
+	// A filter that has to work stops git in the middle.
+	done.Begun = len(made) > 0 || len(done.Failed) > 0
 	if slices.ContainsFunc(l.filters, func(f filter) bool { return !f.lfs }) {
 		// The index is to be younger than the files, and not of the same tick of the
 		// clock: otherwise repogit.HasChanges, which runs no filter, takes them for
@@ -380,18 +416,17 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		time.Sleep(clockTick)
 		_, _ = own.RunWith(ctx, options, "update-index", "-q", "--refresh") // an error is a changed file
 	}
-	done.Failed = l.failedFilters()
-	if u.Create {
+	if u.Create && made["switch"] {
 		done.NoUpstream = own.GiveUpstream(ctx, u.Branch)
 	}
 	for i, r := range runs {
-		if allowed[i] {
+		if allowed[i] && made[r.after] {
 			if failed := programs.runHook(ctx, r.program, u.Root, r.args...); failed != nil {
 				done.Failed = append(done.Failed, *failed)
 			}
 		}
 	}
-	return done, nil
+	return done, err
 }
 
 // SetRemoteHead writes down which branch a remote's default one is.

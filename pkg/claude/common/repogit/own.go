@@ -1,6 +1,7 @@
 package repogit
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -459,9 +460,21 @@ func (o *Own) Common() string { return o.common }
 // Mkdir makes a folder directly in the repository's directory.
 func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
 
-// Put writes a file directly in the repository's directory.
-func (o *Own) Put(name string, content []byte) error {
-	return o.repository.Edit(name, 0o644, func([]byte) ([]byte, error) { return content, nil })
+// Put writes a file directly in the repository's directory, if it's still as old
+// is; without one that's empty.
+func (o *Own) Put(name string, old, content []byte) error {
+	return o.repository.Edit(name, 0o644, func(now []byte) ([]byte, error) {
+		if !bytes.Equal(old, now) {
+			return nil, fmt.Errorf("%s has changed meanwhile", name)
+		}
+		return content, nil
+	})
+}
+
+// IsOf: the work tree root, a path without links, is one of this repository.
+func (o *Own) IsOf(ctx context.Context, root string) bool {
+	found, err := Find(ctx, root)
+	return err == nil && sameFolder(found, o.common)
 }
 
 // GiveWorktree puts a file into the repository's directory for one of its linked

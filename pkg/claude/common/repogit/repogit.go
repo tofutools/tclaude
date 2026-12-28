@@ -63,6 +63,8 @@ func Env() []string {
 		"LC_ALL=C",
 		// Never prompt on the daemon's terminal for a username/password.
 		"GIT_TERMINAL_PROMPT=0",
+		// Nor in a window: Git Credential Manager, if it's the user's helper.
+		"GCM_INTERACTIVE=never",
 	}
 	for _, name := range []string{
 		"PATH",   // git needs its helper binaries (git-remote-https, ssh)
