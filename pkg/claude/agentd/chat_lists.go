@@ -48,10 +48,11 @@ func ChatForAgentd() chatseam.Chat {
 		},
 		Notices: chatseam.Notices{
 			Of: func(m *db.AgentMessage) (chatseam.Wake, error) {
-				if wake, err := chatWakeOf(m); wake != nil || err != nil {
-					return wake, err
+				wake, err := chatWakeOf(m)
+				if wake == nil || err != nil {
+					return nil, err
 				}
-				return nil, nil
+				return wake, nil
 			},
 			Fill:    fillChatWake,
 			OfThere: func(m *db.AgentMessage) chatseam.ThereNotice { return asThereNotice(chatThereNoticeOf(m)) },

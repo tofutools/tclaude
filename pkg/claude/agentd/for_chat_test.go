@@ -119,8 +119,7 @@ func TestForChat_WhatIsMissingIsNamed(t *testing.T) {
 	assert.Contains(t, err.Error(), "Groups.RequireDelete")
 	assert.Contains(t, err.Error(), "for the chat: Rights.Denied")
 
-	theChat, need = chatseam.Chat{}, chatseam.Agentd{}
-	missing := append(chatseam.Missing(theChat), chatseam.Missing(need)...)
+	missing := append(chatseam.Missing(chatseam.Chat{}), chatseam.Missing(chatseam.Agentd{})...)
 	assert.Contains(t, missing, "Snapshot")
 	assert.Greater(t, len(missing), 100)
 }
