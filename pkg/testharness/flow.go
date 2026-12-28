@@ -437,6 +437,7 @@ func (s *simSpawner) SpawnResume(args clcommon.SpawnArgs) error {
 		s.w.CCs.SetByConvID(cc)
 	}
 	cc.SetInputUnreadyForEnters(s.w.SpawnInputUnreadyEnters)
+	s.w.Tmux.endExitedPanes(cc)
 	if err := cc.Start(); err != nil {
 		return err
 	}
@@ -693,6 +694,7 @@ func (s *simSpawner) spawnResumeCodex(args clcommon.SpawnArgs) error {
 		cx = HydrateCodexSim(s.t, s.w.HomeDir, convID, args.Cwd)
 		s.w.Codexes.SetByConvID(cx)
 	}
+	s.w.Tmux.endExitedPanes(cx)
 	if err := cx.Start(); err != nil {
 		return err
 	}

@@ -1036,6 +1036,28 @@ func (t *TmuxSim) Register(name, cwd string, pane PaneSim) {
 	t.sessions[name] = &tmuxSession{name: name, cwd: cwd, pane: pane, paneID: "%" + strconv.Itoa(t.nextPID), panePID: fakePaneBasePID + t.nextPID}
 }
 
+// endExitedPanes ends for good the sessions whose pane was a run of pane that
+// has exited. A resume that starts the same sim again calls it first: the new
+// run is another process, so it must not bring an old session back to life,
+// nor die with a kill meant for that session.
+func (t *TmuxSim) endExitedPanes(pane PaneSim) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for name, s := range t.sessions {
+		if s.pane != pane || t.sessionPaneAlive(s) {
+			continue
+		}
+		if s.remainOnExit {
+			// A new entry: readers use the old one's pane without the lock.
+			ended := *s
+			ended.paneDead, ended.pane = true, nil
+			t.sessions[name] = &ended
+			continue
+		}
+		delete(t.sessions, name)
+	}
+}
+
 // MarkAlive registers a session without an attached pane sim. Used for
 // scenarios that need a live session entry but don't drive simulator
 // behavior. Has-session returns true; send-keys is logged but
