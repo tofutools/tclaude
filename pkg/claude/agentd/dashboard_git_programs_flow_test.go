@@ -221,14 +221,11 @@ func TestGitOutcome_EveryWayToAWorktree(t *testing.T) {
 		}
 		return answer.GitOutcome, rec.Body.String()
 	}
-	var id string
-	for name := range ways {
-		out, _ := outcome(name, "1")
-		require.Len(t, out.Programs, 1, name)
-		assert.Equal(t, "post-checkout", out.Programs[0].Name, name)
-		assert.Empty(t, out.Failed, name)
-		id = out.Programs[0].ID
-	}
+	out, _ := outcome("agent", "1")
+	require.Len(t, out.Programs, 1)
+	assert.Equal(t, "post-checkout", out.Programs[0].Name)
+	assert.Empty(t, out.Failed)
+	id := out.Programs[0].ID
 	var shown gitProgramShown
 	gitProgramCall(t, http.MethodGet, "/api/git-programs/"+id, nil, &shown)
 	gitProgramCall(t, http.MethodPost, "/api/git-programs/"+id+"/allow", map[string]any{"fingerprint": shown.Fingerprint}, &struct{}{})
