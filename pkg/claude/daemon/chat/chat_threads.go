@@ -427,14 +427,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		// The question reaches them.
 		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
-	name := db.ChatOperator
-	if by.Agent() {
-		name = core.ChatAgentName(by.Conv)
-	} else if !by.Here() {
-		name = by.Name
-	} else if by.At != "" {
-		name = core.ChatOperatorFrom + by.At
-	}
+	name := chatWriterName(by)
 	ids, names := chatNamesOf(named)
 	if ask.ID != "" && names[ask.ID] == "" {
 		names[ask.ID] = ask.Name
@@ -689,6 +682,10 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatseam.Call
 		return
 	}
 	auditChat(r, c)
+	if p.Copied != nil {
+		core.WriteError(w, http.StatusForbidden, "auth", "nobody can change a copy: it stays as it was made")
+		return
+	}
 	if p.Author != by.ID || p.Source != "" {
 		core.WriteError(w, http.StatusForbidden, "auth", "only its author can change a post, and nobody an automatic notice")
 		return

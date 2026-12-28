@@ -47,6 +47,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	// In a participant's name (ChatElsewhere): rebindChatElsewhereTx.
 	{"chat_posts", "author", IdentityRebind},
 	{"chat_posts", "ended", IdentityRebind},
+	{"chat_copied_posts", "author", IdentityRebind},
 	{"chat_threads", "updated_by", IdentityRebind},
 	{"chat_threads", "proposed_by", IdentityRebind},
 	{"chat_threads", "proposed_to", IdentityRebind},

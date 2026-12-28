@@ -170,7 +170,7 @@ func (f *chatFiltered) addFound(parent context.Context, by chatseam.Caller, post
 		p := hit.Post
 		name, machine := chatAuthorFor(by, p)
 		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: core.ChatFromOutside(p),
-			CreatedAt: core.Rfc3339(p.CreatedAt), Piece: hit.Piece}
+			CreatedAt: core.Rfc3339(p.CreatedAt), Piece: chatCopyPiece(by, p, hit.Piece)}
 	}
 	return err
 }

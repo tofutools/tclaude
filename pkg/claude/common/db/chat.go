@@ -157,6 +157,8 @@ type ChatPost struct {
 	Ended *ChatQuestionEnd
 	// FileLinks are the files on this machine that Body names and that its author can read.
 	FileLinks []HumanFileLink
+	// Copied is on a copy (chat_copies.go), nil for any other post.
+	Copied *ChatCopied
 	// sent is NewChatPost.sent of a post with a key.
 	sent string
 	// Version is the channel's version at the post's last change.
@@ -704,6 +706,9 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		if !p.DeletedAt.IsZero() {
 			return chatInvalid("the post is deleted")
 		}
+		if p.Copied != nil {
+			return chatInvalid("a copy stays as it was made")
+		}
 		var files bool
 		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_post_files WHERE post_id = ?)`, id).Scan(&files); err != nil {
 			return err
@@ -910,15 +915,20 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 }
 
 const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.ended, p.file_links, p.sent,
-	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
+	p.version, p.created_at, p.edited_at, p.deleted_at, COALESCE(` + chatCopiedSQL + `, '') FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
-	var mail, choices, pick, ended, fileLinks string
+	var mail, choices, pick, ended, fileLinks, copied string
 	var created, edited, deleted dbTimestamp
 	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &ended, &fileLinks, &p.sent,
-		&p.Version, &created, &edited, &deleted); err != nil {
+		&p.Version, &created, &edited, &deleted, &copied); err != nil {
 		return nil, err
+	}
+	if copied != "" {
+		if err := json.Unmarshal([]byte(copied), &p.Copied); err != nil {
+			return nil, err
+		}
 	}
 	p.CreatedAt, p.EditedAt, p.DeletedAt = created.Time(), edited.Time(), deleted.Time()
 	if mail != "" {
@@ -1056,6 +1066,9 @@ type NewChatPost struct {
 	// HasFiles: the sender sent files. A retry has it without Files, and is not
 	// told from one with other files.
 	HasFiles bool
+	// copied makes it a copy, and copyOf is what a retry of one repeats (CopyChatPosts).
+	copied *ChatCopied
+	copyOf string
 }
 
 // sent is a hash of what the sender sent, in the thread that starts at root.
@@ -1066,6 +1079,9 @@ func (in *NewChatPost) sent(root string) string {
 	body := in.Body
 	if in.Pick != nil {
 		body = in.Pick.Words
+	}
+	if in.copyOf != "" {
+		body = "" // the request says it all (sentCopy)
 	}
 	what := fmt.Appendf(nil, "%q %q %q %t", body, root, in.AskedAs, in.Done)
 	if in.HasFiles {
@@ -1088,6 +1104,9 @@ func (in *NewChatPost) sent(root string) string {
 		if in.EndExplains {
 			what = fmt.Append(what, " explains")
 		}
+	}
+	if in.copyOf != "" {
+		what = fmt.Append(what, " copy ", in.copyOf)
 	}
 	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
@@ -1260,6 +1279,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.Choices.stored(), in.Pick.stored(), in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
 		return post, created, err
 	}
+	if in.copied != nil {
+		if err := addChatCopiedTx(tx, id, in.copied); err != nil {
+			return post, created, err
+		}
+	}
 	if root != "" {
 		if _, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, replies, last_seq, updated_by, updated_at, version)
 			VALUES (?, ?, 1, ?, ?, ?, ?)
@@ -1298,8 +1322,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if in.ReadTo != nil && root == "" {
 			read = min(read, max(0, *in.ReadTo))
 		}
-		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: read}, now); err != nil {
-			return post, created, err
+		// But a copy can go into a channel that they were not shown.
+		if in.copied == nil {
+			if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: read}, now); err != nil {
+				return post, created, err
+			}
 		}
 		if c.Kind != ChatDirect {
 			if err := chatOwnThreadTx(tx, c.ID, post.Thread(), c.LastSeq+1, now); err != nil {
@@ -1386,9 +1413,9 @@ func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, er
 	switch p.Notices {
 	case ChatNoticesShown:
 	case ChatNoticesHide:
-		where += ` AND p.source = ''`
+		where += ` AND ` + chatNoNotice
 	case ChatNoticesOnly:
-		where += ` AND p.source <> ''`
+		where += ` AND NOT ` + chatNoNotice
 	default:
 		return nil, chatInvalid("notices is hide or only, not %q", p.Notices)
 	}

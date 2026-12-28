@@ -100,6 +100,9 @@ func dropOperatorNames(chat *groupexport.Chat) {
 		for i := range c.Posts {
 			p := &c.Posts[i]
 			drop(p.Author, &p.AuthorName)
+			if p.Copied != nil {
+				drop(p.Copied.Author, &p.Copied.AuthorName)
+			}
 			if p.StartedFor != nil {
 				drop(p.StartedFor.ID, &p.StartedFor.Name)
 			}

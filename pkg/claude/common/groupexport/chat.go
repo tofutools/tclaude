@@ -74,8 +74,23 @@ type ChatPost struct {
 	StartFailed string       `json:"start_failed,omitempty"`
 	// ThreadName is what the thread that it starts is called.
 	ThreadName string `json:"thread_name,omitempty"`
+	// Copied is on a post that was copied into its thread from another one.
+	Copied *ChatCopied `json:"copied,omitempty"`
 
 	Reactions []ChatReaction `json:"reactions,omitempty"`
+}
+
+// ChatCopied says whose words a copied post has. Copy is the same for all that were copied at once,
+// which are Of, and N counts them from 1.
+type ChatCopied struct {
+	Copy int64 `json:"copy"`
+	N    int   `json:"n"`
+	Of   int   `json:"of"`
+	// Post is the original, only when it is in the file.
+	Post       string `json:"post,omitempty"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name,omitempty"`
+	At         string `json:"at"`
 }
 
 // ChatReaction is one emoji by one participant.

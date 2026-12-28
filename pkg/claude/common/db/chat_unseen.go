@@ -58,14 +58,14 @@ var chatUnseenOwn = `WITH thread AS (
 			NOT EXISTS (SELECT 1 FROM chat_read WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3) AND NOT EXISTS (SELECT 1 FROM thread WHERE +author = ?1) AS never
 		FROM m
 	), own AS (
-		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON ?3 = '' AND p.channel_id = ?2 AND p.root_id IS NULL AND p.seq > m.top
+		SELECT p.id, p.seq, p.author, p.deleted_at, p.source FROM start m CROSS JOIN chat_posts p ON ?3 = '' AND p.channel_id = ?2 AND p.root_id IS NULL AND p.seq > m.top
 		UNION ALL
-		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON p.id = ?3 AND ?3 <> '' AND p.seq > MAX(m.top, m.answers)
+		SELECT p.id, p.seq, p.author, p.deleted_at, p.source FROM start m CROSS JOIN chat_posts p ON p.id = ?3 AND ?3 <> '' AND p.seq > MAX(m.top, m.answers)
 		UNION ALL
-		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON p.root_id = ?3 AND ?3 <> '' AND p.seq > m.answers)`
+		SELECT p.id, p.seq, p.author, p.deleted_at, p.source FROM start m CROSS JOIN chat_posts p ON p.root_id = ?3 AND ?3 <> '' AND p.seq > m.answers)`
 
 // ?4 is the seq to count up to or 0.
 var chatUnseenQuery = chatUnseenOwn + `
 	SELECT COUNT(*), COUNT(DISTINCT p.author), MIN(p.seq),
 		COALESCE((SELECT CASE WHEN s.never AND SUM(t.seq <= s.answers AND NOT (t.id = ?3 AND t.seq <= s.opened)) > 0 THEN COUNT(*) ELSE 0 END FROM start s CROSS JOIN thread t WHERE t.deleted_at IS NULL), 0)
-	FROM start m CROSS JOIN own p WHERE p.author <> ?1 AND p.deleted_at IS NULL AND (?4 = 0 OR p.seq < ?4) AND ` + chatNotReadAsMail
+	FROM start m CROSS JOIN own p WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.source <> '` + ChatSourceCopy + `' AND (?4 = 0 OR p.seq < ?4) AND ` + chatNotReadAsMail

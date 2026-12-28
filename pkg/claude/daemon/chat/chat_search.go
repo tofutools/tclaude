@@ -223,7 +223,7 @@ func chatSearchPosts(ctx context.Context, r *http.Request, by chatseam.Caller, q
 			channels[post.ChannelID] = view(c)
 		}
 		post.Body, post.FileLinks = "", nil
-		out.Hits = append(out.Hits, chatHitJSON{Post: post, Channel: channels[post.ChannelID], Piece: hits[i].Piece})
+		out.Hits = append(out.Hits, chatHitJSON{Post: post, Channel: channels[post.ChannelID], Piece: chatCopyPiece(by, hits[i].Post, hits[i].Piece)})
 	}
 	out.More = more
 	_, out.Whole = db.ChatSearchable(in.Text)

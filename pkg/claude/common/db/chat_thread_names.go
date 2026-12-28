@@ -58,10 +58,14 @@ func RenameChatThread(postID, by, name string) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, title, updated_by, updated_at, version) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT(root_id) DO UPDATE SET title = excluded.title, version = excluded.version`, p.Thread(), c.ID, name, by, dbTime(now), version)
-		return err
+		return setChatThreadNameTx(tx, p.Thread(), c.ID, by, name, version, now)
 	})
+}
+
+func setChatThreadNameTx(tx *sql.Tx, root, channelID, by, name string, version int64, now time.Time) error {
+	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, title, updated_by, updated_at, version) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(root_id) DO UPDATE SET title = excluded.title, version = excluded.version`, root, channelID, name, by, dbTime(now), version)
+	return err
 }
 
 // chatNameWords are the words of a text, as the posts' index has them: without case and accents.
