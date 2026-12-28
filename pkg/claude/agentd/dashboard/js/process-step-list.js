@@ -22,7 +22,7 @@ export const STEP_LIST_START_OUTCOME = 'start';
 export const STEP_CONTINUE_OUTCOME = 'next';
 // YOU_CONTINUE is a new "you" step's single answer.
 export const YOU_CONTINUE = 'continue';
-// PASS_LABELS mirrors model.PassOutcomeLabels: the pass edge a task follows,
+// PASS_LABELS mirrors passOutcomeLabels (process/model/next.go): the pass edge a task follows,
 // in resolution order.
 const PASS_LABELS = ['pass', 'done', 'success', 'next'];
 const STEP_TYPES = new Set(['task', 'decision']);

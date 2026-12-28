@@ -175,6 +175,12 @@ function dropItem(node, kind, id) {
   remoteInbox.value = { ...remoteInbox.value, [node]: next };
 }
 
+export function remoteInboxCounts(inbox = remoteInbox.value) {
+  let requests = 0; let messages = 0;
+  for (const n of Object.values(inbox)) { requests += n.access_requests?.length || 0; messages += n.messages?.length || 0; }
+  return { requests, messages };
+}
+
 // approveConsequence spells out what one remote approval does.
 export function approveConsequence(r, node) {
   const who = r.title || r.agent_id || 'an agent';

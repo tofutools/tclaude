@@ -79,7 +79,7 @@ func FormatConvTitle(customTitle, summary, firstPrompt string) string {
 	return FormatTitleAndPrompt(title, firstPrompt)
 }
 
-// IndexedConvTitleAndPrompt is GetConvTitleAndPrompt from the index alone:
+// IndexedConvTitleAndPrompt is FormatConvTitle's string from the index alone:
 // the exact conv_index row the transcript follower maintains, or "" when the
 // conversation is not indexed yet. It never touches the transcript and never
 // scans the table, so its cost does not grow with the conversation or the
@@ -97,8 +97,9 @@ func IndexedConvTitleAndPrompt(convID string) string {
 	return FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt)
 }
 
-// GetConvTitleAndPromptWithFallback is GetConvTitleAndPrompt with a fallback
-// for the title part. The fallback is used only when the conversation has no
+// GetConvTitleAndPromptWithFallback is a conversation's "[title]: prompt" from the
+// index, or from its transcript when it is not indexed, with a fallback for the
+// title part. The fallback is used only when the conversation has no
 // custom title, and it outranks a generated summary. Session listings use
 // this for an agent's spawn-time name while its harness-native title write is
 // still pending (notably for freshly spawned Codex agents).

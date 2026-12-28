@@ -458,7 +458,7 @@ func CurrentConvID() (string, error) {
 // for identity, group rosters and reincarnate/clone name prefixes. For
 // the "[title]: prompt" rendering that conversation-listing surfaces
 // show (`conv ls`, the dashboard's plain-conversation list), use
-// FreshConvTitle instead.
+// convindex.FormatConvTitle instead.
 func DisplayTitle(r *db.ConvIndexRow) string {
 	return db.AgentDisplayTitle(r, "")
 }

@@ -637,6 +637,8 @@ func handleDashboardAgentGenerationDelete(w http.ResponseWriter, r *http.Request
 	if u, err := url.PathUnescape(convID); err == nil {
 		convID = u
 	}
+	// Defence in depth behind the auth check: only a conversation id's shape ever
+	// reaches the DELETE below.
 	if !clcommon.IsValidUUID(convID) {
 		http.Error(w, "expected /api/agent-generations/{conv-id}", http.StatusBadRequest)
 		return

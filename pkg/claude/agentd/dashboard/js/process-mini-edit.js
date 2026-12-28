@@ -19,7 +19,7 @@ import { WAIT_MET, WAIT_TIMED_OUT, setWaitMode, setCheckField, waitCheckTimesOut
 export { ruleOperands };
 import { LOOP_DEFAULT_ROUNDS, edgeGoesBack, exhaustionChoices, loopBound, loopableEdge, setLoopBound } from './process-loops.js';
 
-// PASS_LABELS mirrors model.PassOutcomeLabels: the edge a task's pass
+// PASS_LABELS mirrors passOutcomeLabels (process/model/next.go): the edge a task's pass
 // verdict follows.
 const PASS_LABELS = ['pass', 'done', 'success', 'next'];
 // A new step's continuing outcome: every task passes on by next. A "you"

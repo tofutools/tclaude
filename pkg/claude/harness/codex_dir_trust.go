@@ -283,6 +283,7 @@ func SplitConfigLines(data []byte) (lines []string, sep string) {
 	return strings.Split(s, "\n"), sep
 }
 
+// JoinConfigLines is SplitConfigLines back, ending in one line separator.
 func JoinConfigLines(lines []string, sep string) []byte {
 	return []byte(strings.Join(lines, sep) + sep)
 }

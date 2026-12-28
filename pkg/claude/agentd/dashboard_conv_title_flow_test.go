@@ -43,8 +43,8 @@ func TestDashboardSnapshot_PlainConvTitleMatchesConvLs(t *testing.T) {
 }
 
 // Scenario: a plain conversation whose first prompt is *entirely*
-// system-injected noise cleans down to the empty string. FreshConvTitle
-// must return that canonical empty string verbatim — exactly what
+// system-injected noise cleans down to the empty string. The list
+// must show that canonical empty string verbatim — exactly what
 // `conv ls` prints — NOT the "(unknown)" placeholder, which is reserved
 // for convs that can't be resolved at all. The dashboard's own
 // "(untitled)" JS fallback then covers the blank cell.
