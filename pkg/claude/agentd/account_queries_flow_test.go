@@ -13,7 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 func accountQuery(t *testing.T, f *testharness.Flow, conv, path string) *httptest.ResponseRecorder {

@@ -12,7 +12,7 @@ import (
 // The simulated spawner's `--harness copilot` branches.
 //
 // They differ from the Codex ones in a way worth stating plainly: this branch
-// renders the REAL production launch string (copilotBuildLaunchCommand →
+// renders the REAL production launch string (CopilotBuildLaunchCommand →
 // harness.copilotSpawner.BuildCommand) and starts the pane FROM it. Nothing
 // else in this package does that, and for Copilot it is the point — the
 // argv is where a detached launch succeeds or deadlocks, so a simulator that
@@ -41,7 +41,7 @@ func (s *simSpawner) copilotSpawnCwd(cwd string) string {
 func (s *simSpawner) spawnNewCopilot(args clcommon.SpawnArgs) error {
 	label := args.Label
 	cwd := s.copilotSpawnCwd(args.Cwd)
-	cmd, err := copilotBuildLaunchCommand(copilotLaunchArgs{
+	cmd, err := CopilotBuildLaunchCommand(CopilotLaunchArgs{
 		Cwd:            cwd,
 		SessionID:      args.SessionID,
 		Name:           args.Name,
@@ -106,7 +106,7 @@ func (s *simSpawner) spawnNewCopilot(args clcommon.SpawnArgs) error {
 func (s *simSpawner) spawnResumeCopilot(args clcommon.SpawnArgs) error {
 	convID := args.ConvID
 	cwd := s.copilotSpawnCwd(args.Cwd)
-	cmd, err := copilotBuildLaunchCommand(copilotLaunchArgs{
+	cmd, err := CopilotBuildLaunchCommand(CopilotLaunchArgs{
 		Cwd:            cwd,
 		ResumeID:       convID,
 		Model:          args.Model,

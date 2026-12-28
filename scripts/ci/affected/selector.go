@@ -40,6 +40,12 @@ const readsDirective = "//ci:reads "
 // readsNothing is the readsDirective target that declares no doc at all.
 const readsNothing = "none"
 
+// helperRoot holds the helpers that tests of several packages share. `./...`
+// leaves out a folder called testdata, so newSelector names its packages:
+// without them neither a change in a helper nor one in a package that a test
+// reaches only through a helper would select that test.
+const helperRoot = "pkg/testdata"
+
 // goPkg is the slice of `go list -json` output this tool consumes. Deps is the
 // transitive import closure of the non-test package; the Test/XTest imports
 // are direct only, so their own Deps are folded in when the graph is built.
@@ -87,11 +93,11 @@ func newSelector() (*selector, error) {
 
 	// From the module root, so the graph covers the whole module whatever
 	// directory the tool (or its own tests) runs in.
-	pkgs, err := listPackages(root, []string{"./..."})
+	scan, err := scanGoDirs(root)
 	if err != nil {
 		return nil, err
 	}
-	scan, err := scanGoDirs(root)
+	pkgs, err := listPackages(root, append([]string{"./..."}, helperDirs(scan.dirs)...))
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +118,19 @@ func newSelector() (*selector, error) {
 	}
 	s.testClosure = buildTestClosure(pkgs)
 	return s, nil
+}
+
+// helperDirs returns the Go directories right below helperRoot, as patterns for
+// `go list`.
+func helperDirs(dirs map[string]bool) []string {
+	var out []string
+	for dir := range dirs {
+		if path.Dir(dir) == helperRoot {
+			out = append(out, "./"+dir)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // buildTestClosure computes, for every package, the set of in-module packages

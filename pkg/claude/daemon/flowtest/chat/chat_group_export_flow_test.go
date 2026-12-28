@@ -17,7 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 const (

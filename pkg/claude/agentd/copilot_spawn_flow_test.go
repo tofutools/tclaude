@@ -14,7 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Daemon-spawned Copilot panes, driven through the production spawn, resume and
@@ -205,7 +205,7 @@ func TestCopilotSpawn_UntrustedFolderParksThePaneSilently(t *testing.T) {
 // that seeding follows a RELOCATED COPILOT_HOME. That property — the one that
 // makes Copilot's store different from the other two harnesses', whose stores
 // sit at a fixed path in the operator's home — is covered at unit level in
-// pkg/testharness, where the simulator's home deliberately is not the default.
+// pkg/testdata/testharness, where the simulator's home deliberately is not the default.
 //
 // Nor does it cover production's CALL SITE. The simulated spawner stands in for
 // `tclaude session new` wholesale, so deleting the seeding block in

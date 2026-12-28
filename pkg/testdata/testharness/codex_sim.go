@@ -28,7 +28,7 @@ import (
 // `type` ∈ {session_meta, event_msg, response_item, turn_context, …}
 // — NOT the `RolloutLine{timestamp,item}` model older research
 // assumed. The shapes modelled here were sampled from a real v0.139
-// rollout (see testdata/codex_rollout_v0139.jsonl):
+// rollout (see pkg/testharness/testdata/codex_rollout_v0139.jsonl):
 //
 //   - session_meta  — id, cwd, cli_version, model_provider,
 //     originator, source, thread_source, base_instructions{text}.
@@ -150,7 +150,7 @@ type codexDelayEntry struct {
 // Start.
 func NewCodexSim(t *testing.T, home, cwd string) *CodexSim {
 	t.Helper()
-	return NewCodexSimWithID(t, home, generateConvID(), cwd)
+	return NewCodexSimWithID(t, home, GenerateConvID(), cwd)
 }
 
 // NewCodexSimWithID is NewCodexSim with a caller-chosen session id.
@@ -393,7 +393,7 @@ func (c *CodexSim) SetCommandBarrier(prefix string) (started <-chan struct{}, re
 func (c *CodexSim) WriteUserInput(text string) error {
 	c.mu.Lock()
 	c.turnCount++
-	turnID := generateConvID()
+	turnID := GenerateConvID()
 	if c.title == "" {
 		c.title = codexPreview(text)
 	}
@@ -722,7 +722,7 @@ func (c *CodexSim) turnContextPayload(turnID string) map[string]any {
 }
 
 func (c *CodexSim) writeSessionMetaLocked() error {
-	timestamp := formatCodexTime(c.createdAt)
+	timestamp := FormatCodexTime(c.createdAt)
 	return c.appendLineAtLocked(timestamp, "session_meta", map[string]any{
 		"id":             c.ConvID,
 		"timestamp":      timestamp,
@@ -882,9 +882,9 @@ func (c *CodexSim) codexNowLocked() string {
 	} else {
 		c.nextEventAt = time.Time{}
 	}
-	return formatCodexTime(now)
+	return FormatCodexTime(now)
 }
 
-func formatCodexTime(at time.Time) string {
+func FormatCodexTime(at time.Time) string {
 	return at.UTC().Format("2006-01-02T15:04:05.000Z")
 }

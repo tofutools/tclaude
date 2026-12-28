@@ -23,7 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/legacy"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -41,6 +41,7 @@ func postAgentBundle(t *testing.T, f *testharness.Flow, b *agentbundle.Bundle, q
 	f.Mux.ServeHTTP(rec, r)
 	return rec
 }
+
 // decodeAgentExport reads an agent export made without a format into the
 // bundle model, after checking it is a PAF: exports default to PAF. The
 // history is read into memory, so the bundle can be re-encoded as v1.

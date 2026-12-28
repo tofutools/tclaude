@@ -193,7 +193,7 @@ type tmuxSession struct {
 // reads a pane-id spelling changes.
 const fakePaneBasePID = 100000
 
-func newTmuxSim() *TmuxSim {
+func NewTmuxSim() *TmuxSim {
 	return &TmuxSim{
 		sessions:        map[string]*tmuxSession{},
 		buffers:         map[string]string{},

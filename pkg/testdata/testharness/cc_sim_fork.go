@@ -40,7 +40,7 @@ func (c *CCSim) Fork(envSessionID string, amb session.HookAmbient) string {
 	parent, cwd, dir := c.ConvID, c.Cwd, filepath.Dir(c.JsonlPath)
 	c.mu.Unlock()
 
-	fork := generateConvID()
+	fork := GenerateConvID()
 	transcript := filepath.Join(dir, fork+".jsonl")
 	head := strings.NewReplacer("{{PARENT}}", parent, "{{FORK}}", fork).Replace(claudeForkHead)
 	if err := os.WriteFile(transcript, []byte(head), 0o600); err != nil {
@@ -81,7 +81,7 @@ func (c *CCSim) RemoteControlHandoff() string {
 func (c *CCSim) rotateInProcess(source string, amb session.HookAmbient) string {
 	c.mu.Lock()
 	oldConv, cwd, sessionID := c.ConvID, c.Cwd, c.SessionID
-	newConv := generateConvID()
+	newConv := GenerateConvID()
 	c.ConvID = newConv
 	c.JsonlPath = filepath.Join(filepath.Dir(c.JsonlPath), newConv+".jsonl")
 	c.mu.Unlock()

@@ -1,7 +1,9 @@
-package testharness
+package testharness_test
 
 import (
 	"testing"
+
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // TestTmuxSim_RoutesToCodexSim proves the PaneSim extraction lets one
@@ -10,8 +12,8 @@ import (
 // routing Phase-2 needs, exercised here without the Codex parser.
 func TestTmuxSim_RoutesToCodexSim(t *testing.T) {
 	home := t.TempDir()
-	tm := newTmuxSim()
-	cx := NewCodexSim(t, home, "/work")
+	tm := testharness.NewTmuxSim()
+	cx := testharness.NewCodexSim(t, home, "/work")
 	if err := cx.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}

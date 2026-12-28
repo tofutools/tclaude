@@ -26,6 +26,8 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+          # ./... leaves out folders called testdata, so the shared test helpers are named.
+          args: ./... ./pkg/testdata/flowtest ./pkg/testdata/testharness
 
   # Its own job rather than steps after golangci-lint: both are cold whole-module
   # compiles (~3-4 min and ~2 min on the hosted runner), and run in sequence

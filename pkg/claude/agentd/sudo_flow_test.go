@@ -15,7 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Scenario: agent calls sudo for `groups.members.spawn`, popup approves, the
@@ -668,8 +668,8 @@ func TestSudo_ConfigBlocklist_ReplacesDefaults(t *testing.T) {
 func TestSudo_RevokingLeavesPermanentPermissionsInForce(t *testing.T) {
 	const conv = "sudo-end-aaaa-bbbb-cccc-000000000001"
 	routes := []struct {
-		name string
-		mux  func(f *testharness.Flow) http.Handler
+		name  string
+		mux   func(f *testharness.Flow) http.Handler
 		paths func(ids []int64, agentID string) []string
 	}{
 		{"cli one", flowMux, func(ids []int64, _ string) []string { return eachSudoPath("/v1/sudo/%d", ids) }},

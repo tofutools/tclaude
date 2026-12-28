@@ -3,7 +3,7 @@ package agentd_test
 import (
 	"fmt"
 	"github.com/gorilla/websocket"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"

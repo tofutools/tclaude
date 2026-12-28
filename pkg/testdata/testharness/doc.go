@@ -33,4 +33,6 @@
 //   - Flow — Given/When/Then DSL on top of World for readable
 //     scenarios.
 //   - http.go — request helpers that drive the daemon's mux.
+//
+// The package's own tests are in pkg/testharness: `./...` doesn't look in testdata.
 package testharness

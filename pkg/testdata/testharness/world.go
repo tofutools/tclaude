@@ -194,7 +194,7 @@ func New(t *testing.T) *World {
 	t.Cleanup(func() { db.CloseForTestTeardown(home) })
 	return &World{
 		HomeDir:             home,
-		Tmux:                newTmuxSim(),
+		Tmux:                NewTmuxSim(),
 		CCs:                 newCCRegistry(),
 		SandboxLayer:        &SandboxLayerSim{},
 		Codexes:             newCodexRegistry(),

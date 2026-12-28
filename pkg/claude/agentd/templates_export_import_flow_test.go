@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // JOH-341: export / import task forces as a portable JSON file. A
@@ -312,8 +312,8 @@ func TestTemplateImport_UnknownSlugInInlineProfileDegrades(t *testing.T) {
 			{"name": "worker", "profile_inline": map[string]any{
 				"model": "haiku",
 				"permission_overrides": map[string]any{
-					"groups.members.spawn":  "grant",
-					"made.up.slug2": "grant",
+					"groups.members.spawn": "grant",
+					"made.up.slug2":        "grant",
 				},
 			}},
 		},

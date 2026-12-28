@@ -1,4 +1,4 @@
-package testharness
+package testharness_test
 
 import (
 	"path/filepath"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // JOH-191: the TmuxSim answers has-session with an exit-0 / exit-1
@@ -31,7 +32,7 @@ func TestTmuxSim_CoreutilsResolveAbsolute(t *testing.T) {
 // so Run() execs directly without consulting $PATH — the regression
 // guard for "TmuxSim no longer execs a PATH-resolved true/false".
 func TestTmuxSim_HasSessionCmdIsPathIndependent(t *testing.T) {
-	tm := newTmuxSim()
+	tm := testharness.NewTmuxSim()
 	tm.MarkAlive("live")
 
 	alive := tm.Command("has-session", "-t", "live")
@@ -53,7 +54,7 @@ func TestTmuxSim_HasSessionSurvivesEmptyEnv(t *testing.T) {
 	if !filepath.IsAbs(trueBin) || !filepath.IsAbs(falseBin) {
 		t.Skip("coreutils not at absolute paths on this host; PATH-independence not assertable")
 	}
-	tm := newTmuxSim()
+	tm := testharness.NewTmuxSim()
 	tm.MarkAlive("live")
 
 	alive := tm.Command("has-session", "-t", "live")
@@ -68,7 +69,7 @@ func TestTmuxSim_HasSessionSurvivesEmptyEnv(t *testing.T) {
 }
 
 func TestTmuxSim_ParsesClientOptionsBeforeCommand(t *testing.T) {
-	tm := newTmuxSim()
+	tm := testharness.NewTmuxSim()
 
 	// -N is the currently-used external-runtime client option. Keep a
 	// documented value-taking option and an unknown valueless option in front
@@ -80,7 +81,7 @@ func TestTmuxSim_ParsesClientOptionsBeforeCommand(t *testing.T) {
 }
 
 func TestTmuxSim_RejectsAmbiguousUnknownClientOption(t *testing.T) {
-	tm := newTmuxSim()
+	tm := testharness.NewTmuxSim()
 
 	// An unknown option followed by a value may be a future value-taking
 	// client option. Failing closed is safer than treating that value as the
@@ -101,7 +102,7 @@ func TestTmuxSim_DoesNotParsePayloadAsCommand(t *testing.T) {
 		{name: "send-keys", args: []string{"send-keys", "-t", "payload", "new-session"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tm := newTmuxSim()
+			tm := testharness.NewTmuxSim()
 			cmd := tm.Command(tc.args...)
 			require.NoError(t, cmd.Run())
 			assert.False(t, tm.IsAlive("payload"))
