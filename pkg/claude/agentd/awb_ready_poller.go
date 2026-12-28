@@ -730,6 +730,7 @@ func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (str
 		return "", fmt.Errorf("group %q no longer exists", w.config.Group)
 	}
 	cwd, wtPath, wtBranch, discard := w.config.Cwd, "", "", ""
+	var made agentwire.GitOutcome
 	if w.config.Worktree {
 		body := agentwire.WorktreePrepareRequest{Repo: w.config.Cwd, Group: w.config.Group, Branch: issueID}
 		var out agentwire.WorktreePrepareResponse
@@ -737,6 +738,7 @@ func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (str
 			return "", err
 		}
 		cwd, wtPath, wtBranch, discard = out.Path, out.Path, issueID, out.DiscardToken
+		made = out.GitOutcome
 	}
 	body := w.spawnRequest(issueID, cwd, wtPath, wtBranch, harnessName)
 	raw, _ := json.Marshal(body)
@@ -755,6 +757,7 @@ func (w awbReadyWorker) spawn(issueID, reservedAgentID, harnessName string) (str
 		return "", fmt.Errorf("spawn failed: HTTP %d: %s", res.Status, strings.TrimSpace(string(res.Body)))
 	}
 	w.audit("spawn", issueID, res.Status)
+	tellOperatorOfGit("the worktree for "+issueID, made)
 	out, err := res.Response()
 	if err != nil {
 		return "", err

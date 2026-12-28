@@ -89,6 +89,7 @@ test('a notice says what failed, once for worktrees that came out alike', async 
   assert.equal(page.gitTroubleText({}, undefined, { git_left_out: failed.git_left_out }), '');
   assert.equal(page.gitTroubleText(failed, failed), 'The hook post-checkout failed with exit code 3; the worktree is there all the same. It said: b / c / no [U+202E] disk');
   assert.match(page.gitTroubleText({ git_lfs_missing: true }), /placeholders in their place\.$/);
+  assert.match(page.gitTroubleText({ git_left_out_count: 2 }), /^2 of the repository's hooks and filters did not run: only the operator of that machine/);
 });
 
 test('nothing is said when nothing is left out, or no folder is chosen', async (t) => {
@@ -136,9 +137,34 @@ test('what went wrong with the worktree is in the last notice, once', async (t) 
   const { createActionDialogActions } = await harness.importDashboardModule('js/action-dialog-actions.js');
   const dialog = createActionDialogActions({ ...deps, state: { close() {} } });
   await dialog.createWorktree({ repo: '/repo', branch: 'w' });
-  await dialog.cloneAgent({ conv: 'c', label: 'one', full: true });
-  await dialog.cloneAgent({ conv: 'c', label: 'two', full: true });
-  assert.deepEqual(notices, [[`cloned one. ${said}`, true], ['cloned two', false]]);
+  await dialog.cloneAgent({ conv: 'c', label: 'elsewhere', full: true, cwd: '/other' });
+  await dialog.cloneAgent({ conv: 'c', label: 'one', full: true, cwd: '/w' });
+  await dialog.cloneAgent({ conv: 'c', label: 'two', full: true, cwd: '/w' });
+  assert.deepEqual(notices.splice(0), [['cloned elsewhere', false], [`cloned one. ${said}`, true], ['cloned two', false]]);
+
+  const { createRemoteSpawnActions, normalizeRemoteSpawnOptions } = await harness.importDashboardModule('js/agent-spawn-remote.js');
+  const options = normalizeRemoteSpawnOptions({ approval: 'automatic', overrides: { cwd: true, worktree: true } });
+  const remote = createRemoteSpawnActions({}, { node: 'forge', group: 'g', api: {}, options },
+    { notify: deps.notify, peerFetch: async () => ({ ok: true, status: 200, json: async () => ({ path: '/w', git_left_out_count: 1 }) }) });
+  await remote.resolveWorktree({ worktree: '__new__', wtRepo: '/repo', worktreeBranch: 'w' }, { phase: 'ready', repo: '/repo', repoRoot: '/repo', worktrees: [] });
+  await remote.complete({ status: 'approved' });
+  assert.match(notices[0][0], /sent to forge\. 1 of the repository's hooks and filters did not run/);
+});
+
+test('a deployment says all that went wrong at the end, and nothing of another worktree', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createManagementActions } = await harness.importDashboardModule('js/management-actions.js');
+  const notices = [];
+  const outcome = { path: '/w', git_failed: [{ kind: 'hook', name: 'post-checkout', exit_code: 3 }] };
+  const actions = createManagementActions({
+    state: { closeDialog() {}, closeTemplateManager() {} }, refresh: async () => {}, notify: (text) => notices.push(text), onGroupDeployed() {},
+    templateAPI: { createWorktree: async () => outcome, deployTemplate: async () => ({ group: 'g', spawned: 1, failed: 2, agents: [], pattern_errors: ['x'] }) },
+  });
+  await actions.createDeployWorktree({ repo: '/repo', branch: 'w' });
+  await actions.deployTemplate('team', 'deploy', { group_name: 'g', cwd: '/other' });
+  assert.doesNotMatch(notices.splice(0).join(), /post-checkout/);
+  await actions.deployTemplate('team', 'deploy', { group_name: 'g', cwd: '/w' });
+  assert.match(notices.at(-1), /^g: 1 spawned, 2 failed — check the group\. Work pattern: 1 step not sent\. The hook post-checkout failed/);
 });
 
 test('what can never be allowed says why, and offers nothing', async (t) => {

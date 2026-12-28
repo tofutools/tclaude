@@ -126,6 +126,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 	// reused), so a failed deploy can tear it back down rather than leaking an
 	// orphan.
 	createdWorktree, discardWorktree := "", ""
+	var gitOutcome agentwire.GitOutcome
 	if wt := strings.TrimSpace(p.Worktree); wt != "" {
 		// With no --cwd the repo is THIS process's working directory, not
 		// the daemon's: the operator means the repo they are standing in.
@@ -145,7 +146,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 			fmt.Fprintf(stderr, "Error: %v\n", wtErr)
 			return MapDaemonErrorToRC(wtErr)
 		}
-		defer printGitOutcome(stdout, prepared.GitOutcome)
+		gitOutcome = prepared.GitOutcome
 		if prepared.Created {
 			createdWorktree, discardWorktree = prepared.Path, prepared.DiscardToken
 		}
@@ -183,6 +184,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 		if createdWorktree != "" {
 			if de, ok := err.(*agentwire.DaemonError); ok && de.Status == http.StatusGatewayTimeout {
 				fmt.Fprintf(stderr, "Note: kept the worktree %s — the force may still be coming up.\n", createdWorktree)
+				printGitOutcome(stdout, gitOutcome)
 			} else {
 				undoSpawnWorktree(stderr, createdWorktree, discardWorktree, "deploy", 0)
 			}
@@ -190,6 +192,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 		return MapDaemonErrorToRC(err)
 	}
 
+	defer printGitOutcome(stdout, gitOutcome)
 	fmt.Fprintf(stdout, "Task force %q deployed from template %q against: %s\n",
 		resp.Group, resp.Template, oneLine(mission))
 	fmt.Fprintf(stdout, "  %d spawned, %d failed\n", resp.Spawned, resp.Failed)

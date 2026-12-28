@@ -82,6 +82,11 @@ export function createAgentSpawnActions(dependencies = {}) {
   uploadImpl = (path, init) => nodeUpload('', path, init, { fetchImpl, upload: uploadTransport }),
   } = dependencies;
   let worktreeTrouble = ''; // of the worktree made for the agent that comes next
+  const takeWorktreeTrouble = () => {
+    const trouble = worktreeTrouble;
+    worktreeTrouble = '';
+    return trouble;
+  };
   return Object.freeze({
     // forNode is the same dialog's actions aimed at another node's group
     // (target: {node, nodeId, name}, agent-spawn-state.js): every request
@@ -167,6 +172,9 @@ export function createAgentSpawnActions(dependencies = {}) {
         subRepos: Array.isArray(data.sub_repos) ? data.sub_repos : [],
       };
     },
+
+    // For a dialog that ends in its own notice.
+    takeWorktreeTrouble,
 
     async resolveWorktree(draft, worktrees, onProgress = () => {}, onTiming = () => {}) {
       worktreeTrouble = '';
@@ -452,8 +460,7 @@ export function createAgentSpawnActions(dependencies = {}) {
       // One toast holds one message, so what went wrong with the briefing is part of the last.
       const action = threadAction(payload, undefined, machine);
       // The same for what went wrong with the worktree that was made for it.
-      const wrong = [payload.brief_note, worktreeTrouble].filter(Boolean).join(' ');
-      worktreeTrouble = '';
+      const wrong = [payload.brief_note, takeWorktreeTrouble()].filter(Boolean).join(' ');
       const say = (text, error = false) => notify(wrong ? `${text}. ${wrong}` : text, error || !!wrong, ...(action ? [{ action }] : []));
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {

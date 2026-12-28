@@ -1038,6 +1038,12 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 		return
 	}
 
+	var made []agentwire.GitOutcome
+	for _, res := range wr.Results {
+		made = append(made, gitOutcomeWithoutText(res.added))
+	}
+	tellOperatorOfGit(fmt.Sprintf("wave %d of %s", wave.Wave, c.GroupName), made...)
+
 	// Accumulate the spawns for the final work-pattern routing.
 	maps.Copy(c.SpawnedConvs, wr.SpawnedConvs)
 	c.SpawnedOrder = append(c.SpawnedOrder, wr.SpawnedOrder...)

@@ -128,7 +128,8 @@ export function GitFailed({ failed }) {
 
 // gitTroubleText says in a notice what went wrong when worktrees were made: allowed hooks and filters
 // that failed, with the end of what they printed, and Git LFS files that couldn't be fetched. What was
-// left out isn't trouble: the form has said it, and Config lists it. '' when all went well.
+// left out isn't trouble: the form has said it, and Config lists it. For a linked machine the form
+// can't, so its number is said here. '' when all went well.
 export function gitTroubleText(...outcomes) {
   const said = new Set();
   for (const outcome of outcomes) {
@@ -138,6 +139,8 @@ export function gitTroubleText(...outcomes) {
     }
     if (outcome?.git_lfs_missing) said.add(`Git LFS files couldn't be fetched, so the worktree has placeholders in their place.${outcome.git_lfs_missing_why ? ` ${visibleText(outcome.git_lfs_missing_why).slice(0, 300)}` : ''}`);
   }
+  const elsewhere = outcomes.reduce((n, outcome) => n + (outcome?.git_left_out_count || 0), 0);
+  if (elsewhere) said.add(`${elsewhere} of the repository's hooks and filters did not run: only the operator of that machine can allow them.`);
   return [...said].join(' ');
 }
 

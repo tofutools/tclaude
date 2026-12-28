@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -61,4 +63,35 @@ func TestGitOutcome_WhoSeesWhat(t *testing.T) {
 		assert.Equal(t, c.output, strings.Contains(string(wire), "host.invalid"), name)
 		assert.Empty(t, gitOutcomeFor(c.r, worktree.Added{Path: "/x"}), name)
 	}
+}
+
+func TestTellOperatorOfGit(t *testing.T) {
+	setupTestDB(t)
+	left := gitallow.Note{ID: "told-1", Repo: "/work/told/.git", Kind: gitallow.Hook, Name: "post-checkout"}
+	outcome := gitOutcomeWithoutText(worktree.Added{LeftOut: []gitallow.Note{left}, NotFetched: errors.New("https://u:p@host.invalid"),
+		Failed: []gitwork.ProgramFailed{{Kind: gitallow.Filter, Name: "up\x1b[2J", ExitCode: 3, Output: "a secret"}}})
+	tellOperatorOfGit("wave 2 of shop", outcome)
+	tellOperatorOfGit("wave 3 of shop", agentwire.GitOutcome{Programs: []gitallow.Note{left}})
+	messages, err := db.ListUnreadAndRecentHumanMessages(10, 10)
+	require.NoError(t, err)
+	require.Len(t, messages, 1, "each content is named once")
+	assert.Contains(t, messages[0].Subject, "wave 2 of shop")
+	body := messages[0].Body
+	assert.Contains(t, body, "The hook post-checkout did not run")
+	assert.Contains(t, body, "failed (exit code 3)")
+	assert.Contains(t, body, "Git LFS files couldn't be fetched")
+	for _, never := range []string{"a secret", "u:p@", "\x1b"} {
+		assert.NotContains(t, body, never)
+	}
+}
+
+// The console says it with the spawn that follows, also when that fails.
+func TestTUI_WorktreesHooksInTheLastNotice(t *testing.T) {
+	made := tuiWorktreeResponse{Path: "/work/a", Created: true}
+	made.GitOutcome = agentwire.GitOutcome{Failed: []agentwire.GitProgramFailed{{Kind: gitallow.Hook, Name: "post-checkout", ExitCode: 3}}}
+	m := tuiModel{spawnWorktree: made}
+	assert.Contains(t, m.worktreeGitNote(), "Its hook post-checkout failed.")
+	assert.Contains(t, m.worktreeKeptNote(), "Its hook post-checkout failed.")
+	m.spawnWorktree.Created = false
+	assert.Empty(t, m.worktreeGitNote(), "one that was there before")
 }

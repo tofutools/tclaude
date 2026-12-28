@@ -101,7 +101,7 @@ export function createActionDialogActions({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
-  let worktreeTrouble = ''; // of the worktree made for the clone that comes next
+  let made = null; // the worktree made for a clone, until a clone is in it
   async function exportRequest(url, options = {}) {
     return requestJSON(fetchImpl, url, options);
   }
@@ -154,7 +154,7 @@ export function createActionDialogActions({
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repo, branch, from_branch: fromBranch || '' }),
       });
-      worktreeTrouble = gitTroubleText(created);
+      made = { path: created.path, trouble: gitTroubleText(created) };
       return created;
     },
     // node names another node's agent (blank is the page's). full says the
@@ -180,8 +180,9 @@ export function createActionDialogActions({
         announceNodeChanged(node);
         const target = payload.new_conv ? ` → ${String(payload.new_conv).slice(0, 8)}` : '';
         // One toast holds one message, so what went wrong with the worktree is part of it.
-        const wrong = `${payload.warning ? ` (warning: ${payload.warning})` : ''}${worktreeTrouble && `. ${worktreeTrouble}`}`;
-        worktreeTrouble = '';
+        const trouble = made && made.path === cwd ? made.trouble : '';
+        if (trouble) made = null;
+        const wrong = `${payload.warning ? ` (warning: ${payload.warning})` : ''}${trouble && `. ${trouble}`}`;
         notify(`cloned ${label}${target}${wrong}`, !!wrong);
         await refresh();
         // A clone dropped onto a group (dnd.js) shows up there.

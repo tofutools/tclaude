@@ -142,6 +142,14 @@ func (m tuiModel) worktreeLandedNote() string {
 	return " — in " + m.spawnWorktree.Path
 }
 
+// worktreeGitNote is gitOutcomeNote for the worktree that was made for this spawn.
+func (m tuiModel) worktreeGitNote() string {
+	if !m.spawnWorktree.Created {
+		return ""
+	}
+	return gitOutcomeNote(m.spawnWorktree.GitOutcome)
+}
+
 // worktreeKeptNote is what a failed spawn owes an operator whose worktree was
 // created moments earlier: the directory is still there, and it is theirs to
 // keep or remove.
@@ -155,5 +163,5 @@ func (m tuiModel) worktreeKeptNote() string {
 	if !m.spawnWorktree.Created || m.spawnWorktree.Path == "" {
 		return ""
 	}
-	return " The worktree " + m.spawnWorktree.Path + " was created and has been kept."
+	return " The worktree " + m.spawnWorktree.Path + " was created and has been kept." + m.worktreeGitNote()
 }

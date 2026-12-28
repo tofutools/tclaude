@@ -584,9 +584,12 @@ export function createRemoteSpawnActions(base, remote, { notify = () => {}, time
     },
     async complete(payload) {
       const id = payload?.id;
-      notify(payload?.status === 'pending' && remote.options.approval !== 'automatic'
+      const trouble = worktrees?.takeWorktreeTrouble() || '';
+      const sent = payload?.status === 'pending' && remote.options.approval !== 'automatic'
         ? `Spawn request #${id} sent to ${node} — waiting for its operator`
-        : `Spawn request #${id} sent to ${node}`);
+        : `Spawn request #${id} sent to ${node}`;
+      if (trouble) notify(`${sent}. ${trouble}`, true);
+      else notify(sent);
       if (id && !finalStatus(payload?.status)) watch(payload, now());
     },
   });

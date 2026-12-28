@@ -889,16 +889,17 @@ export function createManagementActions(deps) {
   async function loadDeployWorktrees(repo) {
     return templates.loadWorktrees(repo);
   }
-  let worktreeOutcome = null; // of the worktree made for the deployment that comes next
+  let madeWorktree = null; // for a deployment, until one is in it
   async function createDeployWorktree(body) {
     const created = await templates.createWorktree(body);
-    worktreeOutcome = created;
+    madeWorktree = created;
     return created;
   }
   async function deployTemplate(name, kind, payload, mode = '') {
     const result = await templates.deployTemplate(name, kind, payload);
-    const trouble = gitTroubleText(worktreeOutcome, ...(result?.agents || []));
-    worktreeOutcome = null;
+    const used = madeWorktree && [payload.cwd, payload.worktree_path].includes(madeWorktree.path) ? madeWorktree : null;
+    if (used) madeWorktree = null;
+    const trouble = gitTroubleText(used, ...(result?.agents || []));
     state.closeDialog();
     state.closeTemplateManager();
     const group = result.group || payload.group_name;
@@ -955,8 +956,11 @@ export function createManagementActions(deps) {
       notify(
         `staged deploy: ${result.pending_waves} more wave(s) will spawn as each settles`,
       );
-    // Last, as one toast holds one message.
-    if (trouble) notify(`${group}: ${spawned} spawned. ${trouble}`, true);
+    // Last and with all that went wrong, as one toast holds one message.
+    if (trouble) {
+      const steps = patternErrors.length ? ` Work pattern: ${patternErrors.length} step${patternErrors.length === 1 ? '' : 's'} not sent.` : '';
+      notify(`${group}: ${spawned} spawned${failed ? `, ${failed} failed — check the group` : ''}.${steps} ${trouble}`, true);
+    }
     onGroupDeployed(group);
     await refresh();
     return result;
