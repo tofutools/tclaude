@@ -118,6 +118,8 @@ func TestDashboardJS(t *testing.T) {
 	limitKB := suiteMemoryLimitKB(t)
 	var output bytes.Buffer
 	cmd := exec.Command(node, args...)
+	// See no-compile-cache.mjs; this spares each suite the restart there.
+	cmd.Env = append(os.Environ(), "NODE_DISABLE_COMPILE_CACHE=1")
 	cmd.Stdout = &output
 	cmd.Stderr = &output
 	err = cmd.Start()
