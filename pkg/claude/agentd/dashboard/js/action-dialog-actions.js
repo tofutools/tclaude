@@ -1,3 +1,4 @@
+import { gitTroubleText } from './git-programs.js';
 import { openInCompanion } from './companion-facade.js';
 import { handOverSteward, handoverSummary } from './steward-roster.js';
 import { clonePayload } from './clone-payload.js';
@@ -100,6 +101,7 @@ export function createActionDialogActions({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
+  let made = null; // the worktree made for a clone, until a clone is in it
   async function exportRequest(url, options = {}) {
     return requestJSON(fetchImpl, url, options);
   }
@@ -148,10 +150,12 @@ export function createActionDialogActions({
       return requestJSON(nodeFetch(node, { fetchImpl }), `/api/worktrees?repo=${encodeURIComponent(repo.trim())}`, { signal });
     },
     async createWorktree({ repo, branch, fromBranch, node = '' }) {
-      return requestJSON(nodeFetch(node, { fetchImpl }), '/api/worktrees', {
+      const created = await requestJSON(nodeFetch(node, { fetchImpl }), '/api/worktrees', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repo, branch, from_branch: fromBranch || '' }),
       });
+      made = { path: created.path, trouble: gitTroubleText(created) };
+      return created;
     },
     // node names another node's agent (blank is the page's). full says the
     // node takes the whole clone (this node, or one trusting it
@@ -175,9 +179,11 @@ export function createActionDialogActions({
         state.close(owner);
         announceNodeChanged(node);
         const target = payload.new_conv ? ` → ${String(payload.new_conv).slice(0, 8)}` : '';
-        notify(payload.warning
-          ? `cloned ${label}${target} (warning: ${payload.warning})`
-          : `cloned ${label}${target}`, !!payload.warning);
+        // One toast holds one message, so what went wrong with the worktree is part of it.
+        const trouble = made && made.path === cwd ? made.trouble : '';
+        if (trouble) made = null;
+        const wrong = `${payload.warning ? ` (warning: ${payload.warning})` : ''}${trouble && `. ${trouble}`}`;
+        notify(`cloned ${label}${target}${wrong}`, !!wrong);
         await refresh();
         // A clone dropped onto a group (dnd.js) shows up there.
         if (group && payload.new_conv) markLanded({ group, node, section: 'agents', ids: [payload.new_conv] });

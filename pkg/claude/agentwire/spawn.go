@@ -54,6 +54,9 @@ type SpawnResponse struct {
 	QueueID     int64  `json:"queue_id,omitempty"`
 	Position    int    `json:"position,omitempty"`
 	QueueReason string `json:"queue_reason,omitempty"`
+
+	// What making the worktree for it left out. The CLI fills it in from the worktree's own answer.
+	GitOutcome
 }
 
 // SpawnChat says where a spawned agent finds its task (SpawnRequest.ChatChannel).

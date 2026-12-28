@@ -244,7 +244,7 @@ func spawnWaveAgent(g *db.AgentGroup, a db.GroupTemplateAgent, existing map[stri
 		res.Error = "create worktree: " + err.Error()
 		return res, false
 	}
-	res.WorktreePath, res.WorktreeBranch = place.worktreePath, place.worktreeBranch
+	res.WorktreePath, res.WorktreeBranch, res.added = place.worktreePath, place.worktreeBranch, place.added
 	// Resolve the behavior/access role from the agent itself, or from its
 	// selected spawn profile when the agent leaves role_ref blank.
 	roles, rfail := resolveTemplateAgentRoles(a)
@@ -340,6 +340,7 @@ type waveAgentPlacement struct {
 	cwd            string
 	worktreePath   string
 	worktreeBranch string
+	added          worktree.Added // empty but for its own worktree
 }
 
 // placeWaveAgent cuts the member's own worktree when the deployment asks for
@@ -356,13 +357,14 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 		return place, nil
 	}
 	branch := perAgentBranchName(wt.BranchPrefix, agentName, finalName)
-	path, err := worktree.AddWorktreeIn(wt.Repo, branch, wt.FromBranch, "")
+	added, err := worktree.AddWorktreeIn(wt.Repo, branch, wt.FromBranch, "")
 	if err != nil {
 		return waveAgentPlacement{}, err
 	}
-	place.worktreePath, place.worktreeBranch = path, branch
+	warnNoUpstream(wt.Repo, branch, added)
+	place.worktreePath, place.worktreeBranch, place.added = added.Path, branch, added
 	if wt.WorktreeAsCwd {
-		place.cwd = path
+		place.cwd = added.Path
 	}
 	return place, nil
 }
@@ -1035,6 +1037,12 @@ func advanceChoreographyIfReady(c *db.WaveChoreography) {
 		cleanupDirWriteProofMarkers(c.ProofToken, c.ProofDirs)
 		return
 	}
+
+	var made []agentwire.GitOutcome
+	for _, res := range wr.Results {
+		made = append(made, gitOutcomeWithoutText(res.added))
+	}
+	tellOperatorOfGit(fmt.Sprintf("wave %d of %s", wave.Wave, c.GroupName), made...)
 
 	// Accumulate the spawns for the final work-pattern routing.
 	maps.Copy(c.SpawnedConvs, wr.SpawnedConvs)

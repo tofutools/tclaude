@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -186,7 +187,7 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 	}
 	timing("create_begin")
 	defer clearDashboardWorktreeProgress(progressID)
-	path, retries, fallback, err := createDashboardWorktree(ctx, root, body.Branch, base,
+	added, retries, fallback, err := createDashboardWorktree(ctx, root, body.Branch, base,
 		expandTilde(strings.TrimSpace(body.Path)), waitOneSecond, func(attempt int) {
 			setDashboardWorktreeProgress(progressID, attempt)
 		})
@@ -198,13 +199,14 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 	if fallback {
 		postWorktreeTrackingFallbackNotice(root, strings.TrimSpace(body.Branch), base)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"path":              path,
-		"branch":            strings.TrimSpace(body.Branch),
-		"tracking_retries":  retries,
-		"tracking_fallback": fallback,
-		"note":              note,
-	})
+	writeJSON(w, http.StatusOK, struct {
+		Path             string `json:"path"`
+		Branch           string `json:"branch"`
+		TrackingRetries  int    `json:"tracking_retries"`
+		TrackingFallback bool   `json:"tracking_fallback"`
+		Note             string `json:"note"`
+		agentwire.GitOutcome
+	}{added.Path, strings.TrimSpace(body.Branch), retries, fallback, note, gitOutcomeFor(asDashboardHumanPeer(r), added)})
 }
 
 func dashboardWorktreeProgressAPI(w http.ResponseWriter, r *http.Request) {
@@ -280,72 +282,57 @@ func waitOneSecond(ctx context.Context) error {
 	}
 }
 
-// createDashboardWorktree preserves Git's ordinary automatic tracking setup,
-// but treats its shared-config lock as transient. `git worktree add -b` creates
-// the branch before attempting that config write, so retries complete the
-// missing upstream directly and then check out the already-created branch.
-// After ten one-second waits, the checkout still completes without tracking;
-// a config lock must not make agent spawning unavailable indefinitely. The
-// first attempt keeps Git's own config-lock wait (Git 2.55+), which absorbs a
-// brief writer; the retries turn it off, since the ladder's wait is the wait.
+// createDashboardWorktree makes the worktree, and treats a lock on the shared
+// configuration as something that passes: the worktree is there then, and only
+// the upstream of its branch is missing. After ten one-second waits it stays
+// without one; a config lock must not make agent spawning unavailable
+// indefinitely.
 func createDashboardWorktree(
 	ctx context.Context,
 	repoRoot, branch, base, path string,
 	wait func(context.Context) error,
 	onRetry func(attempt int),
-) (createdPath string, retries int, fallback bool, err error) {
+) (added worktree.Added, retries int, fallback bool, err error) {
 	timing := worktreeStartupTiming(ctx, "worktree_create")
 	defer func() {
 		timing("return", "failed", err != nil, "tracking_retries", retries, "tracking_fallback", fallback)
 	}()
 	removeSandboxConfigLock(repoRoot)
 	timing("config_lock_checked")
-	createdPath, err = worktree.AddWorktreeIn(repoRoot, branch, base, path)
+	added, err = worktree.AddWorktreeIn(repoRoot, branch, base, path)
 	timing("worktree_add_complete", "failed", err != nil)
-	if err == nil || !worktree.IsUpstreamConfigLockError(err) {
-		return createdPath, 0, false, err
+	if err != nil || added.NoUpstream == nil {
+		return added, 0, false, err
 	}
-
-	for retries = 1; retries <= dashboardWorktreeTrackingRetries; retries++ {
+	if base == "" {
+		if base, err = worktree.DefaultBranchIn(repoRoot); err != nil {
+			return added, 0, true, nil
+		}
+	}
+	for retries = 1; worktree.IsConfigLockError(added.NoUpstream) && retries <= dashboardWorktreeTrackingRetries; retries++ {
 		if onRetry != nil {
 			onRetry(retries)
 		}
 		timing("tracking_retry_wait_begin", "attempt", retries)
-		if waitErr := wait(ctx); waitErr != nil {
-			return "", retries - 1, false, waitErr
+		if wait(ctx) != nil {
+			break // the caller has gone; the worktree is there
 		}
 		timing("tracking_retry_wait_complete", "attempt", retries)
 		removeSandboxConfigLock(repoRoot)
-		if worktree.BranchExistsIn(repoRoot, branch) {
-			timing("upstream_set_begin", "attempt", retries)
-			err = worktree.SetBranchUpstreamIn(repoRoot, branch, base)
-			timing("upstream_set_complete", "attempt", retries, "failed", err != nil)
-			if err == nil {
-				timing("retry_checkout_begin")
-				createdPath, err = worktree.AddWorktreeInNoConfigLockWait(repoRoot, branch, base, path)
-				return createdPath, retries, false, err
-			}
-		} else {
-			createdPath, err = worktree.AddWorktreeInNoConfigLockWait(repoRoot, branch, base, path)
-			if err == nil {
-				return createdPath, retries, false, nil
-			}
-		}
-		if !worktree.IsConfigLockError(err) {
-			return "", retries, false, err
+		added.NoUpstream = worktree.SetBranchUpstreamIn(repoRoot, branch, base)
+		timing("upstream_set_complete", "attempt", retries, "failed", added.NoUpstream != nil)
+		if added.NoUpstream == nil {
+			return added, retries, false, nil
 		}
 	}
+	return added, retries - 1, true, nil
+}
 
-	timing("tracking_fallback_begin")
-	// Git normally leaves the branch behind on the upstream-config failure. If
-	// this version did not, explicitly suppress automatic tracking on the final
-	// attempt so the still-locked config is not touched again.
-	if worktree.BranchExistsIn(repoRoot, branch) {
-		createdPath, err = worktree.AddWorktreeInNoConfigLockWait(repoRoot, branch, base, path)
-	} else {
-		createdPath, err = worktree.AddWorktreeInWithoutTracking(repoRoot, branch, base, path)
+// warnNoUpstream is for the callers that don't try again.
+func warnNoUpstream(repoRoot, branch string, added worktree.Added) {
+	if added.NoUpstream != nil {
+		slog.Warn("worktree: the new branch has no upstream", "repo", repoRoot, "branch", branch, "error", added.NoUpstream)
 	}
-	return createdPath, dashboardWorktreeTrackingRetries, err == nil, err
 }
 
 func removeSandboxConfigLock(repoRoot string) {

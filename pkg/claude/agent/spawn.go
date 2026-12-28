@@ -76,6 +76,7 @@ type SpawnParams struct {
 	Timeout        string   `long:"timeout" short:"t" optional:"true" help:"Interactive: conv-id wait (default 30s); non-interactive: entire run (default 1h)"`
 	NoQueue        bool     `long:"no-queue" help:"Refuse instead of queueing when this instance is at capacity (capacity.when_full = queue)"`
 	NonInteractive bool     `long:"non-interactive" help:"Run one prompt to completion using the resolved launch policy (including private per-run directories and pre-launch scripts); model gateways and managed instructions require an interactive worker"`
+	JSON           bool     `long:"json" help:"Print the answer as JSON on stdout; what else there is to say goes to stderr. Not with --non-interactive"`
 	GroupContext   bool     `long:"group-context" help:"Include the group's startup context in a non-interactive prompt (off by default)"`
 	Environment    []string `long:"env" optional:"true" help:"Process environment NAME=value. Repeatable; later sources override group/profile values. Values may contain '='."`
 
@@ -577,6 +578,9 @@ func validateSpawnModel(h *harness.Harness, model string) (string, error) {
 // `--file -` (read the brief from a pipe).
 func RunSpawn(p *SpawnParams, stdout, stderr io.Writer, stdin io.Reader) (*agentwire.SpawnResponse, int) {
 	r := &spawnRun{p: p, stdout: stdout, stderr: stderr, stdin: stdin}
+	if p.JSON {
+		r.jsonOut, r.stdout = stdout, stderr
+	}
 	if !r.refuseFlagConflicts() {
 		return r.spawned, r.exitCode
 	}
@@ -665,8 +669,10 @@ type spawnRun struct {
 	validationFields resolvedSpawnFields
 	callerCwd        string
 	cwd              string
+	jsonOut          io.Writer // for --json; stdout is stderr then
 	req              agentwire.SpawnRequest
 	createdWorktree  string
+	gitOutcome       agentwire.GitOutcome // what did not run or failed when the worktree was made
 	discardWorktree  string
 	resp             agentwire.SpawnResponse
 	// spawned and exitCode are RunSpawn's answer: the daemon's response, nil on
@@ -678,6 +684,11 @@ type spawnRun struct {
 // refuseFlagConflicts refuses, before the daemon is asked, flags that
 // contradict each other or need another, the first one tripped answering.
 func (r *spawnRun) refuseFlagConflicts() bool {
+	if r.p.JSON && r.p.NonInteractive {
+		fmt.Fprintln(r.stderr, "Error: --json is not supported with --non-interactive")
+		r.spawned, r.exitCode = nil, rcInvalidArg
+		return false
+	}
 	if r.p.GroupContext && !r.p.NonInteractive {
 		fmt.Fprintln(r.stderr, "Error: --group-context requires --non-interactive")
 		r.spawned, r.exitCode = nil, rcInvalidArg
@@ -1340,6 +1351,7 @@ func (r *spawnRun) prepareWorktree() bool {
 			return false
 		}
 		wtPath := prepared.Path
+		r.gitOutcome = prepared.GitOutcome
 		if prepared.Created {
 			r.createdWorktree, r.discardWorktree = wtPath, prepared.DiscardToken
 		}
@@ -1460,6 +1472,16 @@ func threadOfFailedSpawn(err error) string {
 
 // report prints the queued or launched agent, and where it landed.
 func (r *spawnRun) report() bool {
+	r.resp.GitOutcome = r.gitOutcome
+	if r.jsonOut != nil {
+		r.spawned, r.exitCode = &r.resp, rcOK
+		if err := json.NewEncoder(r.jsonOut).Encode(r.resp); err != nil {
+			fmt.Fprintf(r.stderr, "Error: write the answer: %v\n", err)
+			r.exitCode = rcIOFailure
+		}
+		return false
+	}
+	defer printGitOutcome(r.stdout, r.gitOutcome)
 	if r.resp.Queued {
 		// The agent launches later from the queue, in the worktree made above.
 		fmt.Fprintf(r.stdout, "Queued spawn #%d in group %q at position %d (no ETA): %s\n",

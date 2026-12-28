@@ -173,7 +173,7 @@ func (m tuiModel) onSpawned(msg tuiSpawnedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.notice = tuiSpawnSummary(msg) + m.worktreeLandedNote()
-	warningNote := tuiSpawnWarningNote(msg.resp)
+	warningNote := tuiSpawnWarningNote(msg.resp) + m.worktreeGitNote()
 	m.notice += warningNote
 	if focused, cmd := m.focusSpawned(msg); cmd != nil {
 		// Going to the pane ends in a tuiAttachedMsg, which refreshes.

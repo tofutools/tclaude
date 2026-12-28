@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
@@ -48,32 +50,6 @@ func gitIn(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-// gitInNoRepoHooks is gitIn for a command that CHECKS OUT a tree, with
-// the repo's own hook and monitor hooks disabled.
-//
-// Every caller of AddWorktreeIn is the daemon acting on a repo some
-// agent named (a spawn's --worktree-repo, a template's per-agent
-// worktree repo, the console's picker). `git worktree add` populates a
-// working tree, which runs the repo's post-checkout hook and honours a
-// repo-local core.hooksPath / core.fsmonitor — all of them repo-owned
-// scripts that would run as the daemon, outside the caller's sandbox.
-// An agent that can `git init` a repo in its own writable area could
-// otherwise plant a hook there and have the daemon execute it. -c
-// overrides config at every level, so a repo-local setting cannot win.
-//
-// This is not a claim that a checkout of a hostile repo is safe in
-// general: content filters (filter.<driver>.smudge, selected by the
-// repo's own .gitattributes) run on checkout too and have no single
-// off switch. It closes the trivially reachable vectors; treat the repo
-// a caller names as input, not as trusted.
-func gitInNoRepoHooks(dir string, args ...string) (string, error) {
-	hardened := append([]string{
-		"-c", "core.hooksPath=/dev/null",
-		"-c", "core.fsmonitor=",
-	}, args...)
-	return gitIn(dir, hardened...)
 }
 
 // asExitError is errors.As specialised to *exec.ExitError, kept local
@@ -632,9 +608,11 @@ func HasCommitsIn(dir string) bool {
 	return err == nil
 }
 
+// Added is a new worktree, and what of the repository's didn't run or failed.
+type Added = gitwork.Added
+
 // AddWorktreeIn creates a git worktree for branch in the repo
-// containing repoPath, and returns the absolute path of the new
-// worktree. If branch already exists it is checked out; otherwise a
+// containing repoPath, at the absolute path in the answer. If branch already exists it is checked out; otherwise a
 // new branch is created from fromBranch (defaults to the repo's
 // default branch). path, when non-empty, overrides the default
 // `../<repo>-<branch>` location.
@@ -646,46 +624,22 @@ func HasCommitsIn(dir string) bool {
 // brand-new repo still lands the agent in its own worktree. (Needs git
 // ≥ 2.42 for `worktree add --orphan`.)
 //
-// This is the non-printing, repo-anchored core of RunAdd — RunAdd
-// stays as the chatty CLI front door; the agentd worktree endpoints
-// call this. Every caller here is the daemon acting on a repo someone
-// else named, so the checkout runs with the repo's own hooks disabled
-// (see gitInNoRepoHooks).
-func AddWorktreeIn(repoPath, branch, fromBranch, path string) (string, error) {
-	return addWorktreeIn(repoPath, branch, fromBranch, path, true, false)
+// It's for the daemon and for the operator's own command line: what the
+// repository names to be run runs only when the operator allowed it, and git
+// writes only in the repository and the new worktree; see gitwork.
+func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
+	return addWorktree(repoPath, branch, fromBranch, path, nil)
 }
 
-// AddWorktreeInNoConfigLockWait is AddWorktreeIn for a caller that owns its
-// own config-lock retry timing: Git (2.55+) does not wait on a held
-// config.lock itself (see noConfigLockWait), so a locked config fails at
-// once and the caller's own wait decides when to try again.
-func AddWorktreeInNoConfigLockWait(repoPath, branch, fromBranch, path string) (string, error) {
-	return addWorktreeIn(repoPath, branch, fromBranch, path, true, true)
-}
-
-// AddWorktreeInWithoutTracking is AddWorktreeIn with Git's automatic upstream
-// setup disabled. It is the recovery path for a worktree whose ordinary
-// creation could not write branch tracking configuration because the shared
-// repository config stayed locked. The new branch still starts at fromBranch;
-// only branch.<name>.remote / merge are omitted.
-func AddWorktreeInWithoutTracking(repoPath, branch, fromBranch, path string) (string, error) {
-	return addWorktreeIn(repoPath, branch, fromBranch, path, false, true)
-}
-
-// noConfigLockWait sets Git's own wait for a held config.lock
-// (core.configLockTimeout, Git 2.55+, 1s by default) to zero. A caller with
-// its own retry ladder passes it so each attempt does not add Git's second on
-// top of the ladder's wait. Older Git ignores the key.
-var noConfigLockWait = []string{"-c", "core.configLockTimeout=0"}
-
-func addWorktreeIn(repoPath, branch, fromBranch, path string, track, noLockWait bool) (string, error) {
+// addWorktree is AddWorktreeIn; with a terminal, for the user's own command line.
+func addWorktree(repoPath, branch, fromBranch, path string, terminal io.Writer) (Added, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
-		return "", fmt.Errorf("branch name is required")
+		return Added{}, fmt.Errorf("branch name is required")
 	}
 	repoRoot, err := RepoRootForPath(repoPath)
 	if err != nil {
-		return "", err
+		return Added{}, err
 	}
 
 	branchExists := branchExistsIn(repoRoot, branch)
@@ -698,11 +652,11 @@ func addWorktreeIn(repoPath, branch, fromBranch, path string, track, noLockWait 
 		if baseBranch == "" {
 			baseBranch, err = DefaultBranchIn(repoRoot)
 			if err != nil {
-				return "", fmt.Errorf("could not determine base branch: %w (specify one explicitly)", err)
+				return Added{}, fmt.Errorf("could not determine base branch: %w (specify one explicitly)", err)
 			}
 		}
 		if !branchExistsIn(repoRoot, baseBranch) {
-			return "", fmt.Errorf("base branch %q does not exist", baseBranch)
+			return Added{}, fmt.Errorf("base branch %q does not exist", baseBranch)
 		}
 	}
 
@@ -719,49 +673,26 @@ func addWorktreeIn(repoPath, branch, fromBranch, path string, track, noLockWait 
 		worktreePath = filepath.Join(repoRoot, worktreePath)
 	}
 	if _, err := os.Stat(worktreePath); err == nil {
-		return "", fmt.Errorf("worktree path already exists: %s", worktreePath)
+		return Added{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
 
-	var args []string
-	switch {
-	case branchExists:
-		args = []string{"worktree", "add", worktreePath, branch}
-	case !hasCommits:
-		// Empty repo: no commit to base on. Cut an orphan branch so the
-		// agent still gets its own worktree to bootstrap the repo in.
-		args = []string{"worktree", "add", "--orphan", "-b", branch, worktreePath}
-	default:
-		args = []string{"worktree", "add"}
-		if !track {
-			args = append(args, "--no-track")
-		}
-		args = append(args, "-b", branch, worktreePath, baseBranch)
+	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: terminal != nil, Terminal: terminal}
+	if w.New && hasCommits {
+		w.Base = baseBranch
 	}
-	if noLockWait {
-		args = append(append([]string{}, noConfigLockWait...), args...)
-	}
-	if _, err := gitInNoRepoHooks(repoRoot, args...); err != nil {
+	added, err := gitwork.AddWorktree(context.Background(), w)
+	if err != nil {
 		if !hasCommits {
-			return "", fmt.Errorf("failed to create worktree in a repo with no commits "+
+			return Added{}, fmt.Errorf("failed to create worktree in a repo with no commits "+
 				"(needs git ≥ 2.42 for orphan worktrees, or make an initial commit first): %w", err)
 		}
-		return "", fmt.Errorf("failed to create worktree: %w", err)
+		return Added{}, fmt.Errorf("failed to create worktree: %w", err)
 	}
-	return worktreePath, nil
-}
-
-// IsUpstreamConfigLockError reports the narrow partial-success failure emitted
-// by `git worktree add -b` after it has created the branch but cannot write the
-// branch's automatically inferred upstream configuration. Callers may retry
-// that configuration step without repeating the checkout.
-func IsUpstreamConfigLockError(err error) bool {
-	return IsConfigLockError(err) &&
-		strings.Contains(err.Error(), "unable to write upstream branch configuration")
+	return added, nil
 }
 
 // IsConfigLockError reports Git's lock-file-exists refusal for repository
-// config writes. Unlike IsUpstreamConfigLockError it also recognizes a direct
-// `git branch --set-upstream-to` retry, whose error has no worktree wrapper.
+// config writes.
 func IsConfigLockError(err error) bool {
 	if err == nil {
 		return false

@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,6 +69,28 @@ func TestSpawnCLI_MultiLineInitialMessagePreserved(t *testing.T) {
 	// Contains is an exact-substring match — newlines included — so this
 	// proves the brief survived CLI → wire → daemon → DB verbatim.
 	assert.Contains(t, rows[0].Body, brief, "multi-line brief must survive verbatim")
+}
+
+// With --json, stdout is one JSON answer and nothing else.
+func TestSpawnCLI_JSON(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	bridgeAgentClientToMux(t, f.Mux)
+	chdirTo(t, resolveSym(t, t.TempDir()))
+	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
+	resp, rc := agent.RunSpawn(&agent.SpawnParams{Group: "alpha", Name: "worker", JSON: true}, stdout, stderr, new(bytes.Buffer))
+	require.Equal(t, 0, rc, stderr.String())
+	var got struct {
+		AgentID string `json:"agent_id"`
+		Group   string `json:"group"`
+	}
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got), stdout.String())
+	assert.Equal(t, resp.AgentID, got.AgentID)
+	assert.Equal(t, "alpha", got.Group)
+
+	_, rc = agent.RunSpawn(&agent.SpawnParams{Group: "alpha", JSON: true, NonInteractive: true, InitialMessage: "x"},
+		new(bytes.Buffer), new(bytes.Buffer), new(bytes.Buffer))
+	assert.NotEqual(t, 0, rc)
 }
 
 func TestSpawnCLI_NonInteractiveShellDoesNotEnrollMember(t *testing.T) {

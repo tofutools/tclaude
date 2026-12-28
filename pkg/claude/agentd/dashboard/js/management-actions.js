@@ -1,3 +1,4 @@
+import { gitTroubleText } from './git-programs.js';
 import {
   loadProfiles,
   createProfile,
@@ -888,11 +889,17 @@ export function createManagementActions(deps) {
   async function loadDeployWorktrees(repo) {
     return templates.loadWorktrees(repo);
   }
+  let madeWorktree = null; // for a deployment, until one is in it
   async function createDeployWorktree(body) {
-    return templates.createWorktree(body);
+    const created = await templates.createWorktree(body);
+    madeWorktree = created;
+    return created;
   }
   async function deployTemplate(name, kind, payload, mode = '') {
     const result = await templates.deployTemplate(name, kind, payload);
+    const used = madeWorktree && [payload.cwd, payload.worktree_path].includes(madeWorktree.path) ? madeWorktree : null;
+    if (used) madeWorktree = null;
+    const trouble = gitTroubleText(used, ...(result?.agents || []));
     state.closeDialog();
     state.closeTemplateManager();
     const group = result.group || payload.group_name;
@@ -949,6 +956,11 @@ export function createManagementActions(deps) {
       notify(
         `staged deploy: ${result.pending_waves} more wave(s) will spawn as each settles`,
       );
+    // Last and with all that went wrong, as one toast holds one message.
+    if (trouble) {
+      const steps = patternErrors.length ? ` Work pattern: ${patternErrors.length} step${patternErrors.length === 1 ? '' : 's'} not sent.` : '';
+      notify(`${group}: ${spawned} spawned${failed ? `, ${failed} failed — check the group` : ''}.${steps} ${trouble}`, true);
+    }
     onGroupDeployed(group);
     await refresh();
     return result;

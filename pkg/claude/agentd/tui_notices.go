@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 func tuiMutationOutcomeUnknown(err error) bool {
@@ -113,9 +114,23 @@ func tuiAttachCarryingSpawnNotice(cmd tea.Cmd, notice string) tea.Cmd {
 // pick one from.
 func tuiWorktreeReadyNotice(wt tuiWorktreeResponse) string {
 	if wt.Created {
-		return "Created worktree " + wt.Path + " on " + wt.Branch + "."
+		return "Created worktree " + wt.Path + " on " + wt.Branch + "." + gitOutcomeNote(wt.GitOutcome)
 	}
 	return "Reusing the existing worktree " + wt.Path + " on " + wt.Branch + "."
+}
+
+// gitOutcomeNote is the console's one line about the repository's hooks, filters and LFS files.
+func gitOutcomeNote(out agentwire.GitOutcome) (note string) {
+	if n := len(out.Programs); n > 0 {
+		note += fmt.Sprintf(" Left out: %d of its hooks and filters; allow them in the dashboard's Config, Git.", n)
+	}
+	for _, f := range out.Failed {
+		note += fmt.Sprintf(" Its %s %s failed.", f.Kind, termtext.Line(f.Name))
+	}
+	if out.LFSMissing {
+		note += " Its Git LFS files couldn't be fetched."
+	}
+	return note
 }
 
 // worktreeLandedNote names the worktree the new agent launched in, so the
@@ -125,6 +140,14 @@ func (m tuiModel) worktreeLandedNote() string {
 		return ""
 	}
 	return " — in " + m.spawnWorktree.Path
+}
+
+// worktreeGitNote is gitOutcomeNote for the worktree that was made for this spawn.
+func (m tuiModel) worktreeGitNote() string {
+	if !m.spawnWorktree.Created {
+		return ""
+	}
+	return gitOutcomeNote(m.spawnWorktree.GitOutcome)
 }
 
 // worktreeKeptNote is what a failed spawn owes an operator whose worktree was
@@ -140,5 +163,5 @@ func (m tuiModel) worktreeKeptNote() string {
 	if !m.spawnWorktree.Created || m.spawnWorktree.Path == "" {
 		return ""
 	}
-	return " The worktree " + m.spawnWorktree.Path + " was created and has been kept."
+	return " The worktree " + m.spawnWorktree.Path + " was created and has been kept." + m.worktreeGitNote()
 }

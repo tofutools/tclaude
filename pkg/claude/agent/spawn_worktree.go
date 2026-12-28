@@ -46,6 +46,7 @@ type spawnWorktree struct {
 	Created      bool
 	DiscardToken string
 	LaunchDir    string
+	agentwire.GitOutcome
 }
 
 // resolveSpawnWorktree turns a `--worktree <branch>` request into a
@@ -88,7 +89,7 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 	if strings.TrimSpace(resp.Path) == "" {
 		return spawnWorktree{}, fmt.Errorf("daemon returned no worktree path for branch %s", branch)
 	}
-	return spawnWorktree{Path: resp.Path, Created: resp.Created, DiscardToken: resp.DiscardToken, LaunchDir: resp.LaunchDir}, nil
+	return spawnWorktree{Path: resp.Path, Created: resp.Created, DiscardToken: resp.DiscardToken, LaunchDir: resp.LaunchDir, GitOutcome: resp.GitOutcome}, nil
 }
 
 // discardSpawnWorktree tears down a worktree resolveSpawnWorktree just

@@ -45,6 +45,52 @@ agent spawn --worktree` and friends — see
 folder that holds its repository, so this is how an agent gets a sibling
 worktree: the daemon creates it on the agent's behalf.
 
+A repository whose git directory lies elsewhere (`git init --separate-git-dir`)
+has to name its work tree once, or tclaude makes no worktree of it:
+`git config core.worktree <path of the work tree>`. Linked worktrees and
+submodules say so by themselves.
+
+### Hooks and filters of the repository
+
+When tclaude itself runs git (a worktree for an agent, a pull or sync from the
+dashboard), that happens outside the sandbox, with your rights. A hook, or a
+filter, SSH command or LFS setting from the repository's own config, runs there
+only once you allow it:
+
+- What was left out is named where it happens, with **Look and allow**: in the
+  form for a new agent before you start it, in the git dialog, and in the answer
+  of `tclaude agent spawn` (`git_left_out` with `--json`). Nothing waits for it.
+- The dialog shows the whole content, what changed since you last allowed it, and
+  what it seems to call besides itself. What it calls runs too, also the
+  repository's other hooks, scripts and filters, and can change without a new
+  question.
+- An approval is for that repository, with all its worktrees, and exactly that
+  content. Changed content is off again. What is longer than 64 KiB or isn't
+  text can't be allowed, nor can a filter that has `%f` inside a command (below).
+- Only you can allow it, in the dashboard of the machine that has the repository:
+  no agent and no linked machine can.
+- **Config → Git & forges** lists what waits for you, and what is allowed, with **Take back**.
+- If your agents run without a sandbox anyway, **Run repositories' hooks and
+  filters without asking** in the same place turns the question off for all repositories.
+  It is off by default; whoever can write in a repository then decides what runs
+  there with your rights, and git puts the names of files into commands as they are.
+
+Your own git settings (`~/.gitconfig`, `/etc/gitconfig`) and Git LFS's usual
+setup aren't asked about.
+
+Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
+`tclaude worktree add` on your command line, not for worktrees that the daemon
+makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the new
+worktree: one that names a file of the repository fails there, and its files stay
+as they are stored. Git LFS works as usual.
+
+A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
+`tool "%f"` or `tool --name=%f`. One that has it elsewhere, in `sed s/x/%f/` or
+`sh -c "tool %f"`, doesn't run. Put such a line into a script and give that `%f`.
+
+A filter's `smudge` and `clean` lines go together: it runs only when both are
+allowed, since git compares the files that it has written with what is stored.
+
 ## Restoring a worktree
 
 ```bash

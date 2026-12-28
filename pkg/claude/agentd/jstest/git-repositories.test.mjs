@@ -243,3 +243,26 @@ test("another node's group scans and cleans its checkouts and worktrees there", 
   await worktrees.scan('crew');
   assert.deepEqual(urls, [`/api/peer/${node}/git-repositories?group=crew`, `/api/peer/${node}/groups/crew/worktrees`, '/api/groups/crew/worktrees']);
 });
+
+test('a finished pull says what was left out, failed and is missing', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { GitRepositoriesDialog } = await harness.importDashboardModule('js/git-repositories-island.js');
+  const repo = (name) => ({ name, path: `/${name}`, groups: ['team'], branch: 'main', default_branch: 'main', dirty: false });
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  await harness.mount(harness.html`<${GitRepositoriesDialog} current=${{ mode: 'pull', group: 'team' }} state=${{ close() {} }} actions=${{
+    scan: async () => ({ repos: [repo('here'), repo('there'), repo('plain')], issues: [] }),
+    run: async (requests, report) => {
+      report({ path: '/here', status: 'updated', detail: '', git_left_out: [{ id: '1', repo: '/here/.git', kind: 'hook', name: 'post-merge' }], git_lfs_missing: true, git_lfs_missing_why: 'no route' });
+      report({ path: '/there', status: 'updated', detail: '', git_left_out_count: 2 });
+      report({ path: '/plain', status: 'updated', detail: '' });
+    },
+  }} />`, host);
+  await harness.act(async () => { await Promise.resolve(); });
+  await harness.act(() => harness.fireEvent(host.querySelector('.git-repos-footer .git-repos-submit'), 'click'));
+  await harness.act(async () => { await Promise.resolve(); });
+  const [here, there, plain] = [...host.querySelectorAll('.git-repo-entry')].map((entry) => entry.textContent);
+  assert.match(here, /post-merge/);
+  assert.match(here, /Git LFS files couldn't be fetched\. .* no route/);
+  assert.match(there, /Its own machine's operator can allow them/);
+  assert.doesNotMatch(plain, /Hooks|LFS|allow/);
+});

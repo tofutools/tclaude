@@ -8,6 +8,7 @@ import { trackedUpload } from './transfers.js';
 import { uploadSpawnFiles } from './spawn-upload.js';
 import { loadChatPlaces } from './chat-start-field.js';
 import { placesThere, threadAction } from './chat-start-model.js';
+import { gitTroubleText } from './git-programs.js';
 
 const EFFORT_KEY = 'tclaude.dash.spawn.modelEffort';
 const AUTOFOCUS_KEY = 'tclaude.dash.spawn.autofocus';
@@ -80,6 +81,12 @@ export function createAgentSpawnActions(dependencies = {}) {
   // goes on in chunks (nodeUpload).
   uploadImpl = (path, init) => nodeUpload('', path, init, { fetchImpl, upload: uploadTransport }),
   } = dependencies;
+  let worktreeTrouble = ''; // of the worktree made for the agent that comes next
+  const takeWorktreeTrouble = () => {
+    const trouble = worktreeTrouble;
+    worktreeTrouble = '';
+    return trouble;
+  };
   return Object.freeze({
     // forNode is the same dialog's actions aimed at another node's group
     // (target: {node, nodeId, name}, agent-spawn-state.js): every request
@@ -166,7 +173,11 @@ export function createAgentSpawnActions(dependencies = {}) {
       };
     },
 
+    // For a dialog that ends in its own notice.
+    takeWorktreeTrouble,
+
     async resolveWorktree(draft, worktrees, onProgress = () => {}, onTiming = () => {}) {
+      worktreeTrouble = '';
       const selected = String(draft.worktree || '');
       if (!selected) return { path: '', branch: '' };
       const expectedRepo = String(draft.wtRepo || '').trim();
@@ -219,6 +230,7 @@ export function createAgentSpawnActions(dependencies = {}) {
         if (!response.ok) throw new Error((await responseText(response)) || `HTTP ${response.status}`);
         const payload = await response.json();
         if (payload.note) notify(payload.note);
+        worktreeTrouble = gitTroubleText(payload);
         if (payload.tracking_fallback) onProgress('Worktree created without tracking; spawning agent…');
         else onProgress('Worktree ready; spawning agent…');
         return { path: payload.path || '', branch: payload.branch || branch };
@@ -447,7 +459,9 @@ export function createAgentSpawnActions(dependencies = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
       // One toast holds one message, so what went wrong with the briefing is part of the last.
       const action = threadAction(payload, undefined, machine);
-      const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note, ...(action ? [{ action }] : []));
+      // The same for what went wrong with the worktree that was made for it.
+      const wrong = [payload.brief_note, takeWorktreeTrouble()].filter(Boolean).join(' ');
+      const say = (text, error = false) => notify(wrong ? `${text}. ${wrong}` : text, error || !!wrong, ...(action ? [{ action }] : []));
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;

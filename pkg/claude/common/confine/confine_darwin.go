@@ -32,8 +32,8 @@ func pathOf(folder *os.File) (string, error) {
 	return unix.ByteSliceToString(path), nil
 }
 
-func mkdirIn(folder *os.File, name string) error {
-	return unix.Mkdirat(int(folder.Fd()), name, 0o777)
+func makeFolderIn(folder *os.File, name string, mode os.FileMode) error {
+	return unix.Mkdirat(int(folder.Fd()), name, uint32(mode.Perm()))
 }
 
 func openFolder(path string) (*os.File, error) {

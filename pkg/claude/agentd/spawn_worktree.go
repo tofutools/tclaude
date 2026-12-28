@@ -108,8 +108,9 @@ var (
 
 	// prepareWorktreeMu serializes the create half of prepare — see the
 	// call site for why the branch snapshot and the checkout must not
-	// interleave with another prepare's.
-	prepareWorktreeMu sync.Mutex
+	// interleave with another prepare's. One for each repository, by its
+	// root: what one names must not keep the others waiting.
+	prepareWorktreeMu sync.Map
 )
 
 // registerPreparedWorktree stores wt under a fresh single-use token and
@@ -333,14 +334,13 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// branch cannot interleave the branch-existed snapshot below with
 	// each other's `git worktree add`: the loser would otherwise see a
 	// branch that appeared since it looked and roll back the WINNER's
-	// branch. Worktree creation is a rare, slow, human-scale operation,
-	// so one lock for all repos is cheap enough to be worth its
-	// simplicity.
-	prepareWorktreeMu.Lock()
-	defer prepareWorktreeMu.Unlock()
+	// branch.
+	lock, _ := prepareWorktreeMu.LoadOrStore(root, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
 
 	branchExisted := worktree.BranchExistsIn(root, branch)
-	path, addErr := worktree.AddWorktreeIn(root, branch, base, "")
+	added, addErr := worktree.AddWorktreeIn(root, branch, base, "")
 	if addErr != nil {
 		// `git worktree add -b` creates the branch ref before it
 		// populates the checkout, so a checkout that fails half-way
@@ -358,6 +358,8 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "worktree", addErr.Error())
 		return
 	}
+	warnNoUpstream(root, branch, added)
+	path := added.Path
 	resolvedPath, _ := filepath.EvalSymlinks(path)
 	// The admin dir is vouched for only inside the proved repository: its .git
 	// may be a gitfile pointing into another repository, whose metadata the
@@ -374,6 +376,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,
+		GitOutcome: gitOutcomeFor(r, added),
 	})
 }
 

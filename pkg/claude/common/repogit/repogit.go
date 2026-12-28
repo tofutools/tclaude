@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,6 +63,8 @@ func Env() []string {
 		"LC_ALL=C",
 		// Never prompt on the daemon's terminal for a username/password.
 		"GIT_TERMINAL_PROMPT=0",
+		// Nor in a window: Git Credential Manager, if it's the user's helper.
+		"GCM_INTERACTIVE=never",
 	}
 	for _, name := range []string{
 		"PATH",   // git needs its helper binaries (git-remote-https, ssh)
@@ -74,10 +78,26 @@ func Env() []string {
 		"SSH_AUTH_SOCK", // the preferred credential path: no secret in the child
 	} {
 		if v, ok := os.LookupEnv(name); ok && v != "" {
+			if name == "PATH" {
+				v = absolutePath(v)
+			}
 			env = append(env, name+"="+v)
 		}
 	}
 	return env
+}
+
+// absolutePath leaves out what would be looked for in the folder where a program
+// runs, such as ./bin: in a work tree that's the repository's.
+func absolutePath(list string) string {
+	return strings.Join(slices.DeleteFunc(filepath.SplitList(list), func(folder string) bool {
+		return !filepath.IsAbs(folder)
+	}), string(filepath.ListSeparator))
+}
+
+// Ask is Repository.Ask in the work tree dir: about its HEAD and its files.
+func Ask(ctx context.Context, dir string, args ...string) (string, error) {
+	return local(ctx, dir, args...)
 }
 
 // local asks git something in dir that needs no network, and refuses it one:

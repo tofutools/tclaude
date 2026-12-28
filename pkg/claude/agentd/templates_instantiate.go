@@ -332,6 +332,9 @@ type instantiateAgentResult struct {
 	Resolved  *agentwire.ResolvedLaunch `json:"resolved,omitempty"`
 	ErrorKind string                    `json:"error_kind,omitempty"`
 	Error     string                    `json:"error,omitempty"`
+	// GitOutcome is about the member's own worktree, for the one who asked; added is where it's from.
+	agentwire.GitOutcome
+	added worktree.Added
 }
 
 // handleTemplateInstantiate creates a fresh group from a template and
@@ -1121,6 +1124,11 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		wr.failMember(res)
 	}
 
+	if spec.request != nil {
+		for i := range wr.Results {
+			wr.Results[i].GitOutcome = gitOutcomeFor(spec.request, wr.Results[i].added)
+		}
+	}
 	resp := map[string]any{
 		"group":    spec.groupName,
 		"template": tmpl.Name,

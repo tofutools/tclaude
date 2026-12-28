@@ -13,7 +13,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -83,7 +82,7 @@ func haveProvenCopilotParent(t *testing.T, f *testharness.Flow, group, convID st
 func siblingWorktree(t *testing.T) (repo, worktreeDir string) {
 	t.Helper()
 	repo, _ = initRepoOnMain(t)
-	dir, err := worktree.AddWorktreeIn(repo, "agent-child", "main", "")
+	dir, err := addedWorktree(repo, "agent-child", "main", "")
 	require.NoError(t, err)
 	return repo, dir
 }

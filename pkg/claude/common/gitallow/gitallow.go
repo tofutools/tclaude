@@ -45,7 +45,13 @@ type Program struct {
 	File        string // the file in the repository that the command runs, or ""
 	FileContent []byte // and its bytes
 	TooLong     bool   // Content or FileContent is only the beginning
+	// NameInCommand: the command line puts a file's name where it can become a part
+	// of a command, so it's never run and nobody is asked. See NameInCommandText.
+	NameInCommand bool
 }
+
+// NameInCommandText says why, and what to do.
+const NameInCommandText = "It puts the file's name into a command. Put it into a script and give that %f as an argument."
 
 // Note is one program that was left out, without its content.
 type Note struct {
@@ -56,6 +62,8 @@ type Note struct {
 	Changed bool   `json:"changed,omitempty"`  // other content of it is allowed
 	TooLong bool   `json:"too_long,omitempty"` // can't be allowed
 	Binary  bool   `json:"binary,omitempty"`   // not text, and so can't be allowed either
+	// NameInCommand is Program's. Such a one can't be allowed, and has no ID.
+	NameInCommand bool `json:"name_in_command,omitempty"`
 }
 
 // Fingerprint covers all that the operator is shown and that is run.
@@ -89,7 +97,8 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 	if len(programs) > maxPrograms {
 		return ok, nil, fmt.Errorf("the repository names %d programs, more than %d", len(programs), maxPrograms)
 	}
-	rows := make([]db.GitProgram, len(programs))
+	var rows []db.GitProgram
+	var asked []int // rows[k] is programs[asked[k]]
 	for i, p := range programs {
 		if !filepath.IsAbs(p.Repo) || p.Kind == "" || p.Name == "" {
 			return ok, nil, fmt.Errorf("a program needs its repository's absolute git folder, a kind and a name (%q, %q, %q)", p.Repo, p.Kind, p.Name)
@@ -99,6 +108,10 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 		}
 		p.Name, p.File, p.Origin = p.Name[:min(len(p.Name), maxLabel)], p.File[:min(len(p.File), maxLabel)], p.Origin[:min(len(p.Origin), maxLabel)]
 		p.Content, p.FileContent = p.Content[:min(len(p.Content), MaxContent)], p.FileContent[:min(len(p.FileContent), MaxContent)]
+		if p.NameInCommand {
+			leftOut = append(leftOut, Note{Repo: p.Repo, Kind: p.Kind, Name: p.Name, NameInCommand: true})
+			continue
+		}
 		refused := ""
 		if p.TooLong {
 			refused = db.GitProgramTooLong
@@ -110,19 +123,21 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 		if refused != "" {
 			fingerprint = refused + ":" + fingerprint
 		}
-		rows[i] = db.GitProgram{Repo: p.Repo, Kind: string(p.Kind), Name: p.Name, Fingerprint: fingerprint, Origin: strings.ToValidUTF8(p.Origin, "\uFFFD"),
-			Content: p.Content, File: p.File, FileContent: p.FileContent, Refused: refused}
+		asked = append(asked, i)
+		rows = append(rows, db.GitProgram{Repo: p.Repo, Kind: string(p.Kind), Name: p.Name, Fingerprint: fingerprint, Origin: strings.ToValidUTF8(p.Origin, "\uFFFD"),
+			Content: p.Content, File: p.File, FileContent: p.FileContent, Refused: refused})
 	}
 	checks, err := db.CheckGitPrograms(rows, time.Now())
 	if err != nil {
 		return ok, nil, err
 	}
-	for i, c := range checks {
-		if ok[i] = c.Allowed && rows[i].Refused == ""; ok[i] {
+	for k, c := range checks {
+		i, row := asked[k], rows[k]
+		if ok[i] = c.Allowed && row.Refused == ""; ok[i] {
 			continue
 		}
-		note := Note{Repo: rows[i].Repo, Kind: programs[i].Kind, Name: rows[i].Name, Changed: c.Changed,
-			TooLong: rows[i].Refused == db.GitProgramTooLong, Binary: rows[i].Refused == db.GitProgramBinary}
+		note := Note{Repo: row.Repo, Kind: programs[i].Kind, Name: row.Name, Changed: c.Changed,
+			TooLong: row.Refused == db.GitProgramTooLong, Binary: row.Refused == db.GitProgramBinary}
 		if c.ID != 0 {
 			note.ID = strconv.FormatInt(c.ID, 10)
 		}
@@ -130,3 +145,7 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 	}
 	return ok, leftOut, nil
 }
+
+// WithoutAsking is the operator's switch: run whatever repositories name, and ask nothing. Ask it before
+// Check, and with it on leave git as it is. With an error it counts as off.
+func WithoutAsking() (bool, error) { return db.GitProgramsWithoutAsking() }

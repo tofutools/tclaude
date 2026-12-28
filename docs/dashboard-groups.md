@@ -711,11 +711,23 @@ Ctrl Enter (⌘ Enter on a Mac).
   skipped. With it, tracked edits are reset and untracked files are removed with
   `git clean -fd`; ignored files and nested repositories stay.
 - **Parallel updates** is 4 by default, up to 100. Each repository gets two
-  minutes.
+  minutes to fetch; once files are written it goes on to the end.
 
 Diverged branches, branches checked out in another worktree, and in-progress
 merges or rebases are skipped with a reason. One failure doesn't stop the others.
 Updates are not atomic: a failed later step can leave an earlier fetch, branch
 switch or discard in place, so check the repository before retrying. Closing the
-dialog is blocked while a batch runs, and losing the connection cancels what has
-not finished.
+dialog is blocked while a batch runs. Losing the connection cancels what hasn't
+begun to write files.
+
+Hooks and filters of a repository run only once you allow them, as for a
+[worktree](worktrees.md). For a pull that's its `post-merge` hook, `post-checkout`
+when it switches branches, and the filters in use. A filter that isn't allowed
+leaves its files as they are stored. Git LFS works as usual. Your own global
+hooks (`core.hooksPath` in `~/.gitconfig`) don't run here; a `git pull` on your
+command line runs them.
+
+The fetch uses your own login and settings. A repository's own `core.sshCommand`,
+such as another key, is used once you allow it. Its `credential.*` and `http.*`
+settings aren't: put them into your `~/.gitconfig`, for one folder with
+`includeIf`.

@@ -19,7 +19,7 @@ func TestInspectWorktree(t *testing.T) {
 	assert.Equal(t, "main", main.Branch)
 
 	// A `git worktree add` checkout classifies as "linked".
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err)
 	linked := InspectWorktree(linkedPath)
 	assert.Equal(t, "linked", linked.Kind)
@@ -39,7 +39,7 @@ func TestInspectWorktree(t *testing.T) {
 
 func TestRemoveLinkedWorktree(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err)
 
 	// First removal succeeds and the directory is gone.
@@ -75,7 +75,7 @@ func TestRemoveLinkedWorktree_RefusesMain(t *testing.T) {
 
 func TestRemoveLinkedWorktree_ForceClearsDirtyTree(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-dirty", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-dirty", "", "")
 	require.NoError(t, err)
 
 	// Leave both an untracked file and an uncommitted edit — a
@@ -92,7 +92,7 @@ func TestRemoveLinkedWorktree_ForceClearsDirtyTree(t *testing.T) {
 
 func TestRemoveLinkedWorktreeAndBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err)
 
 	// The retire path removes the directory AND the branch.
@@ -108,7 +108,7 @@ func TestRemoveLinkedWorktreeAndBranch(t *testing.T) {
 
 func TestRemoveLinkedWorktreeAndBranch_ForceDeletesUnmergedBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-unmerged", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-unmerged", "", "")
 	require.NoError(t, err)
 
 	// Commit work on the feature branch that never lands on the trunk —
@@ -129,7 +129,7 @@ func TestRemoveLinkedWorktreeAndBranch_ForceDeletesUnmergedBranch(t *testing.T) 
 
 func TestRemoveLinkedWorktreeAndBranch_NeverDeletesProtectedBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-y", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-y", "", "")
 	require.NoError(t, err)
 
 	// Even if asked to delete a branch literally named "main"/"master",
@@ -145,7 +145,7 @@ func TestRemoveLinkedWorktreeAndBranch_NeverDeletesProtectedBranch(t *testing.T)
 			"the trunk branch must survive a request to delete %q", protected)
 		// Recreate the worktree for the next iteration.
 		if removed {
-			linkedPath, err = AddWorktreeIn(repoPath, "feature-y", "", "")
+			linkedPath, err = addedPath(repoPath, "feature-y", "", "")
 			require.NoError(t, err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestRemoveLinkedWorktreeAndBranch_NeverDeletesProtectedBranch(t *testing.T)
 
 func TestRemoveLinkedWorktreeAndBranch_IdempotentOnGoneBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-z", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-z", "", "")
 	require.NoError(t, err)
 
 	// Delete the branch out from under the call; removal should still
@@ -169,9 +169,9 @@ func TestRemoveLinkedWorktreeAndBranch_IdempotentOnGoneBranch(t *testing.T) {
 
 func TestRemoveLinkedWorktreeFrom_RemovesMissingDirectoryAndBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-stale", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-stale", "", "")
 	require.NoError(t, err)
-	unselectedPath, err := AddWorktreeIn(repoPath, "feature-unselected", "", "")
+	unselectedPath, err := addedPath(repoPath, "feature-unselected", "", "")
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(linkedPath), "simulate an out-of-band directory deletion")
 	require.NoError(t, os.RemoveAll(unselectedPath), "simulate a second stale registration")
@@ -196,7 +196,7 @@ func TestRemoveLinkedWorktreeFrom_RemovesMissingDirectoryAndBranch(t *testing.T)
 
 func TestRemoveLinkedWorktreeFrom_RemovesMissingDetachedWorktree(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-detached", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-detached", "", "")
 	require.NoError(t, err)
 	_, err = gitIn(linkedPath, "checkout", "--detach")
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestRemoveLinkedWorktreeFrom_RemovesMissingDetachedWorktree(t *testing.T) {
 // deleting it anyway. That distinction is the whole reason the call exists.
 func TestRemoveLinkedWorktreeAndBranchAt(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-x", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-x", "", "")
 	require.NoError(t, err)
 	tip, err := gitIn(repoPath, "rev-parse", "refs/heads/feature-x")
 	require.NoError(t, err)
@@ -234,7 +234,7 @@ func TestRemoveLinkedWorktreeAndBranchAt(t *testing.T) {
 
 func TestRemoveLinkedWorktreeAndBranchAt_KeepsAMovedBranch(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-moved", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-moved", "", "")
 	require.NoError(t, err)
 	stale, err := gitIn(repoPath, "rev-parse", "refs/heads/feature-moved")
 	require.NoError(t, err)
@@ -252,7 +252,7 @@ func TestRemoveLinkedWorktreeAndBranchAt_KeepsAMovedBranch(t *testing.T) {
 
 func TestRemoveLinkedWorktreeAndBranchAt_AnchoredAtSurvivingCheckout(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-gone", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-gone", "", "")
 	require.NoError(t, err)
 	tip, err := gitIn(repoPath, "rev-parse", "refs/heads/feature-gone")
 	require.NoError(t, err)
@@ -270,7 +270,7 @@ func TestRemoveLinkedWorktreeAndBranchAt_AnchoredAtSurvivingCheckout(t *testing.
 
 func TestRemoveLinkedWorktreeAndBranchAt_RefusesANonCommitExpectation(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-bad-tip", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-bad-tip", "", "")
 	require.NoError(t, err)
 
 	_, branchDeleted, _, err := RemoveLinkedWorktreeAndBranchAt(
@@ -284,7 +284,7 @@ func TestRemoveLinkedWorktreeAndBranchAt_NeverDeletesProtectedBranch(t *testing.
 	repoPath, _ := setupTestRepo(t)
 	trunk, err := gitIn(repoPath, "rev-parse", "HEAD")
 	require.NoError(t, err)
-	linkedPath, err := AddWorktreeIn(repoPath, "feature-detour", "", "")
+	linkedPath, err := addedPath(repoPath, "feature-detour", "", "")
 	require.NoError(t, err)
 
 	// The guard is on the NAME, so a caller that hands over a trunk name is

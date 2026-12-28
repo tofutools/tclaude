@@ -105,6 +105,41 @@ func namedGitDir(root string) (string, error) {
 	return canonical(below(root, path)), nil
 }
 
+// WorktreeName is the name that a linked work tree has in its repository, or "".
+func WorktreeName(root string) string {
+	gitDir, err := namedGitDir(root)
+	if err != nil || !isFile(filepath.Join(gitDir, "commondir")) {
+		return ""
+	}
+	return filepath.Base(gitDir)
+}
+
+// WorktreeDir is the directory that the work tree root has in the repository, whose
+// common directory is common.
+func WorktreeDir(root, common string) string {
+	if name := WorktreeName(root); name != "" {
+		return filepath.Join(common, "worktrees", name)
+	}
+	return common
+}
+
+// Resolve is what a revision means in the work tree root, in a form that means
+// the same anywhere in the repository: a branch or tag by its whole name, and
+// anything else, HEAD too, as a commit's id. For "" it's "".
+func Resolve(ctx context.Context, root, revision string) (string, error) {
+	if revision == "" {
+		return "", nil
+	}
+	if revision != "HEAD" && revision != "@" {
+		name, err := local(ctx, root, "rev-parse", "--verify", "--symbolic-full-name", "--end-of-options", revision)
+		if name = strings.TrimSpace(name); err == nil && strings.HasPrefix(name, "refs/") {
+			return name, nil
+		}
+	}
+	id, err := local(ctx, root, "rev-parse", "--verify", "--end-of-options", revision+"^{commit}")
+	return strings.TrimSpace(id), err
+}
+
 // NamesGitDir: the .git file of the work tree root names gitDir, a path without
 // links.
 func NamesGitDir(root, gitDir string) bool {

@@ -157,7 +157,7 @@ func handleDashboardGitBatch(w http.ResponseWriter, r *http.Request) {
 			return dashboardGitResult{Path: original, Status: "skipped", Detail: "Repository path changed; rescan"}
 		}
 		request.Path = path
-		result := runDashboardGit(ctx, request)
+		result := runDashboardGit(ctx, request).forCaller(r)
 		result.Path = original
 		return result
 	}

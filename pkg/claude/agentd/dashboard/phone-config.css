@@ -13,6 +13,12 @@
 :root[data-layout="phone"][data-phone-config="read"] .cfg-panel { pointer-events: none; }
 :root[data-layout="phone"][data-phone-config="read"] .cfg-panel .cfg-more > summary { pointer-events: auto; }
 :root[data-layout="phone"][data-phone-config="read"] .cfg-panel :is(input, select, textarea, button) { opacity: 0.7; }
+/* What the operator allowed repositories to run is acted on at once, not saved
+   with the form, so it works here too. */
+:root[data-layout="phone"][data-phone-config="read"] .cfg-panel .git-programs { pointer-events: auto; }
+:root[data-layout="phone"][data-phone-config="read"] .cfg-panel .git-programs :is(button, input):not(:disabled) { opacity: 1; }
+:root[data-layout="phone"] .git-programs button { min-height: var(--phone-tap); }
+:root[data-layout="phone"] .git-program-switch { min-height: var(--phone-tap); }
 /* A phone's form is the simple one: no config.json key under each setting,
    and Notifications without its Advanced block (raw transition rules, the
    notifier command), which are for the desktop. */

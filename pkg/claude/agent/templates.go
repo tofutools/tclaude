@@ -672,6 +672,7 @@ func templatesInstantiateCmd() *cobra.Command {
 // instantiateAgentResult / instantiateResponse mirror the daemon's
 // instantiate response (see agentd/templates_instantiate.go).
 type instantiateAgentResult struct {
+	agentwire.GitOutcome
 	Name         string   `json:"name"`
 	FinalName    string   `json:"final_name"`
 	ConvID       string   `json:"conv_id"`
@@ -840,6 +841,7 @@ func runTemplatesInstantiate(p *templatesInstantiateParams, stdin io.Reader, std
 		fmt.Fprintf(stdout, "  ✓ %-24s  %s\n", a.FinalName, strings.Join(tags, "  "))
 		printAgentLaunchProvenance(stdout, a.Resolved)
 	}
+	printGitOutcomes(stdout, resp.Agents)
 	if resp.PatternDelivered > 0 {
 		fmt.Fprintf(stdout, "  work pattern: %d message%s delivered\n",
 			resp.PatternDelivered, plural(resp.PatternDelivered))
@@ -955,6 +957,7 @@ func runTemplatesReinforce(p *templatesReinforceParams, stdin io.Reader, stdout,
 		fmt.Fprintf(stdout, "  ✓ %-24s  %s\n", a.FinalName, strings.Join(tags, "  "))
 		printAgentLaunchProvenance(stdout, a.Resolved)
 	}
+	printGitOutcomes(stdout, resp.Agents)
 	if note := strings.TrimSpace(resp.OwnerNote); note != "" {
 		fmt.Fprintf(stdout, "  note: %s\n", note)
 	}

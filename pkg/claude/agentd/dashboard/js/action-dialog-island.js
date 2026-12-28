@@ -8,6 +8,7 @@ import { Dialog } from './ui-dialog.js';
 import { normaliseFollowUp } from './action-dialog-actions.js';
 import { registerActionDialogController } from './action-dialog-controller.js';
 import { BranchCombobox, WorktreeCombobox } from './git-picker.js';
+import { NewWorktreeLeftOut } from './git-programs.js';
 import { ProfileCombobox } from './profile-picker.js';
 import { LaunchTargetDialog } from './launch-target-dialog.js';
 import { StewardHandoverDialog } from './steward-handover-dialog.js';
@@ -134,6 +135,7 @@ function WorktreeFields({ repo, actions, value, setValue, branch, setBranch, bas
           worktrees branch off it normally.
         </p>
       `}
+      <${NewWorktreeLeftOut} repo=${node ? '' : data.repo_root || ''} />
     `}
   `;
 }
