@@ -29,6 +29,8 @@ const (
 const (
 	// MaxContent is the most that can be shown, and so allowed, of a program and of its file.
 	MaxContent = 64 << 10
+	// maxPrograms bounds one call. A repository that names more gets none.
+	maxPrograms = 200
 	// maxLabel bounds names and paths.
 	maxLabel = 4 << 10
 )
@@ -84,6 +86,9 @@ func isText(parts ...string) bool {
 // waiting for the operator. ok[i] belongs to programs[i]. With an error none is allowed.
 func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 	ok = make([]bool, len(programs))
+	if len(programs) > maxPrograms {
+		return ok, nil, fmt.Errorf("the repository names %d programs, more than %d", len(programs), maxPrograms)
+	}
 	rows := make([]db.GitProgram, len(programs))
 	for i, p := range programs {
 		if !filepath.IsAbs(p.Repo) || p.Kind == "" || p.Name == "" {
@@ -97,10 +102,15 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 		refused := ""
 		if p.TooLong {
 			refused = db.GitProgramTooLong
-		} else if !isText(p.Name, p.Origin, string(p.Content), p.File, string(p.FileContent)) {
+		} else if !isText(p.Repo, p.Name, string(p.Content), p.File, string(p.FileContent)) {
 			refused = db.GitProgramBinary
 		}
-		rows[i] = db.GitProgram{Repo: p.Repo, Kind: string(p.Kind), Name: p.Name, Fingerprint: p.Fingerprint(), Origin: p.Origin,
+		// Its own fingerprint, so that a refusal never sticks to a whole program that begins the same.
+		fingerprint := p.Fingerprint()
+		if refused != "" {
+			fingerprint = refused + ":" + fingerprint
+		}
+		rows[i] = db.GitProgram{Repo: p.Repo, Kind: string(p.Kind), Name: p.Name, Fingerprint: fingerprint, Origin: strings.ToValidUTF8(p.Origin, "\uFFFD"),
 			Content: p.Content, File: p.File, FileContent: p.FileContent, Refused: refused}
 	}
 	checks, err := db.CheckGitPrograms(rows, time.Now())
@@ -108,7 +118,6 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 		return ok, nil, err
 	}
 	for i, c := range checks {
-		// One that is too long shares its fingerprint with others that begin the same.
 		if ok[i] = c.Allowed && rows[i].Refused == ""; ok[i] {
 			continue
 		}

@@ -19,7 +19,7 @@ func TestMigrateV400toV401_GitPrograms(t *testing.T) {
 	list, err := ListGitPrograms(true)
 	require.NoError(t, err)
 	assert.Empty(t, list)
-	_, err = d.Exec(`INSERT INTO git_programs (repo, kind, name, fingerprint, origin, content, file, file_content, refused, found_at, seen_at, allowed_at)
-		VALUES ('/r', 'hook', 'h', 'f', '', x'', '', x'', 'too_long', 1, 1, 1)`)
+	_, err = d.Exec(`INSERT INTO git_programs (repo, kind, name, fingerprint, origin, file, refused, found_at, seen_at, allowed_at, content, file_content)
+		VALUES ('/r', 'hook', 'h', 'f', '', '', 'too_long', 1, 1, 1, x'', x'')`)
 	assert.Error(t, err, "the table itself refuses to allow what is refused")
 }
