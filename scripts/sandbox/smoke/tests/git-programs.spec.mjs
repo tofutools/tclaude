@@ -90,7 +90,7 @@ test('nothing is said when there is nothing to allow', async ({ page }) => {
   expect(ran('')).toBe(1); // the empty last line
 });
 
-test('a hook and a filter run once they are allowed', async ({ page }) => {
+test('a hook runs once it is allowed', async ({ page }) => {
   let { dialog, line } = await form(page, 'hooks', 'one');
   await expect(line).toContainText('post-checkout');
   await expect(line).not.toContainText('post-merge');
@@ -105,9 +105,11 @@ test('a hook and a filter run once they are allowed', async ({ page }) => {
   await start(page, dialog, 'hooks', 'two');
   expect(make('ran')).toContain(`hooks post-checkout in ${repos}/hooks-two\n`);
   expect(ran('hooks')).toBe(1);
+});
 
-  for (const repo of ['filter', 'script', 'all']) {
-    ({ dialog, line } = await form(page, repo, 'one'));
+for (const repo of ['filter', 'script', 'all']) {
+  test(`a filter runs once it is allowed: ${repo}`, async ({ page }) => {
+    let { dialog, line } = await form(page, repo, 'one');
     await expect(line).toContainText('filter.capitals.smudge');
     await expect(line).not.toContainText('lfs');
     await start(page, dialog, repo, 'one');
@@ -116,9 +118,9 @@ test('a hook and a filter run once they are allowed', async ({ page }) => {
     await allow(page, line);
     await start(page, dialog, repo, 'two');
     expect(words(repo, 'two')).toBe(`SOME WORDS OF ${repo.toUpperCase()}`);
-  }
-  expect(readFileSync(`${repos}/all-two/picture.bin`).length).toBe(20000);
-});
+    if (repo === 'all') expect(readFileSync(`${repos}/all-two/picture.bin`).length).toBe(20000);
+  });
+}
 
 test('other content is another question', async ({ page }) => {
   for (const repo of ['changed', 'script']) {
