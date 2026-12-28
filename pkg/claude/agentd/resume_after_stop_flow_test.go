@@ -17,11 +17,13 @@ import (
 // watches has ended all the same, and the resumed one is not its to end. So a
 // retire that asks for an offline agent is refused.
 func TestStopWatchdogLookingAfterAResumeLeavesTheAgentOnline(t *testing.T) {
-	for _, name := range []string{harness.DefaultName, harness.CodexName, harness.GeminiName} {
+	for _, name := range []string{harness.DefaultName, harness.CodexName, harness.CopilotName} {
 		t.Run(name, func(t *testing.T) {
 			f := newFlow(t)
 			f.HaveGroup("dev")
-			sp := f.SpawnHarness("dev", "worker", name)
+			// Trusted, so that Copilot opens on its prompt and takes the exit.
+			sp := f.SpawnWith("dev", map[string]any{"name": "worker", "harness": name, "trust_dir": true})
+			require.Equalf(t, http.StatusOK, sp.Code, "spawn body=%s", sp.Raw)
 
 			resumed := make(chan struct{})
 			release := sync.OnceFunc(func() { close(resumed) })

@@ -1048,7 +1048,10 @@ func (t *TmuxSim) endExitedPanes(pane PaneSim) {
 			continue
 		}
 		if s.remainOnExit {
-			s.paneDead, s.pane = true, nil
+			// A new entry: readers use the old one's pane without the lock.
+			ended := *s
+			ended.paneDead, ended.pane = true, nil
+			t.sessions[name] = &ended
 			continue
 		}
 		delete(t.sessions, name)
