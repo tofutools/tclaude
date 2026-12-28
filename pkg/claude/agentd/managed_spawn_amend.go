@@ -1,11 +1,9 @@
 package agentd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -20,25 +18,6 @@ import (
 
 // The worker that a run spawns for a step gets what the run's owner may give. For a step that
 // was amended it is what the one who amended it may give, or whatever the operator approved.
-
-// processStepAuthor is who a step's worker is spawned for: whoever applied the newest amendment
-// that decided on that worker, else the run's owner.
-func processStepAuthor(runID, nodeID, owner string) (string, error) {
-	applied, err := db.ListAppliedProcessRunAmendments(runID)
-	if err != nil {
-		return "", err
-	}
-	for _, a := range applied {
-		var summary engine.AmendSummary
-		if err := json.Unmarshal(a.SummaryJSON, &summary); err != nil {
-			return "", fmt.Errorf("amendment %d of run %s cannot be read: %w", a.ID, runID, err)
-		}
-		if slices.Contains(summary.Workers, nodeID) {
-			return a.DecidedBy, nil
-		}
-	}
-	return owner, nil
-}
 
 // amendedWorkers says what the workers get that an amendment decides on when the operator
 // applies it, and why caller ("" for the operator) may not have them spawned itself, nil when
