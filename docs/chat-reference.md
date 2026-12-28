@@ -589,7 +589,7 @@ through within ten minutes, whatever has come since, so nobody is kept out of a 
 - At most the ten newest are printed, long ones shortened. What was printed in full counts as read.
 - Only posts with words count, not reactions or automatic posts.
 - A direct message is sent at once, with what is new after it. You, the operator, are never held.
-- It holds for `chat post`, `chat ask`, `chat reply`, `tclaude agent message` and `tclaude agent reply`, not for a
+- It holds for `chat post`, `chat reply`, `tclaude agent message` and `tclaude agent reply`, not for a
   thread on another machine.
 
 ### Tasks of a thread
