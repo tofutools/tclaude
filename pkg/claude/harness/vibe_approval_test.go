@@ -39,6 +39,8 @@ func TestVibeSpawnerRendersApprovalPolicy(t *testing.T) {
 	for _, none := range []string{"", VibeApprovalInherit} {
 		cmd := vibeSpawner{}.BuildCommand(SpawnSpec{SessionID: id, ApprovalPolicy: none})
 		assert.NotContains(t, cmd, "--approval-policy", "%q leaves the operator's config to decide", none)
+		cmd = vibeSpawner{}.BuildCommand(SpawnSpec{ResumeID: id, ApprovalPolicy: none})
+		assert.NotContains(t, cmd, "--approval-policy", "%q on resume keeps the session's saved policy", none)
 	}
 }
 
@@ -50,4 +52,7 @@ func TestVibeApprovalLineageDenialHint(t *testing.T) {
 	hint = ApprovalLineageDenialHint(DefaultName, claudePermAuto, false, VibeName, VibeApprovalInherit)
 	assert.Contains(t, hint, `pass "smart-approve"`)
 	assert.Empty(t, ApprovalLineageDenialHint(DefaultName, claudePermDefault, false, VibeName, VibeApprovalAsk))
+	hint = ApprovalLineageDenialHint(VibeName, "", false, VibeName, VibeApprovalAutoApprove)
+	assert.Contains(t, hint, "or by a human", "a parent with no grantable Vibe posture still gets the reason")
+	assert.NotContains(t, hint, "pass ")
 }

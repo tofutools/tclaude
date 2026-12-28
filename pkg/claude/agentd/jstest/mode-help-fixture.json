@@ -53,6 +53,6 @@
   "vibe/approval/accept-edits": "file writes and edits run with no prompt; shell commands and other tools ask a human in the pane",
   "vibe/approval/ask": "every tool call that is not read-only asks a human in the pane",
   "vibe/approval/auto-approve": "every tool call, including shell commands, runs with no prompt. Vibe has no sandbox of its own, so it launches only inside tclaude's sandbox unless the human allows an unenforced launch",
-  "vibe/approval/inherit": "no flag: default_approval_policy in ~/.vibe/config.toml (or a resumed session's saved policy) decides",
+  "vibe/approval/inherit": "no flag: default_approval_policy in ~/.vibe/config.toml (or a resumed session's saved policy) decides, which may be auto-approve with no sandbox check",
   "vibe/approval/smart-approve": "a model classifies each tool call: safe calls run with no prompt, risky ones are denied back to the agent or put to a human. Vibe has no sandbox of its own, so what it runs is not confined"
 }

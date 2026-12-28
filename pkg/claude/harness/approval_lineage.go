@@ -142,12 +142,14 @@ func ApprovalLineageDenialHint(parentHarness, parentPolicy string, parentAutoRev
 			}
 			return hint + "; this parent cannot delegate any provable Vibe posture, so a human must spawn this child"
 		case VibeApprovalAutoApprove, VibeApprovalSmartApprove:
+			lead := fmt.Sprintf("%q runs shell commands without asking a human and can only be minted by a parent that already holds that capability, or by a human",
+				strings.TrimSpace(childPolicy))
 			for _, mode := range []string{VibeApprovalAcceptEdits, VibeApprovalAsk} {
 				if ApprovalLineageAllowed(parentHarness, parentPolicy, parentAutoReview, VibeName, mode, false) {
-					return fmt.Sprintf("%q runs shell commands with no human prompt and can only be minted by a parent that already holds that capability, or by a human; pass %q for a child that asks a human first",
-						strings.TrimSpace(childPolicy), mode)
+					return lead + fmt.Sprintf("; pass %q for a child that asks a human first", mode)
 				}
 			}
+			return lead
 		}
 		return ""
 	case OpenCodeName:

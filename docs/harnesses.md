@@ -1126,10 +1126,14 @@ in a tmux pane. Support is at the minimum bar from
     asks.
   - `ask`: every tool call that is not read-only asks.
   - `inherit`: no flag; `default_approval_policy` in `~/.vibe/config.toml`
-    (or a resumed session's saved policy) decides.
+    (or a legacy `default_agent`, or a resumed session's saved policy)
+    decides. This can be `auto-approve`, and `inherit` is not held to the
+    sandbox rule above, so pick an explicit policy when that matters.
 
-  A policy switched in the pane lasts until the next launch. An organization
-  config that disables a policy makes Vibe start the next available one. For
+  A policy switched in the pane lasts until the next launch. If an
+  organization config disables the named policy, Vibe falls back to the
+  operator's `default_approval_policy`, then `accept-edits`, then `ask`, so
+  the pane can run a different policy than the one tclaude recorded. For
   spawn lineage, `smart-approve` and `auto-approve` count as unattended
   command execution (Claude `auto`'s and Gemini `yolo`'s weight),
   `accept-edits` as unattended edits, and an `inherit` child as the broadest

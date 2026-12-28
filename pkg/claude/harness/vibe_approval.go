@@ -21,7 +21,12 @@ import (
 //   - auto-approve  — every tool call runs with no prompt, as `--yolo`.
 //     Refused by Vibe when the operator's enable_auto_approve is false.
 //   - inherit       — no flag: the operator's default_approval_policy (or a
-//     resumed session's saved policy) decides.
+//     legacy default_agent, or a resumed session's saved policy) decides.
+//     That can be auto-approve; inherit is deliberately left out of
+//     ConfinedApprovals because a plain `session new` records it.
+//
+// If an organization config disables the named policy, Vibe falls back to
+// default_approval_policy, then accept-edits, then ask.
 //
 // A named policy also applies on a resume, where it replaces the policy the
 // session was saved with, so a relaunch runs what tclaude recorded. A policy
@@ -50,14 +55,16 @@ var vibeApprovalModeHelp = map[string]string{
 	VibeApprovalAcceptEdits: "file writes and edits run with no prompt; shell commands and other tools ask a human in the pane",
 	VibeApprovalAsk:         "every tool call that is not read-only asks a human in the pane",
 	VibeApprovalInherit: "no flag: default_approval_policy in ~/.vibe/config.toml (or a resumed session's saved " +
-		"policy) decides",
+		"policy) decides, which may be auto-approve with no sandbox check",
 }
 
 // vibeApproval is Mistral Vibe's ApprovalCatalog. DefaultPolicy is
 // smart-approve: an unattended pane does its job, and a model still stands
 // between the agent and a risky call. ask and accept-edits park a detached
 // pane on the first shell command until a human answers, and auto-approve
-// has no gate at all.
+// has no gate at all. smart-approve is non-escalating only while Vibe's
+// unanswered-prompt timeout (300 s by default) denies the call; an operator
+// who sets that timeout to 0 can park a detached pane on a prompt.
 type vibeApproval struct{}
 
 func (vibeApproval) DefaultPolicy() string { return VibeApprovalSmartApprove }
