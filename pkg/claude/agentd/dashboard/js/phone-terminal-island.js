@@ -179,7 +179,6 @@ export const KEY_STRIPS = Object.freeze({
     strip('esc', 'Esc', 'Escape'), strip('ctrl-c', '^C', 'Control C'),
   ]),
 });
-export const KEY_STRIP = KEY_STRIPS.agent;
 
 function useDocumentVisible(documentRef) {
   const [visible, setVisible] = useState(documentRef.visibilityState !== 'hidden');

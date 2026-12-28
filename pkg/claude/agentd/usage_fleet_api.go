@@ -320,7 +320,7 @@ func handleUsageFleetLimitDelete(w http.ResponseWriter, r *http.Request) {
 // rules are managed under usage-rules.manage, a fleet limit acts here under
 // usage-rules.enforce, and the fleet view stays with this node.
 func addPeerUsageRules(rules map[string]peerViewRule) {
-	wrap := dashboardSandboxProfilesRoute
+	wrap := dashboardHumanRoute
 	rules["GET /api/usage/node-summary"] = peerViewRule{feature: "usage.summary", publicRead: true, serve: servePeerUsageSummary}
 	rules["POST /api/usage/fleet-enforce"] = peerViewRule{feature: "usage.enforce", requires: PermUsageRulesEnforce, group: true, write: servePeerUsageFleetEnforce}
 	rules["GET /api/usage/rules"] = peerViewRule{feature: "usage.manage", requires: PermUsageRulesManage, serve: servePeerGrantedRead(wrap(handleUsageRulesOverview))}

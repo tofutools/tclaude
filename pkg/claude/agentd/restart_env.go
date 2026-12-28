@@ -58,7 +58,7 @@ var restartKeepsEnv = map[string]bool{
 	"COLORTERM": true, "SHLVL": true, "XAUTHORITY": true,
 	// Where the agents' tmux server has its socket: a different one would
 	// strand every running agent and start new ones on a second server.
-	"TMUX_TMPDIR": true,
+	"TMUX_TMPDIR":    true,
 	"SSH_CONNECTION": true, "SSH_CLIENT": true, "SSH_TTY": true, "SSH_AGENT_PID": true,
 }
 
@@ -105,13 +105,13 @@ func restartEnviron(ctx context.Context, environ []string, info launcher.Info, p
 			keep = append(keep, kv)
 		}
 	}
-	if envLookup(environ, "XPC_SERVICE_NAME") == launcher.LaunchdLabel {
+	if launcher.EnvValue(environ, "XPC_SERVICE_NAME") == launcher.LaunchdLabel {
 		// The LaunchAgent need not re-exec for the login environment
 		// again (adoptLaunchdLoginEnv): it has it.
 		keep = append(keep, loginEnvAppliedVar+"=1")
 	}
 	env = overlayEnv(env, keep)
-	if before, after := envLookup(environ, "PATH"), envLookup(env, "PATH"); before != after {
+	if before, after := launcher.EnvValue(environ, "PATH"), launcher.EnvValue(env, "PATH"); before != after {
 		slog.Info("agentd restart: refreshed the environment from the login shell", "path_before", before, "path_after", after)
 	} else {
 		slog.Info("agentd restart: refreshed the environment from the login shell; PATH unchanged")

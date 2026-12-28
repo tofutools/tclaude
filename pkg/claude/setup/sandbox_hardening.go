@@ -3,10 +3,11 @@ package setup
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,7 +101,7 @@ type hardeningResult struct {
 //
 // Keys are visited in sorted order so the report is deterministic.
 func mergeHardening(path string, existing, desired map[string]any, r *hardeningReport) {
-	for _, key := range sortedKeys(desired) {
+	for _, key := range slices.Sorted(maps.Keys(desired)) {
 		want := desired[key]
 		childPath := key
 		if path != "" {
@@ -360,16 +361,6 @@ func printHardeningReport(res *hardeningResult) {
 }
 
 // --- small JSON-tree helpers -------------------------------------------------
-
-// sortedKeys returns m's keys in sorted order, for deterministic walks.
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
 
 // containsVal reports whether arr already holds a value deeply equal to
 // want — the dedupe check for append-only array merges.

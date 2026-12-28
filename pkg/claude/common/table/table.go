@@ -133,21 +133,6 @@ func (t *Table) maxContentWidths() []int {
 	return widths
 }
 
-// InvalidateWidths forces recalculation of column widths on next render
-func (t *Table) InvalidateWidths() {
-	t.calculatedWidths = nil
-}
-
-// GetColumnWidth returns the calculated width for a specific column index.
-// Useful for pre-truncating content before adding rows.
-func (t *Table) GetColumnWidth(index int) int {
-	widths := t.CalculateWidths()
-	if index < 0 || index >= len(widths) {
-		return 0
-	}
-	return widths[index]
-}
-
 // RenderHeader returns the formatted header row
 func (t *Table) RenderHeader() string {
 	widths := t.CalculateWidths()
@@ -349,11 +334,6 @@ func (t *Table) RenderWithScroll(scrollStyle *lipgloss.Style) string {
 	}
 
 	return strings.Join(parts, "\n")
-}
-
-// RowCount returns the total number of rows
-func (t *Table) RowCount() int {
-	return len(t.Rows)
 }
 
 // SelectedRow returns the currently selected row, or nil if none selected

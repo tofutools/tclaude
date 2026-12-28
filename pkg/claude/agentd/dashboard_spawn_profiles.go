@@ -24,32 +24,17 @@ import "net/http"
 //	GET/PUT/DELETE /api/spawn-profile-default → manage the global default
 //	GET /api/spawn-launch-defaults → what a spawn would resolve for blank fields
 func registerDashboardSpawnProfileRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/spawn-profiles", dashboardSpawnProfilesRoute(handleSpawnProfiles))
-	mux.HandleFunc("/api/spawn-profile-default", dashboardSpawnProfilesRoute(handleGlobalDefaultSpawnProfile))
-	mux.HandleFunc("GET /api/spawn-launch-defaults", dashboardSpawnProfilesRoute(handleSpawnLaunchDefaults))
+	mux.HandleFunc("/api/spawn-profiles", dashboardHumanRoute(handleSpawnProfiles))
+	mux.HandleFunc("/api/spawn-profile-default", dashboardHumanRoute(handleGlobalDefaultSpawnProfile))
+	mux.HandleFunc("GET /api/spawn-launch-defaults", dashboardHumanRoute(handleSpawnLaunchDefaults))
 	mux.HandleFunc("GET /api/spawn-launch-catalog", handleDashboardSpawnLaunchCatalog)
 	// Literal segments are more specific than {name}, so the mux picks them
 	// unambiguously (mirrors /api/templates/from-group/import/export).
-	mux.HandleFunc("POST /api/spawn-profiles/from-agent", dashboardSpawnProfilesRoute(handleSpawnProfileFromAgent))
-	mux.HandleFunc("GET /api/spawn-profiles/export", dashboardSpawnProfilesRoute(handleSpawnProfilesExport))
-	mux.HandleFunc("POST /api/spawn-profiles/import/inspect", dashboardSpawnProfilesRoute(handleSpawnProfilesImportInspect))
-	mux.HandleFunc("POST /api/spawn-profiles/import", dashboardSpawnProfilesRoute(handleSpawnProfilesImport))
-	mux.HandleFunc("/api/spawn-profiles/{name}", dashboardSpawnProfilesRoute(handleSpawnProfileByName))
-	mux.HandleFunc("GET /api/spawn-profiles/{name}/running-agents", dashboardSpawnProfilesRoute(handleSpawnProfileRunningAgents))
-	mux.HandleFunc("POST /api/spawn-profiles/{name}/reapply", dashboardSpawnProfilesRoute(handleSpawnProfileReapply))
-}
-
-// dashboardSpawnProfilesRoute adapts a shared /v1 spawn-profile handler into a
-// cookie-authed /api handler: it runs the dashboard cookie/Origin auth, then
-// hands the handler a synthetic human peer so the inner requirePermission
-// treats the cookie-authed dashboard caller as the human. The {name} path
-// wildcard survives asDashboardHumanPeer, so r.PathValue("name") still
-// resolves.
-func dashboardSpawnProfilesRoute(fn func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkDashboardAuth(w, r) {
-			return
-		}
-		fn(w, asDashboardHumanPeer(r))
-	}
+	mux.HandleFunc("POST /api/spawn-profiles/from-agent", dashboardHumanRoute(handleSpawnProfileFromAgent))
+	mux.HandleFunc("GET /api/spawn-profiles/export", dashboardHumanRoute(handleSpawnProfilesExport))
+	mux.HandleFunc("POST /api/spawn-profiles/import/inspect", dashboardHumanRoute(handleSpawnProfilesImportInspect))
+	mux.HandleFunc("POST /api/spawn-profiles/import", dashboardHumanRoute(handleSpawnProfilesImport))
+	mux.HandleFunc("/api/spawn-profiles/{name}", dashboardHumanRoute(handleSpawnProfileByName))
+	mux.HandleFunc("GET /api/spawn-profiles/{name}/running-agents", dashboardHumanRoute(handleSpawnProfileRunningAgents))
+	mux.HandleFunc("POST /api/spawn-profiles/{name}/reapply", dashboardHumanRoute(handleSpawnProfileReapply))
 }

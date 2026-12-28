@@ -26,7 +26,7 @@ import (
 // demote). These flow tests pin that behaviour at both retire surfaces.
 
 // danglingConvID is a canonical-shape (8-4-4-4-12 hex) conv-id with no
-// conversation data behind it — looksLikeConvID accepts it, but nothing
+// conversation data behind it — clcommon.IsValidUUID accepts it, but nothing
 // resolves it.
 const danglingConvID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 

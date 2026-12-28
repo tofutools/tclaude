@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/standingorders"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -297,7 +298,7 @@ func runOrdersExplain(stdout, stderr io.Writer, p *ordersExplainParams) int {
 		for _, g := range groups {
 			ev.Memberships = append(ev.Memberships, standingorders.Membership{
 				GroupID: g.ID,
-				Role:    ordersRoleInGroup(g.ID, convID),
+				Role:    session.RoleInGroup(g.ID, convID),
 			})
 		}
 	}
@@ -345,19 +346,6 @@ func runOrdersExplain(stdout, stderr io.Writer, p *ordersExplainParams) int {
 	}
 	fmt.Fprintf(stdout, "\nText that would be delivered:\n%s\n", text)
 	return rcOK
-}
-
-func ordersRoleInGroup(groupID int64, convID string) string {
-	members, err := db.ListAgentGroupMembers(groupID)
-	if err != nil {
-		return ""
-	}
-	for _, m := range members {
-		if m.ConvID == convID {
-			return m.Role
-		}
-	}
-	return ""
 }
 
 // resolveOrder accepts a name or a numeric id. A numeric selector is tried as

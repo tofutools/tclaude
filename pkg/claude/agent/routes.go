@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -152,7 +151,7 @@ func runRoutesPublish(p *routesPublishParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeRouteJSON(stdout, route)
+		return writeJSONTo(stdout, route)
 	}
 	ref := route.Reference
 	if ref == "" {
@@ -294,7 +293,7 @@ func runRoutesOpen(p *routesOpenParams, stdout, stderr io.Writer) int {
 		lease.RouteReference = route.Reference
 	}
 	if p.JSON {
-		return writeRouteJSON(stdout, lease)
+		return writeJSONTo(stdout, lease)
 	}
 	friendly := lease.RouteReference
 	if friendly == "" {
@@ -441,7 +440,7 @@ func runRoutesLs(p *routesLsParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeRouteJSON(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	if len(resp.Groups) > 0 {
 		for _, nested := range resp.Groups {
@@ -534,7 +533,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 		var withdrawn routeCLI
 		if err := DaemonRequest(http.MethodDelete, "/v1/routes/"+url.PathEscape(route.ID), nil, &withdrawn, DaemonOpts{}); err == nil {
 			if p.JSON {
-				return writeRouteJSON(stdout, withdrawn)
+				return writeJSONTo(stdout, withdrawn)
 			}
 			friendly := withdrawn.Reference
 			if friendly == "" {
@@ -578,7 +577,7 @@ func runRoutesClose(p *routesCloseParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeRouteJSON(stdout, lease)
+		return writeJSONTo(stdout, lease)
 	}
 	fmt.Fprintf(stdout, "Closed route lease %s.\n", lease.ID)
 	return rcOK
@@ -663,13 +662,4 @@ func validateRouteCLIText(value, label string, maxBytes int, allowEmpty bool) er
 		return fmt.Errorf("%s contains an invalid control character", label)
 	}
 	return nil
-}
-
-func writeRouteJSON(stdout io.Writer, value any) int {
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(value); err != nil {
-		return rcIOFailure
-	}
-	return rcOK
 }

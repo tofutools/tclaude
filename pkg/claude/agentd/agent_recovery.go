@@ -41,10 +41,6 @@ func startAgentRecovery(stop <-chan struct{}) {
 	}()
 }
 
-// RunAgentRecoverySweepForTest drives the production durable scheduler without
-// starting a timer goroutine.
-func RunAgentRecoverySweepForTest(now time.Time) { runAgentRecoverySweep(now) }
-
 func runAgentRecoverySweep(now time.Time) {
 	recoveries, err := db.ActiveAgentRecoveries()
 	if err != nil {

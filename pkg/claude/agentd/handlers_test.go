@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 )
 
 func TestSortMembersByAge_UsesChronologicalInstants(t *testing.T) {
@@ -198,7 +199,7 @@ func TestIsValidFollowUp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, isValidFollowUp(tt.in), "isValidFollowUp(%q)", tt.in)
+			assert.Equal(t, tt.want, paneinput.ValidFollowUp(tt.in), "paneinput.ValidFollowUp(%q)", tt.in)
 		})
 	}
 }

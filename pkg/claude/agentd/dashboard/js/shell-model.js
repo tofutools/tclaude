@@ -603,7 +603,7 @@ function activityText(value, max = 160) {
 export function activityMemberTitle(member) {
   const candidates = [member?.title, member?.agent_id, member?.conv_id];
   for (const candidate of candidates) {
-    // Apply the same raw-value gate as validMemberTitle; normalising first
+    // Apply the same raw-value gate as validAgentTitle; normalising first
     // would accidentally turn a tab/newline into an accepted single space.
     const value = String(candidate || '');
     if (value && value.length <= 64 && !value.includes('  ') && ACTIVITY_TITLE_RE.test(value)) return value;

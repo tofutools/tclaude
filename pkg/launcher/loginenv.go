@@ -44,7 +44,7 @@ const LoginEnvErrorVar = "TCLAUDE_AGENTD_LOGIN_ENV_ERROR"
 // path, else the account's shell (dscl on macOS, getent elsewhere), else
 // /bin/zsh on macOS and /bin/sh elsewhere.
 func LoginShell(ctx context.Context, goos string, environ []string, username string, run Runner) string {
-	if sh := envValue(environ, "SHELL"); filepath.IsAbs(sh) {
+	if sh := EnvValue(environ, "SHELL"); filepath.IsAbs(sh) {
 		return sh
 	}
 	if username != "" && run != nil {
@@ -203,7 +203,8 @@ func mergePATH(first, fallback string) string {
 	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
-func envValue(environ []string, key string) string {
+// EnvValue is key's value in environ, the last one if it is there twice.
+func EnvValue(environ []string, key string) string {
 	for i := len(environ) - 1; i >= 0; i-- {
 		if k, v, ok := strings.Cut(environ[i], "="); ok && k == key {
 			return v

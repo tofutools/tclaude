@@ -15,8 +15,6 @@
 
 import { formatJobInterval } from './jobs-format.js';
 
-export const AUTOMATION_KINDS = Object.freeze(['cron', 'standing-order', 'trigger', 'wheel']);
-
 function sameGroup(group, name, id) {
   if (!group) return false;
   if (name && name === group.name) return true;

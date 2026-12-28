@@ -14,6 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // resolveManagedLaunch resolves a launch the daemon composes itself (trigger
@@ -435,7 +436,7 @@ func seedSandboxImplementation(p *spawnParams, v any) {
 	if err != nil {
 		return
 	}
-	if _, err := validateSandboxImplementationForHarness(h, value); err != nil {
+	if _, err := session.ValidateSandboxImplementation(h, value); err != nil {
 		return
 	}
 	p.SandboxImplementation = value

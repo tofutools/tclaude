@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -567,7 +568,7 @@ func dashboardAgentWorktree(w http.ResponseWriter, r *http.Request, convSelector
 	convID := convSelector
 	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
-	} else if !looksLikeConvID(convSelector) {
+	} else if !clcommon.IsValidUUID(convSelector) {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
 	}
@@ -704,7 +705,7 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 	// only the worktree directory goes. (A BranchTip caller has already
 	// proven the tip landed.)
 	keptWhy := ""
-	if deleteBranch && wt.BranchTip == "" && wt.Branch != "" && !isProtectedBranchName(wt.Branch) {
+	if deleteBranch && wt.BranchTip == "" && wt.Branch != "" && !worktree.IsProtectedBranch(wt.Branch) {
 		dir := wt.RepoRoot
 		if dir == "" {
 			dir = wt.Path
@@ -744,7 +745,7 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		return "worktree + branch " + wt.Branch + " removed", true
 	case removed && keptWhy != "":
 		return retireBranchKeptPrefix + wt.Branch + " kept: " + keptWhy + ")", true
-	case removed && wt.Branch != "" && !isProtectedBranchName(wt.Branch):
+	case removed && wt.Branch != "" && !worktree.IsProtectedBranch(wt.Branch):
 		// Removed the dir but the branch survived (already gone, or git
 		// refused) — say so rather than implying a clean sweep.
 		return "worktree removed (branch " + wt.Branch + " kept)", true
@@ -833,17 +834,6 @@ func retireWorktreeDrift(convID string, wt agentWorktreeView) string {
 		return sharedKeptNote(note)
 	}
 	return ""
-}
-
-// isProtectedBranchName mirrors worktree.isProtectedBranch for the
-// note-phrasing above (that helper is unexported). main/master are
-// never deleted, so a "branch kept" note for them would be misleading.
-func isProtectedBranchName(branch string) bool {
-	switch strings.ToLower(strings.TrimSpace(branch)) {
-	case "main", "master":
-		return true
-	}
-	return false
 }
 
 // retireWorktreePlan is the synchronous descriptor the retire handler

@@ -410,13 +410,6 @@ func closeIdentityCapabilitiesTx(tx *sql.Tx, old string, now time.Time) error {
 	return nil
 }
 
-// RevokeFederationIdentity blocks automatic succession and removes remaining
-// authority. A retired predecessor never rolls an accepted successor back.
-func RevokeFederationIdentity(instance string, now time.Time) error {
-	_, err := RevokeFederationIdentityPausing(instance, now)
-	return err
-}
-
 // RevokeFederationIdentityPausing is RevokeFederationIdentity, and lists what of the machine's was
 // paused.
 func RevokeFederationIdentityPausing(instance string, now time.Time) (paused []PeerSetup, err error) {

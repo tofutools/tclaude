@@ -250,20 +250,10 @@ func saveTaskboardAttachments(peer, task, dir string, atts []taskboardAttachment
 	return saved, nil
 }
 
-func formatAttachmentSize(n int64) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d B", n)
-}
-
 // printTaskboardAttachments prints one line per file.
 func printTaskboardAttachments(stdout io.Writer, indent string, atts []taskboardAttachment) {
 	for _, a := range atts {
-		line := fmt.Sprintf("%s#%d  %s  (%s, %s)", indent, a.ID, a.Name, a.ContentType, formatAttachmentSize(a.Size))
+		line := fmt.Sprintf("%s#%d  %s  (%s, %s)", indent, a.ID, a.Name, a.ContentType, humanSize(a.Size))
 		if d := a.Drawing; d != nil {
 			part := "all of"
 			switch {

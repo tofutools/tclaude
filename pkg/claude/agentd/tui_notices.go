@@ -78,7 +78,7 @@ func tuiSpawnWarningNote(resp agent.SpawnResponse) string {
 	if resp.Resolved == nil {
 		return ""
 	}
-	warnings := tuiTrimmedLines(resp.Resolved.Warnings)
+	warnings := trimmedNonEmpty(resp.Resolved.Warnings)
 	if len(warnings) == 0 {
 		return ""
 	}

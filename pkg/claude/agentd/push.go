@@ -323,16 +323,6 @@ func pushState(cfg *config.Config) (map[string]any, error) {
 // pushRoute is one control, shared by the dashboard and the /v1 twin.
 type pushRoute func(w http.ResponseWriter, r *http.Request)
 
-// pushDashboard wraps a control for the dashboard session.
-func pushDashboard(h pushRoute) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkDashboardAuth(w, r) {
-			return
-		}
-		h(w, r)
-	}
-}
-
 // pushSocket wraps a control for the agent socket: the operator's CLI only.
 func pushSocket(h pushRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +336,7 @@ func pushSocket(h pushRoute) http.HandlerFunc {
 // registerPushRoutes adds the dashboard controls (/api/push/…) to mux.
 func registerPushRoutes(mux *http.ServeMux) {
 	for pattern, h := range pushRoutes("/api/push") {
-		mux.HandleFunc(pattern, pushDashboard(h))
+		mux.HandleFunc(pattern, dashboardAuthed(http.HandlerFunc(h)))
 	}
 }
 

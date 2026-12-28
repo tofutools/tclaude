@@ -16,9 +16,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	tbl "github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
-	"golang.org/x/term"
 )
 
 type ListParams struct {
@@ -242,19 +242,6 @@ func sortEntries(entries []SessionEntry, sortBy string, asc bool) {
 	})
 }
 
-// getTerminalWidth returns the terminal width, or a default if unavailable
-func getTerminalWidth() int {
-	// Try stdout first
-	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && width > 0 {
-		return width
-	}
-	// Try stderr (remains a TTY when stdout is piped)
-	if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil && width > 0 {
-		return width
-	}
-	return 120 // default
-}
-
 // RenderTable renders a table of conversation entries.
 // matchCounts is optional - if provided, adds a "Matches" column.
 // groupsByConv is optional - if any conv has at least one group,
@@ -285,7 +272,7 @@ func RenderTable(stdout io.Writer, entries []SessionEntry, showProject, long boo
 	t.SetOutputMirror(stdout)
 	t.SetStyle(table.StyleLight)
 
-	termWidth := getTerminalWidth()
+	termWidth := tbl.ListWidth()
 	t.SetAllowedRowLength(termWidth)
 
 	// Build header

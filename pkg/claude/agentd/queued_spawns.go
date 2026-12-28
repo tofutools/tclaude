@@ -50,9 +50,9 @@ func collectQueuedSpawnsSnapshot() []queuedSpawnJSON {
 }
 
 func registerDashboardQueuedSpawnRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/queued-spawns", dashboardRolesRoute(handleQueuedSpawns))
-	mux.HandleFunc("/api/queued-spawns/{id}", dashboardRolesRoute(handleQueuedSpawnByID))
-	mux.HandleFunc("/api/queued-spawns/{id}/stage-attachments", dashboardRolesRoute(handleQueuedSpawnStageAttachments))
+	mux.HandleFunc("/api/queued-spawns", dashboardHumanRoute(handleQueuedSpawns))
+	mux.HandleFunc("/api/queued-spawns/{id}", dashboardHumanRoute(handleQueuedSpawnByID))
+	mux.HandleFunc("/api/queued-spawns/{id}/stage-attachments", dashboardHumanRoute(handleQueuedSpawnStageAttachments))
 }
 
 func handleQueuedSpawns(w http.ResponseWriter, r *http.Request) {

@@ -63,18 +63,6 @@ func cloneSignature(in scopeSignature) scopeSignature {
 	return append(scopeSignature(nil), in...)
 }
 
-func signaturesEqual(a, b scopeSignature) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // topLevel says the graph is the template's own: only there does an end end
 // the run (a subprocess body's ends complete its subprocess node instead).
 func validateParallelScopePlan(tmpl *Template, edges []Edge, topLevel bool) Diagnostics {
@@ -258,7 +246,7 @@ func compareEdge(a, b Edge) int {
 
 func allSignaturesEqual(signatures []scopeSignature) bool {
 	for i := 1; i < len(signatures); i++ {
-		if !signaturesEqual(signatures[0], signatures[i]) {
+		if !slices.Equal(signatures[0], signatures[i]) {
 			return false
 		}
 	}
@@ -274,7 +262,7 @@ func oneScopeReduction(signatures []scopeSignature) (scopeSignature, string, map
 	fork := signatures[0][depth-1].Fork
 	branches := make(map[Edge]struct{}, len(signatures))
 	for _, signature := range signatures {
-		if len(signature) != depth || signature[depth-1].Fork != fork || !signaturesEqual(prefix, signature[:depth-1]) {
+		if len(signature) != depth || signature[depth-1].Fork != fork || !slices.Equal(prefix, signature[:depth-1]) {
 			return nil, "", nil, false
 		}
 		branches[signature[depth-1].Branch] = struct{}{}

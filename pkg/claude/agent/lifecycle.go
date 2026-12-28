@@ -11,6 +11,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -121,28 +122,10 @@ func contextInfoCmd() *cobra.Command {
 
 // --- shared run helpers ---
 
-// isValidFollowUp mirrors the daemon-side check; the daemon is the
-// security boundary, but a fast local error keeps a doomed prompt from
-// hitting the wire.
-func isValidFollowUp(s string) bool {
-	if s == "" || len(s) > 4096 {
-		return false
-	}
-	for _, r := range s {
-		if r == ' ' {
-			continue
-		}
-		if r < 0x20 || r == 0x7f {
-			return false
-		}
-	}
-	return true
-}
-
 // MaxInitialMessageBytes caps a spawn task-brief (`--initial-message`).
 // The brief is delivered to the new agent's inbox as a SQLite
 // agent_messages row — not typed into a tmux pane — so it carries none
-// of the follow-up's tmux-invocation constraints (see isValidFollowUp,
+// of the follow-up's tmux-invocation constraints (see paneinput.ValidFollowUp,
 // capped far lower for that reason) and can comfortably hold a detailed
 // multi-paragraph brief. Both the client-side validator here and the
 // daemon-side one (agentd/handlers.go) share this constant so their
@@ -269,7 +252,7 @@ func runSlashWithOptionalTarget(followUp, target, askHuman, label string, stdout
 		return rcInvalidArg
 	}
 	followUp = strings.TrimSpace(followUp)
-	if followUp != "" && !isValidFollowUp(followUp) {
+	if followUp != "" && !paneinput.ValidFollowUp(followUp) {
 		fmt.Fprintln(stderr, "Error: REJECTED. Follow-up must be 1-4096 printable characters; control")
 		fmt.Fprintln(stderr, "characters (newlines, tabs, etc.) are not allowed because each newline")
 		fmt.Fprintln(stderr, "would be treated as a separate prompt-submit by tmux send-keys.")
@@ -311,7 +294,7 @@ func runSlashWithOptionalTarget(followUp, target, askHuman, label string, stdout
 
 func runSelfSlash(followUp, askHuman, path, label string, stdout, stderr io.Writer) int {
 	followUp = strings.TrimSpace(followUp)
-	if followUp != "" && !isValidFollowUp(followUp) {
+	if followUp != "" && !paneinput.ValidFollowUp(followUp) {
 		fmt.Fprintln(stderr, "Error: REJECTED. Follow-up must be 1-4096 printable characters; control")
 		fmt.Fprintln(stderr, "characters (newlines, tabs, etc.) are not allowed because each newline")
 		fmt.Fprintln(stderr, "would be treated as a separate prompt-submit by tmux send-keys.")

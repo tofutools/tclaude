@@ -34,9 +34,9 @@ const (
 
 func addPeerNodeManageRules(rules map[string]peerViewRule) {
 	rules["PUT /api/spawn-profile-default"] = peerViewRule{feature: "spawn.defaults", requires: PermNodeSpawnDefaultsManage, write: servePeerSetDefaultProfile}
-	rules["DELETE /api/spawn-profile-default"] = peerViewRule{feature: "spawn.defaults", requires: PermNodeSpawnDefaultsManage, write: servePeerGrantedWrite(dashboardSpawnProfilesRoute(handleGlobalDefaultSpawnProfile))}
+	rules["DELETE /api/spawn-profile-default"] = peerViewRule{feature: "spawn.defaults", requires: PermNodeSpawnDefaultsManage, write: servePeerGrantedWrite(dashboardHumanRoute(handleGlobalDefaultSpawnProfile))}
 	for _, pattern := range []string{"PUT /api/sandbox-profile-default", "DELETE /api/sandbox-profile-default"} {
-		rules[pattern] = peerViewRule{feature: "spawn.defaults", requires: PermNodeSpawnDefaultsManage, write: servePeerGrantedWrite(dashboardSandboxProfilesRoute(handleGlobalSandboxProfile))}
+		rules[pattern] = peerViewRule{feature: "spawn.defaults", requires: PermNodeSpawnDefaultsManage, write: servePeerGrantedWrite(dashboardHumanRoute(handleGlobalSandboxProfile))}
 	}
 	rules["POST /api/spawn-profiles"] = peerViewRule{feature: "spawn.profiles.create", requires: PermNodeSpawnProfilesCreate, write: servePeerProfileCreate}
 	rules["POST /api/groups"] = peerViewRule{feature: "groups.create", requires: PermNodeGroupsCreate, write: servePeerGroupCreate}
@@ -89,7 +89,7 @@ func servePeerSetDefaultProfile(w http.ResponseWriter, r *http.Request, v *peerV
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 		r.ContentLength = int64(len(raw))
 	}
-	dashboardSpawnProfilesRoute(handleGlobalDefaultSpawnProfile)(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
+	dashboardHumanRoute(handleGlobalDefaultSpawnProfile)(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
 }
 
 // servePeerProfileCreate saves a new spawn profile for a peer holding
@@ -121,7 +121,7 @@ func servePeerProfileCreate(w http.ResponseWriter, r *http.Request, v *peerView,
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 		r.ContentLength = int64(len(raw))
 	}
-	dashboardSpawnProfilesRoute(handleSpawnProfiles)(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
+	dashboardHumanRoute(handleSpawnProfiles)(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
 }
 
 // peerGroupCreateFields are what a restricted peer may set on a new group:

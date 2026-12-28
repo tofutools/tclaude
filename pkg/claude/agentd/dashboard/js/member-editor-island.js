@@ -3,12 +3,10 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { LockReason, trustLock } from './lock-reason.js';
-import { agentTitleHint, resolveAgentTitle, validAgentTitle } from './agent-title.js';
+import { agentTitleHint, resolveAgentTitle } from './agent-title.js';
 import { Dialog, DialogClose } from './ui-dialog.js';
 
 const html = htm.bind(h);
-
-export const validMemberTitle = validAgentTitle;
 
 export function parseMemberTags(value) {
   const seen = new Set();

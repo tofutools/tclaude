@@ -368,39 +368,6 @@ func ListProcessRunConcerns(runID string) ([]ProcessRunConcern, error) {
 	return out, rows.Err()
 }
 
-// CountOpenProcessRunConcerns counts each listed run's open concerns, and
-// how many of them wait on the operator.
-func CountOpenProcessRunConcerns(runIDs []string) (open, operator map[string]int, err error) {
-	open, operator = map[string]int{}, map[string]int{}
-	if len(runIDs) == 0 {
-		return open, operator, nil
-	}
-	d, err := Open()
-	if err != nil {
-		return nil, nil, err
-	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(runIDs)), ",")
-	args := make([]any, len(runIDs))
-	for i, id := range runIDs {
-		args[i] = id
-	}
-	rows, err := d.Query(`SELECT run_id, COUNT(*), SUM(level = 'operator') FROM process_run_concerns
-		WHERE state = 'open' AND run_id IN (`+placeholders+`) GROUP BY run_id`, args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id string
-		var n, ops int
-		if err := rows.Scan(&id, &n, &ops); err != nil {
-			return nil, nil, err
-		}
-		open[id], operator[id] = n, ops
-	}
-	return open, operator, rows.Err()
-}
-
 // ListDueProcessRunConcerns returns open concerns whose holder's answer time
 // has passed, oldest due first.
 func ListDueProcessRunConcerns(now time.Time, limit int) ([]ProcessRunConcern, error) {

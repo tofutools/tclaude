@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -65,7 +66,7 @@ func handlePAFRedact(w http.ResponseWriter, r *http.Request) {
 	opts := privacy.RedactOptions{
 		MaskFlagged: q.Get("mask_flagged") == "true", StubToolResults: q.Get("stub_tool_results") == "true",
 		KeepTurns: 3, DropMedia: q.Get("drop_media") == "true", DropReasoning: q.Get("drop_reasoning") == "true",
-		PathsToPlaceholders: q.Get("paths_to_placeholders") == "true", Native: decodeNativeHistory,
+		PathsToPlaceholders: q.Get("paths_to_placeholders") == "true", Native: harness.DecodeNative,
 	}
 	if v := q.Get("keep_turns"); v != "" {
 		n, err := strconv.Atoi(v)

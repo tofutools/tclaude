@@ -965,13 +965,6 @@ func ListUnreadInboxForActor(toConv, toAgent string, limit int) ([]*AgentMessage
 	return listAgentMessagesForActor("to_conv", "to_agent", toConv, toAgent, " AND read_at IS NULL", "DESC", limit)
 }
 
-// ListOutboxForActor is the actor-keyed outbox twin of ListInboxForActor:
-// every message the caller sent by current conv (from_conv) OR stable actor
-// (from_agent), most recent first.
-func ListOutboxForActor(fromConv, fromAgent string, limit int) ([]*AgentMessage, error) {
-	return listAgentMessagesForActor("from_conv", "from_agent", fromConv, fromAgent, "", "DESC", limit)
-}
-
 // AgentMailPage chooses messages of a mailbox: those with a number after After and
 // before Before, written from Since on and before Until; zero is no limit. It is the
 // newest of them, or with After the oldest.

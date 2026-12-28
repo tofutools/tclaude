@@ -6,7 +6,7 @@ import "net/http"
 // dashboard as the synthetic human peer. The peer view classifies each route
 // in addPeerUsageRules.
 func registerDashboardUsageRuleRoutes(mux *http.ServeMux) {
-	wrap := dashboardSandboxProfilesRoute // dashboard auth + synthetic human peer
+	wrap := dashboardHumanRoute // dashboard auth + synthetic human peer
 	mux.HandleFunc("GET /api/usage/rules", wrap(handleUsageRulesOverview))
 	mux.HandleFunc("POST /api/usage/profiles", wrap(handleUsageProfileCreate))
 	mux.HandleFunc("PUT /api/usage/profiles/{ref}", wrap(handleUsageProfileUpdate))

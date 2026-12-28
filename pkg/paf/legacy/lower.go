@@ -141,17 +141,6 @@ func DecodeBundleBytes(raw []byte, lim DecodeLimits, dir string) (*agentbundle.B
 	return DecodeBundleFile(tmp, lim, dir)
 }
 
-// ToAgentBundle lowers an agent PAF to the agent bundle v1 model. Fields
-// the tclaude extension carries come back exactly; a PAF from another
-// producer lowers to its base fields. A PAF whose history is only neutral
-// context lowers to configuration only, with a warning.
-func ToAgentBundle(a *paf.Archive, limit int64, dir string) (*agentbundle.Bundle, error) {
-	if a.Manifest.Kind != paf.KindAgent || len(a.Manifest.Agents) != 1 {
-		return nil, errors.New("an agent bundle import needs an agent PAF with exactly one agent")
-	}
-	return toAgentBundle(a, a.Manifest.Agents[0], limit, dir)
-}
-
 // toAgentBundle lowers one agent: the only agent of an agent PAF, or one a
 // caller named from a bundle PAF.
 func toAgentBundle(a *paf.Archive, key string, limit int64, dir string) (*agentbundle.Bundle, error) {

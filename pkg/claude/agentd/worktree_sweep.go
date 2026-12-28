@@ -1043,7 +1043,7 @@ func removeOneRegisteredWorktree(
 	case removed && branchDeleted:
 		out.Result, out.Detail = "removed_with_branch",
 			"stale worktree + branch "+branch+" removed"
-	case removed && deleteBranch && branch != "" && !isProtectedBranchName(branch):
+	case removed && deleteBranch && branch != "" && !worktree.IsProtectedBranch(branch):
 		out.Result, out.Detail = "removed",
 			"stale worktree removed (branch "+branch+" kept — already gone or protected)"
 	case removed:
@@ -1067,7 +1067,7 @@ func removeOneWorktree(path, branch string, deleteBranch bool) worktreeCleanupOu
 			out.Result, out.Detail = "failed", err.Error()
 		case removed && branchDeleted:
 			out.Result, out.Detail = "removed_with_branch", "worktree + branch "+branch+" removed"
-		case removed && branch != "" && !isProtectedBranchName(branch):
+		case removed && branch != "" && !worktree.IsProtectedBranch(branch):
 			out.Result, out.Detail = "removed", "worktree removed (branch "+branch+" kept — already gone or protected)"
 		case removed:
 			out.Result, out.Detail = "removed", "worktree removed"

@@ -119,18 +119,9 @@ func runGuideMark(p *guideMarkParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeGuideJSON(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	fmt.Fprintf(stdout, "Mark %d is up until %s.\n", resp.ID, resp.ExpiresAt.Local().Format(time.TimeOnly))
-	return rcOK
-}
-
-func writeGuideJSON(stdout io.Writer, value any) int {
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(value); err != nil {
-		return rcIOFailure
-	}
 	return rcOK
 }
 
@@ -198,7 +189,7 @@ func runGuideMarks(p *guideMarksParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeGuideJSON(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	if len(resp.Marks) == 0 {
 		fmt.Fprintln(stdout, "(no marks)")
@@ -310,7 +301,7 @@ func runGuideCaptures(p *guideCapturesParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeGuideJSON(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	if len(resp.Captures) == 0 {
 		fmt.Fprintln(stdout, "(no saved captures)")

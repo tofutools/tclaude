@@ -14,7 +14,6 @@ import (
 	tbl "github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
-	"golang.org/x/term"
 )
 
 type ListParams struct {
@@ -142,7 +141,7 @@ func runList(params *ListParams) error {
 	t := table.NewWriter()
 	t.SetOutputMirror(os.Stdout)
 	t.SetStyle(table.StyleLight)
-	t.SetAllowedRowLength(getTermWidth())
+	t.SetAllowedRowLength(tbl.ListWidth())
 
 	t.AppendHeader(table.Row{"", "ID", "Directory", "Status", "Age", "Updated"})
 
@@ -181,16 +180,6 @@ func runList(params *ListParams) error {
 	fmt.Fprintf(cliStdout, "\nAttach with: tclaude session attach <id>\n")
 
 	return nil
-}
-
-func getTermWidth() int {
-	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && width > 0 {
-		return width
-	}
-	if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil && width > 0 {
-		return width
-	}
-	return 120
 }
 
 func shortenPathForTable(path string, maxLen int) string {

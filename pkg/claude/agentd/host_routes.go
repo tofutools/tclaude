@@ -47,8 +47,8 @@ var hostRouteLeases = struct {
 // Only mounted on the cookie-authenticated dashboard, never on buildMux's
 // agent-reachable Unix socket. requireHuman is a second, identity-based gate.
 func registerDashboardHostRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/routes/{route}/host", dashboardRolesRoute(handleHostRouteOpen))
-	mux.HandleFunc("DELETE /api/routes/host/{lease}", dashboardRolesRoute(handleHostRouteClose))
+	mux.HandleFunc("POST /api/routes/{route}/host", dashboardHumanRoute(handleHostRouteOpen))
+	mux.HandleFunc("DELETE /api/routes/host/{lease}", dashboardHumanRoute(handleHostRouteClose))
 }
 
 func handleHostRouteOpen(w http.ResponseWriter, r *http.Request) {

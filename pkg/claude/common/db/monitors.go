@@ -107,14 +107,7 @@ func ParseMonitorSet(s string) MonitorSet {
 // Encode serialises the set for storage. An empty/nil set encodes to ""
 // so the column stays at its DEFAULT for the common no-monitors case.
 func (set MonitorSet) Encode() string {
-	if len(set) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(set)
-	if err != nil {
-		return ""
-	}
-	return string(b)
+	return encodeSet(set)
 }
 
 // live reports whether one entry is still believed to be running at now:
@@ -225,20 +218,7 @@ func (set MonitorSet) Has(id string) bool {
 // deleted; an unknown non-empty id is a no-op. An empty id falls back to
 // dropping the oldest entry, anon entries first.
 func (set MonitorSet) Remove(id string) {
-	if len(set) == 0 {
-		return
-	}
-	if id != "" {
-		delete(set, id)
-		return
-	}
-	if anon := set.oldest(true); anon != "" {
-		delete(set, anon)
-		return
-	}
-	if victim := set.oldest(false); victim != "" {
-		delete(set, victim)
-	}
+	removeFromSet(set, id, set.oldest)
 }
 
 // oldest returns the key with the earliest Seen — restricted to synthetic

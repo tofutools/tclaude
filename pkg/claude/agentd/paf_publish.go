@@ -17,7 +17,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/privacy"
@@ -42,7 +41,7 @@ func handlePAFPublish(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	opts := privacy.PublishOptions{StubToolResults: q.Get("stub_tool_results") == "true", DropMedia: q.Get("drop_media") == "true",
-		DropReasoning: q.Get("drop_reasoning") == "true", Native: decodeNativeHistory, Limits: paf.DefaultLimits()}
+		DropReasoning: q.Get("drop_reasoning") == "true", Native: harness.DecodeNative, Limits: paf.DefaultLimits()}
 	if v := q.Get("keep_turns"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {
@@ -118,22 +117,6 @@ func handlePAFPublish(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", paf.MediaType)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	_, _ = io.Copy(w, out)
-}
-
-// decodeNativeHistory reads a native history through its harness, so a
-// history with no neutral context survives the drop of the native blob.
-func decodeNativeHistory(n paf.Native, r io.Reader) (*transcript.Transcript, error) {
-	if n.Harness == "" {
-		return nil, fmt.Errorf("native %s history names no harness", n.Format)
-	}
-	h, err := harness.Resolve(n.Harness)
-	if err != nil {
-		return nil, err
-	}
-	if h.Transcript == nil {
-		return nil, fmt.Errorf("tclaude cannot read %s native history", h.Name)
-	}
-	return h.Transcript.Decode(r, n.SourceConvID)
 }
 
 var publisherKeyMu sync.Mutex

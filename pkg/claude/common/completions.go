@@ -37,21 +37,12 @@ func (e *ConvEntry) HasTitle() bool {
 	return e.CustomTitle != "" || e.Summary != ""
 }
 
-// ClaudeProjectsDir returns the Claude projects directory path
-func ClaudeProjectsDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".claude", "projects")
-}
-
 // GetConversationCompletions returns completions for conversation IDs
 func GetConversationCompletions(global bool) []string {
 	var entries []ConvEntry
 
 	if global {
-		projectsDir := ClaudeProjectsDir()
+		projectsDir := convops.ClaudeProjectsDir()
 		dirEntries, err := os.ReadDir(projectsDir)
 		if err != nil {
 			return nil
@@ -150,7 +141,7 @@ func ResolveConvID(shortID string, global bool, cwd string) *ConvInfo {
 }
 
 func resolveConvIDGlobal(shortID string) *ConvInfo {
-	projectsDir := ClaudeProjectsDir()
+	projectsDir := convops.ClaudeProjectsDir()
 	dirEntries, err := os.ReadDir(projectsDir)
 	if err != nil {
 		return nil

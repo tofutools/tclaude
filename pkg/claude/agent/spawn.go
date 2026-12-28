@@ -1421,36 +1421,6 @@ func validateSpawnModel(h *harness.Harness, model string) (string, error) {
 		strings.TrimSpace(model), h.Name, other, err)
 }
 
-// validateSpawnSandboxImplementation checks the two things a CLIENT can know
-// about --sandbox-impl: that the value names a real implementation, and that
-// the resolved harness can host it. Blank stays blank so the daemon's profile
-// tier stack can still speak — normalizing it to harness-builtin here would
-// turn an unset flag into a pin that silences every lower tier.
-//
-// Host capability is deliberately absent. The daemon owns that gate and runs
-// it live at the spawn boundary; see the call site.
-func validateSpawnSandboxImplementation(h *harness.Harness, raw string) (string, error) {
-	implementation, err := sandboxpolicy.NormalizeImplementation(raw)
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(raw) != "" &&
-		implementation == sandboxpolicy.ImplementationHarnessBuiltin {
-		if err := harness.ValidateHarnessBuiltinOSSandbox(h); err != nil {
-			return "", err
-		}
-	}
-	if implementation.UsesTclaudeLayer() {
-		if err := session.ValidateTclaudeLayerHarness(h.Name); err != nil {
-			return "", err
-		}
-	}
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	return string(implementation), nil
-}
-
 // RunSpawn drives `tclaude agent spawn`. Returns the daemon's response
 // (nil on failure) alongside an exit code for the CLI wrapper. Flow
 // tests use the returned response to assert what the user would see
@@ -1939,7 +1909,7 @@ func (r *spawnRun) checkLaunchModes() bool {
 		// boundary, and refuses naming the missing capability — a client-side
 		// probe would answer for a machine that need not be this one, and a
 		// second opinion that can disagree with the authority is worse than none.
-		if _, err = validateSpawnSandboxImplementation(r.h, r.validationFields.SandboxImpl); err != nil {
+		if _, err = session.ValidateSandboxImplementation(r.h, r.validationFields.SandboxImpl); err != nil {
 			fmt.Fprintf(r.stderr, "Error: %v\n", err)
 			r.spawned, r.exitCode = nil, rcInvalidArg
 			return false

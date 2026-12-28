@@ -141,7 +141,9 @@ var recordResourceLimitOOMForExec = func(sessionID string) error {
 	return db.SetSessionExitReason(sessionID, ResourceLimitOOMExitReason)
 }
 
-func resourceLimitsAlreadyOverridden(notices []sandboxpolicy.AccessNotice) bool {
+// ResourceLimitsAlreadyOverridden reports whether the operator let a launch go on
+// without its resource limits.
+func ResourceLimitsAlreadyOverridden(notices []sandboxpolicy.AccessNotice) bool {
 	for _, notice := range notices {
 		if notice.Axis == "resource_limits" &&
 			notice.Reason == sandboxpolicy.AccessNoticeReasonOperatorUnenforcedLaunchOverride &&

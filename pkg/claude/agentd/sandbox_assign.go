@@ -833,7 +833,7 @@ func preflightAssignedResourceCgroup(
 		// the boundary entirely (prepareManagedServerResourceCgroup, and the pane
 		// seam's equivalent), so probing one here would refuse an assignment for a
 		// cgroup the launch is never going to ask for.
-		if hasResourceLimitOverride(planned.Effective.AccessNotices) {
+		if session.ResourceLimitsAlreadyOverridden(planned.Effective.AccessNotices) {
 			return nil
 		}
 		limits = planned.Effective.ResourceLimits

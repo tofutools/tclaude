@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -633,7 +634,7 @@ func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]tas
 			v.QueuedPosition = lines.positions[t.ID]
 			reason := lines.label(t.QueuedFor) + " is full"
 			if v.QueuedPosition > 0 {
-				reason += ", " + ordinal(v.QueuedPosition) + " in line"
+				reason += ", " + clcommon.Ordinal(v.QueuedPosition) + " in line"
 			}
 			reasons = append(reasons, reason)
 		}

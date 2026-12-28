@@ -397,7 +397,7 @@ func runSlashOrchestration(w http.ResponseWriter, r *http.Request, target, calle
 		}
 	}
 	body.FollowUp = strings.TrimSpace(body.FollowUp)
-	if body.FollowUp != "" && !isValidFollowUp(body.FollowUp) {
+	if body.FollowUp != "" && !paneinput.ValidFollowUp(body.FollowUp) {
 		writeError(w, http.StatusBadRequest, "invalid_follow_up",
 			"REJECTED. Follow-up must be 1-4096 printable characters; tabs, newlines, "+
 				"and other control characters are not allowed (each newline would be "+

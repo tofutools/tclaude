@@ -6,6 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 )
 
 func TestFormatTokens(t *testing.T) {
@@ -106,8 +108,8 @@ func TestIsValidFollowUp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := isValidFollowUp(tt.in)
-			assert.Equal(t, tt.want, got, "isValidFollowUp(%q)", tt.in)
+			got := paneinput.ValidFollowUp(tt.in)
+			assert.Equal(t, tt.want, got, "paneinput.ValidFollowUp(%q)", tt.in)
 		})
 	}
 }

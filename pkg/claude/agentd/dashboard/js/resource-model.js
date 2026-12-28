@@ -15,8 +15,6 @@
 // Window state stays in this browser: another browser's minimized window is
 // not this one's.
 
-export const RESOURCE_STATES = ['open-tab', 'floating', 'minimized', 'running', 'background', 'closed'];
-
 // resourceKey is a resource's key here: <kind>:<id>, the shape the Collab
 // strip's pane keys take for pages and processes.
 export const resourceKey = (resource) => `${resource.kind}:${resource.id}`;

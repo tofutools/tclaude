@@ -48,7 +48,7 @@ func newExitLaunchGuard(sessionID, tmuxSession, generation string) (*exitLaunchG
 	if !validExitLaunchIdentifier(sessionID, 128) || !validExitLaunchIdentifier(tmuxSession, 64) {
 		return nil, fmt.Errorf("invalid exit-launch identity")
 	}
-	if !validCallbackHex(generation, 32) {
+	if !db.IsLowerHex(generation, 32) {
 		return nil, fmt.Errorf("invalid exit-launch generation")
 	}
 	dataDir := strings.TrimSpace(config.DataDir())
@@ -430,7 +430,7 @@ func livePaneIdentity(tmuxSession string) (string, error) {
 		return "", err
 	}
 	paneID := strings.TrimSpace(string(out))
-	if !validCallbackPaneID(paneID) {
+	if !db.ValidPaneID(paneID) {
 		return "", fmt.Errorf("invalid pane id")
 	}
 	return paneID, nil
@@ -552,9 +552,9 @@ func runExitCallback(p exitCallbackParams) error {
 }
 
 func applyExitCallback(p exitCallbackParams) error {
-	if !validCallbackPaneID(p.PaneID) || !validExitLaunchIdentifier(p.SessionID, 128) ||
+	if !db.ValidPaneID(p.PaneID) || !validExitLaunchIdentifier(p.SessionID, 128) ||
 		!validExitLaunchIdentifier(p.TmuxSession, 64) ||
-		!validCallbackHex(p.Generation, 32) || !validCallbackHex(p.Token, 64) {
+		!db.IsLowerHex(p.Generation, 32) || !db.IsLowerHex(p.Token, 64) {
 		return fmt.Errorf("%w: malformed callback", db.ErrExitCallbackRejected)
 	}
 	reported, err := inspectDeadTmuxPane(p.PaneID)
@@ -832,7 +832,7 @@ func InspectDeadTmuxSessionPane(tmuxSession string) (PaneExitEvidence, error) {
 // that has since been respawned. Repeated kill-pane failures fall back to the
 // exact managed session only while the same pane still reports dead.
 func CleanupDeadTmuxPane(evidence PaneExitEvidence) error {
-	if !validExitLaunchIdentifier(evidence.TmuxSession, 64) || !validCallbackPaneID(evidence.PaneID) {
+	if !validExitLaunchIdentifier(evidence.TmuxSession, 64) || !db.ValidPaneID(evidence.PaneID) {
 		return fmt.Errorf("invalid dead pane cleanup target")
 	}
 	var lastErr error
@@ -881,7 +881,7 @@ func intEqual(a, b *int) bool {
 }
 
 func inspectDeadTmuxPane(paneID string) (deadTmuxPane, error) {
-	if !validCallbackPaneID(paneID) {
+	if !db.ValidPaneID(paneID) {
 		return deadTmuxPane{}, fmt.Errorf("invalid pane id")
 	}
 	const format = "#{session_name}|#{pane_id}|#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}|#{@tclaude_exit_generation}"
@@ -894,7 +894,7 @@ func inspectDeadTmuxPane(paneID string) (deadTmuxPane, error) {
 
 func parseDeadTmuxPane(output, expectedPaneID string) (deadTmuxPane, error) {
 	parts := strings.Split(output, "|")
-	if len(parts) != 6 || parts[2] != "1" || !validCallbackPaneID(parts[1]) ||
+	if len(parts) != 6 || parts[2] != "1" || !db.ValidPaneID(parts[1]) ||
 		(expectedPaneID != "" && parts[1] != expectedPaneID) {
 		return deadTmuxPane{}, fmt.Errorf("pane is not the exact dead pane")
 	}
@@ -918,37 +918,13 @@ func parseDeadTmuxPane(output, expectedPaneID string) (deadTmuxPane, error) {
 			}
 		}
 	}
-	if parts[5] != "" && !validCallbackHex(parts[5], 32) {
+	if parts[5] != "" && !db.IsLowerHex(parts[5], 32) {
 		return deadTmuxPane{}, fmt.Errorf("invalid tmux launch generation")
 	}
 	return deadTmuxPane{
 		TmuxSession: parts[0], PaneID: parts[1], ExitCode: parts[3], Signal: strings.ToUpper(parts[4]),
 		Generation: parts[5],
 	}, nil
-}
-
-func validCallbackPaneID(v string) bool {
-	if len(v) < 2 || len(v) > 12 || v[0] != '%' {
-		return false
-	}
-	for _, r := range v[1:] {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func validCallbackHex(v string, n int) bool {
-	if len(v) != n {
-		return false
-	}
-	for _, r := range v {
-		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func validExitLaunchIdentifier(v string, max int) bool {

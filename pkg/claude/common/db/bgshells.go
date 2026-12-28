@@ -87,14 +87,7 @@ func ParseBgShellSet(s string) BgShellSet {
 // so the column stays at its DEFAULT for the common no-background-shells
 // case, matching SubagentSet.Encode.
 func (set BgShellSet) Encode() string {
-	if len(set) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(set)
-	if err != nil {
-		return ""
-	}
-	return string(b)
+	return encodeSet(set)
 }
 
 // Sweep deletes entries not seen within BgShellTTL of now. Safe on a nil set.
@@ -180,20 +173,7 @@ func (set BgShellSet) Refresh(id string, now time.Time) bool {
 // so a TaskStop whose payload lacked a task_id still decrements rather
 // than leaking.
 func (set BgShellSet) Remove(id string) {
-	if len(set) == 0 {
-		return
-	}
-	if id != "" {
-		delete(set, id)
-		return
-	}
-	if anon := set.oldest(true); anon != "" {
-		delete(set, anon)
-		return
-	}
-	if victim := set.oldest(false); victim != "" {
-		delete(set, victim)
-	}
+	removeFromSet(set, id, set.oldest)
 }
 
 // oldest returns the key with the earliest Seen — restricted to synthetic

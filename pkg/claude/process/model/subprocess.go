@@ -55,11 +55,6 @@ const (
 
 var templateVersionPattern = regexp.MustCompile(`^` + HashAlgorithm + `:[0-9a-f]{64}$`)
 
-// SubprocessChildID returns the namespaced run-state id of one inner node.
-func SubprocessChildID(subprocessNodeID, innerNodeID string) string {
-	return subprocessNodeID + SubprocessNodeIDSeparator + innerNodeID
-}
-
 // IsInline reports whether the body is authored inline.
 func (s *Subprocess) IsInline() bool {
 	return s != nil && (s.Start != "" || len(s.Nodes) > 0 || len(s.Params) > 0)

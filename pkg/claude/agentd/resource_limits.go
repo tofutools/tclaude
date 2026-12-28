@@ -36,7 +36,7 @@ func prepareManagedServerResourceCgroup(
 	// row still gets its boundary.
 	var limits sandboxpolicy.ResourceLimits
 	if snapshot != nil {
-		if hasResourceLimitOverride(snapshot.Effective.AccessNotices) {
+		if session.ResourceLimitsAlreadyOverridden(snapshot.Effective.AccessNotices) {
 			return "", noop, nil
 		}
 		limits = snapshot.Effective.ResourceLimits
@@ -147,15 +147,4 @@ func appendManagedServerResourceOverride(snapshot *sandboxpolicy.Snapshot, err e
 			Effect: sandboxpolicy.AccessNoticeEffectNotEnforced,
 			Detail: fmt.Sprintf("the human operator used the dashboard launch override; configured resource limits are not enforced: %v", err),
 		})
-}
-
-func hasResourceLimitOverride(notices []sandboxpolicy.AccessNotice) bool {
-	for _, notice := range notices {
-		if notice.Axis == "resource_limits" &&
-			notice.Reason == sandboxpolicy.AccessNoticeReasonOperatorUnenforcedLaunchOverride &&
-			notice.Effect == sandboxpolicy.AccessNoticeEffectNotEnforced {
-			return true
-		}
-	}
-	return false
 }

@@ -18,20 +18,6 @@ import "net/http"
 //	PATCH  /api/roles/{name}   → replace a role
 //	DELETE /api/roles/{name}   → delete a role
 func registerDashboardRoleRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/roles", dashboardRolesRoute(handleRoles))
-	mux.HandleFunc("/api/roles/{name}", dashboardRolesRoute(handleRoleByName))
-}
-
-// dashboardRolesRoute adapts a shared /v1 role handler into a cookie-authed
-// /api handler: it runs the dashboard cookie/Origin auth, then hands the
-// handler a synthetic human peer so the inner requirePermission treats the
-// cookie-authed dashboard caller as the human. The {name} path wildcard
-// survives asDashboardHumanPeer, so r.PathValue("name") still resolves.
-func dashboardRolesRoute(fn func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkDashboardAuth(w, r) {
-			return
-		}
-		fn(w, asDashboardHumanPeer(r))
-	}
+	mux.HandleFunc("/api/roles", dashboardHumanRoute(handleRoles))
+	mux.HandleFunc("/api/roles/{name}", dashboardHumanRoute(handleRoleByName))
 }

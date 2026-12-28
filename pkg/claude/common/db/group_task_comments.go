@@ -231,15 +231,6 @@ func DeleteGroupTaskComment(taskID string, id int64, actor string) (*GroupTaskEv
 	return out, err
 }
 
-// GetGroupTaskComment returns one comment of a task.
-func GetGroupTaskComment(taskID string, id int64) (*GroupTaskEvent, error) {
-	d, err := Open()
-	if err != nil {
-		return nil, err
-	}
-	return getGroupTaskCommentTx(d, taskID, id)
-}
-
 // ListGroupTaskComments lists a task's comments, oldest first, tombstones
 // included.
 func ListGroupTaskComments(taskID string) ([]*GroupTaskEvent, error) {

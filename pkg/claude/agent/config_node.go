@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
@@ -139,7 +140,7 @@ func nodeConfigRows(v *nodeConfigView, key string) ([]nodeConfigRow, error) {
 		if !under(k.Path) {
 			continue
 		}
-		val, ok := nodeConfigLookup(tree, k.Path)
+		val, ok := config.TreeLookup(tree, k.Path)
 		if !ok && k.Path != key {
 			continue
 		}
@@ -194,20 +195,6 @@ func nodeConfigClassFor(classOf map[string]string, path string) string {
 		p = p[:i]
 	}
 	return ""
-}
-
-func nodeConfigLookup(tree map[string]any, path string) (any, bool) {
-	var cur any = tree
-	for _, seg := range strings.Split(path, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if cur, ok = m[seg]; !ok {
-			return nil, false
-		}
-	}
-	return cur, true
 }
 
 func runNodeConfigGet(node, key string, asJSON bool, stdout, stderr io.Writer) int {

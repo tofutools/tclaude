@@ -281,29 +281,6 @@ func TestFormatApprovalSlotLabel_ExplicitlyDegradesMissingIdentityAndTitle(t *te
 	assert.NotContains(t, label, "abcdef", "label should truncate at 8 chars; full conv-id leaked")
 }
 
-// sliceEq is the change-detector the poller uses to decide whether to
-// rebind slots. Pin its zero / equal / unequal behaviour.
-func TestSliceEq(t *testing.T) {
-	cases := []struct {
-		name   string
-		a, b   []string
-		wantEq bool
-	}{
-		{"both nil", nil, nil, true},
-		{"nil vs empty", nil, []string{}, true},
-		{"both empty", []string{}, []string{}, true},
-		{"equal", []string{"x", "y"}, []string{"x", "y"}, true},
-		{"different length", []string{"x"}, []string{"x", "y"}, false},
-		{"different content", []string{"x", "y"}, []string{"x", "z"}, false},
-		{"order matters", []string{"x", "y"}, []string{"y", "x"}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.wantEq, sliceEq(c.a, c.b), "sliceEq(%v, %v)", c.a, c.b)
-		})
-	}
-}
-
 // pendingCount must be safe under concurrent add + remove. The tray
 // poller reads it on a 200ms tick while popup goroutines are adding
 // and clearing entries; a torn read would surface as either a

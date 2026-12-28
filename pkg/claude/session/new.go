@@ -1303,7 +1303,7 @@ func ensureCodexManagedProfileWithSnapshot(params *NewParams, cwd, launchID stri
 		// covering it masks that grant, and GitWorktreeWriteDirs returns nothing
 		// outside a Git repository. The workspace is an invariant launch
 		// requirement rather than an optional grant, so reopen it explicitly.
-		if workspace := canonicalLaunchWorkspace(cwd); workspace != "" {
+		if workspace := CanonicalLaunchWorkspace(cwd); workspace != "" {
 			writeDirs = AppendUniqueDir(writeDirs, workspace)
 		}
 	}
@@ -1375,7 +1375,7 @@ func EnsureCodexManagedLaunchProfile(
 
 func denyNarrowedGitWriteDirs(cwd, gitCommonDir string, candidates []string) []string {
 	var out []string
-	if workspace := canonicalLaunchWorkspace(cwd); workspace != "" {
+	if workspace := CanonicalLaunchWorkspace(cwd); workspace != "" {
 		out = AppendUniqueDir(out, workspace)
 	}
 	common := filepath.Clean(strings.TrimSpace(gitCommonDir))
@@ -1395,11 +1395,11 @@ func denyNarrowedGitWriteDirs(cwd, gitCommonDir string, candidates []string) []s
 	return out
 }
 
-// canonicalLaunchWorkspace resolves the launch directory for an explicit
+// CanonicalLaunchWorkspace resolves the launch directory for an explicit
 // workspace reopen. It is symlink-resolved so the emitted rule names the same path the
 // sandbox will see, and returns "" when the directory cannot be resolved (the
 // launch then fails on the ordinary cwd checks rather than here).
-func canonicalLaunchWorkspace(cwd string) string {
+func CanonicalLaunchWorkspace(cwd string) string {
 	cwd = strings.TrimSpace(cwd)
 	if cwd == "" || !filepath.IsAbs(cwd) {
 		return ""

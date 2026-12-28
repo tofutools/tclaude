@@ -30,62 +30,12 @@ type SessionEntry struct {
 	CustomTitle string `json:"customTitle,omitempty"`
 }
 
-// DisplayTitle returns the best available title for display
-// Priority: CustomTitle -> Summary -> FirstPrompt
-func (e *SessionEntry) DisplayTitle() string {
-	if e.CustomTitle != "" {
-		return e.CustomTitle
-	}
-	if e.Summary != "" {
-		return e.Summary
-	}
-	return e.FirstPrompt
-}
-
 // Re-export path functions from convops for backward compatibility
 var (
 	ClaudeProjectsDir    = convops.ClaudeProjectsDir
 	PathToProjectDir     = convops.PathToProjectDir
 	GetClaudeProjectPath = convops.GetClaudeProjectPath
 )
-
-// GetConvTitle is a convenience function to look up a conversation title.
-// It checks the DB first, then falls back to parsing the .jsonl file directly.
-func GetConvTitle(convID, cwd string) string {
-	if convID == "" || cwd == "" {
-		return ""
-	}
-
-	// Try DB first (fast PK lookup)
-	if row, err := db.GetConvIndex(convID); err == nil && row != nil {
-		entry := &SessionEntry{
-			SessionID:   row.ConvID,
-			FirstPrompt: row.FirstPrompt,
-			Summary:     row.Summary,
-			CustomTitle: row.CustomTitle,
-		}
-		if title := entry.DisplayTitle(); title != "" {
-			return cleanTitle(title)
-		}
-	}
-
-	// Try prefix match in DB
-	if row, err := db.FindConvIndexByPrefix(convID); err == nil && row != nil {
-		entry := &SessionEntry{
-			SessionID:   row.ConvID,
-			FirstPrompt: row.FirstPrompt,
-			Summary:     row.Summary,
-			CustomTitle: row.CustomTitle,
-		}
-		if title := entry.DisplayTitle(); title != "" {
-			return cleanTitle(title)
-		}
-	}
-
-	// Fallback: parse .jsonl file directly for unindexed conversations
-	projectPath := GetClaudeProjectPath(cwd)
-	return cleanTitle(parseFirstPromptFromJSONL(projectPath, convID))
-}
 
 // FormatTitleAndPrompt formats a title and prompt into "[title]: prompt"
 // when both are set, or "[title]" when only the title is set (e.g. a
@@ -127,12 +77,6 @@ func FormatConvTitle(customTitle, summary, firstPrompt string) string {
 		title = summary
 	}
 	return FormatTitleAndPrompt(title, firstPrompt)
-}
-
-// GetConvTitleAndPrompt returns both the title (CustomTitle or Summary) and the first prompt.
-// Returns formatted string like "[title]: prompt" or just "prompt" if no title.
-func GetConvTitleAndPrompt(convID, cwd string) string {
-	return GetConvTitleAndPromptWithFallback(convID, cwd, "")
 }
 
 // IndexedConvTitleAndPrompt is GetConvTitleAndPrompt from the index alone:

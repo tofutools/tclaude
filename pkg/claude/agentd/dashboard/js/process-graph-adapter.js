@@ -7,8 +7,6 @@ import { processPortOffset } from './process-layout.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function noop() {}
-
 function cloneLayout(layout) {
   return structuredClone(layout || { nodes: [], edges: [] });
 }
@@ -222,5 +220,4 @@ export function createProcessGraphAdapter(host, options) {
   return new ProcessGraphAdapter(host, options);
 }
 
-export const processGraphAdapterNoop = noop;
 // dashboard-imperative-boundary: process-graph

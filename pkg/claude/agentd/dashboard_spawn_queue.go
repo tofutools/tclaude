@@ -32,5 +32,5 @@ func collectCapacityQueueSnapshot() *spawnQueueListJSON {
 
 func registerDashboardSpawnQueueRoutes(mux *http.ServeMux) {
 	// The operator cancels as from `tclaude agent queue rm`.
-	mux.HandleFunc("DELETE /api/spawn-queue/{id}", dashboardRolesRoute(handleSpawnQueueCancel))
+	mux.HandleFunc("DELETE /api/spawn-queue/{id}", dashboardHumanRoute(handleSpawnQueueCancel))
 }

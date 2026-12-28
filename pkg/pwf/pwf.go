@@ -15,10 +15,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -350,7 +350,7 @@ func summarize(root string, byRef map[string]*Template, order []string, roleSele
 		w.Templates = append(w.Templates, TemplateEntry{Ref: ref, ID: t.Parsed.ID, Name: t.Parsed.Name, Head: t.Head})
 	}
 	rootT := byRef[root].Parsed
-	for _, name := range sortedKeys(rootT.Params) {
+	for _, name := range slices.Sorted(maps.Keys(rootT.Params)) {
 		p := rootT.Params[name]
 		w.Params = append(w.Params, Param{Name: name, Type: p.Type, Required: p.Required != nil && *p.Required, Description: p.Description})
 	}
@@ -394,7 +394,7 @@ func summarize(root string, byRef map[string]*Template, order []string, roleSele
 			}
 			// A target in a subprocess body is namespaced like the step.
 			scope := t.ID + ":" + id[:strings.LastIndex(id, model.SubprocessNodeIDSeparator)+1]
-			for _, outcome := range sortedKeys(node.Loops) {
+			for _, outcome := range slices.Sorted(maps.Keys(node.Loops)) {
 				bound := node.Loops[outcome]
 				w.Loops = append(w.Loops, Loop{Step: step, Outcome: outcome, To: scope + node.Next[outcome],
 					MaxIterations: bound.MaxIterations, OnExhausted: bound.OnExhausted})
@@ -408,19 +408,10 @@ func summarize(root string, byRef map[string]*Template, order []string, roleSele
 
 func uses(m map[string][]string) []Use {
 	out := []Use{}
-	for _, name := range sortedKeys(m) {
+	for _, name := range slices.Sorted(maps.Keys(m)) {
 		out = append(out, Use{Name: name, Steps: m[name]})
 	}
 	return out
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // prepare parses a bundle's templates in file order (root first) and checks
@@ -699,7 +690,7 @@ func Open(r io.ReaderAt, size int64, limits paf.Limits) (*Archive, error) {
 		}
 	}
 	contents := map[string][]byte{}
-	for _, p := range sortedKeys(listed) {
+	for _, p := range slices.Sorted(maps.Keys(listed)) {
 		e := listed[p]
 		f := files[p]
 		if f == nil {

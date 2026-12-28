@@ -52,7 +52,7 @@ func PrepareAskLaunch(input AskLaunchInput) (*PreparedOneShotLaunch, error) {
 		return nil, fmt.Errorf("ask sandbox: harness %q cannot replay a foreground sandbox policy; set ask.sandbox=off (Config → Ask — sandbox → Off), pick ask.profile with Claude, Codex, or Gemini, or use a tracked interactive worker", input.Harness.Name)
 	}
 	p := spawnParams{Cwd: input.Cwd, Harness: input.Harness.Name, Model: input.Ask.Model, Effort: input.Ask.Effort, EffectiveSandbox: input.Snapshot, SandboxImplementation: input.Implementation, HarnessBuiltinMode: input.HarnessBuiltinMode, ApprovalPolicy: input.ApprovalPolicy}
-	if _, err := validateSandboxImplementationForHarness(input.Harness, input.Implementation); err != nil {
+	if _, err := session.ValidateSandboxImplementation(input.Harness, input.Implementation); err != nil {
 		return nil, fmt.Errorf("ask sandbox: %w", err)
 	}
 	implementation, err := sandboxpolicy.NormalizeImplementation(input.Implementation)

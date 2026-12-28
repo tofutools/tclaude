@@ -32,13 +32,6 @@ import (
 
 const HTTPProxyEnvPrefix = "TCLAUDE_HTTP_PROXY_"
 
-// WrapHTTPProxyCommand puts the bridge inside the workload's namespace, so
-// ordinary clients can use its loopback URLs even with isolated networking.
-// This runs after the launch gate has bound the pane's generation.
-func WrapHTTPProxyCommand(sessionID, command string) string {
-	return wrapHTTPProxyCommand(sessionID, command, false)
-}
-
 // WrapHTTPProxyRuntimeCommand wraps a managed tool-executing server rather
 // than its attach-only pane. Its daemon-recorded process root is the authority.
 func WrapHTTPProxyRuntimeCommand(sessionID, command string, cliPath ...string) string {

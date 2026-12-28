@@ -1236,15 +1236,6 @@ Write-Output 'OK'
 	return nil
 }
 
-// IsProtocolRegistered is exported for use by the notify package.
-func IsProtocolRegistered() bool {
-	if runtime.GOOS != "linux" || !wsl.IsWSL() {
-		return false
-	}
-	registered, _ := isProtocolRegistered()
-	return registered
-}
-
 // isTerminalNotifierInstalled checks if terminal-notifier is available on macOS.
 func isTerminalNotifierInstalled() bool {
 	_, err := exec.LookPath("terminal-notifier")

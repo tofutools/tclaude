@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -303,7 +304,7 @@ func BuildTclaudeLayerLaunchSpec(input TclaudeLayerLaunchInput) (TclaudeLayerLau
 	if err := ValidateDarwinRouteSlots(input.DarwinRouteSlots); err != nil {
 		return TclaudeLayerLaunchSpec{}, err
 	}
-	if input.DarwinRouteReservation != nil && !sameDarwinRouteSlots(input.DarwinRouteSlots, input.DarwinRouteReservation.Slots()) {
+	if input.DarwinRouteReservation != nil && !slices.Equal(input.DarwinRouteSlots, input.DarwinRouteReservation.Slots()) {
 		return TclaudeLayerLaunchSpec{}, fmt.Errorf("darwin route reservation does not match launch slots")
 	}
 	cwd := CanonicalSandboxPath(input.Cwd)

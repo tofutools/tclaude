@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // A reassignment must be able to put an agent back on the implementation it was
@@ -23,7 +24,7 @@ func TestValidateAssignedSandboxImplementationAllowsTheHarnessBuiltinDefault(t *
 			require.False(t, h.SupportsBuiltinOSSandbox(),
 				"this test is only meaningful for a harness that owns no OS sandbox")
 
-			_, pinErr := validateSandboxImplementationForHarness(
+			_, pinErr := session.ValidateSandboxImplementation(
 				h, string(sandboxpolicy.ImplementationHarnessBuiltin))
 			require.Error(t, pinErr,
 				"authoring a profile that PINS harness-builtin still asserts confinement "+

@@ -20,3 +20,17 @@ func GetTerminalWidth() int {
 	}
 	return width
 }
+
+// ListWidth is the width for a printed list: stdout's, or stderr's when stdout is
+// piped, or 120.
+func ListWidth() int {
+	// Try stdout first
+	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && width > 0 {
+		return width
+	}
+	// Try stderr (remains a TTY when stdout is piped)
+	if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil && width > 0 {
+		return width
+	}
+	return 120 // default
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
 )
@@ -673,7 +674,7 @@ func resolveCleanupConv(raw string) (string, bool) {
 	if res, _, err := agent.ResolveSelector(s); err == nil {
 		return res.ConvID, true
 	}
-	if looksLikeConvID(s) {
+	if clcommon.IsValidUUID(s) {
 		return s, true
 	}
 	return s, false

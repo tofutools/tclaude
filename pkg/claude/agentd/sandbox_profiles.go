@@ -887,7 +887,6 @@ func handleSandboxProfilesImport(w http.ResponseWriter, r *http.Request) {
 	if env.ApplyAssignments && env.Assignments != nil {
 		assignments = &db.SandboxProfileAssignments{Global: env.Assignments.Global, Groups: env.Assignments.Groups}
 	}
-	sandboxImportBeforeTransactionForTest()
 	result, err := db.ImportSandboxProfilesWithOptions(profiles, db.SandboxProfileImportOptions{
 		OnConflict: conflict, Assignments: assignments,
 	})
@@ -910,19 +909,6 @@ func handleSandboxProfilesImport(w http.ResponseWriter, r *http.Request) {
 		"imported": result.Imported, "skipped": result.Skipped,
 		"warnings": result.Warnings,
 	})
-}
-
-var sandboxImportBeforeTransactionForTest = func() {}
-
-// SetSandboxImportBeforeTransactionForTest installs the deterministic seam
-// immediately before the authoritative DB transaction.
-func SetSandboxImportBeforeTransactionForTest(fn func()) func() {
-	previous := sandboxImportBeforeTransactionForTest
-	if fn == nil {
-		fn = func() {}
-	}
-	sandboxImportBeforeTransactionForTest = fn
-	return func() { sandboxImportBeforeTransactionForTest = previous }
 }
 
 type sandboxProfileImportPathWarning struct {

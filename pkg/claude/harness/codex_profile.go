@@ -432,53 +432,6 @@ func EnsureCodexAgentProfile() (string, error) {
 	return ensureCodexAgentProfile(sock, privateStateDir, "")
 }
 
-// EnsureCodexAgentProfileForCwd is the spawn-time variant of
-// EnsureCodexAgentProfile. It preserves the base tclaude-agent posture and, if
-// cwd is inside a Git repository, adds a write grant for that repository's Git
-// common dir. That is the narrow extra permission `git commit` needs from a
-// linked worktree whose .git pointer targets metadata outside the workspace
-// root. If cwd is not in a Git repo (or git cannot answer), the base profile is
-// written.
-func EnsureCodexAgentProfileForCwd(cwd string) (string, error) {
-	sock, privateStateDir, err := codexAgentSandboxPaths()
-	if err != nil {
-		return "", err
-	}
-	gitCommonDir, err := codexGitCommonDir(cwd)
-	if err != nil {
-		return "", err
-	}
-	// Pass the real cwd for the exact-git-dir grant (#963).
-	writeDirs := GitWorktreeWriteDirs(cwd, gitCommonDir)
-	return ensureCodexAgentProfileForWriteDirs(sock, privateStateDir, writeDirs)
-}
-
-// EnsureCodexAgentProfileForGitCommonDir is the daemon-spawn variant used
-// after agentd has already resolved, proved, and pinned a Git common dir. It
-// intentionally does not recompute from cwd in the forked session launcher.
-func EnsureCodexAgentProfileForGitCommonDir(gitCommonDir string) (string, error) {
-	sock, privateStateDir, err := codexAgentSandboxPaths()
-	if err != nil {
-		return "", err
-	}
-	gitCommonDir = strings.TrimSpace(gitCommonDir)
-	if gitCommonDir != "" {
-		gitCommonDir = filepath.Clean(gitCommonDir)
-	}
-	return ensureCodexAgentProfile(sock, privateStateDir, gitCommonDir)
-}
-
-// EnsureCodexAgentProfileForWriteDirs renders the managed profile from the
-// daemon-proofed permission roots verbatim. The child must not re-derive them
-// from a path the caller could mutate between verification and launch.
-func EnsureCodexAgentProfileForWriteDirs(writeDirs []string) (string, error) {
-	sock, privateStateDir, err := codexAgentSandboxPaths()
-	if err != nil {
-		return "", err
-	}
-	return ensureCodexAgentProfileForWriteDirs(sock, privateStateDir, writeDirs)
-}
-
 // EnsureCodexAgentLaunchProfile writes a launch-unique managed profile and
 // returns both its Codex profile name and file path. A fixed global profile is
 // unsafe for proof-scoped grants: concurrent launches for different

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
@@ -151,16 +152,16 @@ func registerDashboardEditRoutes(mux *http.ServeMux) {
 	registerDashboardTemplateRoutes(mux)
 	registerDashboardSpawnProfileRoutes(mux)
 	registerDashboardSandboxProfileRoutes(mux)
-	mux.HandleFunc("/api/relaunch-policy", dashboardSpawnProfilesRoute(serveRelaunchPolicy))
+	mux.HandleFunc("/api/relaunch-policy", dashboardHumanRoute(serveRelaunchPolicy))
 	registerDashboardUsageRuleRoutes(mux)
 	registerDashboardRoleRoutes(mux)
-	mux.HandleFunc("/api/saved-prompts", dashboardRolesRoute(handleSavedPrompts))
-	mux.HandleFunc("/api/saved-prompts/{name}", dashboardRolesRoute(handleSavedPromptByName))
+	mux.HandleFunc("/api/saved-prompts", dashboardHumanRoute(handleSavedPrompts))
+	mux.HandleFunc("/api/saved-prompts/{name}", dashboardHumanRoute(handleSavedPromptByName))
 	// The right panel's library: rename any kind, and move items between
 	// nodes as config bundles.
-	mux.HandleFunc("POST /api/library/rename", dashboardRolesRoute(handleLibraryRename))
-	mux.HandleFunc("GET /api/config-bundle/export", dashboardRolesRoute(handleConfigBundleExport))
-	mux.HandleFunc("POST /api/config-bundle/import", dashboardRolesRoute(handleConfigBundleImport))
+	mux.HandleFunc("POST /api/library/rename", dashboardHumanRoute(handleLibraryRename))
+	mux.HandleFunc("GET /api/config-bundle/export", dashboardHumanRoute(handleConfigBundleExport))
+	mux.HandleFunc("POST /api/config-bundle/import", dashboardHumanRoute(handleConfigBundleImport))
 	registerDashboardSpawnAttachmentRoutes(mux)
 	registerDashboardQueuedSpawnRoutes(mux)
 	registerDashboardSpawnQueueRoutes(mux)
@@ -490,7 +491,7 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 	var convID string
 	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
-	} else if looksLikeConvID(convSelector) {
+	} else if clcommon.IsValidUUID(convSelector) {
 		convID = convSelector
 	} else {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
@@ -636,7 +637,7 @@ func handleDashboardAgentGenerationDelete(w http.ResponseWriter, r *http.Request
 	if u, err := url.PathUnescape(convID); err == nil {
 		convID = u
 	}
-	if !looksLikeConvID(convID) {
+	if !clcommon.IsValidUUID(convID) {
 		http.Error(w, "expected /api/agent-generations/{conv-id}", http.StatusBadRequest)
 		return
 	}
@@ -679,31 +680,6 @@ func handleDashboardAgentGenerationDelete(w http.ResponseWriter, r *http.Request
 		"action":    "deleted",
 		"db_counts": counts,
 	})
-}
-
-// looksLikeConvID is a cheap sanity check for raw conv-id input on
-// the orphan-cleanup path. Only allows the canonical UUID shape
-// (8-4-4-4-12 hex with dashes). Avoids blindly running DELETE WHERE
-// conv_id = ? against unsanitised user input — defence-in-depth on
-// top of the dashboard's auth/origin check.
-func looksLikeConvID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, c := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
-			if !isHex {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // registerDashboardGroupRoutes wires the cookie-authed /api/groups

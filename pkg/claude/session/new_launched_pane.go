@@ -45,7 +45,7 @@ func wrapLaunchInResourceCgroup(
 		}
 	}
 	if sandboxpolicy.ResourceCgroupRequested(launchResourceLimits, sandboxImplementation, runtime.GOOS) &&
-		!resourceLimitsAlreadyOverridden(launchResourceNotices) {
+		!ResourceLimitsAlreadyOverridden(launchResourceNotices) {
 		if err := sandboxpolicy.ValidateResourceLimitTarget(
 			launchResourceLimits, sandboxImplementation, runtime.GOOS,
 		); err != nil {

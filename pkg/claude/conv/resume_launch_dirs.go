@@ -58,7 +58,7 @@ func planResumeDirs(in resumeDirsInput) (resumeDirs, error) {
 		}
 	}
 	if outerLayer {
-		if workspace := canonicalResumeWorkspace(resumeCwd); workspace != "" {
+		if workspace := session.CanonicalLaunchWorkspace(resumeCwd); workspace != "" {
 			writeDirs = session.AppendUniqueDir(writeDirs, workspace)
 			tclaudeLayerContractWriteDirs = session.AppendUniqueDir(tclaudeLayerContractWriteDirs, workspace)
 		}
@@ -69,7 +69,7 @@ func planResumeDirs(in resumeDirsInput) (resumeDirs, error) {
 		// The workspace is an invariant launch requirement, so reopen it for
 		// WRITE on every harness — not just Codex — or a resumed agent in a plain
 		// directory silently loses write access it had at spawn.
-		if workspace := canonicalResumeWorkspace(resumeCwd); workspace != "" {
+		if workspace := session.CanonicalLaunchWorkspace(resumeCwd); workspace != "" {
 			writeDirs = session.AppendUniqueDir(writeDirs, workspace)
 		}
 	}

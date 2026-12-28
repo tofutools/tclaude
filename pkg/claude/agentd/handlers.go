@@ -468,35 +468,9 @@ func stampCallerAgentID(resp map[string]any, caller string) {
 	}
 }
 
-// isValidFollowUp enforces follow-up prompt sanitization.
-//
-// Unlike rename titles (which need a hard charset gate against
-// keystroke-injection across agents), the follow-up is a free-form
-// prompt the agent submits to *itself* — there's no privilege
-// escalation surface, since the agent already runs in its own pane.
-//
-// We only reject control characters (newlines, tabs, NUL, etc.)
-// because each newline in tmux send-keys would land as a prompt-submit,
-// fragmenting the follow-up into multiple turns. Length is capped at
-// 4096 bytes to keep tmux invocations reasonable.
-func isValidFollowUp(s string) bool {
-	if s == "" || len(s) > 4096 {
-		return false
-	}
-	for _, r := range s {
-		if r == ' ' {
-			continue
-		}
-		if r < 0x20 || r == 0x7f {
-			return false
-		}
-	}
-	return true
-}
-
 // isValidInitialMessage validates a spawn's initial-context brief.
 //
-// Unlike isValidFollowUp — which guards text typed into a tmux pane,
+// Unlike paneinput.ValidFollowUp — which guards text typed into a tmux pane,
 // where a raw newline would land as a premature prompt-submit — the
 // initial message is delivered to the new agent's inbox as an
 // agent_messages row and rendered by `inbox read`. So newlines and

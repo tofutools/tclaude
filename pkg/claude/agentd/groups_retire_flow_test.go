@@ -715,7 +715,7 @@ func TestGroupRetire_ParallelOwnerlessMergeAcrossMembers(t *testing.T) {
 // The raw-conv-id acceptance is what underpins the dangling-agent
 // recovery escape hatch (PR #628) — a member must stay retirable by a
 // conv-id even when the dashboard couldn't lead with an agent_id. (The
-// deeper looksLikeConvID UUID-shape fallback inside resolveCleanupConv
+// deeper clcommon.IsValidUUID UUID-shape fallback inside resolveCleanupConv
 // is belt-and-suspenders that a group member never reaches: membership
 // alone makes a conv resolvable via ResolveSelector's group-member
 // branch, so this test exercises that resolution path, not the
