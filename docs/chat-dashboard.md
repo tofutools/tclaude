@@ -459,8 +459,8 @@ a list is open.
 
 Under a thread's first post is a line for each of its [tasks](chat-reference.md#tasks-of-a-thread): where it
 stands on its board, its title, why it is blocked, who has it and its pull request. It changes
-as the board does. In a channel more than two are one line, *3 tasks, 1 done*, that a click
-unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
+as the board does. In a channel more than two are one line, *4 tasks, 1 done, 1 dropped*, that a
+click unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
 brief, and a click opens it on its board.
 
 **＋ Link a task** in the thread, or the blue clipboard at a post in the channel, finds one by words of its title,

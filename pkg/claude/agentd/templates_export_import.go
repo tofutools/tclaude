@@ -353,7 +353,7 @@ func sanitizeImportedTemplate(body templateJSON) (templateJSON, []string) {
 	body.Agents = agents
 	// The board setup: what this node's boards cannot take is left out.
 	var boardWarnings []string
-	body.Taskboard, boardWarnings = sanitizeTaskboardSetup(body.Taskboard, nil)
+	body.Taskboard, boardWarnings = theTaskboard.Setup.Clean(body.Taskboard, nil)
 	warnings = append(warnings, boardWarnings...)
 	return body, warnings
 }

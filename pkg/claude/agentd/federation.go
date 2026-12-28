@@ -972,7 +972,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 	if !ok && origin == nil {
 		// The answer to a question this agent asked the peer's operator
 		// (taskboard_question_peer.go): let in once, as a reply.
-		ok, undo = taskboardAnswerMailAuthorized(peer.InstanceID, env, mp)
+		ok, undo = theTaskboard.Machines.LetsIn(peer.InstanceID, env, mp)
 	}
 	if !ok {
 		refuse(core.FedCodeNotExported, "recipient is not in a group exported to this instance with mail")

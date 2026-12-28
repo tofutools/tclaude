@@ -45,9 +45,9 @@ var taskboardOptionRoutes = []struct {
 	pattern string
 	handler http.HandlerFunc
 }{
-	{"GET /v1/groups/{name}/taskboard/options", v1GroupRoute(handleTaskboardOptionsGet)},
-	{"PUT /v1/groups/{name}/taskboard/options", v1GroupRoute(handleTaskboardOptionsPut)},
-	{"PATCH /v1/groups/{name}/taskboard/options", v1GroupRoute(handleTaskboardOptionsPatch)},
+	{"GET /v1/groups/{name}/taskboard/options", taskboardGroupRoute(handleTaskboardOptionsGet)},
+	{"PUT /v1/groups/{name}/taskboard/options", taskboardGroupRoute(handleTaskboardOptionsPut)},
+	{"PATCH /v1/groups/{name}/taskboard/options", taskboardGroupRoute(handleTaskboardOptionsPatch)},
 }
 
 // taskboardOptionsGlobals are the global settings every board inherits.
@@ -126,7 +126,7 @@ func handleTaskboardOptionsGet(w http.ResponseWriter, r *http.Request, g *db.Age
 // requireTaskboardOptionsWrite gates a change of g's options
 // (taskboard_options_access.go).
 func requireTaskboardOptionsWrite(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool {
-	return taskboardEnabled(w) && requireTaskboardOptionsChange(w, r, g) && requireGroupActive(w, g)
+	return taskboardEnabled(w) && requireTaskboardOptionsChange(w, r, g) && need.Rights.GroupActive(w, g)
 }
 
 // PUT /v1/groups/{name}/taskboard/options {options, version}
@@ -151,7 +151,7 @@ func handleTaskboardOptionsPut(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	if !theProcesses.Tasks.Valid(w, r, g, next.Process) {
+	if !need.Runs.Valid(w, r, g, next.Process) {
 		return
 	}
 	updateTaskboardOptions(w, r, g, *body.Version, func(_ boardopts.Options) (boardopts.Options, error) { return next, nil },
@@ -177,7 +177,7 @@ func handleTaskboardOptionsPatch(w http.ResponseWriter, r *http.Request, g *db.A
 	}
 	// The board's way of working starts runs as the operator's: setting it
 	// takes what starting that process does.
-	if v, ok := body.Set["process"]; ok && !theProcesses.Tasks.Valid(w, r, g, boardProcessChoice(v)) {
+	if v, ok := body.Set["process"]; ok && !need.Runs.Valid(w, r, g, boardProcessChoice(v)) {
 		return
 	}
 	expect := int64(db.AnyTaskboardOptionsVersion)
@@ -276,7 +276,7 @@ func updateTaskboardOptions(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	setAuditDetail(r, audit)
+	need.Audit.Detail(r, audit)
 	// A limit raised or lifted lets the first in line in.
 	taskboardFillLanes(g)
 	writeTaskboardOptions(w, http.StatusOK, g)

@@ -108,7 +108,7 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 	} else if !requireTaskboardCommenter(w, r, g) {
 		return
 	}
-	if !requireGroupActive(w, g) {
+	if !need.Rights.GroupActive(w, g) {
 		return
 	}
 	actor := taskboardActor(r)
@@ -142,7 +142,7 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 	if n := len(asked.AttachmentIDs); n > 0 {
 		detail += fmt.Sprintf(" with %d file(s)", n)
 	}
-	setAuditDetail(r, detail)
+	need.Audit.Detail(r, detail)
 	pushOperatorQuestion(r, g.Name, asked.Title)
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{out})
 	if err != nil {
@@ -184,7 +184,7 @@ func settleTaskboardQuestion(w http.ResponseWriter, r *http.Request, t *db.Group
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a question is dismissed without a pick")
 		return
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name}); !ok {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardAssign, g); !ok {
 		return
 	}
 	pending, err := taskboardPendingQuestion(t.ID, n)
@@ -215,7 +215,7 @@ func settleTaskboardQuestion(w http.ResponseWriter, r *http.Request, t *db.Group
 		return
 	}
 	taskboardWaiting.Delete(taskboardWaitKey(t.ID, q.N))
-	setAuditDetail(r, fmt.Sprintf("%s Q%d on %s", how, q.N, t.ID))
+	need.Audit.Detail(r, fmt.Sprintf("%s Q%d on %s", how, q.N, t.ID))
 	mailTaskboardAnswer(r, g, out, q)
 	if !out.Live() {
 		mailTaskboardWaiters(r, g, out, db.GroupTaskDone, q.AnswerText(), waiters, true)
@@ -396,9 +396,9 @@ func pushOperatorQuestion(r *http.Request, group, title string) {
 	if who != "" {
 		askerID = "peer:" + who
 	}
-	conv := confirmedAgentConv(r)
+	conv := need.Who.AgentConv(r)
 	if conv != "" {
-		who, askerID = notifyHumanCallerTitle(conv), "conv:"+conv
+		who, askerID = need.Who.Title(conv), "conv:"+conv
 	}
 	goBackground(func() {
 		if conv != "" && !notify.AllowedForConv(conv) {

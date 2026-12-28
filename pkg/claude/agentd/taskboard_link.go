@@ -25,7 +25,7 @@ func taskboardTaskPath(group, taskID string) string {
 // taskboardTaskURL is a task's whole dashboard link, or "" when the
 // dashboard listener is off.
 func taskboardTaskURL(group, taskID string) string {
-	base := strings.TrimRight(popupBaseURL, "/")
+	base := strings.TrimRight(need.Routes.DashboardURL(), "/")
 	if base == "" || group == "" || taskID == "" {
 		return ""
 	}

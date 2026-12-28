@@ -82,7 +82,7 @@ func handleTaskboardStart(w http.ResponseWriter, r *http.Request, t *db.GroupTas
 	if !start {
 		verb = "held "
 	}
-	setAuditDetail(r, verb+t.ID)
+	need.Audit.Detail(r, verb+t.ID)
 	// Started by someone else: the assignee gets its brief, as on an assign.
 	if start && !t.Started() && out.Started() && t.AssigneeID != db.OperatorAssignee {
 		by := taskboardCallerName(r)
@@ -92,12 +92,12 @@ func handleTaskboardStart(w http.ResponseWriter, r *http.Request, t *db.GroupTas
 				taskboardSubject(g, out, "started for you by "+by), taskboardLinked(g, out, taskboardBrief(g, out, by)))
 		}
 		what := "started by " + by
-		if self, _ := callerAgentID(r); self != t.AssigneeID {
+		if self, _ := need.Who.AgentID(r); self != t.AssigneeID {
 			what = fmt.Sprintf("started for %s by %s", taskboardAgentLabel(t.AssigneeID), by)
 		}
 		n.others(what, "", boardopts.RecipientAssignee)
 	}
-	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, theProcesses.Tasks.OnStart(r, g, out))
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, need.Runs.OnStart(r, g, out))
 }
 
 // taskboardHeldNote is the light mail an agent gets for a task assigned to

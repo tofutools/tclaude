@@ -49,9 +49,9 @@ func newTaskboardNotice(r *http.Request, g *db.AgentGroup, t *db.GroupTask, even
 	n := &taskboardNotice{r: r, g: g, t: t, told: map[string]bool{},
 		event: boardopts.Resolve(o, taskboardOptionsGlobals(), cols).Event(event)}
 	if r != nil {
-		if self, _ := callerAgentID(r); self != "" {
+		if self, _ := need.Who.AgentID(r); self != "" {
 			n.actor = self
-		} else if callerIsHuman(r) && taskboardPeerAuthor(r) == "" {
+		} else if need.Who.Operator(r) && taskboardPeerAuthor(r) == "" {
 			n.operatorTold = true
 		}
 	}

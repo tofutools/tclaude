@@ -37,42 +37,6 @@ const (
 // carries the assignment and the last report.
 type taskboardContextTask = core.TaskboardTaskView
 
-// taskboardCounts are a board's counts. Live is every open or blocked task
-// not parked in the backlog;
-// the stage buckets split the open ones: Stalled is assigned to an agent idle
-// past taskboard.idle_grace without reporting, InProgress is the other
-// started ones (WaitingOnYou the operator's, started or queued for it), Next
-// and Ideas are the rest in that stage, unassigned or held by an agent
-// (IdeasForYou the operator's ideas). Backlog counts the parked ones apart,
-// outside Live, blocked or not: they wait on nobody now. Queued (open with an
-// unmet dependency) overlaps the others. NeedsYou is WaitingOnYou: what needs
-// the operator is what is assigned to it (tk_3cb51ce0). A blocked or stalled
-// task is only that, not the operator's to act on.
-type taskboardCounts struct {
-	Live       int `json:"live"`
-	NeedsYou   int `json:"needs_you"`
-	InProgress int `json:"in_progress"`
-	Next       int `json:"next"`
-	Ideas      int `json:"ideas"`
-	// Backlog counts the tasks parked in the backlog (tk_5d2547b0).
-	Backlog int `json:"backlog"`
-	Blocked int `json:"blocked"`
-	Stalled int `json:"stalled"`
-	// WaitingOnYou counts the live tasks assigned to the operator (a blocked
-	// one counts in Blocked too), and the open questions on the other live
-	// tasks; NeedsYou is the same count.
-	WaitingOnYou int `json:"waiting_on_you"`
-	// IdeasForYou counts the ideas the operator holds to triage
-	// (tk_3826822a); they are not waiting on it.
-	IdeasForYou  int `json:"ideas_for_you,omitempty"`
-	Queued       int `json:"queued"`
-	DoneThisWeek int `json:"done_this_week"`
-	Dropped      int `json:"dropped"`
-	// InColumns counts the open tasks in the board's custom columns
-	// (per column in the group's Columns), so the buckets add up to Live.
-	InColumns int `json:"in_columns,omitempty"`
-}
-
 // taskboardColumnCount is one custom column and how many open tasks stand
 // in it.
 type taskboardColumnCount struct {
@@ -84,9 +48,9 @@ type taskboardColumnCount struct {
 }
 
 type taskboardGroupContext struct {
-	GroupID int64           `json:"group_id"`
-	Group   string          `json:"group"`
-	Counts  taskboardCounts `json:"counts"`
+	GroupID int64                `json:"group_id"`
+	Group   string               `json:"group"`
+	Counts  core.TaskboardCounts `json:"counts"`
 	// Columns are the board's custom columns in its order, each with how
 	// many open tasks stand in it (tcl-plby5h); those are not in the
 	// counts' InProgress or Next. A blocked task in one counts as Blocked.
@@ -160,8 +124,8 @@ func handleTaskboardContext(w http.ResponseWriter, r *http.Request) {
 // say) goes through the board's own gate group by group, so a grant scoped to
 // some groups never reads as all of them.
 func taskboardContextGroups(w http.ResponseWriter, r *http.Request) ([]*db.AgentGroup, bool) {
-	conv := confirmedAgentConv(r)
-	human := callerIsHuman(r)
+	conv := need.Who.AgentConv(r)
+	human := need.Who.Operator(r)
 	all, err := db.ListAgentGroups()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -187,7 +151,7 @@ func taskboardContextGroups(w http.ResponseWriter, r *http.Request) ([]*db.Agent
 	}
 	if !human && conv == "" && len(out) == 0 {
 		// Nothing readable: answer with the gate's refusal, not an empty list.
-		_, _ = requirePermission(w, r, PermTaskboardRead)
+		_ = need.Rights.Require(w, r, PermTaskboardRead)
 		return nil, false
 	}
 	return out, true
@@ -330,13 +294,10 @@ var dashboardTaskboardRoutes = []struct {
 	pattern string
 	handler http.HandlerFunc
 }{
-	// groups show: the dashboard reads a group, local or through a peer
-	// (/api/peer/{node}/v1/groups/{name}), at the CLI's own route.
-	{"GET /v1/groups/{name}", v1GroupRoute(handleGroupShow)},
-	{"GET /v1/groups/{name}/taskboard", v1GroupRoute(handleTaskboardList)},
-	{"POST /v1/groups/{name}/taskboard/tasks", v1GroupRoute(handleTaskboardCreate)},
-	{"POST /v1/groups/{name}/taskboard/ask", v1GroupRoute(handleTaskboardAsk)},
-	{"POST /v1/groups/{name}/taskboard/ref-lookup", v1GroupRoute(handleTaskboardRefLookup)},
+	{"GET /v1/groups/{name}/taskboard", taskboardGroupRoute(handleTaskboardList)},
+	{"POST /v1/groups/{name}/taskboard/tasks", taskboardGroupRoute(handleTaskboardCreate)},
+	{"POST /v1/groups/{name}/taskboard/ask", taskboardGroupRoute(handleTaskboardAsk)},
+	{"POST /v1/groups/{name}/taskboard/ref-lookup", taskboardGroupRoute(handleTaskboardRefLookup)},
 	{"GET /v1/taskboard/tasks/{id}", handleTaskboardTask(taskboardReadAccess, handleTaskboardShow)},
 	{"GET /v1/taskboard/tasks/{id}/events", handleTaskboardTask(taskboardReadAccess, handleTaskboardEvents)},
 	{"PATCH /v1/taskboard/tasks/{id}", handleTaskboardTask(taskboardOwnGate, handleTaskboardEdit)},
@@ -346,11 +307,11 @@ var dashboardTaskboardRoutes = []struct {
 	{"POST /v1/taskboard/tasks/{id}/reopen", handleTaskboardTask(taskboardOwnGate, handleTaskboardReopen)},
 	{"POST /v1/taskboard/tasks/{id}/archive", handleTaskboardTask(taskboardOwnGate, handleTaskboardArchive)},
 	{"POST /v1/taskboard/tasks/{id}/unarchive", handleTaskboardTask(taskboardOwnGate, handleTaskboardUnarchive)},
-	{"POST /v1/groups/{name}/taskboard/archive-done", v1GroupRoute(handleTaskboardArchiveDone)},
-	{"POST /v1/groups/{name}/taskboard/archive-closed", v1GroupRoute(handleTaskboardArchiveClosed)},
+	{"POST /v1/groups/{name}/taskboard/archive-done", taskboardGroupRoute(handleTaskboardArchiveDone)},
+	{"POST /v1/groups/{name}/taskboard/archive-closed", taskboardGroupRoute(handleTaskboardArchiveClosed)},
 	{"POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOtherGate, handleTaskboardMoveToGroup)},
 	{"POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOtherGate, handleTaskboardMovedAway)},
-	{"POST /v1/groups/{name}/taskboard/transfer-in", v1GroupRoute(handleTaskboardTransferIn)},
+	{"POST /v1/groups/{name}/taskboard/transfer-in", taskboardGroupRoute(handleTaskboardTransferIn)},
 	{"POST /v1/taskboard/tasks/{id}/assign", handleTaskboardTask(taskboardAssignGate, handleTaskboardAssign)},
 	{"POST /v1/taskboard/tasks/{id}/unassign", handleTaskboardTask(taskboardAssignGate, handleTaskboardUnassign)},
 	{"POST /v1/taskboard/tasks/{id}/start", handleTaskboardTask(taskboardAssignGate, handleTaskboardStart)},
@@ -363,8 +324,8 @@ var dashboardTaskboardRoutes = []struct {
 	{"POST /v1/taskboard/tasks/{id}/questions/{n}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss)},
 	{"POST /v1/taskboard/tasks/{id}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss)},
 	{"GET /v1/taskboard/tasks/{id}/questions/{n}", handleTaskboardTask(taskboardReadAccess, handleTaskboardAnswerGet)},
-	{"GET /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersGet)},
-	{"POST /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersSet)},
+	{"GET /v1/groups/{name}/taskboard/writers", taskboardGroupRoute(handleTaskboardWritersGet)},
+	{"POST /v1/groups/{name}/taskboard/writers", taskboardGroupRoute(handleTaskboardWritersSet)},
 	{"POST /v1/taskboard/tasks/{id}/attachments", handleTaskboardTask(taskboardOwnGate, handleTaskboardAttach)},
 	{"GET /v1/taskboard/tasks/{id}/attachments", handleTaskboardTask(taskboardReadAccess, handleTaskboardAttachments)},
 	{"GET /v1/taskboard/tasks/{id}/attachments/{aid}", handleTaskboardTask(taskboardReadAccess, handleTaskboardAttachmentGet)},
@@ -373,22 +334,19 @@ var dashboardTaskboardRoutes = []struct {
 
 func registerDashboardTaskboardRoutes(mux *http.ServeMux) {
 	for _, route := range dashboardTaskboardRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(route.handler))
+		mux.HandleFunc(route.pattern, need.Routes.Dashboard(route.handler))
 	}
 	for _, route := range taskboardCommentRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(route.handler))
+		mux.HandleFunc(route.pattern, need.Routes.Dashboard(route.handler))
 	}
 	for _, route := range taskboardColumnRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(route.handler))
+		mux.HandleFunc(route.pattern, need.Routes.Dashboard(route.handler))
 	}
 	for _, route := range taskboardOptionRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(route.handler))
+		mux.HandleFunc(route.pattern, need.Routes.Dashboard(route.handler))
 	}
 	// A drawing board's File › Export › Attach to a task… (tk_413bdf5d).
-	// Registered here, not in the table: rendering reaches the peer-view
-	// proxy, whose mux is this one, so a package-level entry would be an
-	// initialization cycle.
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/drawings", dashboardProcessRoute(handleTaskboardTask(taskboardOwnGate, handleTaskboardDrawing)))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/drawings", need.Routes.Dashboard(handleTaskboardTask(taskboardOwnGate, handleTaskboardDrawing)))
 }
 
 // taskboardContextWriters fills Locked and Writers: with the lock set, the

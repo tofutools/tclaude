@@ -32,8 +32,8 @@ func registerTaskboardAssignRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/start", handleTaskboardTask(taskboardAssignGate, handleTaskboardStart))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/report", handleTaskboardTask(taskboardOtherGate, handleTaskboardReport))
 	mux.HandleFunc("GET /v1/taskboard/mine", handleTaskboardMine)
-	mux.HandleFunc("GET /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersGet))
-	mux.HandleFunc("POST /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersSet))
+	mux.HandleFunc("GET /v1/groups/{name}/taskboard/writers", taskboardGroupRoute(handleTaskboardWritersGet))
+	mux.HandleFunc("POST /v1/groups/{name}/taskboard/writers", taskboardGroupRoute(handleTaskboardWritersSet))
 }
 
 // requireTaskboardAssigneeAction gates an action on assignee's behalf: the
@@ -41,18 +41,17 @@ func registerTaskboardAssignRoutes(mux *http.ServeMux) {
 // writer lock); anyone else needs taskboard.assign for the group and that
 // target agent.
 func requireTaskboardAssigneeAction(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, assignee string, lockApplies bool) bool {
-	if self, _ := callerAgentID(r); self != "" && self == assignee {
+	if self, _ := need.Who.AgentID(r); self != "" && self == assignee {
 		return requireTaskboardOwn(w, r, g, lockApplies)
 	}
 	// The operator is no agent: a grant narrowed to target agents does not
 	// reach it, so only the group scope is described.
 	if assignee == db.OperatorAssignee {
-		_, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name})
+		ok := need.Rights.RequireGroup(w, r, PermTaskboardAssign, g)
 		return ok
 	}
 	conv, _ := db.CurrentConvForAgent(assignee)
-	_, ok := requireGroupPermission(w, r, PermTaskboardAssign, g,
-		ActionContext{Group: g.Name, TargetAgent: assignee, targetConv: conv})
+	ok := need.Rights.RequireOver(w, r, PermTaskboardAssign, g, assignee, conv)
 	return ok
 }
 
@@ -109,7 +108,7 @@ func taskboardCallerName(r *http.Request) string {
 	if author := taskboardPeerAuthor(r); author != "" {
 		return author
 	}
-	if id, conv := callerAgentID(r); id != "" {
+	if id, conv := need.Who.AgentID(r); id != "" {
 		if t := agentwire.CachedTitle(conv); t != "" && t != agentwire.UnknownTitle && !agentwire.PassesForOperator(t) {
 			return t
 		}
@@ -122,10 +121,10 @@ func taskboardCallerName(r *http.Request) string {
 // Delivery is inbox mail, never send-keys. A failure is logged: the change has
 // already been made.
 func mailTaskboard(r *http.Request, g *db.AgentGroup, toConv, subject, body string) {
-	from := confirmedAgentConv(r)
+	from := need.Who.AgentConv(r)
 	m := &db.AgentMessage{GroupID: g.ID, FromConv: from, ToConv: toConv, Subject: subject, Body: body,
-		ToRecipients: []string{toConv}, OperatorAuthored: from == "" && callerIsHuman(r) && taskboardPeerAuthor(r) == ""}
-	if _, err := queueAgentMessage(m); err != nil {
+		ToRecipients: []string{toConv}, OperatorAuthored: from == "" && need.Who.Operator(r) && taskboardPeerAuthor(r) == ""}
+	if _, err := need.Mail.Queue(m); err != nil {
 		slog.Warn("taskboard: mail failed", "to", toConv, "error", err)
 	}
 }
@@ -254,7 +253,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a started task is in progress; stage names where a held one sits (start false)")
 		return
 	}
-	self, selfConv := callerAgentID(r)
+	self, selfConv := need.Who.AgentID(r)
 	to := strings.TrimSpace(body.To)
 	var target, targetConv string
 	if to == "" {
@@ -284,8 +283,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 			if !requireTaskboardOperatorAssign(w, r, g, t) {
 				return
 			}
-		} else if _, ok := requireGroupPermission(w, r, PermTaskboardAssign, g,
-			ActionContext{Group: g.Name, TargetAgent: target, targetConv: targetConv}); !ok {
+		} else if ok := need.Rights.RequireOver(w, r, PermTaskboardAssign, g, target, targetConv); !ok {
 			return
 		}
 		// A reassign also takes the task away from its holder: the caller
@@ -324,11 +322,11 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	out, note := queueTaskboardLimit(r, g, hit, out)
 	told, sent := map[string]bool{}, false
-	setAuditTargetConv(r, targetConv)
+	need.Audit.Target(r, targetConv)
 	if take {
-		setAuditDetail(r, "took "+t.ID)
+		need.Audit.Detail(r, "took "+t.ID)
 	} else {
-		setAuditDetail(r, "assigned "+t.ID+" to "+target)
+		need.Audit.Detail(r, "assigned "+t.ID+" to "+target)
 	}
 	// Re-assigning a task its assignee held starts it: brief them, as start does.
 	if !take && before == target && hold == "" && !t.Started() && target != db.OperatorAssignee && out.Started() {
@@ -381,7 +379,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	recordTaskboardNote(r, g, out, words, !sent)
 	announceTaskboardLimit(r, g, out, note, told)
-	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, theProcesses.Tasks.OnStart(r, g, out))
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, need.Runs.OnStart(r, g, out))
 }
 
 // POST /v1/taskboard/tasks/{id}/unassign — the assignee releases its task, or
@@ -399,7 +397,7 @@ func handleTaskboardUnassign(w http.ResponseWriter, r *http.Request, t *db.Group
 		writeError(w, http.StatusConflict, "not_assigned", "task "+t.ID+" is not assigned")
 		return
 	}
-	self, _ := callerAgentID(r)
+	self, _ := need.Who.AgentID(r)
 	release := self != "" && self == t.AssigneeID
 	// A release names the caller's own task: refuse one it does not hold
 	// before the gate, which would otherwise ask for taskboard.assign (and
@@ -421,8 +419,8 @@ func handleTaskboardUnassign(w http.ResponseWriter, r *http.Request, t *db.Group
 		return
 	}
 	conv, _ := db.CurrentConvForAgent(t.AssigneeID)
-	setAuditTargetConv(r, conv)
-	setAuditDetail(r, "unassigned "+t.ID+" from "+t.AssigneeID)
+	need.Audit.Target(r, conv)
+	need.Audit.Detail(r, "unassigned "+t.ID+" from "+t.AssigneeID)
 	by := taskboardCallerName(r)
 	n := newTaskboardNotice(r, g, t, boardopts.EventUnassigned)
 	what := "released by " + taskboardAgentLabel(t.AssigneeID)
@@ -449,13 +447,13 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if !decodeTaskboardBody(w, r, &body) {
 		return
 	}
-	self, _ := callerAgentID(r)
+	self, _ := need.Who.AgentID(r)
 	if self == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "only the assignee reports; close a task with done")
 		return
 	}
 	if t.AssigneeID == self && core.ActiveGroupMember(g, self) == "" {
-		setAuditDetail(r, "refused: not a member, "+t.ID)
+		need.Audit.Detail(r, "refused: not a member, "+t.ID)
 		writeError(w, http.StatusConflict, "not_member", "you are no longer an active member of "+g.Name)
 		return
 	}
@@ -482,7 +480,7 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	rep, err := db.ReportGroupTask(t.ID, self, outcome, note, taskboardActor(r))
 	if errors.Is(err, db.ErrGroupTaskNotAssignee) {
-		setAuditDetail(r, "refused: not the assignee of "+t.ID)
+		need.Audit.Detail(r, "refused: not the assignee of "+t.ID)
 		if now, err := db.GetGroupTask(t.ID); err == nil && now != nil {
 			t = now
 		}
@@ -493,7 +491,7 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, "reported "+outcome+" on "+t.ID)
+	need.Audit.Detail(r, "reported "+outcome+" on "+t.ID)
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{rep.Task})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -536,7 +534,7 @@ func handleTaskboardMine(w http.ResponseWriter, r *http.Request) {
 	if !taskboardEnabled(w) {
 		return
 	}
-	self, conv := callerAgentID(r)
+	self, conv := need.Who.AgentID(r)
 	if self == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "only an agent has tasks assigned to it")
 		return
@@ -605,7 +603,7 @@ func handleTaskboardWritersSet(w http.ResponseWriter, r *http.Request, g *db.Age
 	if !taskboardEnabled(w) {
 		return
 	}
-	if _, ok := requireGroupPermission(w, r, PermTaskboardManage, g); !ok || !requireGroupActive(w, g) {
+	if ok := need.Rights.RequireGroup(w, r, PermTaskboardManage, g); !ok || !need.Rights.GroupActive(w, g) {
 		return
 	}
 	var body struct {
@@ -639,9 +637,9 @@ func handleTaskboardWritersSet(w http.ResponseWriter, r *http.Request, g *db.Age
 		return
 	}
 	if writers == nil {
-		setAuditDetail(r, "unlocked")
+		need.Audit.Detail(r, "unlocked")
 	} else {
-		setAuditDetail(r, fmt.Sprintf("locked to %d writers", len(writers)))
+		need.Audit.Detail(r, fmt.Sprintf("locked to %d writers", len(writers)))
 	}
 	writeTaskboardWriters(w, g)
 }

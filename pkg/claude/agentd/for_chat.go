@@ -78,7 +78,13 @@ func ForChat() chatseam.Agentd {
 			DashboardURL: func() string { return popupBaseURL },
 		},
 		Boards: chatseam.Boards{
-			Reads: agentReadsTaskboard, MachineSees: peerTaskboardReads, Tasks: taskboardViews,
+			Reads: func(r *http.Request, conv string, g *db.AgentGroup) bool {
+				return theTaskboard.Access.Reads(r, conv, g)
+			},
+			MachineSees: peerTaskboardReads,
+			Tasks: func(r *http.Request, group string, tasks []*db.GroupTask) ([]core.TaskboardTaskView, error) {
+				return theTaskboard.Tasks.Views(r, group, tasks)
+			},
 			ReadsFleet: readsWholeFleet, PeerGroups: peerGroups, Now: agentsNow,
 		},
 		Files: chatseam.Files{

@@ -453,9 +453,9 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 	boardCopied := false
 	// It is the source board's options: an agent copies it only when it
 	// reads them.
-	if !body.NoBoardOptions && agentCarriesTaskboardSetup(r, src) {
+	if !body.NoBoardOptions && theTaskboard.Access.CarriesSetup(r, src) {
 		if g, err := db.GetAgentGroupByID(newGroupID); err == nil && g != nil {
-			if boardWarnings, err = copyTaskboardSetup(src, g, "clone"); err != nil {
+			if boardWarnings, err = theTaskboard.Setup.Copy(src, g, "clone"); err != nil {
 				slog.Warn("groups clone: copy board setup failed", "group", newName, "error", err)
 				boardWarnings = append(boardWarnings, "board options not copied: "+err.Error())
 			} else if tb, _ := db.GroupTaskboardSetup(newGroupID); tb != nil {

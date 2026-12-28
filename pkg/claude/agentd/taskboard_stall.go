@@ -10,7 +10,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
-	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // Idle without report (tcl-5jtcbp, docs/taskboard.md).
@@ -60,12 +59,7 @@ func probeTaskboardIdle(agentID string) taskboardIdle {
 	if err != nil || len(rows) == 0 {
 		return taskboardIdle{}
 	}
-	alive, _ := liveTmuxCache.get()
-	if !core.IsConvOnlineInSessions(rows, alive) {
-		return taskboardIdle{}
-	}
-	state := stateForConvInSessions(rows, alive)
-	if state.Status != session.StatusIdle || state.SubagentCount > 0 || state.BgShellCount > 0 || state.MonitorCount > 0 {
+	if !need.Idle(rows) {
 		return taskboardIdle{}
 	}
 	var since time.Time
@@ -311,7 +305,7 @@ func activeTaskboardAgentConv(agentID string) string {
 // systemMailTaskboard queues inbox mail from the task board itself.
 func systemMailTaskboard(g *db.AgentGroup, toConv, subject, body string) {
 	m := &db.AgentMessage{GroupID: g.ID, ToConv: toConv, Subject: subject, Body: body, ToRecipients: []string{toConv}}
-	if _, err := queueAgentMessage(m); err != nil {
+	if _, err := need.Mail.Queue(m); err != nil {
 		slog.Warn("taskboard: mail failed", "to", toConv, "error", err)
 	}
 }

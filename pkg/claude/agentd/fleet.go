@@ -341,9 +341,9 @@ func addFleetTaskboards(brief *fleetBrief, groups []*db.AgentGroup, now time.Tim
 		return err
 	}
 	stalled := map[int64]int{}
-	staller := newTaskboardStaller(now)
+	isStalled := theTaskboard.Tasks.Stalled(now)
 	for _, at := range assigned {
-		if _, ok := staller.stalled(at.Task); ok {
+		if isStalled(at.Task) {
 			stalled[at.Task.GroupID]++
 		}
 	}

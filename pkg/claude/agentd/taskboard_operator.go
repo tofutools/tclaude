@@ -40,7 +40,7 @@ func taskboardAskedByCaller(r *http.Request, t *db.GroupTask) bool {
 	if t == nil || t.AssigneeID != db.OperatorAssignee {
 		return false
 	}
-	self, _ := callerAgentID(r)
+	self, _ := need.Who.AgentID(r)
 	return self != "" && t.AssignedBy == taskboardActor(r)
 }
 
@@ -49,10 +49,10 @@ func taskboardAskedByCaller(r *http.Request, t *db.GroupTask) bool {
 // new task, or one it holds) needs taskboard.own and a pass of the writer
 // lock; anyone else needs taskboard.assign for the group.
 func requireTaskboardOperatorAssign(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask) bool {
-	if self, conv := callerAgentID(r); self != "" && (t == nil || t.AssigneeID == self) && agentOwnsTaskboard(r, conv, g) {
+	if self, conv := need.Who.AgentID(r); self != "" && (t == nil || t.AssigneeID == self) && agentOwnsTaskboard(r, conv, g) {
 		return requireTaskboardOwn(w, r, g, true)
 	}
-	_, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name})
+	ok := need.Rights.RequireGroup(w, r, PermTaskboardAssign, g)
 	return ok
 }
 
@@ -64,10 +64,10 @@ func requireTaskboardHolderAction(w http.ResponseWriter, r *http.Request, g *db.
 	if t.AssigneeID != db.OperatorAssignee {
 		return requireTaskboardAssigneeAction(w, r, g, t.AssigneeID, lockApplies)
 	}
-	if _, conv := callerAgentID(r); taskboardAskedByCaller(r, t) && agentOwnsTaskboard(r, conv, g) {
+	if _, conv := need.Who.AgentID(r); taskboardAskedByCaller(r, t) && agentOwnsTaskboard(r, conv, g) {
 		return requireTaskboardOwn(w, r, g, lockApplies)
 	}
-	_, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name})
+	ok := need.Rights.RequireGroup(w, r, PermTaskboardAssign, g)
 	return ok
 }
 
@@ -167,6 +167,6 @@ func handleTaskboardBlockOn(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditDetail(r, t.ID+" blocked on "+target.ID)
+	need.Audit.Detail(r, t.ID+" blocked on "+target.ID)
 	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }

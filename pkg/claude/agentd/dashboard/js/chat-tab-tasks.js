@@ -57,10 +57,11 @@ export const tasksOf = (state, things = new Map()) => (state?.tasks || []).map((
 const isOver = (task) => ['done', 'dropped'].includes(task.status) || !!task.gone;
 // allOver: nothing is left to do, and something was.
 export const allOver = (tasks) => tasks.length > 0 && tasks.every(isOver) && tasks.some((task) => task.status === 'done');
-export const countText = (tasks) => {
-  const done = tasks.filter((task) => task.status === 'done').length;
-  return `${tasks.length} tasks${done ? `, ${done} done` : ''}`;
-};
+// countText names all that are over, so that one sees how many remain.
+export const countText = (tasks) => [`${tasks.length} tasks`, ...['done', 'dropped', 'deleted'].map((end) => {
+  const count = tasks.filter((task) => (task.gone ? 'deleted' : task.status) === end).length;
+  return count ? `${count} ${end}` : '';
+})].filter(Boolean).join(', ');
 
 const toneOf = (task) => (task.status === 'done' ? 'done' : task.blocked || task.status === 'blocked' ? 'blocked' : task.assignee && task.status !== 'dropped' ? 'going' : 'quiet');
 const prText = ({ number, state }) => `PR #${number}${state ? `, ${state}` : ''}`;
