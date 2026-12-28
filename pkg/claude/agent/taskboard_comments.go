@@ -258,7 +258,7 @@ func taskboardCommentAddCmd() *cobra.Command {
 		Use:   "add",
 		Short: "Comment on a task",
 		Long: "Comment on a task.\n\nThe agent that has the task and the one that made it get the comment as a message, unless the board's options say otherwise. " +
-			"The command names who got it: don't send them the same again with agent message. Anybody else you want to tell you can still write to.",
+			"The command names who got it (not with --peer): don't send them the same again with agent message. Anybody else you want to tell you can still write to.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *taskboardCommentAddParams, _ *cobra.Command, _ []string) {
 			taskboardExit(runTaskboardCommentAdd(p, cliStdout, cliStderr))

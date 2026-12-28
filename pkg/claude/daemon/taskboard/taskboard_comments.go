@@ -397,7 +397,7 @@ func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c 
 	fmt.Fprintf(&b, "Reply: tclaude agent taskboard comment add %s \"…\"\nThe whole stream: tclaude agent taskboard activity %s\n", t.ID, t.ID)
 	subject, body := taskboardSubject(g, t, "comment by "+by), taskboardLinked(g, t, b.String())
 	mail := func(recipient, id string) {
-		if conv, _ := db.CurrentConvForAgent(id); conv != "" {
+		if conv := activeTaskboardAgentConv(id); conv != "" { // a retired one reads no mail
 			n.mail(recipient, id, conv, subject, body)
 		}
 	}

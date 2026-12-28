@@ -329,6 +329,10 @@ func TestTaskboard_CommentSaysWhoGotIt(t *testing.T) {
 	assert.Empty(t, sentTo("", "k"), "the same comment again goes to nobody")
 	assert.Equal(t, both[1:], sentTo(h.worker, "k"), "not to the one who wrote it")
 
+	_, err := db.RetireAgent(h.peer, "test", "done here")
+	require.NoError(t, err)
+	assert.Equal(t, both[:1], sentTo("", "retired"), "who made it is retired and reads no more")
+
 	rec := h.call("", http.MethodPatch, "/v1/groups/crew/taskboard/options", map[string]any{"set": map[string]string{"events.comment.enabled": "off"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Empty(t, sentTo("", "off"))
