@@ -199,6 +199,55 @@ func TestCommand_needsAProgramThatAnswers(t *testing.T) {
 	assert.ErrorContains(t, Command(exec.Command("/bin/true"), folder(t, t.TempDir())), HelperMode)
 }
 
+func TestFolderEdit(t *testing.T) {
+	base := testutil.CanonicalTempDir(t)
+	in, theirs := filepath.Join(base, "in"), filepath.Join(base, "theirs")
+	require.NoError(t, os.Mkdir(in, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(in, "f"), []byte("one"), 0o640))
+	require.NoError(t, os.WriteFile(theirs, []byte("theirs"), 0o600))
+	open := folder(t, in)
+	add := func(old []byte) ([]byte, error) {
+		assert.FileExists(t, filepath.Join(in, "f.lock"))
+		return append(old, " two"...), nil
+	}
+	check := func(name, want string, mode os.FileMode) {
+		t.Helper()
+		content, err := os.ReadFile(filepath.Join(in, name))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(content))
+		info, err := os.Stat(filepath.Join(in, name))
+		require.NoError(t, err)
+		assert.Equal(t, mode, info.Mode().Perm())
+		assert.NoFileExists(t, filepath.Join(in, name+".lock"))
+	}
+	require.NoError(t, open.Edit("f", 0o600, add))
+	check("f", "one two", 0o640)
+	require.Error(t, open.Edit("f", 0o600, func([]byte) ([]byte, error) { return nil, io.ErrUnexpectedEOF }))
+	check("f", "one two", 0o640)
+	require.NoError(t, open.Edit("new", 0o644, func(old []byte) ([]byte, error) { return []byte("n" + string(old)), nil }))
+	check("new", "n", 0o644)
+	require.NoError(t, open.Edit("f", 0o600, func(old []byte) ([]byte, error) {
+		// It becomes a link while it's edited.
+		require.NoError(t, os.Remove(filepath.Join(in, "f")))
+		require.NoError(t, os.Symlink(theirs, filepath.Join(in, "f")))
+		return append(old, " three"...), nil
+	}))
+	check("f", "one two three", 0o640)
+	info, err := os.Lstat(filepath.Join(in, "f"))
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular())
+	content, err := os.ReadFile(theirs)
+	require.NoError(t, err)
+	assert.Equal(t, "theirs", string(content))
+	require.NoError(t, os.Symlink(theirs, filepath.Join(in, "link")))
+	require.Error(t, open.Edit("link", 0o600, func([]byte) ([]byte, error) { t.Error("read"); return nil, nil }))
+	assert.NoFileExists(t, filepath.Join(in, "link.lock"))
+	require.NoError(t, os.WriteFile(filepath.Join(in, "f.lock"), nil, 0o600))
+	require.ErrorIs(t, open.Edit("f", 0o600, add), os.ErrExist)
+	assert.FileExists(t, filepath.Join(in, "f.lock"), "somebody else's")
+	require.Error(t, open.Edit("../theirs", 0o600, add))
+}
+
 func TestUmask(t *testing.T) {
 	dir := testutil.CanonicalTempDir(t)
 	for mask, want := range map[string]os.FileMode{"077": 0o600, "u+rwx,g+rwx": 0o060, "000": 0o666} {

@@ -160,9 +160,143 @@ func TestOwn_onlyTheRightRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(w.repo, ".git"), repository.Common)
 	asked := ""
-	_, err = repository.Own(filepath.Join(w.root, "own"), func(common string) bool { asked = common; return false })
+	_, err = repository.Own(filepath.Join(w.root, "own"), Options{Belongs: func(common string) bool { asked = common; return false }})
 	var other *NotOwnError
 	require.ErrorAs(t, err, &other)
 	assert.Equal(t, repository.Common, asked)
 	assert.NoDirExists(t, filepath.Join(w.root, "own"))
+}
+
+func TestOwn_neverAnotherRepository(t *testing.T) {
+	ctx := context.Background()
+	w := newOwnWorld(t, nil)
+	mine := filepath.Join(w.root, "mine")
+	w.git(w.root, "init", "-q", mine)
+	w.git(mine, "commit", "-q", "--allow-empty", "-m", "one")
+	theirs, err := os.ReadFile(w.config())
+	require.NoError(t, err)
+	refused := func(dir string) {
+		t.Helper()
+		err := DeleteBranch(ctx, dir, "gone", "")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, ErrNoBranch)
+		require.Error(t, SetUpstream(ctx, dir, "kept", "main", false))
+		assert.NotEmpty(t, w.git(w.repo, "for-each-ref", "refs/heads/gone"))
+		now, err := os.ReadFile(w.config())
+		require.NoError(t, err)
+		assert.Equal(t, string(theirs), string(now))
+	}
+
+	commonDir := filepath.Join(mine, ".git", "commondir")
+	require.NoError(t, os.WriteFile(commonDir, []byte(filepath.Join(w.repo, ".git")+"\n"), 0o600))
+	refused(mine)
+	require.NoError(t, os.Remove(commonDir))
+
+	named := filepath.Join(w.root, "named")
+	require.NoError(t, os.Mkdir(named, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(named, ".git"), []byte("gitdir: "+filepath.Join(w.repo, ".git")+"\n"), 0o600))
+	refused(named)
+
+	link := filepath.Join(w.root, "link")
+	require.NoError(t, os.Mkdir(link, 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(w.repo, ".git"), filepath.Join(link, ".git")))
+	refused(link)
+}
+
+func TestFind(t *testing.T) {
+	ctx := context.Background()
+	w := newOwnWorld(t, nil)
+	common := filepath.Join(w.repo, ".git")
+	below := filepath.Join(w.repo, "a", "b")
+	require.NoError(t, os.MkdirAll(below, 0o755))
+	linked := filepath.Join(w.root, "linked")
+	w.git(w.repo, "worktree", "add", "-q", "-b", "linked", linked)
+	bare := filepath.Join(w.root, "bare.git")
+	w.git(w.root, "init", "-q", "--bare", bare)
+	super := filepath.Join(w.root, "super")
+	w.git(w.root, "init", "-q", super)
+	w.git(super, "-c", "protocol.file.allow=always", "submodule", "add", "-q", w.repo, "sub")
+	apart, apartGit := filepath.Join(w.root, "apart"), filepath.Join(w.root, "apart.git")
+	w.git(w.root, "init", "-q", "--separate-git-dir", apartGit, apart)
+	w.git(apart, "config", "core.worktree", apart)
+	for dir, want := range map[string]string{
+		w.repo: common, below: common, linked: common, bare: bare, apart: apartGit,
+		filepath.Join(super, "sub"): filepath.Join(super, ".git", "modules", "sub"),
+	} {
+		found, err := Find(ctx, dir)
+		if assert.NoError(t, err, dir) {
+			assert.Equal(t, want, found, dir)
+		}
+	}
+	_, err := Find(ctx, w.root)
+	assert.Error(t, err, "no repository")
+}
+
+func TestOwn_asGitItself(t *testing.T) {
+	ctx := context.Background()
+	t.Run("sha256", func(t *testing.T) {
+		w := newOwnWorld(t, nil)
+		repo := filepath.Join(w.root, "sha256")
+		w.git(w.root, "init", "-q", "--object-format=sha256", repo)
+		w.git(repo, "commit", "-q", "--allow-empty", "-m", "one")
+		w.git(repo, "branch", "a")
+		w.git(repo, "branch", "b")
+		require.NoError(t, SetUpstream(ctx, repo, "a", "main", false))
+		assert.Equal(t, "refs/heads/main", w.git(repo, "config", "branch.a.merge"))
+		require.NoError(t, DeleteBranch(ctx, repo, "a", ""))
+		require.NoError(t, DeleteBranch(ctx, repo, "b", w.git(repo, "rev-parse", "HEAD")))
+		assert.Equal(t, "refs/heads/main", w.git(repo, "for-each-ref", "--format=%(refname)"))
+	})
+	t.Run("in the middle of a rebase", func(t *testing.T) {
+		w := newOwnWorld(t, func(w ownWorld) {
+			write := func(text string) {
+				require.NoError(t, os.WriteFile(filepath.Join(w.repo, "f"), []byte(text), 0o600))
+				w.git(w.repo, "add", "f")
+				w.git(w.repo, "commit", "-q", "-m", text)
+			}
+			write("main")
+			w.git(w.repo, "switch", "-q", "kept")
+			write("kept")
+			_, err := w.try(w.repo, "rebase", "main")
+			require.Error(t, err, "it stops at the conflict")
+		})
+		require.Error(t, DeleteBranch(ctx, w.repo, "kept", ""))
+		assert.NotEmpty(t, w.git(w.repo, "for-each-ref", "refs/heads/kept"))
+		require.NoError(t, DeleteBranch(ctx, w.repo, "gone", ""), "another one")
+		w.checkUntouched()
+	})
+	t.Run("in the middle of a bisect", func(t *testing.T) {
+		w := newOwnWorld(t, func(w ownWorld) {
+			w.git(w.repo, "switch", "-q", "kept")
+			for range 4 {
+				w.git(w.repo, "commit", "-q", "--allow-empty", "-m", "more")
+			}
+			w.git(w.repo, "bisect", "start", "HEAD", "HEAD~4")
+		})
+		require.Error(t, DeleteBranch(ctx, w.repo, "kept", ""))
+		assert.NotEmpty(t, w.git(w.repo, "for-each-ref", "refs/heads/kept"))
+	})
+	t.Run("rebasing new branches", func(t *testing.T) {
+		w := newOwnWorld(t, func(w ownWorld) { w.git(w.repo, "config", "branch.autoSetupRebase", "always") })
+		require.NoError(t, SetUpstream(ctx, w.repo, "kept", "origin/main", false))
+		assert.Equal(t, "true", w.git(w.repo, "config", "branch.kept.rebase"))
+	})
+}
+
+func TestSetConfig_notThroughALink(t *testing.T) {
+	ctx := context.Background()
+	w := newOwnWorld(t, nil)
+	theirs := filepath.Join(w.root, "theirs")
+	require.NoError(t, os.Rename(w.config(), theirs))
+	require.NoError(t, os.Symlink(theirs, w.config()))
+	before, err := os.ReadFile(theirs)
+	require.NoError(t, err)
+	own, _, err := OwnFor(ctx, w.repo, Options{})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, own.Close()) }()
+	require.Error(t, own.SetConfig(ctx, "a.b", "c"))
+	after, err := os.ReadFile(theirs)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after))
+	assert.NoFileExists(t, w.config()+".lock")
 }

@@ -680,11 +680,7 @@ func (x *gitProxyXfer) setUpstream(ctx context.Context, s *gitProxySession, remo
 		{"branch." + branch + ".remote", remote},
 		{"branch." + branch + ".merge", "refs/heads/" + branch},
 	} {
-		args, umask, err := own.ConfigEdit("--replace-all", kv[0], kv[1])
-		if err == nil {
-			_, err = x.gitIn(probeCtx, s, own.Dir, gitOpts{WriteOnly: own.Writes(), Umask: umask}, args...)
-		}
-		if err != nil {
+		if err := own.SetConfig(probeCtx, kv[0], kv[1]); err != nil {
 			slog.Warn("git proxy: could not set the upstream", "repo", s.repoRoot, "error", err, "module", "agentd")
 			return
 		}

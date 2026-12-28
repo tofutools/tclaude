@@ -1445,7 +1445,7 @@ func attributeGitDir(ctx context.Context, gitPath, dir, root, gitDir string, opt
 	if _, err := os.Lstat(filepath.Join(gitDir, "commondir")); !errors.Is(err, os.ErrNotExist) {
 		return acceptLinkedWorktree(ctx, gitPath, dir, root, gitDir, options)
 	}
-	if canonicalProxyPath(filepath.Join(root, ".git")) != gitDir && !namesGitDir(root, gitDir) {
+	if canonicalProxyPath(filepath.Join(root, ".git")) != gitDir && !repogit.NamesGitDir(root, gitDir) {
 		return faultf(http.StatusConflict, "git_dir_redirected",
 			"the .git of the work tree %s doesn't lead to the git directory in use, %s", root, gitDir)
 	}
@@ -1497,7 +1497,7 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 		return gitDirRedirected(gitDir, root,
 			", and a linked worktree is one whose .git is a file of its own")
 	}
-	if !namesGitDir(root, gitDir) {
+	if !repogit.NamesGitDir(root, gitDir) {
 		return gitDirRedirected(gitDir, root, " and isn't the one that its .git file names")
 	}
 	// Bounded like every other local probe. This one runs on the request path,
@@ -1534,7 +1534,7 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 		return gitDirRedirected(gitDir, root,
 			" and is not registered as a linked worktree of that repository")
 	}
-	if !registersWorkTree(string(registered), gitDir, canonicalProxyPath(root)) {
+	if !repogit.RegistersWorkTree(string(registered), gitDir, canonicalProxyPath(root)) {
 		return gitDirRedirected(gitDir, root,
 			" and that repository has it registered against a different work tree")
 	}
@@ -1598,32 +1598,6 @@ func pathLine(printed string) string { return strings.TrimSuffix(printed, "\n") 
 // wherever it is read from an answer of git's.
 func plainPath(path string) bool {
 	return path == strings.TrimSpace(path) && !strings.ContainsAny(path, "\r\n")
-}
-
-// namesGitDir: the .git file of the work tree root names gitDir, a path without
-// links.
-func namesGitDir(root, gitDir string) bool {
-	content, err := os.ReadFile(filepath.Join(root, ".git"))
-	path, found := strings.CutPrefix(strings.TrimRight(string(content), "\r\n"), "gitdir: ")
-	if err != nil || !found {
-		return false
-	}
-	if !filepath.IsAbs(path) {
-		path = root + "/" + path // Join would drop a link before a ".."
-	}
-	return canonicalProxyPath(path) == gitDir
-}
-
-// registersWorkTree: registered, the content of a linked worktree's gitdir file
-// in the folder admin, names the .git of the work tree root, a path without
-// links.
-func registersWorkTree(registered, admin, root string) bool {
-	path := strings.TrimRight(registered, "\r\n")
-	if !filepath.IsAbs(path) { // worktree.useRelativePaths
-		path = admin + "/" + path // as in namesGitDir
-	}
-	folder, found := strings.CutSuffix(path, "/.git")
-	return found && canonicalProxyPath(folder) == root
 }
 
 // canonicalProxyPath resolves a path as far as the filesystem allows, so two

@@ -425,7 +425,8 @@ func (x *gitProxyXfer) ownFolder(ctx context.Context, s *gitProxySession) (*repo
 		Bare:             s.gitProbe(ctx, "rev-parse", "--is-bare-repository") == "true",
 		LogAllRefUpdates: s.gitProbe(ctx, "config", "--get", "core.logAllRefUpdates"),
 		SharedRepository: s.gitProbe(ctx, "config", "--get", "core.sharedRepository"),
-	}.Own(filepath.Join(x.dir, "import"), s.belongs)
+		ObjectFormat:     s.gitProbe(ctx, "rev-parse", "--show-object-format"),
+	}.Own(filepath.Join(x.dir, "import"), repogit.Options{Belongs: s.belongs})
 	if err != nil {
 		var other *repogit.NotOwnError
 		if errors.As(err, &other) {
@@ -460,7 +461,7 @@ func belongsToWorkTree(common, root string) bool {
 			continue
 		}
 		content, err := os.ReadFile(path)
-		if err == nil && registersWorkTree(string(content), admin, root) {
+		if err == nil && repogit.RegistersWorkTree(string(content), admin, root) {
 			return true
 		}
 	}

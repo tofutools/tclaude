@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // gitproxy_realgit_test.go runs REAL git against a throwaway repository.
@@ -1232,12 +1233,12 @@ func TestOwnFolder_onlyTheAgentsOwn(t *testing.T) {
 
 	registered := filepath.Join(linked, ".git") + "\n"
 	admin := filepath.Join(w.agent, ".git", "worktrees", "linked")
-	assert.True(t, registersWorkTree(registered, admin, linked))
-	assert.True(t, registersWorkTree("../../../../linked/.git\n", admin, linked))
-	assert.False(t, registersWorkTree(registered, admin, w.agent))
+	assert.True(t, repogit.RegistersWorkTree(registered, admin, linked))
+	assert.True(t, repogit.RegistersWorkTree("../../../../linked/.git\n", admin, linked))
+	assert.False(t, repogit.RegistersWorkTree(registered, admin, w.agent))
 	other := filepath.Join(w.root, "another")
 	require.NoError(t, os.Mkdir(other, 0o755))
-	assert.False(t, registersWorkTree(registered, admin, other))
+	assert.False(t, repogit.RegistersWorkTree(registered, admin, other))
 }
 
 // realGitFetchWorld is the fixture the fetch tests share: an upstream, a seed
