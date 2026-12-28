@@ -273,3 +273,29 @@ func TestTaskboardMirrorRedactedForPeers(t *testing.T) {
 		assert.Contains(t, s, kept)
 	}
 }
+
+// Dismissed on the board, a decision is dismissed in Messages, and its asker is
+// told once, from there. An access request is allowed or denied.
+func TestTaskboardMirrorDismissedOnBoard(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	require.NoError(t, db.GrantAgentPermission(h.worker, agentd.PermHumanNotify, "test"))
+	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Lane tint"})
+	mine := h.task(rec, http.StatusCreated)
+	id := h.notifyHuman(t, h.worker, map[string]any{"subject": "Lane colour", "body": "Pick.", "options": []string{"Amber", "Teal"}})
+
+	code, body := h.post(h.lead, mine.ID, "questions/1/dismiss", map[string]any{})
+	assert.Equal(t, http.StatusForbidden, code, body)
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{"text": "not now"})
+	require.Equal(t, http.StatusOK, code, body)
+	m, err := db.GetHumanMessage(id)
+	require.NoError(t, err)
+	assert.False(t, m.DismissedAt.IsZero())
+	assert.Empty(t, m.Decision)
+	_, q := mirrored(t, notifySource(id))
+	assert.Equal(t, db.GroupTaskQuestionClosed, q.State)
+	for _, s := range tbInboxSubjects(t, h.worker) {
+		assert.NotContains(t, s, "[taskboard]", "the board sends no mail of its own for a mirrored question")
+	}
+	code, body = h.post("", mine.ID, "questions/1/dismiss", map[string]any{})
+	assert.Equal(t, http.StatusConflict, code, body)
+}

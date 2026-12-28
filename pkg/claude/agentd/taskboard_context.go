@@ -359,6 +359,8 @@ var dashboardTaskboardRoutes = []struct {
 	// view's mux is this one); the operator's own ask is refused there.
 	{"POST /v1/taskboard/tasks/{id}/questions", handleTaskboardTask(taskboardOwnGate, handleTaskboardAskOperator)},
 	{"POST /v1/taskboard/tasks/{id}/questions/{n}/answer", handleTaskboardTask(taskboardAssignGate, handleTaskboardAnswer)},
+	{"POST /v1/taskboard/tasks/{id}/questions/{n}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss)},
+	{"POST /v1/taskboard/tasks/{id}/dismiss", handleTaskboardTask(taskboardAssignGate, handleTaskboardDismiss)},
 	{"GET /v1/taskboard/tasks/{id}/questions/{n}", handleTaskboardTask(taskboardReadAccess, handleTaskboardAnswerGet)},
 	{"GET /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersGet)},
 	{"POST /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersSet)},

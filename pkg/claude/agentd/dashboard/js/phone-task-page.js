@@ -21,7 +21,7 @@ import { phonePage, usePhonePage } from './phone-page.js';
 import { ButtonRow, Card, Empty, ErrorNote, errorText, Section, StatePill } from './phone-ui.js';
 import { Button } from './ui-components.js';
 import { MarkdownDocument } from './markdown-document.js';
-import { openQuestions } from './groups-taskboard-answer.js';
+import { canDismiss, openQuestions } from './groups-taskboard-answer.js';
 import { newCommentKey } from './groups-taskboard-comments.js';
 import { relTime } from './helpers.js';
 import { actorName, cardTags, taskStateLabel } from './phone-board-model.js';
@@ -71,7 +71,7 @@ function useTaskRead(api, id, version) {
 }
 
 // QuestionBlock is an open question with its options, and an answer in words.
-function QuestionBlock({ task, q, names, onAnswer }) {
+function QuestionBlock({ task, q, names, onAnswer, onDismiss }) {
   const [text, setText] = useState('');
   const [picked, setPicked] = useState([]);
   const options = q.options || [];
@@ -95,6 +95,7 @@ function QuestionBlock({ task, q, names, onAnswer }) {
       <input name="answer-in-words" class="ui-input phone-board-field" aria-label="Answer in words" placeholder=${options.length ? 'Or answer in words' : 'Your answer'}
         value=${text} onInput=${(event) => setText(event.currentTarget.value)} />
       <${Button} type="submit" class="phone-btn phone-btn-pri" disabled=${!text.trim() && !picked.length}>Answer<//>
+      ${canDismiss(q) && html`<${Button} class="phone-btn phone-task-dismiss" title="No answer: whoever asked is told that nothing was chosen" onClick=${() => void onDismiss(q, text.trim())}>Dismiss<//>`}
     </form>
   <//>`;
 }
@@ -131,6 +132,7 @@ export function TaskPage({ id, group, source, state, api, actions = null, onClos
     return ok;
   };
   const answer = (q, picked, text) => write(() => api.answer(task.id, picked, text, q.n || 0), 'Could not answer');
+  const dismiss = (q, text) => write(() => api.dismissQuestion(task.id, text, q.n || 0), 'Could not dismiss');
   const state_ = taskStateLabel(task, entry);
   const live = task.status === 'open' || task.status === 'blocked';
   // A brief the read has no body for is empty, not still loading.
@@ -149,7 +151,7 @@ export function TaskPage({ id, group, source, state, api, actions = null, onClos
     </div>
     <${TaskRun} task=${task} nameOf=${(agent) => names.get?.(agent)?.name || ''} />
     ${task.status === 'blocked' && task.block_reason && html`<p class="phone-board-note">${task.block_reason}</p>`}
-    ${openQuestions(task).map((q) => html`<${QuestionBlock} key=${q.n || 0} task=${task} q=${q} names=${names} onAnswer=${answer} />`)}
+    ${openQuestions(task).map((q) => html`<${QuestionBlock} key=${q.n || 0} task=${task} q=${q} names=${names} onAnswer=${answer} onDismiss=${dismiss} />`)}
     ${live && html`<${ButtonRow} buttons=${[{ key: 'move', label: 'Move ▸', onClick: () => onMove(task, entry) }]} />`}
 
     <${Section} title="Brief">

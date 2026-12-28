@@ -244,3 +244,32 @@ func TestFederation_TaskboardAnswerOnTaskMailedToPeerAsker(t *testing.T) {
 	assert.Contains(t, mail.Subject, "answered Q2: crew · "+task.ID)
 	assert.Contains(t, mail.Body, "Said: the lead")
 }
+
+// A dismissal reaches the linked node's asker as an answer does, once: the
+// question is then not asked again by a reopen.
+func TestFederation_TaskboardDismissalMailedToPeerAsker(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	g := f.HaveGroup("crew")
+	const bob = "agt_bobremote0000000000000000"
+	q := &db.GroupTaskQuestion{Options: []db.GroupTaskQuestionOption{{Label: "Amber"}, {Label: "Teal"}}}
+	require.NoError(t, db.NormalizeGroupTaskQuestion(q))
+	q.AskedVia = "peer:" + p.id.ID() + "/agent:" + bob
+	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: g.ID, Title: "Lane colour?", Stage: db.GroupTaskStageNext,
+		Actor: "peer: agent bob-agent (" + bob + ") of bob", AssigneeID: db.OperatorAssignee, Question: q})
+	require.NoError(t, err)
+
+	rec := fedHuman(t, f, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/dismiss", map[string]any{})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	fedEventually(t, "the dismissal mailed to the peer's asker", func() bool {
+		for _, env := range p.envelopes(proto.KindMail) {
+			var mp proto.MailPayload
+			if env.DecodePayload(&mp) == nil && mp.TaskboardAnswer == task.ID {
+				return strings.Contains(mp.Subject, "dismissed") && strings.Contains(mp.Body, "no option was chosen")
+			}
+		}
+		return false
+	})
+	rec = fedHuman(t, f, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/reopen", map[string]any{})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+}

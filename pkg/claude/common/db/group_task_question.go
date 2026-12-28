@@ -61,6 +61,7 @@ const (
 	GroupTaskQuestionAnswered  = "answered"
 	GroupTaskQuestionWithdrawn = "withdrawn" // its asker deleted it
 	GroupTaskQuestionClosed    = "closed"    // its task closed first
+	GroupTaskQuestionDismissed = "dismissed" // put away without an answer
 )
 
 // groupTaskQuestionSpec is what a question offers, as stored in its spec.
@@ -127,7 +128,10 @@ type GroupTaskQuestionOption struct {
 // GroupTaskAnswer is the operator's answer: the picked option keys and/or
 // free text.
 type GroupTaskAnswer struct {
-	Picked     []string  `json:"picked"`
+	Picked []string `json:"picked"`
+	// Dismissed: it is none. The question was put away, and Text says why, or
+	// what to do instead, if anything.
+	Dismissed  bool      `json:"dismissed,omitempty"`
 	Text       string    `json:"text,omitempty"`
 	AnsweredBy string    `json:"answered_by"`
 	AnsweredAt time.Time `json:"answered_at"`
@@ -262,6 +266,9 @@ func (q *GroupTaskQuestion) AnswerText() string {
 		}
 	}
 	parts := []string{}
+	if q.Answer.Dismissed {
+		parts = append(parts, q.DismissedText())
+	}
 	if len(labels) > 0 {
 		parts = append(parts, "Answer: "+strings.Join(labels, ", "))
 	}
@@ -269,6 +276,14 @@ func (q *GroupTaskQuestion) AnswerText() string {
 		parts = append(parts, q.Answer.Text)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// DismissedText says that the question was put away.
+func (q *GroupTaskQuestion) DismissedText() string {
+	if len(q.Options) == 0 {
+		return "Dismissed without an answer"
+	}
+	return "Dismissed: no option was chosen"
 }
 
 // blockReason is the reason a task asked on with Blocks is blocked for.
@@ -597,6 +612,17 @@ func endQuestionBlockTx(tx *sql.Tx, t *GroupTask, q *GroupTaskQuestion, why, act
 // question is answered once. (A task that closes closes its open
 // questions: the group_task_questions_close trigger.)
 func AnswerGroupTaskQuestion(id string, n int, picked []string, text, actor string) (*GroupTask, *GroupTaskQuestion, error) {
+	return settleGroupTaskQuestion(id, n, picked, text, actor, false)
+}
+
+// DismissGroupTaskQuestion puts question n of live task id away without an
+// answer. Nothing is chosen; text may say why. All else is as with an answer:
+// what waited for it goes on.
+func DismissGroupTaskQuestion(id string, n int, text, actor string) (*GroupTask, *GroupTaskQuestion, error) {
+	return settleGroupTaskQuestion(id, n, nil, text, actor, true)
+}
+
+func settleGroupTaskQuestion(id string, n int, picked []string, text, actor string, dismiss bool) (*GroupTask, *GroupTaskQuestion, error) {
 	var answered *GroupTaskQuestion
 	out, err := withGroupTask(id, func(tx *sql.Tx, t *GroupTask, now time.Time) error {
 		q, err := openQuestionTx(tx, id, n)
@@ -613,12 +639,16 @@ func AnswerGroupTaskQuestion(id string, n int, picked []string, text, actor stri
 		if !t.Live() {
 			return taskConflict("not_live", "task %s is %s; reopen it to answer it", id, t.Status)
 		}
-		a, err := checkGroupTaskAnswer(q, picked, text)
+		a, err := checkGroupTaskAnswer(q, picked, text, dismiss)
 		if err != nil {
 			return err
 		}
 		a.AnsweredBy, a.AnsweredAt = actor, now.UTC().Truncate(time.Second)
 		q.Answer, q.State, q.ClosedAt = a, GroupTaskQuestionAnswered, a.AnsweredAt
+		how := "answered"
+		if dismiss {
+			q.State, how = GroupTaskQuestionDismissed, "dismissed"
+		}
 		raw, err := json.Marshal(a)
 		if err != nil {
 			return err
@@ -641,7 +671,7 @@ func AnswerGroupTaskQuestion(id string, n int, picked []string, text, actor stri
 			return err
 		}
 		answered = q
-		if err := endQuestionBlockTx(tx, t, q, fmt.Sprintf("Q%d answered", q.N), actor, now); err != nil {
+		if err := endQuestionBlockTx(tx, t, q, fmt.Sprintf("Q%d %s", q.N, how), actor, now); err != nil {
 			return err
 		}
 		if !t.IsQuestionTask() {
@@ -668,10 +698,13 @@ func AnswerGroupTaskQuestion(id string, n int, picked []string, text, actor stri
 
 // checkGroupTaskAnswer checks an answer to q: picked names its options (by
 // key or label), text is free.
-func checkGroupTaskAnswer(q *GroupTaskQuestion, picked []string, text string) (*GroupTaskAnswer, error) {
+func checkGroupTaskAnswer(q *GroupTaskQuestion, picked []string, text string, dismiss bool) (*GroupTaskAnswer, error) {
 	text = strings.TrimSpace(text)
 	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > GroupTaskAnswerTextMax {
 		return nil, taskConflict("invalid_arg", "the answer text is at most %d characters of UTF-8", GroupTaskAnswerTextMax)
+	}
+	if dismiss {
+		return &GroupTaskAnswer{Picked: []string{}, Dismissed: true, Text: text}, nil
 	}
 	keys := []string{}
 	seen := map[string]bool{}
@@ -725,8 +758,8 @@ func withdrawGroupTaskQuestionTx(tx *sql.Tx, t *GroupTask, eventID int64, actor 
 	}
 	switch q.State {
 	case GroupTaskQuestionOpen:
-	case GroupTaskQuestionAnswered:
-		return taskConflict("answered", "Q%d is answered; its question stays in the activity", q.N)
+	case GroupTaskQuestionAnswered, GroupTaskQuestionDismissed:
+		return taskConflict("answered", "Q%d is %s; its question stays in the activity", q.N, q.State)
 	default:
 		return nil
 	}
@@ -744,7 +777,7 @@ func withdrawGroupTaskQuestionTx(tx *sql.Tx, t *GroupTask, eventID int64, actor 
 		return nil
 	}
 	var open, answered int
-	if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state = 'answered'), 0)
+	if err := tx.QueryRow(`SELECT COALESCE(SUM(state = 'open'), 0), COALESCE(SUM(state IN ('answered', 'dismissed')), 0)
 		FROM group_task_questions WHERE task_id = ?`, t.ID).Scan(&open, &answered); err != nil {
 		return err
 	}
@@ -760,7 +793,14 @@ func withdrawGroupTaskQuestionTx(tx *sql.Tx, t *GroupTask, eventID int64, actor 
 
 // reopenGroupTaskQuestionsTx opens again the questions of a reopened task
 // that closed with it (the group_task_questions_close trigger).
+//
+// A question task whose question was dismissed asks it again.
 func reopenGroupTaskQuestionsTx(tx *sql.Tx, taskID string) error {
+	if _, err := tx.Exec(`UPDATE group_task_questions SET state = ?, closed_at = NULL, answer = '', answer_event_id = NULL
+		WHERE task_id = ? AND state = ? AND source = '' AND (SELECT operator_request FROM group_tasks WHERE id = task_id) <> ''`,
+		GroupTaskQuestionOpen, taskID, GroupTaskQuestionDismissed); err != nil {
+		return err
+	}
 	// A mirrored question closed with its source, or with the task while its
 	// source went on alone: it stays closed.
 	_, err := tx.Exec(`UPDATE group_task_questions SET state = ?, closed_at = NULL WHERE task_id = ? AND state = ? AND source = ''`,
@@ -775,7 +815,10 @@ func questionTaskAnsweredTx(tx taskTx, t *GroupTask) (bool, error) {
 		return false, nil
 	}
 	var n int
-	err := tx.QueryRow(`SELECT COUNT(*) FROM group_task_questions WHERE task_id = ? AND state = ?`, t.ID, GroupTaskQuestionAnswered).Scan(&n)
+	// An agent on a linked node hears of its question once (its node lets one
+	// answer in), so a dismissed one of its is not asked again either.
+	err := tx.QueryRow(`SELECT COUNT(*) FROM group_task_questions WHERE task_id = ? AND (state = ? OR (state = ? AND asked_via <> ''))`,
+		t.ID, GroupTaskQuestionAnswered, GroupTaskQuestionDismissed).Scan(&n)
 	return n > 0, err
 }
 

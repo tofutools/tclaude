@@ -116,7 +116,7 @@ async function setupView(t, { actions = {}, activity = null, task = null, row = 
   };
   const record = (name) => async (...args) => { writes.push([name, ...args]); return {}; };
   const api = {
-    answer: record('answer'), comment: record('comment'), stage: record('stage'), start: record('start'),
+    answer: record('answer'), dismissQuestion: record('dismissQuestion'), comment: record('comment'), stage: record('stage'), start: record('start'),
     hold: record('hold'), status: record('status'), move: record('move'), create: record('create'),
     task: task || (async (id) => ({ ...board().tasks.find((one) => one.id === id), body: 'The **address** step is done.' })),
     activity: activity || (async () => ({ events: [
@@ -257,6 +257,20 @@ test("a question is also answered in words on the task's page", async (t) => {
   await submit(button(q, 'Answer'));
   await settle();
   assert.deepEqual(writes.at(-1), ['answer', 'tk_carrier', [], 'DHL for the EU only', 1]);
+});
+
+test("a question is dismissed on its card, and on the task's page with a word", async (t) => {
+  const { harness, c, tap, settle, card, button, writes, boardMod } = await setupView(t);
+  await tap(button(card('tk_carrier'), 'Dismiss'));
+  await settle();
+  assert.deepEqual(writes.at(-1), ['dismissQuestion', 'tk_carrier', '', 1]);
+  await harness.act(() => boardMod.openBoardTask('tk_carrier', 'webshop'));
+  await settle();
+  const q = c.querySelector('.phone-task-q');
+  await harness.input(harness.getByRole(q, 'textbox', { name: 'Answer in words' }), 'not now');
+  await tap(button(q, 'Dismiss'));
+  await settle();
+  assert.deepEqual(writes.at(-1), ['dismissQuestion', 'tk_carrier', 'not now', 1]);
 });
 
 test('Move out of a custom column lands where it was sent, as the desktop drop does', async (t) => {
