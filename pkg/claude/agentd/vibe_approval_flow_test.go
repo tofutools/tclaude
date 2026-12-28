@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -73,5 +74,30 @@ func TestVibeMorph_AutoApproveNeedsTclaudesSandbox(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "unconfined_approval")
 
 	rec = f.AsHuman().Morph(agentID, map[string]any{"approval": "ask", "dry_run": true})
-	assert.NotEqual(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// The morph judges the sandbox the agent's next relaunch actually runs in. A
+// pi agent inside tclaude's sandbox may move to auto; while a temporary
+// sandbox unlock stands the wall down for its relaunches, it may not.
+func TestMorph_ConfinedOnlyApprovalFollowsTheRelaunchSandbox(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	resp, _ := spawnPi(t, f, "crew", map[string]any{
+		"name": "pi-walled", "approval": harness.PiApprovalAsk, "sandbox_implementation": "tclaude-layer",
+	})
+
+	rec := f.AsHuman().Morph(resp.AgentID, map[string]any{"approval": harness.PiApprovalAuto, "dry_run": true})
+	assert.Equal(t, http.StatusOK, rec.Code, "confined relaunch: %s", rec.Body.String())
+
+	override := harness.PiSandboxOff
+	require.NoError(t, db.SetTemporaryHarnessBuiltinModeForConv(
+		resp.ConvID, harness.PiSandboxOff, "tclaude-layer", "test", &override))
+	rec = f.AsHuman().Morph(resp.AgentID, map[string]any{"approval": harness.PiApprovalAuto})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "unconfined_approval")
+	rp, err := db.AgentRelaunchProfileForConv(resp.ConvID)
+	require.NoError(t, err)
+	require.NotNil(t, rp.ApprovalPolicy)
+	assert.Equal(t, harness.PiApprovalAsk, *rp.ApprovalPolicy, "a refused morph records nothing")
 }

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 )
@@ -760,11 +759,7 @@ func handleMorph(w http.ResponseWriter, r *http.Request, targetConv string, self
 	// A newly chosen confined-only posture needs tclaude's sandbox, for a
 	// human caller too, as on spawn. The cross-harness plan checked its own.
 	if !cross && target.Approval != nil && (before.Approval == nil || *before.Approval != *target.Approval) {
-		implementation := sandboxpolicy.Implementation("")
-		if rp, perr := db.AgentRelaunchProfileForConv(targetConv); perr == nil && rp != nil && rp.SandboxImplementation != nil {
-			implementation = sandboxpolicy.Implementation(strings.TrimSpace(*rp.SandboxImplementation))
-		}
-		if failure := morphApprovalConfinementFailure(h, *target.Approval, implementation); failure != nil {
+		if failure := morphApprovalConfinementFailure(targetConv, h, *target.Approval); failure != nil {
 			writeSpawnFailure(w, failure)
 			return
 		}

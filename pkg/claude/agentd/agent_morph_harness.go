@@ -137,11 +137,24 @@ func cloneRelaunchProfile(p *db.AgentRelaunchProfile) (db.AgentRelaunchProfile, 
 // the morph is where a newly chosen posture meets the rule. A morph carries no
 // "Allow launch with unenforced rules": an unconfined agent gets such a
 // posture only from a fresh spawn where the human ticks it.
-func morphApprovalConfinementFailure(h *harness.Harness, approval string, implementation sandboxpolicy.Implementation) *spawnFailure {
-	if err := session.RequireConfinementForApproval(h, approval, implementation.UsesTclaudeLayer(), false, false); err != nil {
+func morphApprovalConfinementFailure(convID string, h *harness.Harness, approval string) *spawnFailure {
+	if err := session.RequireConfinementForApproval(h, approval, morphRelaunchConfined(convID), false, false); err != nil {
 		return &spawnFailure{Status: http.StatusForbidden, Kind: "unconfined_approval", Msg: err.Error()}
 	}
 	return nil
+}
+
+// morphRelaunchConfined reports whether the agent's next relaunch runs inside
+// tclaude's sandbox: the implementation its relaunch resolves to, with the
+// conversation fallback composed in and a temporary sandbox unlock applied,
+// which stands the outer wall down for the launch. A profile that cannot be
+// read counts as unconfined.
+func morphRelaunchConfined(convID string) bool {
+	cfg, err := durableRelaunchConfigForConv(convID)
+	if err != nil || cfg == nil {
+		return false
+	}
+	return sandboxpolicy.Implementation(cfg.activeSandboxImplementation()).UsesTclaudeLayer()
 }
 
 func crossMorphFailure(status int, kind, msg string) *spawnFailure {
@@ -235,7 +248,7 @@ func planCrossHarnessMorph(convID string, dst *harness.Harness, target db.AgentM
 	if fail != nil {
 		return nil, fail
 	}
-	if fail := morphApprovalConfinementFailure(dst, *target.Approval, implementation); fail != nil {
+	if fail := morphApprovalConfinementFailure(convID, dst, *target.Approval); fail != nil {
 		return nil, fail
 	}
 	if fail := sandboxImplementationPostureFailure(dst.Name, string(implementation)); fail != nil {
