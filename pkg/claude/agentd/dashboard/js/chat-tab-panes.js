@@ -9,7 +9,7 @@ import { sendingIn, withPicks } from './chat-tab-choices.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js';
-import { canPropose, ProposeLine, proposing } from './chat-tab-propose.js';
+import { ProposeLine, ToConfirm, doneItems, proposing, settling } from './chat-tab-propose.js';
 import { aboutOf, statusWords } from './faces.js';
 import { Arrows, threadPlaces, useJump } from './chat-tab-news.js';
 import { alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
@@ -167,7 +167,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fres
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
   const mine = canWrite(channel) ? writing : null;
   const reading = useReading();
-  const done = !!first?.state?.done;
+  const can = settling(first, channel);
   const count = first?.state?.replies ?? posts.length;
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
@@ -194,15 +194,17 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fres
     <div class="chat-head"><div class="chat-head-name">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
       <h2 class="chat-title">Thread</h2>
-      ${status && threadStatus(status).kind !== 'open' && html`<${ThreadStatus} thread=${status} />`}
+      ${status && threadStatus(status).kind !== 'open' && !toConfirm(status) && html`<${ThreadStatus} thread=${status} />`}
       </div><div class="chat-head-tools">
-      ${mine && first && !first.deleted_at && !toConfirm(first.state) && html`${canPropose(first) && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}<${Button} size="sm" variant=${done || first.author !== OPERATOR ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : canPropose(first) ? 'Mark done' : '✓ Mark done'}<//>`}
+      ${can.propose && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}
+      ${can.mark && html`<${Button} size="sm" variant=${can.mark === 'reopen' || first.author !== OPERATOR ? '' : 'success'} class="chat-done" onClick=${() => writing.actions.setDone(first.id, can.mark === 'done')}>${can.mark === 'reopen' ? 'Reopen' : can.propose ? 'Mark done' : '✓ Mark done'}<//>`}
       ${onMute && first && !along && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
       <${MembersButton} writing=${writing} />
-      ${!writing.phone && ready && first && html`<${PlaceMenu} place=${first.id} feed=${feed} what="thread" items=${channel && writing.actions.copyLink ? [{ key: 'link', label: 'Copy link', run: () => writing.actions.copyLink(chatLocation(channel.id, first.id)) }] : []} />`}
+      ${!writing.phone && ready && first && html`<${PlaceMenu} place=${first.id} feed=${feed} what="thread" items=${[...doneItems(first, can, writing.actions), ...(channel && writing.actions.copyLink ? [{ key: 'link', label: 'Copy link', run: () => writing.actions.copyLink(chatLocation(channel.id, first.id)) }] : [])]} />`}
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div></div>
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
+    <${ToConfirm} first=${first} actions=${can.confirm ? writing.actions : null} />
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${ready && first && writing.actions.newThread && copying.value?.thread === first.id && html`<${NewThreadPanel} key="copying" feed=${feed} actions=${writing.actions} phone=${!!writing.phone} />`}
     ${phase === 'ready' && html`<${PostList} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
