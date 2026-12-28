@@ -258,6 +258,8 @@ class Partition:
 def build(go, build_args, logs, cover, pkg_dirs):
     """The test binary of each package, built by one go command, so side by side."""
     cmd = [go, "test", "-c", "-o", str(logs) + os.sep, *build_args]
+    if os.environ.get("TCLAUDE_AGENTD_TEST_GCFLAGS"):  # for agentd only, and only in these test binaries
+        cmd.append(f"-gcflags={MODULE}{AGENTD}={os.environ['TCLAUDE_AGENTD_TEST_GCFLAGS']}")
     if cover:
         cmd += ["-cover", "-coverpkg=./" + AGENTD]  # a package of flow tests has no code itself
     cmd += ["./" + pkg_dir for pkg_dir in pkg_dirs]
