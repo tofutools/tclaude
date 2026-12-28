@@ -55,6 +55,7 @@ jobs:
       # no history. A full fetch of every branch cost ~15s.
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         env:
           # Not the account's or the machine's git config.
           GIT_CONFIG_GLOBAL: ${{ runner.temp }}/release-gitconfig

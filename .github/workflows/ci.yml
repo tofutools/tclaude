@@ -28,6 +28,7 @@ jobs:
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read # the PR's labels, for the ci:macos opt-in
@@ -47,6 +48,7 @@ jobs:
       run_proxy_posture_e2e: ${{ steps.diff.outputs.run_proxy_posture_e2e }}
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 2
       # The harness-smoke verdicts come from scripts/ci/affected's import
@@ -102,8 +104,10 @@ jobs:
   docs:
     name: mkdocs --strict
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
       - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
@@ -115,8 +119,10 @@ jobs:
   learn-commands:
     name: Learn commands
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -143,9 +149,11 @@ jobs:
     if: needs.changes.outputs.run_sandbox_v2_seatbelt_smoke == 'true'
     name: Sandbox v2 Seatbelt smoke
     runs-on: ${{ fromJSON(needs.changes.outputs.macos_runner) }}
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Sandbox v2 Seatbelt smoke
         uses: ./.github/actions/seatbelt-smoke
@@ -155,6 +163,7 @@ jobs:
     if: needs.changes.outputs.run_test == 'true'
     name: Test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       # One red shard must not cancel its siblings — the point of sharding is
       # seeing exactly which slice fails.
@@ -181,6 +190,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           # Two commits, not one: for a pull_request event actions/checkout
           # builds the merge ref, so HEAD^1 is the base branch commit this PR
@@ -244,9 +254,11 @@ jobs:
     if: needs.changes.outputs.run_copilot_smoke == 'true'
     name: Copilot CLI smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           # This job runs `npm install --global` and then a third-party CLI.
           # Neither has any business seeing a persisted git credential, and the
@@ -349,9 +361,11 @@ jobs:
     if: needs.changes.outputs.run_gemini_smoke == 'true'
     name: Gemini CLI smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           # This job runs `npm install --global` and then a third-party CLI.
           persist-credentials: false
@@ -412,9 +426,11 @@ jobs:
     if: needs.changes.outputs.run_pi_smoke == 'true'
     name: pi smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           # This job runs `npm install --global` and then a third-party CLI.
           persist-credentials: false
@@ -495,6 +511,7 @@ jobs:
     if: always()
     needs: [changes, docs, learn-commands, lint, sandbox-v2-smoke, sandbox-v2-seatbelt-smoke, test, copilot-smoke, gemini-smoke, pi-smoke, filtered-proxy-smoke, proxy-posture-e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Require the checks for this change
         env:

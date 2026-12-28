@@ -13,9 +13,11 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -36,9 +38,11 @@ jobs:
   vet:
     name: Vet (darwin, e2e drive)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Set up Go
         uses: actions/setup-go@v7
