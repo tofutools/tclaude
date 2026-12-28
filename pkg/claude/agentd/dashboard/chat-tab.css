@@ -1002,7 +1002,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-post-main > .chat-prs { margin: 3px 0 2px; }
 .chat-tasks:has(> .chat-prs) { display: flex; align-items: flex-end; gap: 8px; }
 .chat-tasks:has(> .chat-prs) > :not(.chat-prs) { flex: 0 1 auto; min-width: 0; }
-.chat-tasks > .chat-prs { flex: 0 1 auto; max-width: 50%; padding-block: 3px; }
+.chat-tasks > .chat-prs { flex: none; max-width: 50%; padding-block: 3px; }
 .chat-prs-more { padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-prs-more:hover { background: var(--ui-menu-hover); color: var(--ui-text); }
 .chat-post-folded .chat-prs { flex: none; flex-wrap: nowrap; font-size: 12px; }
