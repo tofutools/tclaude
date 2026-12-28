@@ -401,7 +401,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 /* The signs of what one can do with a post (chat-tab-post-signs.js). */
 .chat-post-sign { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .chat-post-sign:is([data-sign="done"], [data-sign="propose"]) { color: #3fb950; }
-.chat-post-sign[data-sign="task"] { color: var(--ui-on); }
+.chat-post-sign[data-sign="task"] { color: #58a6ff; }
 .chat-post-sign[data-sign="edit"] { color: var(--ui-warn-text); }
 .chat-post-sign[data-sign="delete"] { color: var(--ui-danger); }
 .chat-post-tools .chat-post-sign { height: 1lh; }
