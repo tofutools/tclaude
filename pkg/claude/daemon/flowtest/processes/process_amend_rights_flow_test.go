@@ -29,7 +29,7 @@ func newAmendRights(t *testing.T, fallback *model.PerformerFallback) *amendRight
 	f.HaveGroup("crew")
 	_, err := db.SetAgentGroupDefaultCwd("crew", t.TempDir())
 	require.NoError(t, err)
-	a := &amendRights{chatFlow: &flowtest.ChatFlow{T: t, F: f}, agent: "sat1-1111-2222-3333-4444"}
+	a := &amendRights{ChatFlow: &flowtest.ChatFlow{T: t, F: f}, agent: "sat1-1111-2222-3333-4444"}
 	flowtest.HavePerformerAgent(t, f, "crew", amendDev, "dana", "dev", "idle")
 	flowtest.HavePerformerAgent(t, f, "crew", a.agent, "tina", "scribe", "idle")
 	a.has(agentd.PermProcessRunsManage)
