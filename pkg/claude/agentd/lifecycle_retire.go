@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -154,7 +155,7 @@ func handleGroupRetire(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		alive, _ := session.LiveTmuxSessions()
 		selected = map[string]struct{}{}
 		for _, member := range members {
-			online, status := convLiveStatus(member.ConvID, alive)
+			online, status := core.ConvLiveStatus(member.ConvID, alive)
 			if filter.matchesConv(member.ConvID, online, status) {
 				selected[member.ConvID] = struct{}{}
 				affected = append(affected, member.ConvID)
@@ -327,7 +328,7 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 					return // not in the explicit selection — omit
 				}
 			case filter != nil:
-				online, status := convLiveStatus(m.ConvID, alive)
+				online, status := core.ConvLiveStatus(m.ConvID, alive)
 				if !filter.matchesConv(m.ConvID, online, status) {
 					return // filtered out — omit from the response
 				}
@@ -505,7 +506,7 @@ func finishRetiredConv(convID string, shutdown, deleteWorktree bool, wt agentWor
 type retireStatusFilter map[string]bool
 
 // validRetireStatuses is the closed vocabulary of ?status= tokens — the
-// outputs of normalizeMemberStatus. Kept in sync with that switch: an
+// outputs of core.NormalizeMemberStatus. Kept in sync with that switch: an
 // unknown token is rejected rather than silently matching nobody.
 var validRetireStatuses = map[string]bool{
 	"offline": true, "idle": true, "working": true, "awaiting": true, "error": true,
@@ -548,7 +549,7 @@ func (f retireStatusFilter) matches(online bool, status string) bool {
 	if f == nil {
 		return true
 	}
-	return f[normalizeMemberStatus(online, status)]
+	return f[core.NormalizeMemberStatus(online, status)]
 }
 
 // matchesConv is matches for a real member. An external steward runs outside
@@ -560,46 +561,6 @@ func (f retireStatusFilter) matchesConv(convID string, online bool, status strin
 		return true
 	}
 	return f.matches(online, status) && !db.IsExternalStewardConv(convID)
-}
-
-// normalizeMemberStatus folds a member's (online, hook-status) pair into
-// the single token the retire filter keys on — the SAME mapping the
-// dashboard snapshot renders, so a "retire idle agents" palette command
-// retires exactly the rows the human sees marked idle. An offline member
-// (no live session) is "offline" regardless of its frozen hook status;
-// an online member reports its hook status, with the two awaiting_*
-// variants collapsed to "awaiting".
-func normalizeMemberStatus(online bool, status string) string {
-	if !online {
-		return "offline"
-	}
-	switch status {
-	case session.StatusAwaitingPermission, session.StatusAwaitingInput:
-		return "awaiting"
-	default:
-		return status
-	}
-}
-
-// convLiveStatus resolves a conv's (online, hook-status) from the
-// pre-fetched alive set — the snapshot-shaped twin of isConvOnlineIn /
-// stateForConvIn used by the retire status filter. online is true when
-// any of the conv's session rows names a live tmux session; status is
-// that live row's hook status (empty for an offline conv).
-func convLiveStatus(convID string, alive map[string]struct{}) (bool, string) {
-	rows, err := db.FindSessionsByConvID(convID)
-	if err != nil {
-		return false, ""
-	}
-	for _, r := range rows {
-		if r.TmuxSession == "" {
-			continue
-		}
-		if _, ok := alive[r.TmuxSession]; ok {
-			return true, r.Status
-		}
-	}
-	return false, ""
 }
 
 // summarizeRetireOutcome renders the parts of a retireConvOutcome the

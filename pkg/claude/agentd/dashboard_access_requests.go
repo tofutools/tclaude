@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Access requests — the in-dashboard home of the human-approval flow.
@@ -379,7 +380,7 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 	case approvalPickApprove, approvalPickAlways, approvalPickAlwaysScoped, approvalPickDeny:
 		sent, fail := decideApproval(req, decision)
 		if fail != nil {
-			fail.write(w)
+			fail.Write(w)
 			return
 		}
 		if sent {
@@ -436,28 +437,28 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 // always-allow persistence happen exactly once for the decision that took
 // effect. sent says the decision was queued: false when another was
 // already.
-func decideApproval(req *approvalRequest, decision string) (sent bool, fail *humanReplyFailure) {
+func decideApproval(req *approvalRequest, decision string) (sent bool, fail *core.HumanReplyFailure) {
 	var outcome approvalOutcome
 	switch decision {
 	case approvalPickApprove:
 		outcome = outcomeApprove
 	case approvalPickAlways:
 		if !req.autoGrantable {
-			return false, replyFail(http.StatusForbidden, "not_grantable", "this permission is not eligible for \"always allow\"")
+			return false, core.ReplyFail(http.StatusForbidden, "not_grantable", "this permission is not eligible for \"always allow\"")
 		}
 		outcome = outcomeApproveAlways
 	case approvalPickAlwaysScoped:
 		if !req.autoGrantable || !isScopedAutoGrantableSlug(req.perm) {
-			return false, replyFail(http.StatusForbidden, "not_grantable", "this permission is not eligible for \"always allow\"")
+			return false, core.ReplyFail(http.StatusForbidden, "not_grantable", "this permission is not eligible for \"always allow\"")
 		}
 		if req.scopeJSON == "" {
-			return false, replyFail(http.StatusBadRequest, "invalid_arg", errScopedAlwaysUnavailable.Error())
+			return false, core.ReplyFail(http.StatusBadRequest, "invalid_arg", errScopedAlwaysUnavailable.Error())
 		}
 		outcome = outcomeApproveAlwaysScoped
 	case approvalPickDeny:
 		outcome = outcomeDeny
 	default:
-		return false, replyFail(http.StatusBadRequest, "invalid_arg", "decision must be approve, always, always_scoped or deny")
+		return false, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "decision must be approve, always, always_scoped or deny")
 	}
 	select {
 	case req.decision <- outcome:

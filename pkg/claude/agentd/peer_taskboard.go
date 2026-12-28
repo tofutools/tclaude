@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -186,9 +187,9 @@ func peerPrincipalName(actor string) string {
 	}
 	node, agentID, isAgent := strings.Cut(rest, "/agent:")
 	if isAgent {
-		return "agent " + proto.SafeName(agentID, false) + " of " + peerRequesterLabel(node)
+		return "agent " + proto.SafeName(agentID, false) + " of " + core.PeerRequesterLabel(node)
 	}
-	return "the operator of " + peerRequesterLabel(node)
+	return "the operator of " + core.PeerRequesterLabel(node)
 }
 
 // taskboardPeerNode names the linked node behind a request as this node

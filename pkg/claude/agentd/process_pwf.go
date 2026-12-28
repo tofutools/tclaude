@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
@@ -237,19 +238,19 @@ func isPWFNotFound(err error) bool {
 // pwfImportView is the review an importer acts on: what the workflow is,
 // who signed it, what it needs, and what importing would change locally.
 type pwfImportView struct {
-	Title      string             `json:"title"`
-	Summary    string             `json:"summary,omitempty"`
-	Author     string             `json:"author,omitempty"`
-	Licence    string             `json:"licence,omitempty"`
-	Root       string             `json:"root"`
-	RootID     string             `json:"rootId"`
-	Readme     string             `json:"readme,omitempty"`
-	Signatures []pwfSignatureView `json:"signatures"`
-	Params     []pwf.Param        `json:"params"`
-	Roles      []pwf.Use          `json:"roles"`
-	Programs   []pwf.Program      `json:"programs"`
-	Assignees  []pwf.Use          `json:"assignees"`
-	Humans     []string           `json:"humans"`
+	Title      string                  `json:"title"`
+	Summary    string                  `json:"summary,omitempty"`
+	Author     string                  `json:"author,omitempty"`
+	Licence    string                  `json:"licence,omitempty"`
+	Root       string                  `json:"root"`
+	RootID     string                  `json:"rootId"`
+	Readme     string                  `json:"readme,omitempty"`
+	Signatures []core.PwfSignatureView `json:"signatures"`
+	Params     []pwf.Param             `json:"params"`
+	Roles      []pwf.Use               `json:"roles"`
+	Programs   []pwf.Program           `json:"programs"`
+	Assignees  []pwf.Use               `json:"assignees"`
+	Humans     []string                `json:"humans"`
 	// Problems keep the workflow from running as carried (pwf
 	// Archive.Problems): it imports all the same, and a run refuses to start
 	// until they are fixed here.
@@ -282,14 +283,6 @@ type pwfImportView struct {
 	ReviewDigest string `json:"reviewDigest"`
 }
 
-type pwfSignatureView struct {
-	KeyID  string `json:"keyId"`
-	Status string `json:"status"`
-	// Trust is "this node", "known peer <name>" or "unknown key", decided by
-	// the public key alone; empty unless the signature is valid.
-	Trust string `json:"trust,omitempty"`
-}
-
 // pwfTemplateImported is one template's import status:
 //   - new: not stored here; it is stored (as head when Head).
 //   - identical: this exact version is already stored (and is the head when
@@ -320,7 +313,7 @@ type pwfTemplateImported struct {
 func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 	// A .paf carries whole conversations, so the body is spooled to disk under
 	// the agent transfer limit; a .pwf keeps its own, smaller bound.
-	r.Body = http.MaxBytesReader(w, r.Body, max(maxPWFUpload, agentTransferLimit()))
+	r.Body = http.MaxBytesReader(w, r.Body, max(maxPWFUpload, core.AgentTransferLimit()))
 	r = withApprovalFacts(r, func(body []byte) string { return processImportApprovalFacts(r, body) })
 	caller, ok := requirePermission(w, r, PermProcessTemplatesManage)
 	if !ok {
@@ -451,7 +444,7 @@ func handleProcessImport(w http.ResponseWriter, r *http.Request) {
 		if row.Status == "identical" {
 			continue
 		}
-		if id := planned[row.Ref].Tmpl.ID; refuseLockedForAgent(w, r, resourceKindProcess, id, "process template "+id) {
+		if id := planned[row.Ref].Tmpl.ID; refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
 			return
 		}
 	}
@@ -577,7 +570,7 @@ func pwfImportPreview(ctx context.Context, fs *store.FS, a *pwf.Archive, fileDig
 		Params: wf.Params, Roles: wf.Roles, Programs: wf.Programs, Assignees: wf.Assignees, Humans: wf.Humans,
 		Problems:   append([]string{}, a.Problems...),
 		Paths:      append([]pwf.PathFinding{}, a.Paths...),
-		Signatures: pwfSignatureViews(a.Signatures), RoleMap: []pwfRoleMapping{}, LocalRoles: local,
+		Signatures: core.PwfSignatureViews(a.Signatures), RoleMap: []pwfRoleMapping{}, LocalRoles: local,
 		Rename: opts.Rename, Group: opts.Group,
 	}
 	if pwfRefusedUnsigned(a) {
@@ -647,40 +640,4 @@ func pwfRefusedUnsigned(a *pwf.Archive) bool {
 		return false
 	}
 	return !slices.ContainsFunc(a.Signatures, func(s paf.SignatureResult) bool { return s.Status == paf.SignatureValid })
-}
-
-// pwfSignatureViews labels valid signatures by key: this node, a known
-// federation peer, or unknown. Labels the file asserts are never trusted.
-func pwfSignatureViews(results []paf.SignatureResult) []pwfSignatureView {
-	views := []pwfSignatureView{}
-	var self string
-	if id, err := proto.LoadIdentity(FederationKeyPath()); err == nil {
-		self = id.ID()
-	}
-	var peers []db.FederationPeer
-	if _, err := os.Stat(db.DBPath()); err == nil {
-		peers, _ = db.ListFederationPeers()
-	}
-	for _, res := range results {
-		v := pwfSignatureView{KeyID: res.Signature.KeyID, Status: string(res.Status)}
-		if res.Status == paf.SignatureValid {
-			pub := res.Signature.PublicKey
-			id := proto.InstanceID(pub)
-			v.Trust = "unknown key"
-			if id == self {
-				v.Trust = "this node"
-			}
-			for _, p := range peers {
-				if p.InstanceID == id && bytes.Equal(p.PubKey, pub) {
-					name := p.Label
-					if name == "" {
-						name = p.Name
-					}
-					v.Trust = strings.TrimSpace("known peer " + name)
-				}
-			}
-		}
-		views = append(views, v)
-	}
-	return views
 }

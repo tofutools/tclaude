@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -432,7 +433,7 @@ func runSlashOrchestration(w http.ResponseWriter, r *http.Request, target, calle
 	reason := slashReason(label, caller, target)
 	if a := peerActionFromRequest(r); a != nil {
 		// A peer's action names the target as its caller: say who drove it.
-		reason = label + " (" + peerRequesterLabel(a.peer) + ")"
+		reason = label + " (" + core.PeerRequesterLabel(a.peer) + ")"
 	}
 	transport, failure := dispatchSlashCommand(
 		target, slash, body.FollowUp, reason)

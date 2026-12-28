@@ -2,8 +2,10 @@ package core
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -72,4 +74,9 @@ func FedCatalogFor(peer string) (*proto.CatalogPayload, time.Time, error) {
 		return nil, at, err
 	}
 	return &cat, at, nil
+}
+
+// FederationKeyPath is where this instance's signing key lives.
+func FederationKeyPath() string {
+	return filepath.Join(config.DataDir(), "federation", "instance.key")
 }

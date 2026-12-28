@@ -194,7 +194,7 @@ func stagePeerDownloadFile(w http.ResponseWriter, sub *http.Request, serve http.
 		writeError(w, http.StatusInternalServerError, "io", "stage download")
 		return
 	}
-	out := &peerDownloadFile{limit: agentTransferLimit(), header: make(http.Header), file: f}
+	out := &peerDownloadFile{limit: core.AgentTransferLimit(), header: make(http.Header), file: f}
 	serve.ServeHTTP(out, sub)
 	closeErr := f.Close()
 	if out.status == 0 {
@@ -347,7 +347,7 @@ var stagePeerDownload = func(ctx context.Context, peer *db.FederationPeer, targe
 		return peerDownloadStaged{}, reply.Status, &peerDownloadRefused{body: reply.Body}
 	}
 	var staged peerDownloadStaged
-	if json.Unmarshal(reply.Body, &staged) != nil || !strings.HasPrefix(staged.ID, peerDownloadPrefix) || staged.Size < 0 || staged.Size > agentTransferLimit() {
+	if json.Unmarshal(reply.Body, &staged) != nil || !strings.HasPrefix(staged.ID, peerDownloadPrefix) || staged.Size < 0 || staged.Size > core.AgentTransferLimit() {
 		return peerDownloadStaged{}, http.StatusBadGateway, errors.New("peer returned an invalid reply")
 	}
 	return staged, http.StatusOK, nil

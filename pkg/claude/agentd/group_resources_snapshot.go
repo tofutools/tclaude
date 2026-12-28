@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // One resource state model for a group's things (tcl-1lth8e): the
@@ -84,7 +85,7 @@ func groupResourcesSnapshot(groups []*db.AgentGroup, alive map[string]struct{}, 
 	out := groupPageResources(active)
 	out = append(out, groupDrawingBoardResources(active)...)
 	out = append(out, groupProcessResources(active)...)
-	for _, kind := range []string{resourceKindDrawingBoard, resourceKindProcess} {
+	for _, kind := range []string{resourceKindDrawingBoard, core.ResourceKindProcess} {
 		locked, err := db.GroupResourceLocks(kind)
 		if err != nil {
 			slog.Warn("group resources: locks unavailable", "kind", kind, "error", err)
@@ -340,7 +341,7 @@ func groupProcessResources(active map[int64]*db.AgentGroup) []groupResource {
 			slog.Debug("group resources: active runs past the read cap are not counted", "group_id", groupID, "cap", len(runs))
 		}
 		for _, run := range runs {
-			id := processRunTemplateID(run.TemplateRef)
+			id := core.ProcessRunTemplateID(run.TemplateRef)
 			if running[id] == 0 {
 				order = append(order, id)
 			}
@@ -355,7 +356,7 @@ func groupProcessResources(active map[int64]*db.AgentGroup) []groupResource {
 				return
 			}
 			seen[id] = true
-			r := groupResource{Kind: resourceKindProcess, ID: id, GroupID: groupID, Title: id, State: resourceStateClosed, Pinned: pinned,
+			r := groupResource{Kind: core.ResourceKindProcess, ID: id, GroupID: groupID, Title: id, State: resourceStateClosed, Pinned: pinned,
 				LastAt: resourceTime(lastRun[id])}
 			if pinned {
 				r.CreatedAt = resourceTime(pinnedAt[groupID][id])
@@ -373,13 +374,6 @@ func groupProcessResources(active map[int64]*db.AgentGroup) []groupResource {
 		}
 	}
 	return out
-}
-
-// processRunTemplateID is the template id of a run's template ref
-// (<id>@sha256:<hash>).
-func processRunTemplateID(ref string) string {
-	id, _, _ := strings.Cut(ref, "@")
-	return id
 }
 
 func pluralCount(n int, what string) string {

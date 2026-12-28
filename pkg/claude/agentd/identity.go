@@ -427,14 +427,11 @@ const (
 	PermSelfTags       = "self.tags"
 	PermSelfDirRepair  = "self.dir-repair"
 	PermSelfMorph      = "self.morph"
-	PermSelfProcess    = "self.process"
 	PermSelfPage       = "self.page"
 	// Live pages another member of the page's group showed (pages_share.go).
 	PermGroupsPagesRead              = "groups.pages.read"
 	PermGroupsPagesPatch             = "groups.pages.patch"
 	PermGroupsPagesManage            = "groups.pages.manage"
-	PermAgentProcess                 = "agent.process"
-	PermGroupsMembersProcess         = "groups.members.process"
 	PermAgentMorph                   = "agent.morph"
 	PermGroupsMembersMorph           = "groups.members.morph"
 	PermAgentReincarnate             = "agent.reincarnate"
@@ -544,20 +541,15 @@ const (
 	// Draft is intentionally separate from Manage: a dashboard-summoned scribe
 	// may propose a validated profile for human review, but cannot persist it,
 	// assign it, or use it to launch an agent.
-	PermSandboxProfilesDraft   = "sandbox-profiles.draft"
-	PermRolesManage            = "roles.manage"
-	PermPromptsManage          = "prompts.manage"
-	PermProcessAdvance         = "process.advance"
-	PermProcessTemplatesRead   = "process.templates.read"
-	PermProcessTemplatesManage = "process.templates.manage"
-	PermProcessRunsRead        = "process.runs.read"
-	PermProcessRunsManage      = "process.runs.manage"
-	PermProcessRunsStart       = "process.runs.start"
-	PermTriggersRead           = "triggers.read"
-	PermTriggersManage         = "triggers.manage"
-	PermGroupsTriggersRead     = "groups.triggers.read"
-	PermGroupsTriggersManage   = "groups.triggers.manage"
-	PermHumanClipboard         = "human.clipboard"
+	PermSandboxProfilesDraft = "sandbox-profiles.draft"
+	PermRolesManage          = "roles.manage"
+	PermPromptsManage        = "prompts.manage"
+	PermProcessAdvance       = "process.advance"
+	PermTriggersRead         = "triggers.read"
+	PermTriggersManage       = "triggers.manage"
+	PermGroupsTriggersRead   = "groups.triggers.read"
+	PermGroupsTriggersManage = "groups.triggers.manage"
+	PermHumanClipboard       = "human.clipboard"
 	// PermSettingsDefaultModel gates writing the user-level default
 	// model into ~/.claude/settings.json — a file in the human's home
 	// that also carries hooks and permission config, so not

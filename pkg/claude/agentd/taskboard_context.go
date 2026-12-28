@@ -147,7 +147,7 @@ func handleTaskboardContext(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "db", err.Error())
 			return
 		}
-		if _, o, _, err := taskboardOptions(g.ID); err == nil {
+		if _, o, _, err := core.TaskboardOptions(g.ID); err == nil {
 			entry.Process = o.Process
 		}
 		view.Groups = append(view.Groups, entry)

@@ -376,7 +376,7 @@ func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c 
 	by := taskboardCallerName(r)
 	var b strings.Builder
 	if author := taskboardPeerAuthor(r); author != "" {
-		b.WriteString(peerFollowUpBanner(author))
+		b.WriteString(core.PeerFollowUpBanner(author))
 	}
 	fmt.Fprintf(&b, "%s commented on task %s %q in %s:\n\n%s\n\n", by, t.ID, t.Title, g.Name, c.Body)
 	if files, err := db.ListGroupTaskCommentAttachments(t.ID); err == nil && len(files[c.ID]) > 0 {

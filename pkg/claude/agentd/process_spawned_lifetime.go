@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
@@ -39,7 +40,7 @@ var processSpawnedReaperMu sync.Mutex
 var processSpawnedTeardowns sync.WaitGroup
 
 // processSpawnedSettledFn is the settled check, swappable in tests.
-var processSpawnedSettledFn = liveAWBReadyAgentSettled
+var processSpawnedSettledFn = core.LiveAWBReadyAgentSettled
 
 var errProcessSpawnedBusy = errors.New("spawned performer is no longer settled")
 

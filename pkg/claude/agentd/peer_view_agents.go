@@ -172,13 +172,13 @@ var agentPeerViewRoutes = map[string]agentPeerViewRoute{
 	"POST /api/groups/{name}/rename":     {slugs: []string{PermGroupsRename}, target: agentViewGroup},
 	"GET /api/groups/{name}/attachment":  {slugs: []string{PermGroupsAttachment}, target: agentViewGroup},
 	"POST /api/groups/{name}/attachment": {slugs: []string{PermGroupsAttachment}, target: agentViewGroup},
-	// Process runs (process_peer_runs.go): reads node-wide and redacted; a
+	// Process runs (peer_process_runs.go): reads node-wide and redacted; a
 	// start scoped to a group or one agent, owned by the agent's node.
 	"GET /v1/process/runs":             {slugs: []string{PermProcessRunsRead}, target: agentViewNode},
 	"GET /v1/process/runs/{id}":        {slugs: []string{PermProcessRunsRead}, target: agentViewNode},
 	"GET /v1/process/runs/{id}/events": {slugs: []string{PermProcessRunsRead}, target: agentViewNode},
 	"POST /v1/process/runs":            {slugs: []string{PermProcessRunsStart, PermAgentProcess}, runScope: true},
-	// Manage verbs on program-free runs (process_peer_manage.go). An agent
+	// Manage verbs on program-free runs (peer_process_manage.go). An agent
 	// never decides, a decision being a human gate, and never assigns: the
 	// assignee is in the body, outside the footprint its node checked.
 	"POST /v1/process/runs/{id}/pause":           {slugs: []string{PermProcessRunsManage}, target: agentViewNode},

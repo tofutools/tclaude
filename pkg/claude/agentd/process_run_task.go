@@ -125,7 +125,7 @@ func resolveProcessRunTask(w http.ResponseWriter, r *http.Request, request *proc
 	if groupRef == "" && strings.TrimSpace(request.Agent) == "" {
 		request.Group = group.Name
 	} else if groupRef != "" {
-		named, err := resolveGroupToken(groupRef)
+		named, err := core.ResolveGroupToken(groupRef)
 		if err != nil || named == nil || named.ID != group.ID {
 			writeError(w, http.StatusBadRequest, "process_run_task_group",
 				fmt.Sprintf("task %s is on %s's board: run its process in %s", id, group.Name, group.Name))
@@ -161,7 +161,7 @@ func processRunTaskScopeFits(w http.ResponseWriter, task *db.GroupTask, scope db
 		return true
 	}
 	group, err := db.GetAgentGroupByID(task.GroupID)
-	if err == nil && group != nil && activeGroupMember(group, scope.AgentID) != "" {
+	if err == nil && group != nil && core.ActiveGroupMember(group, scope.AgentID) != "" {
 		return true
 	}
 	writeError(w, http.StatusBadRequest, "process_run_task_group",
@@ -354,7 +354,7 @@ func taskProcessChoice(task *db.GroupTask) string {
 	case db.GroupTaskProcessNone:
 		return ""
 	case "":
-		_, opts, _, err := taskboardOptions(task.GroupID)
+		_, opts, _, err := core.TaskboardOptions(task.GroupID)
 		if err != nil {
 			return ""
 		}

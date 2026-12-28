@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -74,7 +75,7 @@ func handlePAFPublish(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = scratch.Close(); _ = os.Remove(scratch.Name()) }()
 	producer := paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()}
-	p, err := privacy.PreparePublication(a, scratch, opts, producer, pafContextRecordLimit())
+	p, err := privacy.PreparePublication(a, scratch, opts, producer, core.PafContextRecordLimit())
 	if err != nil {
 		writeError(w, 422, "publish", err.Error())
 		return

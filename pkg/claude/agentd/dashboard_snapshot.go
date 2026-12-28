@@ -507,11 +507,11 @@ func cronJobToView(j *db.AgentCronJob, groupNames map[int64]string) dashboardCro
 	// A linked node's job is labelled as that node's (S7b).
 	if j.IsPeerOwned() {
 		row.OwnerPeer = j.OwnerPeer
-		owner := processOwnerPeerPrefix + j.OwnerPeer
+		owner := core.ProcessOwnerPeerPrefix + j.OwnerPeer
 		if j.OwnerPeerAgent != "" {
 			owner += "/agent:" + j.OwnerPeerAgent
 		}
-		row.OwnerLabel = processPeerOwnerLabel(owner)
+		row.OwnerLabel = core.ProcessPeerOwnerLabel(owner)
 	}
 	// Resolve group_name ONLY for a group-target job. A conv-target
 	// job routed through a shared group also carries a non-zero

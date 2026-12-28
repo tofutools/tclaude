@@ -161,13 +161,6 @@ func managedProfileRefusal(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv
 	return nil
 }
 
-// isManagedProfileRefusal reports a refusal managedProfileRefusal produces.
-// It repeats on every firing until someone changes the profile, so callers
-// record it as a failure and announce the first one.
-func isManagedProfileRefusal(kind string) bool {
-	return kind == "profile_disabled" || kind == "profile_operator_only"
-}
-
 // resolveSpawnCopyRelaunch resolves a spawn copy for relaunch: the copied
 // profiles go through applyDefaultProfile as the tiers of the launch, exactly
 // as a first spawn's profiles do, with the default tiers pinned to the copy

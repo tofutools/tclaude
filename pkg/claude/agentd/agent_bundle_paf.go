@@ -10,8 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -27,20 +26,10 @@ const (
 	agentArchiveV1 = "v1"
 )
 
-// neutralContextMaxHistory is the largest native history a transfer decodes
-// into a neutral context.
-const neutralContextMaxHistory = 256 << 20
-
-// pafContextRecordLimit bounds one PAF context line on import. Validating a
-// line costs several times its size, so it is held below the native
-// history record limit that the bundle itself enforces. Senders hold their
-// context lines to the same bound.
-func pafContextRecordLimit() int { return min(agentRecordLimit(), 64<<20) }
-
 // decodeAgentArchive reads an agent bundle v1 or an agent PAF into the
 // bundle model every import, share, move and teleport path uses.
 func decodeAgentArchive(f *os.File) (*agentbundle.Bundle, error) {
-	b, _, err := legacy.DecodeBundleFile(f, legacy.DecodeLimits{MaxBytes: agentTransferLimit(), MaxRecordBytes: pafContextRecordLimit()}, "")
+	b, _, err := legacy.DecodeBundleFile(f, legacy.DecodeLimits{MaxBytes: core.AgentTransferLimit(), MaxRecordBytes: core.PafContextRecordLimit()}, "")
 	return b, err
 }
 
@@ -48,7 +37,7 @@ func decodeAgentArchive(f *os.File) (*agentbundle.Bundle, error) {
 // returns the loss report the archive carries, cut to what may cross a node
 // whatever the sender wrote.
 func decodeAgentOffer(f *os.File) (*agentbundle.Bundle, *paf.Losses, error) {
-	b, info, err := legacy.DecodeBundleFile(f, legacy.DecodeLimits{MaxBytes: agentTransferLimit(), MaxRecordBytes: pafContextRecordLimit()}, "")
+	b, info, err := legacy.DecodeBundleFile(f, legacy.DecodeLimits{MaxBytes: core.AgentTransferLimit(), MaxRecordBytes: core.PafContextRecordLimit()}, "")
 	if err != nil || info.Losses == nil {
 		return b, nil, err
 	}
@@ -57,7 +46,7 @@ func decodeAgentOffer(f *os.File) (*agentbundle.Bundle, *paf.Losses, error) {
 }
 
 func decodeAgentArchiveBytes(raw []byte) (*agentbundle.Bundle, error) {
-	b, _, err := legacy.DecodeBundleBytes(raw, legacy.DecodeLimits{MaxBytes: agentTransferLimit(), MaxRecordBytes: pafContextRecordLimit()}, "")
+	b, _, err := legacy.DecodeBundleBytes(raw, legacy.DecodeLimits{MaxBytes: core.AgentTransferLimit(), MaxRecordBytes: core.PafContextRecordLimit()}, "")
 	return b, err
 }
 
@@ -111,9 +100,9 @@ type pafHistoryParts struct {
 }
 
 func archiveAgentPAFWith(b *agentbundle.Bundle, sign bool, parts pafHistoryParts) (*os.File, error) {
-	opts := legacy.WriteOptions{Producer: paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()}, MaxRecordBytes: pafContextRecordLimit(), AllowedFindings: parts.AllowedFindings, Snapshot: parts.Snapshot, Lineage: parts.Lineage, Handoff: parts.Handoff, LossCountsOnly: parts.LossCountsOnly}
+	opts := legacy.WriteOptions{Producer: paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()}, MaxRecordBytes: core.PafContextRecordLimit(), AllowedFindings: parts.AllowedFindings, Snapshot: parts.Snapshot, Lineage: parts.Lineage, Handoff: parts.Handoff, LossCountsOnly: parts.LossCountsOnly}
 	if !parts.NoContext {
-		opts.Context = neutralContext(b)
+		opts.Context = core.NeutralContext(b)
 	}
 	if len(parts.Workflows) > 0 {
 		opts.AddContent = func(w *paf.Writer, agents []string) error {
@@ -121,7 +110,7 @@ func archiveAgentPAFWith(b *agentbundle.Bundle, sign bool, parts pafHistoryParts
 		}
 	}
 	if b.Manifest.History != nil {
-		opts.EarlierLosses = storedConvLosses(b.Manifest.History.SourceConvID)
+		opts.EarlierLosses = core.StoredConvLosses(b.Manifest.History.SourceConvID)
 	}
 	if parts.NoNative && b.Manifest.History != nil {
 		if opts.Context == nil {
@@ -169,31 +158,4 @@ func archiveAgentPAFWith(b *agentbundle.Bundle, sign bool, parts pafHistoryParts
 		return fail(err)
 	}
 	return f, nil
-}
-
-// neutralContext decodes the bundle's native history into the neutral
-// transcript, or returns nil when the harness has no codec or the history
-// cannot be decoded. The native blob still travels either way.
-func neutralContext(b *agentbundle.Bundle) *transcript.Transcript {
-	// The decoded transcript is held in memory and travels beside the
-	// native history, so it is carried only for histories well inside the
-	// transfer limit.
-	if b.Manifest.History == nil || b.Manifest.History.Bytes > min(b.Limit()/3, neutralContextMaxHistory) {
-		return nil
-	}
-	h, err := harness.Resolve(b.Manifest.Agent.Harness)
-	if err != nil || h.Transcript == nil {
-		return nil
-	}
-	r, err := b.OpenHistory()
-	if err != nil {
-		return nil
-	}
-	defer r.Close()
-	t, err := h.Transcript.Decode(boundedHistoryReader{r, agentRecordLimit()}, b.Manifest.History.SourceConvID)
-	if err != nil {
-		slog.Warn("paf: neutral context not carried", "harness", h.Name, "error", err)
-		return nil
-	}
-	return t
 }

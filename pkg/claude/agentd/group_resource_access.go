@@ -166,7 +166,7 @@ func requireDrawingBoardAccess(w http.ResponseWriter, r *http.Request, id string
 // there is no such resource.
 func resourceLockContexts(kind, id string) (ctxs []ActionContext, found bool) {
 	groups, found := resourceLockGroups(kind, id)
-	if kind == resourceKindProcess {
+	if kind == core.ResourceKindProcess {
 		// A template pinned nowhere is still one; applyResourceLock checks
 		// that it exists.
 		found = true
@@ -208,7 +208,7 @@ func handleAgentResourceLock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Kind {
-	case resourceKindProcess, resourceKindDrawingBoard, resourceKindPage:
+	case core.ResourceKindProcess, resourceKindDrawingBoard, resourceKindPage:
 	case resourceKindWheel:
 		// A locked wheel's entries go out as the operator's own words
 		// (asWheelWords), so only they say so.
@@ -263,14 +263,14 @@ func handleAgentGroupResources(w http.ResponseWriter, r *http.Request) {
 		Group: g.Name, Processes: []peerGroupProcess{}, DrawingBoards: drawingBoards[g.ID], Pages: pages[g.ID], CanLock: canLock,
 	}
 	if out.DrawingBoards == nil {
-		out.DrawingBoards = []processGroupDrawingBoard{}
+		out.DrawingBoards = []core.ProcessGroupDrawingBoard{}
 	}
 	if out.Pages == nil {
-		out.Pages = []processGroupPage{}
+		out.Pages = []core.ProcessGroupPage{}
 	}
 	for _, p := range processSavedTemplates().groupProcesses(r.Context(), g.ID) {
 		// A template's lock needs the grant in every group it is pinned to.
-		mayLock := conv == "" && callerIsHuman(r) || conv != "" && agentHoldsResourceLock(r, resourceKindProcess, p.TemplateID)
+		mayLock := conv == "" && callerIsHuman(r) || conv != "" && agentHoldsResourceLock(r, core.ResourceKindProcess, p.TemplateID)
 		out.Processes = append(out.Processes, peerGroupProcess{TemplateID: p.TemplateID, Name: p.Name, AgentsLocked: p.AgentsLocked, CanLock: mayLock})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -461,7 +461,7 @@ func requireProcessRunRead(w http.ResponseWriter, r *http.Request, runID string)
 	// A run is read as part of its template (resource=process_template:<id>).
 	resource := ""
 	if run, err := db.GetProcessRun(runID); err == nil && run != nil {
-		resource = resourceRef(resourceScopeKindProcessTemplate, processRunTemplateID(run.TemplateRef))
+		resource = resourceRef(resourceScopeKindProcessTemplate, core.ProcessRunTemplateID(run.TemplateRef))
 	}
 	return requireGroupResourceAccess(w, r, PermProcessRunsRead, group, resource, false)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // handleGroupClone clones an entire group: snapshots source members +
@@ -359,7 +360,7 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 			continue
 		}
 		if !body.NoCopyConv {
-			recordConvLosses(spawned.NewConv, storedConvLosses(m.ConvID), nil)
+			recordConvLosses(spawned.NewConv, core.StoredConvLosses(m.ConvID), nil)
 		}
 		// Each clone's launch claim is held until this handler returns, by
 		// which time every member has been enrolled — see

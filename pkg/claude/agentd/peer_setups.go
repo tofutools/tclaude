@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // What a fully trusted machine sets up here goes on by itself, so it is paused when the trust in
@@ -169,7 +170,7 @@ func peerSetupLine(s db.PeerSetup, label string) string {
 	if s.Kind == db.PeerSetupRun {
 		name, _, _ = strings.Cut(name, "@sha256")
 	}
-	name = fmt.Sprintf("%q", truncateBytes(strings.TrimSpace(name), peerSetupNameBytes))
+	name = fmt.Sprintf("%q", core.TruncateBytes(strings.TrimSpace(name), peerSetupNameBytes))
 	if s.Kind == db.PeerSetupRun || s.Name == "" {
 		name += " (" + s.ID + ")"
 	}

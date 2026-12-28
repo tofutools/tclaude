@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -234,11 +235,11 @@ type processGroupContext struct {
 	Roles               []processGroupRole `json:"roles"`
 	// Processes are the processes saved to the group, in pin order
 	// (tcl-8o4rjj).
-	Processes []processGroupProcess `json:"processes"`
+	Processes []core.ProcessGroupProcess `json:"processes"`
 	// Drawing boards and Pages are the group's other collab resources, listed to the
-	// operator only (process_group_resources.go).
-	DrawingBoards []processGroupDrawingBoard `json:"drawingBoards,omitempty"`
-	Pages         []processGroupPage         `json:"pages,omitempty"`
+	// operator only (group_resources_pages.go).
+	DrawingBoards []core.ProcessGroupDrawingBoard `json:"drawingBoards,omitempty"`
+	Pages         []core.ProcessGroupPage         `json:"pages,omitempty"`
 }
 
 // processGroupRole is one member role of a group and how many active
@@ -300,7 +301,7 @@ func handleProcessContext(w http.ResponseWriter, r *http.Request) {
 type processContextVisible struct {
 	all bool
 	// human is the operator: only it is listed groups' drawing boards and pages
-	// (process_group_resources.go). An agent granted process.runs.read sees
+	// (group_resources_pages.go). An agent granted process.runs.read sees
 	// every run (all), not every resource.
 	human   bool
 	groups  map[int64]bool
@@ -460,8 +461,8 @@ func buildProcessContext(ctx context.Context, visible processContextVisible) (pr
 	for _, r := range memberRoles {
 		roles[r.GroupID] = append(roles[r.GroupID], processGroupRole{Role: r.Role, Count: r.Count})
 	}
-	var drawingBoards map[int64][]processGroupDrawingBoard
-	var pages map[int64][]processGroupPage
+	var drawingBoards map[int64][]core.ProcessGroupDrawingBoard
+	var pages map[int64][]core.ProcessGroupPage
 	if visible.human {
 		drawingBoards, pages = groupResources()
 	}
@@ -497,7 +498,7 @@ func buildProcessContext(ctx context.Context, visible processContextVisible) (pr
 func newProcessGroupContext(scope db.ProcessRunScope) *processGroupContext {
 	return &processGroupContext{GroupID: scope.GroupID, Group: scope.GroupName,
 		Active: []string{}, NeedsYou: []string{}, Done: []string{}, Planned: []processPlannedRun{},
-		Roles: []processGroupRole{}, Processes: []processGroupProcess{}}
+		Roles: []processGroupRole{}, Processes: []core.ProcessGroupProcess{}}
 }
 
 // agentStep places the run's performer at its earliest current work step;

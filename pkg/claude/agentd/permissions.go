@@ -1119,7 +1119,6 @@ func isSemanticProxyPermission(slug string) bool {
 // (permission_attenuation.go). By default no agent holds these, so they're effectively
 // human-only.
 const (
-	PermPermissionsGrant  = "permissions.grant"
 	PermPermissionsRevoke = "permissions.revoke"
 )
 

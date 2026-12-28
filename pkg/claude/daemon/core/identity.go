@@ -26,3 +26,19 @@ const (
 	// escape hatch.
 	PermDeny
 )
+
+const PermSelfProcess = "self.process"
+
+const PermAgentProcess = "agent.process"
+
+const PermGroupsMembersProcess = "groups.members.process"
+
+const PermProcessTemplatesRead = "process.templates.read"
+
+const PermProcessTemplatesManage = "process.templates.manage"
+
+const PermProcessRunsRead = "process.runs.read"
+
+const PermProcessRunsManage = "process.runs.manage"
+
+const PermProcessRunsStart = "process.runs.start"

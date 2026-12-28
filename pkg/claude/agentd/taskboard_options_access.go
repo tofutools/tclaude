@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Who reads and changes a board's options (docs/taskboard.md "Who may read
@@ -48,7 +49,7 @@ const (
 // member of g.
 func agentIsActiveMember(conv string, g *db.AgentGroup) bool {
 	id, err := db.AgentIDForConv(conv)
-	return err == nil && id != "" && activeGroupMember(g, id) != ""
+	return err == nil && id != "" && core.ActiveGroupMember(g, id) != ""
 }
 
 // agentAllowsOn reports, silently, whether the agent behind conv holds slug

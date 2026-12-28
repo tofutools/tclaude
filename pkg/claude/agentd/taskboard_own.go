@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // taskboard.own (tcl-h4zc3i, docs/taskboard.md): an agent tracks its own work
@@ -41,7 +42,7 @@ func agentOwnsTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
 	if conv == "" || g == nil {
 		return false
 	}
-	if id, err := db.AgentIDForConv(conv); err != nil || id == "" || activeGroupMember(g, id) == "" {
+	if id, err := db.AgentIDForConv(conv); err != nil || id == "" || core.ActiveGroupMember(g, id) == "" {
 		return false
 	}
 	if taskboardSlugDenied(r, conv, PermSelfTaskboard, g) {
@@ -75,7 +76,7 @@ func requireTaskboardOwn(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	clearAuthorizedPermission(r)
 	conv := confirmedAgentConv(r)
 	if conv != "" {
-		if id, err := db.AgentIDForConv(conv); err != nil || id == "" || activeGroupMember(g, id) == "" {
+		if id, err := db.AgentIDForConv(conv); err != nil || id == "" || core.ActiveGroupMember(g, id) == "" {
 			writeError(w, http.StatusForbidden, "permission",
 				PermTaskboardOwn+" covers only the board of a group you are an active member of; "+g.Name+" is not one")
 			return false

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // process_oversight.go is run oversight (tk_e2fa2bd0). A process cannot
@@ -46,7 +47,7 @@ const processEscalationRole = "escalation"
 const processOversightActor = "tclaude:oversight"
 
 // processOverseer names a run's overseer. Ref is "agent:<id>" or
-// processOwnerOperator; Via says why it is the overseer: set (on the run),
+// core.ProcessOwnerOperator; Via says why it is the overseer: set (on the run),
 // lead (the group's lead) or starter (whoever started the run).
 type processOverseer struct {
 	Ref     string
@@ -85,7 +86,7 @@ func processOverseerOfRef(ref, via string) (processOverseer, bool) {
 		}
 		return processOverseer{Ref: ref, AgentID: id, Via: via}, true
 	}
-	if ref == processOwnerOperator {
+	if ref == core.ProcessOwnerOperator {
 		return processOverseer{Ref: ref, Via: via}, true
 	}
 	return processOverseer{}, false
@@ -120,7 +121,7 @@ func resolveProcessRunOverseer(runID string) (processOverseer, error) {
 		return o, nil
 	}
 	// A run started by a linked node or an agent since retired: the operator.
-	return processOverseer{Ref: processOwnerOperator, Via: processOverseerViaStarter}, nil
+	return processOverseer{Ref: core.ProcessOwnerOperator, Via: processOverseerViaStarter}, nil
 }
 
 // processEscalationAgentOf is the group's escalation agent for a group-scoped
@@ -300,7 +301,7 @@ func processConcernHeadline(reason string) string {
 // operator, or the engine.
 func processActorName(ref string) string {
 	switch {
-	case ref == processOwnerOperator:
+	case ref == core.ProcessOwnerOperator:
 		return "the operator"
 	case ref == processOversightActor || strings.HasPrefix(ref, "tclaude:"):
 		return "the engine"

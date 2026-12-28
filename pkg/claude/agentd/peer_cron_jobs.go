@@ -440,7 +440,7 @@ func firePeerCronJob(j *db.AgentCronJob, subject string) string {
 			return "send_failed"
 		}
 		for _, m := range members {
-			if j.TargetRole != "" && !roleLabelMatches(m.Role, j.TargetRole) {
+			if j.TargetRole != "" && !core.RoleLabelMatches(m.Role, j.TargetRole) {
 				continue
 			}
 			conv, _ := walkSuccession(m.ConvID)

@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/skillbundle"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/legacy"
@@ -120,7 +121,7 @@ func bundleEntries(f *os.File, d bundletransfer.Descriptor) ([]bundleContentEntr
 			case agentbundle.MailLedgerFile:
 				kind, limit = "json", agentbundle.MaxMailLedgerBytes
 			case agentbundle.HistoryFile:
-				kind, limit = "jsonl", uint64(agentTransferLimit())
+				kind, limit = "jsonl", uint64(core.AgentTransferLimit())
 			default:
 				return nil, errors.New("unexpected archive entry")
 			}
@@ -275,7 +276,7 @@ func handleFederationBundleDownload(w http.ResponseWriter, r *http.Request) {
 // lists. Reading for inspection still verifies every hash and schema, and
 // tolerates features this node cannot import so they can be looked at.
 func pafBundleEntries(f *os.File, d bundletransfer.Descriptor) ([]bundleContentEntry, error) {
-	a, err := paf.Open(f, d.Bytes, paf.Options{Purpose: paf.PurposeInspect, Limits: paf.Limits{MaxArchiveBytes: legacy.ConvertedLimit(agentTransferLimit()), MaxRecordBytes: pafContextRecordLimit()}})
+	a, err := paf.Open(f, d.Bytes, paf.Options{Purpose: paf.PurposeInspect, Limits: paf.Limits{MaxArchiveBytes: legacy.ConvertedLimit(core.AgentTransferLimit()), MaxRecordBytes: core.PafContextRecordLimit()}})
 	if err != nil {
 		return nil, err
 	}

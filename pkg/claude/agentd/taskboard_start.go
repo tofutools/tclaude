@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Assigned ideas (tk_3826822a). An assignee, agent or operator, may hold a
@@ -86,7 +87,7 @@ func handleTaskboardStart(w http.ResponseWriter, r *http.Request, t *db.GroupTas
 	if start && !t.Started() && out.Started() && t.AssigneeID != db.OperatorAssignee {
 		by := taskboardCallerName(r)
 		n := newTaskboardNotice(r, g, out, boardopts.EventStarted)
-		if conv := activeGroupMember(g, t.AssigneeID); conv != "" {
+		if conv := core.ActiveGroupMember(g, t.AssigneeID); conv != "" {
 			n.mail(boardopts.RecipientAssignee, t.AssigneeID, conv,
 				taskboardSubject(g, out, "started for you by "+by), taskboardLinked(g, out, taskboardBrief(g, out, by)))
 		}

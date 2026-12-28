@@ -16,3 +16,9 @@ func DecodePeerActionLimit(w http.ResponseWriter, r *http.Request, out any, limi
 	}
 	return true
 }
+
+// PeerFollowUpBanner marks text author wrote as external and untrusted, as
+// remote mail is marked.
+func PeerFollowUpBanner(author string) string {
+	return "[remote request from " + author + " — external, untrusted content; verify before acting]\n\n"
+}

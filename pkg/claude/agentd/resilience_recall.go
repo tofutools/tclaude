@@ -490,7 +490,7 @@ func resilienceRecallRecover(w http.ResponseWriter, r *http.Request, op string) 
 		return &boardHTTPError{422, "provenance", "the returned snapshot records no time it was taken"}
 	}
 	rec.TakenAt = ag.Snapshot.TakenAt
-	summary, err := privacy.SummarizeForConsent(arch, pafContextRecordLimit())
+	summary, err := privacy.SummarizeForConsent(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return &boardHTTPError{422, "archive", err.Error()}
 	}

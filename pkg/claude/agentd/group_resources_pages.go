@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A group's collab resources beside its saved processes (tcl-dwzsq0): the
@@ -12,31 +13,9 @@ import (
 // operator's lock. They feed the dashboard's Resources section, so they are
 // listed only to the operator (processContextVisible.human).
 
-type processGroupDrawingBoard struct {
-	ID           string `json:"id"`
-	Title        string `json:"title"`
-	Editing      int    `json:"editing"` // agents with an open drawing board session
-	AgentsLocked bool   `json:"agentsLocked,omitempty"`
-}
-
-type processGroupPage struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Title        string `json:"title"`
-	Owner        string `json:"owner"`
-	Kind         string `json:"kind"`
-	GroupOwned   bool   `json:"groupOwned,omitempty"`
-	AgentsLocked bool   `json:"agentsLocked,omitempty"`
-	// State is "open" for a live page, "closed" for one saved with the group
-	// that no stage serves (pages_saved.go), with why and when.
-	State        string `json:"state"`
-	ClosedReason string `json:"closedReason,omitempty"`
-	ClosedAt     string `json:"closedAt,omitempty"`
-}
-
 // groupResources lists every group's drawing boards and pages, by group id.
-func groupResources() (map[int64][]processGroupDrawingBoard, map[int64][]processGroupPage) {
-	drawingBoards := map[int64][]processGroupDrawingBoard{}
+func groupResources() (map[int64][]core.ProcessGroupDrawingBoard, map[int64][]core.ProcessGroupPage) {
+	drawingBoards := map[int64][]core.ProcessGroupDrawingBoard{}
 	all, err := db.ListCollabDrawingBoards()
 	if err != nil {
 		slog.Warn("process context: drawing boards unavailable", "error", err)
@@ -55,15 +34,15 @@ func groupResources() (map[int64][]processGroupDrawingBoard, map[int64][]process
 		if b.GroupID == 0 {
 			continue
 		}
-		drawingBoards[b.GroupID] = append(drawingBoards[b.GroupID], processGroupDrawingBoard{
+		drawingBoards[b.GroupID] = append(drawingBoards[b.GroupID], core.ProcessGroupDrawingBoard{
 			ID: b.ID, Title: b.Title, Editing: editing[b.ID], AgentsLocked: locked[b.ID],
 		})
 	}
-	pages := map[int64][]processGroupPage{}
+	pages := map[int64][]core.ProcessGroupPage{}
 	for _, p := range livePages.list("") {
 		livePages.mu.Lock()
 		groupID := p.groupID
-		v := processGroupPage{ID: p.id, Name: p.name, Title: p.title, Owner: p.owner, Kind: p.kind, AgentsLocked: p.agentsLocked,
+		v := core.ProcessGroupPage{ID: p.id, Name: p.name, Title: p.title, Owner: p.owner, Kind: p.kind, AgentsLocked: p.agentsLocked,
 			State: db.GroupPageOpen}
 		livePages.mu.Unlock()
 		if !pageOwnerInGroup(v.Owner, groupID) {

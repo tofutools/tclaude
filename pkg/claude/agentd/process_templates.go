@@ -2,8 +2,6 @@ package agentd
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -326,7 +325,7 @@ func handleProcessTemplateDelete(w http.ResponseWriter, r *http.Request, fs *sto
 		writeError(w, http.StatusBadRequest, "process_template_id", err.Error())
 		return
 	}
-	if refuseLockedForAgent(w, r, resourceKindProcess, id, "process template "+id) {
+	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	// ifSourceHash deletes only the version the caller last saw: a draft the
@@ -415,7 +414,7 @@ func handleProcessTemplateGet(w http.ResponseWriter, r *http.Request, fs *store.
 		view.Actor = exactHead.Actor
 		view.AuthoredAt = exactHead.AuthoredAt
 	}
-	view.AgentsLocked = db.GroupResourceLocked(resourceKindProcess, r.PathValue("id"))
+	view.AgentsLocked = db.GroupResourceLocked(core.ResourceKindProcess, r.PathValue("id"))
 	writeProcessJSON(w, http.StatusOK, view)
 }
 
@@ -549,7 +548,7 @@ func handleProcessTemplateSave(w http.ResponseWriter, r *http.Request, fs *store
 		return
 	}
 	id := r.PathValue("id")
-	if refuseLockedForAgent(w, r, resourceKindProcess, id, "process template "+id) {
+	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	if body.Template != nil && body.Template.ID == "" {
@@ -887,7 +886,7 @@ func processVersionView(r *http.Request, fs *store.FS, record store.TemplateReco
 	}
 	view := processTemplateVersionView{
 		Ref: record.Ref, SemanticHash: record.SemanticHash,
-		SourceHash: processSourceHash(snapshot.Source), StoredAt: record.StoredAt,
+		SourceHash: core.ProcessSourceHash(snapshot.Source), StoredAt: record.StoredAt,
 	}
 	if len(snapshot.Authorship) > 0 {
 		latest := snapshot.Authorship[len(snapshot.Authorship)-1]
@@ -895,11 +894,6 @@ func processVersionView(r *http.Request, fs *store.FS, record store.TemplateReco
 		view.AuthoredAt = &latest.AuthoredAt
 	}
 	return view, nil
-}
-
-func processSourceHash(source []byte) string {
-	sum := sha256.Sum256(source)
-	return hex.EncodeToString(sum[:])
 }
 
 func diagnosticsForEditor(diagnostics model.Diagnostics, tmpl *model.Template) []processEditDiag {

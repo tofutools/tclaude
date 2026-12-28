@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A linked peer's operator creates groups with launch settings, deploys and
@@ -122,7 +123,7 @@ func peerBannerText(v *peerView, body map[string]json.RawMessage, key string) {
 	if body[key] == nil || json.Unmarshal(body[key], &text) != nil || strings.TrimSpace(text) == "" {
 		return
 	}
-	body[key], _ = json.Marshal(peerFollowUpBanner(peerFollowUpAuthor(v, v.peer.InstanceID)) + text)
+	body[key], _ = json.Marshal(core.PeerFollowUpBanner(peerFollowUpAuthor(v, v.peer.InstanceID)) + text)
 }
 
 // peerServeAsLocal runs the route's own dashboard handler for the peer

@@ -38,7 +38,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/paf/privacy"
 )
 
-const PermAgentBundleExport = "agent.bundle.export"
 const PermAgentBundleImport = "agent.bundle.import"
 
 // A native transcript may reach executeSpawn only from this permission-gated
@@ -306,7 +305,7 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 		return nil, err
 	}
 	d.Profile = safe.Sections["profiles"][0].Value
-	b := &agentbundle.Bundle{ManagedInstructions: managed, MaxBytes: agentTransferLimit(), Manifest: agentbundle.Manifest{Format: agentbundle.Format, FormatVersion: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339), TclaudeVersion: buildversion.AppVersion(), Agent: d, Placeholders: safe.Placeholders}}
+	b := &agentbundle.Bundle{ManagedInstructions: managed, MaxBytes: core.AgentTransferLimit(), Manifest: agentbundle.Manifest{Format: agentbundle.Format, FormatVersion: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339), TclaudeVersion: buildversion.AppVersion(), Agent: d, Placeholders: safe.Placeholders}}
 	if historyWarning != "" {
 		b.Manifest.Warnings = append(b.Manifest.Warnings, historyWarning)
 	}
@@ -359,18 +358,10 @@ func scanAgentBundle(b *agentbundle.Bundle) ([]agentbundle.Finding, error) {
 		return nil, err
 	}
 	defer history.Close()
-	if err := c.JSONLines(history, "history", agentRecordLimit()); err != nil {
-		return nil, fmt.Errorf("federation.agent_history_record_max_bytes=%d: %w", agentRecordLimit(), err)
+	if err := c.JSONLines(history, "history", core.AgentRecordLimit()); err != nil {
+		return nil, fmt.Errorf("federation.agent_history_record_max_bytes=%d: %w", core.AgentRecordLimit(), err)
 	}
-	return bundleFindings(c.Findings()), nil
-}
-
-func bundleFindings(fs []paf.Finding) []agentbundle.Finding {
-	out := []agentbundle.Finding{}
-	for _, f := range fs {
-		out = append(out, agentbundle.Finding{Kind: f.Kind, Count: f.Count, Locations: f.Locations})
-	}
-	return out
+	return core.BundleFindings(c.Findings()), nil
 }
 
 // flaggedCredentials reports findings an export refuses unless a human
@@ -408,7 +399,7 @@ func handleAgentBundleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if caller, human, ok := authedCaller(w, r); ok && b.Manifest.Agent.Origin != nil {
-		b.Manifest.Agent.Origin.Trigger = arrivalTrigger(caller, res.ConvID, human)
+		b.Manifest.Agent.Origin.Trigger = core.ArrivalTrigger(caller, res.ConvID, human)
 	}
 	// An export writes PAF unless asked for the legacy agent bundle v1,
 	// which an older tclaude reads ("bundle" is its earlier name).
@@ -432,7 +423,7 @@ func handleAgentBundleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fs := scanWorkflowBundles(workflows); len(fs) > 0 {
-		b.Manifest.Findings = append(b.Manifest.Findings, bundleFindings(fs)...)
+		b.Manifest.Findings = append(b.Manifest.Findings, core.BundleFindings(fs)...)
 		if flaggedCredentials(b.Manifest.Findings) && r.URL.Query().Get("allow_flagged") != "true" {
 			writeJSON(w, 422, map[string]any{"error": "suspected credentials in a carried workflow: use --allow-flagged, or leave the workflow out", "code": "flagged_credentials", "findings": b.Manifest.Findings})
 			return
@@ -514,7 +505,7 @@ type agentBundlePreview struct {
 	// file import has one.
 	Confirm *importConfirmation `json:"confirm,omitempty"`
 	// Signatures are a PAF's checked signatures. A v1 file has none.
-	Signatures []pwfSignatureView `json:"signatures,omitempty"`
+	Signatures []core.PwfSignatureView `json:"signatures,omitempty"`
 	// Kept and Dropped list the file's elevated items by what became of them.
 	Kept    []string `json:"kept,omitempty"`
 	Dropped []string `json:"dropped,omitempty"`
@@ -594,7 +585,7 @@ type agentBundleImport struct {
 	fileDigest string
 	// carriedWorkflows stay in the file: an agent import stores none of them.
 	carriedWorkflows []paf.WorkflowItem
-	signatures       []pwfSignatureView
+	signatures       []core.PwfSignatureView
 	// archive is the file again, for a later popup's review.
 	archive         *io.SectionReader
 	q               url.Values
@@ -678,20 +669,20 @@ func (imp *agentBundleImport) resolveSource(w http.ResponseWriter) bool {
 		}
 		imp.cleanups = append(imp.cleanups, func() { _ = file.Close(); _ = os.Remove(file.Name()) })
 		hash := sha256.New()
-		n, err := io.Copy(io.MultiWriter(file, hash), http.MaxBytesReader(w, imp.r.Body, agentTransferLimit()+1))
+		n, err := io.Copy(io.MultiWriter(file, hash), http.MaxBytesReader(w, imp.r.Body, core.AgentTransferLimit()+1))
 		imp.fileDigest = hex.EncodeToString(hash.Sum(nil))
 		// A confirmation is for the one agent the human saw listed.
 		if key := imp.r.URL.Query().Get("agent"); key != "" {
 			sum := sha256.Sum256([]byte(imp.fileDigest + "\n" + key))
 			imp.fileDigest = hex.EncodeToString(sum[:])
 		}
-		if err != nil || n > agentTransferLimit() {
-			writeError(w, 400, "archive", fmt.Sprintf("archive exceeds or cannot be read within federation.agent_transfer_max_bytes=%d", agentTransferLimit()))
+		if err != nil || n > core.AgentTransferLimit() {
+			writeError(w, 400, "archive", fmt.Sprintf("archive exceeds or cannot be read within federation.agent_transfer_max_bytes=%d", core.AgentTransferLimit()))
 			return false
 		}
 		imp.archive = io.NewSectionReader(file, 0, n)
 		var info legacy.Info
-		imp.b, info, err = legacy.DecodeBundleFile(file, legacy.DecodeLimits{MaxBytes: agentTransferLimit(), MaxRecordBytes: pafContextRecordLimit(), AgentKey: imp.r.URL.Query().Get("agent")}, "")
+		imp.b, info, err = legacy.DecodeBundleFile(file, legacy.DecodeLimits{MaxBytes: core.AgentTransferLimit(), MaxRecordBytes: core.PafContextRecordLimit(), AgentKey: imp.r.URL.Query().Get("agent")}, "")
 		if err != nil {
 			writeError(w, 400, "archive", err.Error())
 			return false
@@ -700,7 +691,7 @@ func (imp *agentBundleImport) resolveSource(w http.ResponseWriter) bool {
 		imp.neutral, imp.rescan, imp.handoff, imp.fileLosses = info.Context, info.Scan, info.Handoff, info.Losses
 		imp.carriedWorkflows = info.Workflows
 		if info.Signatures != nil {
-			imp.signatures = pwfSignatureViews(info.Signatures)
+			imp.signatures = core.PwfSignatureViews(info.Signatures)
 		}
 		if foreign, _ := imp.r.Context().Value(agentBundleForeignFileContextKey{}).(bool); foreign && imp.fileLosses != nil {
 			l := paf.CountsOnly(*imp.fileLosses)
@@ -921,8 +912,8 @@ func (imp *agentBundleImport) scanFindings(w http.ResponseWriter) bool {
 	var err error
 	if imp.rescan != nil {
 		var fs []paf.Finding
-		fs, err = imp.rescan(agentRecordLimit())
-		imp.findings = bundleFindings(fs)
+		fs, err = imp.rescan(core.AgentRecordLimit())
+		imp.findings = core.BundleFindings(fs)
 	} else {
 		imp.findings, err = scanAgentBundle(imp.b)
 	}

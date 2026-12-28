@@ -23,6 +23,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -549,7 +550,7 @@ func resilienceBoardPublish(a *boardItemAccess, p resiliencePolicy, snap *resili
 	if len(arch.Manifest.Agents) != 1 {
 		return v, errors.New("a board snapshot holds exactly one agent")
 	}
-	if findings, err := privacy.ScanArchive(arch, pafContextRecordLimit()); err != nil {
+	if findings, err := privacy.ScanArchive(arch, core.PafContextRecordLimit()); err != nil {
 		return v, err
 	} else if privacy.Blocking(findings) {
 		return v, errors.New("suspected credentials; a board never takes them")

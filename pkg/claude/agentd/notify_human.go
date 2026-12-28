@@ -1493,116 +1493,83 @@ func serveHumanMessagesReply(w http.ResponseWriter, r *http.Request) {
 	// The reply body is capped exactly like a notify-human message — same
 	// inbox, same reason to bound it. Cap the wire bytes before decode.
 	r.Body = http.MaxBytesReader(w, r.Body, maxNotifyHumanRequestBytes)
-	var body humanMessageReply
+	var body core.HumanMessageReply
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
 	out, fail := replyHumanMessage(r.Context(), body)
 	if fail != nil {
-		fail.write(w)
+		fail.Write(w)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// humanMessageReply is an operator reply to a notify-human message: id is
-// the human_messages row, and the optional token names a daemon-staged
-// browser upload batch.
-type humanMessageReply struct {
-	ID              int64  `json:"id"`
-	Body            string `json:"body"`
-	AttachmentToken string `json:"attachment_token"`
-	// Choice answers a decision: the 1-based option the operator
-	// picked. Body is then an optional note to go with it.
-	Choice int `json:"choice"`
-}
-
-// humanReplyFailure is why a reply was refused; write sends it.
-type humanReplyFailure struct {
-	status    int
-	code, msg string
-	// queueFull, when set, is the agent's full inbox (writeQueueFull).
-	queueFull *db.AgentMessageQueueFullError
-	target    string
-}
-
-func (f *humanReplyFailure) write(w http.ResponseWriter) {
-	if f.queueFull != nil {
-		core.WriteQueueFull(w, f.target, f.queueFull)
-		return
-	}
-	writeError(w, f.status, f.code, f.msg)
-}
-
-func replyFail(status int, code, msg string) *humanReplyFailure {
-	return &humanReplyFailure{status: status, code: code, msg: msg}
 }
 
 // replyHumanMessage sends the operator's reply (or decision) to the agent
 // that raised a notify-human message, and records it on the board when the
 // message is mirrored there (taskboard_mirror.go). The Messages tab, a
 // peer's human inbox and the board's Answer all reply through it.
-func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]any, *humanReplyFailure) {
+func replyHumanMessage(ctx context.Context, body core.HumanMessageReply) (map[string]any, *core.HumanReplyFailure) {
 	body.Body = strings.TrimSpace(body.Body)
 	if body.ID <= 0 {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "id is required")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "id is required")
 	}
 	if body.Body == "" && body.AttachmentToken == "" && body.Choice == 0 {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "reply body or attachment is required")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "reply body or attachment is required")
 	}
 	if len(body.Body) > maxNotifyHumanBodyLen {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg",
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg",
 			fmt.Sprintf("body too long: %d bytes, max %d", len(body.Body), maxNotifyHumanBodyLen))
 	}
 	orig, err := db.GetHumanMessage(body.ID)
 	if err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "load message: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load message: "+err.Error())
 	}
 	if orig == nil {
-		return nil, replyFail(http.StatusNotFound, "not_found",
+		return nil, core.ReplyFail(http.StatusNotFound, "not_found",
 			fmt.Sprintf("no human message #%d to reply to", body.ID))
 	}
 	decision := ""
 	if body.Choice != 0 {
 		switch {
 		case len(orig.Options) == 0:
-			return nil, replyFail(http.StatusBadRequest, "invalid_arg", "this notification is not a decision")
+			return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "this notification is not a decision")
 		case body.Choice < 1 || body.Choice > len(orig.Options):
-			return nil, replyFail(http.StatusBadRequest, "invalid_arg", fmt.Sprintf("choice must be between 1 and %d", len(orig.Options)))
+			return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", fmt.Sprintf("choice must be between 1 and %d", len(orig.Options)))
 		case orig.Decision != "":
-			return nil, replyFail(http.StatusConflict, "decided", "already decided: "+orig.Decision)
+			return nil, core.ReplyFail(http.StatusConflict, "decided", "already decided: "+orig.Decision)
 		case !orig.DismissedAt.IsZero():
-			return nil, replyFail(http.StatusConflict, "dismissed", "this decision was dismissed")
+			return nil, core.ReplyFail(http.StatusConflict, "dismissed", "this decision was dismissed")
 		}
 		decision = orig.Options[body.Choice-1]
 	}
 	// A run concern's card is answered by the daemon, not mailed to a sender.
 	if concern, ok, err := db.GetProcessRunConcernForHumanMessage(orig.ID); err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "load concern: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load concern: "+err.Error())
 	} else if ok {
 		return answerProcessConcernCard(orig, concern, decision, body)
 	}
 	// So is a proposed run amendment's.
 	if amendment, ok, err := db.GetProcessRunAmendmentForHumanMessage(orig.ID); err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "load amendment: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load amendment: "+err.Error())
 	} else if ok {
 		return answerProcessAmendmentCard(orig, amendment, decision, body)
 	}
 	// So is a card for what a run waits on the operator for.
 	if card, ok, err := db.GetProcessWaitingCardForHumanMessage(orig.ID); err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "load process card: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load process card: "+err.Error())
 	} else if ok {
 		return answerProcessWaitingCard(orig, card, decision, body)
 	}
 	if orig.ProcessCommandID != "" {
 		if body.AttachmentToken != "" {
-			return nil, replyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process replies")
+			return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process replies")
 		}
 		// The replacement-engine seam is deliberately nil-capable even though
 		// its temporary no-engine stub below always returns an error.
 		if err := resolveProcessHumanMessage(ctx, orig, body.Body); err != nil { //nolint:staticcheck
-			return nil, replyFail(http.StatusConflict, "process_resolve", err.Error())
+			return nil, core.ReplyFail(http.StatusConflict, "process_resolve", err.Error())
 		}
 		if _, err := db.MarkHumanMessageRead(body.ID); err != nil {
 			slog.Warn("reply: mark process obligation message read failed", "id", body.ID, "error", err)
@@ -1618,11 +1585,11 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 		selector = orig.FromConv
 	}
 	if selector == "" {
-		return nil, replyFail(http.StatusConflict, "no_sender", "this notification has no sender to reply to")
+		return nil, core.ReplyFail(http.StatusConflict, "no_sender", "this notification has no sender to reply to")
 	}
 	res, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || res == nil || res.ConvID == "" {
-		return nil, replyFail(http.StatusConflict, "unresolved", "cannot resolve the sending agent — it may have been deleted")
+		return nil, core.ReplyFail(http.StatusConflict, "unresolved", "cannot resolve the sending agent — it may have been deleted")
 	}
 	target := res.ConvID
 	// Online gate — the reply is blocked when the target has no live tmux
@@ -1637,11 +1604,11 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 	// A decision is durable: the pick is queued for an offline agent and
 	// delivered when it resumes, so the operator can answer at any time.
 	if decision == "" && !isConvOnlineIn(target, aliveSessions) {
-		return nil, replyFail(http.StatusConflict, "offline", "the agent is offline — it has no live session to receive a reply")
+		return nil, core.ReplyFail(http.StatusConflict, "offline", "the agent is offline — it has no live session to receive a reply")
 	}
 	attachments, durableDir, err := consumeOperatorAttachmentBatch(body.AttachmentToken)
 	if err != nil {
-		return nil, replyFail(http.StatusBadRequest, "attachments", err.Error())
+		return nil, core.ReplyFail(http.StatusBadRequest, "attachments", err.Error())
 	}
 	replyBody := body.Body
 	if decision != "" {
@@ -1651,7 +1618,7 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 		if durableDir != "" {
 			_ = os.RemoveAll(durableDir)
 		}
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "reply body or attachment is required")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "reply body or attachment is required")
 	}
 	// A decision is claimed before its mail is queued: only the first pick
 	// counts, so two clicks racing from two views cannot both reach the agent.
@@ -1662,9 +1629,9 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 				_ = os.RemoveAll(durableDir)
 			}
 			if err != nil {
-				return nil, replyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
+				return nil, core.ReplyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
 			}
-			return nil, replyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
+			return nil, core.ReplyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
 		}
 	}
 	// Deliver as a sender-less operator message on the universal inbox.
@@ -1694,9 +1661,9 @@ func replyHumanMessage(ctx context.Context, body humanMessageReply) (map[string]
 			}
 		}
 		if full, ok := agentMessageQueueFull(err); ok {
-			return nil, &humanReplyFailure{queueFull: full, target: target}
+			return nil, &core.HumanReplyFailure{QueueFull: full, Target: target}
 		}
-		return nil, replyFail(http.StatusInternalServerError, "io", "queue reply: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "queue reply: "+err.Error())
 	}
 	if body.AttachmentToken != "" {
 		_ = removeDaemonStagedAttachmentBatch(

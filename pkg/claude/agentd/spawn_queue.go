@@ -129,7 +129,7 @@ func queueSpawnIfFull(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 		entry.RequesterMember = convInGroup(c.spawnerConv, g.ID)
 	case requestFromPeerNode(r):
 		entry.RequesterKind, entry.RequesterPeer = db.SpawnRequesterPeer, peerNodeOf(r)
-		entry.RequesterName = "operator of " + peerRequesterLabel(entry.RequesterPeer)
+		entry.RequesterName = "operator of " + core.PeerRequesterLabel(entry.RequesterPeer)
 	case origin == "dashboard":
 		entry.RequesterKind, entry.RequesterName = db.SpawnRequesterDashboard, "operator (dashboard)"
 	default:

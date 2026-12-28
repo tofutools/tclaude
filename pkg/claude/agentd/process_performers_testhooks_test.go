@@ -8,6 +8,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
 
@@ -26,8 +27,8 @@ type ProcessRunScopeForTest struct {
 // SetProcessRunScopeForTest binds runID to scope for the dispatcher. Runs not
 // named keep the production default.
 func SetProcessRunScopeForTest(runID string, scope ProcessRunScopeForTest) func() {
-	previous := processRunScopeOf
-	processRunScopeOf = func(id string) (processRunScope, error) {
+	previous := core.ProcessRunScopeOf
+	core.ProcessRunScopeOf = func(id string) (core.ProcessRunScope, error) {
 		if id != runID {
 			return previous(id)
 		}
@@ -35,10 +36,10 @@ func SetProcessRunScopeForTest(runID string, scope ProcessRunScopeForTest) func(
 		if owner == "" {
 			owner = "human:operator"
 		}
-		return processRunScope{Kind: scope.Kind, GroupID: scope.GroupID, AgentID: scope.AgentID,
+		return core.ProcessRunScope{Kind: scope.Kind, GroupID: scope.GroupID, AgentID: scope.AgentID,
 			Owner: owner, Orphaned: scope.Orphaned}, nil
 	}
-	return func() { processRunScopeOf = previous }
+	return func() { core.ProcessRunScopeOf = previous }
 }
 
 // SweepProcessAgentDispatchesForTest runs one periodic recovery pass

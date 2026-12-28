@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -159,7 +160,7 @@ func planHistoryLanding(b *agentbundle.Bundle, dst *harness.Harness, model, cwd 
 	}
 	if err == nil {
 		if streaming, ok := dst.History.(harness.StreamingHistoryTransfer); ok {
-			err = streaming.ValidateReader(boundedHistoryReader{f, agentRecordLimit()}, sourceID)
+			err = streaming.ValidateReader(core.BoundedHistoryReader{Reader: f, Limit: core.AgentRecordLimit()}, sourceID)
 		} else {
 			var raw []byte
 			if raw, err = io.ReadAll(f); err == nil {
@@ -210,7 +211,7 @@ func importedTranscript(b *agentbundle.Bundle, neutral func(paf.ReadOptions) (*t
 		return nil, err
 	}
 	defer func() { _ = r.Close() }()
-	return src.Transcript.Decode(boundedHistoryReader{r, agentRecordLimit()}, native.SourceConvID)
+	return src.Transcript.Decode(core.BoundedHistoryReader{Reader: r, Limit: core.AgentRecordLimit()}, native.SourceConvID)
 }
 
 // nativeOverBudget explains why a native history does not fit the landing

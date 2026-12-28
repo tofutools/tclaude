@@ -943,9 +943,9 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutCont
 		}
 		// Role filter: skip members whose role does not match. Roles are
 		// free-form human-set strings, so the match is case-insensitive
-		// (roleLabelMatches — the shared rule the process phase-role matcher
+		// (core.RoleLabelMatches — the shared rule the process phase-role matcher
 		// reuses).
-		if roleFilter != "" && !roleLabelMatches(m.Role, roleFilter) {
+		if roleFilter != "" && !core.RoleLabelMatches(m.Role, roleFilter) {
 			continue
 		}
 		// Defensive: membership migrations on reincarnate are atomic
