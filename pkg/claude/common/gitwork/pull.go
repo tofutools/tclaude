@@ -232,6 +232,9 @@ type Updated struct {
 // Add adds what an earlier step had to say.
 func (d *Updated) Add(f Fetched) { d.add(f) }
 
+// beforeTarget is for a test, between the look at the repository and at the work tree.
+var beforeTarget func()
+
 // Do does it, with git's own commands and all that they refuse.
 func (u Update) Do(ctx context.Context) (done Updated, err error) {
 	ctx, cancel := context.WithTimeout(ctx, worktreeTime)
@@ -242,6 +245,9 @@ func (u Update) Do(ctx context.Context) (done Updated, err error) {
 		return done, err
 	}
 	defer func() { _ = own.Close() }()
+	if beforeTarget != nil {
+		beforeTarget()
+	}
 	target, err := confine.Open(u.Root)
 	if err != nil {
 		return done, err

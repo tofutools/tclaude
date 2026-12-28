@@ -3,6 +3,7 @@ package gitwork
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -50,8 +51,53 @@ func (l *looked) sshProgram(ctx context.Context) (p gitallow.Program, ok bool, e
 	}
 	p = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.SSHCommand, Name: "core.sshCommand",
 		Origin: l.origin(s.Origin), Content: []byte(s.Value)}
-	err = l.addFile(ctx, &p)
-	return p, true, err
+	if err = l.addFile(ctx, &p); err != nil {
+		return p, false, err
+	}
+	if l.sshNotHeld = !l.holds(p); l.sshNotHeld {
+		return p, false, nil
+	}
+	return p, true, nil
+}
+
+// holds: what was allowed can't become something else, as far as the line's own
+// words tell. A script of the repository is run from a copy; one that isn't in the
+// commit has none, nor has a file of settings, which can name programs, too.
+func (l *looked) holds(p gitallow.Program) bool {
+	words := strings.Fields(strings.NewReplacer(`"`, "", "'", "").Replace(string(p.Content)))
+	if at := fileWord(words); at >= 0 && p.File == "" && l.isOurs(words[at]) {
+		return false
+	}
+	for i, word := range words {
+		name, isSettings := strings.CutPrefix(word, "-F")
+		if isSettings && name == "" && i+1 < len(words) {
+			name = words[i+1]
+		}
+		if isSettings && l.isOurs(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// isOurs: name is a file of the repository or its work tree.
+func (l *looked) isOurs(name string) bool {
+	if strings.HasPrefix(name, "~") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return true
+		}
+		name = filepath.Join(home, strings.TrimPrefix(name, "~"))
+	}
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(l.root, name)
+	}
+	for _, folder := range []string{l.root, l.repository.Common} {
+		if relative, err := filepath.Rel(folder, name); err == nil && filepath.IsLocal(relative) {
+			return true
+		}
+	}
+	return false
 }
 
 // sshOfRemotes is sshProgram when a remote is reached with ssh.
@@ -77,6 +123,7 @@ func (t *transfer) useSSH(ctx context.Context, address string) error {
 	if !isSSH(address) {
 		return nil
 	}
+	t.sshNotHeld = false
 	p, ok, err := t.sshProgram(ctx)
 	if !ok || err != nil {
 		return err

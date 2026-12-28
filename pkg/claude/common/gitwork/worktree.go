@@ -82,7 +82,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		return Added{}, err
 	}
 	if err := l.fetchObjects(ctx, own); err != nil {
-		return Added{}, err
+		return Added{LeftOut: l.fetched.LeftOut, Failed: l.fetched.Failed}, err // why it couldn't
 	}
 	if err := l.findFilters(ctx); err != nil {
 		return Added{}, err

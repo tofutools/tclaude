@@ -248,13 +248,18 @@ func TestUpdate_stoppedByAFilter(t *testing.T) {
 
 func TestUpdate_elsewhereMeanwhile(t *testing.T) {
 	from, w := pulls(t)
-	from.git("clone", "-q", filepath.Join(w.root, "server.git"), filepath.Join(w.root, "another"))
-	own, _, err := repogit.OwnFor(context.Background(), w.repo, repogit.Options{})
-	require.NoError(t, err)
-	defer func() { _ = own.Close() }()
-	assert.True(t, own.IsOf(context.Background(), w.repo))
-	assert.False(t, own.IsOf(context.Background(), filepath.Join(w.root, "another")))
-	assert.False(t, own.IsOf(context.Background(), w.root))
+	linked := filepath.Join(w.root, "linked")
+	w.git("worktree", "add", "-q", "-b", "other", linked)
+	from.pushes("two\n")
+	w.write("private/f", "mine\n", 0o644)
+	beforeTarget = func() {
+		assert.NoError(t, os.Rename(linked, linked+".away"))
+		assert.NoError(t, os.Symlink(filepath.Join(w.root, "private"), linked))
+	}
+	defer func() { beforeTarget = nil }()
+	_, err := w.pull(Update{Root: linked, Branch: "other", Discard: true})
+	require.ErrorContains(t, err, "isn't a work tree of the repository any more")
+	assert.Equal(t, "mine\n", w.read("private/f"))
 }
 
 func TestFetch(t *testing.T) {
@@ -360,7 +365,7 @@ func TestFetch_sshCommand(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(w.root, "down")))
 	w.write("clone/tools/ssh", fake, 0o755)
 	w.commit()
-	w.git("config", "core.sshCommand", "tools/ssh -v")
+	w.git("config", "core.sshCommand", "tools/ssh -i ~/key")
 	fetched, err = Fetch(ctx, w.repo, "origin", false)
 	require.Error(t, err)
 	w.allow(fetched.LeftOut)
@@ -369,6 +374,17 @@ func TestFetch_sshCommand(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, fetched.LeftOut)
 	assert.NoFileExists(t, filepath.Join(w.root, "swapped"), "what was allowed runs")
+
+	for _, line := range []string{"./untracked -i ~/key", "ssh -F settings", "ssh -F'settings'", "ssh -F " + w.repo + "/settings"} {
+		w.git("config", "core.sshCommand", line)
+		fetched, err = Fetch(ctx, w.repo, "origin", false)
+		require.ErrorContains(t, err, "names a file in the repository that can change", line)
+		assert.Empty(t, fetched.LeftOut, line)
+	}
+	w.git("config", "core.sshCommand", "ssh -F ~/settings")
+	programs, err = ForPull(ctx, w.repo)
+	require.NoError(t, err)
+	assert.Len(t, programs, 1)
 
 	w.git("remote", "set-url", "origin", filepath.Join(w.root, "server.git"))
 	programs, err = ForPull(ctx, w.repo)
