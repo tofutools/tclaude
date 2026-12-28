@@ -71,6 +71,16 @@ var importRules = []importRule{
 		why:   "the processes stand beside agentd: they know each other by the lists of pkg/claude/daemon/processseam only",
 	},
 	{
+		pkg:   "pkg/claude/daemon/taskboardseam",
+		users: []string{"pkg/claude/agentd", "pkg/claude/daemon", "pkg/claude/daemon/taskboard"},
+		why:   "it's between the task board and agentd; the chat, the processes and the task board don't know each other",
+	},
+	{
+		pkg:   "pkg/claude/daemon/taskboard",
+		users: []string{"pkg/claude/daemon", testHelpers + "/flowtest"},
+		why:   "the task board stands beside agentd: they know each other by the lists of pkg/claude/daemon/taskboardseam only",
+	},
+	{
 		pkg:   "pkg/claude/daemon/core",
 		users: []string{"pkg/claude/agentd", "pkg/claude/daemon/..."},
 		why:   "it's what the daemon's parts share among themselves",

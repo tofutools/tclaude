@@ -508,15 +508,6 @@ func RunSpawnQueueForTest() {
 	runSpawnQueue()
 }
 
-// SetAWBCLIStatusForTest swaps the `awb status --json` run that tells the
-// board the awb CLI's server (taskboard_reflinks.go), and forgets what the
-// last one said. Returns a restore function for t.Cleanup.
-func SetAWBCLIStatusForTest(fn func(context.Context) ([]byte, error)) func() {
-	onlyInTests()
-	prev := setAWBCLIProbe(fn)
-	return func() { setAWBCLIProbe(prev) }
-}
-
 // DisableHarnessCatalogCacheForTest makes every harness catalog read build
 // the catalog inline, so a test that changes a harness opt-in or a readiness
 // probe sees the change on its next snapshot rather than a poll later.

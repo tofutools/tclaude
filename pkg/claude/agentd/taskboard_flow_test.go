@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -174,7 +175,7 @@ func TestTaskboardMemberCapturesAndOrders(t *testing.T) {
 	assert.Equal(t, []string{"created", "promoted", "blocked", "comment"}, kinds)
 
 	// The sweep archives a closed task out of --all.
-	agentd.SweepTaskboardForTest(time.Now().Add(15 * 24 * time.Hour))
+	taskboard.SweepTaskboardForTest(time.Now().Add(15 * 24 * time.Hour))
 	assert.NotContains(t, h.list(member, "/v1/groups/crew/taskboard?all=1"), "fix flake in foo_test.go")
 }
 

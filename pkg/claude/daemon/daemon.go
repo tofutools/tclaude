@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd/dashboard"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 )
 
 // HandIn gives agentd the page, the docs and the chat's skill, and agentd, the chat,
@@ -31,8 +32,8 @@ func HandIn() {
 	agentd.SetChat(chat.ForAgentd())
 	processes.SetAgentd(agentd.ForProcesses())
 	agentd.SetProcesses(processes.ForAgentd())
-	agentd.SetTaskboardNeeds(agentd.ForTaskboard())
-	agentd.SetTaskboard(agentd.TaskboardForAgentd())
+	taskboard.SetAgentd(agentd.ForTaskboard())
+	agentd.SetTaskboard(taskboard.ForAgentd())
 }
 
 func installChatSkill() ([]string, error) {

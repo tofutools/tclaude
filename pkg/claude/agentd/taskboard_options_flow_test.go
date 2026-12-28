@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -265,15 +266,15 @@ func TestTaskboardIdleCheckPerBoard(t *testing.T) {
 	// Off for every board that leaves it unset: an idle hour is not a stall.
 	saveTaskboardConfig(t, &config.TaskboardConfig{IdleCheck: new(false)})
 	off := h.assigned("left alone")
-	agentd.SweepTaskboardIdleForTest(now.Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(now.Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, off.ID))
 	assert.Zero(t, tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle"))
 
 	// The board turns it on, with a 10 minute grace: not at 5 minutes, at 15.
 	h.setOptions(h.lead, map[string]string{"idle.enabled": "on", "idle.grace": "10m"})
-	agentd.SweepTaskboardIdleForTest(now.Add(5 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(5 * time.Minute))
 	assert.Zero(t, tbStalledEvents(t, off.ID))
-	agentd.SweepTaskboardIdleForTest(now.Add(15 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(15 * time.Minute))
 	assert.Equal(t, 1, tbStalledEvents(t, off.ID))
 	lead := tbInboxSubjects(t, h.lead)
 	assert.Equal(t, 1, tbCountSubjects(lead, "went idle without reporting"), "the assigner is told by default")
@@ -296,7 +297,7 @@ func TestTaskboardIdleCheckPerBoard(t *testing.T) {
 	leadBefore := tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle")
 	workerBefore := tbCountSubjects(tbInboxSubjects(t, h.worker), "you went idle")
 	operatorBefore := tbOperatorSubjects(t, "went idle without reporting")
-	agentd.SweepTaskboardIdleForTest(now.Add(30 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(30 * time.Minute))
 	assert.Equal(t, 1, tbStalledEvents(t, second.ID))
 	assert.Equal(t, leadBefore+1, tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle"))
 	assert.Equal(t, workerBefore, tbCountSubjects(tbInboxSubjects(t, h.worker), "you went idle"), "no nudge")
@@ -310,7 +311,7 @@ func TestTaskboardIdleCheckPerBoard(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	leadBefore = tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle")
 	operatorBefore = tbOperatorSubjects(t, "went idle without reporting")
-	agentd.SweepTaskboardIdleForTest(now.Add(40 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(40 * time.Minute))
 	assert.Equal(t, 1, tbStalledEvents(t, byOperator.ID))
 	assert.Equal(t, leadBefore+1, tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle"))
 	assert.Equal(t, operatorBefore, tbOperatorSubjects(t, "went idle without reporting"))
@@ -319,7 +320,7 @@ func TestTaskboardIdleCheckPerBoard(t *testing.T) {
 	h.setOptions(h.lead, map[string]string{"idle.tell": "none"})
 	third := h.assigned("third")
 	leadBefore = tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle")
-	agentd.SweepTaskboardIdleForTest(now.Add(45 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(45 * time.Minute))
 	assert.Equal(t, 1, tbStalledEvents(t, third.ID))
 	assert.Equal(t, leadBefore, tbCountSubjects(tbInboxSubjects(t, h.lead), "went idle"))
 
@@ -330,20 +331,20 @@ func TestTaskboardIdleCheckPerBoard(t *testing.T) {
 	queued := h.assigned("queued work")
 	rec := h.call("", http.MethodPatch, "/v1/taskboard/tasks/"+queued.ID, map[string]any{"add_deps": []string{dep.ID}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	agentd.SweepTaskboardIdleForTest(now.Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(now.Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, queued.ID))
 	code, body = h.post("", dep.ID, "status", map[string]any{"status": "done"})
 	require.Equal(t, http.StatusOK, code, body)
 	closed := time.Now()
-	agentd.SweepTaskboardIdleForTest(closed.Add(5 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(closed.Add(5 * time.Minute))
 	assert.Zero(t, tbStalledEvents(t, queued.ID), "the wait on the dependency is not idling")
-	agentd.SweepTaskboardIdleForTest(closed.Add(15 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(closed.Add(15 * time.Minute))
 	assert.Equal(t, 1, tbStalledEvents(t, queued.ID))
 
 	// The global kill switch: taskboard.idle_grace "0" overrules the board.
 	saveTaskboardConfig(t, &config.TaskboardConfig{IdleGrace: "0"})
 	killed := h.assigned("killed")
-	agentd.SweepTaskboardIdleForTest(now.Add(2 * time.Hour))
+	taskboard.SweepTaskboardIdleForTest(now.Add(2 * time.Hour))
 	assert.Zero(t, tbStalledEvents(t, killed.ID))
 	v := h.options("", http.MethodGet, nil, http.StatusOK)
 	assert.True(t, v.Resolved.Idle.GloballyOff)
@@ -364,12 +365,12 @@ func TestTaskboardIdleCheckColumns(t *testing.T) {
 		code, body := h.post(h.worker, id, "stage", map[string]any{"stage": col})
 		require.Equal(t, http.StatusOK, code, body)
 	}
-	agentd.SweepTaskboardIdleForTest(now.Add(10 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(10 * time.Minute))
 	assert.Zero(t, tbStalledEvents(t, inReview.ID))
 	assert.Zero(t, tbStalledEvents(t, inCI.ID))
 
 	h.setOptions(h.lead, map[string]string{"idle.check_columns": "in-ci"})
-	agentd.SweepTaskboardIdleForTest(now.Add(20 * time.Minute))
+	taskboard.SweepTaskboardIdleForTest(now.Add(20 * time.Minute))
 	assert.Zero(t, tbStalledEvents(t, inReview.ID))
 	assert.Equal(t, 1, tbStalledEvents(t, inCI.ID))
 }

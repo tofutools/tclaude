@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// The names in the testonly_*.go of agentd, the chat and the processes are in normal code only for the flow tests in packages of their own. No
+// The names in the testonly_*.go of agentd, the chat, the processes and the task board are in normal code only for the flow tests in packages of their own. No
 // code that isn't a test may use them, or import those packages, and each function among them stops
 // outside a test program. So nothing there may run one when the program starts.
 func TestTestOnlyNames(t *testing.T) {
-	const agentd, chat, processes, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/chat", "pkg/claude/daemon/processes", "pkg/testdata/flowtest"
+	const agentd, chat, processes, taskboard, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/chat", "pkg/claude/daemon/processes", "pkg/claude/daemon/taskboard", "pkg/testdata/flowtest"
 	root := moduleRoot(t)
 	parse := func(path string) *ast.File {
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
@@ -30,7 +30,7 @@ func TestTestOnlyNames(t *testing.T) {
 	names := map[string]string{} // name → its file
 	var values []ast.Expr        // what their variables start with
 	var files []string
-	for _, dir := range []string{agentd, chat, processes} {
+	for _, dir := range []string{agentd, chat, processes, taskboard} {
 		found, err := filepath.Glob(filepath.Join(root, dir, "testonly_*.go"))
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func TestTestOnlyNames(t *testing.T) {
 		}
 	}
 	if names["AsHumanPeer"] != "testonly_checks.go" || names["SetChatMachineForTest"] != "testonly_chat.go" ||
-		names["WaitForProcessDispatchForTest"] != "testonly_processes.go" {
+		names["WaitForProcessDispatchForTest"] != "testonly_processes.go" || names["SweepTaskboardForTest"] != "testonly_taskboard.go" {
 		t.Fatal("the test-only names were not found")
 	}
 
@@ -96,7 +96,7 @@ func TestTestOnlyNames(t *testing.T) {
 			return nil
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
-		here := dir == agentd || dir == chat || dir == processes
+		here := dir == agentd || dir == chat || dir == processes || dir == taskboard
 		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || here && strings.HasPrefix(d.Name(), "testonly_") {
 			return nil
 		}
@@ -104,7 +104,7 @@ func TestTestOnlyNames(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), chat+`"`) && !strings.Contains(string(raw), processes+`"`) && !strings.Contains(string(raw), flowtest) {
+		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), chat+`"`) && !strings.Contains(string(raw), processes+`"`) && !strings.Contains(string(raw), taskboard+`"`) && !strings.Contains(string(raw), flowtest) {
 			return nil
 		}
 		read++
