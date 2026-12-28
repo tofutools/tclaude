@@ -26,8 +26,6 @@ import (
 // assignee gets an inbox brief from the assigner. An assignment never retires,
 // releases or otherwise touches the agent.
 
-const PermTaskboardAssign = "taskboard.assign"
-
 func registerTaskboardAssignRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/assign", handleTaskboardTask(taskboardAssignGate, handleTaskboardAssign))
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unassign", handleTaskboardTask(taskboardAssignGate, handleTaskboardUnassign))
@@ -36,20 +34,6 @@ func registerTaskboardAssignRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/taskboard/mine", handleTaskboardMine)
 	mux.HandleFunc("GET /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersGet))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersSet))
-}
-
-// callerAgentID is the confirmed calling agent's id and conv, "" for anyone
-// else.
-func callerAgentID(r *http.Request) (agentID, conv string) {
-	conv = confirmedAgentConv(r)
-	if conv == "" {
-		return "", ""
-	}
-	id, err := db.AgentIDForConv(conv)
-	if err != nil {
-		return "", ""
-	}
-	return id, conv
 }
 
 // requireTaskboardAssigneeAction gates an action on assignee's behalf: the
@@ -265,7 +249,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	hold := ""
 	if body.Start != nil && !*body.Start {
-		hold = firstNonEmpty(strings.TrimSpace(body.Stage), t.Stage)
+		hold = core.FirstNonEmpty(strings.TrimSpace(body.Stage), t.Stage)
 	} else if strings.TrimSpace(body.Stage) != "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a started task is in progress; stage names where a held one sits (start false)")
 		return

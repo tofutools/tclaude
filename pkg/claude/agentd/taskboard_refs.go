@@ -279,7 +279,7 @@ func saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status string) 
 			return
 		}
 	}
-	key := taskRefTrackerCacheKey(kind, firstNonEmpty(refURL, resolvedURL), label)
+	key := taskRefTrackerCacheKey(kind, core.FirstNonEmpty(refURL, resolvedURL), label)
 	if key == "" || (title == "" && status == "") {
 		return
 	}

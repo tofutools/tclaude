@@ -103,7 +103,7 @@ func peerDrawingBoardExportPath(path string) bool {
 		return false
 	}
 	id, ok = strings.CutSuffix(id, "/export")
-	return ok && drawingBoardIDPattern.MatchString(id)
+	return ok && core.DrawingBoardIDPattern.MatchString(id)
 }
 
 type peerUpload struct {

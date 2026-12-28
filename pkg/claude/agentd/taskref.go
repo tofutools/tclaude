@@ -2,11 +2,11 @@ package agentd
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // taskref.go carries the per-agent task-reference link — an http(s) URL
@@ -70,10 +70,6 @@ func effectiveTaskLabel(ref db.AgentTaskRef) string {
 	return deriveTaskLabel(ref.URL)
 }
 
-// linearIssueRe matches a Linear issue identifier (team key + number,
-// e.g. "JOH-353", "ENG-1024") as a whole path segment.
-var linearIssueRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]+$`)
-
 // deriveTaskLabel produces a compact display label from a task URL:
 //   - Linear  (linear.app/…/issue/JOH-353/slug) → "JOH-353"
 //   - AWB     (any.host/…#/issues/tcl-536325) → "tcl-536325"
@@ -94,13 +90,13 @@ func deriveTaskLabel(rawURL string) string {
 		return ""
 	}
 	host := strings.ToLower(strings.TrimPrefix(u.Host, "www."))
-	segs := pathSegments(u.Path)
+	segs := core.PathSegments(u.Path)
 
 	switch {
 	case host == "linear.app" || strings.HasSuffix(host, ".linear.app"):
 		// …/issue/<ID>/<slug> — take the segment right after "issue".
 		for i, s := range segs {
-			if strings.EqualFold(s, "issue") && i+1 < len(segs) && linearIssueRe.MatchString(segs[i+1]) {
+			if strings.EqualFold(s, "issue") && i+1 < len(segs) && core.LinearIssueRe.MatchString(segs[i+1]) {
 				return strings.ToUpper(segs[i+1])
 			}
 		}
@@ -136,7 +132,7 @@ func deriveTaskLabel(rawURL string) string {
 	// valid Linear or GitHub label. A hash-router query belongs to the route,
 	// not the issue id.
 	fragmentPath, _, _ := strings.Cut(u.Fragment, "?")
-	fragmentSegs := pathSegments(fragmentPath)
+	fragmentSegs := core.PathSegments(fragmentPath)
 	if len(fragmentSegs) == 2 && strings.EqualFold(fragmentSegs[0], "issues") {
 		if id, fault := validateAWBIssueRef(fragmentSegs[1]); fault == nil {
 			return id
@@ -183,17 +179,6 @@ func validateTaskRefURL(rawURL string) error {
 // security check.
 func validateTaskRefLabel(label string) error {
 	return reflink.ValidateLabel(label)
-}
-
-// pathSegments splits a URL path into its non-empty segments.
-func pathSegments(p string) []string {
-	var out []string
-	for s := range strings.SplitSeq(p, "/") {
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // isAllDigits reports whether s is non-empty and all ASCII digits.

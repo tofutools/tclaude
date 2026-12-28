@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Archiving tasks by hand (tk_2f3e574f, tk_4f591970, docs/taskboard.md): an
@@ -45,12 +46,12 @@ func handleTaskboardArchive(w http.ResponseWriter, r *http.Request, t *db.GroupT
 			return
 		}
 		waiters := taskboardWaitersBefore(t)
-		dropped, err := db.SetGroupTaskStatusFor(t.ID, db.GroupTaskDropped, firstNonEmpty(reason, "archived"), actor, t.AssigneeID)
+		dropped, err := db.SetGroupTaskStatusFor(t.ID, db.GroupTaskDropped, core.FirstNonEmpty(reason, "archived"), actor, t.AssigneeID)
 		if err != nil {
 			writeTaskboardError(w, err)
 			return
 		}
-		mailTaskboardWaiters(r, g, dropped, db.GroupTaskDropped, firstNonEmpty(reason, "archived"), waiters, t.AssigneeID == db.OperatorAssignee)
+		mailTaskboardWaiters(r, g, dropped, db.GroupTaskDropped, core.FirstNonEmpty(reason, "archived"), waiters, t.AssigneeID == db.OperatorAssignee)
 	} else if !requireTaskboardTaskChange(w, r, g, t) {
 		return
 	}

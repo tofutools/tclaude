@@ -36,20 +36,6 @@ import (
 // group the caller cannot read answers 404, so existence does not leak.
 
 const (
-	PermTaskboardRead   = "taskboard.read"
-	PermTaskboardWrite  = "taskboard.write"
-	PermTaskboardManage = "taskboard.manage"
-	// PermTaskboardColumns manages a board's columns: add, rename, reorder,
-	// remove, hide, show, cordon and uncordon (taskboard_columns.go).
-	// taskboard.manage implies it (permissionUmbrellaFor).
-	PermTaskboardColumns = "taskboard.columns"
-	// PermTaskboardTransfer moves or clones a task into a group's board from
-	// another group (tclaude agent taskboard move-to-group).
-	PermTaskboardTransfer = "taskboard.transfer"
-	PermSelfTaskboard     = "self.taskboard"
-)
-
-const (
 	maxTaskTitleBytes = 200
 	maxTaskBodyBytes  = 8 << 10
 	maxTaskReasonLen  = 400
@@ -676,18 +662,18 @@ func parseTaskRef(raw, label string) (kind, refURL, refLabel string, err error) 
 		}
 		kind = "url"
 		switch {
-		case (host == "linear.app" || strings.HasSuffix(host, ".linear.app")) && linearIssueRe.MatchString(derived):
+		case (host == "linear.app" || strings.HasSuffix(host, ".linear.app")) && core.LinearIssueRe.MatchString(derived):
 			kind = "linear"
 		case host == "github.com":
 			kind = "github"
 		case derived != "" && derived != host && strings.Contains(raw, "#/issues/"):
 			kind = "awb"
 		}
-		return kind, raw, firstNonEmpty(label, derived), nil
+		return kind, raw, core.FirstNonEmpty(label, derived), nil
 	}
 	if m := taskRefGitHubRe.FindStringSubmatch(raw); m != nil {
 		u := "https://github.com/" + m[1] + "/" + m[2] + "/issues/" + m[3]
-		return "github", u, firstNonEmpty(label, m[1]+"/"+m[2]+"#"+m[3]), nil
+		return "github", u, core.FirstNonEmpty(label, m[1]+"/"+m[2]+"#"+m[3]), nil
 	}
 	id, explicit := raw, ""
 	if p, rest, ok := strings.Cut(raw, ":"); ok && (strings.EqualFold(p, "awb") || strings.EqualFold(p, "linear")) {
@@ -701,13 +687,13 @@ func parseTaskRef(raw, label string) (kind, refURL, refLabel string, err error) 
 		if !taskRefLinearRe.MatchString(id) {
 			return "", "", "", fmt.Errorf("%q is not a Linear issue id (TEAM-123)", raw)
 		}
-		return "linear", "", firstNonEmpty(label, id), nil
+		return "linear", "", core.FirstNonEmpty(label, id), nil
 	}
 	norm, fault := validateAWBIssueRef(id)
 	if fault != nil {
 		return "", "", "", errors.New(fault.Msg)
 	}
-	return "awb", awbIssueURL(norm), firstNonEmpty(label, norm), nil
+	return "awb", awbIssueURL(norm), core.FirstNonEmpty(label, norm), nil
 }
 
 // awbBaseURL is the awb server's web base, or "" when none is known: the
@@ -1155,7 +1141,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 			return
 		}
-		hold = firstNonEmpty(body.Stage, db.GroupTaskStageIdea)
+		hold = core.FirstNonEmpty(body.Stage, db.GroupTaskStageIdea)
 	}
 	// A parked task is never started: an assignee holds it in the backlog.
 	if body.Stage == db.GroupTaskStageBacklog && assignee != "" && status != db.GroupTaskDone {
@@ -1204,7 +1190,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	// the lane's limit. Queued, it is created short of the lane: held in
 	// next, or out of the column.
 	defer lockTaskboardLanes(g.ID)()
-	want := &db.GroupTask{GroupID: g.ID, Status: firstNonEmpty(status, db.GroupTaskOpen), AssigneeID: assignee, Column: column}
+	want := &db.GroupTask{GroupID: g.ID, Status: core.FirstNonEmpty(status, db.GroupTaskOpen), AssigneeID: assignee, Column: column}
 	if assignee != "" && hold == "" {
 		want.StartedAt = time.Now()
 	}

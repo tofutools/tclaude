@@ -132,3 +132,27 @@ func sandboxProfilesDisabled(harnessName string, harnessBuiltinMode string, sand
 }
 
 func short8(s string) string { return core.Short8(s) }
+
+const PermSelfTaskboard = core.PermSelfTaskboard
+
+const PermTaskboardAssign = core.PermTaskboardAssign
+
+const PermTaskboardColumns = core.PermTaskboardColumns
+
+const PermTaskboardManage = core.PermTaskboardManage
+
+const PermTaskboardOptionsOwnRead = core.PermTaskboardOptionsOwnRead
+
+const PermTaskboardOptionsOwnWrite = core.PermTaskboardOptionsOwnWrite
+
+const PermTaskboardOptionsRead = core.PermTaskboardOptionsRead
+
+const PermTaskboardOptionsWrite = core.PermTaskboardOptionsWrite
+
+const PermTaskboardOwn = core.PermTaskboardOwn
+
+const PermTaskboardRead = core.PermTaskboardRead
+
+const PermTaskboardTransfer = core.PermTaskboardTransfer
+
+const PermTaskboardWrite = core.PermTaskboardWrite

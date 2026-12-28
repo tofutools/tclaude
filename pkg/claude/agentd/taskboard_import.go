@@ -285,7 +285,7 @@ func taskboardRefFallbackTitle(kind, refURL, label string) string {
 			return sanitizeTaskTitle(fmt.Sprintf("%s/%s#%d", owner, repo, n))
 		}
 	}
-	return sanitizeTaskTitle(firstNonEmpty(refURL, label))
+	return sanitizeTaskTitle(core.FirstNonEmpty(refURL, label))
 }
 
 // lookupTaskboardRef finds a ref's title through its tracker's proxy. On any
@@ -363,7 +363,7 @@ func resolveTaskboardRefLink(r *http.Request, kind, refURL, label string) string
 			return u
 		}
 		_, note := awbLinkBase()
-		noteRefResolve(r, label, firstNonEmpty(note, "not an awb issue id"))
+		noteRefResolve(r, label, core.FirstNonEmpty(note, "not an awb issue id"))
 		return refURL
 	}
 	budget := taskboardImportLookupBudget
@@ -384,7 +384,7 @@ func resolveTaskboardRefLink(r *http.Request, kind, refURL, label string) string
 	if ref.URL != "" {
 		return ref.URL
 	}
-	noteRefResolve(r, label, firstNonEmpty(note, ref.LinkNote, "the lookup gave no link"))
+	noteRefResolve(r, label, core.FirstNonEmpty(note, ref.LinkNote, "the lookup gave no link"))
 	return refURL
 }
 
@@ -525,7 +525,7 @@ func taskboardProxyRead(r *http.Request, path string, body any) (int, []byte, st
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &fail)
-	return rec.Code, nil, firstNonEmpty(fail.Error, http.StatusText(rec.Code))
+	return rec.Code, nil, core.FirstNonEmpty(fail.Error, http.StatusText(rec.Code))
 }
 
 type httpNoopCloser struct{ *bytes.Reader }

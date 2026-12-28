@@ -207,7 +207,7 @@ func sweepTaskboardIdle(now time.Time) {
 		if !ok {
 			continue
 		}
-		idleFor := fleetAge(now.Sub(since))
+		idleFor := core.FleetAge(now.Sub(since))
 		wrote, err := db.MarkGroupTaskStalled(t.ID, t.AssigneeID, t.AssignedAt, "idle "+idleFor+" without reporting")
 		if err != nil {
 			slog.Warn("taskboard idle sweep: mark failed", "task", t.ID, "error", err)

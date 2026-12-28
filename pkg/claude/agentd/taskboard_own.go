@@ -27,8 +27,6 @@ import (
 // write or assign grant does. self.taskboard, the slug it replaces, stays a
 // deprecated alias: an explicit deny of it still denies own.
 
-const PermTaskboardOwn = "taskboard.own"
-
 // taskboardSlugDenied reports whether an explicit deny of slug is in force for
 // conv on g's board.
 func taskboardSlugDenied(r *http.Request, conv, slug string, g *db.AgentGroup) bool {

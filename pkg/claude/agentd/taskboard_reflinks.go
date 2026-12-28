@@ -252,7 +252,7 @@ func linearWorkspaceOf(rawURL string) (base, team string, ok bool) {
 	if host != "linear.app" && !strings.HasSuffix(host, ".linear.app") {
 		return "", "", false
 	}
-	segs := pathSegments(u.Path)
+	segs := core.PathSegments(u.Path)
 	for i, s := range segs {
 		if strings.EqualFold(s, "issue") && i >= 1 && i+1 < len(segs) {
 			if team = linearTeamOf(segs[i+1]); team == "" {

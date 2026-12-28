@@ -26,3 +26,5 @@ func ActiveGroupMember(g *db.AgentGroup, agentID string) string {
 	}
 	return ""
 }
+
+const PermTaskboardAssign = "taskboard.assign"

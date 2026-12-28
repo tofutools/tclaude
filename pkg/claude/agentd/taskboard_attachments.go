@@ -168,7 +168,7 @@ type taskboardUpload struct {
 
 // cleanTaskUpload gates one file's name, type and size.
 func cleanTaskUpload(name string, data []byte) (taskboardUpload, error) {
-	clean, ct, err := fedAttachmentName(name)
+	clean, ct, err := core.FedAttachmentName(name)
 	if err != nil {
 		return taskboardUpload{}, err
 	}
