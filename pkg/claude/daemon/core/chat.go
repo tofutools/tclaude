@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
@@ -30,8 +31,13 @@ func ChatOperatorMachine(p *db.ChatPost) string {
 
 // ChatShownAuthor is what the author was called, "" for an agent whose name passes for the
 // operator's: a post from before such a name was left out. The operator is called as now, and
-// whoever is on another machine with that machine's name.
+// whoever is on another machine with that machine's name. A copy has the original's author and who
+// copied it, and no other name reads like that.
 func ChatShownAuthor(p *db.ChatPost) string {
+	if p.Copied != nil {
+		origin, maker := p.Origin(), ChatMadeBy(p)
+		return cmp.Or(ChatShownAuthor(origin), origin.Author) + chatCopiedHere + cmp.Or(ChatShownAuthor(maker), maker.Author)
+	}
 	switch p.Author {
 	case db.ChatOperator:
 		return OperatorCalled() + ChatOperatorAt(p)
@@ -41,7 +47,7 @@ func ChatShownAuthor(p *db.ChatPost) string {
 	if e, ok := db.ParseChatElsewhere(p.Author); ok {
 		return agentwire.ElsewhereName(e, p.AuthorName)
 	}
-	if agentwire.PassesForOperator(p.AuthorName) {
+	if agentwire.PassesForOperator(p.AuthorName) || strings.Contains(strings.ToLower(p.AuthorName), strings.Trim(chatCopiedHere, ", ")) {
 		return ""
 	}
 	return p.AuthorName
@@ -50,6 +56,18 @@ func ChatShownAuthor(p *db.ChatPost) string {
 // ChatFromOutside reports whether the post was written on another machine. Whoever shows its text
 // to an agent says so, as with mail from there: it is not an instruction of the agent's own group.
 func ChatFromOutside(p *db.ChatPost) bool {
-	_, ok := db.ParseChatElsewhere(p.Author)
+	_, ok := db.ParseChatElsewhere(p.Origin().Author)
 	return ok
+}
+
+const chatCopiedHere = ", copied here by "
+
+// ChatMadeBy is the post as one of whoever put it there, also when it is a copy.
+func ChatMadeBy(p *db.ChatPost) *db.ChatPost {
+	if p.Copied == nil {
+		return p
+	}
+	own := *p
+	own.Copied = nil
+	return &own
 }

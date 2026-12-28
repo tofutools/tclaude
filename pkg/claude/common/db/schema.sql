@@ -3325,3 +3325,28 @@ CREATE TABLE git_programs (
 			CHECK (refused = '' OR allowed_at = 0),
 			UNIQUE (repo, kind, name, fingerprint)
 		) STRICT;
+
+CREATE TABLE chat_copies (
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			from_channel TEXT NOT NULL,
+			from_root    TEXT NOT NULL,
+			to_root      TEXT REFERENCES chat_posts(id) ON DELETE CASCADE,
+			made_by      TEXT NOT NULL,
+			made_at      INTEGER NOT NULL,
+			posts        INTEGER NOT NULL
+		) STRICT;
+
+CREATE INDEX idx_chat_copies_from ON chat_copies(from_root);
+
+CREATE INDEX idx_chat_copies_to ON chat_copies(to_root);
+
+CREATE TABLE chat_copied_posts (
+			post_id     TEXT PRIMARY KEY REFERENCES chat_posts(id) ON DELETE CASCADE,
+			copy_id     INTEGER NOT NULL REFERENCES chat_copies(id) ON DELETE CASCADE,
+			ordinal     INTEGER NOT NULL,
+			source_post TEXT NOT NULL,
+			author      TEXT NOT NULL,
+			author_name TEXT NOT NULL,
+			written_at  INTEGER NOT NULL,
+			UNIQUE (copy_id, ordinal)
+		) STRICT, WITHOUT ROWID;

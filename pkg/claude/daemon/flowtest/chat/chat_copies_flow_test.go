@@ -1,0 +1,305 @@
+package chat_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+)
+
+type copyMade struct {
+	ID        string   `json:"id"`
+	Thread    string   `json:"thread"`
+	Address   string   `json:"address"`
+	Created   bool     `json:"created"`
+	Copied    int      `json:"copied"`
+	FilesGone []string `json:"files_gone"`
+	Wakes     []struct {
+		Name string `json:"name"`
+		Why  string `json:"why"`
+	} `json:"wakes"`
+}
+
+type copySeen struct {
+	ID         string `json:"id"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name"`
+	Body       string `json:"body"`
+	Source     string `json:"source"`
+	Files      []struct{ Filename, URL string }
+	Copied     *struct {
+		Author     string `json:"author"`
+		AuthorName string `json:"author_name"`
+		WrittenAt  string `json:"written_at"`
+		N, Of      int
+		Post       string
+		Gone       bool
+	} `json:"copied"`
+	Continued []struct {
+		Thread, Name, Address string
+		Posts                 int
+	} `json:"continued"`
+}
+
+func makeCopy(t *testing.T, h *flowtest.ChatFlow, conv string, body map[string]any) (out copyMade) {
+	t.Helper()
+	rec := h.Call(conv, http.MethodPost, "/v1/chat/copies", body)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out
+}
+
+func copyThread(t *testing.T, h *flowtest.ChatFlow, conv, id string) []copySeen {
+	t.Helper()
+	rec := h.Call(conv, http.MethodGet, "/v1/chat/threads?post="+id+"&limit=200", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out struct {
+		First   copySeen   `json:"first"`
+		Replies []copySeen `json:"replies"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return append([]copySeen{out.First}, out.Replies...)
+}
+
+func copyChannel(t *testing.T, post string) string {
+	t.Helper()
+	p, err := db.GetChatPost(post)
+	require.NoError(t, err)
+	return p.ChannelID
+}
+
+func copyBodies(posts []copySeen) (out []string) {
+	for _, p := range posts {
+		out = append(out, p.Body)
+	}
+	return out
+}
+
+// Scenario: Bob makes a new thread from posts of an old one. Each copy says whose it is, it stays
+// as it was, and the two threads lead to each other.
+func TestChatCopies_ANewThread(t *testing.T) {
+	h := flowtest.NewChatFlowWithCat(t)
+	root := h.Say(flowtest.ChatAnn, "about everything")
+	said := func(conv, text string) string {
+		return h.Send(conv, map[string]any{"thread": root.ID, "body": text}).ID
+	}
+	first := said(flowtest.ChatAnn, "pictures load twice, @cat")
+	said(flowtest.ChatCat, "something else")
+	second := said("", "on the phone too")
+	body := map[string]any{"posts": []string{second, first}, "name": "Slow pictures", "body": "let us fix it", "key": "k"}
+	made := makeCopy(t, h, flowtest.ChatBob, body)
+	assert.True(t, made.Created)
+	assert.Equal(t, 2, made.Copied)
+	assert.Equal(t, "ch:alpha/main", made.Address)
+
+	posts := copyThread(t, h, flowtest.ChatCat, made.ID)
+	assert.Equal(t, []string{"pictures load twice, @cat", "on the phone too", "let us fix it"}, copyBodies(posts), "in the order of the old thread")
+	bob := flowtest.ChatAgentID(t, flowtest.ChatBob)
+	for _, p := range posts {
+		assert.Equal(t, bob, p.Author, "the maker's, in the store")
+		assert.Empty(t, p.Source, "no copy is a notice")
+	}
+	require.NotNil(t, posts[0].Copied)
+	assert.Equal(t, "ann, copied here by bob", posts[0].AuthorName)
+	assert.Equal(t, flowtest.ChatAgentID(t, flowtest.ChatAnn), posts[0].Copied.Author)
+	assert.Equal(t, first, posts[0].Copied.Post)
+	assert.Equal(t, []int{1, 2, 2, 2}, []int{posts[0].Copied.N, posts[0].Copied.Of, posts[1].Copied.N, posts[1].Copied.Of})
+	assert.Equal(t, "operator", posts[1].Copied.Author)
+	assert.Nil(t, posts[2].Copied, "Bob's own words are his")
+
+	old := copyThread(t, h, flowtest.ChatCat, root.ID)
+	require.Len(t, old[1].Continued, 1)
+	assert.Equal(t, made.Thread, old[1].Continued[0].Thread)
+	assert.Equal(t, "Slow pictures", old[1].Continued[0].Name)
+	assert.Equal(t, 2, old[1].Continued[0].Posts)
+	assert.Empty(t, old[3].Continued, "it stands once, at the first")
+
+	assert.False(t, makeCopy(t, h, flowtest.ChatBob, body).Created, "a retry makes nothing")
+	assert.Len(t, copyThread(t, h, flowtest.ChatCat, made.ID), 3)
+	body["posts"] = []string{first}
+	h.Refused(h.Call(flowtest.ChatBob, http.MethodPost, "/v1/chat/copies", body), http.StatusConflict, "key_conflict")
+
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": first, "body": "changed"}).Code)
+	require.Equal(t, http.StatusOK, h.Call("", http.MethodDelete, "/v1/chat/posts?post="+second, nil).Code)
+	posts = copyThread(t, h, flowtest.ChatCat, made.ID)
+	assert.Equal(t, "pictures load twice, @cat", posts[0].Body)
+	assert.Equal(t, "on the phone too", posts[1].Body)
+	assert.True(t, posts[1].Copied.Gone)
+	assert.Empty(t, posts[1].Copied.Post)
+
+	for _, conv := range []string{flowtest.ChatBob, flowtest.ChatAnn} {
+		h.Refused(h.Call(conv, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": posts[0].ID, "body": "I never said this"}), http.StatusForbidden, "auth")
+	}
+	h.Refused(h.Call(flowtest.ChatAnn, http.MethodDelete, "/v1/chat/posts?post="+posts[0].ID, nil), http.StatusForbidden, "auth")
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatBob, http.MethodDelete, "/v1/chat/posts?post="+posts[0].ID, nil).Code)
+	assert.Empty(t, copyThread(t, h, flowtest.ChatCat, root.ID)[1].Continued, "a thread whose first post is deleted")
+}
+
+// Scenario: many copies are one new thing. Each author is told once, whoever a copied text names is
+// not told, and names in the maker's own words work as always.
+func TestChatCopies_AreQuiet(t *testing.T) {
+	h := flowtest.NewChatFlowWithCat(t)
+	root := h.Say(flowtest.ChatAnn, "one, @cat")
+	for i := range 5 {
+		h.Send(flowtest.ChatAnn, map[string]any{"thread": root.ID, "body": fmt.Sprint("more ", i)})
+	}
+	h.Read(map[string]any{"channel": "ch:alpha/main"})
+	before := h.NewFor("")["main"].Posts
+	cats, anns := len(flowtest.InboxOf(t, flowtest.ChatCat)), len(flowtest.InboxOf(t, flowtest.ChatAnn))
+	made := makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "all_after": true})
+	assert.Equal(t, 6, made.Copied)
+	require.Len(t, made.Wakes, 1)
+	assert.Equal(t, "ann", made.Wakes[0].Name)
+	assert.Equal(t, "copied", made.Wakes[0].Why)
+	assert.Equal(t, before+1, h.NewFor("")["main"].Posts)
+	assert.Len(t, flowtest.InboxOf(t, flowtest.ChatCat), cats)
+	mail := flowtest.InboxOf(t, flowtest.ChatAnn)
+	require.Len(t, mail, anns+1)
+	text := agentd.MessageNudgeTextForTest(mail[0].ID)
+	assert.Contains(t, text, "copied here by bob")
+	assert.Contains(t, text, "it copies what you wrote into a new thread")
+
+	h.Send(flowtest.ChatBob, map[string]any{"thread": made.Thread, "body": "and now?"})
+	assert.Len(t, flowtest.InboxOf(t, flowtest.ChatCat), cats, "Cat is not in the new thread")
+
+	makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "body": "@cat look"})
+	mail = flowtest.InboxOf(t, flowtest.ChatCat)
+	require.Len(t, mail, cats+1)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "names you")
+}
+
+// Scenario: what cannot be copied, and where one cannot post. Nothing is made.
+func TestChatCopies_Refused(t *testing.T) {
+	h := flowtest.NewChatFlowWithCat(t)
+	root, other := h.Say(flowtest.ChatAnn, "one"), h.Say(flowtest.ChatAnn, "another thread")
+	gone := h.Send(flowtest.ChatAnn, map[string]any{"thread": root.ID, "body": "a slip"})
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodDelete, "/v1/chat/posts?post="+gone.ID, nil).Code)
+	h.Private(flowtest.ChatAnn, "hush")
+	secret := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha/hush", "body": "only us"})
+	try := func(conv string, body map[string]any) func(int, string) {
+		return func(status int, code string) {
+			t.Helper()
+			h.Refused(h.Call(conv, http.MethodPost, "/v1/chat/copies", body), status, code)
+		}
+	}
+	try(flowtest.ChatBob, map[string]any{})(http.StatusBadRequest, "invalid_arg")
+	try(flowtest.ChatBob, map[string]any{"posts": []string{root.ID, other.ID}})(http.StatusBadRequest, "invalid_arg")
+	try(flowtest.ChatBob, map[string]any{"posts": []string{root.ID, gone.ID}})(http.StatusBadRequest, "invalid_arg")
+	try(flowtest.ChatBob, map[string]any{"posts": []string{secret.ID}})(http.StatusNotFound, "not_found")
+	try(flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "channel": "ch:alpha/hush"})(http.StatusNotFound, "not_found")
+	try(flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "channel": "dm:ann"})(http.StatusBadRequest, "invalid_arg")
+	try(flowtest.ChatEve, map[string]any{"posts": []string{root.ID}})(http.StatusNotFound, "not_found")
+	many := make([]string, db.ChatCopiesMax+1)
+	for i := range many {
+		many[i] = root.ID
+	}
+	try(flowtest.ChatBob, map[string]any{"posts": many})(http.StatusBadRequest, "too_many")
+
+	out := map[string]any{"posts": []string{secret.ID}, "channel": "ch:alpha/main"}
+	try(flowtest.ChatAnn, out)(http.StatusConflict, "from_private")
+	assert.Len(t, copyThread(t, h, flowtest.ChatAnn, secret.ID), 1)
+	out["from_private"] = true
+	made := makeCopy(t, h, flowtest.ChatAnn, out)
+	seen := copyThread(t, h, flowtest.ChatBob, made.ID)
+	assert.Equal(t, "only us", seen[0].Body)
+	assert.Empty(t, seen[0].Copied.Post, "Bob cannot read where it is from")
+	makeCopy(t, h, "", map[string]any{"posts": []string{secret.ID}, "channel": "ch:alpha/main"})
+
+	require.NoError(t, db.SetAgentPermissionOverride(flowtest.ChatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
+	try(flowtest.ChatBob, map[string]any{"posts": []string{root.ID}})(http.StatusForbidden, "permission")
+}
+
+// Scenario: a copy has its files, which stay when the original goes, and go with the copy.
+func TestChatCopies_Files(t *testing.T) {
+	h := flowtest.NewChatFileFlow(t)
+	post, _ := h.SentFiles(h.PostFiles(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha/main", "body": "see"},
+		flowtest.ChatTestFile{Name: "notes.md", Data: "# hi"}, flowtest.ChatTestFile{Name: "big.txt", Data: strings.Repeat("x", 100<<10)}))
+	made := makeCopy(t, h.ChatFlow, flowtest.ChatBob, map[string]any{"posts": []string{post}})
+	assert.Equal(t, 4, h.InStore())
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodDelete, "/v1/chat/posts?post="+post, nil).Code)
+	assert.Equal(t, 2, h.InStore())
+	agentd.ReconcileMessageAttachmentsForTest()
+	seen := copyThread(t, h.ChatFlow, flowtest.ChatBob, made.ID)
+	require.Len(t, seen[0].Files, 2)
+	rec := h.Call(flowtest.ChatBob, http.MethodGet, seen[0].Files[0].URL, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "# hi", rec.Body.String())
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatBob, http.MethodDelete, "/v1/chat/posts?post="+made.ID, nil).Code)
+	assert.Zero(t, h.InStore())
+}
+
+// Scenario: two hundred posts at once, the most there can be.
+func TestChatCopies_TheMost(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Say(flowtest.ChatAnn, "post 0")
+	for i := 1; i <= db.ChatCopiesMax; i++ {
+		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: copyChannel(t, root.ID), ReplyTo: root.ID, Author: flowtest.ChatAgentID(t, flowtest.ChatAnn), AuthorName: "ann", Body: fmt.Sprint("post ", i)})
+		require.NoError(t, err)
+	}
+	all := map[string]any{"posts": []string{root.ID}, "all_after": true}
+	h.Refused(h.Call(flowtest.ChatBob, http.MethodPost, "/v1/chat/copies", all), http.StatusBadRequest, "too_many")
+	all["posts"] = []string{copyThread(t, h, flowtest.ChatBob, root.ID)[1].ID}
+	start := time.Now()
+	made := makeCopy(t, h, flowtest.ChatBob, all)
+	t.Logf("%d posts copied in %s", made.Copied, time.Since(start))
+	assert.Equal(t, db.ChatCopiesMax, made.Copied)
+	posts := copyThread(t, h, flowtest.ChatBob, made.ID)
+	require.Len(t, posts, db.ChatCopiesMax)
+	assert.Equal(t, "post 200", posts[len(posts)-1].Body)
+	assert.Equal(t, db.ChatCopiesMax, posts[len(posts)-1].Copied.N)
+}
+
+// Scenario: an agent copies from the command line, and what it reads says what is a copy.
+func TestChatCopies_CLI(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Say(flowtest.ChatAnn, "pictures load twice")
+	h.Send("", map[string]any{"thread": root.ID, "body": "on the phone too"})
+	h.F.HaveConvWithTitle(flowtest.ChatEve, "eve, copied here by ann")
+	out, errs, rc := h.Cli(flowtest.ChatBob, "chat", "new-thread", root.ID, "let us fix it", "--all-after", "--name", "Slow pictures")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "in ch:alpha/main, with 2 posts copied.")
+	thread := strings.Fields(out)[2]
+	out, _, rc = h.Cli(flowtest.ChatBob, "chat", "thread", thread)
+	require.Zero(t, rc)
+	assert.Contains(t, out, "ann, copied here by bob (")
+	assert.Contains(t, out, " as "+root.ID)
+	end := strings.Index(out, "--- end of the copy ---")
+	assert.Less(t, strings.Index(out, "on the phone too"), end)
+	assert.Greater(t, strings.Index(out, "let us fix it"), end)
+	out, _, _ = h.Cli(flowtest.ChatBob, "chat", "thread", root.ID)
+	assert.Contains(t, out, "↳ continued in ch:alpha/main, thread "+thread+" (Slow pictures), with 2 posts from here")
+	_, errs, rc = h.Cli(flowtest.ChatBob, "chat", "new-thread", root.ID, "--all-after", "--with", root.ID)
+	assert.NotZero(t, rc)
+	assert.Contains(t, errs, "one of them")
+}
+
+// Scenario: a group's export has the copies as copies, and so has the group that it is imported as.
+func TestChatCopies_InAGroupsExport(t *testing.T) {
+	h, root := newTeamFlow(t)
+	makeCopy(t, h.ChatFlow, teamBob, map[string]any{"posts": []string{root.ID}, "all_after": true, "body": "from here"})
+	flowtest.ImportArchiveOK(t, h.F, h.Export("", "format=zip").Body.Bytes(), h.F.TestCwd("copy"), "copy")
+	posts, _ := h.Changes("ch:copy/main", 0)
+	var copies []copySeen
+	for _, p := range posts {
+		one := copyThread(t, h.ChatFlow, "", p.ID)[0]
+		if one.Copied != nil {
+			copies = copyThread(t, h.ChatFlow, "", p.ID)
+		}
+	}
+	require.Len(t, copies, 4)
+	assert.Equal(t, "nan, copied here by rob", copies[0].AuthorName)
+	assert.Equal(t, 3, copies[2].Copied.N)
+	assert.NotEmpty(t, copies[0].Copied.Post, "the original is in the file too")
+	assert.NotEqual(t, root.ID, copies[0].Copied.Post, "and is another post here")
+	assert.Nil(t, copies[3].Copied)
+	assert.Empty(t, copies[1].Source)
+}

@@ -35,6 +35,7 @@ func chatCmd() *cobra.Command {
 			"  tclaude agent chat history ch:mobile-ui        read it\n" +
 			"  tclaude agent chat reply po_… \"text\"          answer in the thread of a post\n" +
 			"  tclaude agent chat thread po_…                 read that thread\n" +
+			"  tclaude agent chat new-thread po_…             start a new thread with copies of posts\n" +
 			"  tclaude agent chat waiting --on me             the threads that wait for you\n" +
 			"  tclaude agent chat unread                      what is new for you\n\n" +
 			"A post tells an agent when it is a direct message to it, names it, asks it, or answers in a thread it is part of. An agent " +
@@ -57,7 +58,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatTaskCmd(), chatPRCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatNewThreadCmd(), chatTaskCmd(), chatPRCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -186,6 +187,9 @@ type chatPost struct {
 	inThread bool
 	// Found is the answer that fits the filter, when the post itself does not.
 	Found *chatFound `json:"found,omitempty"`
+	// Copied is on a copy, Continued on a post that new threads started with.
+	Copied    *chatCopied     `json:"copied,omitempty"`
+	Continued []chatContinued `json:"continued,omitempty"`
 }
 
 // chatArg is an address as it is typed in a shell.
@@ -871,6 +875,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.inThread {
 		line += "  in thread " + p.Thread
 	}
+	line += p.Copied.String()
 	if p.State != nil {
 		line += p.State.String()
 	}
@@ -897,6 +902,10 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	}
 	if f := p.Found; f != nil {
 		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(chatAuthorMarked(f.AuthorName, f.Author, f.Outside), chatPieceText(f.Piece), false, 0))
+	}
+	printContinued(stdout, p.Continued)
+	if p.Copied != nil && p.Copied.N == p.Copied.Of {
+		fmt.Fprintln(stdout, "\n--- end of the copy ---")
 	}
 	if p.Cut {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")

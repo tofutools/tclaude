@@ -114,7 +114,7 @@ func pushChatPost(id string) error {
 	if err != nil {
 		return err
 	}
-	who := strings.TrimSpace(core.ChatShownAuthor(p))
+	who := strings.TrimSpace(core.ChatShownAuthor(core.ChatMadeBy(p)))
 	if who == "" {
 		who = core.ChatParticipantName(p.Author)
 	}
@@ -129,6 +129,8 @@ func pushChatPost(id string) error {
 		// The entry is tclaude's, and begins with the agent's name.
 		who, _, _ = strings.Cut(p.Body, chatStartFailedWords)
 		what = chatStartFailedWords
+	case p.Copied != nil:
+		what = " copied a post of yours into a new thread"
 	case p.Asks == db.ChatOperator:
 		what = " asks you"
 	case c.Kind == db.ChatDirect:

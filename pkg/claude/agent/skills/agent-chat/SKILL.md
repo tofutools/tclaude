@@ -250,6 +250,11 @@ A new subject is a new thread, not an answer in an old one: nobody finds it ther
 by the first line of its first post. Give one that you began and that goes on for long a better
 name, which wakes nobody: `tclaude agent chat rename po_… "Colour of the button"`.
 
+A thread that has grown long or turned to something else can go on in a new one with copies of the
+posts that matter: `tclaude agent chat new-thread po_… --all-after --name "Slow pictures"`, or single
+posts with `--with po_…`. In what you read, "ann, copied here by bob" is a copy: Ann's words, put
+there by Bob. What stands below `--- end of the copy ---` was written in the new thread.
+
 When you make a board task out of a thread, link them at once, so that all in it see how the task
 stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new one,
 `tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too, but when it is done, propose the

@@ -299,7 +299,7 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c), silent: !chatCanPost(msg.ToAgent, c)}
 	for _, p := range posts {
 		// A question ends a proposal and the other way round, so the later one counts.
-		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || p.Why == db.ChatWakeNamed && m.why == "" {
+		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || (p.Why == db.ChatWakeNamed || p.Why == db.ChatWakeCopied) && m.why == "" {
 			m.why = p.Why
 		}
 	}
@@ -388,7 +388,7 @@ func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 			continue
 		}
 		var b strings.Builder
-		b.WriteString(agentwire.ChatBodyWithAddresses(p.Body, links[p.ID]) + core.ChatOptionLines(p, agentID, p.ChannelID))
+		b.WriteString(agentwire.ChatBodyWithAddresses(chatCopyText(p), links[p.ID]) + core.ChatOptionLines(p, agentID, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {
@@ -429,6 +429,8 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		head += "; proposes the thread as done, and you confirm"
 	case db.ChatWakeNamed:
 		head += "; names you"
+	case db.ChatWakeCopied:
+		head += "; it copies what you wrote into a new thread"
 	}
 	if runs := m.runsTclaude(); runs != harness.RunsYes {
 		return m.wholeNudge(messageID, head, runs)

@@ -76,7 +76,7 @@ func FilterChatChannel(ctx context.Context, channelID string, f ChatFilter) (fit
 		} else {
 			add(`WITH `+hits+`chat_posts h WHERE h.channel_id = ?`, channelID)
 		}
-		add(` AND h.deleted_at IS NULL AND h.source = ''`)
+		add(` AND h.deleted_at IS NULL AND h.source IN ('', '` + ChatSourceCopy + `')`)
 		if f.Authors != nil {
 			list, err := json.Marshal(f.Authors)
 			if err != nil {

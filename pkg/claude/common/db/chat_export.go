@@ -61,9 +61,15 @@ func CollectGroupChat(groupID int64, channels []*ChatChannel) (*groupexport.Chat
 	in := map[string]bool{}
 	for _, c := range out.Channels {
 		in[c.ID] = true
+		for _, p := range c.Posts {
+			in[p.ID] = true
+		}
 	}
 	for _, c := range out.Channels {
 		for i := range c.Posts {
+			if from := c.Posts[i].Copied; from != nil && !in[from.Post] {
+				from.Post = ""
+			}
 			c.Posts[i].Links = slices.DeleteFunc(c.Posts[i].Links, func(l groupexport.ChatLink) bool { return !in[l.Channel] })
 		}
 	}
@@ -91,6 +97,9 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 			post.Ended = &groupexport.ChatEnded{By: p.Ended.By, Why: p.Ended.Why, At: p.Ended.At, Explains: p.Ended.Explains}
 		}
 		post.Ends = p.Ended != nil && p.Ended.Ends
+		if c := p.Copied; c != nil {
+			post.Copied = &groupexport.ChatCopied{Copy: c.Copy, N: c.Ordinal, Of: c.Of, Post: c.Post, Author: c.Author, AuthorName: c.AuthorName, At: chatExportTime(c.WrittenAt())}
+		}
 		out = append(out, post)
 	}
 	// What is of a post that came in between is left out with it.
@@ -204,6 +213,7 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			return err
 		}
 		roots := map[string]string{} // the thread of each post so far
+		copies := map[string]bool{}
 		for _, p := range c.Posts {
 			if p.ID == "" || ids[p.ID] || p.Author == "" || p.Author == ChatEveryone {
 				return chatInvalid("post %q has no id or author, or is there twice", p.ID)
@@ -229,6 +239,16 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			}
 			if err := checkChatTimes(p.CreatedAt, p.EditedAt, p.DeletedAt, p.DoneAt); err != nil {
 				return err
+			}
+			if from := p.Copied; from != nil {
+				one := fmt.Sprint(from.Copy, " ", from.N)
+				if from.Author == "" || from.Author == ChatEveryone || from.N < 1 || from.N > from.Of || copies[one] {
+					return chatInvalid("post %s is a copy that cannot be one", p.ID)
+				}
+				copies[one] = true
+				if err := checkChatTimes(from.At); err != nil {
+					return err
+				}
 			}
 			for _, r := range p.Reactions {
 				if r.ID == "" || r.ID == ChatEveryone {
@@ -298,6 +318,10 @@ type chatImport struct {
 	ids map[string]string
 	// found are the channels that the posts name, by the new ids of both.
 	found map[string][]ChatLink
+	// threads are the channel and the thread of each post in the file, and copies the new numbers of
+	// ChatCopied.Copy.
+	threads map[string][2]string
+	copies  map[int64]int64
 }
 
 // chat lands the file's channels, which CheckGroupChat passed. The group is new, so they
@@ -307,7 +331,8 @@ func (c *importCtx) chat() error {
 	if c.exp.Chat == nil {
 		return nil
 	}
-	in := &chatImport{importCtx: c, chat: c.exp.Chat, now: time.Now(), ids: map[string]string{}, found: map[string][]ChatLink{}}
+	in := &chatImport{importCtx: c, chat: c.exp.Chat, now: time.Now(), ids: map[string]string{}, found: map[string][]ChatLink{},
+		threads: map[string][2]string{}, copies: map[int64]int64{}}
 	if err := in.run(); err != nil {
 		return fmt.Errorf("import: chat: %w", err)
 	}
@@ -330,6 +355,12 @@ func (in *chatImport) run() error {
 		for _, p := range c.Posts {
 			if err := in.keepOrNew(p.ID, "po_", `SELECT EXISTS(SELECT 1 FROM chat_posts WHERE id = ?)`); err != nil {
 				return err
+			}
+			in.threads[p.ID] = [2]string{c.ID, cmp.Or(p.Root, p.ID)}
+			if p.Copied != nil {
+				if err := in.participant(p.Copied.Author); err != nil {
+					return err
+				}
 			}
 			for _, who := range []string{p.Author, p.Asks, p.DoneBy} {
 				if err := in.participant(who); err != nil {
@@ -530,6 +561,31 @@ func (in *chatImport) channel(c groupexport.ChatChannel, name string) error {
 	return nil
 }
 
+// copied keeps that a post is a copy. Where the original is not in the file, nothing leads to it.
+func (in *chatImport) copied(id string, p groupexport.ChatPost) error {
+	from := p.Copied
+	if from == nil {
+		return nil
+	}
+	if _, ok := in.copies[from.Copy]; !ok {
+		at := in.threads[from.Post]
+		res, err := in.tx.Exec(`INSERT INTO chat_copies (from_channel, from_root, to_root, made_by, made_at, posts) VALUES (?, ?, ?, ?, ?, ?)`,
+			in.ids[at[0]], in.ids[at[1]], in.ids[cmp.Or(p.Root, p.ID)], in.ids[p.Author], dbTimeText(p.CreatedAt), from.Of)
+		if err != nil {
+			return err
+		}
+		if in.copies[from.Copy], err = res.LastInsertId(); err != nil {
+			return err
+		}
+	}
+	at, err := time.Parse(time.RFC3339Nano, from.At)
+	if err != nil {
+		return err
+	}
+	return addChatCopiedTx(in.tx, id, &ChatCopied{Copy: in.copies[from.Copy], Ordinal: from.N, Post: in.ids[from.Post],
+		Author: in.ids[from.Author], AuthorName: in.called(from.Author, from.AuthorName), At: at.UnixNano()})
+}
+
 func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) error {
 	id := in.ids[p.ID]
 	var choices *ChatChoices
@@ -564,6 +620,9 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], in.called(p.Author, p.AuthorName), title, body,
 		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), ended.stored(), seq,
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
+		return err
+	}
+	if err := in.copied(id, p); err != nil {
 		return err
 	}
 	if p.DeletedAt == "" {

@@ -17,6 +17,7 @@ const (
 	ChatWakeAsked    = "asked"
 	ChatWakeProposed = "proposed" // it is to confirm that the thread is done
 	ChatWakeNamed    = "named"
+	ChatWakeCopied   = "copied" // a post of its own was copied into a new thread
 	ChatWakeDirect   = "direct"
 	ChatWakeThread   = "thread"
 	ChatWakeOwner    = "owner"

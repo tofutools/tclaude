@@ -48,6 +48,7 @@ var chatRoutes = []struct {
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
 	{"PATCH /v1/chat/questions", handleChatQuestionEnd},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
+	{"POST /v1/chat/copies", handleChatCopy},
 	{"POST /v1/chat/reactions", handleChatReactionAdd},
 	{"DELETE /v1/chat/reactions", handleChatReactionRemove},
 	{"GET /v1/chat/emojis", handleChatEmojis},
@@ -215,6 +216,9 @@ type chatPostJSON struct {
 	State *chatThreadJSON `json:"state,omitempty"`
 	// Retry is on the entry of a failed start, for the operator, while it is the thread's newest.
 	Retry *chatRetryJSON `json:"retry,omitempty"`
+	// Copied is on a copy, and Continued on a post that new threads started with (chat_copies.go).
+	Copied    *chatCopiedJSON     `json:"copied,omitempty"`
+	Continued []chatContinuedJSON `json:"continued,omitempty"`
 	// Found is the answer that fits a channel's filter, when the post itself does not.
 	Found *chatFoundJSON `json:"found,omitempty"`
 }
@@ -265,6 +269,9 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 // chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
 // post. What a machine is called here is nothing for another one.
 func chatAuthorFor(by chatseam.Caller, p *db.ChatPost) (name, machine string) {
+	if !by.Here() {
+		p = core.ChatMadeBy(p) // chatCopyText says whose words they are
+	}
 	if !by.Here() && p.Author == db.ChatOperator {
 		return core.OperatorCalled(), ""
 	}
@@ -336,6 +343,10 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 	if err != nil {
 		return nil, err
 	}
+	copied, continued, err := chatCopyViews(by, posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
@@ -343,6 +354,14 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 			DeletedAt: core.Rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
+		view.Copied, view.Continued = copied[p.ID], continued[p.ID]
+		if p.Source == db.ChatSourceCopy {
+			view.Source = ""
+		}
+		if !by.Here() {
+			// Another machine may not know what a copy is.
+			view.Body = chatCopyText(p)
+		}
 		view.TaskFor = chatStartView(starts[p.ID])
 		view.Outside = by.Here() && core.ChatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut

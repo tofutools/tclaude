@@ -288,6 +288,14 @@ chat_channels.group_name
 chat_channels.id
 chat_channels.kind
 chat_channels.name
+chat_copied_posts.author
+chat_copied_posts.author_name
+chat_copied_posts.post_id
+chat_copied_posts.source_post
+chat_copies.from_channel
+chat_copies.from_root
+chat_copies.made_by
+chat_copies.to_root
 chat_direct_list.channel_id
 chat_direct_list.participant
 chat_invitations.channel_id
