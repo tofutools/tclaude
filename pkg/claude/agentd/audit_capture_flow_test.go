@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -18,16 +19,6 @@ import (
 // every daemon-proxied command run through the /v1 (CLI) mux must leave a
 // symbolic audit_log row naming WHO ran WHAT against WHICH target — and
 // denials/errors are recorded too, not only successes.
-
-// auditRowByVerb returns the newest audit row with the given verb, or
-// fails the test if none exists.
-func auditRowByVerb(t *testing.T, verb string) db.AuditLogEntry {
-	t.Helper()
-	rows, err := db.ListAuditLog(db.AuditLogFilter{Verb: verb})
-	require.NoError(t, err)
-	require.NotEmpty(t, rows, "expected an audit row with verb %q", verb)
-	return rows[0]
-}
 
 // Scenario: a human spawns a worker. The audit trail must record
 // "operator | spawn | crew/worker", success.

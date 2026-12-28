@@ -29,17 +29,17 @@ func TestPeerAgentSandboxImplOnlyAddsConfinement(t *testing.T) {
 	}
 	local(string(sandboxpolicy.ImplementationOff))
 	path := "/api/agents/" + agentIDOf(t, spawn.ConvID) + "/sandbox"
-	set := func(body map[string]any) (int, string) { return h.call("POST", path, body) }
+	set := func(body map[string]any) (int, string) { return h.Call("POST", path, body) }
 
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	code, body := h.call("GET", path, nil)
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	code, body := h.Call("GET", path, nil)
 	require.Equal(t, 403, code, body)
-	h.grant(t, agentd.PermAgentSandboxImplementation, "group=crew")
-	code, body = h.call("GET", path, nil)
+	h.Grant(t, agentd.PermAgentSandboxImplementation, "group=crew")
+	code, body = h.Call("GET", path, nil)
 	require.Equal(t, 200, code, body)
 	code, body = set(map[string]any{"implementation": "harness-builtin"})
 	require.Equal(t, 403, code, "a spawn's sandbox choice takes its grant: %s", body)
-	h.grant(t, agentd.PermGroupsMembersSpawnSandbox, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersSpawnSandbox, "group=crew")
 	code, body = set(map[string]any{"implementation": "harness-builtin", "sandbox": "danger-full-access"})
 	require.Equal(t, 403, code, "no harness mode: %s", body)
 	code, body = set(map[string]any{"implementation": "harness-builtin", "restart": true})
@@ -56,10 +56,10 @@ func TestPeerAgentSandboxImplOnlyAddsConfinement(t *testing.T) {
 	code, body = set(map[string]any{"implementation": "harness-builtin"})
 	require.Equal(t, 200, code, "the same implementation: %s", body)
 	// An older peer's dashboard still calls the deprecated spelling.
-	code, body = h.call("GET", "/api/agents/"+agentIDOf(t, spawn.ConvID)+"/sandbox-impl", nil)
+	code, body = h.Call("GET", "/api/agents/"+agentIDOf(t, spawn.ConvID)+"/sandbox-impl", nil)
 	require.Equal(t, 200, code, "the deprecated route: %s", body)
 
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	code, body = set(map[string]any{"implementation": "off"})
 	require.Equal(t, 200, code, "unrestricted trust assigns as the operator: %s", body)
 }
@@ -95,11 +95,11 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	_, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "base", NetworkAccess: sandboxpolicy.NetworkAccessInternet})
 	require.NoError(t, err)
-	create := func(body map[string]any) (int, string) { return h.call("POST", "/api/sandbox-profiles", body) }
+	create := func(body map[string]any) (int, string) { return h.Call("POST", "/api/sandbox-profiles", body) }
 
 	code, body := create(map[string]any{"name": "mine", "includes": []string{"base"}})
 	require.Equal(t, 403, code, body)
-	h.grant(t, agentd.PermSandboxProfilesManage, "")
+	h.Grant(t, agentd.PermSandboxProfilesManage, "")
 	denied := t.TempDir()
 	for _, refused := range []map[string]any{
 		{"name": "x", "includes": []string{}},
@@ -133,19 +133,19 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 	require.Equal(t, sandboxpolicy.NetworkAccessNone, flat.NetworkAccess)
 
 	// Edits keep the include; your operator's profiles are not the peer's.
-	code, body = h.call("PATCH", "/api/sandbox-profiles/mine", map[string]any{"name": "mine", "includes": []string{"other"}})
+	code, body = h.Call("PATCH", "/api/sandbox-profiles/mine", map[string]any{"name": "mine", "includes": []string{"other"}})
 	require.Equal(t, 403, code, body)
-	code, body = h.call("PATCH", "/api/sandbox-profiles/mine", map[string]any{"name": "mine2", "includes": []string{"base"}, "network_access": "none"})
+	code, body = h.Call("PATCH", "/api/sandbox-profiles/mine", map[string]any{"name": "mine2", "includes": []string{"base"}, "network_access": "none"})
 	require.Equal(t, 200, code, "a rename keeps it the peer's: %s", body)
-	code, body = h.call("GET", "/api/sandbox-profiles/mine2", nil)
+	code, body = h.Call("GET", "/api/sandbox-profiles/mine2", nil)
 	require.Equal(t, 200, code, body)
-	code, body = h.call("PATCH", "/api/sandbox-profiles/mine2", map[string]any{"name": "mine2", "network_access": "none"})
+	code, body = h.Call("PATCH", "/api/sandbox-profiles/mine2", map[string]any{"name": "mine2", "network_access": "none"})
 	require.Equal(t, 200, code, "an edit that leaves the include out: %s", body)
 	kept, err := db.GetSandboxProfile("mine2")
 	require.NoError(t, err)
 	require.Equal(t, []string{"base"}, kept.Includes, "keeps it")
 	for _, method := range []string{"GET", "PATCH", "DELETE"} {
-		code, body = h.call(method, "/api/sandbox-profiles/base", map[string]any{"name": "base"})
+		code, body = h.Call(method, "/api/sandbox-profiles/base", map[string]any{"name": "base"})
 		require.Equal(t, 403, code, "%s your operator's profile: %s", method, body)
 	}
 
@@ -167,7 +167,7 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 	// Assigned to a group, deleting it would leave the group with none.
 	_, err = db.SetAgentGroupSandboxProfile("crew", "mine2")
 	require.NoError(t, err)
-	code, body = h.call("DELETE", "/api/sandbox-profiles/mine2", nil)
+	code, body = h.Call("DELETE", "/api/sandbox-profiles/mine2", nil)
 	require.Equal(t, 409, code, body)
 	_, err = db.SetAgentGroupSandboxProfile("crew", "")
 	require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 		Version: sandboxpolicy.SnapshotVersion,
 		Applied: []sandboxpolicy.AppliedProfile{{Scope: sandboxpolicy.ScopeExplicit, ID: mine.ID + 1000, Name: "mine2"}},
 	}))
-	code, body = h.call("DELETE", "/api/sandbox-profiles/mine2", nil)
+	code, body = h.Call("DELETE", "/api/sandbox-profiles/mine2", nil)
 	require.Equal(t, 409, code, "an agent spawned under it: %s", body)
 	require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &sandboxpolicy.Snapshot{Version: sandboxpolicy.SnapshotVersion}))
 
@@ -190,12 +190,12 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 	mine.HarnessConfig = sandboxpolicy.HarnessConfigAccessRead
 	require.NoError(t, db.UpdateSandboxProfile(mine))
 	for _, method := range []string{"PATCH", "DELETE"} {
-		code, body = h.call(method, "/api/sandbox-profiles/mine2", map[string]any{"name": "mine2"})
+		code, body = h.Call(method, "/api/sandbox-profiles/mine2", map[string]any{"name": "mine2"})
 		require.Equal(t, 403, code, "%s: %s", method, body)
 	}
 	mine.HarnessConfig = ""
 	require.NoError(t, db.UpdateSandboxProfile(mine))
-	code, body = h.call("DELETE", "/api/sandbox-profiles/mine2", nil)
+	code, body = h.Call("DELETE", "/api/sandbox-profiles/mine2", nil)
 	require.Less(t, code, 300, body)
 }
 
@@ -214,18 +214,18 @@ func TestPeerConfigExportCarriesOnlyReadableSections(t *testing.T) {
 	_, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "base"})
 	require.NoError(t, err)
 	export := "/api/config-bundle/export"
-	code, body := h.stage(t, export)
+	code, body := h.Stage(t, export)
 	require.Equal(t, 403, code, body)
-	h.grant(t, agentd.PermConfigExport, "")
+	h.Grant(t, agentd.PermConfigExport, "")
 	for _, refused := range []string{export + "?allow_flagged=true", export + "?only=config", export + "?only=profiles"} {
-		code, body = h.stage(t, refused)
+		code, body = h.Stage(t, refused)
 		require.Equal(t, 403, code, "%s: %s", refused, body)
 	}
 	read := func(path string) map[string][]json.RawMessage {
 		t.Helper()
-		code, body := h.stage(t, path)
+		code, body := h.Stage(t, path)
 		require.Equal(t, 200, code, body)
-		code, body = h.call("GET", "/api/peer-downloads/"+url.PathEscape(stagedID(t, body))+"?offset=0&length=4194304", nil)
+		code, body = h.Call("GET", "/api/peer-downloads/"+url.PathEscape(stagedID(t, body))+"?offset=0&length=4194304", nil)
 		require.Equal(t, 200, code, body)
 		var chunk struct {
 			Data []byte `json:"data"`
@@ -242,17 +242,17 @@ func TestPeerConfigExportCarriesOnlyReadableSections(t *testing.T) {
 	require.Empty(t, sections["sandbox-profiles"], "without node.spawn.read")
 	require.Empty(t, sections["default-permissions"])
 	require.Empty(t, sections["config"])
-	h.grant(t, agentd.PermNodeSpawnRead, "")
+	h.Grant(t, agentd.PermNodeSpawnRead, "")
 	sections = read(export)
 	require.NotEmpty(t, sections["sandbox-profiles"])
 	require.Empty(t, sections["default-permissions"])
 	require.Empty(t, sections["config"])
 
 	// Revoking a section's grant stops a download that carries it.
-	code, body = h.stage(t, export)
+	code, body = h.Stage(t, export)
 	require.Equal(t, 200, code, body)
 	id := stagedID(t, body)
-	h.revoke(t, agentd.PermNodeSpawnRead, "")
-	code, body = h.call("GET", "/api/peer-downloads/"+url.PathEscape(id)+"?offset=0", nil)
+	h.Revoke(t, agentd.PermNodeSpawnRead, "")
+	code, body = h.Call("GET", "/api/peer-downloads/"+url.PathEscape(id)+"?offset=0", nil)
 	require.Equal(t, 403, code, body)
 }

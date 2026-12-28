@@ -1,16 +1,15 @@
 package agentd_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -28,73 +27,6 @@ import (
 
 const linearProxyTestConv = "conv-linear-proxy"
 
-// linearRecorder captures every GraphQL request the daemon builds and replays
-// a scripted response. Capturing the document AND the variables separately is
-// the point: it is what lets a test assert that a caller's string landed in
-// `variables` and never in the document.
-type linearRecorder struct {
-	mu       sync.Mutex
-	calls    []linearCall
-	response func(call linearCall) (int, string)
-	err      error
-}
-
-type linearCall struct {
-	Key       string
-	Query     string
-	Variables map[string]any
-}
-
-func (r *linearRecorder) do(_ context.Context, key string, req any) (int, []byte, error) {
-	// req is agentd.linearRequest, unexported — round-trip it through JSON,
-	// which is also exactly what the real transport does with it.
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	var decoded struct {
-		Query     string         `json:"query"`
-		Variables map[string]any `json:"variables"`
-	}
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return 0, nil, err
-	}
-	call := linearCall{Key: key, Query: decoded.Query, Variables: decoded.Variables}
-
-	r.mu.Lock()
-	r.calls = append(r.calls, call)
-	respond := r.response
-	stubErr := r.err
-	r.mu.Unlock()
-
-	if stubErr != nil {
-		return 0, nil, stubErr
-	}
-	if respond == nil {
-		return http.StatusOK, []byte(`{"data":{}}`), nil
-	}
-	status, body := respond(call)
-	return status, []byte(body), nil
-}
-
-func (r *linearRecorder) snapshot() []linearCall {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]linearCall(nil), r.calls...)
-}
-
-func (r *linearRecorder) count() int { return len(r.snapshot()) }
-
-func (r *linearRecorder) sawAnyCall() bool { return r.count() > 0 }
-
-// only returns the single call the recorder saw.
-func (r *linearRecorder) only(t *testing.T) linearCall {
-	t.Helper()
-	calls := r.snapshot()
-	require.Len(t, calls, 1, "expected exactly one Linear call")
-	return calls[0]
-}
-
 // linearWorld builds a daemon world with an enrolled agent and an operator
 // policy. allowed == nil writes no linear_proxy block at all, which is the
 // fail-closed "operator never opted in" case.
@@ -111,7 +43,7 @@ func linearWorld(t *testing.T, allowed []string, tweak ...func(*config.LinearPro
 	}
 
 	rec := &linearRecorder{}
-	t.Cleanup(agentd.SetLinearTransportForTestJSON(rec.do))
+	t.Cleanup(agentd.SetLinearTransportForTestJSON(rec.Do))
 	// A key in the environment, so the tests exercise the same resolution path
 	// an operator without an api_key_file uses.
 	t.Setenv("LINEAR_API_KEY", "lin_api_testkey")
@@ -133,21 +65,6 @@ func linearPost(t *testing.T, f *testharness.Flow, path string, body any) *httpt
 		agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, path, body), linearProxyTestConv))
 }
 
-// issueJSON builds a scripted `issue` response for a given identifier/team.
-// It carries an `id` because the real linearQueryIssue selects one — the write
-// verbs mutate by that UUID rather than by the identifier.
-func issueJSON(identifier, teamKey string) string {
-	return `{"data":{"issue":{"id":"` + issueUUIDFor(identifier) + `","identifier":"` + identifier +
-		`","title":"A thing","url":"https://linear.app/acme/issue/` + identifier +
-		`","team":{"key":"` + teamKey + `","name":"Team"}}}}`
-}
-
-// issueUUIDFor is a stable fake UUID per identifier, so a test can assert that
-// the mutation carried the UUID and not the identifier.
-func issueUUIDFor(identifier string) string {
-	return "uuid-of-" + strings.ToLower(identifier)
-}
-
 // --- fail-closed configuration ---
 
 // TestLinearProxy_DisabledUntilTeamsAllowListed is the fail-closed contract:
@@ -161,7 +78,7 @@ func TestLinearProxy_DisabledUntilTeamsAllowListed(t *testing.T) {
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 		assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "linear_proxy_disabled")
-		assert.False(t, rec.sawAnyCall(), "a disabled proxy must not reach Linear at all")
+		assert.False(t, rec.SawAnyCall(), "a disabled proxy must not reach Linear at all")
 	})
 
 	t.Run("an explicitly empty allow-list is still disabled", func(t *testing.T) {
@@ -170,7 +87,7 @@ func TestLinearProxy_DisabledUntilTeamsAllowListed(t *testing.T) {
 
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 		assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -184,7 +101,7 @@ func TestLinearProxy_WriteRequiresItsOwnSlug(t *testing.T) {
 		res := linearPost(t, f, "/v1/linear/issue/comment",
 			map[string]any{"identifier": "TCL-1", "body": "done"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall(), "a denied caller must not reach Linear — not even a probe")
+		assert.False(t, rec.SawAnyCall(), "a denied caller must not reach Linear — not even a probe")
 	})
 
 	t.Run("proxy.linear.read does not confer proxy.linear.write", func(t *testing.T) {
@@ -193,7 +110,7 @@ func TestLinearProxy_WriteRequiresItsOwnSlug(t *testing.T) {
 		res := linearPost(t, f, "/v1/linear/issue/comment",
 			map[string]any{"identifier": "TCL-1", "body": "done"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -209,7 +126,7 @@ func TestLinearProxy_WriteAlsoNeedsTheOperatorCeiling(t *testing.T) {
 		map[string]any{"identifier": "TCL-1", "body": "done"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "linear_write_disabled")
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"the operator's ceiling must be checked before anything reaches Linear")
 }
 
@@ -224,7 +141,7 @@ func TestLinearProxy_TeamAllowListBoundsTheIdentifier(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "SECRET-1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "team_not_allowed")
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"the cheap gate must run before the network, not after it")
 }
 
@@ -240,7 +157,7 @@ func TestLinearProxy_TeamAllowListBoundsTheIdentifier(t *testing.T) {
 func TestLinearProxy_TeamGateReChecksLinearsAnswer(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		// The caller asked for TCL-1; Linear answers with an issue in SECRET.
 		return http.StatusOK, `{"data":{"issue":{"identifier":"SECRET-9","title":"Acquisition plan",` +
 			`"description":"confidential","team":{"key":"SECRET","name":"Secret"}}}}`
@@ -258,7 +175,7 @@ func TestLinearProxy_TeamGateReChecksLinearsAnswer(t *testing.T) {
 func TestLinearProxy_ListIsBoundedByTheAllowList(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL", "JOH"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		// Linear returns a row the filter should have excluded. The daemon's
 		// own check, not the filter, is the gate.
 		return http.StatusOK, `{"data":{"issues":{"nodes":[
@@ -275,7 +192,7 @@ func TestLinearProxy_ListIsBoundedByTheAllowList(t *testing.T) {
 
 	// And the request itself carried the allow-list, so the common case does
 	// not depend on the post-filter above.
-	call := rec.only(t)
+	call := rec.Only(t)
 	vars, _ := json.Marshal(call.Variables)
 	assert.Contains(t, strings.ToLower(string(vars)), "tcl")
 	assert.Contains(t, strings.ToLower(string(vars)), "joh")
@@ -294,7 +211,7 @@ func TestLinearProxy_TeamScopedGrantNarrowsWithinTheAllowList(t *testing.T) {
 		f, rec := linearWorld(t, []string{"TCL", "JOH"})
 		require.NoError(t, db.GrantAgentPermissionWithScope(
 			linearProxyTestConv, agentd.PermLinearRead, scopeTCL, "test"))
-		rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+		rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 		require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
@@ -309,7 +226,7 @@ func TestLinearProxy_TeamScopedGrantNarrowsWithinTheAllowList(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "team_out_of_scope",
 			"the refusal must name the grant scope, not the operator's list — they need different fixes")
-		assert.False(t, rec.sawAnyCall(), "the scope refusal must precede the credential")
+		assert.False(t, rec.SawAnyCall(), "the scope refusal must precede the credential")
 	})
 
 	t.Run("the operator's list still bounds what the scope permits", func(t *testing.T) {
@@ -323,14 +240,14 @@ func TestLinearProxy_TeamScopedGrantNarrowsWithinTheAllowList(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "team_scope_empty",
 			"a grant that overlaps the operator's list nowhere authorizes nothing at all")
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 
 	t.Run("listings carry the scoped set, not the operator's", func(t *testing.T) {
 		f, rec := linearWorld(t, []string{"TCL", "JOH"})
 		require.NoError(t, db.GrantAgentPermissionWithScope(
 			linearProxyTestConv, agentd.PermLinearRead, scopeTCL, "test"))
-		rec.response = func(linearCall) (int, string) {
+		rec.Response = func(linearCall) (int, string) {
 			// Linear returns a JOH row the filter should have excluded. The
 			// daemon's own check, not the filter, is the gate.
 			return http.StatusOK, `{"data":{"issues":{"nodes":[
@@ -345,7 +262,7 @@ func TestLinearProxy_TeamScopedGrantNarrowsWithinTheAllowList(t *testing.T) {
 		assert.NotContains(t, res.Body.String(), "JOH-1",
 			"an out-of-scope row must be dropped even when Linear returns it")
 
-		vars, _ := json.Marshal(rec.only(t).Variables)
+		vars, _ := json.Marshal(rec.Only(t).Variables)
 		assert.Contains(t, strings.ToLower(string(vars)), "tcl")
 		assert.NotContains(t, strings.ToLower(string(vars)), "joh",
 			"the request itself must carry the scoped set")
@@ -357,7 +274,7 @@ func TestLinearProxy_TeamScopedGrantNarrowsWithinTheAllowList(t *testing.T) {
 		f, rec := linearWorld(t, []string{"TCL", "JOH"})
 		require.NoError(t, db.GrantAgentPermissionWithScope(
 			linearProxyTestConv, agentd.PermLinearRead, scopeTCL, "test"))
-		rec.response = func(linearCall) (int, string) {
+		rec.Response = func(linearCall) (int, string) {
 			return http.StatusOK, `{"data":{"issue":{"identifier":"JOH-9","title":"Reorg plan",` +
 				`"description":"confidential","team":{"key":"JOH","name":"Johan"}}}}`
 		}
@@ -380,7 +297,7 @@ func TestLinearProxy_TeamScopedWriteIsSeparateFromRead(t *testing.T) {
 		linearProxyTestConv, agentd.PermLinearRead, `{"linear_team":["TCL","JOH"]}`, "test"))
 	require.NoError(t, db.GrantAgentPermissionWithScope(
 		linearProxyTestConv, agentd.PermLinearWrite, `{"linear_team":["TCL"]}`, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueJSON("JOH-1", "JOH")
 		}
@@ -396,7 +313,7 @@ func TestLinearProxy_TeamScopedWriteIsSeparateFromRead(t *testing.T) {
 		map[string]any{"identifier": "JOH-1", "body": "progress"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "team_out_of_scope")
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		assert.NotContains(t, call.Query, "mutation CommentCreate",
 			"a refused write must not have run the mutation")
 	}
@@ -411,7 +328,7 @@ func TestLinearProxy_TeamScopedGrantWorksWithNoOperatorList(t *testing.T) {
 		f, rec := linearWorld(t, []string{})
 		require.NoError(t, db.GrantAgentPermissionWithScope(
 			linearProxyTestConv, agentd.PermLinearRead, `{"linear_team":["TCL"]}`, "test"))
-		rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+		rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 		require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
@@ -424,7 +341,7 @@ func TestLinearProxy_TeamScopedGrantWorksWithNoOperatorList(t *testing.T) {
 
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "JOH-1"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 
 	t.Run("an UNSCOPED grant is still disabled without a list", func(t *testing.T) {
@@ -436,7 +353,7 @@ func TestLinearProxy_TeamScopedGrantWorksWithNoOperatorList(t *testing.T) {
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 		assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "linear_proxy_disabled")
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -455,7 +372,7 @@ func TestLinearProxy_ScopeWithNoTeamDimensionAuthorizesNothing(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "team_scope_empty")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestLinearProxy_TeamScopeStillANDsTheOtherDimensions is the guard on the one
@@ -484,7 +401,7 @@ func TestLinearProxy_TeamScopeStillANDsTheOtherDimensions(t *testing.T) {
 		"the refusal must blame the undescribable dimension, not the operator's allow-list")
 	assert.NotContains(t, res.Body.String(), "must overlap",
 		"TCL IS on the operator's list; saying otherwise sends the human to the wrong knob")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestLinearProxy_TeamScopedCallIsAuditedWithItsScope — the git proxy gets this
@@ -497,7 +414,7 @@ func TestLinearProxy_TeamScopedCallIsAuditedWithItsScope(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	require.NoError(t, db.GrantAgentPermissionWithScope(
 		linearProxyTestConv, agentd.PermLinearRead, `{"linear_team":["TCL"]}`, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 	require.Equal(t, http.StatusOK,
 		linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"}).Code)
@@ -541,7 +458,7 @@ func TestLinearProxy_ReportedGrantTeamsAreEvaluatedNotJustNamed(t *testing.T) {
 			Scope: `{"group":["dev"],"linear_team":["JOH"]}`, ScopeSpecified: true,
 		}}, "test"))
 
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
@@ -575,7 +492,7 @@ func TestLinearProxy_UnscopedCallRecordsNoScope(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 	require.Equal(t, http.StatusOK,
 		linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"}).Code)
@@ -594,7 +511,7 @@ func TestLinearProxy_WhoamiExplainsBothLists(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL", "JOH"})
 	require.NoError(t, db.GrantAgentPermissionWithScope(
 		linearProxyTestConv, agentd.PermLinearRead, `{"linear_team":["TCL"]}`, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, `{"data":{"viewer":{"name":"Op","email":"op@example.com"},"teams":{"nodes":[
 			{"key":"TCL","name":"Tclaude"},{"key":"JOH","name":"Johan"},{"key":"SECRET","name":"Secret"}
 		]}}}`
@@ -643,7 +560,7 @@ func TestLinearProxy_WhoamiExplainsBothLists(t *testing.T) {
 func TestLinearProxy_CallerValuesNeverReachTheDocument(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 	// A search term that would be catastrophic if it were interpolated into a
 	// GraphQL document rather than carried as a variable.
@@ -651,7 +568,7 @@ func TestLinearProxy_CallerValuesNeverReachTheDocument(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/search", map[string]any{"term": hostile})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.NotContains(t, call.Query, "issueDelete",
 		"the caller's text reached the GraphQL document — it must only ever reach variables")
 	assert.NotContains(t, call.Query, hostile)
@@ -679,7 +596,7 @@ func TestLinearProxy_IdentifierMustBeInIdentifierForm(t *testing.T) {
 		res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": bad})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%q should be refused; body=%s", bad, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall(), "a malformed identifier must not reach Linear")
+	assert.False(t, rec.SawAnyCall(), "a malformed identifier must not reach Linear")
 }
 
 // --- writes ---
@@ -691,7 +608,7 @@ func TestLinearProxy_IdentifierMustBeInIdentifierForm(t *testing.T) {
 func TestLinearProxy_CommentConfirmsTheTeamBeforeWriting(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueJSON("SECRET-9", "SECRET")
 		}
@@ -702,7 +619,7 @@ func TestLinearProxy_CommentConfirmsTheTeamBeforeWriting(t *testing.T) {
 		map[string]any{"identifier": "TCL-1", "body": "progress"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		assert.NotContains(t, call.Query, "mutation CommentCreate",
 			"a refused write must not have run the mutation")
 	}
@@ -713,7 +630,7 @@ func TestLinearProxy_CommentConfirmsTheTeamBeforeWriting(t *testing.T) {
 func TestLinearProxy_CommentSucceedsOnAnAllowedTeam(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueJSON("TCL-1", "TCL")
 		}
@@ -725,7 +642,7 @@ func TestLinearProxy_CommentSucceedsOnAnAllowedTeam(t *testing.T) {
 		map[string]any{"identifier": "TCL-1", "body": body})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2, "expected a confirming read then the mutation")
 	mutation := calls[1]
 	assert.Contains(t, mutation.Query, "mutation CommentCreate(")
@@ -742,7 +659,7 @@ func TestLinearProxy_CommentSucceedsOnAnAllowedTeam(t *testing.T) {
 func TestLinearProxy_UpdateRefusesAnUnknownState(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		switch {
 		case strings.Contains(call.Query, "query IssueView"):
 			return http.StatusOK, issueJSON("TCL-1", "TCL")
@@ -758,7 +675,7 @@ func TestLinearProxy_UpdateRefusesAnUnknownState(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "In Review", "the refusal must list the real states")
 
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		assert.NotContains(t, call.Query, "mutation IssueUpdate",
 			"an unresolved state must not reach the mutation")
 	}
@@ -769,7 +686,7 @@ func TestLinearProxy_UpdateRefusesAnUnknownState(t *testing.T) {
 func TestLinearProxy_UpdateResolvesStateCaseInsensitively(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		switch {
 		case strings.Contains(call.Query, "query IssueView"):
 			return http.StatusOK, issueJSON("TCL-1", "TCL")
@@ -784,7 +701,7 @@ func TestLinearProxy_UpdateResolvesStateCaseInsensitively(t *testing.T) {
 		map[string]any{"identifier": "TCL-1", "state": "in review"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	last := calls[len(calls)-1]
 	require.Contains(t, last.Query, "mutation IssueUpdate(")
 	input, ok := last.Variables["input"].(map[string]any)
@@ -856,7 +773,7 @@ func linearWriteWorld(t *testing.T) (*testharness.Flow, *linearRecorder) {
 // Linear will actually act on.
 func lastMutationInput(t *testing.T, rec *linearRecorder) map[string]any {
 	t.Helper()
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.NotEmpty(t, calls)
 	input, ok := calls[len(calls)-1].Variables["input"].(map[string]any)
 	require.True(t, ok, "the mutation must carry its input as a variable")
@@ -870,7 +787,7 @@ func lastMutationInput(t *testing.T, rec *linearRecorder) map[string]any {
 // later, or as a field silently not set.
 func TestLinearProxy_CreateResolvesNamesToIDs(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if status, body, ok := linearFieldStubs(call); ok {
 			return status, body
 		}
@@ -895,7 +812,7 @@ func TestLinearProxy_CreateResolvesNamesToIDs(t *testing.T) {
 // path, which additionally has to carry the issue's description.
 func TestLinearProxy_UpdateResolvesNamesToIDs(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if status, body, ok := linearFieldStubs(call); ok {
 			return status, body
 		}
@@ -921,7 +838,7 @@ func TestLinearProxy_UpdateResolvesNamesToIDs(t *testing.T) {
 // is already in, and should not have to restate it.
 func TestLinearProxy_UpdateResolvesAMilestoneInTheIssuesOwnProject(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if status, body, ok := linearFieldStubs(call); ok {
 			return status, body
 		}
@@ -934,7 +851,7 @@ func TestLinearProxy_UpdateResolvesAMilestoneInTheIssuesOwnProject(t *testing.T)
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
 	var milestoneFilter map[string]any
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		if strings.Contains(call.Query, "query MilestoneResolve") {
 			milestoneFilter, _ = call.Variables["filter"].(map[string]any)
 		}
@@ -953,7 +870,7 @@ func TestLinearProxy_UpdateResolvesAMilestoneInTheIssuesOwnProject(t *testing.T)
 // milestone name is unique only inside a project.
 func TestLinearProxy_UpdateRefusesAMilestoneWithNoProject(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueJSON("TCL-1", "TCL") // no project
 		}
@@ -965,7 +882,7 @@ func TestLinearProxy_UpdateRefusesAMilestoneWithNoProject(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "milestone_needs_project")
 
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		assert.NotContains(t, call.Query, "mutation IssueUpdate",
 			"an unresolved milestone must not reach the mutation")
 	}
@@ -995,7 +912,7 @@ func TestLinearProxy_UnresolvableNamesNeverReachTheMutation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, rec := linearWriteWorld(t)
-			rec.response = func(call linearCall) (int, string) {
+			rec.Response = func(call linearCall) (int, string) {
 				if strings.Contains(call.Query, "query IssueView") {
 					return http.StatusOK, issueWithProjectJSON("TCL-1", "TCL", "prj-current", "Current")
 				}
@@ -1012,7 +929,7 @@ func TestLinearProxy_UnresolvableNamesNeverReachTheMutation(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
 			assert.Contains(t, res.Body.String(), tc.code)
 
-			for _, call := range rec.snapshot() {
+			for _, call := range rec.Snapshot() {
 				assert.NotContains(t, call.Query, "mutation IssueUpdate",
 					"an unresolved name must not reach the mutation")
 			}
@@ -1025,7 +942,7 @@ func TestLinearProxy_UnresolvableNamesNeverReachTheMutation(t *testing.T) {
 // null is what Linear reads as "unset"; an absent key would mean "leave it".
 func TestLinearProxy_UpdateClearsWithoutLookingAnythingUp(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueWithProjectJSON("TCL-1", "TCL", "prj-current", "Current")
 		}
@@ -1047,7 +964,7 @@ func TestLinearProxy_UpdateClearsWithoutLookingAnythingUp(t *testing.T) {
 	assert.Equal(t, "", input["description"])
 	assert.Equal(t, []any{}, input["labelIds"])
 
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		for _, lookup := range []string{"ProjectResolve", "UserResolve", "LabelResolve"} {
 			assert.NotContains(t, call.Query, lookup, "a clear names nothing to look up")
 		}
@@ -1062,7 +979,7 @@ func TestLinearProxy_UpdateStillRefusesAnEmptyChangeSet(t *testing.T) {
 
 	res := linearPost(t, f, "/v1/linear/issue/update", map[string]any{"identifier": "TCL-1"})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall(), "an empty change set must be refused before a credential is spent")
+	assert.False(t, rec.SawAnyCall(), "an empty change set must be refused before a credential is spent")
 }
 
 // TestLinearProxy_MovingAnIssueDropsAStrandedMilestone is the end-to-end shape
@@ -1074,7 +991,7 @@ func TestLinearProxy_UpdateStillRefusesAnEmptyChangeSet(t *testing.T) {
 // pointing at a milestone of a project it is no longer in.
 func TestLinearProxy_MovingAnIssueDropsAStrandedMilestone(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		switch {
 		case strings.Contains(call.Query, "query IssueView"):
 			return http.StatusOK, issuePlacedJSON("TCL-1", "TCL", "prj-current", "Current", "ms-beta", "Beta")
@@ -1103,7 +1020,7 @@ func TestLinearProxy_MovingAnIssueDropsAStrandedMilestone(t *testing.T) {
 func TestLinearProxy_ViewReadsBackTheMilestone(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, issuePlacedJSON("TCL-1", "TCL", "prj-1", "Current", "ms-beta", "Beta")
 	}
 
@@ -1125,7 +1042,7 @@ func TestLinearProxy_ViewReadsBackTheMilestone(t *testing.T) {
 // this test claims about the other two.
 func TestLinearProxy_NameLookupsStayInsideTheTeamGate(t *testing.T) {
 	f, rec := linearWriteWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if status, body, ok := linearFieldStubs(call); ok {
 			return status, body
 		}
@@ -1139,7 +1056,7 @@ func TestLinearProxy_NameLookupsStayInsideTheTeamGate(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
 	var checked int
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		var want string
 		switch {
 		case strings.Contains(call.Query, "ProjectResolve"):
@@ -1180,7 +1097,7 @@ func TestLinearProxy_NameLookupsStayInsideTheTeamGate(t *testing.T) {
 func TestLinearProxy_LargeBodyIsAccepted(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query IssueView") {
 			return http.StatusOK, issueJSON("TCL-1", "TCL")
 		}
@@ -1192,7 +1109,7 @@ func TestLinearProxy_LargeBodyIsAccepted(t *testing.T) {
 		map[string]any{"identifier": "TCL-1", "body": body})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	input := calls[len(calls)-1].Variables["input"].(map[string]any)
 	assert.Equal(t, body, input["body"], "the body must arrive intact")
 }
@@ -1220,7 +1137,7 @@ func TestLinearProxy_OversizeBodyIsRefusedByName(t *testing.T) {
 func TestLinearProxy_CommentsAreRenderedOldestFirst(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		// Newest first, as Linear sends it.
 		return http.StatusOK, `{"data":{"issue":{"identifier":"TCL-1","title":"t","url":"u",
 			"team":{"key":"TCL"},"comments":{"nodes":[
@@ -1246,7 +1163,7 @@ func TestLinearProxy_CommentsAreRenderedOldestFirst(t *testing.T) {
 func TestLinearProxy_MissingIssueIsNotFoundNotABug(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusBadRequest, `{"errors":[{"message":"Entity not found: Issue - Could not find referenced Issue.",
 			"extensions":{"type":"invalid input","code":"INVALID_INPUT"}}]}`
 	}
@@ -1277,7 +1194,7 @@ func TestLinearProxy_WriteVerbsConfirmTheTeamBeforeWriting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, rec := linearWorld(t, []string{"TCL"}, func(c *config.LinearProxyConfig) { c.AllowWrite = true })
 			require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-			rec.response = func(call linearCall) (int, string) {
+			rec.Response = func(call linearCall) (int, string) {
 				if strings.Contains(call.Query, "query IssueView") {
 					// The identifier says TCL; Linear says otherwise.
 					return http.StatusOK, issueJSON("SECRET-9", "SECRET")
@@ -1287,7 +1204,7 @@ func TestLinearProxy_WriteVerbsConfirmTheTeamBeforeWriting(t *testing.T) {
 
 			res := linearPost(t, f, tc.path, tc.body)
 			assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-			for _, call := range rec.snapshot() {
+			for _, call := range rec.Snapshot() {
 				assert.NotContains(t, call.Query, tc.mutation,
 					"a refused write must not have run the mutation")
 			}
@@ -1311,7 +1228,7 @@ func TestLinearProxy_LinkRefusesNonHTTPURLs(t *testing.T) {
 			map[string]any{"identifier": "TCL-1", "url": bad})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%q should be refused; body=%s", bad, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestLinearProxy_CreateRequiresAnAllowListedTeam — `issue create` names its
@@ -1325,7 +1242,7 @@ func TestLinearProxy_CreateRequiresAnAllowListedTeam(t *testing.T) {
 		map[string]any{"team": "SECRET", "title": "Backdoor"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "team_not_allowed")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // --- error surfacing ---
@@ -1336,7 +1253,7 @@ func TestLinearProxy_CreateRequiresAnAllowListedTeam(t *testing.T) {
 func TestLinearProxy_GraphQLErrorsSurfaceUsefully(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, `{"errors":[{"message":"Authentication required, not authenticated",
 			"extensions":{"code":"AUTHENTICATION_ERROR","userPresentableMessage":"You need to authenticate."}}]}`
 	}
@@ -1353,7 +1270,7 @@ func TestLinearProxy_GraphQLErrorsSurfaceUsefully(t *testing.T) {
 func TestLinearProxy_SchemaDriftIsNamedAsSuch(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusBadRequest, `{"errors":[{"message":"Cannot query field \"titel\" on type \"Issue\".",
 			"extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}`
 	}
@@ -1370,12 +1287,12 @@ func TestLinearProxy_SchemaDriftIsNamedAsSuch(t *testing.T) {
 func TestLinearProxy_KeyIsSentButNeverReturned(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	assert.Equal(t, "lin_api_testkey", rec.only(t).Key, "the daemon must authenticate with the operator's key")
+	assert.Equal(t, "lin_api_testkey", rec.Only(t).Key, "the daemon must authenticate with the operator's key")
 	assert.NotContains(t, res.Body.String(), "lin_api_testkey",
 		"the key must never reach the agent")
 }

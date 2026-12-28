@@ -9,17 +9,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
-
-// revoke takes a grant back.
-func (h *peerProcessHarness) revoke(t *testing.T, slug, scope string) {
-	t.Helper()
-	rec := fedHuman(t, h.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": scope})
-	require.Equal(t, 200, rec.Code, rec.Body.String())
-}
 
 // peerCronMessages is what the peer's jobs delivered to conv.
 func peerCronMessages(t *testing.T, conv string) []*db.AgentMessage {
@@ -52,12 +46,12 @@ func createdJobID(t *testing.T, body string) int64 {
 func TestPeerOwnedCronJobs(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	h.F.HaveGroup("other")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	job := map[string]any{"name": "nudge", "target": "group:crew", "interval": "1h", "subject": "standup", "body": "post your status", "queue_when_offline": true}
 
-	code, body := h.call("POST", "/v1/cron", job)
+	code, body := h.Call("POST", "/v1/cron", job)
 	require.Equal(t, 403, code, "no schedule grant: %s", body)
-	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
+	h.Grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
 	for _, c := range []struct {
 		body map[string]any
 		code int
@@ -66,14 +60,14 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 		{map[string]any{"target": "group:crew", "interval": "1h", "body": "x", "spawn_profile": "reviewer"}, 400},
 		{map[string]any{"target": "group:crew", "interval": "1h", "body": "x", "owner": "proc-crew-member"}, 400},
 		{map[string]any{"target": "group:other", "interval": "1h", "body": "x"}, 404},
-		{map[string]any{"target": h.member, "interval": "1h", "body": "x"}, 403},
+		{map[string]any{"target": h.Member, "interval": "1h", "body": "x"}, 403},
 		{map[string]any{"target": "group:crew", "interval": "1s", "body": "x"}, 400},
 	} {
-		code, body := h.call("POST", "/v1/cron", c.body)
+		code, body := h.Call("POST", "/v1/cron", c.body)
 		require.Equal(t, c.code, code, "%v: %s", c.body, body)
 	}
 
-	code, body = h.call("POST", "/v1/cron", job)
+	code, body = h.Call("POST", "/v1/cron", job)
 	require.Equal(t, 200, code, body)
 	id := createdJobID(t, body)
 	path := "/v1/cron/" + strconv.FormatInt(id, 10)
@@ -87,7 +81,7 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 	// nudge worker cannot deliver the first tick before the second coalesces it.
 	h.F.World.Tmux.KillBySignalForTest("tmux-worker")
 	// A fire delivers the peer's mail, bannered, never as this operator.
-	code, body = h.call("POST", path+"/run-now", map[string]any{})
+	code, body = h.Call("POST", path+"/run-now", map[string]any{})
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"status":"ok"`)
 	msgs := peerCronMessages(t, "proc-crew-member")
@@ -106,9 +100,9 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 	// Like local cron, a run replaces the job's still-pending earlier one,
 	// also once the offline member's flush has discarded its nudge (a peer's
 	// tick is a regular send); here the flush is forced, not raced.
-	_, err := db.SuppressOfflineRegularNudgesForAgent(h.member, time.Now())
+	_, err := db.SuppressOfflineRegularNudgesForAgent(h.Member, time.Now())
 	require.NoError(t, err)
-	code, body = h.call("POST", path+"/run-now", map[string]any{})
+	code, body = h.Call("POST", path+"/run-now", map[string]any{})
 	require.Equal(t, 200, code, body)
 	require.Len(t, peerCronMessages(t, "proc-crew-member"), 1, "the pending tick is coalesced")
 
@@ -122,30 +116,30 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 	require.Equal(t, "post your status", operatorJobs(t, h)[id]["body"])
 
 	// Its own job: changed, but never retargeted or turned into a spawn.
-	code, body = h.call("PATCH", path, map[string]any{"body": "post your status, briefly"})
+	code, body = h.Call("PATCH", path, map[string]any{"body": "post your status, briefly"})
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "briefly")
-	code, body = h.call("PATCH", path, map[string]any{"target": "group:other"})
+	code, body = h.Call("PATCH", path, map[string]any{"target": "group:other"})
 	require.Equal(t, 400, code, body)
-	code, body = h.call("PATCH", path, map[string]any{"spawn_instruction_template": "x"})
+	code, body = h.Call("PATCH", path, map[string]any{"spawn_instruction_template": "x"})
 	require.Equal(t, 400, code, body)
 
 	// The grant taken back: nothing fires, by hand or on schedule, and the
 	// run says why. The peer still sees and deletes its job.
-	h.revoke(t, agentd.PermGroupsMessagesSchedule, "group=crew")
-	code, body = h.call("POST", path+"/run-now", map[string]any{})
+	h.Revoke(t, agentd.PermGroupsMessagesSchedule, "group=crew")
+	code, body = h.Call("POST", path+"/run-now", map[string]any{})
 	require.Equal(t, 403, code, body)
-	code, body = h.call("POST", path+"/enable", map[string]any{})
+	code, body = h.Call("POST", path+"/enable", map[string]any{})
 	require.Equal(t, 403, code, body)
 	agentd.RunCronTickForTest(time.Now().Add(2 * time.Hour))
 	agentd.WaitForBackgroundForTest()
 	require.Len(t, peerCronMessages(t, "proc-crew-member"), 1, "nothing delivered once the grant is gone")
-	code, body = h.call("GET", path+"/logs", nil)
+	code, body = h.Call("GET", path+"/logs", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"status":"peer_denied"`)
 	ids, _ := peerJobIDs(t, h)
 	require.Equal(t, []int64{id}, ids, "its own job stays listed")
-	code, body = h.call("DELETE", path, nil)
+	code, body = h.Call("DELETE", path, nil)
 	require.Equal(t, http.StatusNoContent, code, body)
 	require.NotContains(t, operatorJobs(t, h), id)
 }
@@ -154,11 +148,11 @@ func TestPeerOwnedCronJobs(t *testing.T) {
 // agent is in; unlinking the peer deletes the jobs it scheduled.
 func TestPeerOwnedCronJobsForAMemberGoWithThePeer(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
-	code, body := h.call("POST", "/v1/cron", map[string]any{"target": h.member, "interval": "1h", "body": "check in", "role": "dev"})
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
+	code, body := h.Call("POST", "/v1/cron", map[string]any{"target": h.Member, "interval": "1h", "body": "check in", "role": "dev"})
 	require.Equal(t, 400, code, "a role filters a group: %s", body)
-	code, body = h.call("POST", "/v1/cron", map[string]any{"target": h.member, "interval": "1h", "body": "check in", "run_immediately": true, "queue_when_offline": true})
+	code, body = h.Call("POST", "/v1/cron", map[string]any{"target": h.Member, "interval": "1h", "body": "check in", "run_immediately": true, "queue_when_offline": true})
 	require.Equal(t, 200, code, body)
 	id := createdJobID(t, body)
 	require.Contains(t, body, `"last_run_status":"ok"`, "run_immediately fires once")
@@ -176,15 +170,15 @@ func TestPeerOwnedCronJobsForAMemberGoWithThePeer(t *testing.T) {
 // jobs it scheduled: never this node's, nor its operator's.
 func TestPeerOwnedCronJobsAsAgentPrincipal(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"crew"}}
 	call := func(method, path string, body any) (int, string) {
 		reply := agentPeerViewExchange(t, h.Peer, worker, method, path, body)
 		return reply.Status, string(reply.Body)
 	}
 	local := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup"})
-	code, body := h.call("POST", "/v1/cron", map[string]any{"target": "group:crew", "interval": "1h", "body": "from bob's operator"})
+	code, body := h.Call("POST", "/v1/cron", map[string]any{"target": "group:crew", "interval": "1h", "body": "from bob's operator"})
 	require.Equal(t, 200, code, body)
 	operators := createdJobID(t, body)
 
@@ -221,10 +215,10 @@ func TestPeerOwnedCronJobsAsAgentPrincipal(t *testing.T) {
 	require.True(t, strings.HasPrefix(msgs[0].Body, "[remote message from agent "+worker.ID+"@bob"), msgs[0].Body)
 
 	// Its node's operator manages the job its agent scheduled.
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/disable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
 	// With agent views turned off here, the agent's job no longer fires.
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/enable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/enable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
 	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/agent-views", map[string]any{"instance": "bob", "policy": "deny"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -237,7 +231,7 @@ func TestPeerOwnedCronJobsAsAgentPrincipal(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, fromWorker, "the agent's job no longer fires")
-	code, body = h.call("GET", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/logs", nil)
+	code, body = h.Call("GET", "/v1/cron/"+strconv.FormatInt(mine, 10)+"/logs", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"status":"peer_denied"`)
 }

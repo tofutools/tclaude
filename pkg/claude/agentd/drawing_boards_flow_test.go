@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -45,25 +46,12 @@ type drawingBoardOut struct {
 	Elements        []drawingBoardElemOut `json:"elements"`
 }
 
-func drawingBoardDashReq(t *testing.T, method, path string, body any) *http.Request {
-	t.Helper()
-	r := testharness.JSONRequest(t, method, path, body)
-	r.Header.Set("Origin", "http://127.0.0.1:0")
-	return r
-}
-
 func decodeDrawingBoard(t *testing.T, rec *httptest.ResponseRecorder) drawingBoardOut {
 	t.Helper()
 	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	var b drawingBoardOut
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &b))
 	return b
-}
-
-func rect(id string, version, nonce int64, x float64) map[string]any {
-	return map[string]any{"id": id, "type": "rectangle", "x": x, "y": 0, "width": 10, "height": 10,
-		"version": version, "versionNonce": nonce, "junk": "dropped",
-		"customData": map[string]any{"author": "spoofed"}}
 }
 
 func TestDrawingBoardsDashboardCRUDMergeAndDeltas(t *testing.T) {

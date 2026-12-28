@@ -1,52 +1,18 @@
 package agentd_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-// groupCloneRequest issues POST /v1/groups/{src}/clone as the human
-// peer. body may be nil (default name) or carry {"new_name": ...} /
-// {"no_copy_conv": true}. Tests run with no_copy_conv: true to skip
-// the convops.CopyConversationToPath path the simulator doesn't
-// model — same convention clone_flow_test.go uses for CloneFresh.
-func groupCloneRequest(t *testing.T, f *testharness.Flow, src string, body map[string]any) *cloneGroupResp {
-	t.Helper()
-	if body == nil {
-		body = map[string]any{}
-	}
-	body["no_copy_conv"] = true
-	r := agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost,
-		"/v1/groups/"+src+"/clone", body))
-	rec := testharness.Serve(f.Mux, r)
-	require.Equal(t, http.StatusOK, rec.Code,
-		"clone group %q: body=%s", src, rec.Body.String())
-	var out cloneGroupResp
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), "decode body=%s", rec.Body.String())
-	return &out
-}
-
-type cloneGroupResp struct {
-	Group        string `json:"group"`
-	SrcGroup     string `json:"src_group"`
-	OwnersCopied int    `json:"owners_copied"`
-	Members      []struct {
-		SrcConv string `json:"src_conv"`
-		NewConv string `json:"new_conv,omitempty"`
-		Title   string `json:"title,omitempty"`
-		Label   string `json:"label,omitempty"`
-		Error   string `json:"error,omitempty"`
-	} `json:"members"`
-}
 
 func makeRouteEligibleCloneSource(t *testing.T, f *testharness.Flow, convID, groupName, label string) *db.AgentGroup {
 	t.Helper()

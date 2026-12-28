@@ -60,7 +60,7 @@ func TestAWBProxy_EveryIssueVerbGatesItsIDBeforeTheNetwork(t *testing.T) {
 				assert.Equal(t, c.code, res.Code, "%s id=%s: %s", v.path, c.id, res.Body.String())
 				assert.Contains(t, res.Body.String(), c.want, "refused by the id gate itself")
 			}
-			assert.False(t, rec.sawAnyCall(), "the id is judged before any AWB call")
+			assert.False(t, rec.SawAnyCall(), "the id is judged before any AWB call")
 		})
 	}
 }

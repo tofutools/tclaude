@@ -550,20 +550,6 @@ func StubApprovalWithSideEffectForTest(decision bool, fn func()) func() {
 	return func() { RequestHumanApprovalImpl = prev }
 }
 
-// StubCountingApprovalForTest swaps the human-approval popup with an immediate
-// decision and returns a counter accessor plus restore function. It lets flow
-// tests distinguish one logical approval from duplicate popup invocations
-// without exporting approvalRequest.
-func StubCountingApprovalForTest(decision bool) (func() int32, func()) {
-	prev := RequestHumanApprovalImpl
-	var calls atomic.Int32
-	RequestHumanApprovalImpl = func(*approvalRequest, string) bool {
-		calls.Add(1)
-		return decision
-	}
-	return calls.Load, func() { RequestHumanApprovalImpl = prev }
-}
-
 // StubAlwaysAllowApprovalForTest swaps the popup with a stub that drives
 // the "Always allow for this agent" outcome (JOH-367): it routes through
 // the REAL applyApprovalOutcome, so it audits AND persists the allow
@@ -2298,13 +2284,6 @@ func CaptureApprovalPopupForTest(decision bool) (func() []ApprovalPopupFields, f
 		}
 }
 
-// ResetAgentPeerViewLimitsForTest forgets every agent's peer view attempts.
-func ResetAgentPeerViewLimitsForTest() {
-	agentPeerViewLimits.mu.Lock()
-	defer agentPeerViewLimits.mu.Unlock()
-	agentPeerViewLimits.attempts, agentPeerViewLimits.inFlight = map[string][]time.Time{}, map[string]int{}
-}
-
 // SetAgentPeerViewClockForTest replaces the agent peer view limiter's clock.
 func SetAgentPeerViewClockForTest(now func() time.Time) func() {
 	prev := agentPeerViewNow
@@ -2329,30 +2308,6 @@ func PeerCeilingSlugsForTest() []string {
 		out = append(out, slug)
 	}
 	return out
-}
-
-// SeedPRCachesForTest writes what the agent rows' forge reads would have
-// cached for a pull request: its state and title, a CI summary of passed of
-// total checks, and its review decision.
-func SeedPRCachesForTest(rawURL, state, title string, passed, total int, decision string) {
-	now := time.Now()
-	savePresentedPRCache(presentedPRCacheKey(rawURL), rawURL, presentedPRInfo{URL: rawURL, State: state, Title: title,
-		FetchedAt: now, TitleCheckedAt: now}, now)
-	checks := make([]prCheckRun, 0, total)
-	for i := range total {
-		bucket := "pass"
-		if i >= passed {
-			bucket = "fail"
-		}
-		checks = append(checks, prCheckRun{Name: "check-" + strconv.Itoa(i), Bucket: bucket})
-	}
-	savePRChecks(rawURL, prChecksInfo{PRState: state, Checks: checks, FetchedAt: now, Summary: summarizePRChecks(checks, now)})
-	savePRReviewObservation(rawURL, prReviewObservation{Decision: decision}, now)
-}
-
-// SeedPRReviewerForTest stores that login approved the PR, on top of SeedPRCachesForTest.
-func SeedPRReviewerForTest(rawURL, login string) {
-	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []core.PrReviewer{{Login: login, State: "approved"}}}, time.Now())
 }
 
 // WebTerminalTmuxFlagsForTest is webTerminalTmuxFlags: the sandbox's swipe

@@ -11,35 +11,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
-	"github.com/tofutools/tclaude/pkg/federation/stream"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
-
-func acceptOutboundPeerView(t *testing.T, p *fedPeer, after int) *stream.Conn {
-	t.Helper()
-	var env *proto.Envelope
-	fedEventually(t, "peer view open", func() bool {
-		es := p.Envelopes(proto.KindPeerViewOpen)
-		if len(es) <= after {
-			return false
-		}
-		env = es[after]
-		return true
-	})
-	var payload proto.PeerViewOpenPayload
-	require.NoError(t, env.DecodePayload(&payload))
-	kp, err := stream.NewKeyPair()
-	require.NoError(t, err)
-	answer := p.Envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: payload.Stream, OK: true, Key: kp.Pub, AgentPrincipal: payload.Agent != nil})
-	answer.InReplyTo = "wrong-request"
-	p.Send(answer)
-	answer.InReplyTo = env.ID
-	p.Send(answer)
-	return fedPeerStream(t, p, payload.Stream, kp, payload.Key, false)
-}
 
 func TestFederationPeerViewProxyWireAndFailures(t *testing.T) {
 	fh := newFedHarness(t)

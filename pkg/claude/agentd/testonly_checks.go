@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -276,4 +279,58 @@ func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID stri
 func PeerViewPrincipalForTest(ctx context.Context) *proto.PeerViewAgent {
 	onlyInTests()
 	return peerViewPrincipalFrom(ctx)
+}
+
+// RaiseApprovalForTest raises an agent's ask-human request as a gate site
+// does and waits on it in the background, as the gate site's request does;
+// the channel gets whether it was approved.
+func RaiseApprovalForTest(id, perm, agentID, convID, title, targetGroup string, timeout time.Duration) <-chan bool {
+	onlyInTests()
+	req := &approvalRequest{id: id, perm: perm, agentID: agentID, convID: convID, convTitle: title, targetGroup: targetGroup,
+		method: http.MethodPost, path: "/v1/test", createdAt: time.Now(), timeout: timeout,
+		decision: make(chan approvalOutcome, 1), extend: make(chan time.Duration, 1)}
+	done := make(chan bool, 1)
+	go func() { done <- realRequestHumanApproval(req, "") }()
+	return done
+}
+
+// StubCountingApprovalForTest swaps the human-approval popup with an immediate
+// decision and returns a counter accessor plus restore function. It lets flow
+// tests distinguish one logical approval from duplicate popup invocations
+// without exporting approvalRequest.
+func StubCountingApprovalForTest(decision bool) (func() int32, func()) {
+	onlyInTests()
+	prev := RequestHumanApprovalImpl
+	var calls atomic.Int32
+	RequestHumanApprovalImpl = func(*approvalRequest, string) bool {
+		calls.Add(1)
+		return decision
+	}
+	return calls.Load, func() { RequestHumanApprovalImpl = prev }
+}
+
+// SeedPRCachesForTest writes what the agent rows' forge reads would have
+// cached for a pull request: its state and title, a CI summary of passed of
+// total checks, and its review decision.
+func SeedPRCachesForTest(rawURL, state, title string, passed, total int, decision string) {
+	onlyInTests()
+	now := time.Now()
+	savePresentedPRCache(presentedPRCacheKey(rawURL), rawURL, presentedPRInfo{URL: rawURL, State: state, Title: title,
+		FetchedAt: now, TitleCheckedAt: now}, now)
+	checks := make([]prCheckRun, 0, total)
+	for i := range total {
+		bucket := "pass"
+		if i >= passed {
+			bucket = "fail"
+		}
+		checks = append(checks, prCheckRun{Name: "check-" + strconv.Itoa(i), Bucket: bucket})
+	}
+	savePRChecks(rawURL, prChecksInfo{PRState: state, Checks: checks, FetchedAt: now, Summary: summarizePRChecks(checks, now)})
+	savePRReviewObservation(rawURL, prReviewObservation{Decision: decision}, now)
+}
+
+// SeedPRReviewerForTest stores that login approved the PR, on top of SeedPRCachesForTest.
+func SeedPRReviewerForTest(rawURL, login string) {
+	onlyInTests()
+	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []core.PrReviewer{{Login: login, State: "approved"}}}, time.Now())
 }

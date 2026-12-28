@@ -21,7 +21,7 @@ type peerPermsSnapshot struct {
 
 func peerPermissionsView(t *testing.T, h *peerProcessHarness) peerPermsSnapshot {
 	t.Helper()
-	code, body := h.call("GET", "/api/snapshot", nil)
+	code, body := h.Call("GET", "/api/snapshot", nil)
 	require.Equal(t, 200, code, body)
 	var snap peerPermsSnapshot
 	require.NoError(t, json.Unmarshal([]byte(body), &snap))
@@ -37,13 +37,13 @@ func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 	const conv = "proc-crew-member"
 	h.F.HaveGroup("secret")
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermSelfRename, db.PermEffectDeny, "", "human"))
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	post := func(overrides map[string]string, scopes map[string]any) (int, string) {
-		body := map[string]any{"conv": h.member, "overrides": overrides}
+		body := map[string]any{"conv": h.Member, "overrides": overrides}
 		if scopes != nil {
 			body["scopes"] = scopes
 		}
-		return h.call("POST", "/api/permissions", body)
+		return h.Call("POST", "/api/permissions", body)
 	}
 	crew := map[string]any{agentd.PermGroupsRosterRead: map[string]any{"group": []string{"crew"}}}
 
@@ -51,7 +51,7 @@ func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 	code, body := post(map[string]string{agentd.PermGroupsRosterRead: "grant"}, crew)
 	require.Equal(t, 403, code, body)
 
-	h.grant(t, agentd.PermPermissionsGrant, "group=crew")
+	h.Grant(t, agentd.PermPermissionsGrant, "group=crew")
 	snap := peerPermissionsView(t, h)
 	require.Equal(t, map[string]string{agentd.PermSelfRename: "deny"}, snap.Permissions.Overrides[conv], "shown under the grant")
 	require.NotEmpty(t, snap.Slugs, "the editor's rows")
@@ -79,11 +79,11 @@ func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 		code, body = post(refused.overrides, refused.scopes)
 		require.Equal(t, 403, code, "%v %v: %s", refused.overrides, refused.scopes, body)
 	}
-	code, body = h.call("POST", "/api/permissions", map[string]any{"conv": h.member, "overrides": map[string]string{agentd.PermGroupsRosterRead: "grant"}, "carry": map[string]bool{agentd.PermGroupsRosterRead: true}})
+	code, body = h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member, "overrides": map[string]string{agentd.PermGroupsRosterRead: "grant"}, "carry": map[string]bool{agentd.PermGroupsRosterRead: true}})
 	require.Equal(t, 403, code, body)
 
 	// Taking authority away needs the revoke grant.
-	h.grant(t, agentd.PermPermissionsRevoke, "group=crew")
+	h.Grant(t, agentd.PermPermissionsRevoke, "group=crew")
 	code, body = post(map[string]string{agentd.PermGroupsPresenceRead: "deny", agentd.PermGroupsRosterRead: "deny"}, nil)
 	require.Equal(t, 200, code, body)
 	overrides, err := agentPermissionOverridesForTest(conv)
@@ -101,19 +101,19 @@ func TestPeerAgentPermissionsHoldTheCeiling(t *testing.T) {
 // peer-written group row does.
 func TestPeerAgentPermissionsPinTheirGroupNames(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermGroupsSettings, "group=crew")
-	h.grant(t, agentd.PermPermissionsGrant, "group=crew")
-	code, body := h.call("POST", "/api/permissions", map[string]any{"conv": h.member,
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsSettings, "group=crew")
+	h.Grant(t, agentd.PermPermissionsGrant, "group=crew")
+	code, body := h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member,
 		"overrides": map[string]string{agentd.PermGroupsRosterRead: "grant"},
 		"scopes":    map[string]any{agentd.PermGroupsRosterRead: map[string]any{"group": []string{"crew"}}}})
 	require.Equal(t, 200, code, body)
-	code, body = h.call("POST", "/api/groups/crew/rename", map[string]any{"new_name": "crew-old"})
+	code, body = h.Call("POST", "/api/groups/crew/rename", map[string]any{"new_name": "crew-old"})
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, "a peer conferred")
 
-	h.trustUnrestricted(t)
-	code, body = h.call("POST", "/api/permissions", map[string]any{"conv": h.member,
+	h.TrustUnrestricted(t)
+	code, body = h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member,
 		"overrides": map[string]string{agentd.PermGroupsMembersStop: "grant"}})
 	require.Equal(t, 200, code, "unrestricted trust edits as this node's operator: %s", body)
 }
@@ -139,18 +139,18 @@ func TestPeerAgentPermissionsShowOnlyWhatThePeerSees(t *testing.T) {
 	const conv = "proc-crew-member"
 	h.F.HaveGroup("secret")
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsRosterRead, db.PermEffectGrant, `{"group":["secret"]}`, "human"))
-	h.grant(t, agentd.PermGroupsPresenceRead, "group=crew")
-	noop := map[string]any{"conv": h.member, "overrides": map[string]string{agentd.PermGroupsMembersStop: "default"}}
-	code, body := h.call("POST", "/api/permissions", noop)
+	h.Grant(t, agentd.PermGroupsPresenceRead, "group=crew")
+	noop := map[string]any{"conv": h.Member, "overrides": map[string]string{agentd.PermGroupsMembersStop: "default"}}
+	code, body := h.Call("POST", "/api/permissions", noop)
 	require.Equal(t, 403, code, "a no-op batch without either grant: %s", body)
 	require.NotContains(t, body, "secret")
 
-	h.grant(t, agentd.PermPermissionsGrant, "group=crew")
-	code, body = h.call("POST", "/api/permissions", noop)
+	h.Grant(t, agentd.PermPermissionsGrant, "group=crew")
+	code, body = h.Call("POST", "/api/permissions", noop)
 	require.Equal(t, 200, code, body)
 	require.NotContains(t, body, "secret", "the answer carries no overrides")
 
-	code, body = h.call("GET", "/api/snapshot", nil)
+	code, body = h.Call("GET", "/api/snapshot", nil)
 	require.Equal(t, 200, code, body)
 	require.NotContains(t, body, `"secret"`, "a scope naming a hidden group is shown as unreadable")
 	var snap struct {
@@ -160,8 +160,8 @@ func TestPeerAgentPermissionsShowOnlyWhatThePeerSees(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &snap))
 	require.Equal(t, []string{agentd.PermGroupsRosterRead}, snap.Permissions.UnreadableScopes[conv])
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	code, body = h.call("POST", "/api/permissions", map[string]any{"conv": h.member,
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	code, body = h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member,
 		"overrides": map[string]string{agentd.PermGroupsRosterRead: "grant"},
 		"scopes":    map[string]any{agentd.PermGroupsRosterRead: map[string]any{"group": []string{"crew"}}}})
 	require.Equal(t, 403, code, "replacing a scope the peer was not shown: %s", body)
@@ -175,10 +175,10 @@ func TestPeerAgentPermissionsDroppingANarrowingIsAGrant(t *testing.T) {
 	const conv = "proc-crew-member"
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsMembersRename, db.PermEffectGrant, `{"group":["crew"]}`, "human"))
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsMembersTask, db.PermEffectGrant, "", "human"))
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermPermissionsRevoke, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermPermissionsRevoke, "group=crew")
 	drop := func(slug string) (int, string) {
-		return h.call("POST", "/api/permissions", map[string]any{"conv": h.member, "overrides": map[string]string{slug: "default"}})
+		return h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member, "overrides": map[string]string{slug: "default"}})
 	}
 	code, body := drop(agentd.PermGroupsMembersRename)
 	require.Equal(t, 403, code, "restores what the agent inherits: %s", body)
@@ -193,13 +193,13 @@ func TestPeerAgentPermissionsDroppingANarrowingIsAGrant(t *testing.T) {
 func TestPeerAgentPermissionsLettingAGrantAddIsAGrant(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	const conv, slug = "proc-crew-member", agentd.PermGroupsMembersRename
-	h.grant(t, agentd.PermPermissionsGrant, "group=crew")
-	h.grant(t, agentd.PermPermissionsRevoke, "group=crew")
+	h.Grant(t, agentd.PermPermissionsGrant, "group=crew")
+	h.Grant(t, agentd.PermPermissionsRevoke, "group=crew")
 	for _, stored := range []db.GrantRule{"", db.GrantInstead} {
 		row := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"group":["crew"]}`, Rule: stored}
 		require.NoError(t, db.SetAgentPermission(conv, slug, row, "human"))
 		for _, rule := range []string{"adds", " adds", "adds\n", "Adds"} {
-			code, body := h.call("POST", "/api/permissions", map[string]any{"conv": h.member,
+			code, body := h.Call("POST", "/api/permissions", map[string]any{"conv": h.Member,
 				"overrides": map[string]string{slug: "grant"}, "rules": map[string]string{slug: rule}})
 			require.Contains(t, []int{400, 403}, code, "%q over %q: %s", rule, stored, body)
 			require.Equal(t, row, ownRowOf(t, conv, slug))

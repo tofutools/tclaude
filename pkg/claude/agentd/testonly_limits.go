@@ -46,3 +46,11 @@ func SetAttachmentLimitsForTest(perAgent, total int64) func() {
 	humanMessageAttachmentLimits[attachmentBytesTotal] = total
 	return func() { humanMessageAttachmentLimits = previous }
 }
+
+// ResetAgentPeerViewLimitsForTest forgets every agent's peer view attempts.
+func ResetAgentPeerViewLimitsForTest() {
+	onlyInTests()
+	agentPeerViewLimits.mu.Lock()
+	defer agentPeerViewLimits.mu.Unlock()
+	agentPeerViewLimits.attempts, agentPeerViewLimits.inFlight = map[string][]time.Time{}, map[string]int{}
+}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -55,14 +56,6 @@ func fedSealed(t *testing.T, payload string) []byte {
 	var out bytes.Buffer
 	require.NoError(t, seal.Encrypt(&out, bytes.NewReader([]byte(payload)), r))
 	return out.Bytes()
-}
-
-type heldView struct {
-	Held []struct {
-		Peer        string `json:"peer"`
-		SourceAgent string `json:"source_agent"`
-		Offer       string `json:"offer"`
-	} `json:"held"`
 }
 
 func fedHeld(t *testing.T, f *testharness.Flow) heldView {

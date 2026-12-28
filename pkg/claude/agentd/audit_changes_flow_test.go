@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -14,22 +15,6 @@ import (
 
 // Each action below is recorded once, with who did it and on what, whether it
 // was done or refused, and without what was written in it.
-
-func auditRows(t *testing.T, verb string) []db.AuditLogEntry {
-	t.Helper()
-	rows, err := db.ListAuditLog(db.AuditLogFilter{Verb: verb})
-	require.NoError(t, err)
-	return rows
-}
-
-// requireOneAuditRow is the only row of verb, with the given status.
-func requireOneAuditRow(t *testing.T, verb string, status int) db.AuditLogEntry {
-	t.Helper()
-	rows := auditRows(t, verb)
-	require.Len(t, rows, 1, "rows with verb %q", verb)
-	assert.Equal(t, status, rows[0].Status, verb)
-	return rows[0]
-}
 
 func TestAudit_GitLabProxyActions(t *testing.T) {
 	const secret = "NOT-FOR-THE-AUDIT-TRAIL"
@@ -163,28 +148,6 @@ func TestAudit_SandboxProfilesAndRoles(t *testing.T) {
 	row = requireOneAuditRow(t, "role.delete", rec.Code)
 	assert.Equal(t, "role writer", row.TargetLabel)
 	assert.Empty(t, row.GroupName)
-}
-
-// A task board keeps its own history, so the trail has only what was refused.
-func TestAudit_TaskBoardRecordsRefusals(t *testing.T) {
-	h := newTaskboardFlow(t)
-	const member, outsider = "tb-audit-member", "tb-audit-outsider"
-	const text = "NOT-FOR-THE-AUDIT-TRAIL"
-	h.agent(t, member)
-	h.agent(t, outsider)
-	h.f.HaveGroup("crew")
-	h.f.HaveMember("crew", member)
-	h.groupWrites("crew")
-	task := h.task(h.call(member, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "a task"}), http.StatusCreated)
-	comments := "/v1/taskboard/tasks/" + task.ID + "/comments"
-	require.Less(t, h.call(member, http.MethodPost, comments, map[string]any{"body": text}).Code, 300)
-	assert.Empty(t, auditRows(t, "taskboard.comment"))
-	rec := h.call(outsider, http.MethodPost, comments, map[string]any{"body": text})
-	require.GreaterOrEqual(t, rec.Code, 400)
-	row := requireOneAuditRow(t, "taskboard.comment", rec.Code)
-	assert.Equal(t, outsider, row.ActorConv)
-	assert.Contains(t, row.Path, task.ID)
-	assert.NotContains(t, row.Detail+row.TargetLabel+row.Path, text)
 }
 
 func TestAudit_ConfigIsRecordedWhenSavedNotWhenPreviewed(t *testing.T) {

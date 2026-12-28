@@ -19,7 +19,7 @@ import (
 func TestPeerDrawingBoardExport(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	sec := h.F.HaveGroup("secret")
-	for id, groupID := range map[string]int64{"plan": h.group.ID, "hidden": sec.ID, "loose": 0} {
+	for id, groupID := range map[string]int64{"plan": h.Group.ID, "hidden": sec.ID, "loose": 0} {
 		_, err := db.CreateCollabDrawingBoard(id, id, "operator", 500)
 		require.NoError(t, err)
 		if groupID > 0 {
@@ -28,20 +28,20 @@ func TestPeerDrawingBoardExport(t *testing.T) {
 	}
 	export := func(id string, body map[string]any) (int, string) {
 		t.Helper()
-		return h.call("POST", "/api/drawing-boards/"+id+"/export", body)
+		return h.Call("POST", "/api/drawing-boards/"+id+"/export", body)
 	}
 
 	code, body := export("plan", map[string]any{})
 	require.Equal(t, 404, code, "without a grant in its group the board is not the peer's to know: %s", body)
 
-	h.grant(t, agentd.PermGroupsResourcesRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsResourcesRead, "group=crew")
 	code, body = export("plan", map[string]any{})
 	require.Equal(t, 422, code, "an empty board has nothing to export: %s", body)
 	code, body = export("hidden", map[string]any{})
 	require.Equal(t, 404, code, "a board outside the peer's groups is not its to know: %s", body)
 
-	h.grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
-	code, body = h.call("PATCH", "/api/drawing-boards/plan", map[string]any{"elements": []map[string]any{rect("box", 1, 2, 0)}})
+	h.Grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
+	code, body = h.Call("PATCH", "/api/drawing-boards/plan", map[string]any{"elements": []map[string]any{rect("box", 1, 2, 0)}})
 	require.Equal(t, 200, code, body)
 
 	var out struct {
@@ -71,7 +71,7 @@ func TestPeerDrawingBoardExport(t *testing.T) {
 
 	code, body = export("loose", map[string]any{})
 	require.Equal(t, 404, code, "a board in no group is no peer's: %s", body)
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	code, body = export("loose", map[string]any{})
 	require.Equal(t, 422, code, "unrestricted trust reaches it as this node's operator does: %s", body)
 }

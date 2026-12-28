@@ -185,34 +185,34 @@ func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 		require.NoError(t, err)
 		return id
 	}
-	mine := notice("proc-crew-member", h.member, "crew")
+	mine := notice("proc-crew-member", h.Member, "crew")
 	hidden := notice("sec-conv", secret, "secret")
 	senderless := notice("", "", "crew")
-	elsewhere := notice("proc-crew-member", h.member, "secret")
+	elsewhere := notice("proc-crew-member", h.Member, "secret")
 	crewScope := `{"group":["crew"]}`
-	takeA := agentd.AddPendingApprovalForTest("rA", agentd.PermGroupsRosterRead, h.member, "proc-crew-member", crewScope)
+	takeA := agentd.AddPendingApprovalForTest("rA", agentd.PermGroupsRosterRead, h.Member, "proc-crew-member", crewScope)
 	takeB := agentd.AddPendingApprovalForTest("rB", agentd.PermGroupsRosterRead, secret, "sec-conv", `{"group":["secret"]}`)
 	takeC := agentd.AddPendingApprovalForTest("rC", agentd.PermGroupsRosterRead, both, "both-conv", crewScope)
-	takeD := agentd.AddPendingApprovalForTest("rD", agentd.PermHumanClipboard, h.member, "proc-crew-member", "")
+	takeD := agentd.AddPendingApprovalForTest("rD", agentd.PermHumanClipboard, h.Member, "proc-crew-member", "")
 	t.Cleanup(func() { takeA(); takeB(); takeC(); takeD() })
 	read := func() peerInboxView {
 		t.Helper()
-		code, body := h.call("GET", "/api/human-inbox", nil)
+		code, body := h.Call("GET", "/api/human-inbox", nil)
 		require.Equal(t, 200, code, body)
 		var got peerInboxView
 		require.NoError(t, json.Unmarshal([]byte(body), &got))
 		return got
 	}
 	decide := func(id, decision string) (int, string) {
-		return h.call("POST", "/api/human-inbox/access/"+id, map[string]any{"decision": decision})
+		return h.Call("POST", "/api/human-inbox/access/"+id, map[string]any{"decision": decision})
 	}
 	reply := func(id int64) (int, string) {
-		return h.call("POST", "/api/human-inbox/reply", map[string]any{"id": id, "body": "go"})
+		return h.Call("POST", "/api/human-inbox/reply", map[string]any{"id": id, "body": "go"})
 	}
 
-	code, body := h.call("GET", "/api/human-inbox", nil)
+	code, body := h.Call("GET", "/api/human-inbox", nil)
 	require.Equal(t, 403, code, "no human.inbox grant: %s", body)
-	h.grant(t, agentd.PermHumanInboxRead, "group=crew")
+	h.Grant(t, agentd.PermHumanInboxRead, "group=crew")
 	got := read()
 	require.Len(t, got.Messages, 1, "only an agent's notice sent in a granted group")
 	require.Equal(t, mine, got.Messages[0].ID)
@@ -227,7 +227,7 @@ func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 	code, body = decide("rA", "deny")
 	require.Equal(t, 403, code, body)
 
-	h.grant(t, agentd.PermHumanInboxAnswer, "group=crew")
+	h.Grant(t, agentd.PermHumanInboxAnswer, "group=crew")
 	for _, id := range []int64{hidden, senderless, elsewhere} {
 		code, body = reply(id)
 		require.Equal(t, 404, code, "a notice the peer does not read: %d %s", id, body)
@@ -252,15 +252,15 @@ func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 	require.Equal(t, 200, code, "deny takes only the answer grant: %s", body)
 	require.Equal(t, "deny", takeD())
 
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	for _, r := range read().AccessRequests {
 		require.True(t, r.Approvable, "%s: %s", r.ID, r.ApproveReason)
 	}
 	// Revoked after the listing said approvable: checked when it answers.
-	h.revoke(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Revoke(t, agentd.PermGroupsRosterRead, "group=crew")
 	code, body = decide("rA", "approve")
 	require.Equal(t, 403, code, "approving after the grant was revoked: %s", body)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	code, body = decide("rA", "approve")
 	require.Equal(t, 200, code, body)
 	require.Equal(t, "approve", takeA())
@@ -280,7 +280,7 @@ func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 	require.Len(t, audited, 3, "every answer is audited with the peer: %v", audited)
 
 	// Read in a group the peer does not answer in: shown, but not answerable.
-	h.grant(t, agentd.PermHumanInboxRead, "group=secret")
+	h.Grant(t, agentd.PermHumanInboxRead, "group=secret")
 	got = read()
 	replyable := map[int64]bool{}
 	for _, m := range got.Messages {
@@ -300,6 +300,6 @@ func TestPeerHumanInboxWithinGrantedGroups(t *testing.T) {
 	require.Equal(t, 404, code, body)
 
 	// Unrestricted trust still reads every notice.
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	require.Len(t, read().Messages, 3, "unrestricted trust reads every unread one, the senderless one too")
 }

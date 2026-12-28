@@ -48,9 +48,9 @@ func operatorTrigger(t *testing.T, name string, groupID int64) int64 {
 // fires one.
 func TestPeerSchedulePins(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	job := strconv.FormatInt(operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup"}), 10)
-	rule := strconv.FormatInt(operatorTrigger(t, "reviews", h.group.ID), 10)
+	rule := strconv.FormatInt(operatorTrigger(t, "reviews", h.Group.ID), 10)
 	for _, c := range []struct {
 		method, path string
 		body         any
@@ -71,7 +71,7 @@ func TestPeerSchedulePins(t *testing.T) {
 		{"POST", "/api/triggers", map[string]any{"name": "x"}},
 		{"POST", "/api/triggers/" + rule + "/disable", map[string]any{}},
 	} {
-		code, body := h.call(c.method, c.path, c.body)
+		code, body := h.Call(c.method, c.path, c.body)
 		require.Equal(t, 403, code, "%s %s: %s", c.method, c.path, body)
 	}
 }
@@ -95,7 +95,7 @@ func operatorJobs(t *testing.T, h *peerProcessHarness) map[int64]map[string]any 
 // peerJobIDs lists the cron jobs the peer sees.
 func peerJobIDs(t *testing.T, h *peerProcessHarness) ([]int64, string) {
 	t.Helper()
-	code, body := h.call("GET", "/v1/cron", nil)
+	code, body := h.Call("GET", "/v1/cron", nil)
 	require.Equal(t, 200, code, body)
 	var out struct {
 		Jobs []struct {
@@ -116,21 +116,21 @@ func peerJobIDs(t *testing.T, h *peerProcessHarness) ([]int64, string) {
 func TestPeerCronJobsUnderGrants(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	h.F.HaveGroup("other")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	group := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup"})
-	member := operatorCronJob(t, h, map[string]any{"target": h.member, "interval": "1h", "body": "check in"})
+	member := operatorCronJob(t, h, map[string]any{"target": h.Member, "interval": "1h", "body": "check in"})
 	hidden := operatorCronJob(t, h, map[string]any{"target": "group:other", "interval": "1h", "body": "not yours"})
 	rec := fedHuman(t, h.F, http.MethodPost, "/v1/cron/"+strconv.FormatInt(group, 10)+"/run-now", map[string]any{})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 
-	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
+	h.Grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
 	ids, body := peerJobIDs(t, h)
 	require.Equal(t, []int64{group}, ids, "only the group job: the member job needs groups.members.schedule")
 	require.Contains(t, body, `"body":"standup"`)
 	require.NotContains(t, body, "owner_conv", "conv ids stay this node's")
 	require.NotContains(t, body, "target_conv")
 
-	h.grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
 	ids, _ = peerJobIDs(t, h)
 	require.ElementsMatch(t, []int64{group, member}, ids)
 
@@ -139,20 +139,20 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 	require.NoError(t, err)
 	rec = fedHuman(t, h.F, http.MethodGet, "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
 	require.Contains(t, rec.Body.String(), ".cron-secret", "the operator reads the error")
-	code, body := h.call("GET", "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
+	code, body := h.Call("GET", "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"status":"send_failed"`)
 	require.NotContains(t, body, "error_msg")
 	require.NotContains(t, body, ".cron-secret")
-	code, body = h.call("GET", "/v1/cron/"+strconv.FormatInt(hidden, 10)+"/logs", nil)
+	code, body = h.Call("GET", "/v1/cron/"+strconv.FormatInt(hidden, 10)+"/logs", nil)
 	require.Equal(t, 404, code, "a job out of reach: %s", body)
 
 	// Disable, which is reversible; nothing that changes, fires or deletes
 	// this node's jobs (the peer's own jobs are peer_cron_jobs_flow_test.go's).
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(member, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(member, 10)+"/disable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
 	require.Equal(t, false, operatorJobs(t, h)[member]["enabled"])
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(hidden, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(hidden, 10)+"/disable", map[string]any{})
 	require.Equal(t, 404, code, body)
 	require.Equal(t, true, operatorJobs(t, h)[hidden]["enabled"])
 	for _, c := range []struct{ method, path string }{
@@ -161,7 +161,7 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 		{"PATCH", "/v1/cron/" + strconv.FormatInt(group, 10)},
 		{"DELETE", "/v1/cron/" + strconv.FormatInt(group, 10)},
 	} {
-		code, body := h.call(c.method, c.path, map[string]any{"body": "x"})
+		code, body := h.Call(c.method, c.path, map[string]any{"body": "x"})
 		require.Equal(t, http.StatusConflict, code, "%s %s: %s", c.method, c.path, body)
 		require.Contains(t, body, "cron_job_not_yours")
 	}
@@ -169,7 +169,7 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 	require.Equal(t, "standup", operatorJobs(t, h)[group]["body"], "nothing changed")
 
 	// Unrestricted trust reads as this node's operator.
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	ids, body = peerJobIDs(t, h)
 	require.ElementsMatch(t, []int64{group, member, hidden}, ids)
 	require.Contains(t, body, "owner_conv")
@@ -181,13 +181,13 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 func TestPeerTriggersUnderGrant(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	other := h.F.HaveGroup("other")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	crew := operatorTrigger(t, "crew-reviews", h.group.ID)
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	crew := operatorTrigger(t, "crew-reviews", h.Group.ID)
 	global := operatorTrigger(t, "global-reviews", 0)
 	hidden := operatorTrigger(t, "other-reviews", other.ID)
 	// A PR by a crew member fires the crew rule; its spawn fails (there is
 	// no reviewer profile), with detail the peer must not read.
-	_, err := db.UpsertAgentPRDetails(h.member, "https://github.com/o/r/pull/7", "ready", "open", "topic", false)
+	_, err := db.UpsertAgentPRDetails(h.Member, "https://github.com/o/r/pull/7", "ready", "open", "topic", false)
 	require.NoError(t, err)
 	agentd.RunTriggerTickForTest(time.Now())
 	agentd.WaitForBackgroundForTest()
@@ -199,10 +199,10 @@ func TestPeerTriggersUnderGrant(t *testing.T) {
 	require.NotEmpty(t, detail)
 	outcome := firings[0].Actions[0].Outcome
 
-	code, body := h.call("GET", "/v1/triggers", nil)
+	code, body := h.Call("GET", "/v1/triggers", nil)
 	require.Equal(t, 403, code, "no grant: %s", body)
-	h.grant(t, agentd.PermGroupsTriggersRead, "group=crew")
-	code, body = h.call("GET", "/v1/triggers", nil)
+	h.Grant(t, agentd.PermGroupsTriggersRead, "group=crew")
+	code, body = h.Call("GET", "/v1/triggers", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "crew-reviews")
 	require.NotContains(t, body, "global-reviews")
@@ -213,20 +213,20 @@ func TestPeerTriggersUnderGrant(t *testing.T) {
 	require.NotContains(t, body, detail, "firing detail stays this node's")
 	require.NotContains(t, body, "github.com/o/r/pull/7", "a firing's event names the PR, which only groups.members.pr reads")
 
-	code, body = h.call("GET", "/v1/triggers/"+strconv.FormatInt(crew, 10), nil)
+	code, body = h.Call("GET", "/v1/triggers/"+strconv.FormatInt(crew, 10), nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"firings":[`)
 	require.NotContains(t, body, "secret checklist")
 	require.NotContains(t, body, detail)
 	for _, id := range []int64{global, hidden} {
-		code, body = h.call("GET", "/v1/triggers/"+strconv.FormatInt(id, 10), nil)
+		code, body = h.Call("GET", "/v1/triggers/"+strconv.FormatInt(id, 10), nil)
 		require.Equal(t, 404, code, body)
 	}
-	code, body = h.call("POST", "/api/triggers/"+strconv.FormatInt(crew, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/api/triggers/"+strconv.FormatInt(crew, 10)+"/disable", map[string]any{})
 	require.Equal(t, 403, code, "trigger rules are this node's operator's: %s", body)
 
-	h.trustUnrestricted(t)
-	code, body = h.call("GET", "/v1/triggers", nil)
+	h.TrustUnrestricted(t)
+	code, body = h.Call("GET", "/v1/triggers", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "global-reviews")
 	require.Contains(t, body, "secret checklist")
@@ -243,41 +243,41 @@ func TestPeerCronReachAndReversibleDisable(t *testing.T) {
 	lead := havePerformerAgent(t, h.F, "leads", "proc-lead", "lead", "lead", "idle")
 	both := havePerformerAgent(t, h.F, "crew", "proc-both", "both", "dev", "idle")
 	h.F.HaveMemberWithRole("side", "proc-both", "dev")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=side")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=side")
 	group := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup", "owner": "proc-lead"})
-	member := operatorCronJob(t, h, map[string]any{"target": h.member, "interval": "1h", "body": "check in", "owner": "proc-lead"})
+	member := operatorCronJob(t, h, map[string]any{"target": h.Member, "interval": "1h", "body": "check in", "owner": "proc-lead"})
 	inSide := operatorCronJob(t, h, map[string]any{"target": both, "interval": "1h", "body": "two groups"})
 
 	// groups.members.schedule alone: the member's job, not the group's, and
 	// not one whose target is also in a group the grant leaves out.
-	h.grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersSchedule, "group=crew")
 	ids, body := peerJobIDs(t, h)
 	require.Equal(t, []int64{member}, ids)
 	require.Equal(t, lead, operatorJobs(t, h)[member]["owner_agent"])
 	require.NotContains(t, body, lead, "the owner sits in a group the peer cannot see")
-	code, body := h.call("POST", "/v1/cron/"+strconv.FormatInt(inSide, 10)+"/disable", map[string]any{})
+	code, body := h.Call("POST", "/v1/cron/"+strconv.FormatInt(inSide, 10)+"/disable", map[string]any{})
 	require.Equal(t, 404, code, body)
-	h.grant(t, agentd.PermGroupsMembersSchedule, "group=side")
+	h.Grant(t, agentd.PermGroupsMembersSchedule, "group=side")
 	ids, _ = peerJobIDs(t, h)
 	require.ElementsMatch(t, []int64{member, inSide}, ids)
 
 	// A retire emptied the crew: its rhythm is paused automatically. The
 	// peer's disable leaves that pause as it is, so the resume brings it back.
-	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
-	n, err := db.DisableGroupTargetCronJobsForRetire(h.group.ID)
+	h.Grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
+	n, err := db.DisableGroupTargetCronJobsForRetire(h.Group.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(group, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(group, 10)+"/disable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
-	n, err = db.ReenableGroupRetiredCronJobs(h.group.ID)
+	n, err = db.ReenableGroupRetiredCronJobs(h.Group.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, n, "the automatic pause survived the peer's disable")
 	require.Equal(t, true, operatorJobs(t, h)[group]["enabled"])
 	// An enabled job is paused by hand: a resume leaves it off.
-	code, body = h.call("POST", "/v1/cron/"+strconv.FormatInt(group, 10)+"/disable", map[string]any{})
+	code, body = h.Call("POST", "/v1/cron/"+strconv.FormatInt(group, 10)+"/disable", map[string]any{})
 	require.Equal(t, http.StatusNoContent, code, body)
-	_, err = db.ReenableGroupRetiredCronJobs(h.group.ID)
+	_, err = db.ReenableGroupRetiredCronJobs(h.Group.ID)
 	require.NoError(t, err)
 	require.Equal(t, false, operatorJobs(t, h)[group]["enabled"])
 }

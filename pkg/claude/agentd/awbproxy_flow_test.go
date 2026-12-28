@@ -6,18 +6,17 @@ package agentd_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -34,66 +33,6 @@ import (
 // permission slug, and that the hard delete cannot happen by accident.
 
 const awbProxyTestConv = "conv-awb-proxy"
-
-// awbRecorder captures every HTTP request the daemon builds and replays a
-// scripted response. Capturing the fully-assembled URL is the point: it is what
-// lets a test assert that a workspace filter really was written, and that a
-// caller's string reached a query value rather than a path segment.
-type awbRecorder struct {
-	mu       sync.Mutex
-	calls    []agentd.AWBProxyRequest
-	response func(req agentd.AWBProxyRequest) (int, string)
-	err      error
-}
-
-func (r *awbRecorder) do(
-	_ context.Context, req agentd.AWBProxyRequest,
-) (int, []byte, http.Header, error) {
-	r.mu.Lock()
-	r.calls = append(r.calls, req)
-	respond := r.response
-	stubErr := r.err
-	r.mu.Unlock()
-
-	if stubErr != nil {
-		return 0, nil, nil, stubErr
-	}
-	if respond == nil {
-		return http.StatusOK, []byte(`{}`), nil, nil
-	}
-	status, body := respond(req)
-	return status, []byte(body), nil, nil
-}
-
-func (r *awbRecorder) snapshot() []agentd.AWBProxyRequest {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]agentd.AWBProxyRequest(nil), r.calls...)
-}
-
-func (r *awbRecorder) sawAnyCall() bool { return len(r.snapshot()) > 0 }
-
-func (r *awbRecorder) reset() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = nil
-}
-
-// only returns the single call the recorder saw.
-func (r *awbRecorder) only(t *testing.T) agentd.AWBProxyRequest {
-	t.Helper()
-	calls := r.snapshot()
-	require.Len(t, calls, 1, "expected exactly one AWB call")
-	return calls[0]
-}
-
-// last returns the final call, for the verbs that read before they write.
-func (r *awbRecorder) last(t *testing.T) agentd.AWBProxyRequest {
-	t.Helper()
-	calls := r.snapshot()
-	require.NotEmpty(t, calls, "expected at least one AWB call")
-	return calls[len(calls)-1]
-}
 
 // awbWorld builds a daemon world with an enrolled agent and an operator policy.
 // allowed == nil writes no awb_proxy block at all, which is the fail-closed
@@ -121,7 +60,7 @@ func awbWorld(
 	}
 
 	rec := &awbRecorder{}
-	t.Cleanup(agentd.SetAWBTransportForTest(rec.do))
+	t.Cleanup(agentd.SetAWBTransportForTest(rec.Do))
 	// A password in the environment, so the tests exercise the same resolution
 	// path an operator without a password_file uses.
 	t.Setenv("AWB_PASSWORD", "hunter2")
@@ -243,7 +182,7 @@ func TestAWBProxy_DisabledUntilConfigured(t *testing.T) {
 		res := w.post("/v1/awb/issue/show", map[string]any{"id": "awb-a3f9c1"})
 		assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "awb_not_configured")
-		assert.False(t, rec.sawAnyCall(), "an unconfigured proxy must not reach any server")
+		assert.False(t, rec.SawAnyCall(), "an unconfigured proxy must not reach any server")
 	})
 
 	t.Run("a server but no workspace policy is still disabled", func(t *testing.T) {
@@ -253,7 +192,7 @@ func TestAWBProxy_DisabledUntilConfigured(t *testing.T) {
 		res := w.post("/v1/awb/issue/show", map[string]any{"id": "awb-a3f9c1"})
 		assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "awb_proxy_disabled")
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -266,7 +205,7 @@ func TestAWBProxy_WriteRequiresItsOwnSlug(t *testing.T) {
 		w, rec := awbWorld(t, []string{"awb"})
 		res := w.post("/v1/awb/issue/close", map[string]any{"id": "awb-a3f9c1"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall(), "a denied caller must not reach AWB — not even a probe")
+		assert.False(t, rec.SawAnyCall(), "a denied caller must not reach AWB — not even a probe")
 	})
 
 	t.Run("proxy.awb.read does not confer proxy.awb.write", func(t *testing.T) {
@@ -274,7 +213,7 @@ func TestAWBProxy_WriteRequiresItsOwnSlug(t *testing.T) {
 		w.grant(agentd.PermAWBRead)
 		res := w.post("/v1/awb/issue/close", map[string]any{"id": "awb-a3f9c1"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -288,7 +227,7 @@ func TestAWBProxy_WriteAlsoNeedsTheOperatorCeiling(t *testing.T) {
 	res := w.post("/v1/awb/issue/close", map[string]any{"id": "awb-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "awb_write_disabled")
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"the operator's ceiling must be checked before anything reaches AWB")
 }
 
@@ -303,7 +242,7 @@ func TestAWBProxy_WorkspaceAllowListBoundsTheReference(t *testing.T) {
 	res := w.post("/v1/awb/issue/show", map[string]any{"id": "secret-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "workspace_not_allowed")
-	assert.False(t, rec.sawAnyCall(), "the cheap gate must run before the network, not after it")
+	assert.False(t, rec.SawAnyCall(), "the cheap gate must run before the network, not after it")
 }
 
 // TestAWBProxy_BareHashIsRefusedBeforeTheNetwork covers the form awb accepts
@@ -315,7 +254,7 @@ func TestAWBProxy_BareHashIsRefusedBeforeTheNetwork(t *testing.T) {
 
 	res := w.post("/v1/awb/issue/show", map[string]any{"id": "a3f9c1"})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_WorkspaceGateReChecksAWBsAnswer is the load-bearing half of the
@@ -328,7 +267,7 @@ func TestAWBProxy_BareHashIsRefusedBeforeTheNetwork(t *testing.T) {
 func TestAWBProxy_WorkspaceGateReChecksAWBsAnswer(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		// The caller asked for awb-a3f; AWB answers with an issue elsewhere.
 		return http.StatusOK, `{"id":"secret-9","workspace":"secret","title":"Acquisition plan",` +
 			`"description":"confidential","type":"task","status":"open","priority":2,"labels":[],` +
@@ -349,7 +288,7 @@ func TestAWBProxy_WorkspaceGateReChecksAWBsAnswer(t *testing.T) {
 func TestAWBProxy_ListIsBoundedByTheAllowList(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "web"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb", "web", "secret")
 		}
@@ -362,7 +301,7 @@ func TestAWBProxy_ListIsBoundedByTheAllowList(t *testing.T) {
 	res := w.post("/v1/awb/issue/list", map[string]any{})
 	out := w.outcome(res)
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2, "the workspace list, then the listing itself")
 	q := awbQuery(t, calls[1])
 	assert.ElementsMatch(t, []string{"awb", "web"}, q["workspace"],
@@ -380,14 +319,14 @@ func TestAWBProxy_ListIsBoundedByTheAllowList(t *testing.T) {
 func TestAWBProxy_ListAcceptsLegacyProjectsFilter(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, "[]"
 	}
 
 	res := w.post("/v1/awb/issue/list", map[string]any{"projects": []string{"awb"}})
 	w.outcome(res)
 
-	q := awbQuery(t, rec.last(t))
+	q := awbQuery(t, rec.Last(t))
 	assert.Equal(t, []string{"awb"}, q["workspace"],
 		"a pre-rename client must still constrain a new daemon by workspace")
 }
@@ -395,7 +334,7 @@ func TestAWBProxy_ListAcceptsLegacyProjectsFilter(t *testing.T) {
 func TestAWBProxy_ListAcceptsBacklogStatus(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb")
 		}
@@ -403,7 +342,7 @@ func TestAWBProxy_ListAcceptsBacklogStatus(t *testing.T) {
 	}
 
 	w.outcome(w.post("/v1/awb/issue/list", map[string]any{"statuses": []string{"backlog"}}))
-	assert.Equal(t, []string{"backlog"}, awbQuery(t, rec.last(t))["status"])
+	assert.Equal(t, []string{"backlog"}, awbQuery(t, rec.Last(t))["status"])
 }
 
 // TestAWBProxy_ListingSkipsAllowedWorkspacesTheServerDoesNotHave covers the
@@ -413,7 +352,7 @@ func TestAWBProxy_ListAcceptsBacklogStatus(t *testing.T) {
 func TestAWBProxy_ListingSkipsAllowedWorkspacesTheServerDoesNotHave(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "gone"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb")
 		}
@@ -423,7 +362,7 @@ func TestAWBProxy_ListingSkipsAllowedWorkspacesTheServerDoesNotHave(t *testing.T
 	res := w.post("/v1/awb/issue/ready", map[string]any{})
 	w.outcome(res)
 
-	q := awbQuery(t, rec.last(t))
+	q := awbQuery(t, rec.Last(t))
 	assert.Equal(t, []string{"awb"}, q["workspace"],
 		"a stale entry in the operator's allow-list must not 404 every listing")
 }
@@ -443,7 +382,7 @@ func TestAWBProxy_ReadyRejectsTheFiltersItFixesForItself(t *testing.T) {
 		w.grant(agentd.PermAWBRead)
 		res := w.post("/v1/awb/issue/ready", body)
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%v: body=%s", body, res.Body.String())
-		assert.False(t, rec.sawAnyCall(), "%v", body)
+		assert.False(t, rec.SawAnyCall(), "%v", body)
 	}
 }
 
@@ -452,7 +391,7 @@ func TestAWBProxy_ReadyRejectsTheFiltersItFixesForItself(t *testing.T) {
 func TestAWBProxy_SearchTermsTravelAsQueryValues(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb")
 		}
@@ -464,7 +403,7 @@ func TestAWBProxy_SearchTermsTravelAsQueryValues(t *testing.T) {
 	})
 	w.outcome(res)
 
-	call := rec.last(t)
+	call := rec.Last(t)
 	u, err := url.Parse(call.URL)
 	require.NoError(t, err)
 	assert.Equal(t, "/api/search", u.Path, "no caller value may change the path")
@@ -476,14 +415,14 @@ func TestAWBProxy_SearchTermsTravelAsQueryValues(t *testing.T) {
 func TestAWBProxy_ClaimRecordsTheDaemonsAccount(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
 	res := w.post("/v1/awb/issue/claim", map[string]any{"id": "awb-a3f9c1"})
 	w.outcome(res)
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodPost, call.Method)
 	assert.Equal(t, "https://awb.example/api/issues/awb-a3f9c1/claim", call.URL)
 	assert.Equal(t, "tclaude-bot", call.Username)
@@ -496,7 +435,7 @@ func TestAWBProxy_ClaimRecordsTheDaemonsAccount(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusBadRequest, res.Code)
 	assert.Contains(t, res.Body.String(), "claim no longer accepts as")
-	assert.Len(t, rec.snapshot(), 1, "a removed identity override must never reach AWB")
+	assert.Len(t, rec.Snapshot(), 1, "a removed identity override must never reach AWB")
 }
 
 func TestAWBProxy_CreateGatesEveryRelationTarget(t *testing.T) {
@@ -507,14 +446,14 @@ func TestAWBProxy_CreateGatesEveryRelationTarget(t *testing.T) {
 		"workspace": "awb", "title": "New thing", "blocked_by": []string{"secret-000001"},
 	})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"a relation shows up at both ends, so the other end is inside the gate too")
 }
 
 func TestAWBProxy_CreateSendsAWBsOwnBody(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/api/identity") {
 			return http.StatusOK, `{"identity":"tclaude-bot"}`
 		}
@@ -532,7 +471,7 @@ func TestAWBProxy_CreateSendsAWBsOwnBody(t *testing.T) {
 	assert.Equal(t, "awb-s4gkab\n", out.Text,
 		"create is awb's exception to 'a mutation prints nothing': the new id is the point")
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	assert.Equal(t, http.MethodGet, calls[0].Method)
 	assert.Equal(t, "https://awb.example/api/identity", calls[0].URL)
@@ -549,7 +488,7 @@ func TestAWBProxy_CreateSendsAWBsOwnBody(t *testing.T) {
 func TestAWBProxy_CreateClaimBacklogAndLabels(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/api/identity") {
 			return http.StatusOK, `{"identity":"tclaude-bot"}`
 		}
@@ -559,40 +498,40 @@ func TestAWBProxy_CreateClaimBacklogAndLabels(t *testing.T) {
 	w.outcome(w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Claimed", "claim": true, "labels": []string{"parser"},
 	}))
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	assert.JSONEq(t, `{"workspace":"awb","title":"Claimed","assignees":["tclaude-bot"],"labels":["parser"]}`,
 		string(calls[1].Body))
 
-	rec.reset()
+	rec.Reset()
 	w.outcome(w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Parked", "backlog": true,
 	}))
-	calls = rec.snapshot()
+	calls = rec.Snapshot()
 	require.Len(t, calls, 1, "the second create reuses the cached AWB identity")
 	assert.Equal(t, http.MethodPut, calls[0].Method)
 	assert.JSONEq(t, `{"backlog":true,"workspace":"awb","title":"Parked"}`,
 		string(calls[0].Body))
 
-	rec.reset()
+	rec.Reset()
 	res := w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Invalid", "backlog": true, "claim": true,
 	})
 	assert.Equal(t, http.StatusBadRequest, res.Code)
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 
 	res = w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Invalid", "backlog": true,
 		"assignees": []string{"tclaude-bot"},
 	})
 	assert.Equal(t, http.StatusBadRequest, res.Code)
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 func TestAWBProxy_MakeReadyUsesConditionalStatusTransition(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		issue := strings.Replace(awbIssueJSON("awb-a3f9c1", "awb"), `"status":"open"`, `"status":"backlog"`, 1)
 		if req.Method == http.MethodPut {
 			issue = awbIssueJSON("awb-a3f9c1", "awb")
@@ -601,7 +540,7 @@ func TestAWBProxy_MakeReadyUsesConditionalStatusTransition(t *testing.T) {
 	}
 
 	w.outcome(w.post("/v1/awb/issue/make-ready", map[string]any{"id": "awb-a3f9c1"}))
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	assert.Equal(t, http.MethodGet, calls[0].Method)
 	assert.Equal(t, "https://awb.example/api/issues/awb-a3f9c1", calls[0].URL)
@@ -615,7 +554,7 @@ func TestAWBProxy_MakeReadyRetriesOneConcurrentEdit(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
 	call := 0
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		call++
 		if call == 2 {
 			return http.StatusPreconditionFailed, `{"error":"the issue changed"}`
@@ -628,7 +567,7 @@ func TestAWBProxy_MakeReadyRetriesOneConcurrentEdit(t *testing.T) {
 	}
 
 	w.outcome(w.post("/v1/awb/issue/make-ready", map[string]any{"id": "awb-a3f9c1"}))
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 4, "one stale conditional write gets one fresh read and retry")
 	assert.Equal(t, `"2026-08-26T09:12:03.412Z"`, calls[1].IfMatch)
 	assert.Equal(t, `"2026-08-26T09:12:04.000Z"`, calls[3].IfMatch)
@@ -637,20 +576,20 @@ func TestAWBProxy_MakeReadyRetriesOneConcurrentEdit(t *testing.T) {
 func TestAWBProxy_MakeReadyRefusesClosedWithoutMutation(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, strings.Replace(awbIssueJSON("awb-a3f9c1", "awb"),
 			`"status":"open"`, `"status":"closed"`, 1)
 	}
 
 	res := w.post("/v1/awb/issue/make-ready", map[string]any{"id": "awb-a3f9c1"})
 	assert.Equal(t, http.StatusConflict, res.Code)
-	require.Len(t, rec.snapshot(), 1, "a refused status must never reach the transition endpoint")
+	require.Len(t, rec.Snapshot(), 1, "a refused status must never reach the transition endpoint")
 }
 
 func TestAWBProxy_UpdateImplementationFields(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
@@ -659,7 +598,7 @@ func TestAWBProxy_UpdateImplementationFields(t *testing.T) {
 	})
 	w.outcome(res)
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodPatch, call.Method)
 	assert.JSONEq(t, `{"commit_hash":"89abcdef","pull_request_url":""}`, string(call.Body))
 }
@@ -667,7 +606,7 @@ func TestAWBProxy_UpdateImplementationFields(t *testing.T) {
 func TestAWBProxy_CreateAndUpdateMetadata(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/api/identity") {
 			return http.StatusOK, `{"identity":"tclaude-bot"}`
 		}
@@ -679,16 +618,16 @@ func TestAWBProxy_CreateAndUpdateMetadata(t *testing.T) {
 			"source": "github", "nested": map[string]any{"a": 1},
 		},
 	}))
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	call := calls[1]
 	assert.JSONEq(t, `{"workspace":"awb","title":"Imported","metadata":{"source":"github","nested":{"a":1}}}`, string(call.Body))
 
-	rec.reset()
+	rec.Reset()
 	w.outcome(w.post("/v1/awb/issue/update", map[string]any{
 		"id": "awb-a3f9c1", "metadata": map[string]any{"external_id": 4711},
 	}))
-	call = rec.only(t)
+	call = rec.Only(t)
 	assert.JSONEq(t, `{"metadata":{"external_id":4711}}`, string(call.Body))
 }
 
@@ -696,7 +635,7 @@ func TestAWBProxy_CreateStopsWhenIdentityLookupFails(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
 	identityCalls := 0
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/api/identity") {
 			identityCalls++
 			if identityCalls == 1 {
@@ -711,13 +650,13 @@ func TestAWBProxy_CreateStopsWhenIdentityLookupFails(t *testing.T) {
 		"workspace": "awb", "title": "Parser crashes",
 	})
 	assert.Equal(t, http.StatusBadGateway, res.Code)
-	require.Len(t, rec.snapshot(), 1, "a failed identity lookup must prevent the PUT")
+	require.Len(t, rec.Snapshot(), 1, "a failed identity lookup must prevent the PUT")
 
 	res = w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Parser crashes",
 	})
 	w.outcome(res)
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 3, "the failed lookup must not be cached")
 	assert.Equal(t, "https://awb.example/api/identity", calls[1].URL)
 	assert.Equal(t, http.MethodPut, calls[2].Method)
@@ -727,7 +666,7 @@ func TestAWBProxy_CreateRejectsEmptyIdentity(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
 	identityCalls := 0
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/api/identity") {
 			identityCalls++
 			if identityCalls == 1 {
@@ -743,13 +682,13 @@ func TestAWBProxy_CreateRejectsEmptyIdentity(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusBadGateway, res.Code)
 	assert.Contains(t, res.Body.String(), "empty identity")
-	require.Len(t, rec.snapshot(), 1, "an empty identity must prevent the PUT")
+	require.Len(t, rec.Snapshot(), 1, "an empty identity must prevent the PUT")
 
 	res = w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Parser crashes",
 	})
 	w.outcome(res)
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 3, "the malformed identity must not be cached")
 	assert.Equal(t, "https://awb.example/api/identity", calls[1].URL)
 	assert.Equal(t, http.MethodPut, calls[2].Method)
@@ -764,7 +703,7 @@ func TestAWBProxy_RejectsNonObjectMetadata(t *testing.T) {
 		})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "metadata=%#v body=%s", metadata, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 func TestAWBProxy_RejectsInvalidImplementationFields(t *testing.T) {
@@ -780,19 +719,19 @@ func TestAWBProxy_RejectsInvalidImplementationFields(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
 		})
 	}
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 
 	res := w.post("/v1/awb/issue/create", map[string]any{
 		"workspace": "awb", "title": "Bad metadata", "commit_hash": "123456",
 	})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 func TestAWBProxy_ShowRendersEveryAssignee(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, strings.Replace(awbIssueJSON("awb-a3f9c1", "awb"),
 			`"assignees":[]`, `"assignees":["claude-1","claude-2"]`, 1)
 	}
@@ -807,7 +746,7 @@ func TestAWBProxy_ShowRendersEveryAssignee(t *testing.T) {
 func TestAWBProxy_CreateInfersTheOnlyVisibleWorkspace(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "gone"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb")
 		}
@@ -824,7 +763,7 @@ func TestAWBProxy_CreateInfersTheOnlyVisibleWorkspace(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(out.JSON, &issue))
 	assert.Equal(t, "awb-l8nxwj", issue.ID)
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 3, "workspace discovery and identity lookup must precede the mutation")
 	assert.Equal(t, "https://awb.example/api/identity", calls[1].URL)
 	assert.Equal(t, http.MethodPut, calls[2].Method)
@@ -840,13 +779,13 @@ func TestAWBProxy_CreateValidatesRelationsBeforeWorkspaceInference(t *testing.T)
 		"title": "New thing", "blocked_by": []string{"secret-000001"},
 	})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall(), "relation and field validation must stay ahead of workspace discovery")
+	assert.False(t, rec.SawAnyCall(), "relation and field validation must stay ahead of workspace discovery")
 }
 
 func TestAWBProxy_CreateRequiresWorkspaceWhenSeveralAreVisible(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "web"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb", "web")
 		}
@@ -857,7 +796,7 @@ func TestAWBProxy_CreateRequiresWorkspaceWhenSeveralAreVisible(t *testing.T) {
 	res := w.post("/v1/awb/issue/create", map[string]any{"title": "Parser crashes"})
 	assert.Equal(t, http.StatusBadRequest, res.Code)
 	assert.Contains(t, res.Body.String(), "--workspace is required")
-	require.Len(t, rec.snapshot(), 1)
+	require.Len(t, rec.Snapshot(), 1)
 }
 
 // TestAWBProxy_DepGatesBothEnds — a relation is read from either end, so
@@ -871,7 +810,7 @@ func TestAWBProxy_DepGatesBothEnds(t *testing.T) {
 		"id": "awb-a3f9c1", "type": "blocked-by", "other": "secret-000001",
 	})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_DeleteNeedsForce keeps the hard delete from happening by
@@ -882,9 +821,9 @@ func TestAWBProxy_DeleteNeedsForce(t *testing.T) {
 
 	res := w.post("/v1/awb/issue/delete", map[string]any{"id": "awb-a3f9c1"})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, `{"id":"awb-a3f9c1","workspace":"awb","title":"A thing",` +
 			`"description":"","type":"task","status":"open","priority":2,"labels":[],"assignee":"",` +
 			`"close_reason":"","created_at":"2026-08-26T09:12:03.412Z",` +
@@ -895,7 +834,7 @@ func TestAWBProxy_DeleteNeedsForce(t *testing.T) {
 	res = w.post("/v1/awb/issue/delete",
 		map[string]any{"id": "awb-a3f9c1", "force": true, "compact": true})
 	out := w.outcome(res)
-	assert.Equal(t, http.MethodDelete, rec.only(t).Method)
+	assert.Equal(t, http.MethodDelete, rec.Only(t).Method)
 	assert.Equal(t, "Deleted awb-a3f9c1 and 1 relation(s).\n", out.Text,
 		"the count is derived from the pre-deletion issue AWB answers with")
 }
@@ -905,14 +844,14 @@ func TestAWBProxy_DeleteNeedsForce(t *testing.T) {
 func TestAWBProxy_LabelRemovalTravelsAsAQueryValue(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
 	res := w.post("/v1/awb/label/rm", map[string]any{"id": "awb-a3f9c1", "label": "team/backend"})
 	w.outcome(res)
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodDelete, call.Method)
 	u, err := url.Parse(call.URL)
 	require.NoError(t, err)
@@ -923,14 +862,14 @@ func TestAWBProxy_LabelRemovalTravelsAsAQueryValue(t *testing.T) {
 func TestAWBProxy_LabelAdditionUsesPutAndQueryValue(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
 	w.outcome(w.post("/v1/awb/label/add", map[string]any{
 		"id": "awb-a3f9c1", "label": "team/backend",
 	}))
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodPut, call.Method)
 	u, err := url.Parse(call.URL)
 	require.NoError(t, err)
@@ -945,7 +884,7 @@ func TestAWBProxy_LabelAdditionUsesPutAndQueryValue(t *testing.T) {
 func TestAWBProxy_AttachGetReturnsBytes(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/content") {
 			return http.StatusOK, "hello\x00bytes"
 		}
@@ -963,21 +902,21 @@ func TestAWBProxy_AttachGetReturnsBytes(t *testing.T) {
 func TestAWBProxy_AttachGetRefusesAnOversizedAttachment(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, `{"issue":"awb-a3f9c1","name":"big.bin","content_type":"application/octet-stream",` +
 			`"size":999999999,"sha256":"9f86d0","created_at":"2026-08-26T09:12:03.412Z"}`
 	}
 
 	res := w.post("/v1/awb/attach/get", map[string]any{"id": "awb-a3f9c1", "name": "big.bin"})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.Len(t, rec.snapshot(), 1,
+	assert.Len(t, rec.Snapshot(), 1,
 		"the metadata read is what bounds the download; the content must not be fetched at all")
 }
 
 func TestAWBProxy_AttachAddSendsOctetStream(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, `{"issue":"awb-a3f9c1","name":"notes.md","content_type":"text/markdown",` +
 			`"size":5,"sha256":"9f86d0","created_at":"2026-08-26T09:12:03.412Z"}`
 	}
@@ -988,7 +927,7 @@ func TestAWBProxy_AttachAddSendsOctetStream(t *testing.T) {
 	})
 	w.outcome(res)
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, "application/octet-stream", call.ContentType,
 		"the body is the file's bytes and nothing else")
 	assert.Equal(t, []byte("hello"), call.Body)
@@ -1007,7 +946,7 @@ func TestAWBProxy_AttachNameCannotEscapeItsSegment(t *testing.T) {
 		res := w.post("/v1/awb/attach/show", map[string]any{"id": "awb-a3f9c1", "name": name})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%q: body=%s", name, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // --- dep tree ---
@@ -1018,7 +957,7 @@ func TestAWBProxy_AttachNameCannotEscapeItsSegment(t *testing.T) {
 func TestAWBProxy_DepTreePrunesOutOfScopeChildren(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		root := `{"id":"awb-a00001","workspace":"awb","title":"Root","description":"","type":"epic",` +
 			`"status":"open","priority":0,"labels":[],"assignee":"","close_reason":"",` +
 			`"created_at":"2026-08-26T09:12:03.412Z","updated_at":"2026-08-26T09:12:03.412Z",` +
@@ -1046,7 +985,7 @@ func TestAWBProxy_DepTreePrunesOutOfScopeChildren(t *testing.T) {
 func TestAWBProxy_GrantScopeNarrowsTheOperatorList(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "web"})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["awb"]}`)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.Contains(req.URL, "/api/workspaces") {
 			return http.StatusOK, awbWorkspacesJSON("awb", "web")
 		}
@@ -1057,7 +996,7 @@ func TestAWBProxy_GrantScopeNarrowsTheOperatorList(t *testing.T) {
 	out := w.outcome(res)
 	assert.Equal(t, []string{"awb"}, out.Workspaces,
 		"the echoed set is what THIS caller may reach, not what the operator allows in general")
-	assert.Equal(t, []string{"awb"}, awbQuery(t, rec.last(t))["workspace"])
+	assert.Equal(t, []string{"awb"}, awbQuery(t, rec.Last(t))["workspace"])
 
 	t.Run("and the workspace the operator allows but the grant does not is refused", func(t *testing.T) {
 		res := w.post("/v1/awb/issue/show", map[string]any{"id": "web-a3f9c1"})
@@ -1079,7 +1018,7 @@ func TestAWBProxy_AskHumanReachesAWorkspaceTheGrantDoesNotCarry(t *testing.T) {
 	popups := armPopup(t, true)
 	w, rec := awbWorld(t, []string{"awb", "web"})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["awb"]}`)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("web-a3f9c1", "web")
 	}
 
@@ -1087,15 +1026,15 @@ func TestAWBProxy_AskHumanReachesAWorkspaceTheGrantDoesNotCarry(t *testing.T) {
 	out := w.outcome(res)
 	assert.EqualValues(t, 1, popups(), "the human must be asked exactly once")
 	assert.Contains(t, string(out.JSON), "web-a3f9c1")
-	assert.Contains(t, rec.only(t).URL, "web-a3f9c1")
+	assert.Contains(t, rec.Only(t).URL, "web-a3f9c1")
 	assert.Contains(t, out.Workspaces, "web",
 		"the approved workspace joins the effective set for this request")
 
 	t.Run("and the approval buys exactly one request", func(t *testing.T) {
-		rec.reset()
+		rec.Reset()
 		res := w.post("/v1/awb/issue/show", map[string]any{"id": "web-a3f9c1"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall(), "a later request must be gated afresh")
+		assert.False(t, rec.SawAnyCall(), "a later request must be gated afresh")
 	})
 }
 
@@ -1110,7 +1049,7 @@ func TestAWBProxy_AskHumanDeclinedKeepsTheWorkspaceOut(t *testing.T) {
 	res := w.postAsk("/v1/awb/issue/close", map[string]any{"id": "web-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.EqualValues(t, 1, popups())
-	assert.False(t, rec.sawAnyCall(), "a declined request must not spend the operator's account")
+	assert.False(t, rec.SawAnyCall(), "a declined request must not spend the operator's account")
 }
 
 // TestAWBProxy_AskHumanCannotCrossTheOperatorList is the rule that keeps the
@@ -1126,7 +1065,7 @@ func TestAWBProxy_AskHumanCannotCrossTheOperatorList(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "workspace_not_allowed")
 	assert.EqualValues(t, 0, popups(), "the operator's list is decided without asking the human")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_AskHumanWithNoOperatorListIsRefused pins the scope-only posture:
@@ -1141,7 +1080,7 @@ func TestAWBProxy_AskHumanWithNoOperatorListIsRefused(t *testing.T) {
 	res := w.postAsk("/v1/awb/issue/show", map[string]any{"id": "web-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.EqualValues(t, 0, popups())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_AskHumanCoversOneWorkspacePerRequest is the bound that makes a
@@ -1160,16 +1099,16 @@ func TestAWBProxy_AskHumanCoversOneWorkspacePerRequest(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "workspace_out_of_scope")
 	assert.EqualValues(t, 0, popups(), "an unanswerable question is not put to the human")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 
 	t.Run("but one of them alone is approvable", func(t *testing.T) {
-		rec.response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
+		rec.Response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
 		res := w.postAsk("/v1/awb/issue/list", map[string]any{"workspaces": []string{"web"}})
 		out := w.outcome(res)
 		assert.EqualValues(t, 1, popups())
 		assert.Equal(t, []string{"awb", "web"}, out.Workspaces,
 			"the echoed effective set carries the approved workspace beside the granted one")
-		assert.Equal(t, []string{"web"}, awbQuery(t, rec.last(t))["workspace"],
+		assert.Equal(t, []string{"web"}, awbQuery(t, rec.Last(t))["workspace"],
 			"and the listing filter is exactly the workspace the human saw")
 	})
 }
@@ -1182,7 +1121,7 @@ func TestAWBProxy_AskHumanRescuesAnEmptyIntersection(t *testing.T) {
 	popups := armPopup(t, true)
 	w, rec := awbWorld(t, []string{"web"})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["retired"]}`)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("web-a3f9c1", "web")
 	}
 
@@ -1203,7 +1142,7 @@ func TestAWBProxy_AskHumanDoesNotDisturbAnInScopeRequest(t *testing.T) {
 	popups := armPopup(t, true)
 	w, rec := awbWorld(t, []string{"awb", "web"})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["awb"]}`)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
@@ -1225,7 +1164,7 @@ func TestAWBProxy_AskHumanDoesNotWidenAnUnscopedGrant(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "workspace_not_allowed")
 	assert.EqualValues(t, 0, popups())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_AskHumanRecheckesTheOperatorListAfterTheApproval closes the gap
@@ -1247,7 +1186,7 @@ func TestAWBProxy_AskHumanRechecksTheOperatorListAfterTheApproval(t *testing.T) 
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "workspace_not_allowed",
 		"the refusal must name the list as it stands now")
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"a stale approval must not spend the operator's account outside their current list")
 }
 
@@ -1263,7 +1202,7 @@ func TestAWBProxy_AskHumanStillObeysAllowWrite(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "allow_write")
 	assert.EqualValues(t, 1, popups(), "the workspace question was answered; the write ceiling is a different one")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_ScopedGrantIsTheWholePolicyWithNoOperatorList mirrors the Linear
@@ -1272,7 +1211,7 @@ func TestAWBProxy_AskHumanStillObeysAllowWrite(t *testing.T) {
 func TestAWBProxy_ScopedGrantIsTheWholePolicyWithNoOperatorList(t *testing.T) {
 	w, rec := awbWorld(t, []string{})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["awb"]}`)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, awbIssueJSON("awb-a3f9c1", "awb")
 	}
 
@@ -1294,7 +1233,7 @@ func TestAWBProxy_ScopedGrantIsTheWholePolicyWithNoOperatorList(t *testing.T) {
 func TestAWBProxy_WhoamiKeepsOutOfScopeWorkspacesToTheirKey(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb", "acquisition"})
 	w.grantScoped(agentd.PermAWBRead, `{"awb_workspace":["awb"]}`)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		switch {
 		case strings.Contains(req.URL, "/api/identity"):
 			return http.StatusOK, `{"identity":"tclaude-bot"}`
@@ -1337,7 +1276,7 @@ func TestAWBProxy_WhoamiKeepsOutOfScopeWorkspacesToTheirKey(t *testing.T) {
 func TestAWBProxy_AttachGetRefusesAShortTransfer(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 		if strings.HasSuffix(req.URL, "/content") {
 			return http.StatusOK, "short"
 		}
@@ -1414,13 +1353,13 @@ func TestAWBProxy_AnOversizedBodyIsBoundedBeforeThePermissionGate(t *testing.T) 
 			"content": bytes.Repeat([]byte("x"), 2<<20),
 		})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 
 	t.Run("and a granted one still receives the whole body", func(t *testing.T) {
 		w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 		w.grant(agentd.PermAWBWrite)
-		rec.response = func(agentd.AWBProxyRequest) (int, string) {
+		rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 			return http.StatusOK, `{"issue":"awb-a3f9c1","name":"big.bin",` +
 				`"content_type":"application/octet-stream","size":2097152,"sha256":"9f86d0",` +
 				`"created_at":"2026-08-26T09:12:03.412Z"}`
@@ -1433,7 +1372,7 @@ func TestAWBProxy_AnOversizedBodyIsBoundedBeforeThePermissionGate(t *testing.T) 
 			"id": "awb-a3f9c1", "name": "big.bin", "content": content,
 		})
 		w.outcome(res)
-		assert.Equal(t, content, rec.only(t).Body,
+		assert.Equal(t, content, rec.Only(t).Body,
 			"rewinding for audit must hand the handler the same bytes it would have read")
 	})
 
@@ -1445,7 +1384,7 @@ func TestAWBProxy_AnOversizedBodyIsBoundedBeforeThePermissionGate(t *testing.T) 
 			"content": bytes.Repeat([]byte("x"), 12<<20),
 		})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "code=%d", res.Code)
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -1466,7 +1405,7 @@ func TestAWBProxy_CommentAddIsAWrite(t *testing.T) {
 		res := w.post("/v1/awb/comment/add",
 			map[string]any{"id": "awb-a3f9c1", "body": "done"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 
 	t.Run("and the operator's ceiling applies too", func(t *testing.T) {
@@ -1476,14 +1415,14 @@ func TestAWBProxy_CommentAddIsAWrite(t *testing.T) {
 			map[string]any{"id": "awb-a3f9c1", "body": "done"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "awb_write_disabled")
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
 func TestAWBProxy_CommentAddSendsAWBsOwnBody(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusCreated, awbActivityJSON(42, "awb-a3f9c1", "", "Reproduced.")
 	}
 
@@ -1494,7 +1433,7 @@ func TestAWBProxy_CommentAddSendsAWBsOwnBody(t *testing.T) {
 	out := w.outcome(res)
 	assert.Empty(t, out.Text, "awb prints nothing on a successful comment")
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodPut, call.Method)
 	assert.Equal(t, "https://awb.example/api/issues/awb-a3f9c1/comments/reproduction-1", call.URL)
 	assert.Equal(t, "application/json", call.ContentType)
@@ -1514,7 +1453,7 @@ func TestAWBProxy_CommentAddRefusesAnEmptyBody(t *testing.T) {
 		})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%q: body=%s", blank, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall(), "the cheap gate runs before the network")
+	assert.False(t, rec.SawAnyCall(), "the cheap gate runs before the network")
 }
 
 func TestAWBProxy_CommentAddRequiresAValidKey(t *testing.T) {
@@ -1526,7 +1465,7 @@ func TestAWBProxy_CommentAddRequiresAValidKey(t *testing.T) {
 		})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "key=%q body=%s", key, res.Body.String())
 	}
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_CommentAddIsGatedByWorkspace — the same gate as every other verb,
@@ -1538,13 +1477,13 @@ func TestAWBProxy_CommentAddIsGatedByWorkspace(t *testing.T) {
 		res := w.post("/v1/awb/comment/add",
 			map[string]any{"id": "secret-a3f9c1", "body": "hello"})
 		assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 
 	t.Run("and again on the entry AWB returned", func(t *testing.T) {
 		w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 		w.grant(agentd.PermAWBWrite)
-		rec.response = func(agentd.AWBProxyRequest) (int, string) {
+		rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 			return http.StatusCreated, awbActivityJSON(42, "secret-9", "", "landed elsewhere")
 		}
 		res := w.post("/v1/awb/comment/add", map[string]any{
@@ -1560,7 +1499,7 @@ func TestAWBProxy_CommentAddIsGatedByWorkspace(t *testing.T) {
 func TestAWBProxy_CommentListNarrowsTheTimelineToComments(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, "[" +
 			awbActivityJSON(43, "awb-a3f9c1", "closed", "Guard against empty token stream") + "," +
 			awbActivityJSON(42, "awb-a3f9c1", "", "Reproduced.") + "]"
@@ -1570,7 +1509,7 @@ func TestAWBProxy_CommentListNarrowsTheTimelineToComments(t *testing.T) {
 		map[string]any{"id": "awb-a3f9c1", "compact": true, "limit": 10, "offset": 5})
 	out := w.outcome(res)
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, http.MethodGet, call.Method)
 	u, err := url.Parse(call.URL)
 	require.NoError(t, err)
@@ -1592,12 +1531,12 @@ func TestAWBProxy_CommentListNarrowsTheTimelineToComments(t *testing.T) {
 func TestAWBProxy_CommentListIsBounded(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
 
 	res := w.post("/v1/awb/comment/list", map[string]any{"id": "awb-a3f9c1"})
 	out := w.outcome(res)
 	assert.Equal(t, "[]", string(out.JSON), "an issue with no comments renders as [], never null")
-	assert.Equal(t, "50", awbQuery(t, rec.only(t)).Get("limit"))
+	assert.Equal(t, "50", awbQuery(t, rec.Only(t)).Get("limit"))
 
 	t.Run("and a silly offset is refused rather than spent", func(t *testing.T) {
 		w, rec := awbWorld(t, []string{"awb"})
@@ -1605,7 +1544,7 @@ func TestAWBProxy_CommentListIsBounded(t *testing.T) {
 		res := w.post("/v1/awb/comment/list",
 			map[string]any{"id": "awb-a3f9c1", "offset": -1})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -1616,7 +1555,7 @@ func TestAWBProxy_CommentListIsGatedByWorkspace(t *testing.T) {
 	w.grant(agentd.PermAWBRead)
 	res := w.post("/v1/awb/comment/list", map[string]any{"id": "secret-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // --- activity ---
@@ -1633,7 +1572,7 @@ func awbChangeJSON(id int, issue, action string) string {
 func TestAWBProxy_ActivityReturnsTheWholeTimeline(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, "[" +
 			awbChangeJSON(44, "awb-a3f9c1", "closed") + "," +
 			awbActivityJSON(42, "awb-a3f9c1", "", "Reproduced.") + "]"
@@ -1642,7 +1581,7 @@ func TestAWBProxy_ActivityReturnsTheWholeTimeline(t *testing.T) {
 	res := w.post("/v1/awb/activity/list", map[string]any{"id": "awb-a3f9c1", "compact": true})
 	out := w.outcome(res)
 
-	q := awbQuery(t, rec.only(t))
+	q := awbQuery(t, rec.Only(t))
 	assert.Empty(t, q.Get("kind"), "no kind means the whole timeline")
 	assert.Equal(t, "50", q.Get("limit"))
 	assert.Equal(t,
@@ -1656,11 +1595,11 @@ func TestAWBProxy_ActivityNarrowsByKind(t *testing.T) {
 	for _, kind := range []string{"comment", "change"} {
 		w, rec := awbWorld(t, []string{"awb"})
 		w.grant(agentd.PermAWBRead)
-		rec.response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
+		rec.Response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
 
 		res := w.post("/v1/awb/activity/list", map[string]any{"id": "awb-a3f9c1", "kind": kind})
 		w.outcome(res)
-		assert.Equal(t, kind, awbQuery(t, rec.only(t)).Get("kind"))
+		assert.Equal(t, kind, awbQuery(t, rec.Only(t)).Get("kind"))
 	}
 
 	t.Run("an unknown kind is refused with the vocabulary", func(t *testing.T) {
@@ -1670,7 +1609,7 @@ func TestAWBProxy_ActivityNarrowsByKind(t *testing.T) {
 			map[string]any{"id": "awb-a3f9c1", "kind": "changes"})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
 		assert.Contains(t, res.Body.String(), "comment, change")
-		assert.False(t, rec.sawAnyCall())
+		assert.False(t, rec.SawAnyCall())
 	})
 }
 
@@ -1679,7 +1618,7 @@ func TestAWBProxy_ActivityIsGatedByWorkspace(t *testing.T) {
 	w.grant(agentd.PermAWBRead)
 	res := w.post("/v1/awb/activity/list", map[string]any{"id": "secret-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 }
 
 // TestAWBProxy_ActivityIsAReadNotAWrite — reading a timeline changes nothing,
@@ -1688,10 +1627,10 @@ func TestAWBProxy_ActivityIsAReadNotAWrite(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"})
 	res := w.post("/v1/awb/activity/list", map[string]any{"id": "awb-a3f9c1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "an ungranted caller is refused")
-	assert.False(t, rec.sawAnyCall())
+	assert.False(t, rec.SawAnyCall())
 
 	w.grant(agentd.PermAWBRead)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) { return http.StatusOK, "[]" }
 	w.outcome(w.post("/v1/awb/activity/list", map[string]any{"id": "awb-a3f9c1"}))
 }
 
@@ -1708,7 +1647,7 @@ func TestAWBProxy_SearchTermsAreValidatedBeforeTheNetwork(t *testing.T) {
 
 	res := w.post("/v1/awb/issue/search", map[string]any{"terms": []string{"  "}})
 	assert.Equal(t, http.StatusBadRequest, res.Code, "body=%s", res.Body.String())
-	assert.False(t, rec.sawAnyCall(),
+	assert.False(t, rec.SawAnyCall(),
 		"not even the /api/workspaces resolution should have happened")
 }
 
@@ -1722,7 +1661,7 @@ func TestAWBProxy_SearchTermsAreValidatedBeforeTheNetwork(t *testing.T) {
 func TestAWBProxy_AttachUploadIsNotBufferedForAudit(t *testing.T) {
 	w, rec := awbWorld(t, []string{"awb"}, func(c *config.AWBProxyConfig) { c.AllowWrite = true })
 	w.grant(agentd.PermAWBWrite)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, `{"issue":"awb-a3f9c1","name":"big.bin",` +
 			`"content_type":"application/octet-stream","size":2097152,"sha256":"9f86d0",` +
 			`"created_at":"2026-08-26T09:12:03.412Z"}`
@@ -1735,7 +1674,7 @@ func TestAWBProxy_AttachUploadIsNotBufferedForAudit(t *testing.T) {
 		"id": "awb-a3f9c1", "name": "big.bin", "content": content,
 	})
 	w.outcome(res)
-	assert.Equal(t, content, rec.only(t).Body,
+	assert.Equal(t, content, rec.Only(t).Body,
 		"skipping the audit buffer must not change what the handler reads")
 }
 
@@ -1755,14 +1694,14 @@ func TestAWBProxy_NonSearchListingsRefuseTerms(t *testing.T) {
 		res := w.post(path, map[string]any{"terms": []string{"credential rotation"}})
 		assert.Equal(t, http.StatusBadRequest, res.Code, "%s: body=%s", path, res.Body.String())
 		assert.Contains(t, res.Body.String(), "search", "the refusal names the verb that does")
-		assert.False(t, rec.sawAnyCall(),
+		assert.False(t, rec.SawAnyCall(),
 			"%s: refused before the workspace resolution spends a call", path)
 	}
 
 	t.Run("a blank term is not a term, so it is not a refusal either", func(t *testing.T) {
 		w, rec := awbWorld(t, []string{"awb"})
 		w.grant(agentd.PermAWBRead)
-		rec.response = func(req agentd.AWBProxyRequest) (int, string) {
+		rec.Response = func(req agentd.AWBProxyRequest) (int, string) {
 			if strings.Contains(req.URL, "/api/workspaces") {
 				return http.StatusOK, awbWorkspacesJSON("awb")
 			}
