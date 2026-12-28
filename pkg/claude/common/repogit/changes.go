@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -292,7 +291,7 @@ var beforeOpen func(path string)
 // contentID is git's name for a file with this content, as long as like is;
 // "" when it could not be read whole.
 func contentID(like string, size int64, content io.Reader) string {
-	var sum hash.Hash = sha1.New() //nolint:gosec // see the import
+	sum := sha1.New() //nolint:gosec // see the import
 	if len(like) == sha256.Size*2 {
 		sum = sha256.New()
 	}
