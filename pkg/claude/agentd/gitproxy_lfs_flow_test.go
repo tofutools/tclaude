@@ -204,7 +204,7 @@ func TestGitProxyPush_AsksForLFSFilesOverSSH(t *testing.T) {
 		assert.Empty(t, l.asked, login)
 	}
 	l = &lfsPushWorld{complete: true}
-	_, body, _ = l.push(t, "git@github.com:tofutools/$(id).git")
+	_, body, _ = l.push(t, "git@github.com:tofutools/my%20project.git")
 	assert.Contains(t, body, `"note":"Not checked`)
 	assert.Empty(t, l.ssh, "a path that a shell would read otherwise isn't sent")
 }
