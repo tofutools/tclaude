@@ -15,8 +15,8 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 const chatEveToo = "eve2-1111-2222-3333-444444444444"

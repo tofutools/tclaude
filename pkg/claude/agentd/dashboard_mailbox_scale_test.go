@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // TestDashboardMailboxScale times the Messages-tab endpoints against a

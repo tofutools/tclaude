@@ -3,7 +3,7 @@
 
 package agentd_test
 
-import "github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+import "github.com/tofutools/tclaude/pkg/testdata/flowtest"
 
 const chatAnn = flowtest.ChatAnn
 const chatBob = flowtest.ChatBob

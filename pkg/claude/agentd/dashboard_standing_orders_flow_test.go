@@ -14,7 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/hookevents"
 	"github.com/tofutools/tclaude/pkg/claude/standingorders"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 func mutateStandingOrder(
