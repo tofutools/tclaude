@@ -36,6 +36,10 @@ import (
 // that leaves the agent unsure whether the push landed.
 const gitProxyTimeout = 190 * time.Second
 
+// gitPushTimeout also covers the daemon's upload of Git LFS files
+// (gitProxyLFSSendTime, 15 minutes).
+const gitPushTimeout = gitProxyTimeout + 15*time.Minute
+
 func gitCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{
 		Use:   "git",
@@ -405,9 +409,13 @@ func gitProxyCall(path string, body map[string]any, askHuman, what string, stdou
 	// call, and a caller that already holds proxy.git.read or proxy.git.push never waits at
 	// all. Announcing a wait that does not happen is what runResume was fixed
 	// not to do (stop_resume_test.go).
+	timeout := gitProxyTimeout
+	if path == "/v1/git/push" {
+		timeout = gitPushTimeout
+	}
 	var resp gitProxyOutcome
 	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp,
-		agentwire.DaemonOpts{AskHuman: ask, Timeout: gitProxyTimeout}); err != nil {
+		agentwire.DaemonOpts{AskHuman: ask, Timeout: timeout}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return agent.MapDaemonErrorToRC(err)
 	}

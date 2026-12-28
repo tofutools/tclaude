@@ -88,15 +88,17 @@ tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
 Pushes to `protected_refs` are refused.
 
-A push doesn't upload Git LFS files. So `push` first asks the server for the LFS
-files that the branch brings, and is refused with their names when some are
-missing there. The operator can upload them with
-`git lfs push --all <remote> <branch>` in the agent's repository, and then the
-agent pushes again. That command runs with the repository's own git
-configuration, which can name programs, so look at it first. When it can't be
-checked (the server has no LFS or doesn't answer, the repository keeps its LFS
-files in a place of its own, or there is too much to look through), the push goes
-ahead and the answer says so.
+`push` uploads the branch's Git LFS files first, those that the server says it
+lacks, and then pushes. If one can't be uploaded, nothing is pushed, and the
+answer names the file. The files come from the repository's `.git/lfs/objects`,
+and only what matches the id in the pushed commit is sent. The server's address
+follows from the remote's URL; `lfs.url` and `.lfsconfig` aren't used. At most
+2 GiB for one file, 5 GiB and 15 minutes for one push; what was uploaded is in the
+audit. For more than that an agent is told to ask you to push the branch: your own
+git there runs with the repository's configuration and hooks, which can name
+programs, so look at those first. When it can't be checked what the server lacks (it has no LFS or doesn't
+answer, the repository keeps its LFS files in a place of its own, or there is too
+much to look through), the push goes ahead and the answer says so.
 
 The proxy works on a repository whose git directory is the work tree's own, and
 on its linked worktrees (`git worktree add`). It refuses one whose refs, config,

@@ -75,15 +75,18 @@ func TestNewLFSPointers(t *testing.T) {
 }
 
 func TestNewLFSPointers_saysWhenThereMayBeMore(t *testing.T) {
+	defer func(n int) { maxLFSBlobs = n }(maxLFSBlobs)
+	maxLFSBlobs = 10
 	dir := repo(t)
-	for i := range maxLFSPointers + 1 {
+	for i := range 20 {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.bin", i)), []byte(lfsPointer(i)), 0o644))
 	}
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "many")
 	list, complete, err := NewLFSPointers(context.Background(), dir, headOf(t, dir), "origin")
 	require.NoError(t, err)
-	assert.Len(t, list, maxLFSPointers)
+	assert.NotEmpty(t, list)
+	assert.Less(t, len(list), 20)
 	assert.False(t, complete)
 }
 

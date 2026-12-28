@@ -899,6 +899,9 @@ type gitProxySession struct {
 	pins     []string
 	note     string // for the answer: gitProxyOutcome.Note
 
+	lfsSent   []repogit.LFSPointer
+	lfsFolder *confine.Folder // the repository's, while its LFS files are read
+
 	// ownRoot is repoRoot, a path without links, when resolveProxyRepo has shown
 	// that its repository is the agent's. It's empty when the operator chose repoRoot.
 	ownRoot string
