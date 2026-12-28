@@ -18,7 +18,7 @@ SAVERS = 2  # release.yml: Linux agentd + sandbox shards
 # generation line within that family; only the newest entries of the current
 # line are ever restored, so everything else is reclaimable.
 #
-# - CodeQL (repository default setup) saves an overlay base database per
+# - CodeQL (codeql.yml) saves an overlay base database per
 #   language on every push to main, ~680 MB a commit in all. It restores the
 #   newest base of its own CodeQL version, so once a newer version has saved,
 #   every older version's bases are dead weight too: the version is the line.

@@ -1,0 +1,83 @@
+name: CodeQL
+
+# The security scan. It does what GitHub's default setup did (same languages,
+# same queries, on pull requests, on main and once a week), except that the Go
+# test helpers below are not read. They are ordinary Go files, since tests in
+# several packages share them, and their made-up requests looked like real ones.
+#
+# For Go, CodeQL reads the packages that are built, and what they import. So:
+# - It has no list of ignored paths for Go; the build step names the packages.
+# - If a real package imported a helper, that helper would be scanned again.
+# _test.go files are never read, as before.
+#
+# GitHub refuses these results while its default setup is on (Settings ->
+# Advanced Security -> CodeQL analysis).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: go
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        if: matrix.language == 'go'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # Every package that has code besides tests, in every module of the repo.
+      - name: Build all but the test helpers
+        if: matrix.language == 'go'
+        run: |
+          helpers='^github\.com/tofutools/tclaude/(pkg/testharness|pkg/claude/daemon/flowtest)(/|$)'
+          for mod in $(git ls-files go.mod '*/go.mod'); do
+            echo "== $mod"
+            (
+              cd "$(dirname "$mod")"
+              pkgs="$(go list -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./...)"
+              pkgs="$(grep -vE "$helpers" <<< "$pkgs")"
+              go build -o /dev/null $pkgs
+            )
+          done
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
