@@ -13,6 +13,7 @@ package confine
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,25 @@ import (
 // HelperMode is the private argument with which tclaude starts itself, sets
 // the bounds and becomes the program. See probehelper.
 const HelperMode = "__tclaude_stacked_probe_confine"
+
+// answers: this program does that. One that doesn't would begin its own work
+// again in the program's place; a test binary would run its tests, which start
+// the next.
+var answers bool
+
+// Answers says that this program gives HelperMode's arguments to RunHelper.
+// Command needs it on Linux.
+func Answers() { answers = true }
+
+// Main is for the beginning of a program that has no other private modes, such
+// as a package's tests.
+func Main(args []string) {
+	Answers()
+	if len(args) > 1 && args[1] == HelperMode {
+		_, _ = fmt.Fprintln(os.Stderr, RunHelper(args[2:]))
+		os.Exit(74)
+	}
+}
 
 // ErrUnavailable: this machine has no way to confine a program.
 var ErrUnavailable = errors.New("this machine can't keep git's writes inside the repository")
@@ -92,6 +112,60 @@ func (f *Folder) OpenFile(names ...string) (*os.File, error) {
 	}
 	return file, nil
 }
+
+// Edit changes a file directly in the folder as git changes its configuration:
+// the new content is written to <name>.lock, which keeps others out meanwhile and
+// then takes the file's place, with its mode. For a file that isn't there edit
+// gets nothing, and mode is the new one's. An error that is os.ErrExist says
+// that somebody else holds the lock. Nothing is opened through a link.
+func (f *Folder) Edit(name string, mode os.FileMode, edit func(old []byte) ([]byte, error)) (err error) {
+	if name != filepath.Base(name) {
+		return fmt.Errorf("%q isn't the name of a file", name)
+	}
+	lock := name + ".lock"
+	written, err := createIn(f.file, lock)
+	if err != nil {
+		return &os.PathError{Op: "create", Path: lock, Err: err}
+	}
+	defer func() {
+		_ = written.Close()
+		if err != nil {
+			_ = removeIn(f.file, lock)
+		}
+	}()
+	var old []byte
+	file, err := f.OpenFile(name)
+	if err == nil {
+		info, statErr := file.Stat()
+		old, err = io.ReadAll(io.LimitReader(file, maxEdited+1))
+		_ = file.Close()
+		if err = errors.Join(err, statErr); err != nil {
+			return err
+		}
+		if len(old) > maxEdited {
+			return fmt.Errorf("%s is too long", name)
+		}
+		mode = info.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	content, err := edit(old)
+	if err != nil {
+		return err
+	}
+	if _, err = written.Write(content); err != nil {
+		return err
+	}
+	if err = written.Chmod(mode); err != nil {
+		return err
+	}
+	if err = written.Close(); err != nil {
+		return err
+	}
+	return renameIn(f.file, lock, name)
+}
+
+const maxEdited = 16 << 20
 
 // Umask makes cmd, which hasn't started, run with this umask, as umask(1) reads
 // it. It goes before Command.

@@ -529,11 +529,6 @@ func TestConfigLockWaitIsOffOnlyForRetryLadderCalls(t *testing.T) {
 		require.NoError(t, err)
 	})
 	assert.Contains(t, commandWith(argvs, "worktree add"), off)
-
-	argvs = gitStartArgv(t, func() {
-		require.NoError(t, SetBranchUpstreamIn(repoPath, "first", "refs/remotes/origin/main"))
-	})
-	assert.Contains(t, commandWith(argvs, "--set-upstream-to"), off)
 }
 
 func TestIsDirtyIn_whenItCannotTell(t *testing.T) {

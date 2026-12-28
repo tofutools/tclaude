@@ -24,6 +24,12 @@ func mkdirIn(folder *os.File, name string) error {
 
 func openBelow(*os.File, []string) (*os.File, error) { return nil, ErrUnavailable }
 
+func createIn(*os.File, string) (*os.File, error) { return nil, ErrUnavailable }
+
+func renameIn(*os.File, string, string) error { return ErrUnavailable }
+
+func removeIn(*os.File, string) error { return ErrUnavailable }
+
 func command(*exec.Cmd, []*Folder) error { return ErrUnavailable }
 
 // RunHelper is for Linux only.

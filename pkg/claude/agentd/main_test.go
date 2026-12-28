@@ -1,7 +1,6 @@
 package agentd_test
 
 import (
-	"fmt"
 	"os"
 	"testing"
 
@@ -16,10 +15,7 @@ func TestMain(m *testing.M) {
 		agentd.RunSwipeTUIForTest()
 		os.Exit(0)
 	}
-	if len(os.Args) > 1 && os.Args[1] == confine.HelperMode { // a git of the daemon's, about to be confined
-		fmt.Fprintln(os.Stderr, confine.RunHelper(os.Args[2:]))
-		os.Exit(1)
-	}
+	confine.Main(os.Args) // a git of the daemon's, about to be confined
 	flowtest.Main(m)
 }
 

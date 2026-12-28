@@ -3,6 +3,7 @@ package agentd
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // gitproxy_realgit_test.go runs REAL git against a throwaway repository.
@@ -1197,38 +1199,53 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 	}
 }
 
-func TestSharedUmask(t *testing.T) {
-	for setting, want := range map[string]string{"": "", "umask": "", "false": "", "0": "", "junk": "", "0400": "", "07777": "",
-		"group": "u+rwx,g+rwx", "True": "u+rwx,g+rwx", "2": "u+rwx,g+rwx,o+rx",
-		"0660": "007", "0640": "027", "0666": "002", "0600": "077"} {
-		assert.Equal(t, want, sharedUmask(setting), setting)
-	}
+func TestRealGit_SetUpstream(t *testing.T) {
+	w := newRealGitFetchWorld(t)
+	config := filepath.Join(w.agent, ".git", "config")
+	require.NoError(t, os.Chmod(config, 0o600))
+	xfer := &gitProxyXfer{dir: t.TempDir()}
+	xfer.setUpstream(context.Background(), w.session, "origin", "feat/x")
+	assert.Equal(t, "origin", w.mustGit(w.agent, "config", "branch.feat/x.remote"))
+	assert.Equal(t, "refs/heads/feat/x", w.mustGit(w.agent, "config", "branch.feat/x.merge"))
+	info, err := os.Stat(config)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-func TestRepositoryFolder_onlyTheAgentsOwn(t *testing.T) {
+func TestOwnFolder_onlyTheAgentsOwn(t *testing.T) {
 	w := newRealGitFetchWorld(t)
 	w.session.ownRoot = w.agent
-	_, folder, fault := w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
+	assert.True(t, w.session.belongs(filepath.Join(w.agent, ".git")))
+	assert.False(t, w.session.belongs(filepath.Join(w.seed, ".git")), "another repository")
+	xfer := &gitProxyXfer{dir: t.TempDir()}
+	own, fault := xfer.ownFolder(context.Background(), w.session)
+	require.Nil(t, fault)
+	assert.NoError(t, own.Close())
+	w.session.ownRoot = w.seed
+	_, fault = xfer.ownFolder(context.Background(), w.session)
+	require.NotNil(t, fault)
+	assert.Equal(t, http.StatusConflict, fault.Status)
+
+	_, _, fault = w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
+	require.NotNil(t, fault)
+	real, folder, fault := w.session.repositoryFolder(filepath.Join(w.seed, ".git"))
 	require.Nil(t, fault)
 	assert.NoError(t, folder.Close())
-	_, _, fault = w.session.repositoryFolder(filepath.Join(w.seed, ".git"))
-	assert.NotNil(t, fault, "another repository")
+	assert.Equal(t, filepath.Join(w.seed, ".git"), real)
 
 	linked := filepath.Join(w.root, "linked")
 	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "other", linked)
 	w.session.ownRoot = linked
-	_, folder, fault = w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
-	require.Nil(t, fault, "a linked worktree's")
-	assert.NoError(t, folder.Close())
+	assert.True(t, w.session.belongs(filepath.Join(w.agent, ".git")), "a linked worktree's")
 
 	registered := filepath.Join(linked, ".git") + "\n"
 	admin := filepath.Join(w.agent, ".git", "worktrees", "linked")
-	assert.True(t, registersWorkTree(registered, admin, linked))
-	assert.True(t, registersWorkTree("../../../../linked/.git\n", admin, linked))
-	assert.False(t, registersWorkTree(registered, admin, w.agent))
+	assert.True(t, repogit.RegistersWorkTree(registered, admin, linked))
+	assert.True(t, repogit.RegistersWorkTree("../../../../linked/.git\n", admin, linked))
+	assert.False(t, repogit.RegistersWorkTree(registered, admin, w.agent))
 	other := filepath.Join(w.root, "another")
 	require.NoError(t, os.Mkdir(other, 0o755))
-	assert.False(t, registersWorkTree(registered, admin, other))
+	assert.False(t, repogit.RegistersWorkTree(registered, admin, other))
 }
 
 // realGitFetchWorld is the fixture the fetch tests share: an upstream, a seed

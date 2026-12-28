@@ -26,3 +26,20 @@ func openBelow(folder *os.File, names []string) (*os.File, error) {
 	}
 	return os.NewFile(uintptr(at), names[len(names)-1]), nil
 }
+
+// createIn makes a new file directly in the folder; one that is there is an error.
+func createIn(folder *os.File, name string) (*os.File, error) {
+	fd, err := unix.Openat(int(folder.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+func renameIn(folder *os.File, from, to string) error {
+	return unix.Renameat(int(folder.Fd()), from, int(folder.Fd()), to)
+}
+
+func removeIn(folder *os.File, name string) error {
+	return unix.Unlinkat(int(folder.Fd()), name, 0)
+}

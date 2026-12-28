@@ -38,6 +38,7 @@ var (
 // deliberately are not Cobra commands and therefore never enter help or shell
 // completion.
 func Dispatch(args []string) (bool, int) {
+	confine.Answers()
 	if len(args) < 2 || !strings.HasPrefix(args[1], internalPrefix) {
 		return false, 0
 	}

@@ -253,13 +253,8 @@ func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool
 		deleted, casErr := deleteBranchAt(mainPath, branch, expectTip)
 		return removed, deleted, casErr
 	}
-	if _, brErr := gitIn(mainPath, "branch", "-D", branch); brErr != nil {
-		if isNoSuchBranchErr(brErr) {
-			return removed, false, nil
-		}
-		return removed, false, fmt.Errorf("delete branch %s: %w", branch, brErr)
-	}
-	return removed, true, nil
+	deleted, brErr := deleteBranch(mainPath, branch, "")
+	return removed, deleted, brErr
 }
 
 // deleteBranchAt deletes branch from the repository at mainPath only while it
@@ -277,7 +272,8 @@ func deleteBranchAt(mainPath, branch, expectTip string) (bool, error) {
 		return false, fmt.Errorf("delete branch %s: %q is not a commit id", branch, expectTip)
 	}
 	ref := "refs/heads/" + branch
-	if _, err := gitIn(mainPath, "update-ref", "-d", ref, expectTip); err != nil {
+	deleted, err := deleteBranch(mainPath, branch, expectTip)
+	if err != nil {
 		now, readErr := gitIn(mainPath, "rev-parse", "--verify", "--quiet", ref)
 		if readErr != nil || strings.TrimSpace(now) == "" {
 			// The ref is gone: somebody else deleted it, which is the outcome
@@ -289,7 +285,7 @@ func deleteBranchAt(mainPath, branch, expectTip string) (bool, error) {
 		}
 		return false, fmt.Errorf("delete branch %s at %s: %w", branch, expectTip, err)
 	}
-	return true, nil
+	return deleted, nil
 }
 
 // isHexOID guards the compare-and-swap value before it reaches argv. A commit id
@@ -346,16 +342,4 @@ func isNotAWorktreeErr(err error) bool {
 	return strings.Contains(msg, "is not a working tree") ||
 		strings.Contains(msg, "not a working tree") ||
 		strings.Contains(msg, "no such file or directory")
-}
-
-// isNoSuchBranchErr recognises the `git branch -D` failure that means
-// the branch was already gone — treated as a successful no-op so branch
-// cleanup stays idempotent (e.g. a re-run, or the branch deleted by
-// hand). `git branch -D missing` prints "error: branch 'missing' not
-// found." / "... couldn't find ...".
-func isNoSuchBranchErr(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "not found") ||
-		strings.Contains(msg, "couldn't find") ||
-		strings.Contains(msg, "no such")
 }

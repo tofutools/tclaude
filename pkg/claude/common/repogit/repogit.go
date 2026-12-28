@@ -87,6 +87,10 @@ func local(ctx context.Context, dir string, args ...string) (string, error) {
 }
 
 func localWith(ctx context.Context, dir, input string, args ...string) (string, error) {
+	return localIn(ctx, dir, nil, input, args...)
+}
+
+func localIn(ctx context.Context, dir string, env []string, input string, args ...string) (string, error) {
 	argv := []string{"--no-pager"}
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false", "core.untrackedCache=false") {
 		argv = append(argv, "-c", pin)
@@ -94,7 +98,7 @@ func localWith(ctx context.Context, dir, input string, args ...string) (string, 
 	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(input)
-	cmd.Env = append(Env(), noTransport, newerNoFetch, "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(append(Env(), noTransport, newerNoFetch, "GIT_OPTIONAL_LOCKS=0"), env...)
 	cmd.WaitDelay = 2 * time.Second
 	out, problem := atMost{left: maxOutput}, atMost{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = &out, &problem
