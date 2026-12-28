@@ -300,7 +300,7 @@ export const mayReact = (can, channel) => !!can?.includes('react') && canWrite(c
 // doneThere is what the operator can do about whether a thread there is done, null for nothing. By a
 // link one settles what one began or is asked in, and proposes the rest.
 export function doneThere(can, channel, first) {
-  if (!can?.includes('done') || !canWrite(channel) || !first || first.deleted_at || toConfirm(first.state)) return null;
+  if (!can?.includes('done') || !canWrite(channel) || !first || (first.deleted_at && !first.state) || toConfirm(first.state)) return null;
   const mark = first.ours || OURS.test(first.state?.waits_for?.id);
   const propose = canPropose(first);
   return mark || propose ? { mark, propose, done: !!first.state?.done } : null;
@@ -404,7 +404,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
       </div><div class="chat-head-tools">
       ${buttons}
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
-      ${!writing.phone && ready && html`<${PlaceMenu} place=${address} feed=${elsewhere.thread.feed.value} what="thread" items=${toConfirm(first?.state) || may?.mark ? doneItems(first, answers) : []} />`}
+      ${!writing.phone && ready && html`<${PlaceMenu} place=${address} feed=${elsewhere.thread.feed.value} what="thread" items=${ready ? doneItems(first, { confirm: answers && toConfirm(first?.state), propose: may?.propose, mark: may?.mark && (may.done ? 'reopen' : 'done') }, settle) : []} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div></div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}

@@ -1744,14 +1744,17 @@ test('the open thread says under its head that somebody thinks it is done, and i
   const did = [];
   const actions = { ...noActions, setDone: async (...what) => { did.push(what); return true; }, confirm: async (id) => { did.push(['confirm', id]); return true; } };
   const proposed = { by: { id: 'agt_a', name: 'ann' }, to: { id: 'operator', name: 'operator' }, at: at(30) };
-  const { doneItems } = await (await createPreactHarness(t)).importDashboardModule('js/chat-tab-propose.js');
-  for (const [state, want] of [[{ proposed }, ['confirm']], [{}, ['done']], [{ done: true }, ['done']]]) {
-    const items = doneItems(post(2, { author: 'operator', state: { thread: 'po_2', ...state } }), actions);
-    assert.deepEqual(items.map(({ key }) => key), want);
-    items.at(-1).run();
-  }
+  const { doneItems, settling } = await (await createPreactHarness(t)).importDashboardModule('js/chat-tab-propose.js');
+  const fits = (first, channel) => { const one = post(2, { ...first, state: first.state === null ? undefined : { thread: 'po_2', ...first.state } }); return doneItems(one, settling(one, channel), actions); };
+  const ours = { read_only: false }, author = 'operator';
+  for (const [first, channel, want] of [
+    [{ author, state: { proposed } }, ours, ['confirm']], [{ author }, ours, ['done']], [{ author, state: { done: true } }, ours, ['done']],
+    [{}, ours, ['propose', 'done']], [{}, { along: 'left' }, ['done']], [{}, { along: 'private' }, ['done']],
+    [{ deleted_at: at(1), state: { replies: 2 } }, ours, ['done']], [{ deleted_at: at(1), state: null }, ours, []],
+    [{}, { along: 'direct' }, []], [{}, { read_only: true }, []], [{ author, state: { proposed } }, { read_only: true }, []],
+  ]) assert.deepEqual(fits(first, channel).map(({ key }) => key), want, JSON.stringify([first, channel]));
+  for (const state of [{ proposed }, {}, { done: true }]) fits({ author, state }, ours).at(-1).run();
   assert.deepEqual(did.splice(0), [['confirm', 'po_2'], ['po_2', true], ['po_2', false]]);
-  assert.deepEqual(doneItems(post(2), null), [], 'who only reads has none');
 
   const { harness, settle, state, root, mounted } = await setup(t, { actions, first: { state: { thread: 'po_2', replies: 1, version: 3, proposed }, author: 'operator' } });
   await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));

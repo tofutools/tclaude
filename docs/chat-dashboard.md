@@ -229,7 +229,8 @@ new question is both, and counts once.
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**
   and **Not yet**, where you can say what is missing. In the open thread they are under its
   head and stay in sight, and its **⋯** menu has **Confirm that it's done**, **Mark done** or
-  **Reopen**. Nothing confirms itself.
+  **Reopen**. In a channel that you only read along, a thread has **Mark done** and **Reopen** too.
+  Nothing confirms itself.
 
 ### Go on in a new thread
 

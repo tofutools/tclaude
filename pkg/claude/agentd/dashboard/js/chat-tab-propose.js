@@ -7,7 +7,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AgentsContext } from './chat-tab-agents.js';
 import { toField } from './chat-tab-focus.js';
-import { OPERATOR, toConfirm } from './chat-tab-model.js';
+import { OPERATOR, canPickIn, canWrite, toConfirm } from './chat-tab-model.js';
 import { Button, Input } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -84,12 +84,22 @@ const NOT_YET = 'Not done yet.';
 // its end. actions are there for whoever can answer it.
 export const ToConfirm = ({ first, actions }) => toConfirm(first?.state) && html`<div class="chat-to-confirm"><${Proposed} thread=${first.state} id=${first.id} actions=${actions} /></div>`;
 
-// doneItems are for the thread's ⋯ menu.
-export const doneItems = (first, actions) => (!first || first.deleted_at || !actions ? [] : [
-  canPropose(first) && { key: 'propose', label: 'I think it’s done', run: () => { proposing.value = first.id; } },
-  toConfirm(first.state) ? { key: 'confirm', label: 'Confirm that it’s done', run: () => actions.confirm(first.id) }
-    : { key: 'done', label: first.state?.done ? 'Reopen' : 'Mark done', run: () => actions.setDone(first.id, !first.state?.done) },
-].filter(Boolean));
+// settling is what the operator can do about whether a thread is done: { confirm, propose, mark },
+// mark being 'done' or 'reopen'. It goes by what the daemon takes from them: everything but in an
+// archived channel and between two agents. To propose it is a post, which would make them join a
+// channel that they only read along. The head, the menu and the phone all ask here.
+export function settling(first, channel) {
+  if (!first || !canPickIn(channel) || (first.deleted_at && !first.state)) return {};
+  const confirm = toConfirm(first.state);
+  return { confirm, propose: canPropose(first) && canWrite(channel), mark: confirm ? '' : first.state?.done ? 'reopen' : 'done' };
+}
+
+// doneItems are for the thread's ⋯ menu, from settling.
+export const doneItems = (first, { confirm, propose, mark }, actions) => [
+  propose && { key: 'propose', label: 'I think it’s done', run: () => { proposing.value = first.id; } },
+  confirm && { key: 'confirm', label: 'Confirm that it’s done', run: () => actions.confirm(first.id) },
+  mark && { key: 'done', label: mark === 'reopen' ? 'Reopen' : 'Mark done', run: () => actions.setDone(first.id, mark === 'done') },
+].filter(Boolean);
 
 // Proposed is on the post in its channel, and at the top of its thread. In Waiting for you it is
 // bare: the row says the rest.

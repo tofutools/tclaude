@@ -37,7 +37,7 @@ import { renaming } from './chat-tab-rename.js';
 import { linkingPR } from './chat-tab-prs.js';
 import { creating, linking } from './chat-tab-tasks.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
-import { canPropose, doneItems, proposing } from './chat-tab-propose.js';
+import { doneItems, proposing, settling } from './chat-tab-propose.js';
 import { openCardSheet } from './phone-chat-card.js';
 import { FilterContext, filterParts, newText, useFilter, withoutWords } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
@@ -124,8 +124,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
   const read = feed.view.value.channel;
   const along = channel?.along || '';
   // As in ThreadPane: what waits for the operator they can answer.
-  const can = canWrite(read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
-  const done = !!first?.state?.done;
+  const may = settling(first, read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
   const place = channel || read;
   const mute = state.list.value.mutes?.threads.find((one) => one.thread === first?.id);
   usePhonePage({
@@ -140,11 +139,11 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
     hideNav: true,
     routed: true,
     actions: first && copying.value?.thread === first.id ? [{ key: 'cancel', icon: 'Cancel', label: 'Cancel the new thread', onClick: cancelCopying }] : [
-      ...(can && canPropose(first) ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
-        : can && first && !first.deleted_at && !toConfirm(first.state) ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(may.propose ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
+        : may.mark ? [{ key: 'done', icon: may.mark === 'reopen' ? 'Reopen' : '✓ Done', label: may.mark === 'reopen' ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, may.mark === 'done') }] : []),
       ...(first && !along && writing.actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : 'Mute this thread', onClick: () => openMuteSheet({ thread: first.id }, writing.actions) }] : []),
       ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }]
-        : place && first ? [{ key: 'more', icon: '⋯', label: 'More about this thread', onClick: () => openThreadSheet({ items: [...doneItems(first, can ? writing.actions : null), ...allItems(short, first.id, feed)] }) }] : []),
+        : place && first ? [{ key: 'more', icon: '⋯', label: 'More about this thread', onClick: () => openThreadSheet({ items: [...doneItems(first, may, writing.actions), ...allItems(short, first.id, feed)] }) }] : []),
     ],
   }, active);
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} thread=${state.open.value.thread} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
