@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -549,7 +550,7 @@ func (s *gitProxySession) runIsolatedAndRespond(
 	// not the agent's. Do it afterwards, locally, on success — it needs no
 	// credential, so it is not part of what the isolation protects.
 	if res.ExitCode == 0 && setUpstream {
-		s.setUpstream(ctx, remote.Name, branch)
+		xfer.setUpstream(ctx, s, remote.Name, branch)
 	}
 	s.respondWithOutcome(w, r, remote, remote.contacted(true).Key(), branch, res)
 }
@@ -666,12 +667,27 @@ func (s *gitProxySession) respondWithOutcome(
 // setUpstream reproduces `git push -u` in the agent's own repository. Failure
 // is not fatal: the push has already landed, and an unset upstream is a
 // convenience the agent can fix itself.
-func (s *gitProxySession) setUpstream(ctx context.Context, remote, branch string) {
+func (x *gitProxyXfer) setUpstream(ctx context.Context, s *gitProxySession, remote, branch string) {
+	probeCtx, cancel := contextWithProbeTimeout(ctx)
+	defer cancel()
+	own, fault := x.ownFolder(probeCtx, s)
+	if fault != nil {
+		slog.Warn("git proxy: could not set the upstream", "repo", s.repoRoot, "error", fault.Msg, "module", "agentd")
+		return
+	}
+	defer func() { _ = own.Close() }()
 	for _, kv := range [][2]string{
 		{"branch." + branch + ".remote", remote},
 		{"branch." + branch + ".merge", "refs/heads/" + branch},
 	} {
-		_, _, _ = s.gitProbeStrict(ctx, "config", "--", kv[0], kv[1])
+		args, umask, err := own.ConfigEdit("--replace-all", kv[0], kv[1])
+		if err == nil {
+			_, err = x.gitIn(probeCtx, s, own.Dir, gitOpts{WriteOnly: own.Writes(), Umask: umask}, args...)
+		}
+		if err != nil {
+			slog.Warn("git proxy: could not set the upstream", "repo", s.repoRoot, "error", err, "module", "agentd")
+			return
+		}
 	}
 }
 

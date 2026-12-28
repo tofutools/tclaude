@@ -88,6 +88,9 @@ func command(cmd *exec.Cmd, folders []*Folder) error {
 	if err := Available(); err != nil {
 		return err
 	}
+	if !answers {
+		return errors.New("confine: this program doesn't answer " + HelperMode)
+	}
 	argv := []string{"tclaude", HelperMode, strconv.Itoa(len(folders)), cmd.Path}
 	// This very program, also when an update has replaced its file.
 	cmd.Path, cmd.Args = "/proc/self/exe", append(argv, cmd.Args...)

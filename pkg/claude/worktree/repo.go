@@ -3,6 +3,7 @@ package worktree
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -550,10 +551,18 @@ func DeleteBranchIn(dir, branch string) (bool, error) {
 	if branch == "" || branch == "HEAD" || IsProtectedBranch(branch) {
 		return false, nil
 	}
-	if _, err := gitIn(dir, "branch", "-D", branch); err != nil {
-		if isNoSuchBranchErr(err) {
-			return false, nil
-		}
+	return deleteBranch(dir, branch, "")
+}
+
+// deleteBranch reports whether the branch was there to delete.
+func deleteBranch(dir, branch, tip string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	err := repogit.DeleteBranch(ctx, dir, branch, tip)
+	if errors.Is(err, repogit.ErrNoBranch) {
+		return false, nil
+	}
+	if err != nil {
 		return false, fmt.Errorf("delete branch %s: %w", branch, err)
 	}
 	return true, nil
@@ -835,8 +844,9 @@ func SetBranchUpstreamIn(dir, branch, upstream string) error {
 	if branch == "" || upstream == "" {
 		return fmt.Errorf("branch and upstream are required")
 	}
-	args := append(append([]string{}, noConfigLockWait...), "branch", "--set-upstream-to="+upstream, branch)
-	if _, err := gitIn(dir, args...); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := repogit.SetUpstream(ctx, dir, branch, upstream, true); err != nil {
 		return fmt.Errorf("set branch %s upstream to %s: %w", branch, upstream, err)
 	}
 	return nil

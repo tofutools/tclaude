@@ -2,17 +2,16 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/confine"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
@@ -374,11 +373,11 @@ func (x *gitProxyXfer) importRefs(
 
 	probeCtx, cancel := contextWithProbeTimeout(ctx)
 	defer cancel()
-	refsDir, folders, fault := x.refsDir(probeCtx, s)
+	own, fault := x.ownFolder(probeCtx, s)
 	if fault != nil {
 		return refImport{}, fault
 	}
-	defer closeFolders(folders)
+	defer func() { _ = own.Close() }()
 	// --no-deref is what `git fetch` itself uses for remote-tracking refs, and
 	// leaving it off is not a cosmetic difference. An agent that writes a
 	// SYMBOLIC ref at refs/remotes/<name>/<branch> pointing into refs/heads/
@@ -386,10 +385,7 @@ func (x *gitProxyXfer) importRefs(
 	// expected-value check follows it too, so the compare-and-swap does not
 	// stop it. Verified on git 2.43: without this flag, updating such a symref
 	// rewrote refs/heads/master; with it, only the symref itself is touched.
-	res, err := x.gitIn(probeCtx, s, refsDir, gitOpts{
-		Stdin: txn.String(), WriteOnly: folders,
-		Umask: sharedUmask(s.gitProbe(ctx, "config", "--get", "core.sharedRepository")),
-	},
+	res, err := x.gitIn(probeCtx, s, own.Dir, gitOpts{Stdin: txn.String(), WriteOnly: own.Writes(), Umask: own.Umask},
 		"update-ref", "--stdin", "-z", "--no-deref")
 	if err != nil {
 		return refImport{}, faultf(http.StatusBadGateway, "ref_import_failed",
@@ -407,105 +403,43 @@ func (x *gitProxyXfer) importRefs(
 		// one, calls it an error when it can't write a cache of its own.
 		out.Stderr = res.Stderr
 	}
-	if res.ExitCode == 0 && isDirectory(filepath.Join(refsDir, "reftable")) {
+	if res.ExitCode == 0 {
 		// The refs are written; at worst others can't read them.
-		if err := folders[0].ShareLike("reftable", "tables.list", ".ref"); err != nil {
+		if err := own.Written(); err != nil {
 			slog.Warn("git proxy: could not share the updated refs", "repo", s.repoRoot, "error", err, "module", "agentd")
 		}
 	}
 	return out, nil
 }
 
-// refsDir makes a git directory of the daemon's own, inside x.dir, in which only
-// the refs and their logs are the repository's, through links. A ref update has
-// a hook, and since git 2.54 a configuration can name one; here the
-// repository's configuration isn't read at all, whoever rewrites it meanwhile.
-//
-// Links lead to the common directory: that's where a linked worktree has the
-// refs that a fetch writes. The folders are those in which the update writes, the
-// common directory first.
-func (x *gitProxyXfer) refsDir(ctx context.Context, s *gitProxySession) (dir string, folders []*confine.Folder, fault *proxyFault) {
+// ownFolder makes a git directory of the daemon's own for the ref update, inside
+// x.dir, or to set an upstream; see repogit.Own. The refs that a fetch writes are in the common
+// directory, for a linked worktree too.
+func (x *gitProxyXfer) ownFolder(ctx context.Context, s *gitProxySession) (*repogit.Own, *proxyFault) {
 	common, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if !ran || exit != 0 || !filepath.IsAbs(common) {
-		return "", nil, faultf(http.StatusInternalServerError, "repo_unresolved", "could not locate this repository's refs")
+		return nil, faultf(http.StatusInternalServerError, "repo_unresolved", "could not locate this repository's refs")
 	}
-	common, repository, fault := s.repositoryFolder(common)
-	if fault != nil {
-		return "", nil, fault
-	}
-	folders = append(folders, repository)
-	defer func() {
-		if fault != nil {
-			closeFolders(folders)
-		}
-	}()
-	dir = filepath.Join(x.dir, "import")
-	// HEAD can't be a link, and the import doesn't touch it.
-	files := map[string]string{"HEAD": "ref: refs/heads/none\n"}
-	links := []string{"refs", "logs", "packed-refs"}
-	settings := "[core]\n\tbare = true\n"
-	version := "0"
-	if isDirectory(filepath.Join(common, "reftable")) && !isDirectory(filepath.Join(common, "refs", "heads")) {
-		version = "1"
-		settings = "[extensions]\n\trefStorage = reftable\n" + settings
-		links = []string{"refs", "reftable"} // the logs are in there
-	}
-	settings += "\trepositoryformatversion = " + version + "\n"
-	// A bare repository has no logs by default, any other has.
-	logs := "true"
-	if s.gitProbe(ctx, "rev-parse", "--is-bare-repository") == "true" {
-		logs = ""
-	}
-	if own := s.gitProbe(ctx, "config", "--get", "core.logAllRefUpdates"); plainSetting.MatchString(own) {
-		logs = own
-	}
-	if logs != "" {
-		settings += "\tlogAllRefUpdates = " + logs + "\n"
-	}
-	files["config"] = settings
-	err := os.RemoveAll(dir)
-	if err == nil {
-		err = os.Mkdir(dir, 0o700)
-	}
-	// Git can't make this one through a link that leads nowhere yet.
-	if err == nil && version == "0" {
-		err = repository.Mkdir("logs")
-	}
-	for name, content := range files {
-		if err == nil {
-			err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600)
-		}
-	}
-	for _, name := range links {
-		if err == nil {
-			err = os.Symlink(filepath.Join(common, name), filepath.Join(dir, name))
-		}
-	}
-	if err == nil {
-		var own *confine.Folder
-		if own, err = confine.Open(dir); err == nil {
-			folders = append(folders, own)
-		}
-	}
+	own, err := repogit.Repository{
+		Common:           common,
+		Bare:             s.gitProbe(ctx, "rev-parse", "--is-bare-repository") == "true",
+		LogAllRefUpdates: s.gitProbe(ctx, "config", "--get", "core.logAllRefUpdates"),
+		SharedRepository: s.gitProbe(ctx, "config", "--get", "core.sharedRepository"),
+	}.Own(filepath.Join(x.dir, "import"), s.belongs)
 	if err != nil {
-		return "", folders, faultf(http.StatusInternalServerError, "io", "could not prepare the ref update: %v", err)
+		var other *repogit.NotOwnError
+		if errors.As(err, &other) {
+			return nil, faultf(http.StatusConflict, "repo_unresolved", "%v", err)
+		}
+		return nil, faultf(http.StatusInternalServerError, "io", "could not prepare the ref update: %v", err)
 	}
-	return dir, folders, nil
+	return own, nil
 }
 
-// repositoryFolder opens the folder in which a repository keeps its refs, and
-// returns its path without links.
-func (s *gitProxySession) repositoryFolder(common string) (string, *confine.Folder, *proxyFault) {
-	folder, err := confine.Open(common)
-	if err != nil {
-		return "", nil, faultf(http.StatusInternalServerError, "repo_unresolved", "could not open this repository's refs: %v", err)
-	}
-	real, err := folder.RealPath()
-	if err != nil || (s.ownRoot != "" && !belongsToWorkTree(real, s.ownRoot)) {
-		_ = folder.Close()
-		return "", nil, faultf(http.StatusConflict, "repo_unresolved", "the git directory %s isn't the one of your work tree", common)
-	}
-	return real, folder, nil
+// belongs: a common directory, a path without links, is the one of the agent's
+// work tree. Where the operator chose the repository, any is.
+func (s *gitProxySession) belongs(common string) bool {
+	return s.ownRoot == "" || belongsToWorkTree(common, s.ownRoot)
 }
 
 // belongsToWorkTree: common lies in the work tree root, or has it registered as
@@ -537,35 +471,10 @@ func isGitFolder(path string) bool {
 	return isFile(filepath.Join(path, "HEAD")) && isDirectory(filepath.Join(path, "objects")) && isDirectory(filepath.Join(path, "refs"))
 }
 
-// sharedUmask is what core.sharedRepository means, as a umask; "" for nothing.
-func sharedUmask(setting string) string {
-	switch strings.ToLower(setting) {
-	case "group", "true", "yes", "on", "1":
-		return "u+rwx,g+rwx"
-	case "all", "world", "everybody", "2":
-		return "u+rwx,g+rwx,o+rx"
-	}
-	mode, err := strconv.ParseUint(setting, 8, 32)
-	if err != nil || mode&0o600 != 0o600 || mode > 0o777 {
-		return ""
-	}
-	mode &^= 0o002              // others don't write, whatever it says
-	mode |= (mode & 0o444) >> 2 // who may read a folder may enter it
-	return fmt.Sprintf("%03o", 0o777&^mode)
-}
-
-func closeFolders(folders []*confine.Folder) {
-	for _, folder := range folders {
-		_ = folder.Close()
-	}
-}
-
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
-
-var plainSetting = regexp.MustCompile(`^[0-9A-Za-z]{1,16}$`)
 
 func isDirectory(path string) bool {
 	info, err := os.Stat(path)
