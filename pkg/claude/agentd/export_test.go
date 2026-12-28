@@ -165,14 +165,6 @@ func RaiseApprovalForTest(id, perm, agentID, convID, title, targetGroup string, 
 	return done
 }
 
-// SweepMirroredApprovalsForTest runs the daemon start's sweep of the board
-// questions of the last run's ask-human requests.
-var SweepMirroredApprovalsForTest = sweepMirroredApprovals
-
-// RedactMirroredForTest redacts a decoded taskboard response as a linked
-// node with restricted trust gets it.
-var RedactMirroredForTest = redactMirrored
-
 // FanOutWithContent runs the group fan-out with a per-recipient content func
 // and returns each recipient's message id, keyed by conv (0 when its row was
 // not queued), plus each recipient's error text.
