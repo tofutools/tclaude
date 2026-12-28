@@ -11,7 +11,7 @@ import (
 
 // jstest/chat-tab-nothing.test.mjs reads the same cases.
 func TestChatSaysNothing(t *testing.T) {
-	raw, err := os.ReadFile("testdata/chat-nothing.json")
+	raw, err := os.ReadFile("../../agentd/testdata/chat-nothing.json")
 	require.NoError(t, err)
 	var cases []struct {
 		Text    string

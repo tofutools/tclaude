@@ -16,6 +16,13 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
+// onlyInTests ends a program that isn't a test program.
+func onlyInTests() {
+	if !testing.Testing() {
+		panic("chat: this is only for tests")
+	}
+}
+
 // PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
 func PeerChatRoutePatterns() []string {
 	onlyInTests()
