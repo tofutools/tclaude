@@ -1,0 +1,34 @@
+package agent
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
+)
+
+// printGitLeftOut says which hooks and filters of the repository did not run in the new worktree.
+// The names come from the repository.
+func printGitLeftOut(w io.Writer, left agentwire.GitLeftOut) {
+	if len(left.Programs) == 0 {
+		return
+	}
+	const shown = 4
+	var names []string
+	for i, p := range left.Programs {
+		if i == shown {
+			names = append(names, fmt.Sprintf("%d more", len(left.Programs)-shown))
+			break
+		}
+		name := []rune(termtext.Line(p.Name))
+		names = append(names, string(name[:min(len(name), 80)]))
+	}
+	fmt.Fprintf(w, "  Left out: %s: hooks and filters of a repository run only once the operator allows them\n", strings.Join(names, ", "))
+	if left.AllowURL != "" {
+		fmt.Fprintf(w, "            The operator can look at them and allow them in the dashboard: %s\n", left.AllowURL)
+	} else {
+		fmt.Fprintln(w, "            The operator can look at them and allow them in the dashboard, under Config, Git.")
+	}
+}
