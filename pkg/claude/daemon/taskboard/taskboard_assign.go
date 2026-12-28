@@ -120,13 +120,15 @@ func taskboardCallerName(r *http.Request) string {
 // mailTaskboard queues an inbox message about a task from the caller to conv.
 // Delivery is inbox mail, never send-keys. A failure is logged: the change has
 // already been made.
-func mailTaskboard(r *http.Request, g *db.AgentGroup, toConv, subject, body string) {
+func mailTaskboard(r *http.Request, g *db.AgentGroup, toConv, subject, body string) bool {
 	from := need.Who.AgentConv(r)
 	m := &db.AgentMessage{GroupID: g.ID, FromConv: from, ToConv: toConv, Subject: subject, Body: body,
 		ToRecipients: []string{toConv}, OperatorAuthored: from == "" && need.Who.Operator(r) && taskboardPeerAuthor(r) == ""}
 	if _, err := need.Mail.Queue(m); err != nil {
 		slog.Warn("taskboard: mail failed", "to", toConv, "error", err)
+		return false
 	}
+	return true
 }
 
 // taskboardSubject leads with what happened, so a truncated inbox listing

@@ -304,3 +304,36 @@ func TestTaskboardOwnOnlyMemberComments(t *testing.T) {
 	code, _ = h.comment(outsider, theirs.ID, map[string]any{"body": "from outside"})
 	assert.Equal(t, http.StatusForbidden, code)
 }
+
+// Scenario: whoever comments is told who has it as a message already.
+func TestTaskboard_CommentSaysWhoGotIt(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	created := h.task(h.call(h.peer, http.MethodPost, "/v1/groups/crew/taskboard/tasks",
+		map[string]any{"title": "wire the lanes"}), http.StatusCreated)
+	sentTo := func(conv, key string) []string {
+		t.Helper()
+		rec := h.call(conv, http.MethodPost, "/v1/taskboard/tasks/"+created.ID+"/comments", map[string]any{"body": "news", "key": key})
+		require.Less(t, rec.Code, 300, rec.Body.String())
+		var out struct {
+			SentTo []string `json:"sent_to"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.SentTo
+	}
+	assert.Empty(t, sentTo(h.peer, "own"), "the only one it would go to wrote it")
+
+	code, body := h.post(h.lead, created.ID, "assign", map[string]any{"to": h.worker})
+	require.Equal(t, http.StatusOK, code, body)
+	both := sentTo("", "k")
+	require.Len(t, both, 2, "who has it and who made it")
+	assert.Empty(t, sentTo("", "k"), "the same comment again goes to nobody")
+	assert.Equal(t, both[1:], sentTo(h.worker, "k"), "not to the one who wrote it")
+
+	_, err := db.RetireAgent(h.peer, "test", "done here")
+	require.NoError(t, err)
+	assert.Equal(t, both[:1], sentTo("", "retired"), "who made it is retired and reads no more")
+
+	rec := h.call("", http.MethodPatch, "/v1/groups/crew/taskboard/options", map[string]any{"set": map[string]string{"events.comment.enabled": "off"}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, sentTo("", "off"))
+}

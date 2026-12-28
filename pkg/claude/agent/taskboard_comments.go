@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 // A task's comments and activity stream (docs/taskboard.md): `taskboard
@@ -254,8 +255,10 @@ type taskboardCommentAddParams struct {
 
 func taskboardCommentAddCmd() *cobra.Command {
 	return boa.CmdT[taskboardCommentAddParams]{
-		Use:         "add",
-		Short:       "Comment on a task",
+		Use:   "add",
+		Short: "Comment on a task",
+		Long: "Comment on a task.\n\nThe agent that has the task and the one that made it get the comment as a message, unless the board's options say otherwise. " +
+			"The command names who got it (not with --peer): don't send them the same again with agent message. Anybody else you want to tell you can still write to.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *taskboardCommentAddParams, _ *cobra.Command, _ []string) {
 			taskboardExit(runTaskboardCommentAdd(p, cliStdout, cliStderr))
@@ -267,6 +270,7 @@ type taskboardCommentAnswer struct {
 	ID      string            `json:"id"`
 	Group   string            `json:"group"`
 	Comment *taskboardComment `json:"comment"`
+	SentTo  []string          `json:"sent_to,omitempty"` // who got it as a message
 }
 
 func runTaskboardCommentAdd(p *taskboardCommentAddParams, stdout, stderr io.Writer) int {
@@ -303,11 +307,30 @@ func runTaskboardCommentAdd(p *taskboardCommentAddParams, stdout, stderr io.Writ
 	}
 	if out.Comment == nil {
 		fmt.Fprintf(stdout, "commented on %s\n", out.ID)
+		printCommentSentTo(stdout, out.SentTo)
 		return rcOK
 	}
 	fmt.Fprintf(stdout, "comment #%d on %s\n", out.Comment.ID, out.ID)
 	printTaskboardAttachments(stdout, "  ", out.Comment.Attachments)
+	printCommentSentTo(stdout, out.SentTo)
 	return rcOK
+}
+
+// printCommentSentTo says who has the comment as a message already, so that nobody sends it twice.
+func printCommentSentTo(stdout io.Writer, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	shown := make([]string, len(names))
+	for i, name := range names {
+		shown[i] = termtext.Line(name)
+	}
+	last := len(shown) - 1
+	list := shown[last]
+	if last > 0 {
+		list = strings.Join(shown[:last], ", ") + " and " + list
+	}
+	fmt.Fprintf(stdout, "Also sent as a message to %s: no need to send it to them as well.\n", list)
 }
 
 type taskboardCommentEditParams struct {
