@@ -867,6 +867,10 @@ func (r *SpawnRequest) StateInitialMessage(v string) {
 
 func (r *SpawnRequest) StateIsOwner(v bool) { r.IsOwner, r.isOwnerSpecified = v, true }
 
+func (r *SpawnRequest) StateAutoReview(v bool) { r.AutoReview, r.autoReviewSpecified = v, true }
+
+func (r *SpawnRequest) StateTrustDir(v bool) { r.TrustDir, r.trustDirSpecified = v, true }
+
 // AutoReviewSpecified reports whether auto_review appeared in decoded JSON.
 func (r SpawnRequest) AutoReviewSpecified() bool { return r.autoReviewSpecified }
 
@@ -2089,8 +2093,13 @@ func (r *spawnRun) applyFlagOverrides() bool {
 		r.req.ContextFeatures = &r.contextFeatures
 	}
 	r.req.RelaunchPolicy = r.relaunchPolicy
-	r.req.autoReviewSpecified = r.p.AutoReview
-	r.req.trustDirSpecified = r.p.TrustDir
+	// The flags count as said also where the value was taken back above.
+	if r.p.AutoReview {
+		r.req.StateAutoReview(r.req.AutoReview)
+	}
+	if r.p.TrustDir {
+		r.req.StateTrustDir(r.req.TrustDir)
+	}
 	// --remote-control is opt-in only on the CLI: send &true when the flag is set,
 	// and leave the pointer nil otherwise so the daemon's group/profile
 	// remote-control policy fills it (the dashboard form is the surface that sends
