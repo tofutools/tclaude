@@ -119,7 +119,7 @@ func TestForWorktree_configuredHooks(t *testing.T) {
 		assert.Empty(t, w.named(), "this git doesn't run them")
 		return
 	}
-	want := w.program(gitallow.Hook, "hook.one.command", ".git/config", "tools/run --now")
+	want := w.program(gitallow.Hook, "post-checkout hook.one.command", ".git/config", "tools/run --now")
 	want.File, want.FileContent = "tools/run", []byte("#!/bin/sh\n")
 	assert.Equal(t, []gitallow.Program{want}, w.named())
 }

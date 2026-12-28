@@ -132,7 +132,8 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]gitallow.
 		if h.command == "" || h.off || !h.theirs || !slices.Contains(h.events, event) {
 			continue
 		}
-		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: "hook." + h.name + ".command",
+		// With the event, as in a file's name: allowed for one, it isn't for another.
+		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: event + " hook." + h.name + ".command",
 			Origin: l.origin(h.origin), Content: []byte(h.command)}
 		if err := l.addFile(ctx, &p); err != nil {
 			return nil, err
