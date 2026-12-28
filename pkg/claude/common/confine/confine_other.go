@@ -36,5 +36,4 @@ func removeIn(*os.File, string) error { return ErrUnavailable }
 
 func command(*exec.Cmd, []*Folder) error { return ErrUnavailable }
 
-// RunHelper is for Linux only.
-func RunHelper([]string) error { return ErrUnavailable }
+func reader(string, Reading) ([]string, error) { return nil, ErrUnavailable }

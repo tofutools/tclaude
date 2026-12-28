@@ -16,11 +16,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
-func TestMain(m *testing.M) {
-	Main(os.Args)
-	os.Exit(m.Run())
-}
-
 func folder(t *testing.T, path string) *Folder {
 	t.Helper()
 	f, err := Open(path)
@@ -189,15 +184,6 @@ func TestFolderOpenFile(t *testing.T) {
 		_, err := open.OpenFile(names...)
 		assert.Error(t, err, names)
 	}
-}
-
-func TestCommand_needsAProgramThatAnswers(t *testing.T) {
-	if err := Available(); err != nil || runtime.GOOS != "linux" {
-		t.Skip("the program doesn't start itself here")
-	}
-	answers = false
-	defer func() { answers = true }()
-	assert.ErrorContains(t, Command(exec.Command("/bin/true"), folder(t, t.TempDir())), HelperMode)
 }
 
 func TestFolderEdit(t *testing.T) {

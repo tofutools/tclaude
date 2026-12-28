@@ -115,6 +115,11 @@ the folder. Then either the sandbox profile allows reading it, or the repository
 gets objects of its own: `git repack -a -d`, then remove
 `.git/objects/info/alternates`. An agent without a sandbox isn't asked.
 
+Where the system can confine a program, git reads objects only there during such
+a fetch or push: in the agent's repository and in those that it borrows from. It
+reads its own programs and libraries too, wherever git is installed. If git
+doesn't start that way, the error says which folders it could read.
+
 After a fetch the daemon updates the refs in the agent's repository, and git
 writes nowhere else then. The dashboard's **Diagnostics › Doctor** says when a
 system can't see to that.

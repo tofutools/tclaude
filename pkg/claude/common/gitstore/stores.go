@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 )
 
 const (
@@ -38,6 +40,9 @@ func (s Store) same() bool {
 	info, err := os.Lstat(s.Path)
 	return err == nil && os.SameFile(info, s.info)
 }
+
+// Place is the folder for a program that is confined to it.
+func (s Store) Place() (confine.Place, error) { return confine.PlaceOf(s.Path, s.info) }
 
 // Paths are those of the stores, without links.
 func Paths(stores []Store) []string {
@@ -184,26 +189,26 @@ func (e *NotAllowedError) Error() string {
 // It has links to where they keep their objects, and a list of its own, so git
 // reads none of theirs. A pack that git writes there comes into the folder
 // objects; a single object may not, so git has to be told to write packs. It has
-// to be told NoMultiPackIndex, too.
-func View(ctx context.Context, dir, objects string, allowed []string) error {
+// to be told NoMultiPackIndex, too. The stores that it leads to come back.
+func View(ctx context.Context, dir, objects string, allowed []string) ([]Store, error) {
 	stores, not, err := Find(ctx, objects, allowed)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(not) > 0 {
-		return &NotAllowedError{not[0].Named}
+		return nil, &NotAllowedError{not[0].Named}
 	}
 	// As git does when it has the first pack.
 	if err := os.Mkdir(filepath.Join(stores[0].Path, "pack"), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
+		return nil, err
 	}
 	var others []string
 	for i, s := range stores {
 		if !s.same() {
-			return fmt.Errorf("%s was replaced meanwhile", s.Path)
+			return nil, fmt.Errorf("%s was replaced meanwhile", s.Path)
 		}
 		if err := s.plain(); err != nil {
-			return err
+			return nil, err
 		}
 		at := dir
 		if i > 0 {
@@ -211,16 +216,16 @@ func View(ctx context.Context, dir, objects string, allowed []string) error {
 			others = append(others, at+"\n")
 		}
 		if err := os.MkdirAll(filepath.Join(at, "info"), 0o700); err != nil {
-			return err
+			return nil, err
 		}
 		names := append(folders(), filepath.Join("info", "commit-graph"), filepath.Join("info", "commit-graphs"))
 		for _, name := range names {
 			if err := os.Symlink(filepath.Join(s.Path, name), filepath.Join(at, name)); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, "info", "alternates"), []byte(strings.Join(others, "")), 0o600)
+	return stores, os.WriteFile(filepath.Join(dir, "info", "alternates"), []byte(strings.Join(others, "")), 0o600)
 }
 
 // folders are those that git has objects in: one for its packs, and one for each

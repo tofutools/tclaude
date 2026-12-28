@@ -130,7 +130,8 @@ func TestView(t *testing.T) {
 
 	ctx := context.Background()
 	view := filepath.Join(w.root, "view")
-	require.NoError(t, View(ctx, view, w.objects("b"), allowed))
+	_, err := View(ctx, view, w.objects("b"), allowed)
+	require.NoError(t, err)
 
 	w.git("init", "-q", "other")
 	unlisted := w.commit("other", "unlisted")
@@ -143,7 +144,8 @@ func TestView(t *testing.T) {
 	_, err = w.try(env, "-C", "x", "cat-file", "-e", unlisted)
 	require.Error(t, err, "what wasn't there to be allowed can't be read")
 	var not *NotAllowedError
-	require.ErrorAs(t, View(ctx, filepath.Join(w.root, "view1"), w.objects("b"), allowed), &not)
+	_, err = View(ctx, filepath.Join(w.root, "view1"), w.objects("b"), allowed)
+	require.ErrorAs(t, err, &not)
 	assert.Equal(t, w.objects("other"), not.Named)
 
 	// What is fetched lies in the repository itself.
@@ -166,7 +168,8 @@ func TestView(t *testing.T) {
 	link := filepath.Join(w.objects("a"), "pack", "pack-1.pack")
 	require.NoError(t, os.Symlink(filepath.Join(w.root, "elsewhere"), link))
 	var isLink *LinkError
-	require.ErrorAs(t, View(ctx, filepath.Join(w.root, "view2"), w.objects("a"), nil), &isLink)
+	_, err = View(ctx, filepath.Join(w.root, "view2"), w.objects("a"), nil)
+	require.ErrorAs(t, err, &isLink)
 }
 
 func TestAnswer(t *testing.T) {
@@ -226,7 +229,8 @@ func TestMeasure(t *testing.T) {
 		require.NoError(t, err)
 		proof := time.Since(start)
 		start = time.Now()
-		require.NoError(t, View(context.Background(), filepath.Join(t.TempDir(), "view"), objects, nil))
+		_, err = View(context.Background(), filepath.Join(t.TempDir(), "view"), objects, nil)
+		require.NoError(t, err)
 		t.Logf("answer %v, view %v", proof, time.Since(start))
 	}
 }

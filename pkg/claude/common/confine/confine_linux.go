@@ -88,9 +88,6 @@ func command(cmd *exec.Cmd, folders []*Folder) error {
 	if err := Available(); err != nil {
 		return err
 	}
-	if !answers {
-		return errors.New("confine: this program doesn't answer " + HelperMode)
-	}
 	argv := []string{"tclaude", HelperMode, strconv.Itoa(len(folders)), cmd.Path}
 	// This very program, also when an update has replaced its file.
 	cmd.Path, cmd.Args = "/proc/self/exe", append(argv, cmd.Args...)
@@ -100,10 +97,10 @@ func command(cmd *exec.Cmd, folders []*Folder) error {
 	return nil
 }
 
-// RunHelper is the other half of Command: args are the count of folders, the
+// runHelper is the other half of Command: args are the count of folders, the
 // program's path, and its arguments from its name on. It returns only when it
 // couldn't become the program.
-func RunHelper(args []string) error {
+func runHelper(args []string) error {
 	if len(args) < 3 {
 		return errors.New("confine: arguments are missing")
 	}
@@ -124,32 +121,16 @@ func RunHelper(args []string) error {
 }
 
 func restrict(count int) error {
-	version := landlockVersion()
-	if version < minVersion {
-		return ErrUnavailable
+	rights, err := writeRights()
+	if err != nil {
+		return err
 	}
-	rights := uint64(writes)
-	if version >= 3 {
-		rights |= unix.LANDLOCK_ACCESS_FS_TRUNCATE
-	}
-	attr := unix.LandlockRulesetAttr{Handled_access_fs: rights}
-	// Only the first field: an older kernel doesn't know the others.
-	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr.Handled_access_fs), 0)
-	if errno != 0 {
-		return fmt.Errorf("make the rules: %w", errno)
-	}
-	rules := int(fd)
-	allow := func(folder int, access uint64) error {
-		rule := unix.LandlockPathBeneathAttr{Allowed_access: access, Parent_fd: int32(folder)}
-		_, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(rules), unix.LANDLOCK_RULE_PATH_BENEATH,
-			uintptr(unsafe.Pointer(&rule)), 0, 0, 0)
-		if errno != 0 {
-			return fmt.Errorf("add a rule: %w", errno)
-		}
-		return nil
+	rules, err := newRules(rights)
+	if err != nil {
+		return err
 	}
 	for i := range count {
-		if err := allow(firstFolder+i, rights); err != nil {
+		if err := rules.allow(firstFolder+i, rights); err != nil {
 			return err
 		}
 	}
@@ -157,14 +138,58 @@ func restrict(count int) error {
 	if err != nil {
 		return err
 	}
-	if err := allow(null, unix.LANDLOCK_ACCESS_FS_WRITE_FILE); err != nil {
+	if err := rules.allow(null, unix.LANDLOCK_ACCESS_FS_WRITE_FILE); err != nil {
 		return err
 	}
+	if err := rules.take(); err != nil {
+		return err
+	}
+	return leaveAttributes()
+}
+
+// writeRights are all the rights to write that this kernel knows.
+func writeRights() (uint64, error) {
+	version := landlockVersion()
+	if version < minVersion {
+		return 0, ErrUnavailable
+	}
+	rights := uint64(writes)
+	if version >= 3 {
+		rights |= unix.LANDLOCK_ACCESS_FS_TRUNCATE
+	}
+	return rights, nil
+}
+
+// rules are a Landlock ruleset: what it's about is refused, except where allowed.
+type rules int
+
+func newRules(rights uint64) (rules, error) {
+	attr := unix.LandlockRulesetAttr{Handled_access_fs: rights}
+	// Only the first field: an older kernel doesn't know the others.
+	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr.Handled_access_fs), 0)
+	if errno != 0 {
+		return 0, fmt.Errorf("make the rules: %w", errno)
+	}
+	return rules(fd), nil
+}
+
+func (r rules) allow(at int, access uint64) error {
+	rule := unix.LandlockPathBeneathAttr{Allowed_access: access, Parent_fd: int32(at)}
+	_, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(r), unix.LANDLOCK_RULE_PATH_BENEATH,
+		uintptr(unsafe.Pointer(&rule)), 0, 0, 0)
+	if errno != 0 {
+		return fmt.Errorf("add a rule: %w", errno)
+	}
+	return nil
+}
+
+// take makes them hold for this thread and what it becomes.
+func (r rules) take() error {
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return fmt.Errorf("give up new rights: %w", err)
 	}
-	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(rules), 0, 0); errno != 0 {
+	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(r), 0, 0); errno != 0 {
 		return fmt.Errorf("take the rules on: %w", errno)
 	}
-	return leaveAttributes()
+	return nil
 }

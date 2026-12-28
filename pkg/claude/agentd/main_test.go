@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
-	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
@@ -15,7 +14,6 @@ func TestMain(m *testing.M) {
 		agentd.RunSwipeTUIForTest()
 		os.Exit(0)
 	}
-	confine.Main(os.Args) // a git of the daemon's, about to be confined
 	flowtest.Main(m)
 }
 
