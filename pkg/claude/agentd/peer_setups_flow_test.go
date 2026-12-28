@@ -106,8 +106,8 @@ var (
 func newMachineSetups(t *testing.T) (h *peerProcessHarness, theirs, own machineSetups) {
 	t.Helper()
 	h = newPeerProcessHarness(t)
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustUnrestricted)
-	theirs, own = createSetups(t, h, "theirs", h.call), createSetups(t, h, "own", onHere(t, h))
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustUnrestricted)
+	theirs, own = createSetups(t, h, "theirs", h.Call), createSetups(t, h, "own", onHere(t, h))
 	require.Equal(t, allRunning, goesOn(t, theirs))
 	require.Equal(t, allRunning, goesOn(t, own))
 	return h, theirs, own
@@ -153,7 +153,7 @@ func untrustBob(t *testing.T, h *peerProcessHarness, preview bool) *struct {
 func TestPeerSetups_StopWithTheTrust(t *testing.T) {
 	for name, end := range map[string]func(t *testing.T, h *peerProcessHarness){
 		"restricted": func(t *testing.T, h *peerProcessHarness) {
-			setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
+			setFedTrustLevel(t, h.FedHarness, db.FederationTrustRestricted)
 		},
 		"untrusted": func(t *testing.T, h *peerProcessHarness) {
 			require.Len(t, untrustBob(t, h, false).Stopped, 4)
@@ -215,7 +215,7 @@ func TestPeerSetups_TheListsSayWhoseItIs(t *testing.T) {
 		assert.Equal(t, n, strings.Count(out, made), "%s: %s", path, out)
 		assert.NotContains(t, out, "trust-ended", path)
 	}
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustRestricted)
 	for path, reason := range map[string]string{"/v1/cron": `"disabled_reason":"trust-ended"`, "/api/triggers": `"disabled_reason":"trust-ended"`,
 		"/api/jobs": `"disabled_reason":"trust-ended"`, "/v1/process/runs/" + theirs.run: `"by":"system:trust-ended"`} {
 		out := list(path)
@@ -223,8 +223,8 @@ func TestPeerSetups_TheListsSayWhoseItIs(t *testing.T) {
 		assert.Contains(t, out, reason, path)
 	}
 	assert.Contains(t, list("/v1/process/runs"), made)
-	h.grant(t, agentd.PermProcessRunsRead, "")
-	code, out := h.call(http.MethodGet, "/v1/process/runs", nil)
+	h.Grant(t, agentd.PermProcessRunsRead, "")
+	code, out := h.Call(http.MethodGet, "/v1/process/runs", nil)
 	require.Equal(t, http.StatusOK, code, out)
 	assert.Contains(t, out, theirs.run)
 	assert.NotContains(t, out, "madeBy", "a restricted machine isn't told who set a run up here")
@@ -235,8 +235,8 @@ func TestPeerSetups_TheListsSayWhoseItIs(t *testing.T) {
 // trust leaves it alone. What the trusted machine switches on is its own again.
 func TestPeerSetups_TheOperatorPicksWhatGoesOn(t *testing.T) {
 	h, theirs, _ := newMachineSetups(t)
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustUnrestricted)
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustRestricted)
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustUnrestricted)
 	require.Equal(t, allPaused, goesOn(t, theirs), "trusting it again switches nothing on")
 
 	require.ErrorIs(t, db.SetAgentCronJobEnabledBy(theirs.job, true, db.ChangeBy{}), db.ErrTrustPause)
@@ -247,7 +247,7 @@ func TestPeerSetups_TheOperatorPicksWhatGoesOn(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, code, out)
 	rule, err := db.GetTriggerRule(theirs.trigger)
 	require.NoError(t, err)
-	code, out = h.call(http.MethodPost, fmt.Sprintf("/api/triggers/%d/enable?row_version=%d", theirs.trigger, rule.RowVersion), nil)
+	code, out = h.Call(http.MethodPost, fmt.Sprintf("/api/triggers/%d/enable?row_version=%d", theirs.trigger, rule.RowVersion), nil)
 	require.Equal(t, http.StatusOK, code, out)
 	require.Equal(t, [4]bool{true, true, false, true}, goesOn(t, theirs))
 
@@ -264,13 +264,13 @@ func TestPeerSetups_WhatTheMachineChanged(t *testing.T) {
 	h, _, own := newMachineSetups(t)
 	here := onHere(t, h)
 	path := fmt.Sprintf("/v1/cron/%d", own.job)
-	code, out := h.call(http.MethodPatch, path, map[string]any{"interval": "2h"})
+	code, out := h.Call(http.MethodPatch, path, map[string]any{"interval": "2h"})
 	require.Equal(t, http.StatusOK, code, out)
 	job, err := db.GetAgentCronJob(own.job)
 	require.NoError(t, err)
 	assert.Empty(t, job.MadeBy, "a new time only")
 
-	code, out = h.call(http.MethodPatch, path, map[string]any{"body": "something else"})
+	code, out = h.Call(http.MethodPatch, path, map[string]any{"body": "something else"})
 	require.Equal(t, http.StatusOK, code, out)
 	toggle := func(call func(string, string, any) (int, string), action string) {
 		t.Helper()
@@ -280,7 +280,7 @@ func TestPeerSetups_WhatTheMachineChanged(t *testing.T) {
 		require.Equal(t, http.StatusOK, code, out)
 	}
 	toggle(here, "disable")
-	toggle(h.call, "enable")
+	toggle(h.Call, "enable")
 
 	untrustBob(t, h, false)
 	assert.Equal(t, [4]bool{false, false, true, true}, goesOn(t, own))
@@ -293,10 +293,10 @@ func TestPeerSetups_WhatTheMachineChanged(t *testing.T) {
 // is set up.
 func TestPeerSetups_NothingIsSetUpAfterTheTrustEnded(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustUnrestricted)
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustUnrestricted)
 	late := db.ChangeBy{Peer: h.Peer.Id.ID(), Full: true}
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
-	_, err := db.InsertAgentCronJob(&db.AgentCronJob{Name: "late", By: late, TargetKind: db.CronTargetGroup, GroupID: h.group.ID,
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustRestricted)
+	_, err := db.InsertAgentCronJob(&db.AgentCronJob{Name: "late", By: late, TargetKind: db.CronTargetGroup, GroupID: h.Group.ID,
 		IntervalSeconds: 3600, Body: "x", Enabled: true})
 	require.ErrorIs(t, err, db.ErrPeerTrustEnded)
 }
@@ -358,15 +358,15 @@ func TestPeerSetups_LaterWavesDontStart(t *testing.T) {
 // resuming the group brings back only what the operator here made.
 func TestPeerSetups_ResumingAGroupBringsNothingBack(t *testing.T) {
 	h, theirs, own := newMachineSetups(t)
-	_, err := db.DisableGroupTargetCronJobsForRetire(h.group.ID)
+	_, err := db.DisableGroupTargetCronJobsForRetire(h.Group.ID)
 	require.NoError(t, err)
-	_, err = db.DisableGroupTargetStandingOrdersForRetire(h.group.ID)
+	_, err = db.DisableGroupTargetStandingOrdersForRetire(h.Group.ID)
 	require.NoError(t, err)
 	_, _, err = db.SetProcessRunPaused(theirs.run, true, "human:operator", db.ChangeBy{Operator: true})
 	require.NoError(t, err)
 	require.Equal(t, [4]bool{false, true, false, false}, goesOn(t, theirs))
 
-	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
+	setFedTrustLevel(t, h.FedHarness, db.FederationTrustRestricted)
 	told := pausedNotices(t)
 	require.Len(t, told, 1)
 	assert.Contains(t, told[0].Body, `"theirs-job" (off already)`)

@@ -32,7 +32,7 @@ func TestPeerTaskboardCLI(t *testing.T) {
 	_, _, err = db.EnsureAgentForConv(member, "test")
 	require.NoError(t, err)
 	fh.F.HaveMember("crew", member)
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	bridgeAgentClientToMux(t, fh.F.Mux)
 	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 
@@ -63,7 +63,7 @@ func TestPeerTaskboardCLI(t *testing.T) {
 	assert.NotEqual(t, 0, rc, "out=%s err=%s", out, errOut)
 
 	// A write grant scoped to crew: add, list and assign through --peer.
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	rc, out, errOut = run("add", "crew", "fix the flake", "--peer", "bob", "--next")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	assert.Contains(t, out, "fix the flake")
@@ -80,7 +80,7 @@ func TestPeerTaskboardCLI(t *testing.T) {
 
 	rc, out, errOut = run("assign", id, "--to", member, "--peer", "bob")
 	assert.NotEqual(t, 0, rc, "write does not assign: out=%s err=%s", out, errOut)
-	h.grant(t, agentd.PermTaskboardAssign, "group=crew")
+	h.Grant(t, agentd.PermTaskboardAssign, "group=crew")
 	rc, out, errOut = run("assign", id, "--to", member, "--peer", "bob")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	assert.Contains(t, out, "assigned")

@@ -23,7 +23,7 @@ func TestPeerTaskboardCreateStartState(t *testing.T) {
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	create := func(body map[string]any) (int, string) {
 		t.Helper()
@@ -36,7 +36,7 @@ func TestPeerTaskboardCreateStartState(t *testing.T) {
 	require.NoError(t, err)
 	fh.F.HaveMember("crew", member)
 
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	code, body := create(map[string]any{"title": "stuck", "status": "blocked", "block_reason": "waiting on bob"})
 	require.Equal(t, http.StatusCreated, code, body)
 	var got tbTask
@@ -49,7 +49,7 @@ func TestPeerTaskboardCreateStartState(t *testing.T) {
 	// An assignee takes taskboard.assign, as an assign does.
 	code, body = create(map[string]any{"title": "for builder", "to": member})
 	assert.Equal(t, http.StatusForbidden, code, body)
-	h.grant(t, agentd.PermTaskboardAssign, "group=crew")
+	h.Grant(t, agentd.PermTaskboardAssign, "group=crew")
 	code, body = create(map[string]any{"title": "for builder", "to": member})
 	require.Equal(t, http.StatusCreated, code, body)
 	require.NoError(t, json.Unmarshal([]byte(body), &got))

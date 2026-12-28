@@ -19,17 +19,17 @@ func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 	other := h.F.HaveGroup("other")
 	agentID := havePerformerAgent(t, h.F, "crew", "del-conv", "del", "dev", "offline")
 	require.NoError(t, db.AddAgentGroupOwner(other.ID, "del-conv", "human"))
-	del := func(query string) (int, string) { return h.call("DELETE", "/api/agents/"+agentID+query, nil) }
+	del := func(query string) (int, string) { return h.Call("DELETE", "/api/agents/"+agentID+query, nil) }
 
 	code, body := del("")
 	require.Equal(t, 404, code, "crew is not visible: %s", body)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	code, body = del("")
 	require.Equal(t, 403, code, body)
-	h.grant(t, agentd.PermGroupsMembersDelete, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersDelete, "group=crew")
 	code, body = del("")
 	require.Equal(t, 403, code, "a delete purges its seat in the group it owns: %s", body)
-	h.grant(t, agentd.PermGroupsMembersDelete, "group=other")
+	h.Grant(t, agentd.PermGroupsMembersDelete, "group=other")
 	// An archived group's membership goes with the delete too, and the
 	// group may come back: the grant must name it.
 	// (A grant names a group while it is active, and outlives its archiving.)
@@ -39,7 +39,7 @@ func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 	code, body = del("")
 	require.Equal(t, 403, code, "an archived group of the agent: %s", body)
 	require.NoError(t, db.UnarchiveAgentGroup("attic"))
-	h.grant(t, agentd.PermGroupsMembersDelete, "group=attic")
+	h.Grant(t, agentd.PermGroupsMembersDelete, "group=attic")
 	require.NoError(t, db.ArchiveAgentGroup("attic"))
 
 	for _, query := range []string{"?delete_worktree=1", "?delete_worktree=true&expected_worktree=/w", "?expected_worktree=/w"} {
@@ -61,7 +61,7 @@ func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 
 	// The delete dialog's worktree probe stays unrestricted trust's: the
 	// dialog then offers no worktree to delete.
-	code, body = h.call("GET", "/api/agents/"+h.member+"/worktree", nil)
+	code, body = h.Call("GET", "/api/agents/"+h.Member+"/worktree", nil)
 	require.Equal(t, 403, code, body)
 }
 
@@ -76,12 +76,12 @@ func TestPeerAgentDebugExportRedactsEnvironmentValues(t *testing.T) {
 		LaunchEnvironment:          []sandboxpolicy.EnvironmentEntry{{Name: "GROUP_VAR", Value: "s3cret-group"}},
 		LaunchEnvironmentOverrides: []sandboxpolicy.EnvironmentEntry{{Name: "OVERRIDE_VAR", Value: "s3cret-override"}},
 	}))
-	export := func() (int, string) { return h.call("GET", "/api/agents/"+agentID+"/debug-export", nil) }
+	export := func() (int, string) { return h.Call("GET", "/api/agents/"+agentID+"/debug-export", nil) }
 
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	code, body := export()
 	require.Equal(t, 403, code, body)
-	h.grant(t, agentd.PermGroupsMembersDebugExport, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersDebugExport, "group=crew")
 	code, body = export()
 	require.Equal(t, 200, code, body)
 	require.NotContains(t, body, "s3cret")
@@ -95,7 +95,7 @@ func TestPeerAgentDebugExportRedactsEnvironmentValues(t *testing.T) {
 	require.Contains(t, doc.Redactions, "configurations.requested.parameters.environment")
 	require.Contains(t, doc.Redactions, "configurations.resolved.effective_sandbox.launch_environment")
 
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	code, body = export()
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "s3cret-group")
@@ -108,13 +108,13 @@ func TestPeerAgentRemoteControlHoldsItsGroups(t *testing.T) {
 	h.F.HaveGroup("other")
 	h.F.HaveMemberWithRole("other", "proc-crew-member", "dev")
 	rc := func() (int, string) {
-		return h.call("POST", "/api/agents/"+h.member+"/remote-control", map[string]any{"intent": "status"})
+		return h.Call("POST", "/api/agents/"+h.Member+"/remote-control", map[string]any{"intent": "status"})
 	}
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermGroupsMembersRemoteControl, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersRemoteControl, "group=crew")
 	code, body := rc()
 	require.Equal(t, 403, code, "the agent is in other too: %s", body)
-	h.grant(t, agentd.PermGroupsMembersRemoteControl, "group=other")
+	h.Grant(t, agentd.PermGroupsMembersRemoteControl, "group=other")
 	code, body = rc()
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"action":"status"`)

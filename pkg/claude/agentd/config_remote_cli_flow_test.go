@@ -25,7 +25,7 @@ func TestConfigNodeCLI(t *testing.T) {
 	}
 	fh := newFedHarness(t)
 	seedRemoteConfigSecrets(t)
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	bridgeAgentClientToMux(t, fh.F.Mux)
 	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 
@@ -63,7 +63,7 @@ func TestConfigNodeCLI(t *testing.T) {
 
 	// With it: every key shows its class and access, and the secret is
 	// withheld, not shown.
-	h.grant(t, agentd.PermNodeConfigRead, "")
+	h.Grant(t, agentd.PermNodeConfigRead, "")
 	rc, out, errOut = run(1, "get", "--node", "bob")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	assert.Contains(t, out, "trust: restricted")
@@ -84,7 +84,7 @@ func TestConfigNodeCLI(t *testing.T) {
 	assert.Contains(t, errOut, "log_level (general): needs "+agentd.PermNodeConfigWrite)
 
 	// With node.config.write it lands, through PATCH with the version.
-	h.grant(t, agentd.PermNodeConfigWrite, "")
+	h.Grant(t, agentd.PermNodeConfigWrite, "")
 	rc, out, errOut = run(2, "set", "log_level", "warn", "--node", "bob")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	assert.Contains(t, out, "Changed on bob: log_level")
@@ -120,7 +120,7 @@ func TestConfigNodeCLI(t *testing.T) {
 
 	// A secret inside a map is replaced by setting the map: empty keeps it,
 	// a value replaces it.
-	h.grant(t, agentd.PermNodeConfigCredentials, "")
+	h.Grant(t, agentd.PermNodeConfigCredentials, "")
 	proxy := func(hv string) string {
 		return `{"search":{"url":"https://api.example.com","header":"Authorization","header_value":"` + hv + `"}}`
 	}

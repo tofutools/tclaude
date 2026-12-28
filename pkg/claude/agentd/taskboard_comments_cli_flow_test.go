@@ -105,7 +105,7 @@ func TestPeerTaskboardCommentsCLI(t *testing.T) {
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	crew := fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	bridgeAgentClientToMux(t, fh.F.Mux)
 	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: crew.ID, Title: "talk it over", Actor: "human:operator"})
@@ -131,11 +131,11 @@ func TestPeerTaskboardCommentsCLI(t *testing.T) {
 		return rc, stdout.String(), stderr.String()
 	}
 
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	rc, out, errOut := run("comment", "add", task.ID, "from afar", "--peer", "bob")
 	assert.NotEqual(t, 0, rc, "read does not comment: out=%s err=%s", out, errOut)
 
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	rc, out, errOut = run("comment", "add", task.ID, "from afar", "--peer", "bob")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	comments, err := db.ListGroupTaskComments(task.ID)

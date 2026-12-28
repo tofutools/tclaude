@@ -171,7 +171,7 @@ func TestPeerTaskboardRefLinkedByTheOwningNode(t *testing.T) {
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	crew := fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	bridgeAgentClientToMux(t, fh.F.Mux)
 	receiver := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	awbCLIAt(t, "")
@@ -179,7 +179,7 @@ func TestPeerTaskboardRefLinkedByTheOwningNode(t *testing.T) {
 		RefKind: "awb", RefLabel: "tcl-8ab4sp", Actor: "human:operator"})
 	require.NoError(t, err)
 	awbCLIAt(t, "https://awb.example/awb/")
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 	done := make(chan int, 1)

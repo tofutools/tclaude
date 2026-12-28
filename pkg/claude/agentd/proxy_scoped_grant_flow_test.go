@@ -55,7 +55,7 @@ func scopedProxies() []scopedProxy {
 					w.grantScoped(agentd.PermAWBRead, scopeJSON)
 				}
 				return func(key string) *httptest.ResponseRecorder {
-					rec.response = func(agentd.AWBProxyRequest) (int, string) {
+					rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 						return http.StatusOK, awbIssueJSON(key+"-a3f9c1", key)
 					}
 					return w.post("/v1/awb/issue/show", map[string]any{"id": key + "-a3f9c1"})
@@ -77,7 +77,7 @@ func scopedProxies() []scopedProxy {
 						linearProxyTestConv, agentd.PermLinearRead, scopeJSON, "test"))
 				}
 				return func(key string) *httptest.ResponseRecorder {
-					rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON(key+"-1", key) }
+					rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON(key+"-1", key) }
 					return linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": key + "-1"})
 				}
 			},

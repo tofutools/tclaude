@@ -34,7 +34,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	require.NoError(t, config.Save(cfg))
 	fh.F.HaveGroup("crew")
 	fh.F.HaveGroup("other")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
@@ -61,7 +61,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 
 	// Read on crew: the list, one task, its history and the context, crew
 	// only; no write.
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	code, body = call("GET", "/v1/groups/crew/taskboard", nil)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, "crew plan")
@@ -101,7 +101,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	assert.Equal(t, 1, summary.Taskboard.Live, "crew's one task, not other's")
 
 	// Write on crew: capture, change and close, recorded as the peer's.
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	code, body = call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "from bob"})
 	require.Equal(t, http.StatusCreated, code, body)
 	var added tbTask
@@ -142,7 +142,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 
 	// Write alone implies read.
-	h.grant(t, agentd.PermTaskboardWrite, "group=other")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=other")
 	code, body = call("GET", "/v1/groups/other/taskboard", nil)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, "other secret")
@@ -157,7 +157,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	fh.F.HaveMember("crew", member)
 	code, body = call("POST", "/v1/taskboard/tasks/"+added.ID+"/assign", map[string]any{"to": member})
 	assert.Equal(t, http.StatusForbidden, code, "write does not assign: %s", body)
-	h.grant(t, agentd.PermTaskboardAssign, "group=crew")
+	h.Grant(t, agentd.PermTaskboardAssign, "group=crew")
 	code, body = call("POST", "/v1/taskboard/tasks/"+added.ID+"/assign", map[string]any{"to": member})
 	require.Equal(t, http.StatusOK, code, body)
 	code, body = call("POST", "/v1/taskboard/tasks/"+added.ID+"/unassign", map[string]any{})
@@ -168,7 +168,7 @@ func TestPeerTaskboardReadAndWriteUnderGroupGrants(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	code, body = call("POST", "/v1/groups/crew/taskboard/writers", map[string]any{"agents": []string{member}})
 	assert.Equal(t, http.StatusForbidden, code, body)
-	h.grant(t, agentd.PermTaskboardManage, "group=crew")
+	h.Grant(t, agentd.PermTaskboardManage, "group=crew")
 	code, body = call("POST", "/v1/groups/crew/taskboard/writers", map[string]any{"agents": []string{member}})
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, `"locked":true`)
@@ -195,24 +195,24 @@ func TestPeerTaskboardUnrestricted(t *testing.T) {
 	var task tbTask
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
 
-	code, _ := h.call("GET", "/v1/taskboard/tasks/"+task.ID, nil)
+	code, _ := h.Call("GET", "/v1/taskboard/tasks/"+task.ID, nil)
 	assert.Equal(t, http.StatusNotFound, code)
-	h.trustUnrestricted(t)
-	code, body := h.call("GET", "/v1/taskboard/tasks/"+task.ID, nil)
+	h.TrustUnrestricted(t)
+	code, body := h.Call("GET", "/v1/taskboard/tasks/"+task.ID, nil)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, peerBoardPRTitle, "it acts as this node's operator")
 	assert.Contains(t, body, peerBoardReviewer)
 	// The operator's own summary counts the boards for nobody in particular.
 	local := fedHuman(t, h.F, http.MethodGet, "/v1/federation/node-summary", nil)
 	assert.Equal(t, http.StatusOK, local.Code, local.Body.String())
-	code, body = h.call("POST", "/v1/taskboard/tasks/"+task.ID+"/status", map[string]any{"status": "done"})
+	code, body = h.Call("POST", "/v1/taskboard/tasks/"+task.ID+"/status", map[string]any{"status": "done"})
 	require.Equal(t, http.StatusOK, code, body)
-	code, body = h.call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "from bob"})
+	code, body = h.Call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "from bob"})
 	require.Equal(t, http.StatusCreated, code, body)
 	var added tbTask
 	require.NoError(t, json.Unmarshal([]byte(body), &added))
 	assert.Contains(t, added.CreatedBy, "peer: the operator of", "unrestricted trust still names the peer in history")
-	code, body = h.call("GET", "/v1/taskboard/tasks/"+task.ID+"/events", nil)
+	code, body = h.Call("GET", "/v1/taskboard/tasks/"+task.ID+"/events", nil)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, "peer: the operator of")
 }

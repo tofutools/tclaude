@@ -169,15 +169,15 @@ func TestTaskboardGroupGrantReachesAPeersBoard(t *testing.T) {
 	// Bob shows crew (it grants this node something there) but not its board:
 	// bob's own refusal names its missing peer grant.
 	sendCatalog("crew")
-	fhGrant := &peerProcessHarness{fedHarness: fh}
-	fhGrant.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	fhGrant := &peerProcessHarness{FedHarness: fh}
+	fhGrant.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	rc, out = run(true, "ls", "crew", "--peer", "bob")
 	require.NotEqual(t, 0, rc, out)
 	assert.Contains(t, out, "a peer grant the node you called has not given your node")
 	assert.Contains(t, out, "--scope group=crew")
 
 	// Both layers: the board answers.
-	fhGrant.grant(t, agentd.PermTaskboardRead, "group=crew")
+	fhGrant.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	rc, out = run(true, "ls", "crew", "--peer", "bob")
 	require.Equal(t, 0, rc, out)
 	assert.Contains(t, out, "bob's plan")

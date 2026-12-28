@@ -25,31 +25,31 @@ func TestPeerCeiling(t *testing.T) {
 	// No grant, no ceiling.
 	require.Error(t, covers(agentd.PermGroupsRosterRead, crew))
 
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	require.NoError(t, covers(agentd.PermGroupsRosterRead, crew), "the grant held in the one group the row names")
 	require.Error(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"other"}}), "a group the peer holds nothing in")
 	require.Error(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"crew", "other"}}), "every named group, not the first")
 	require.Error(t, covers(agentd.PermGroupsRosterRead, nil), "no group scope reaches every group")
 	require.Error(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"nope"}}), "an unknown group")
 	require.Error(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"crew"}, "peer": {"bob"}}), "a row reaching another node")
-	h.grant(t, agentd.PermGroupsRosterRead, "")
+	h.Grant(t, agentd.PermGroupsRosterRead, "")
 	require.NoError(t, covers(agentd.PermGroupsRosterRead, nil), "held unscoped covers every group")
 	require.NoError(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"crew", "other"}}))
 
 	// An alias is held through its peer grant.
 	require.Error(t, covers(agentd.PermGroupsMembersRename, crew))
-	h.grant(t, agentd.PermGroupsMembersManage, "group=crew")
+	h.Grant(t, agentd.PermGroupsMembersManage, "group=crew")
 	require.NoError(t, covers(agentd.PermGroupsMembersRename, crew))
 	require.Error(t, covers(agentd.PermGroupsMembersRename, map[string][]string{"group": {"other"}}))
 
 	// An instance-wide grant is held unscoped and takes no group scope.
 	require.Error(t, covers(agentd.PermPromptsManage, nil))
-	h.grant(t, agentd.PermPromptsManage, "")
+	h.Grant(t, agentd.PermPromptsManage, "")
 	require.NoError(t, covers(agentd.PermPromptsManage, nil))
 	require.Error(t, covers(agentd.PermPromptsManage, crew), "prompts.manage takes no group scope")
 
 	// An archived group answers no peer grant, so it covers nothing.
-	h.grant(t, agentd.PermGroupsPresenceRead, "group=attic")
+	h.Grant(t, agentd.PermGroupsPresenceRead, "group=attic")
 	require.NoError(t, covers(agentd.PermGroupsPresenceRead, map[string][]string{"group": {"attic"}}))
 	require.NoError(t, db.ArchiveAgentGroup("attic"))
 	err := covers(agentd.PermGroupsPresenceRead, map[string][]string{"group": {"attic"}})
@@ -64,7 +64,7 @@ func TestPeerCeiling(t *testing.T) {
 		agentd.PermGroupsMembersSpawn:       "group=crew",
 		agentd.PermGroupsMembersCompact:     "group=crew",
 	} {
-		h.grant(t, slug, scope)
+		h.Grant(t, slug, scope)
 		require.Error(t, covers(slug, crew), slug)
 		require.Error(t, covers(slug, nil), slug)
 	}
@@ -73,7 +73,7 @@ func TestPeerCeiling(t *testing.T) {
 	require.Error(t, covers("no.such.slug", nil))
 
 	// Unrestricted trust holds every peer grant: its ceiling is the operator's.
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	require.NoError(t, covers(agentd.PermSelfRename, nil))
 	require.NoError(t, covers(agentd.PermGroupsRosterRead, map[string][]string{"group": {"other"}}))
 }

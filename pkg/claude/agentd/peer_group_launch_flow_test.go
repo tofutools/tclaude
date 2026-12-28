@@ -23,19 +23,19 @@ func TestPeerTemplateDeployStaysWithinItsSpawnGrants(t *testing.T) {
 		require.Less(t, rec.Code, 300, rec.Body.String())
 	}
 	deploy := func(name string, body map[string]any) (int, string) {
-		return h.call("POST", "/api/templates/"+name+"/instantiate", body)
+		return h.Call("POST", "/api/templates/"+name+"/instantiate", body)
 	}
 
 	code, body := deploy("squad", map[string]any{"group_name": "team"})
 	require.Equal(t, 403, code, "no grant: %s", body)
-	h.grant(t, agentd.PermTemplatesUse, "")
+	h.Grant(t, agentd.PermTemplatesUse, "")
 	code, body = deploy("squad", map[string]any{"group_name": "team"})
 	require.Equal(t, 403, code, "a new group takes node.groups.create: %s", body)
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
 	code, body = deploy("squad", map[string]any{"group_name": "team"})
 	require.Equal(t, 403, code, "its agents spawn: %s", body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawn)
-	h.grant(t, agentd.PermGroupsMembersSpawn, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawn, "")
 
 	code, body = deploy("loaded", map[string]any{"group_name": "team"})
 	require.Equal(t, 403, code, "an operator-written agent it could not spawn: %s", body)
@@ -60,7 +60,7 @@ func TestPeerTemplateDeployStaysWithinItsSpawnGrants(t *testing.T) {
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	rec = fedHuman(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "pinned", "agents": []any{map[string]any{"name": "dev", "spawn_profile": "prod-keys"}}})
 	require.Less(t, rec.Code, 300, rec.Body.String())
-	h.grant(t, agentd.PermGroupsMembersSpawnProfile, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawnProfile, "")
 	code, body = deploy("pinned", map[string]any{"group_name": "team", "agent_profiles": map[string]string{"dev": "open"}})
 	require.Equal(t, 403, code, "the operator-only profile still launches: %s", body)
 
@@ -89,14 +89,14 @@ func TestPeerTemplateDeployStaysWithinItsSpawnGrants(t *testing.T) {
 // its members take groups.members.clone, and its owners stay this node's.
 func TestPeerGroupClone(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	clone := func(body map[string]any) (int, string) { return h.call("POST", "/api/groups/crew/clone", body) }
+	clone := func(body map[string]any) (int, string) { return h.Call("POST", "/api/groups/crew/clone", body) }
 
 	code, body := clone(map[string]any{"new_name": "crew2", "no_clone_members": true})
 	require.Equal(t, 404, code, "crew is not visible: %s", body)
-	h.grant(t, agentd.PermGroupsClone, "group=crew")
+	h.Grant(t, agentd.PermGroupsClone, "group=crew")
 	code, body = clone(map[string]any{"new_name": "crew2", "no_clone_members": true})
 	require.Equal(t, 403, code, "a new group takes node.groups.create: %s", body)
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
 	code, body = clone(map[string]any{"new_name": "crew2"})
 	require.Equal(t, 403, code, "its members: %s", body)
 	require.Contains(t, body, agentd.PermGroupsMembersClone)
@@ -120,7 +120,7 @@ func TestPeerGroupClone(t *testing.T) {
 	// value: the handler's decode would read it as that key.
 	code, body = clone(map[string]any{"new_name": "crew4", "no_clone_members": true, "no_clone_member\u017f": false})
 	require.Equal(t, 403, code, body)
-	code, body = h.call("POST", "/api/groups/crew/clone", nil)
+	code, body = h.Call("POST", "/api/groups/crew/clone", nil)
 	require.NotEqual(t, 400, code, "a clone with no body: %s", body)
 }
 
@@ -128,16 +128,16 @@ func TestPeerGroupClone(t *testing.T) {
 // every group.
 func TestPeerGroupCreateWithLaunchSettings(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
 	dir := t.TempDir()
-	code, body := h.call("POST", "/api/groups", map[string]any{"name": "rooted", "default_cwd": dir})
+	code, body := h.Call("POST", "/api/groups", map[string]any{"name": "rooted", "default_cwd": dir})
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawnCwd)
-	h.grant(t, agentd.PermGroupsMembersSpawn, "")
-	h.grant(t, agentd.PermGroupsMembersSpawnCwd, "")
-	code, body = h.call("POST", "/api/groups", map[string]any{"name": "rooted", "default_cwd": dir})
+	h.Grant(t, agentd.PermGroupsMembersSpawn, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawnCwd, "")
+	code, body = h.Call("POST", "/api/groups", map[string]any{"name": "rooted", "default_cwd": dir})
 	require.Equal(t, 201, code, body)
-	code, body = h.call("POST", "/api/groups", map[string]any{"name": "lit", "environment": []any{map[string]any{"name": "A", "value": "b"}}})
+	code, body = h.Call("POST", "/api/groups", map[string]any{"name": "lit", "environment": []any{map[string]any{"name": "A", "value": "b"}}})
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawnEnvironment)
 }

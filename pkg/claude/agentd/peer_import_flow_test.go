@@ -16,10 +16,10 @@ import (
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
-// importAs stages archive as an upload from the peer and finishes it on path.
-func (h *peerProcessHarness) importAs(t *testing.T, archive []byte, path string) (int, string) {
+// ImportAs stages archive as an upload from the peer and finishes it on path.
+func (h *peerProcessHarness) ImportAs(t *testing.T, archive []byte, path string) (int, string) {
 	t.Helper()
-	code, body := h.call("POST", "/api/peer-uploads", nil)
+	code, body := h.Call("POST", "/api/peer-uploads", nil)
 	require.Equal(t, 200, code, body)
 	var opened struct {
 		ID string `json:"id"`
@@ -32,7 +32,7 @@ func (h *peerProcessHarness) importAs(t *testing.T, archive []byte, path string)
 		rec := testharness.Serve(view, req)
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	return h.finishUpload(t, opened.ID, path, "")
+	return h.FinishUpload(t, opened.ID, path, "")
 }
 
 // exportSquad is this node's own export of the squad group.
@@ -57,26 +57,26 @@ func TestPeerGroupImportStagesUnderItsGrants(t *testing.T) {
 	into := t.TempDir()
 	path := "/api/groups/import?" + url.Values{"into": {into}, "as": {"crew2"}}.Encode()
 
-	code, body := h.importAs(t, archive, path)
+	code, body := h.ImportAs(t, archive, path)
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermGroupsImport)
-	h.grant(t, agentd.PermGroupsImport, "")
-	code, body = h.importAs(t, archive, path)
+	h.Grant(t, agentd.PermGroupsImport, "")
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermNodeGroupsCreate)
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
-	code, body = h.importAs(t, archive, path)
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 403, code, "the target directory is a launch directory: %s", body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawnCwd)
-	h.grant(t, agentd.PermGroupsMembersSpawn, "")
-	h.grant(t, agentd.PermGroupsMembersSpawnCwd, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawn, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawnCwd, "")
 
-	code, body = h.importAs(t, archive, path+"&keep_all=true")
+	code, body = h.ImportAs(t, archive, path+"&keep_all=true")
 	require.Equal(t, 403, code, "keeping is the operator's: %s", body)
 	// A member landing with a model the peer may not choose refuses the
 	// whole import, naming each such member; the preview lists them too.
 	landed := path + "&" + url.Values{"model": {"opus"}}.Encode()
-	code, body = h.importAs(t, archive, landed)
+	code, body = h.ImportAs(t, archive, landed)
 	require.Equal(t, 403, code, body)
 	var refused struct {
 		Members []struct {
@@ -87,14 +87,14 @@ func TestPeerGroupImportStagesUnderItsGrants(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &refused))
 	require.Len(t, refused.Members, 1, body)
 	require.Contains(t, refused.Members[0].Needs, agentd.PermGroupsMembersSpawnModel)
-	code, body = h.importAs(t, archive, "/api/groups/import/inspect?"+url.Values{"into": {into}, "as": {"crew2"}, "model": {"opus"}}.Encode())
+	code, body = h.ImportAs(t, archive, "/api/groups/import/inspect?"+url.Values{"into": {into}, "as": {"crew2"}, "model": {"opus"}}.Encode())
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "peer_refused_members")
 	group, err := db.GetAgentGroupByName("crew2")
 	require.NoError(t, err)
 	require.Nil(t, group, "nothing landed yet")
 
-	code, body = h.importAs(t, archive, path)
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 200, code, body)
 	group, err = db.GetAgentGroupByName("crew2")
 	require.NoError(t, err)
@@ -115,26 +115,26 @@ func TestPeerGroupImportStagesUnderItsGrants(t *testing.T) {
 	require.NoError(t, err)
 	archive = exportSquad(t, h)
 	path = "/api/groups/import?" + url.Values{"into": {into}, "as": {"crew3"}}.Encode()
-	code, body = h.importAs(t, archive, path)
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawnPrompts)
-	h.grant(t, agentd.PermGroupsMembersSpawnPrompts, "")
-	code, body = h.importAs(t, archive, path)
+	h.Grant(t, agentd.PermGroupsMembersSpawnPrompts, "")
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermPromptsManage)
 
-	h.grant(t, agentd.PermPromptsManage, "")
-	code, body = h.importAs(t, archive, path)
+	h.Grant(t, agentd.PermPromptsManage, "")
+	code, body = h.ImportAs(t, archive, path)
 	require.Equal(t, 200, code, body)
 
 	// The gate fails closed: landing options it cannot plan refuse the import.
-	code, body = h.importAs(t, archive, "/api/groups/import?"+url.Values{"into": {into}, "as": {"crew4"}, "member_harness": {"nobody"}}.Encode())
+	code, body = h.ImportAs(t, archive, "/api/groups/import?"+url.Values{"into": {into}, "as": {"crew4"}, "member_harness": {"nobody"}}.Encode())
 	require.Equal(t, 400, code, body)
-	code, body = h.importAs(t, archive, "/api/groups/import?"+url.Values{"into": {into}, "as": {"crew4"}, "harness": {"no-such-harness"}}.Encode())
+	code, body = h.ImportAs(t, archive, "/api/groups/import?"+url.Values{"into": {into}, "as": {"crew4"}, "harness": {"no-such-harness"}}.Encode())
 	require.Equal(t, 400, code, "the landing planner's refusal: %s", body)
 
 	// Only the staged path serves a restricted peer's import.
-	code, body = h.call("POST", "/api/groups/import", nil)
+	code, body = h.Call("POST", "/api/groups/import", nil)
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, "staged_only")
 }
@@ -151,9 +151,9 @@ func TestPeerGroupImportRefusesMailToAgentsOutsideTheFile(t *testing.T) {
 	require.NoError(t, err)
 	archive := exportSquad(t, h)
 	for _, slug := range []string{agentd.PermGroupsImport, agentd.PermNodeGroupsCreate, agentd.PermGroupsMembersSpawn, agentd.PermGroupsMembersSpawnCwd} {
-		h.grant(t, slug, "")
+		h.Grant(t, slug, "")
 	}
-	code, body := h.importAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
+	code, body := h.ImportAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, "does not carry")
 	group, err := db.GetAgentGroupByName("squad2")

@@ -20,10 +20,10 @@ func TestPeerHostStatusWithoutPaths(t *testing.T) {
 	require.NoError(t, config.Save(&config.Config{Host: &config.HostConfig{WorkDirs: []string{work}, WarnDiskAvailablePercent: &every}}))
 	agentd.RefreshHostMetricsForTest()
 
-	code, body := h.call("GET", "/api/host/status", nil)
+	code, body := h.Call("GET", "/api/host/status", nil)
 	require.Equal(t, 403, code, "no grant: %s", body)
-	h.grant(t, agentd.PermHostRead, "")
-	code, body = h.call("GET", "/api/host/status", nil)
+	h.Grant(t, agentd.PermHostRead, "")
+	code, body = h.Call("GET", "/api/host/status", nil)
 	require.Equal(t, 200, code, body)
 	require.NotContains(t, body, work, "no host path")
 	require.NotContains(t, body, "secret-work-dir")
@@ -58,8 +58,8 @@ func TestPeerHostStatusWithoutPaths(t *testing.T) {
 	}
 	require.True(t, lowDisk, "every disk is below a 100%% threshold: %s", body)
 
-	h.trustUnrestricted(t)
-	code, body = h.call("GET", "/api/host/status", nil)
+	h.TrustUnrestricted(t)
+	code, body = h.Call("GET", "/api/host/status", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, work, "unrestricted trust reads it as this node's operator does")
 }

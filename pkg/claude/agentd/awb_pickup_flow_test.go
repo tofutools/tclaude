@@ -43,7 +43,7 @@ func pickupWorld(t *testing.T) (*testharness.Flow, *awbRecorder) {
 	require.NoError(t, config.Save(cfg))
 	t.Cleanup(agentd.RegisterAWBReadyProcessesForTest(cfg))
 
-	rec := &awbRecorder{response: func(req agentd.AWBProxyRequest) (int, string) {
+	rec := &awbRecorder{Response: func(req agentd.AWBProxyRequest) (int, string) {
 		issues := map[string]string{
 			"/api/issues/tcl-1": `{"id":"tcl-1","workspace":"tcl","title":"Working issue","status":"in_progress","assignees":["tclaude-bot"]}`,
 			"/api/issues/web-2": `{"id":"web-2","workspace":"web","title":"Abandoned issue","status":"in_progress"}`,
@@ -56,7 +56,7 @@ func pickupWorld(t *testing.T) (*testharness.Flow, *awbRecorder) {
 		}
 		return http.StatusNotFound, `{"error":"not found"}`
 	}}
-	t.Cleanup(agentd.SetAWBTransportForTest(rec.do))
+	t.Cleanup(agentd.SetAWBTransportForTest(rec.Do))
 	t.Setenv("AWB_PASSWORD", "hunter2")
 	return f, rec
 }
@@ -211,7 +211,7 @@ func TestAWBPickup_AgentsCannotInspectOrReset(t *testing.T) {
 	d, err := db.GetAWBReadyDispatch("alpha")
 	require.NoError(t, err)
 	assert.NotNil(t, d, "a refused reset leaves the dispatch in place")
-	assert.False(t, rec.sawAnyCall(), "a refused caller never reaches AWB")
+	assert.False(t, rec.SawAnyCall(), "a refused caller never reaches AWB")
 }
 
 func TestAWBPickup_ResetWaitsForAnInProgressPoll(t *testing.T) {
@@ -248,7 +248,7 @@ func TestAWBPickup_DeadTmuxSessionIsStuckWhateverTheStoredStatus(t *testing.T) {
 
 func TestAWBPickup_ClosedIssueHintFollowsCloseMonitoring(t *testing.T) {
 	f, rec := pickupWorld(t)
-	rec.response = func(agentd.AWBProxyRequest) (int, string) {
+	rec.Response = func(agentd.AWBProxyRequest) (int, string) {
 		return http.StatusOK, `{"id":"tcl-1","workspace":"tcl","status":"closed"}`
 	}
 	haveDispatch(t, "alpha", "tcl", "tcl-1", "")
@@ -273,7 +273,7 @@ func TestAWBPickup_MetadataReachesLaunch(t *testing.T) {
 			require.NoError(t, config.Save(cfg))
 			t.Cleanup(agentd.RegisterAWBReadyProcessesForTest(cfg))
 			mutations := 0
-			rec := &awbRecorder{response: func(req agentd.AWBProxyRequest) (int, string) {
+			rec := &awbRecorder{Response: func(req agentd.AWBProxyRequest) (int, string) {
 				if strings.Contains(req.URL, "/api/ready") {
 					return http.StatusOK, `[{"id":"tcl-1","workspace":"tcl","status":"open"}]`
 				}
@@ -285,7 +285,7 @@ func TestAWBPickup_MetadataReachesLaunch(t *testing.T) {
 				}
 				return http.StatusOK, `{"id":"tcl-1","workspace":"tcl","status":"in_progress","assignees":["worker"],"metadata":{"agent":{"harness":"claude","model":"sonnet","effort":"high"}}}`
 			}}
-			t.Cleanup(agentd.SetAWBTransportForTest(rec.do))
+			t.Cleanup(agentd.SetAWBTransportForTest(rec.Do))
 			if mode == "recovered" {
 				selected, err := db.SelectAWBReadyDispatch("builders", "tcl", "tcl-1", db.NewAgentID())
 				require.NoError(t, err)

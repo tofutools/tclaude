@@ -290,9 +290,9 @@ func TestPeerTaskboardAttachmentsUnderGrants(t *testing.T) {
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
-	h.call = func(method, path string, body any) (int, string) {
+	h.Call = func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(view, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()
@@ -313,7 +313,7 @@ func TestPeerTaskboardAttachmentsUnderGrants(t *testing.T) {
 	staged := func(path string, task any, files ...[2]string) (int, string) {
 		t.Helper()
 		body, ct := taskMultipart(t, task, files...)
-		code, out := h.call("POST", "/api/peer-uploads", nil)
+		code, out := h.Call("POST", "/api/peer-uploads", nil)
 		require.Equal(t, 200, code, out)
 		var opened struct {
 			ID string `json:"id"`
@@ -322,18 +322,18 @@ func TestPeerTaskboardAttachmentsUnderGrants(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/api/peer-uploads/chunk?id="+opened.ID+"&offset=0", bytes.NewReader(body))
 		rec := testharness.Serve(view, req)
 		require.Equal(t, 200, rec.Code, rec.Body.String())
-		return h.finishUpload(t, opened.ID, path, ct)
+		return h.FinishUpload(t, opened.ID, path, ct)
 	}
 
 	// Read only: the list, but no attaching either way.
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	code, body := direct(nil, [2]string{"a.txt", "a"})
 	assert.Equal(t, http.StatusForbidden, code, body)
 	code, body = staged(attachPath, nil, [2]string{"a.txt", "a"})
 	assert.Equal(t, http.StatusForbidden, code, body)
 
 	// Write: a small file directly, a larger one staged.
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	code, body = direct(nil, [2]string{"a.txt", "small"})
 	require.Equal(t, http.StatusCreated, code, body)
 	big := strings.Repeat("0123456789abcdef", 4<<10) // 64 KiB, past one peer view request
@@ -345,14 +345,14 @@ func TestPeerTaskboardAttachmentsUnderGrants(t *testing.T) {
 	assert.Contains(t, withFiles.Attachments[1].AddedBy, "peer: ", "the peer's own change")
 
 	// Read back as JSON (the peer view carries JSON only), then detach.
-	code, body = h.call("GET", fmt.Sprintf("%s/%d", attachPath, withFiles.Attachments[1].ID), nil)
+	code, body = h.Call("GET", fmt.Sprintf("%s/%d", attachPath, withFiles.Attachments[1].ID), nil)
 	require.Equal(t, http.StatusOK, code)
 	var got struct {
 		Data []byte `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &got))
 	assert.Equal(t, big, string(got.Data))
-	code, body = h.call("DELETE", fmt.Sprintf("%s/%d", attachPath, withFiles.Attachments[0].ID), nil)
+	code, body = h.Call("DELETE", fmt.Sprintf("%s/%d", attachPath, withFiles.Attachments[0].ID), nil)
 	require.Equal(t, http.StatusOK, code, body)
 
 	// A task moved in from the peer with its files, under taskboard.transfer.
@@ -360,7 +360,7 @@ func TestPeerTaskboardAttachmentsUnderGrants(t *testing.T) {
 	in := map[string]any{"title": "moved with files", "origin": map[string]any{"group": "bobs", "task": "tk_00000001"}}
 	code, body = staged(transfer, in, [2]string{"shot.png", string(tbPNG)})
 	assert.Equal(t, http.StatusForbidden, code, "transfer-in takes taskboard.transfer: %s", body)
-	h.grant(t, agentd.PermTaskboardTransfer, "group=crew")
+	h.Grant(t, agentd.PermTaskboardTransfer, "group=crew")
 	code, body = staged(transfer, in, [2]string{"shot.png", string(tbPNG)})
 	require.Equal(t, http.StatusCreated, code, body)
 	var moved tbTaskWithFiles

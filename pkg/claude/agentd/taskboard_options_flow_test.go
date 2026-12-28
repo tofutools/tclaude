@@ -443,7 +443,7 @@ func TestPeerTaskboardOptions(t *testing.T) {
 	fh := newFedHarness(t)
 	saveTaskboardConfig(t, nil)
 	fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method string, body any) (int, string) {
 		t.Helper()
@@ -457,7 +457,7 @@ func TestPeerTaskboardOptions(t *testing.T) {
 
 	// The options grants alone read no tasks: the board's context leaves
 	// the group out.
-	h.grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
 	rec := testharness.Serve(view, testharness.JSONRequest(t, http.MethodGet, "/v1/taskboard/context", nil))
 	var ctx struct {
 		Groups []struct {
@@ -466,24 +466,24 @@ func TestPeerTaskboardOptions(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ctx))
 	assert.Empty(t, ctx.Groups, "options.read shows no board's tasks")
-	h.revoke(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Revoke(t, agentd.PermTaskboardOptionsRead, "group=crew")
 
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	code, body = call(http.MethodGet, nil)
 	assert.Equal(t, http.StatusForbidden, code, "reading tasks is not reading options: %s", body)
 	assert.Contains(t, body, agentd.PermTaskboardOptionsRead)
 	code, body = call(http.MethodPatch, patch)
 	assert.Equal(t, http.StatusForbidden, code, "writing tasks is not changing options: %s", body)
 
-	h.grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
 	code, body = call(http.MethodGet, nil)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, `"resolved"`)
 	code, body = call(http.MethodPatch, patch)
 	assert.Equal(t, http.StatusForbidden, code, "read does not write: %s", body)
 
-	h.grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
 	code, body = call(http.MethodPatch, patch)
 	require.Equal(t, http.StatusOK, code, body)
 	var v tbOptions
@@ -492,11 +492,11 @@ func TestPeerTaskboardOptions(t *testing.T) {
 	assert.Contains(t, v.UpdatedBy, "peer:", "the change is recorded as the peer's")
 
 	// taskboard.manage alone reads and changes them.
-	h.revoke(t, agentd.PermTaskboardOptionsWrite, "group=crew")
-	h.revoke(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Revoke(t, agentd.PermTaskboardOptionsWrite, "group=crew")
+	h.Revoke(t, agentd.PermTaskboardOptionsRead, "group=crew")
 	code, body = call(http.MethodGet, nil)
 	require.Equal(t, http.StatusForbidden, code, body)
-	h.grant(t, agentd.PermTaskboardManage, "group=crew")
+	h.Grant(t, agentd.PermTaskboardManage, "group=crew")
 	code, body = call(http.MethodGet, nil)
 	require.Equal(t, http.StatusOK, code, body)
 	code, body = call(http.MethodPut, map[string]any{"options": map[string]any{}, "version": v.Version})

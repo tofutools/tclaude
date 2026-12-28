@@ -43,19 +43,19 @@ func newTaskboardImportFlow(t *testing.T, member string) *taskboardHarness {
 	}))
 	t.Setenv("AWB_PASSWORD", "hunter2")
 	t.Setenv("LINEAR_API_KEY", "lin_api_testkey")
-	awb := &awbRecorder{response: func(req agentd.AWBProxyRequest) (int, string) {
+	awb := &awbRecorder{Response: func(req agentd.AWBProxyRequest) (int, string) {
 		id := req.URL[strings.LastIndex(req.URL, "/")+1:]
 		if id == "tcl-gone00" {
 			return http.StatusNotFound, `{"error":"not found"}`
 		}
 		return http.StatusOK, `{"id":"` + id + `","workspace":"tcl","title":"Title of ` + id + `","type":"task","status":"open"}`
 	}}
-	t.Cleanup(agentd.SetAWBTransportForTest(awb.do))
-	lin := &linearRecorder{response: func(call linearCall) (int, string) {
+	t.Cleanup(agentd.SetAWBTransportForTest(awb.Do))
+	lin := &linearRecorder{Response: func(call linearCall) (int, string) {
 		id, _ := call.Variables["id"].(string)
 		return http.StatusOK, issueJSON(id, "LIN")
 	}}
-	t.Cleanup(agentd.SetLinearTransportForTestJSON(lin.do))
+	t.Cleanup(agentd.SetLinearTransportForTestJSON(lin.Do))
 
 	h.agent(t, member)
 	h.f.HaveEnrolledAgent(member)

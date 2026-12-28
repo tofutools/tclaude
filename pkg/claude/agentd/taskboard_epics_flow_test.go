@@ -120,7 +120,7 @@ func TestPeerTaskboardEpicsUnderTaskboardGrants(t *testing.T) {
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
 	fh.F.HaveGroup("crew")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, tbEpicTask, string) {
 		t.Helper()
@@ -129,8 +129,8 @@ func TestPeerTaskboardEpicsUnderTaskboardGrants(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		return rec.Code, out, rec.Body.String()
 	}
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
-	h.grant(t, agentd.PermTaskboardWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardWrite, "group=crew")
 	code, epic, body := call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Peer epic", "kind": "epic"})
 	require.Equal(t, http.StatusCreated, code, body)
 	code, child, body := call("POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "child", "parent": epic.ID})

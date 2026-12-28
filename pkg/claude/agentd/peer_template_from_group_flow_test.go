@@ -26,16 +26,16 @@ func peerFromGroupFixture(t *testing.T) *peerProcessHarness {
 	h := newPeerProcessHarness(t)
 	_, err := db.SetAgentGroupOwnerScopes("crew", `{"groups.members.spawn":{"spawn_profile":["narrow-profile"]}}`)
 	require.NoError(t, err)
-	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, "proc-crew-member", "human"))
+	require.NoError(t, db.AddAgentGroupOwner(h.Group.ID, "proc-crew-member", "human"))
 	require.NoError(t, db.GrantAgentPermission("proc-crew-member", agentd.PermGroupsMembersStop, "human"))
 	// A member with grants and nothing else its profile would record.
 	h.F.HaveConvWithTitle("crew-quiet", "quiet")
 	h.F.HaveMemberWithRole("crew", "crew-quiet", "quiet")
 	require.NoError(t, db.GrantAgentPermission("crew-quiet", agentd.PermGroupsMembersStop, "human"))
 	h.F.HaveConvWithTitle("crew-outside-owner", "outside-owner")
-	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, "crew-outside-owner", "human"))
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermTemplatesManage, "")
+	require.NoError(t, db.AddAgentGroupOwner(h.Group.ID, "crew-outside-owner", "human"))
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermTemplatesManage, "")
 	return h
 }
 
@@ -43,12 +43,12 @@ func peerFromGroupFixture(t *testing.T) *peerProcessHarness {
 // approval), so a save reaches the checks pinned here.
 func grantLaunch(t *testing.T, h *peerProcessHarness) {
 	t.Helper()
-	h.grant(t, agentd.PermGroupsMembersSpawn, "")
-	h.grant(t, agentd.PermGroupsMembersSpawnAll, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawn, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawnAll, "")
 }
 
 func fromGroup(h *peerProcessHarness, name string, preview bool) (int, string) {
-	return h.call("POST", "/api/templates/from-group", map[string]any{"group": "crew", "template_name": name, "preview": preview})
+	return h.Call("POST", "/api/templates/from-group", map[string]any{"group": "crew", "template_name": name, "preview": preview})
 }
 
 func assertNoGroupPermissionSettings(t *testing.T, body string) {
@@ -67,9 +67,9 @@ func TestPeerTemplateFromGroupPreviewWithholdsWhatTheGroupDoesNotShow(t *testing
 	assertNoGroupPermissionSettings(t, body)
 
 	// Each shows under the grant that shows it on the group.
-	h.grant(t, agentd.PermGroupsSettingsOwnerScopes, "group=crew")
-	h.grant(t, agentd.PermGroupsOwnersManage, "group=crew")
-	h.grant(t, agentd.PermGroupsSettingsMemberPermissions, "group=crew")
+	h.Grant(t, agentd.PermGroupsSettingsOwnerScopes, "group=crew")
+	h.Grant(t, agentd.PermGroupsOwnersManage, "group=crew")
+	h.Grant(t, agentd.PermGroupsSettingsMemberPermissions, "group=crew")
 	code, body = fromGroup(h, "copy", true)
 	require.Equal(t, 200, code, body)
 	assert.Contains(t, body, "narrow-profile")

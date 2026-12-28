@@ -250,20 +250,20 @@ func TestBoardSetupTemplateImportChecked(t *testing.T) {
 func TestPeerBoardSetupClone(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	haveBoardSetup(t, h.F, "crew")
-	h.grant(t, agentd.PermGroupsClone, "group=crew")
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
+	h.Grant(t, agentd.PermGroupsClone, "group=crew")
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
 
-	code, body := h.call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew2", "no_clone_members": true})
+	code, body := h.Call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew2", "no_clone_members": true})
 	require.Equal(t, 200, code, body)
 	requireBareBoard(t, "crew2")
 
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
-	code, body = h.call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew3", "no_clone_members": true})
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
+	code, body = h.Call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew3", "no_clone_members": true})
 	require.Equal(t, 200, code, body)
 	requireBareBoard(t, "crew3")
 
-	h.grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
-	code, body = h.call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew4", "no_clone_members": true})
+	h.Grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	code, body = h.Call("POST", "/api/groups/crew/clone", map[string]any{"new_name": "crew4", "no_clone_members": true})
 	require.Equal(t, 200, code, body)
 	requireBoardSetup(t, "crew4")
 }
@@ -291,16 +291,16 @@ func TestPeerBoardSetupTemplateResnapshot(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	curated := stored("curated")
 	require.NotEmpty(t, curated)
-	code, body = h.call("POST", "/api/templates/from-group", map[string]any{"group": "crew", "template_name": "curated", "update": true})
+	code, body = h.Call("POST", "/api/templates/from-group", map[string]any{"group": "crew", "template_name": "curated", "update": true})
 	require.Equal(t, 200, code, body)
 	assert.Equal(t, curated, stored("curated"), "the re-snapshot keeps the template's setup")
 
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	code, body = fromGroup(h, "peer-tasks", false)
 	require.Equal(t, 201, code, body)
 	assert.Empty(t, stored("peer-tasks"), "reading the board's tasks is not reading its options")
 
-	h.grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
 	code, body = fromGroup(h, "peer-read", false)
 	require.Equal(t, 201, code, body)
 	assert.NotEmpty(t, stored("peer-read"), "a peer that reads the board's options gets the setup")
@@ -315,10 +315,10 @@ func TestPeerBoardSetupTemplateDeploy(t *testing.T) {
 		"taskboard": map[string]any{"columns": []map[string]any{{"slug": "review", "label": "Review"}}},
 	})
 	require.Less(t, rec.Code, 300, rec.Body.String())
-	h.grant(t, agentd.PermTemplatesUse, "")
-	h.grant(t, agentd.PermNodeGroupsCreate, "")
-	h.grant(t, agentd.PermGroupsMembersSpawn, "")
-	code, body := h.call("POST", "/api/templates/boarded/instantiate", map[string]any{"group_name": "boarded-team"})
+	h.Grant(t, agentd.PermTemplatesUse, "")
+	h.Grant(t, agentd.PermNodeGroupsCreate, "")
+	h.Grant(t, agentd.PermGroupsMembersSpawn, "")
+	code, body := h.Call("POST", "/api/templates/boarded/instantiate", map[string]any{"group_name": "boarded-team"})
 	require.Less(t, code, 300, body)
 	agentd.WaitForBackgroundForTest()
 	g, err := db.GetAgentGroupByName("boarded-team")
@@ -333,12 +333,12 @@ func TestPeerBoardSetupTemplateDeploy(t *testing.T) {
 // peerDownloadAll stages path for the peer and reads the whole file back.
 func peerDownloadAll(t *testing.T, h *peerProcessHarness, path string) []byte {
 	t.Helper()
-	code, body := h.stage(t, path)
+	code, body := h.Stage(t, path)
 	require.Equal(t, http.StatusOK, code, body)
 	id := stagedID(t, body)
 	var out []byte
 	for {
-		code, body = h.call("GET", "/api/peer-downloads/"+id+"?offset="+strconv.Itoa(len(out)), nil)
+		code, body = h.Call("GET", "/api/peer-downloads/"+id+"?offset="+strconv.Itoa(len(out)), nil)
 		require.Equal(t, http.StatusOK, code, body)
 		var chunk struct {
 			Size int64  `json:"size"`
@@ -358,9 +358,9 @@ func peerDownloadAll(t *testing.T, h *peerProcessHarness, path string) []byte {
 func TestPeerBoardSetupGroupExport(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	haveBoardSetup(t, h.F, "crew")
-	h.grant(t, agentd.PermGroupsExport, "group=crew")
-	h.grant(t, agentd.PermSessionsFilesRead, "group=crew")
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsExport, "group=crew")
+	h.Grant(t, agentd.PermSessionsFilesRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	carries := func() bool {
 		t.Helper()
 		archive := peerDownloadAll(t, h, "/api/groups/crew/export?format=zip")
@@ -379,7 +379,7 @@ func TestPeerBoardSetupGroupExport(t *testing.T) {
 		return false
 	}
 	assert.False(t, carries(), "taskboard.read alone carries no board setup")
-	h.grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsRead, "group=crew")
 	assert.True(t, carries(), "taskboard.options.read carries it")
 }
 

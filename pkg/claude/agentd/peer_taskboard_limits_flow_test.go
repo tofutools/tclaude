@@ -34,7 +34,7 @@ func newPeerLimitsHarness(t *testing.T) *peerLimitsHarness {
 	fh := newFedHarness(t)
 	saveTaskboardConfig(t, nil)
 	fh.F.HaveGroup("crew")
-	h := &peerLimitsHarness{peerProcessHarness: &peerProcessHarness{fedHarness: fh},
+	h := &peerLimitsHarness{peerProcessHarness: &peerProcessHarness{FedHarness: fh},
 		view: agentd.PeerViewHandler(fh.Peer.Id.ID()), first: "tb-peer-lim-first-1111", second: "tb-peer-lim-second-2222"}
 	for _, conv := range []string{h.first, h.second} {
 		fh.F.HaveConvWithTitle(conv, conv)
@@ -91,7 +91,7 @@ func (h *peerLimitsHarness) assign(t *testing.T, id, to string, extra map[string
 func TestPeerTaskboardLimitQueue(t *testing.T) {
 	h := newPeerLimitsHarness(t)
 	for _, slug := range []string{agentd.PermTaskboardWrite, agentd.PermTaskboardAssign} {
-		h.grant(t, slug, "group=crew")
+		h.Grant(t, slug, "group=crew")
 	}
 	h.options(t, map[string]string{"limits.in_progress.max": "1"})
 
@@ -148,7 +148,7 @@ func TestPeerTaskboardLimitQueue(t *testing.T) {
 func TestPeerTaskboardLimitColumn(t *testing.T) {
 	h := newPeerLimitsHarness(t)
 	for _, slug := range []string{agentd.PermTaskboardWrite, agentd.PermTaskboardAssign, agentd.PermTaskboardColumns} {
-		h.grant(t, slug, "group=crew")
+		h.Grant(t, slug, "group=crew")
 	}
 	code, body := h.bob(t, http.MethodPost, "/v1/groups/crew/taskboard/columns", map[string]any{"label": "In review"})
 	require.Equal(t, http.StatusCreated, code, body)
@@ -185,7 +185,7 @@ func TestPeerTaskboardLimitColumn(t *testing.T) {
 func TestPeerTaskboardLimitRefuseWarnAndOver(t *testing.T) {
 	h := newPeerLimitsHarness(t)
 	for _, slug := range []string{agentd.PermTaskboardWrite, agentd.PermTaskboardAssign} {
-		h.grant(t, slug, "group=crew")
+		h.Grant(t, slug, "group=crew")
 	}
 	h.options(t, map[string]string{"limits.in_progress.max": "1", "limits.at_limit": "refuse", "events.limit_reached.to": "owners"})
 	// first, an owner, hears of the board's full lanes.
@@ -206,7 +206,7 @@ func TestPeerTaskboardLimitRefuseWarnAndOver(t *testing.T) {
 	assert.Nil(t, h.show(t, task).Assignee, "refused, nothing changed")
 
 	// Its agent follows the limit, even once its node may go over.
-	h.grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
 	reply := agentPeerViewExchange(t, h.Peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+task+"/assign",
 		map[string]any{"to": h.second, "over_limit": true})
@@ -230,8 +230,8 @@ func TestPeerTaskboardLimitRefuseWarnAndOver(t *testing.T) {
 	assert.Equal(t, 1, tbCountSubjects(tbInboxSubjects(t, h.first), "let in over the limit by peer: the operator of"))
 
 	// taskboard.manage covers it too.
-	h.revoke(t, agentd.PermTaskboardOptionsWrite, "group=crew")
-	h.grant(t, agentd.PermTaskboardManage, "group=crew")
+	h.Revoke(t, agentd.PermTaskboardOptionsWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardManage, "group=crew")
 	more := h.add(t, "managed over")
 	code, body = h.bob(t, http.MethodPost, "/v1/taskboard/tasks/"+more+"/assign", map[string]any{"to": h.first, "over_limit": true})
 	assert.Equal(t, "over", tbDecodeLimit(t, code, body, http.StatusOK).Limit.Action)
@@ -250,7 +250,7 @@ func TestPeerTaskboardLimitRefuseWarnAndOver(t *testing.T) {
 // limit; its agent still follows it.
 func TestPeerTaskboardLimitUnrestricted(t *testing.T) {
 	h := newPeerLimitsHarness(t)
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	h.options(t, map[string]string{"limits.in_progress.max": "1", "limits.at_limit": "refuse"})
 	code, body := h.assign(t, h.add(t, "holds the slot"), h.first, nil)
 	require.Equal(t, http.StatusOK, code, body)
@@ -266,7 +266,7 @@ func TestPeerTaskboardLimitUnrestricted(t *testing.T) {
 	// the assign grant (and the say over the options), only the limit
 	// refuses it.
 	for _, slug := range []string{agentd.PermTaskboardAssign, agentd.PermTaskboardOptionsWrite} {
-		h.grant(t, slug, "group=crew")
+		h.Grant(t, slug, "group=crew")
 	}
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
 	reply := agentPeerViewExchange(t, h.Peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+h.add(t, "agent's")+"/assign",
@@ -281,7 +281,7 @@ func TestPeerTaskboardLimitUnrestricted(t *testing.T) {
 func TestPeerTaskboardLimitCLIOverLimit(t *testing.T) {
 	h := newPeerLimitsHarness(t)
 	for _, slug := range []string{agentd.PermTaskboardWrite, agentd.PermTaskboardAssign} {
-		h.grant(t, slug, "group=crew")
+		h.Grant(t, slug, "group=crew")
 	}
 	h.options(t, map[string]string{"limits.in_progress.max": "1", "limits.at_limit": "refuse"})
 	code, body := h.assign(t, h.add(t, "holds the slot"), h.first, nil)
@@ -315,7 +315,7 @@ func TestPeerTaskboardLimitCLIOverLimit(t *testing.T) {
 	assert.NotEqual(t, 0, rc, "no say over bob's options: out=%s err=%s", out, errOut)
 	assert.Contains(t, errOut, "only an operator")
 
-	h.grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
+	h.Grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
 	rc, out, errOut = run("assign", task, "--to", h.second, "--peer", "bob", "--over-limit")
 	require.Equal(t, 0, rc, "out=%s err=%s", out, errOut)
 	assert.Contains(t, out, "over the limit")
@@ -331,7 +331,7 @@ func TestPeerTaskboardLimitMoveToGroup(t *testing.T) {
 	h.F.HaveMember("ops", h.first)
 	for _, grant := range [][2]string{{agentd.PermTaskboardAssign, "group=crew"}, {agentd.PermTaskboardManage, "group=crew"},
 		{agentd.PermTaskboardTransfer, "group=ops"}, {agentd.PermTaskboardWrite, "group=ops"}, {agentd.PermTaskboardAssign, "group=ops"}} {
-		h.grant(t, grant[0], grant[1])
+		h.Grant(t, grant[0], grant[1])
 	}
 	rec := fedHuman(t, h.F, http.MethodPatch, "/v1/groups/ops/taskboard/options",
 		map[string]any{"set": map[string]string{"limits.in_progress.max": "1"}})

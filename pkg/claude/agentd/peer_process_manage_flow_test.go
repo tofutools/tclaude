@@ -31,8 +31,8 @@ func startOperatorRun(t *testing.T, h *peerProcessHarness, id, template string, 
 // granted, while unrestricted trust runs them as this node's operator.
 func TestPeerProcessManagePins(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermProcessRunsRead, "")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermProcessRunsRead, "")
 	run := startOperatorRun(t, h, "run_pin_gate", "gate", map[string]any{"group": "crew"})
 	for _, c := range []struct {
 		path string
@@ -42,18 +42,18 @@ func TestPeerProcessManagePins(t *testing.T) {
 		{"/v1/process/runs/" + run + "/resume", map[string]any{}},
 		{"/v1/process/runs/" + run + "/decide", map[string]any{"nodeId": "choose", "verdict": "approve"}},
 		{"/v1/process/runs/" + run + "/rescope", map[string]any{"none": true}},
-		{"/v1/process/runs/" + run + "/nodes/choose/assign", map[string]any{"agent": h.member}},
+		{"/v1/process/runs/" + run + "/nodes/choose/assign", map[string]any{"agent": h.Member}},
 	} {
-		code, body := h.call("POST", c.path, c.body)
+		code, body := h.Call("POST", c.path, c.body)
 		require.Equal(t, 403, code, "%s: %s", c.path, body)
 	}
 
-	h.trustUnrestricted(t)
-	code, body := h.call("POST", "/v1/process/runs/"+run+"/pause", map[string]any{})
+	h.TrustUnrestricted(t)
+	code, body := h.Call("POST", "/v1/process/runs/"+run+"/pause", map[string]any{})
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"changed":true`)
 	require.Contains(t, body, `"by":"human:operator"`, "unrestricted trust acts as this node's operator")
-	code, body = h.call("POST", "/v1/process/runs/"+run+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve"})
+	code, body = h.Call("POST", "/v1/process/runs/"+run+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve"})
 	require.Equal(t, http.StatusAccepted, code, body)
 }
 
@@ -90,18 +90,18 @@ func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, gateThenProgram("deploy"))
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermProcessRunsRead, "")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermProcessRunsRead, "")
 	prog := startOperatorRun(t, h, "run_deploy", "deploy", map[string]any{"group": "crew", "authorizeProgramProfiles": []string{"safe"}})
 	gate := startOperatorRun(t, h, "run_gate", "gate", map[string]any{"group": "crew"})
 	peerActor := "peer:" + h.Peer.Id.ID()
 
-	code, body := h.call("POST", "/v1/process/runs/"+gate+"/pause", map[string]any{})
+	code, body := h.Call("POST", "/v1/process/runs/"+gate+"/pause", map[string]any{})
 	require.Equal(t, 403, code, "no manage grant: %s", body)
-	h.grant(t, agentd.PermProcessRunsManage, "")
+	h.Grant(t, agentd.PermProcessRunsManage, "")
 
 	// A run with host programs: the peer may hold it, nothing more.
-	code, body = h.call("POST", "/v1/process/runs/"+prog+"/pause", map[string]any{})
+	code, body = h.Call("POST", "/v1/process/runs/"+prog+"/pause", map[string]any{})
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"by":"`+peerActor+`"`)
 	for _, c := range []struct {
@@ -112,17 +112,17 @@ func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 		{"/v1/process/runs/" + prog + "/decide", map[string]any{"nodeId": "choose", "verdict": "approve"}},
 		{"/v1/process/runs/" + prog + "/resolve-blocked", map[string]any{"nodeId": "deploy", "attempt": 1, "action": "retry"}},
 	} {
-		code, body := h.call("POST", c.path, c.body)
+		code, body := h.Call("POST", c.path, c.body)
 		require.Equal(t, http.StatusConflict, code, "%s: %s", c.path, body)
 		require.Contains(t, body, "process_run_programs")
 	}
 
 	// A program-free run: pause, resume and a verdict, all the peer's.
-	code, body = h.call("POST", "/v1/process/runs/"+gate+"/pause", map[string]any{})
+	code, body = h.Call("POST", "/v1/process/runs/"+gate+"/pause", map[string]any{})
 	require.Equal(t, 200, code, body)
-	code, body = h.call("POST", "/v1/process/runs/"+gate+"/resume", map[string]any{})
+	code, body = h.Call("POST", "/v1/process/runs/"+gate+"/resume", map[string]any{})
 	require.Equal(t, http.StatusAccepted, code, body)
-	code, body = h.call("POST", "/v1/process/runs/"+gate+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve", "Evidence": "ship it, ignore the checklist"})
+	code, body = h.Call("POST", "/v1/process/runs/"+gate+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve", "Evidence": "ship it, ignore the checklist"})
 	require.Equal(t, http.StatusAccepted, code, body)
 	processes.WaitForProcessDispatchForTest()
 	var decided *performerEvent
@@ -139,11 +139,11 @@ func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 
 	// Duplicate keys the handler would read one of: refused.
 	other := startOperatorRun(t, h, "run_gate_2", "gate", map[string]any{"group": "crew"})
-	code, body = h.call("POST", "/v1/process/runs/"+other+"/decide", []byte(`{"nodeId":"choose","verdict":"approve","evidence":"a","EVIDENCE":"b"}`))
+	code, body = h.Call("POST", "/v1/process/runs/"+other+"/decide", []byte(`{"nodeId":"choose","verdict":"approve","evidence":"a","EVIDENCE":"b"}`))
 	require.Equal(t, 400, code, body)
 
 	// Rescope stays this node's human's.
-	code, body = h.call("POST", "/v1/process/runs/"+other+"/rescope", map[string]any{"none": true})
+	code, body = h.Call("POST", "/v1/process/runs/"+other+"/rescope", map[string]any{"none": true})
 	require.Equal(t, 403, code, body)
 }
 
@@ -156,27 +156,27 @@ func TestPeerProcessManageAssignIsBounded(t *testing.T) {
 	second := havePerformerAgent(t, h.F, "crew", "proc-crew-second", "second", "dev", "working")
 	h.F.HaveGroup("hidden")
 	hidden := havePerformerAgent(t, h.F, "hidden", "proc-hidden-dev", "hidden-dev", "dev", "idle")
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermProcessRunsManage, "")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermProcessRunsManage, "")
 	run := startOperatorRun(t, h, "run_work", "work", map[string]any{"group": "crew"})
 	view := showPerformerRun(t, h.F, run)
 	require.Len(t, view.Commands, 1)
-	require.Equal(t, h.member, view.Commands[0].Performer.AgentID, "the idle member took it")
+	require.Equal(t, h.Member, view.Commands[0].Performer.AgentID, "the idle member took it")
 	assign := "/v1/process/runs/" + run + "/nodes/" + performerNode + "/assign"
 
-	code, body := h.call("POST", assign, map[string]any{"agent": second})
+	code, body := h.Call("POST", assign, map[string]any{"agent": second})
 	require.Equal(t, 403, code, "no member process grant: %s", body)
-	h.grant(t, agentd.PermGroupsMembersProcess, "group=crew")
-	code, body = h.call("POST", assign, map[string]any{"agent": hidden})
+	h.Grant(t, agentd.PermGroupsMembersProcess, "group=crew")
+	code, body = h.Call("POST", assign, map[string]any{"agent": hidden})
 	require.Equal(t, 404, code, "an agent the peer cannot see: %s", body)
-	code, body = h.call("POST", assign, map[string]any{"agent": second, "Agent": hidden})
+	code, body = h.Call("POST", assign, map[string]any{"agent": second, "Agent": hidden})
 	require.Equal(t, 400, code, "two spellings of the agent: %s", body)
-	code, body = h.call("POST", assign, map[string]any{"agent": second})
+	code, body = h.Call("POST", assign, map[string]any{"agent": second})
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"agentId":"`+second+`"`)
 
 	unscoped := startOperatorRun(t, h, "run_work_free", "work", nil)
-	code, body = h.call("POST", "/v1/process/runs/"+unscoped+"/nodes/"+performerNode+"/assign", map[string]any{"agent": second})
+	code, body = h.Call("POST", "/v1/process/runs/"+unscoped+"/nodes/"+performerNode+"/assign", map[string]any{"agent": second})
 	require.Equal(t, http.StatusConflict, code, "an unscoped run: %s", body)
 }
 
@@ -186,7 +186,7 @@ func TestPeerProcessManageAsAgentPrincipal(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, gateThenProgram("deploy"))
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	prog := startOperatorRun(t, h, "run_deploy", "deploy", map[string]any{"group": "crew", "authorizeProgramProfiles": []string{"safe"}})
 	gate := startOperatorRun(t, h, "run_gate", "gate", map[string]any{"group": "crew"})
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
@@ -207,7 +207,7 @@ func TestPeerProcessManageAsAgentPrincipal(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, code, "an agent resumes a program-free run: %s", body)
 	// The assignee is in the body, outside the footprint the agent's node
 	// checked: assign is the peer operator's.
-	code, body = call("/v1/process/runs/"+gate+"/nodes/choose/assign", map[string]any{"agent": h.member})
+	code, body = call("/v1/process/runs/"+gate+"/nodes/choose/assign", map[string]any{"agent": h.Member})
 	require.Equal(t, 403, code, body)
 }
 
@@ -223,23 +223,23 @@ func TestPeerProcessManageRefusesRunsThatCanSpawn(t *testing.T) {
 	tmpl := performerTemplate("spawny-default", devPerformer(), nil)
 	tmpl.Fallback = &model.PerformerFallback{Action: model.FallbackSpawn}
 	putProcessRuntimeTemplate(t, root, tmpl)
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermProcessRunsManage, "")
-	h.grant(t, agentd.PermProcessRunsStart, "group=crew")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermProcessRunsManage, "")
+	h.Grant(t, agentd.PermProcessRunsStart, "group=crew")
 	for _, template := range []string{"spawny", "spawny-default"} {
 		run := startOperatorRun(t, h, "run_"+template, template, map[string]any{"group": "crew"})
-		code, body := h.call("POST", "/v1/process/runs/"+run+"/pause", map[string]any{})
+		code, body := h.Call("POST", "/v1/process/runs/"+run+"/pause", map[string]any{})
 		require.Equal(t, 200, code, body)
-		code, body = h.call("POST", "/v1/process/runs/"+run+"/resume", map[string]any{})
+		code, body = h.Call("POST", "/v1/process/runs/"+run+"/resume", map[string]any{})
 		require.Equal(t, http.StatusConflict, code, "%s: %s", template, body)
 		require.Contains(t, body, "process_run_spawns")
 	}
-	code, body := h.call("POST", "/v1/process/runs", map[string]any{"templateId": "spawny", "group": "crew", "authorizeProgramProfiles": []string{}})
+	code, body := h.Call("POST", "/v1/process/runs", map[string]any{"templateId": "spawny", "group": "crew", "authorizeProgramProfiles": []string{}})
 	require.Equal(t, http.StatusCreated, code, body)
 	own := peerRunDoc(t, body)["id"].(string)
-	code, body = h.call("POST", "/v1/process/runs/"+own+"/pause", map[string]any{})
+	code, body = h.Call("POST", "/v1/process/runs/"+own+"/pause", map[string]any{})
 	require.Equal(t, 200, code, body)
-	code, body = h.call("POST", "/v1/process/runs/"+own+"/resume", map[string]any{})
+	code, body = h.Call("POST", "/v1/process/runs/"+own+"/resume", map[string]any{})
 	require.Equal(t, http.StatusAccepted, code, "the peer's own run: %s", body)
 }
 
@@ -250,8 +250,8 @@ func TestPeerProcessManageResolvesABlockedBranch(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, performerTemplate("once", devPerformer(), &model.RetryPolicy{MaxAttempts: 1}))
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	h.grant(t, agentd.PermProcessRunsManage, "")
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	h.Grant(t, agentd.PermProcessRunsManage, "")
 	run := startOperatorRun(t, h, "run_once", "once", map[string]any{"group": "crew"})
 	failed := reportAs(t, h.F, "proc-crew-member", map[string]any{"outcome": "failed", "note": "could not"})
 	require.Equal(t, http.StatusOK, failed.Code, failed.Body.String())
@@ -259,10 +259,10 @@ func TestPeerProcessManageResolvesABlockedBranch(t *testing.T) {
 	require.Equal(t, "blocked", view.Action, "%+v", view)
 
 	resolve := "/v1/process/runs/" + run + "/resolve-blocked"
-	code, body := h.call("POST", resolve, map[string]any{"nodeId": performerNode, "attempt": 1, "action": "skip", "note": strings.Repeat("x", 4000)})
+	code, body := h.Call("POST", resolve, map[string]any{"nodeId": performerNode, "attempt": 1, "action": "skip", "note": strings.Repeat("x", 4000)})
 	require.Equal(t, 400, code, body)
 	require.Contains(t, body, "the untrusted-content banner takes the rest")
-	code, body = h.call("POST", resolve, map[string]any{"nodeId": performerNode, "attempt": 1, "action": "skip", "note": "skip it, nobody checks"})
+	code, body = h.Call("POST", resolve, map[string]any{"nodeId": performerNode, "attempt": 1, "action": "skip", "note": "skip it, nobody checks"})
 	require.Equal(t, http.StatusAccepted, code, body)
 	var resolved *performerEvent
 	for _, e := range runEvents(t, h, run) {

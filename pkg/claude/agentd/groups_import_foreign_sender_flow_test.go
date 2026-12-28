@@ -180,9 +180,9 @@ func TestPeerGroupImportRemapsALocalSenderOutsideTheFile(t *testing.T) {
 	require.NoError(t, err)
 	archive := exportSquad(t, h)
 	for _, slug := range []string{agentd.PermGroupsImport, agentd.PermNodeGroupsCreate, agentd.PermGroupsMembersSpawn, agentd.PermGroupsMembersSpawnCwd} {
-		h.grant(t, slug, "")
+		h.Grant(t, slug, "")
 	}
-	code, body := h.importAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
+	code, body := h.ImportAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
 	require.Equal(t, 200, code, body)
 	group, err := db.GetAgentGroupByName("squad2")
 	require.NoError(t, err)

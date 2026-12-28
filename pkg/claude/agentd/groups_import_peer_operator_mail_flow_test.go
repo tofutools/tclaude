@@ -55,9 +55,9 @@ func TestPeerGroupImportNamesTheFilesOperator(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	archive := operatorMailSquad(t, h)
 	for _, slug := range []string{agentd.PermGroupsImport, agentd.PermNodeGroupsCreate, agentd.PermGroupsMembersSpawn, agentd.PermGroupsMembersSpawnCwd} {
-		h.grant(t, slug, "")
+		h.Grant(t, slug, "")
 	}
-	inspectCode, inspect := h.importAs(t, archive, "/api/groups/import/inspect?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
+	inspectCode, inspect := h.ImportAs(t, archive, "/api/groups/import/inspect?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
 	require.Equal(t, 200, inspectCode, inspect)
 	var preview struct {
 		FileWarnings []string `json:"file_warnings"`
@@ -65,7 +65,7 @@ func TestPeerGroupImportNamesTheFilesOperator(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(inspect), &preview))
 	assert.Contains(t, strings.Join(preview.FileWarnings, "\n"), "1 archived message from the operator of the file", "the preview says the operator's mail lands from another sender: %s", inspect)
 
-	code, body := h.importAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
+	code, body := h.ImportAs(t, archive, "/api/groups/import?"+url.Values{"into": {t.TempDir()}, "as": {"squad2"}}.Encode())
 	require.Equal(t, 200, code, body)
 	from, agentID := landedFrom(t, "squad2")
 	assert.Equal(t, db.ChatImportedOperator, from)

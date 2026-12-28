@@ -25,7 +25,7 @@ func TestPeerTaskboardMoveToGroup(t *testing.T) {
 	require.NoError(t, config.Save(cfg))
 	fh.F.HaveGroup("crew")
 	fh.F.HaveGroup("ops")
-	h := &peerProcessHarness{fedHarness: fh}
+	h := &peerProcessHarness{FedHarness: fh}
 	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
@@ -44,7 +44,7 @@ func TestPeerTaskboardMoveToGroup(t *testing.T) {
 
 	// Reading crew, but no transfer on ops: ops answers as a missing group
 	// does, so group names do not leak.
-	h.grant(t, agentd.PermTaskboardRead, "group=crew")
+	h.Grant(t, agentd.PermTaskboardRead, "group=crew")
 	code, body = call("POST", path, map[string]any{"group": "ops", "clone": true})
 	assert.Equal(t, http.StatusNotFound, code, body)
 	code, missing := call("POST", path, map[string]any{"group": "nope", "clone": true})
@@ -53,7 +53,7 @@ func TestPeerTaskboardMoveToGroup(t *testing.T) {
 
 	// Transfer on ops: a clone goes through on read alone. Transfer does not
 	// show ops' board.
-	h.grant(t, agentd.PermTaskboardTransfer, "group=ops")
+	h.Grant(t, agentd.PermTaskboardTransfer, "group=ops")
 	code, ctx := call("GET", "/v1/taskboard/context", nil)
 	require.Equal(t, http.StatusOK, code, ctx)
 	assert.Contains(t, ctx, `"group":"crew"`)
@@ -64,7 +64,7 @@ func TestPeerTaskboardMoveToGroup(t *testing.T) {
 	// A move also takes manage on crew.
 	code, body = call("POST", path, map[string]any{"group": "ops"})
 	assert.Equal(t, http.StatusForbidden, code, body)
-	h.grant(t, agentd.PermTaskboardManage, "group=crew")
+	h.Grant(t, agentd.PermTaskboardManage, "group=crew")
 	code, body = call("POST", path, map[string]any{"group": "ops"})
 	require.Equal(t, http.StatusOK, code, body)
 	var out struct {

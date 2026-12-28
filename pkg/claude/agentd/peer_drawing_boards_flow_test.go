@@ -26,7 +26,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 			require.NoError(t, db.SetCollabDrawingBoardGroup(id, groupID))
 		}
 	}
-	drawingBoard("plan", h.group.ID)
+	drawingBoard("plan", h.Group.ID)
 	drawingBoard("hidden", sec.ID)
 	drawingBoard("loose", 0)
 	outsider := havePerformerAgent(t, h.F, "secret", "sec-conv", "sec", "dev", "idle")
@@ -34,7 +34,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	require.NoError(t, err)
 	list := func() []string {
 		t.Helper()
-		code, body := h.call("GET", "/api/drawing-boards", nil)
+		code, body := h.Call("GET", "/api/drawing-boards", nil)
 		require.Equal(t, 200, code, body)
 		var got struct {
 			DrawingBoards []struct{ ID string } `json:"drawingBoards"`
@@ -51,7 +51,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	// per-group grants, so they must list both slugs.
 	viewGrants := func() []any {
 		t.Helper()
-		code, body := h.call("GET", "/api/groups", nil)
+		code, body := h.Call("GET", "/api/groups", nil)
 		require.Equal(t, 200, code, body)
 		var got struct {
 			PeerView struct {
@@ -62,12 +62,12 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 		return got.PeerView.Groups["crew"]
 	}
 
-	code, body := h.call("GET", "/api/drawing-boards", nil)
+	code, body := h.Call("GET", "/api/drawing-boards", nil)
 	require.Equal(t, 403, code, "no grant: %s", body)
-	h.grant(t, agentd.PermGroupsResourcesRead, "group=crew")
+	h.Grant(t, agentd.PermGroupsResourcesRead, "group=crew")
 	require.Contains(t, viewGrants(), agentd.PermGroupsResourcesRead, "the page shows the group's drawing boards read-only")
 	require.Equal(t, []string{"plan"}, list(), "only a drawing board in a group the peer reads")
-	code, body = h.call("GET", "/api/drawing-boards/plan", nil)
+	code, body = h.Call("GET", "/api/drawing-boards/plan", nil)
 	require.Equal(t, 200, code, body)
 	var read map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(body), &read))
@@ -76,22 +76,22 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	require.NotContains(t, read, "group_members", "the roster takes groups.roster.read")
 	require.JSONEq(t, `[]`, string(read["participants"]), "invited agents may be any group's")
 	for _, id := range []string{"hidden", "loose", "nope"} {
-		code, body = h.call("GET", "/api/drawing-boards/"+id, nil)
+		code, body = h.Call("GET", "/api/drawing-boards/"+id, nil)
 		require.Equal(t, 404, code, "%s: %s", id, body)
 	}
-	code, body = h.call("PATCH", "/api/drawing-boards/plan", edit)
+	code, body = h.Call("PATCH", "/api/drawing-boards/plan", edit)
 	require.Equal(t, 403, code, "reading is not editing: %s", body)
-	code, body = h.call("POST", "/api/drawing-boards", map[string]any{"title": "new", "group": "crew"})
+	code, body = h.Call("POST", "/api/drawing-boards", map[string]any{"title": "new", "group": "crew"})
 	require.Equal(t, 403, code, body)
 
-	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
-	code, body = h.call("GET", "/api/drawing-boards/plan", nil)
+	h.Grant(t, agentd.PermGroupsRosterRead, "group=crew")
+	code, body = h.Call("GET", "/api/drawing-boards/plan", nil)
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, `"group_members"`, "shown with the roster grant")
 
-	h.grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
+	h.Grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
 	require.Contains(t, viewGrants(), agentd.PermGroupsResourcesWrite, "the page lets the peer edit them")
-	code, body = h.call("PATCH", "/api/drawing-boards/plan", edit)
+	code, body = h.Call("PATCH", "/api/drawing-boards/plan", edit)
 	require.Equal(t, 200, code, body)
 	elems, err := db.ListCollabDrawingBoardElements("plan", -1)
 	require.NoError(t, err)
@@ -99,25 +99,25 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	b, err := db.GetCollabDrawingBoard("plan")
 	require.NoError(t, err)
 	require.Equal(t, "operator@"+h.Peer.Id.ID(), b.UpdatedBy, "authored as the peer's operator")
-	code, body = h.call("PATCH", "/api/drawing-boards/hidden", edit)
+	code, body = h.Call("PATCH", "/api/drawing-boards/hidden", edit)
 	require.Equal(t, 404, code, body)
-	code, body = h.call("POST", "/api/drawing-boards/plan/title", map[string]any{"title": "Plan"})
+	code, body = h.Call("POST", "/api/drawing-boards/plan/title", map[string]any{"title": "Plan"})
 	require.Equal(t, 200, code, body)
 
 	// Created only in a group it writes; moved only between two such groups,
 	// never out of every group.
 	for _, g := range []string{"", "secret"} {
-		code, body = h.call("POST", "/api/drawing-boards", map[string]any{"title": "new", "group": g})
+		code, body = h.Call("POST", "/api/drawing-boards", map[string]any{"title": "new", "group": g})
 		require.Equal(t, 403, code, "%q: %s", g, body)
 	}
-	code, body = h.call("POST", "/api/drawing-boards", map[string]any{"id": "hidden", "title": "notes", "group": "crew"})
+	code, body = h.Call("POST", "/api/drawing-boards", map[string]any{"id": "hidden", "title": "notes", "group": "crew"})
 	require.Equal(t, 201, code, "the peer's id is not used, so it probes nothing: %s", body)
 	for _, g := range []string{"", "other"} {
-		code, body = h.call("POST", "/api/drawing-boards/notes/group", map[string]any{"group": g})
+		code, body = h.Call("POST", "/api/drawing-boards/notes/group", map[string]any{"group": g})
 		require.Equal(t, 403, code, "%q: %s", g, body)
 	}
-	h.grant(t, agentd.PermGroupsResourcesWrite, "group=other")
-	code, body = h.call("POST", "/api/drawing-boards/notes/group", map[string]any{"group": "other"})
+	h.Grant(t, agentd.PermGroupsResourcesWrite, "group=other")
+	code, body = h.Call("POST", "/api/drawing-boards/notes/group", map[string]any{"group": "other"})
 	require.Equal(t, 200, code, body)
 	moved, err := db.GetCollabDrawingBoard("notes")
 	require.NoError(t, err)
@@ -128,15 +128,15 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 		{"DELETE", "/api/drawing-boards/plan"}, {"GET", "/api/drawing-boards/plan/snapshot"}, {"POST", "/api/drawing-boards/plan/undo"},
 		{"POST", "/api/drawing-boards/plan/events"}, {"POST", "/api/drawing-boards/plan/view"}, {"POST", "/api/drawing-boards/plan/participants"},
 	} {
-		code, body = h.call(req.method, req.path, map[string]any{})
+		code, body = h.Call(req.method, req.path, map[string]any{})
 		require.Equal(t, 403, code, "%s %s stays local: %s", req.method, req.path, body)
 	}
 	_, err = db.GetCollabDrawingBoard("plan")
 	require.NoError(t, err, "not deleted")
 
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	require.ElementsMatch(t, []string{"plan", "hidden", "loose", "notes"}, list(), "unrestricted trust lists as this node's operator does")
-	code, body = h.call("PATCH", "/api/drawing-boards/loose", map[string]any{"elements": []map[string]any{rect("dot", 1, 2, 0)}})
+	code, body = h.Call("PATCH", "/api/drawing-boards/loose", map[string]any{"elements": []map[string]any{rect("dot", 1, 2, 0)}})
 	require.Equal(t, 200, code, body)
 	loose, err := db.GetCollabDrawingBoard("loose")
 	require.NoError(t, err)
@@ -149,13 +149,13 @@ func TestPeerDrawingBoardsHonorOperatorLocks(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	_, err := db.CreateCollabDrawingBoard("plan", "plan", "operator", 500)
 	require.NoError(t, err)
-	require.NoError(t, db.SetCollabDrawingBoardGroup("plan", h.group.ID))
+	require.NoError(t, db.SetCollabDrawingBoardGroup("plan", h.Group.ID))
 	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceDrawingBoard, "plan", true))
-	code, body := h.call("PATCH", "/api/drawing-boards/plan", map[string]any{"elements": []map[string]any{}})
+	code, body := h.Call("PATCH", "/api/drawing-boards/plan", map[string]any{"elements": []map[string]any{}})
 	require.Equal(t, 404, code, "a drawing board the peer cannot read stays unknown, locked or not: %s", body)
 	h.F.HaveGroup("other")
-	h.grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
-	h.grant(t, agentd.PermGroupsResourcesWrite, "group=other")
+	h.Grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
+	h.Grant(t, agentd.PermGroupsResourcesWrite, "group=other")
 	changes := []struct {
 		method, path string
 		body         map[string]any
@@ -167,7 +167,7 @@ func TestPeerDrawingBoardsHonorOperatorLocks(t *testing.T) {
 	refused := func(why string) {
 		t.Helper()
 		for _, c := range changes {
-			code, body := h.call(c.method, c.path, c.body)
+			code, body := h.Call(c.method, c.path, c.body)
 			require.Equal(t, 403, code, "%s %s, %s: %s", c.method, c.path, why, body)
 			require.Contains(t, body, "resource_locked")
 		}
@@ -178,14 +178,14 @@ func TestPeerDrawingBoardsHonorOperatorLocks(t *testing.T) {
 		require.Equal(t, "crew", b.GroupName, "not moved")
 	}
 	refused("restricted")
-	code, body = h.call("GET", "/api/drawing-boards/plan", nil)
+	code, body = h.Call("GET", "/api/drawing-boards/plan", nil)
 	require.Equal(t, 200, code, "a locked drawing board still reads: %s", body)
-	h.trustUnrestricted(t)
+	h.TrustUnrestricted(t)
 	refused("unrestricted")
 
 	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceDrawingBoard, "plan", false))
 	for _, c := range changes {
-		code, body = h.call(c.method, c.path, c.body)
+		code, body = h.Call(c.method, c.path, c.body)
 		require.Equal(t, 200, code, "unlocked: %s %s: %s", c.method, c.path, body)
 	}
 }

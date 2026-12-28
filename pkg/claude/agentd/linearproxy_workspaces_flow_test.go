@@ -55,7 +55,7 @@ func twoWorkspaceWorld(t *testing.T) (*testharness.Flow, *linearRecorder, string
 // follows the team, not the request order or the config order.
 func TestLinearProxy_PerTeamKeyRouting(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if id, _ := call.Variables["id"].(string); strings.HasPrefix(id, "ACM") {
 			return http.StatusOK, issueJSON("ACM-7", "ACM")
 		}
@@ -68,7 +68,7 @@ func TestLinearProxy_PerTeamKeyRouting(t *testing.T) {
 	res = linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "ACM-7"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	assert.Equal(t, "lin_api_testkey", calls[0].Key,
 		"a team no workspaces entry claims must use the default key")
@@ -83,7 +83,7 @@ func TestLinearProxy_PerTeamKeyRouting(t *testing.T) {
 func TestLinearProxy_WriteRoutesToTheClaimingWorkspace(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query TeamMeta") {
 			return http.StatusOK, `{"data":{"teams":{"nodes":[{"id":"acm-uuid","key":"ACM","name":"Acme",
 				"states":{"nodes":[{"id":"s1","name":"Todo"}]}}]}}}`
@@ -96,7 +96,7 @@ func TestLinearProxy_WriteRoutesToTheClaimingWorkspace(t *testing.T) {
 		map[string]any{"team": "ACM", "title": "Something for Acme"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2, "expected the team lookup then the mutation")
 	for i, call := range calls {
 		assert.Equal(t, acmeKey, call.Key, "call %d must spend Acme's key", i)
@@ -108,7 +108,7 @@ func TestLinearProxy_WriteRoutesToTheClaimingWorkspace(t *testing.T) {
 // the teams live in different workspaces.
 func TestLinearProxy_ListFansOutOverEveryWorkspace(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if call.Key == acmeKey {
 			return http.StatusOK, issuesJSON(
 				issueRow("ACM-2", "ACM", "2026-08-09T10:00:00Z"),
@@ -122,7 +122,7 @@ func TestLinearProxy_ListFansOutOverEveryWorkspace(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/list", map[string]any{})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2, "one call per workspace")
 	assert.ElementsMatch(t, []string{"lin_api_testkey", acmeKey},
 		[]string{calls[0].Key, calls[1].Key})
@@ -150,7 +150,7 @@ func TestLinearProxy_ListFansOutOverEveryWorkspace(t *testing.T) {
 // the caller must still get the limit it asked for, made of the newest rows.
 func TestLinearProxy_ListHonoursTheLimitAcrossWorkspaces(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if call.Key == acmeKey {
 			return http.StatusOK, issuesJSON(
 				issueRow("ACM-2", "ACM", "2026-08-09T10:00:00Z"),
@@ -164,7 +164,7 @@ func TestLinearProxy_ListHonoursTheLimitAcrossWorkspaces(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/list", map[string]any{"limit": 2})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	for _, call := range rec.snapshot() {
+	for _, call := range rec.Snapshot() {
 		assert.EqualValues(t, 2, call.Variables["first"], "each workspace is asked for the caller's limit")
 	}
 	assert.Equal(t, []string{"TCL-5", "ACM-2"}, listedIdentifiers(t, res.Body.Bytes()),
@@ -176,7 +176,7 @@ func TestLinearProxy_ListHonoursTheLimitAcrossWorkspaces(t *testing.T) {
 // by whichever workspace happens to be first.
 func TestLinearProxy_SearchTakesTurnsBetweenWorkspaces(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if call.Key == acmeKey {
 			return http.StatusOK, searchJSON(
 				issueRow("ACM-1", "ACM", "2026-08-01T10:00:00Z"),
@@ -201,14 +201,14 @@ func TestLinearProxy_SearchTakesTurnsBetweenWorkspaces(t *testing.T) {
 // operator's audit trail.
 func TestLinearProxy_NamedTeamSpendsOneKeyOnly(t *testing.T) {
 	f, rec, acmeKey := twoWorkspaceWorld(t)
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, issuesJSON(issueRow("ACM-1", "ACM", "2026-08-01T10:00:00Z"))
 	}
 
 	res := linearPost(t, f, "/v1/linear/issue/list", map[string]any{"team": "ACM"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
 
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, acmeKey, call.Key)
 	assert.Equal(t, []string{"ACM"}, filterTeams(t, call))
 }
@@ -228,14 +228,14 @@ func TestLinearProxy_WorkspacesDoNotWidenTheAllowList(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "SECRET-1"})
 	assert.Equal(t, http.StatusForbidden, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "team_not_allowed")
-	assert.False(t, rec.sawAnyCall(), "a routed but unauthorized team must not reach Linear")
+	assert.False(t, rec.SawAnyCall(), "a routed but unauthorized team must not reach Linear")
 
 	// And the workspace's key is never spent on a listing either: SECRET is not
 	// in the effective set, so no route covers it.
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issuesJSON() }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issuesJSON() }
 	res = linearPost(t, f, "/v1/linear/issue/list", map[string]any{})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
-	call := rec.only(t)
+	call := rec.Only(t)
 	assert.Equal(t, "lin_api_testkey", call.Key)
 	assert.Equal(t, []string{"tcl"}, filterTeams(t, call))
 }
@@ -278,7 +278,7 @@ func TestLinearProxy_RefusesAnAmbiguousOrIncompletePolicy(t *testing.T) {
 			assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 			assert.Contains(t, res.Body.String(), "linear_proxy_misconfigured")
 			assert.Contains(t, res.Body.String(), tc.wants)
-			assert.False(t, rec.sawAnyCall(), "a policy that cannot be routed must spend nothing")
+			assert.False(t, rec.SawAnyCall(), "a policy that cannot be routed must spend nothing")
 		})
 	}
 }
@@ -293,7 +293,7 @@ func TestLinearProxy_UnreadableWorkspaceKeyOnlyFailsThatWorkspace(t *testing.T) 
 		}
 	})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("TCL-1", "TCL") }
 
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "TCL-1"})
 	require.Equal(t, http.StatusOK, res.Code,
@@ -303,7 +303,7 @@ func TestLinearProxy_UnreadableWorkspaceKeyOnlyFailsThatWorkspace(t *testing.T) 
 	assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "key_unreadable")
 	assert.Contains(t, res.Body.String(), "acme", "the refusal must name the workspace to fix")
-	assert.Equal(t, 1, rec.count(), "the failed route must not have reached Linear")
+	assert.Equal(t, 1, rec.Count(), "the failed route must not have reached Linear")
 }
 
 // TestLinearProxy_WhoamiReportsEveryWorkspace — whoami is the verb an agent
@@ -316,7 +316,7 @@ func TestLinearProxy_WhoamiReportsEveryWorkspace(t *testing.T) {
 		}
 	})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, `{"data":{"viewer":{"name":"Op","displayName":"Op"},
 			"teams":{"nodes":[{"key":"TCL","name":"Tclaude"}]}}}`
 	}
@@ -356,7 +356,7 @@ func TestLinearProxy_WhoamiReportsEveryWorkspace(t *testing.T) {
 func TestLinearProxy_WhoamiKeepsItsSingleWorkspaceShape(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, `{"data":{"viewer":{"name":"Op","displayName":"Op"},
 			"teams":{"nodes":[{"key":"TCL","name":"Tclaude"}]}}}`
 	}
@@ -403,7 +403,7 @@ func TestLinearProxy_WhoamiReportsEveryFailingCredential(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/whoami", map[string]any{})
 	require.Equal(t, http.StatusOK, res.Code,
 		"the breakdown is the answer even when nothing worked: %s", res.Body.String())
-	assert.False(t, rec.sawAnyCall(), "neither key could be read, so neither was spent")
+	assert.False(t, rec.SawAnyCall(), "neither key could be read, so neither was spent")
 
 	var out struct {
 		JSON struct {
@@ -442,7 +442,7 @@ func TestLinearProxy_WhoamiStillFaultsOnTheSingleKeyItHas(t *testing.T) {
 func TestLinearProxy_WhoamiKeepsAnEmptyTeamListVisible(t *testing.T) {
 	f, rec := linearWorld(t, []string{"TCL"})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) {
+	rec.Response = func(linearCall) (int, string) {
 		return http.StatusOK, `{"data":{"viewer":{"name":"Op","displayName":"Op"},"teams":{"nodes":[]}}}`
 	}
 
@@ -470,17 +470,17 @@ func TestLinearProxy_FanoutBoundDoesNotRefuseSingleTeamVerbs(t *testing.T) {
 	}
 	f, rec := linearWorld(t, teams, func(c *config.LinearProxyConfig) { c.Workspaces = workspaces })
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearRead, "test"))
-	rec.response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("T0-1", "T0") }
+	rec.Response = func(linearCall) (int, string) { return http.StatusOK, issueJSON("T0-1", "T0") }
 
 	res := linearPost(t, f, "/v1/linear/issue/view", map[string]any{"identifier": "T0-1"})
 	require.Equal(t, http.StatusOK, res.Code,
 		"naming an issue spends one credential, whatever the fan-out would cost: %s", res.Body.String())
-	assert.Equal(t, "lin_api_T0", rec.only(t).Key)
+	assert.Equal(t, "lin_api_T0", rec.Only(t).Key)
 
 	res = linearPost(t, f, "/v1/linear/issue/list", map[string]any{})
 	assert.Equal(t, http.StatusServiceUnavailable, res.Code, "body=%s", res.Body.String())
 	assert.Contains(t, res.Body.String(), "linear_proxy_misconfigured")
-	assert.Equal(t, 1, rec.count(), "a refused fan-out must spend nothing")
+	assert.Equal(t, 1, rec.Count(), "a refused fan-out must spend nothing")
 }
 
 // TestLinearProxy_KeyFileIsReadOncePerRequest — a verb that makes several calls
@@ -496,7 +496,7 @@ func TestLinearProxy_KeyFileIsReadOncePerRequest(t *testing.T) {
 		}
 	})
 	require.NoError(t, db.GrantAgentPermission(linearProxyTestConv, agentd.PermLinearWrite, "test"))
-	rec.response = func(call linearCall) (int, string) {
+	rec.Response = func(call linearCall) (int, string) {
 		if strings.Contains(call.Query, "query TeamMeta") {
 			require.NoError(t, os.Remove(keyPath))
 			return http.StatusOK, `{"data":{"teams":{"nodes":[{"id":"acm-uuid","key":"ACM","name":"Acme",
@@ -509,7 +509,7 @@ func TestLinearProxy_KeyFileIsReadOncePerRequest(t *testing.T) {
 	res := linearPost(t, f, "/v1/linear/issue/create",
 		map[string]any{"team": "ACM", "title": "Something for Acme"})
 	require.Equal(t, http.StatusOK, res.Code, "body=%s", res.Body.String())
-	calls := rec.snapshot()
+	calls := rec.Snapshot()
 	require.Len(t, calls, 2)
 	assert.Equal(t, "lin_api_acme", calls[1].Key,
 		"the mutation must reuse the key the first call resolved")
