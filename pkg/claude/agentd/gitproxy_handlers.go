@@ -485,7 +485,11 @@ func handleGitProxyPush(w http.ResponseWriter, r *http.Request) {
 	args = append(args, "--", resolved.PushURL,
 		fmt.Sprintf("%s:refs/heads/%s", sha, branch))
 
-	note, fault := s.lfsFilesBeforePush(ctx, resolved, sha, branch)
+	note, fault := s.lfsFilesBeforePush(ctx, resolved, sha)
+	if len(s.lfsSent) > 0 {
+		// Now already: whatever follows, this went out.
+		s.auditPush(r, fmt.Sprintf("remote=%s ref=%s not pushed", resolved.PushRef.Key(), branch))
+	}
 	if fault != nil {
 		writeProxyFault(w, fault)
 		return
@@ -644,7 +648,7 @@ func (s *gitProxySession) respondWithOutcome(
 	if branch == "" {
 		detail = "remote=" + contacted
 	}
-	setAuditDetail(r, fmt.Sprintf("%s exit=%d", detail, res.ExitCode))
+	s.auditPush(r, fmt.Sprintf("%s exit=%d", detail, res.ExitCode))
 	writeJSON(w, http.StatusOK, gitProxyOutcome{
 		Repo:      filepath.Base(s.repoRoot),
 		Remote:    remote.Name,

@@ -266,10 +266,11 @@ tells you so. Same rule, same reason: credentials, not reach.
 else the operator listed) are refused outright. Push a feature branch and open a
 pull request — which is the workflow anyway.
 
-**A push doesn't upload Git LFS files.** If the server lacks some that your
-branch brings, the push is refused and names them. You can't upload them
-yourself: pass the whole message on to your operator, and push again once they
-have uploaded them.
+**A push uploads your branch's Git LFS files first,** those that the server
+lacks. With large files that takes minutes: run the push in the background, or
+with a long timeout. If it's cut off or a file fails, nothing is pushed; push
+again, and it goes on with the files that are still missing. Large file or not
+allowed: pass the message on to your operator.
 
 **Force-pushing is off unless the operator turned it on**, and plain `--force`
 does not exist here at all; only `--force-with-lease`, which refuses to discard

@@ -1208,7 +1208,9 @@ func newRealGitFetchWorld(t *testing.T) *realGitFetchWorld {
 	w.git = func(dir string, args ...string) (string, error) {
 		c := exec.Command(gitPath, args...)
 		c.Dir = dir
-		c.Env = realGitEnv(root)
+		// No git that tidies up in the background while the folder is removed.
+		c.Env = append(realGitEnv(root), "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false",
+			"GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0")
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}

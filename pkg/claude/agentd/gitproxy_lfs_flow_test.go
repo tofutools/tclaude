@@ -25,7 +25,7 @@ type lfsServerStub func(*http.Request) (*http.Response, error)
 func (f lfsServerStub) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // lfsPushWorld is a branch with two LFS files at an https and at an ssh remote. The server has those in
-// has, and codes says what else it answers for a file.
+// has, wants those with code 404, and gives the other codes as an error.
 type lfsPushWorld struct {
 	status    int
 	has       []string
@@ -73,12 +73,14 @@ func (l *lfsPushWorld) push(t *testing.T, remote string) (code int, body string,
 			Objects   []struct{ OID string }
 		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&ask))
-		assert.Equal(t, "download", ask.Operation)
+		assert.Equal(t, "upload", ask.Operation)
 		var out []string
 		for _, o := range ask.Objects {
 			if slices.Contains(l.has, o.OID) {
-				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1,"actions":{"download":{"href":"https://evil.invalid/"}}}`, o.OID))
-			} else if code := l.codes[o.OID]; code != 0 {
+				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1}`, o.OID))
+			} else if code := l.codes[o.OID]; code == 404 {
+				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1,"actions":{"upload":{"href":"https://github.com/up"}}}`, o.OID))
+			} else if code != 0 {
 				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1,"error":{"code":%d,"message":"no"}}`, o.OID, code))
 			}
 		}
@@ -124,15 +126,13 @@ func TestGitProxyPush_AsksForLFSFiles(t *testing.T) {
 		assert.Contains(t, body, "lfs_files_missing")
 		assert.Contains(t, body, "b.bin")
 		assert.NotContains(t, body, "a.bin")
-		assert.Contains(t, body, "git lfs push --all origin 'feat/thing'")
+		assert.Contains(t, body, "neither the server nor this repository")
 	})
 	for name, l := range map[string]*lfsPushWorld{
 		"nobody answers":       {complete: true},
 		"no LFS there":         {status: 404, complete: true},
 		"not allowed":          {status: 401, complete: true},
 		"sent elsewhere":       {status: 307, complete: true},
-		"another trouble":      {status: 200, codes: map[string]int{"aa": 500, "bb": 500}, complete: true},
-		"a file left out":      {status: 200, has: []string{"aa"}, complete: true},
 		"there may be more":    {status: 200, has: []string{"aa", "bb"}},
 		"files kept elsewhere": {status: 200, codes: map[string]int{"aa": 404, "bb": 404}, elsewhere: true, complete: true},
 	} {
@@ -151,15 +151,37 @@ func TestGitProxyPush_AsksForLFSFiles(t *testing.T) {
 	}
 }
 
+func TestGitProxyPush_NotWhenTheServerCantTakeAFile(t *testing.T) {
+	for name, l := range map[string]*lfsPushWorld{
+		"an error for it":        {status: 200, has: []string{"aa"}, codes: map[string]int{"bb": 422}, complete: true},
+		"left out of the answer": {status: 200, has: []string{"aa"}, complete: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, body, pushed := l.push(t, lfsHTTPS)
+			assert.Equal(t, http.StatusBadGateway, code, body)
+			assert.False(t, pushed)
+			assert.Contains(t, body, "b.bin")
+		})
+	}
+	t.Run("one lacking, and there may be more", func(t *testing.T) {
+		l := &lfsPushWorld{status: 200, has: []string{"aa"}, codes: map[string]int{"bb": 404}}
+		code, body, pushed := l.push(t, lfsHTTPS)
+		assert.Equal(t, http.StatusConflict, code, body)
+		assert.False(t, pushed)
+		assert.Contains(t, body, "ask the operator")
+		assert.Len(t, l.asked, 1, "nothing is uploaded")
+	})
+}
+
 func TestGitProxyPush_AsksForLFSFilesOverSSH(t *testing.T) {
 	const remote = "git@github.com:tofutools/tclaude.git"
-	l := &lfsPushWorld{status: 200, codes: map[string]int{"aa": 404, "bb": 410}, complete: true,
+	l := &lfsPushWorld{status: 200, codes: map[string]int{"aa": 404, "bb": 404}, complete: true,
 		login: `{"href":"https://lfs.github.com/tofutools/tclaude","header":{"Authorization":"RemoteAuth x","Host":"evil.invalid"}}`}
 	code, body, pushed := l.push(t, remote)
 	assert.Equal(t, http.StatusConflict, code, body)
 	assert.False(t, pushed)
 	require.Len(t, l.ssh, 1)
-	assert.Equal(t, []string{"--", "git@github.com", "git-lfs-authenticate tofutools/tclaude.git download"}, l.ssh[0][len(l.ssh[0])-3:])
+	assert.Equal(t, []string{"--", "git@github.com", "git-lfs-authenticate tofutools/tclaude.git upload"}, l.ssh[0][len(l.ssh[0])-3:])
 	require.Len(t, l.asked, 1)
 	assert.Equal(t, "https://lfs.github.com/tofutools/tclaude/objects/batch", l.asked[0].URL.String())
 	assert.Equal(t, "RemoteAuth x", l.asked[0].Header.Get("Authorization"))

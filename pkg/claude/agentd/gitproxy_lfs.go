@@ -13,27 +13,27 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // Git LFS uploads a repository's large files in a pre-push hook, and the proxy
 // runs no hook. A server that doesn't check takes the push without them, and
 // then nobody can check the branch out. So before a push the proxy asks the
-// server for the files that the branch brings.
+// server for the files that the branch brings, and uploads those it lacks
+// (gitproxy_lfs_upload.go).
 //
 // The address follows from the push URL that passed the allow-list. What the
 // repository says about LFS (lfs.url, .lfsconfig) is never called: where there
-// is such an address, the push goes ahead unchecked. The proxy only asks: it
-// calls none of the addresses in the answer.
+// is such an address, the push goes ahead unchecked.
 
 const (
-	gitProxyLFSTimeout   = 30 * time.Second
-	gitProxyLFSBatch     = 100 // objects in one request, as git-lfs does it
+	gitProxyLFSTimeout   = 30 * time.Second // the search and the first question
+	gitProxyLFSBatch     = 100              // objects in one request, as git-lfs does it
 	gitProxyLFSMaxAnswer = 4 << 20
 	gitProxyLFSNamed     = 5
 	lfsMediaType         = "application/vnd.git-lfs+json"
@@ -56,86 +56,54 @@ func SetGitProxyLFSForTest(pointers func(ctx context.Context, dir, commit, remot
 	}
 }
 
-// lfsFilesBeforePush refuses a push whose LFS files the server says it lacks.
-// note is for the answer to a push that goes ahead unchecked.
-func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolvedRemote, commit, branch string) (note string, fault *proxyFault) {
-	ctx, cancel := context.WithTimeout(ctx, gitProxyLFSTimeout)
+// lfsFilesBeforePush uploads the LFS files that the branch brings and the server
+// lacks. A fault means no push. note is for the answer: what was uploaded, or
+// that it couldn't be checked.
+func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolvedRemote, commit string) (note string, fault *proxyFault) {
+	ctx = context.WithValue(ctx, lfsSessionKey{}, s)
+	askCtx, cancel := context.WithTimeout(ctx, gitProxyLFSTimeout)
 	defer cancel()
-	pointers, complete, err := newLFSPointers(ctx, s.repoRoot, commit, remote.Name)
+	pointers, complete, err := newLFSPointers(askCtx, s.repoRoot, commit, remote.Name)
 	if err != nil {
 		slog.Info("git proxy: looking for LFS files failed", "error", err, "module", "agentd")
 		return "Not checked: whether this branch has Git LFS files that the server lacks.", nil
 	}
-	const unchecked = "Not checked: whether the server has all Git LFS files of this branch. The proxy doesn't upload them."
+	const unchecked = "Not checked: whether the server has all Git LFS files of this branch."
 	if len(pointers) == 0 {
 		if !complete {
 			return unchecked, nil
 		}
 		return "", nil
 	}
-	var missing []repogit.LFSPointer
-	elsewhere, err := lfsElsewhere(ctx, s.repoRoot, commit)
+	elsewhere, err := lfsElsewhere(askCtx, s.repoRoot, commit)
 	if err == nil && elsewhere {
-		return "Not checked: whether the Git LFS files of this branch are uploaded, since this repository keeps them at an address of its own. The proxy doesn't upload them.", nil
+		return "Not checked: whether the Git LFS files of this branch are uploaded, since this repository keeps them in a place of its own. The proxy doesn't upload there.", nil
+	}
+	// The question for an upload is answered with what the server wants, and so
+	// with what it lacks. Only here, before anything is known, does no answer
+	// mean a push without the check: from now on the server has LFS and answers.
+	var server *lfsServer
+	var first map[string]lfsObject
+	if err == nil {
+		server, err = s.lfsServer(askCtx, remote, "upload")
 	}
 	if err == nil {
-		missing, err = s.lfsMissing(ctx, remote, pointers)
-	}
-	if len(missing) > 0 {
-		var names []string
-		for i, p := range missing {
-			if i == gitProxyLFSNamed {
-				names = append(names, fmt.Sprintf("and %d more", len(missing)-gitProxyLFSNamed))
-				break
-			}
-			names = append(names, strconv.Quote(p.Path))
-		}
-		return "", faultf(http.StatusConflict, "lfs_files_missing",
-			"the server lacks Git LFS files of this branch, and the proxy doesn't upload them: %s. "+
-				"Pushed without them, the branch can't be checked out. If this repository hasn't fetched from %s yet, "+
-				"fetch first: files of commits that are there already aren't asked for. Otherwise the operator can upload them with "+
-				"`git lfs push --all %s %s` in this repository. That runs with the repository's own git configuration, "+
-				"which can name programs, so they should look at it first.",
-			strings.Join(names, ", "), remote.Name, remote.Name, shellSingleQuote(branch))
+		first, err = server.batch(askCtx, "upload", pointers[:min(len(pointers), gitProxyLFSBatch)])
 	}
 	if err != nil {
-		slog.Info("git proxy: asking for LFS files failed", "remote", remote.PushRef.Key(), "error", err, "module", "agentd")
-	}
-	if err != nil || !complete {
+		slog.Info("git proxy: asking for LFS files failed", "remote", remote.PushRef.Key(), "error", lfsPlainError(err), "module", "agentd")
 		return unchecked, nil
 	}
-	return "", nil
-}
-
-// lfsMissing is which of the pointers' files the server says it doesn't have.
-// With an error, the others weren't all asked for.
-func (s *gitProxySession) lfsMissing(ctx context.Context, remote resolvedRemote, pointers []repogit.LFSPointer) ([]repogit.LFSPointer, error) {
-	server, err := s.lfsServer(ctx, remote, "download")
-	if err != nil {
-		return nil, err
+	if fault := s.uploadLFSFiles(ctx, remote, server, pointers, first, complete); fault != nil {
+		return "", fault
 	}
-	var missing []repogit.LFSPointer
-	for len(pointers) > 0 {
-		some := pointers[:min(len(pointers), gitProxyLFSBatch)]
-		pointers = pointers[len(some):]
-		objects, err := server.batch(ctx, "download", some)
-		if err != nil {
-			return missing, err
-		}
-		for _, p := range some {
-			answer, ok := objects[p.OID]
-			switch {
-			case !ok:
-				return missing, errors.New("the server left a file out of its answer")
-			case answer.Error == nil:
-			case answer.Error.Code == http.StatusNotFound || answer.Error.Code == http.StatusGone:
-				missing = append(missing, p)
-			default:
-				return missing, fmt.Errorf("the server answered %d for a file", answer.Error.Code)
-			}
-		}
+	if count, names := s.lfsSentLine(); count != "" {
+		note = "Uploaded " + count + ": " + names + "."
 	}
-	return missing, nil
+	if !complete {
+		note = strings.TrimSpace(note + " " + unchecked)
+	}
+	return note, nil
 }
 
 // lfsServer is a repository's LFS interface, with what it wants to be shown.
@@ -271,22 +239,60 @@ func (s *gitProxySession) lfsServerBySSH(ctx context.Context, remote resolvedRem
 	return server, nil
 }
 
+type lfsSessionKey struct{}
+
+// lfsWebProxy is the web proxy that the push's git would use for the address:
+// none from the environment, none from the repository, only what the operator's
+// own configuration sets for this address (http.<address>.proxy).
+func lfsWebProxy(r *http.Request) (*url.URL, error) {
+	s, _ := r.Context().Value(lfsSessionKey{}).(*gitProxySession)
+	if s == nil {
+		return nil, nil
+	}
+	// Without the path: an upload's address can be a login by itself, and an
+	// argv can be read by others.
+	res, err := proxyExec(r.Context(), ProxyCommand{Tool: "git", Path: s.gitPath, Dir: executil.NeutralDir, Env: gitProxyEnv(),
+		Args: append(append([]string(nil), s.pins...), "config", "--get-urlmatch", "http.proxy", "https://"+r.URL.Host+"/")})
+	if err != nil {
+		return nil, errors.New("the web proxy's setting can't be read")
+	}
+	proxy := strings.TrimSpace(res.Stdout)
+	if res.ExitCode != 0 || proxy == "" {
+		return nil, nil
+	}
+	if !strings.Contains(proxy, "://") {
+		proxy = "http://" + proxy
+	}
+	u, err := url.Parse(proxy)
+	if err != nil {
+		return nil, errors.New("the web proxy's address can't be read")
+	}
+	return u, nil
+}
+
+// LFSWebProxyForTest is lfsWebProxy.
+func LFSWebProxyForTest(r *http.Request) (*url.URL, error) { return lfsWebProxy(r) }
+
 type lfsObject struct {
 	OID   string `json:"oid"`
 	Size  int64  `json:"size"`
 	Error *struct {
 		Code int `json:"code"`
 	} `json:"error,omitempty"`
+	Actions *struct {
+		Upload *lfsAction `json:"upload"`
+		Verify *lfsAction `json:"verify"`
+	} `json:"actions,omitempty"`
 }
 
 // lfsHTTPClient goes where it was sent and nowhere else.
 var lfsHTTPClient = &http.Client{
-	Transport:     &http.Transport{TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10, DisableKeepAlives: true},
+	Transport:     &http.Transport{Proxy: lfsWebProxy, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10, DisableKeepAlives: true},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// batch asks about objects: whether they are there ("download"), or which ones
-// the server wants ("upload"). The answer is by OID.
+// batch asks about objects; for "upload" the server answers which ones it wants,
+// and where. The answer is by OID.
 func (l *lfsServer) batch(ctx context.Context, operation string, pointers []repogit.LFSPointer) (map[string]lfsObject, error) {
 	ask := struct {
 		Operation string      `json:"operation"`

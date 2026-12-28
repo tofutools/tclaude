@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -871,11 +872,13 @@ func splitNonEmptyLines(s string) []string {
 // gitProxySession carries everything a single request needs: the resolved
 // policy, the repository, and the pinned argv prefix.
 type gitProxySession struct {
-	policy   config.GitProxyConfig
-	gitPath  string
-	repoRoot string
-	pins     []string
-	note     string // for the answer: gitProxyOutcome.Note
+	policy    config.GitProxyConfig
+	gitPath   string
+	repoRoot  string
+	pins      []string
+	note      string // for the answer: gitProxyOutcome.Note
+	lfsSent   []repogit.LFSPointer
+	lfsFolder *confine.Folder // the repository's, while its LFS files are read
 }
 
 // newGitProxySession resolves the operator policy, the agent's repository and

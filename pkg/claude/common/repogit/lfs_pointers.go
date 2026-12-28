@@ -22,10 +22,10 @@ type LFSPointer struct {
 // Past these, the rest isn't looked at.
 const (
 	maxLFSCommits    = 5000
-	maxLFSBlobs      = 50000
-	maxLFSPointers   = 1000
 	maxLFSPointerLen = 1024 // what Git LFS itself reads as one
 )
+
+var maxLFSBlobs = 50000
 
 // NewLFSPointers finds the LFS files that commit, a full id, brings to remote:
 // those of its commits that no ref of the remote has here. complete is false
@@ -92,9 +92,6 @@ func NewLFSPointers(ctx context.Context, dir, commit, remote string) (list []LFS
 		rest = after[size+1:]
 		if !ok || seen[pointer.OID] {
 			continue
-		}
-		if len(list) == maxLFSPointers {
-			return list, false, nil
 		}
 		seen[pointer.OID] = true
 		pointer.Path = paths[fields[0]]
