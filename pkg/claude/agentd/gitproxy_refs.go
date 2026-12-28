@@ -56,7 +56,7 @@ import (
 // The one process that touches agent-writable state is the import, and it holds
 // nothing worth stealing: `update-ref` speaks to no network and carries no
 // credential. It has a hook, reference-transaction: `core.hooksPath` keeps the
-// one in the hooks folder out, and refsDir those that a configuration names.
+// one in the hooks folder out, and ownFolder those that a configuration names.
 
 // gitRef is one (object id, ref name) pair, as `for-each-ref` reports it.
 type gitRef struct{ OID, Name string }

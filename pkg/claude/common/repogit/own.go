@@ -32,7 +32,7 @@ type Repository struct {
 	SharedRepository string // core.sharedRepository
 }
 
-// Look reads that from the repository that dir lies in; see Find.
+// Look reads that from the repository whose root dir is; see Find.
 func Look(ctx context.Context, dir string) (Repository, error) {
 	common, err := Find(ctx, dir)
 	if err != nil {
@@ -234,7 +234,7 @@ func OwnFor(ctx context.Context, dir string, o Options) (*Own, Repository, error
 		// Once more, about the folder that is open then.
 		o.Belongs = func(common string) bool {
 			found, err := Find(ctx, dir)
-			return err == nil && found == common
+			return err == nil && sameFolder(found, common)
 		}
 	}
 	base := tclcommon.TclaudeDataDir()
@@ -420,10 +420,8 @@ func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
 	if _, err := own.Run(ctx, "branch", "-D", "--", branch); err != nil {
 		return err
 	}
-	// As with git, what stays behind of its settings is no failure.
-	if repository.setting(ctx, "branch."+branch+".remote")+repository.setting(ctx, "branch."+branch+".merge") != "" {
-		_ = own.editConfig(ctx, "--remove-section", "branch."+branch)
-	}
+	// As with git, it's no failure when there are none or they stay behind.
+	_ = own.editConfig(ctx, "--remove-section", "branch."+branch)
 	return nil
 }
 

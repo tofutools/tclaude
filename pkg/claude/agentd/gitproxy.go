@@ -56,7 +56,7 @@ import (
 //     reference-transaction, the last of which fires on ref updates — which is
 //     what makes it the one that matters for the fetch ref import, the only
 //     command of this proxy that writes the agent's refs. Hooks that a
-//     configuration names are kept out there by refsDir.
+//     configuration names are kept out there by ownFolder.
 //   - Only network-half operations run here — fetch, push, ls-remote. None of
 //     them updates the working tree, so .gitattributes smudge/clean filters
 //     never execute. `tclaude proxy git pull` is deliberately split: the

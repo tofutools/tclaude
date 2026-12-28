@@ -9,47 +9,36 @@ import (
 	"strings"
 )
 
-// Find is the common git directory of the repository that dir lies in, without
-// links. It's asked of the files and not of git, which believes what a .git
-// says. Here a git directory that isn't simply in its work tree has to say that
-// it belongs there: a linked work tree's is registered, another one's names the
-// work tree in core.worktree, as a submodule's does.
+// Find is the common git directory, without links, of the repository whose work
+// tree root or git directory dir is. It's asked of the files and not of git,
+// which believes what a .git says, and looks further up where there is none:
+// that would be another repository. Here a git directory outside of its work tree
+// has to say that it belongs there: a linked work tree's is registered, another
+// one's names the work tree in core.worktree, as a submodule's does.
 func Find(ctx context.Context, dir string) (common string, err error) {
-	at, err := filepath.EvalSymlinks(dir)
+	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
 	}
-	if !filepath.IsAbs(at) {
+	if !filepath.IsAbs(root) {
 		return "", fmt.Errorf("%s isn't an absolute path", dir)
 	}
-	for {
-		dotGit := filepath.Join(at, ".git")
-		info, err := os.Lstat(dotGit)
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-		case err != nil:
-			return "", err
-		case info.IsDir():
-			if _, err := os.Lstat(filepath.Join(dotGit, "commondir")); !errors.Is(err, os.ErrNotExist) {
-				return "", fmt.Errorf("%s names another git directory as its common one", dotGit)
-			}
-			if isGitFolder(dotGit) {
-				return dotGit, nil
-			}
-		default:
-			return findElsewhere(ctx, at)
-		}
-		if isGitFolder(at) { // a bare one, or dir lies in a git directory
-			if _, err := os.Lstat(filepath.Join(at, "commondir")); !errors.Is(err, os.ErrNotExist) {
-				return "", fmt.Errorf("%s names another git directory as its common one", at)
-			}
-			return at, nil
-		}
-		if at == filepath.Dir(at) {
-			return "", fmt.Errorf("%s isn't in a git repository", dir)
-		}
-		at = filepath.Dir(at)
+	common = filepath.Join(root, ".git")
+	info, err := os.Lstat(common)
+	if errors.Is(err, os.ErrNotExist) {
+		common = root
+	} else if err != nil {
+		return "", err
+	} else if !info.IsDir() {
+		return findElsewhere(ctx, root)
 	}
+	if !isGitFolder(common) {
+		return "", fmt.Errorf("%s isn't the root of a git repository", dir)
+	}
+	if _, err := os.Lstat(filepath.Join(common, "commondir")); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%s names another git directory as its common one", common)
+	}
+	return common, nil
 }
 
 // findElsewhere is for the work tree root, whose .git is a file or a link.
@@ -79,6 +68,9 @@ func findElsewhere(ctx context.Context, root string) (string, error) {
 		return "", err
 	}
 	if isGitFolder(gitDir) {
+		if strings.HasPrefix(gitDir, root+"/") {
+			return gitDir, nil
+		}
 		for _, name := range []string{"config", "config.worktree"} {
 			path := filepath.Join(gitDir, name)
 			if !isFile(path) {
@@ -150,6 +142,14 @@ func isGitFolder(path string) bool {
 		}
 	}
 	return true
+}
+
+// sameFolder compares the folders and not the paths, which macOS may spell in
+// another case.
+func sameFolder(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 func isDirectory(path string) bool {

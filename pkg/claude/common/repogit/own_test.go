@@ -100,7 +100,7 @@ func TestDeleteBranch(t *testing.T) {
 					prepare(w) // git converts only a repository without linked worktrees
 				}
 				w.git(w.repo, "worktree", "add", "-q", "-b", "linked", filepath.Join(w.root, "linked"))
-				w.git(w.repo, "config", "branch.gone.remote", "origin")
+				w.git(w.repo, "config", "branch.gone.description", "text")
 			})
 			require.NoError(t, DeleteBranch(ctx, w.repo, "gone", ""))
 			assert.ErrorIs(t, DeleteBranch(ctx, w.repo, "gone", ""), ErrNoBranch)
@@ -201,16 +201,31 @@ func TestOwn_neverAnotherRepository(t *testing.T) {
 	require.NoError(t, os.Mkdir(link, 0o755))
 	require.NoError(t, os.Symlink(filepath.Join(w.repo, ".git"), filepath.Join(link, ".git")))
 	refused(link)
+
+	inner := filepath.Join(w.repo, "inner")
+	w.git(w.root, "init", "-q", inner)
+	w.git(inner, "commit", "-q", "--allow-empty", "-m", "one")
+	require.NoError(t, os.Remove(filepath.Join(inner, ".git", "HEAD")))
+	refused(inner)
+	require.NoError(t, os.RemoveAll(filepath.Join(inner, ".git")))
+	refused(inner)
 }
 
 func TestFind(t *testing.T) {
 	ctx := context.Background()
 	w := newOwnWorld(t, nil)
 	common := filepath.Join(w.repo, ".git")
-	below := filepath.Join(w.repo, "a", "b")
-	require.NoError(t, os.MkdirAll(below, 0o755))
+	below := filepath.Join(w.repo, "below")
+	require.NoError(t, os.Mkdir(below, 0o755))
 	linked := filepath.Join(w.root, "linked")
 	w.git(w.repo, "worktree", "add", "-q", "-b", "linked", linked)
+	relative := filepath.Join(w.root, "relative")
+	w.git(w.repo, "worktree", "add", "-q", "-b", "relative", relative)
+	require.NoError(t, os.WriteFile(filepath.Join(relative, ".git"), []byte("gitdir: ../repo/.git/worktrees/relative\n"), 0o600))
+	inside := filepath.Join(w.root, "inside")
+	require.NoError(t, os.Mkdir(inside, 0o755))
+	w.git(inside, "init", "-q", "--bare", ".bare")
+	require.NoError(t, os.WriteFile(filepath.Join(inside, ".git"), []byte("gitdir: ./.bare\n"), 0o600))
 	bare := filepath.Join(w.root, "bare.git")
 	w.git(w.root, "init", "-q", "--bare", bare)
 	super := filepath.Join(w.root, "super")
@@ -220,7 +235,8 @@ func TestFind(t *testing.T) {
 	w.git(w.root, "init", "-q", "--separate-git-dir", apartGit, apart)
 	w.git(apart, "config", "core.worktree", apart)
 	for dir, want := range map[string]string{
-		w.repo: common, below: common, linked: common, bare: bare, apart: apartGit,
+		w.repo: common, common: common, linked: common, relative: common, bare: bare, apart: apartGit,
+		inside:                      filepath.Join(inside, ".bare"),
 		filepath.Join(super, "sub"): filepath.Join(super, ".git", "modules", "sub"),
 	} {
 		found, err := Find(ctx, dir)
@@ -228,8 +244,10 @@ func TestFind(t *testing.T) {
 			assert.Equal(t, want, found, dir)
 		}
 	}
-	_, err := Find(ctx, w.root)
-	assert.Error(t, err, "no repository")
+	for _, dir := range []string{w.root, below} {
+		_, err := Find(ctx, dir)
+		assert.Error(t, err, dir)
+	}
 }
 
 func TestOwn_asGitItself(t *testing.T) {
