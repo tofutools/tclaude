@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -99,7 +100,8 @@ type dashboardManifest struct {
 	Icons           []dashboardManifestIcon `json:"icons"`
 }
 
-var dashboardManifestJSON = buildDashboardManifest(dashboardAssetsFS)
+// Lazy: the page is handed in after this package is loaded.
+var dashboardManifestJSON = sync.OnceValue(func() []byte { return buildDashboardManifest(dashboardAssetsFS) })
 
 // buildDashboardManifest is the manifest for the icons in fsys's pwa/.
 func buildDashboardManifest(fsys fs.FS) []byte {
@@ -157,7 +159,7 @@ func handleDashboardManifest(w http.ResponseWriter, _ *http.Request) {
 	// Revalidated, so a changed manifest reaches an installed app's next
 	// update check.
 	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(dashboardManifestJSON)
+	_, _ = w.Write(dashboardManifestJSON())
 }
 
 // handleDashboardPWAIcon serves one of dashboard/pwa/'s PNGs, and nothing

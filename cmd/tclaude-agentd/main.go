@@ -1,7 +1,7 @@
 // Command tclaude-agentd is the standalone agent-coordination daemon. It
 // exposes exactly what `tclaude agentd` does, one level higher up: run
 // `tclaude-agentd serve` instead of `tclaude agentd serve`. Both entry points
-// call the same code in pkg/claude/agentd, so the daemon behaves identically
+// call the same code in pkg/claude/daemon, so the daemon behaves identically
 // whichever binary starts it.
 //
 // This binary is not a replacement for installing tclaude. The daemon still
@@ -12,9 +12,9 @@
 package main
 
 import (
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/cli"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/daemon"
 )
 
 func main() {
@@ -22,8 +22,10 @@ func main() {
 	// attach, session exit-callback). Declare that this executable is not the
 	// tclaude CLI so those resolve to a real tclaude rather than to us.
 	clcommon.MarkSelfNotTclaude()
-	cli.Main(version, agentd.RootCmd)
+	cli.Main(version, rootCmd)
 }
+
+var rootCmd = daemon.RootCmd
 
 // version, when non-empty, is the version stamped at build time via
 // -ldflags "-X main.version=...". The GoReleaser release builds inject it. It

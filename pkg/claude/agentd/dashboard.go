@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 
 	"github.com/google/uuid"
-	"github.com/tofutools/tclaude/pkg/claude/agentd/dashboard"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 )
 
@@ -29,9 +28,9 @@ import (
 // dynamically loaded so a missing optional feature module cannot prevent the
 // static entry graph from linking.
 //
-// The tree is embedded by the dashboard package (see its doc for why);
+// The tree is embedded by the dashboard package and handed in (SetFiles);
 // dashboardAssetsFS addresses its files as "dashboard.html", "js/...".
-var dashboardAssetsFS fs.FS = dashboard.FS
+var dashboardAssetsFS fs.FS
 
 // dashboardIndexHTML is dashboard.html, built once on first use — the page
 // handleDashboardRoot serves at "/". injectBootPreload splices in the
