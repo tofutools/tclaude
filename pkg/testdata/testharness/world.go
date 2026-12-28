@@ -162,7 +162,7 @@ type RouteHelperLaunch struct {
 //
 // The harness does NOT install the package-var swaps itself; the
 // test owns that so it can use t.Cleanup to restore. See
-// NewFlow in pkg/claude/daemon/flowtest for the canonical
+// NewFlow in pkg/testdata/flowtest for the canonical
 // wiring, and DefaultMocks below for the mock impls.
 func New(t *testing.T) *World {
 	t.Helper()

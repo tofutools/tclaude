@@ -67,7 +67,7 @@ features around native Windows behavior unless the operator explicitly asks.
   code in `pkg/federation/` and `pkg/claude/agentd/federation*.go`.
 - Sessions, conversations, worktrees, tasks, status bar, notifications:
   corresponding files under `docs/`.
-- Flow-test helpers and simulators: `pkg/testharness/`.
+- Flow-test helpers and simulators: `pkg/testdata/testharness/` and `pkg/testdata/flowtest/` (under `testdata` so that GitHub's code scan leaves them out; `./...` does too).
 - Manual two-node + hub E2E runbook (operator-requested only):
   `docs/e2e-manual-verification.md`, tooling in `scripts/e2e/`.
 - Contributing and flow-test style: `CONTRIBUTING.md`.
