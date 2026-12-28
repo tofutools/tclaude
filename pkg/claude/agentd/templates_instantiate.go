@@ -483,7 +483,6 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 	// through. Gates before any child spawns; pins the cast to the resolved
 	// dirs on success.
 	var proofDirs []string
-	var resolvedRepo string
 	var codexGitCommonDir string
 	if repositoryPlan == nil {
 		codexGitCommonDir, err = templateCodexGitCommonDir(cwd, perAgentWorktrees)
@@ -493,13 +492,10 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var verifiedProofToken string
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
+	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		perAgentWorktrees, codexGitCommonDir)
 	if !ok {
 		return
-	}
-	if perAgentWorktrees != nil {
-		perAgentWorktrees.Repo = resolvedRepo
 	}
 	descr := strings.TrimSpace(body.Descr)
 	if descr == "" {
@@ -604,6 +600,7 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 		return sharedPath, nil, true
 	}
 	pa := *rawPerAgent
+	pa.Borrow = nil
 	pa.Repo = expandTilde(strings.TrimSpace(pa.Repo))
 	pa.FromBranch = strings.TrimSpace(pa.FromBranch)
 	pa.BranchPrefix = strings.TrimSpace(pa.BranchPrefix)

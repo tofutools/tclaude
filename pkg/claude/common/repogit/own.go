@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitstore"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -34,6 +35,7 @@ type Repository struct {
 	ObjectFormat     string // "" is sha1
 	LogAllRefUpdates string // core.logAllRefUpdates as it's written there
 	SharedRepository string // core.sharedRepository
+	objects          string // where git shall read them instead; see Options.Borrow
 }
 
 // Look reads that from the repository whose root dir is; see Find.
@@ -66,7 +68,11 @@ func (r Repository) ask(ctx context.Context, args ...string) (string, error) {
 }
 
 func (r Repository) env() []string {
-	return []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}
+	env := []string{"GIT_DIR=" + r.Common, "GIT_COMMON_DIR=" + r.Common}
+	if r.objects != "" {
+		env = append(env, "GIT_OBJECT_DIRECTORY="+r.objects)
+	}
+	return env
 }
 
 // setting is "" when there is none, which is an error to git.
@@ -87,7 +93,8 @@ type Own struct {
 	repository *confine.Folder
 	own        *confine.Folder
 	reftable   bool
-	made       bool // the folder around Dir goes with Close
+	made       bool   // the folder around Dir goes with Close
+	objects    string // see Options.Borrow
 }
 
 // Options say what an own git directory is for.
@@ -97,9 +104,16 @@ type Options struct {
 	Belongs func(common string) bool
 	Links   []string // what is to be linked, besides the refs and their logs
 	Folders []string // those of the links that git may have to make first
+	// Borrow, unless it's nil, are the folders of objects that git may read besides
+	// the repository's own; when the repository borrows from another one, that's an
+	// error. Git can't write single objects then. See gitstore.View.
+	Borrow []string
 	// Head: git shall see what the repository's own work tree has checked out,
 	// also in the middle of a rebase or a bisect.
 	Head bool
+	// At, for OwnFor: its dir is a path without links, and has to be so still when
+	// the repository is open.
+	At bool
 }
 
 // Own makes the git directory dir, whose parent is there and ours; what was at
@@ -177,6 +191,12 @@ func (r Repository) Own(dir string, o Options) (own *Own, err error) {
 		}
 	}
 	for _, name := range links {
+		if name == "objects" && o.Borrow != nil {
+			if err = gitstore.View(context.Background(), filepath.Join(dir, name), filepath.Join(own.common, name), o.Borrow); err != nil {
+				return own, err
+			}
+			continue
+		}
 		if err = os.Symlink(filepath.Join(own.common, name), filepath.Join(dir, name)); err != nil {
 			return own, err
 		}
@@ -237,6 +257,14 @@ func (o *Own) Close() error {
 	return err
 }
 
+// Objects is the folder through which git reads the repository's objects.
+func (o *Own) Objects() string {
+	if o.objects != "" {
+		return o.objects
+	}
+	return filepath.Join(o.common, "objects")
+}
+
 // OwnFor makes one for the repository that dir lies in, among tclaude's private
 // data, where no agent reads.
 func OwnFor(ctx context.Context, dir string, o Options) (*Own, Repository, error) {
@@ -247,6 +275,11 @@ func OwnFor(ctx context.Context, dir string, o Options) (*Own, Repository, error
 	if o.Belongs == nil {
 		// Once more, about the folder that is open then.
 		o.Belongs = func(common string) bool {
+			if o.At {
+				if real, err := filepath.EvalSymlinks(dir); err != nil || real != filepath.Clean(dir) {
+					return false
+				}
+			}
 			found, err := Find(ctx, dir)
 			return err == nil && sameFolder(found, common)
 		}
@@ -269,6 +302,10 @@ func OwnFor(ctx context.Context, dir string, o Options) (*Own, Repository, error
 		return nil, repository, errors.Join(err, os.RemoveAll(parent))
 	}
 	own.made = true
+	if o.Borrow != nil {
+		repository.objects = filepath.Join(own.Dir, "objects")
+		own.objects = repository.objects
+	}
 	return own, repository, nil
 }
 
@@ -550,7 +587,17 @@ var ErrNoBranch = errors.New("the branch isn't there")
 // DeleteBranch deletes a branch, merged or not, unless a work tree has it
 // checked out. With a tip it does so only while the branch points there.
 func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
-	own, repository, err := OwnFor(ctx, dir, Options{Links: []string{"objects", "worktrees"}, Head: true})
+	return deleteBranch(ctx, dir, branch, tip, false)
+}
+
+// DeleteBranchAt is DeleteBranch for a dir that has to be where it was; see
+// Options.At.
+func DeleteBranchAt(ctx context.Context, dir, branch string) error {
+	return deleteBranch(ctx, dir, branch, "", true)
+}
+
+func deleteBranch(ctx context.Context, dir, branch, tip string, at bool) error {
+	own, repository, err := OwnFor(ctx, dir, Options{Links: []string{"objects", "worktrees"}, Head: true, At: at})
 	if err != nil {
 		return err
 	}

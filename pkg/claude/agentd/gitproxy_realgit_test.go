@@ -1078,6 +1078,62 @@ func TestRealGit_FetchIsolatesTheCredentialedHalfAndImportsRefs(t *testing.T) {
 		"the agent's own branches are never touched by a fetch")
 }
 
+// A repository that borrows objects works as any other with the ones that the agent
+// can read, and git gets those of no other.
+func TestRealGit_BorrowedObjects(t *testing.T) {
+	ctx := context.Background()
+	w := newRealGitFetchWorld(t)
+	lender, agent := w.agent, filepath.Join(w.root, "borrows")
+	w.mustGit(w.root, "clone", "-q", "--shared", lender, agent)
+	w.mustGit(agent, "remote", "set-url", "origin", "file://"+w.upstream)
+	w.mustGit(agent, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "own")
+	own := w.mustGit(agent, "rev-parse", "HEAD")
+	s := w.session
+	s.repoRoot, s.ownRoot = agent, agent
+
+	s.borrow = []string{}
+	_, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
+	require.NotNil(t, fault)
+	assert.Contains(t, fault.Msg, "borrows objects from "+filepath.Join(lender, ".git", "objects"))
+
+	s.borrow = []string{filepath.Join(lender, ".git", "objects")}
+	xfer, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
+	require.Nil(t, fault, "%+v", fault)
+	defer xfer.cleanup()
+	res, err := xfer.git(ctx, s, "-c", "protocol.file.allow=always", "push", "--", "file://"+w.upstream, own+":refs/heads/own")
+	require.NoError(t, err)
+	require.Equal(t, 0, res.ExitCode, res.Stderr)
+	assert.Equal(t, own, w.mustGit(w.root, "--git-dir", w.upstream, "rev-parse", "refs/heads/own"))
+
+	second := w.advanceUpstream("two")
+	w.mustGit(w.seed, "-c", "protocol.file.allow=always", "push", "-q", w.upstream, "main:main")
+	fetch, fault := newGitProxyXfer(ctx, s, xferShareObjects)
+	require.Nil(t, fault, "%+v", fault)
+	defer fetch.cleanup()
+	require.Nil(t, fetch.seedRefs(ctx, s, "origin"))
+	res, err = fetch.git(ctx, s, append([]string{"-c", "protocol.file.allow=always", "fetch", gitProxyUploadPack,
+		"--no-recurse-submodules", "--", "file://" + w.upstream}, fetchRefspecs("origin", "", false)...)...)
+	require.NoError(t, err)
+	require.Equal(t, 0, res.ExitCode, res.Stderr)
+	imported, fault := fetch.importRefs(ctx, s, "origin", false)
+	require.Nil(t, fault, "%+v", fault)
+	require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+	fetch.cleanup()
+	assert.Equal(t, second, w.mustGit(agent, "rev-parse", "refs/remotes/origin/main"))
+	w.mustGit(agent, "fsck")
+	_, err = w.git(lender, "cat-file", "-e", second)
+	require.Error(t, err, "what was fetched is in the agent's repository only")
+
+	// It stays with the repository that was found, whatever is at its place later.
+	require.NoError(t, os.Rename(filepath.Join(agent, ".git"), filepath.Join(agent, "moved")))
+	require.NoError(t, os.Symlink(filepath.Join(lender, ".git"), filepath.Join(agent, ".git")))
+	_, fault = newGitProxyXfer(ctx, s, xferBorrowObjects)
+	require.NotNil(t, fault)
+	s.objectsDir = ""
+	_, fault = s.objects(ctx)
+	require.NotNil(t, fault)
+}
+
 // The ref import has a hook, and since git 2.54 a configuration can name one.
 // So the import reads nothing of the repository's configuration, and still
 // leaves the refs as a fetch would, however the repository keeps them.

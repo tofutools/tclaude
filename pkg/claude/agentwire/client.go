@@ -285,7 +285,24 @@ func ApprovalClientTimeout(wait time.Duration) time.Duration {
 	return wait + ApprovalClientMargin
 }
 
+// DaemonReq sends the request, and shows the daemon what it asks to be shown; see
+// ReadProof.
 func DaemonReq(method, path string, in, out any, opts DaemonOpts) error {
+	err := daemonReq(method, path, in, out, opts, "")
+	for range maxReadProofs {
+		proof, cannot := answerReadProof(err)
+		if cannot != nil {
+			return cannot
+		}
+		if proof == "" {
+			break
+		}
+		err = daemonReq(method, path, in, out, opts, proof)
+	}
+	return err
+}
+
+func daemonReq(method, path string, in, out any, opts DaemonOpts, readProof string) error {
 	var body io.Reader
 	if in != nil {
 		buf, err := json.Marshal(in)
@@ -302,6 +319,9 @@ func DaemonReq(method, path string, in, out any, opts DaemonOpts) error {
 	AttachCallerIdentity(req)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if readProof != "" {
+		req.Header.Set(ReadProofHeader, readProof)
 	}
 	client := HttpClient()
 	if opts.AskHuman > 0 {

@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -123,9 +122,7 @@ func remoteOrDefault(name string) string {
 // decodeGitProxyBody reads a bounded JSON body. An absent body is fine — every
 // field of every proxy request has a usable default.
 func decodeGitProxyBody(w http.ResponseWriter, r *http.Request, out any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxGitProxyRequestBytes)
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(out); err != nil && !errors.Is(err, io.EOF) {
+	if err := decodeKeepingBody(w, r, maxGitProxyRequestBytes, out); err != nil && !errors.Is(err, io.EOF) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return false
 	}
@@ -368,7 +365,7 @@ func handleGitProxyLsRemote(w http.ResponseWriter, r *http.Request) {
 		}
 		args = append(args, pattern)
 	}
-	s.runIsolatedAndRespond(ctx, w, r, resolved, "", args, false)
+	s.runIsolatedAndRespond(ctx, w, r, xferNoObjects, resolved, "", args, false)
 }
 
 // handleGitProxyFetch serves POST /v1/git/fetch. Fetch never updates the
@@ -392,6 +389,9 @@ func handleGitProxyFetch(w http.ResponseWriter, r *http.Request) {
 			writeProxyFault(w, fault)
 			return
 		}
+	}
+	if !s.requireObjects(w, r) {
+		return
 	}
 	args := []string{"fetch", gitProxyUploadPack, "--no-recurse-submodules"}
 	if body.Prune {
@@ -455,6 +455,9 @@ func handleGitProxyPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.requireObjects(w, r) {
+		return
+	}
 	args := []string{"push", gitProxyReceivePack, "--no-recurse-submodules"}
 	if body.ForceWithLease {
 		if !s.policy.AllowForcePush {
@@ -496,7 +499,7 @@ func handleGitProxyPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.note = note
-	s.runIsolatedAndRespond(ctx, w, r, resolved, branch, args, body.SetUpstream)
+	s.runIsolatedAndRespond(ctx, w, r, xferBorrowObjects, resolved, branch, args, body.SetUpstream)
 }
 
 // openProxyRemote runs gates 2, 3 and 5 for the routes that name a remote.
@@ -528,10 +531,10 @@ func (s *gitProxySession) currentBranch(ctx context.Context) string {
 // transfer directory, so the agent's repository configuration is out of scope
 // for the one command that carries the operator's credential. See gitProxyXfer.
 func (s *gitProxySession) runIsolatedAndRespond(
-	ctx context.Context, w http.ResponseWriter, r *http.Request,
+	ctx context.Context, w http.ResponseWriter, r *http.Request, mode xferObjectMode,
 	remote resolvedRemote, branch string, args []string, setUpstream bool,
 ) {
-	xfer, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
+	xfer, fault := newGitProxyXfer(ctx, s, mode)
 	if fault != nil {
 		writeProxyFault(w, fault)
 		return

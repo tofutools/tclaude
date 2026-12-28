@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/gitstore"
 )
 
 // Pins are the settings, as key=value for git's -c, that no repository
@@ -47,6 +49,7 @@ func Pins(hooksDir string) []string {
 		// Never start background maintenance inside an agent's repository.
 		"gc.auto=0",
 		"maintenance.auto=false",
+		gitstore.NoMultiPackIndex,
 		// An empty value clears the LIST of helpers configured so far. A
 		// caller that needs the operator's own adds them after this.
 		"credential.helper=",

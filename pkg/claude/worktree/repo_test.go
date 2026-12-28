@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func TestRepoRootForPath(t *testing.T) {
@@ -461,4 +463,28 @@ func TestIsDirtyIn_whenItCannotTell(t *testing.T) {
 func addedPath(repoPath, branch, fromBranch, path string) (string, error) {
 	added, err := AddWorktreeIn(repoPath, branch, fromBranch, path)
 	return added.Path, err
+}
+
+func TestAddWorktreeAt(t *testing.T) {
+	root := testutil.CanonicalTempDir(t)
+	t.Setenv("HOME", root)
+	repo, link := filepath.Join(root, "repo"), filepath.Join(root, "link")
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one"},
+	} {
+		out, err := exec.Command("git", args...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	require.NoError(t, os.Symlink(repo, link))
+	below := filepath.Join(repo, "below")
+	require.NoError(t, os.Mkdir(below, 0o755))
+	for _, elsewhere := range []string{link, below} {
+		_, err := AddWorktreeAt(elsewhere, "new", "main", "", nil)
+		require.Error(t, err, elsewhere)
+	}
+	assert.False(t, BranchExistsIn(repo, "new"))
+	added, err := AddWorktreeAt(repo, "new", "main", "", nil)
+	require.NoError(t, err)
+	assert.Equal(t, repo+"-new", added.Path)
 }

@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -341,7 +342,7 @@ func (r *gitProxyRecorder) exec(ctx context.Context, cmd agentd.ProxyCommand) (a
 		if slices.Contains(sub, "--git-path") {
 			// The object store the transfer directory borrows through
 			// objects/info/alternates.
-			return agentd.ProxyResult{Stdout: filepath.Join(r.repoRoot, ".git", "objects") + "\n"}, nil
+			return agentd.ProxyResult{Stdout: filepath.Join(cmp.Or(r.gitCommonDir, filepath.Join(r.repoRoot, ".git")), "objects") + "\n"}, nil
 		}
 		if slices.Contains(sub, "--verify") {
 			// Ref resolution. refs the fixture does not know are "missing",
@@ -578,7 +579,7 @@ func gitProxyWorld(t *testing.T, allowed []string) (*testharness.Flow, *gitProxy
 	f := newFlow(t)
 
 	repoRoot := filepath.Join(t.TempDir(), "repo")
-	require.NoError(t, os.MkdirAll(repoRoot, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(repoRoot, ".git", "objects"), 0o755))
 	// Resolve as the daemon will, so an assertion on cmd.Dir compares like
 	// for like on a platform whose temp dir is itself a symlink.
 	resolvedRoot, err := filepath.EvalSymlinks(repoRoot)
@@ -891,7 +892,7 @@ func TestGitProxy_FetchArgvIsIsolated(t *testing.T) {
 	// The fetched objects land in the agent's own store, which is the whole
 	// reason fetch could not simply borrow through alternates the way push does.
 	assert.Contains(t, strings.Join(fetch.Env, "\n"),
-		"GIT_OBJECT_DIRECTORY="+filepath.Join(rec.repoRoot, ".git", "objects"))
+		"GIT_OBJECT_DIRECTORY="+filepath.Join(gitDirOf(fetch.Args), "agent-objects"), "which leads there, see gitstore.View")
 }
 
 // TestGitProxy_FetchSeedsAndImportsRefs is the behavioural half: the objects go
@@ -1253,8 +1254,12 @@ func TestGitProxy_ProxiesFromALinkedWorktree(t *testing.T) {
 	commonDir := filepath.Join(mainRepo, ".git")
 	gitDir := filepath.Join(commonDir, "worktrees", filepath.Base(rec.repoRoot))
 	require.NoError(t, os.MkdirAll(gitDir, 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(commonDir, "objects"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(commonDir, "refs"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(commonDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "gitdir"),
 		[]byte(filepath.Join(rec.repoRoot, ".git")+"\n"), 0o600))
+	require.NoError(t, os.RemoveAll(filepath.Join(rec.repoRoot, ".git")))
 	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o600))
 	rec.gitDir, rec.gitCommonDir = gitDir, commonDir
 
@@ -1277,6 +1282,7 @@ func TestGitProxy_RefusesAForgedWorktreeRegistration(t *testing.T) {
 	require.NoError(t, os.MkdirAll(gitDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "gitdir"),
 		[]byte(filepath.Join(victim, "someone-elses-worktree", ".git")+"\n"), 0o600))
+	require.NoError(t, os.RemoveAll(filepath.Join(rec.repoRoot, ".git")))
 	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o600))
 	rec.gitDir, rec.gitCommonDir = gitDir, commonDir
 
@@ -1296,6 +1302,7 @@ func TestGitProxy_RefusesAnUnregisteredWorktreeGitDir(t *testing.T) {
 	commonDir := filepath.Join(victim, ".git")
 	rec.gitCommonDir = commonDir
 	rec.gitDir = filepath.Join(commonDir, "worktrees", "invented")
+	require.NoError(t, os.RemoveAll(filepath.Join(rec.repoRoot, ".git")))
 	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+rec.gitDir+"\n"), 0o600))
 
 	require.NoError(t, db.GrantAgentPermission(gitProxyTestConv, agentd.PermGitPush, "test"))

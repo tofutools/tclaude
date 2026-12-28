@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitstore"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
@@ -522,7 +523,7 @@ func (b *proxyTail) Truncated() bool { return b.truncated }
 //
 //   - PUSH and LS-REMOTE only ever READ objects, so the agent's store is
 //     borrowed through `objects/info/alternates`. Nothing is copied and nothing
-//     is written back.
+//     is written back. An ls-remote needs no objects and gets none.
 //   - FETCH has to LEAVE objects behind, and alternates only point one way. So
 //     the transfer directory's object store IS the agent's, named through
 //     GIT_OBJECT_DIRECTORY, and the fetched pack lands exactly where an
@@ -563,6 +564,8 @@ const (
 	xferBorrowObjects xferObjectMode = iota
 	// xferShareObjects writes fetched objects straight into the agent's store.
 	xferShareObjects
+	// xferNoObjects is for a question to the server, which needs none.
+	xferNoObjects
 )
 
 // newGitProxyXfer builds the transfer directory and connects it to the agent's
@@ -583,14 +586,13 @@ func newGitProxyXfer(ctx context.Context, s *gitProxySession, mode xferObjectMod
 	}
 	x := &gitProxyXfer{dir: dir}
 
-	// The agent's object store. Asked of the agent's repo, which is the only
-	// thing we still need from it — objects, never configuration.
-	objects, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-path", "objects")
-	if !ran || exit != 0 || objects == "" {
-		x.cleanup()
-		return nil, faultf(500, "repo_unresolved",
-			"could not locate this repository's object store; refusing to run a credentialed "+
-				"transfer without one")
+	var objects string
+	if mode != xferNoObjects {
+		var fault *proxyFault
+		if objects, fault = s.objects(ctx); fault != nil {
+			x.cleanup()
+			return nil, fault
+		}
 	}
 	res, err := proxyExec(ctx, ProxyCommand{
 		Tool: "git", Path: s.gitPath,
@@ -600,6 +602,17 @@ func newGitProxyXfer(ctx context.Context, s *gitProxySession, mode xferObjectMod
 	if err != nil || res.ExitCode != 0 {
 		x.cleanup()
 		return nil, faultf(500, "io", "could not prepare the transfer directory (git init: %v)", err)
+	}
+	if mode == xferNoObjects {
+		return x, nil
+	}
+	if s.borrow != nil {
+		view := filepath.Join(dir, "agent-objects")
+		if err := gitstore.View(ctx, view, objects, s.borrow); err != nil {
+			x.cleanup()
+			return nil, faultf(http.StatusConflict, "repo_unresolved", "%v", err)
+		}
+		objects = view
 	}
 	if mode == xferShareObjects {
 		x.objectDir = objects
@@ -611,6 +624,48 @@ func newGitProxyXfer(ctx context.Context, s *gitProxySession, mode xferObjectMod
 		return nil, faultf(500, "io", "could not borrow the repository's objects: %v", err)
 	}
 	return x, nil
+}
+
+// objects is the folder in which the repository has its objects. It's all that a
+// transfer needs of it: never its configuration. For an agent it's that of the git
+// directory which belongs to its work tree, and stays that for the request.
+func (s *gitProxySession) objects(ctx context.Context) (string, *proxyFault) {
+	if s.objectsDir != "" {
+		return s.objectsDir, nil
+	}
+	if s.ownRoot != "" {
+		common, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if !ran || exit != 0 || !filepath.IsAbs(common) {
+			return "", faultf(http.StatusInternalServerError, "repo_unresolved", "could not locate this repository's objects")
+		}
+		real, folder, fault := s.repositoryFolder(common)
+		if fault != nil {
+			return "", fault
+		}
+		_ = folder.Close()
+		s.objectsDir = filepath.Join(real, "objects")
+		return s.objectsDir, nil
+	}
+	objects, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if !ran || exit != 0 || objects == "" {
+		return "", faultf(500, "repo_unresolved",
+			"could not locate this repository's object store; refusing to run a credentialed "+
+				"transfer without one")
+	}
+	return objects, nil
+}
+
+// requireObjects: the agent can read all that its repository borrows from. If
+// not, the response is written.
+func (s *gitProxySession) requireObjects(w http.ResponseWriter, r *http.Request) bool {
+	objects, fault := s.objects(r.Context())
+	if fault != nil {
+		writeProxyFault(w, fault)
+		return false
+	}
+	borrow, ok := requireObjectsRead(w, r, s.convID, objects)
+	s.borrow = borrow
+	return ok
 }
 
 // sweepStaleXferDirs removes transfer directories left behind by a daemon that
@@ -667,7 +722,11 @@ func (x *gitProxyXfer) gitWith(ctx context.Context, s *gitProxySession, o gitOpt
 
 // gitIn is gitWith with another git directory of the daemon's.
 func (x *gitProxyXfer) gitIn(ctx context.Context, s *gitProxySession, dir string, o gitOpts, args ...string) (ProxyResult, error) {
-	full := append(append([]string(nil), s.pins...), "--git-dir", dir)
+	full := append([]string(nil), s.pins...)
+	if s.borrow != nil {
+		full = append(full, "-c", "fetch.unpackLimit=1") // packs only, see gitstore.View
+	}
+	full = append(full, "--git-dir", dir)
 	return proxyExec(ctx, ProxyCommand{
 		Tool: "git", Path: s.gitPath,
 		Args:           append(full, args...),
@@ -905,6 +964,12 @@ type gitProxySession struct {
 	// ownRoot is repoRoot, a path without links, when resolveProxyRepo has shown
 	// that its repository is the agent's. It's empty when the operator chose repoRoot.
 	ownRoot string
+	convID  string // of the agent, with ownRoot
+	// borrow is what the agent showed that it can read of what its repository
+	// borrows from, nil when it wasn't asked; see requireObjectsRead.
+	borrow []string
+	// objectsDir is what objects found.
+	objectsDir string
 }
 
 // newGitProxySession resolves the operator policy, the agent's repository and
@@ -919,7 +984,7 @@ func newGitProxySession(ctx context.Context, convID string, remoteScoped bool) (
 	if fault != nil {
 		return nil, fault
 	}
-	s.repoRoot, s.ownRoot = repoRoot, repoRoot
+	s.repoRoot, s.ownRoot, s.convID = repoRoot, repoRoot, convID
 	return s, nil
 }
 

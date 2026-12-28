@@ -139,20 +139,16 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	// Dir write-proof for an agent caller — same gate as instantiate.
 	var proofDirs []string
-	var resolvedRepo string
 	codexGitCommonDir, err := templateCodexGitCommonDir(cwd, perAgentWorktrees)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
 	var verifiedProofToken string
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
+	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		perAgentWorktrees, codexGitCommonDir)
 	if !ok {
 		return
-	}
-	if perAgentWorktrees != nil {
-		perAgentWorktrees.Repo = resolvedRepo
 	}
 
 	descr := strings.TrimSpace(body.Descr)
@@ -250,7 +246,7 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 		// members do (unless the human picked another in the dialog).
 		AgentProfiles map[string]string `json:"agent_profiles,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeKeepingBody(w, r, maxApprovalRestoreBody, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
@@ -309,20 +305,16 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 	// group-owner bypass, so a group owner reinforcing into a dir it cannot
 	// itself write is exactly the escape this gate closes.
 	var proofDirs []string
-	var resolvedRepo string
 	codexGitCommonDir, err := templateCodexGitCommonDir(cwd, perAgentWorktrees)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
 	var verifiedProofToken string
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
+	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		perAgentWorktrees, codexGitCommonDir)
 	if !ok {
 		return
-	}
-	if perAgentWorktrees != nil {
-		perAgentWorktrees.Repo = resolvedRepo
 	}
 
 	// Up-front, whole-or-nothing validation — nothing is spawned until all of

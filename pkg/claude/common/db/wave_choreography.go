@@ -146,6 +146,10 @@ type WavePerAgentWorktrees struct {
 	FromBranch    string `json:"from_branch,omitempty"`
 	BranchPrefix  string `json:"branch_prefix,omitempty"`
 	WorktreeAsCwd bool   `json:"worktree_as_cwd,omitempty"`
+	// Borrow is what the agent that asked for the deployment showed that it can
+	// read of what the repository borrows from; nil when it wasn't asked. The
+	// daemon sets it, never a request. See repogit.Options.
+	Borrow *[]string `json:"borrow,omitempty"`
 }
 
 // PendingWaves is the count of waves not yet spawned (NextWave..end).

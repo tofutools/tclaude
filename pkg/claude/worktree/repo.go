@@ -477,7 +477,7 @@ func BranchExistsIn(dir, branch string) bool {
 	return branchExistsIn(dir, strings.TrimSpace(branch))
 }
 
-// DeleteBranchIn force-deletes branch from the repo containing dir and
+// DeleteBranchAt force-deletes branch from the repo whose root is dir and
 // reports whether it was there to delete. Used to roll back the branch
 // `git worktree add -b` cuts before it populates the checkout: when the
 // checkout then fails, the branch survives the failure and a retry would
@@ -486,20 +486,25 @@ func BranchExistsIn(dir, branch string) bool {
 //
 // The repo trunk is never deleted (IsProtectedBranch), and an
 // already-absent branch is a no-op rather than an error, so the rollback
-// is safe to call blind.
-func DeleteBranchIn(dir, branch string) (bool, error) {
+// is safe to call blind. root is a path without links, and one that leads
+// elsewhere by now is refused.
+func DeleteBranchAt(root, branch string) (bool, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" || branch == "HEAD" || IsProtectedBranch(branch) {
 		return false, nil
 	}
-	return deleteBranch(dir, branch, "")
+	return deletedBranch(branch, func(ctx context.Context) error { return repogit.DeleteBranchAt(ctx, root, branch) })
 }
 
 // deleteBranch reports whether the branch was there to delete.
 func deleteBranch(dir, branch, tip string) (bool, error) {
+	return deletedBranch(branch, func(ctx context.Context) error { return repogit.DeleteBranch(ctx, dir, branch, tip) })
+}
+
+func deletedBranch(branch string, delete func(context.Context) error) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	err := repogit.DeleteBranch(ctx, dir, branch, tip)
+	err := delete(ctx)
 	if errors.Is(err, repogit.ErrNoBranch) {
 		return false, nil
 	}
@@ -596,17 +601,38 @@ func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
 	return addWorktree(repoPath, branch, fromBranch, path, nil)
 }
 
+// AddWorktreeAt is AddWorktreeIn for a repository that the caller has been found
+// to own: root is its root, a path without links. When it leads to another
+// repository by now, that is an error. So is it when the repository borrows
+// objects from a folder that isn't in borrow, unless that is nil.
+func AddWorktreeAt(root, branch, fromBranch, path string, borrow []string) (Added, error) {
+	found, err := RepoRootForPath(root)
+	if err != nil {
+		return Added{}, err
+	}
+	if found != filepath.Clean(root) {
+		return Added{}, fmt.Errorf("%s isn't the root of the repository any more", root)
+	}
+	return addWorktreeAt(root, branch, fromBranch, path, borrow, nil)
+}
+
 // addWorktree is AddWorktreeIn; with a terminal, for the user's own command line.
 func addWorktree(repoPath, branch, fromBranch, path string, terminal io.Writer) (Added, error) {
-	branch = strings.TrimSpace(branch)
-	if branch == "" {
+	if strings.TrimSpace(branch) == "" {
 		return Added{}, fmt.Errorf("branch name is required")
 	}
 	repoRoot, err := RepoRootForPath(repoPath)
 	if err != nil {
 		return Added{}, err
 	}
+	return addWorktreeAt(repoRoot, branch, fromBranch, path, nil, terminal)
+}
 
+func addWorktreeAt(repoRoot, branch, fromBranch, path string, borrow []string, terminal io.Writer) (_ Added, err error) {
+	branch = strings.TrimSpace(branch)
+	if branch == "" {
+		return Added{}, fmt.Errorf("branch name is required")
+	}
 	branchExists := branchExistsIn(repoRoot, branch)
 	// No commits ⇒ unborn HEAD ⇒ no branch can resolve, so branchExists
 	// is necessarily false here; we cut an orphan branch below.
@@ -641,7 +667,7 @@ func addWorktree(repoPath, branch, fromBranch, path string, terminal io.Writer) 
 		return Added{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
 
-	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: terminal != nil, Terminal: terminal}
+	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, Borrow: borrow, UsersHooks: terminal != nil, Terminal: terminal}
 	if w.New && hasCommits {
 		w.Base = baseBranch
 	}

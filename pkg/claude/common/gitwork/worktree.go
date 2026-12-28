@@ -19,11 +19,14 @@ import (
 
 // Worktree is one to be made.
 type Worktree struct {
-	Root   string // the repository's work tree
+	Root   string // the repository's work tree, a path without links
 	Path   string // absolute, and nothing is there yet
 	Branch string
 	New    bool   // the branch is made, from Base; without one it has no commit
 	Base   string // as git reads it
+	// Borrow, unless it's nil, are the folders of objects that git may read besides
+	// the repository's own; see repogit.Options.
+	Borrow []string
 	// UsersHooks: the user's own post-checkout hooks run too, as with git. That's
 	// for their own command line; the daemon has never run them.
 	UsersHooks bool
@@ -59,7 +62,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	ctx, cancel := context.WithTimeout(ctx, worktreeTime)
 	defer cancel()
 	own, repository, err := repogit.OwnFor(ctx, w.Root, repogit.Options{
-		Links: []string{"git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true})
+		Links: []string{"git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true, At: true, Borrow: w.Borrow})
 	if err != nil {
 		return Added{}, err
 	}

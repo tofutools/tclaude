@@ -237,6 +237,10 @@ func purgeExpiredPreparedWorktreesLocked() {
 	}
 }
 
+// For tests: between a caller's proof and what follows it, and between making the
+// worktree and vouching for it.
+var afterRepoProof, afterWorktreeAdded func()
+
 // handleWorktreePrepare answers POST /v1/worktrees/prepare.
 //
 // Gated on groups.members.spawn — the worktree is the launch-directory half of
@@ -246,7 +250,7 @@ func purgeExpiredPreparedWorktreesLocked() {
 // "owns any group" shortcut.
 func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	var body agentwire.WorktreePrepareRequest
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeKeepingBody(w, r, maxApprovalRestoreBody, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return
 	}
@@ -311,11 +315,14 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// only at that fixed, repo-derived location. A later spawn into the new
 	// worktree is vouched for by the daemon (daemonPreparedWorktreeDirs).
 	var proofToken string
-	var proofDirs []string
+	var proofDirs, borrow []string
 	if caller != "" {
+		if borrow, ok = requireRepositoryRead(w, r, caller, body.WriteProofToken, root); !ok {
+			return
+		}
 		dirs := []string{root}
 		resolved, proofOK := requireDirWriteProof(w, r, caller, body.WriteProofToken, dirs)
-		if !proofOK {
+		if !proofOK || !borrowShown(w, resolved != nil, borrow) {
 			return
 		}
 		if resolved != nil {
@@ -339,8 +346,12 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
 
+	if afterRepoProof != nil {
+		afterRepoProof()
+	}
+	// From here on root has to be the very repository that was proved.
 	branchExisted := worktree.BranchExistsIn(root, branch)
-	added, addErr := worktree.AddWorktreeIn(root, branch, base, "")
+	added, addErr := worktree.AddWorktreeAt(root, branch, base, "", borrow)
 	if addErr != nil {
 		// `git worktree add -b` creates the branch ref before it
 		// populates the checkout, so a checkout that fails half-way
@@ -350,7 +361,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		// handing the agent a tree without the code its brief assumes.
 		// Roll the branch back with the checkout.
 		if !branchExisted && worktree.BranchExistsIn(root, branch) {
-			if _, delErr := worktree.DeleteBranchIn(root, branch); delErr != nil {
+			if _, delErr := worktree.DeleteBranchAt(root, branch); delErr != nil {
 				slog.Warn("worktree prepare: could not roll back the branch a failed checkout left behind",
 					"repo", root, "branch", branch, "error", delErr)
 			}
@@ -360,7 +371,15 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	warnNoUpstream(root, branch, added)
 	path := added.Path
+	if afterWorktreeAdded != nil {
+		afterWorktreeAdded()
+	}
+	// root has no links in it, so neither has a path beside it. One that leads
+	// elsewhere by now isn't what was made here, and isn't vouched for.
 	resolvedPath, _ := filepath.EvalSymlinks(path)
+	if resolvedPath != path {
+		resolvedPath = ""
+	}
 	// The admin dir is vouched for only inside the proved repository: its .git
 	// may be a gitfile pointing into another repository, whose metadata the
 	// caller never proved.

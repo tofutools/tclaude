@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -114,6 +115,64 @@ func TestSpawnWorktreePrepare_UnprovedAgentCreatesNothing(t *testing.T) {
 	_, statErr := os.Stat(filepath.Join(repoParent, "repo-feat-x"))
 	assert.Truef(t, os.IsNotExist(statErr), "nothing should have been created; stat err=%v", statErr)
 	assert.NotContains(t, worktree.BranchesIn(repo), "feat-x", "no branch should have been cut")
+}
+
+// Scenario: what the caller proved is what the worktree is made in. When another
+// repository is at the path afterwards, nothing is made in either.
+func TestSpawnWorktreePrepare_StaysWithTheProvedRepository(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtsp-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+
+	repo, repoParent := initRepoOnMain(t)
+	other, _ := initRepoOnMain(t)
+	moved := filepath.Join(repoParent, "moved")
+	agentd.SetWorktreePrepareStepsForTest(t, func() {
+		require.NoError(t, os.Rename(repo, moved))
+		require.NoError(t, os.Symlink(other, repo))
+	}, nil)
+
+	body := map[string]any{"repo": repo, "branch": "feat-x", "base": "main"}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body))
+	answerChallenge(t, ch)
+	body["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body)
+	require.Equalf(t, http.StatusBadRequest, rec.Code, "body=%s", rec.Body.String())
+
+	assert.NoDirExists(t, filepath.Join(repoParent, "repo-feat-x"))
+	assert.NotContains(t, worktree.BranchesIn(other), "feat-x")
+	assert.NotContains(t, worktree.BranchesIn(moved), "feat-x")
+}
+
+// Scenario: the daemon vouches for the folder that it made, not for what is at its
+// path later: a spawn there asks for a proof of its own.
+func TestSpawnWorktreePrepare_VouchesOnlyForWhatItMade(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtvm-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+
+	repo, repoParent := initRepoOnMain(t)
+	other, _ := initRepoOnMain(t)
+	made := filepath.Join(repoParent, "repo-feat-x")
+	agentd.SetWorktreePrepareStepsForTest(t, nil, func() {
+		require.NoError(t, os.Rename(made, made+"-moved"))
+		require.NoError(t, os.Symlink(other, made))
+	})
+
+	body := map[string]any{"repo": repo, "branch": "feat-x", "base": "main"}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body))
+	answerChallenge(t, ch)
+	body["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body)
+	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+
+	spawn := decodeWriteProofChallenge(t, agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn",
+		map[string]any{"name": "worker", "cwd": made}))
+	assert.Contains(t, spawn.WriteProof.Dirs, other)
 }
 
 // Scenario: the worktree was cut on a branch that already existed. The

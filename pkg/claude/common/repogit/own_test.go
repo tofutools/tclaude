@@ -343,3 +343,13 @@ func TestFind_saysWhatSettlesIt(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "git -C")
 }
+
+func TestDeleteBranchAt(t *testing.T) {
+	ctx := context.Background()
+	w := newOwnWorld(t, nil)
+	link := filepath.Join(w.root, "link")
+	require.NoError(t, os.Symlink(w.repo, link))
+	require.Error(t, DeleteBranchAt(ctx, link, "gone"))
+	assert.Contains(t, w.git(w.repo, "branch", "--list", "gone"), "gone")
+	require.NoError(t, DeleteBranchAt(ctx, w.repo, "gone"))
+}
