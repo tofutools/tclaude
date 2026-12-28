@@ -24,7 +24,6 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/gofrs/flock"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -635,7 +634,7 @@ func runServe(p *serveParams) error {
 		}
 	}
 
-	if hint := agent.ChatSkillHint(); hint != "" {
+	if hint := chatSkill.Hint(); hint != "" {
 		fmt.Fprintf(out, "  ⚠ %s\n", hint)
 	}
 
