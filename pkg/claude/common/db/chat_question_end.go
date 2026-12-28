@@ -24,6 +24,8 @@ const (
 var (
 	// ErrChatNotYourQuestion: neither asked nor asking.
 	ErrChatNotYourQuestion = errors.New("only who asked a question and who is asked can end it or open it again")
+	// ErrChatNotToExplain: somebody else is asked.
+	ErrChatNotToExplain = errors.New("only the one who is asked can say that they will explain")
 	// ErrChatQuestionPicked: it has its answer.
 	ErrChatQuestionPicked = errors.New("the question is answered: an option is picked")
 	// ErrChatQuestionEnded: somebody else was faster.
@@ -74,6 +76,18 @@ func (p *ChatPost) EndedHow() string {
 // EndsToExplain: the post dismissed a question, and its author will explain what to do instead.
 func (p *ChatPost) EndsToExplain() bool { return p.Ended != nil && p.Ended.Ends && p.Ended.Explains }
 
+// ChatExplanationDue reports whether who dismissed a question in the thread to explain what to do
+// instead has written nothing in it since.
+func ChatExplanationDue(root, who string) (due bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	err = d.QueryRow(`SELECT COALESCE((SELECT json_extract(NULLIF(ended, ''), '$.explains') FROM chat_posts
+		WHERE root_id = ? AND author = ? AND source = '' AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1), 0)`, root, who).Scan(&due)
+	return due, err
+}
+
 // chatLiveQuestion is the condition for a post, by its alias, that asks and is neither
 // deleted nor ended. The newest one of a thread is the one that it waits for.
 func chatLiveQuestion(alias string) string {
@@ -117,7 +131,7 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, explains bool, version in
 		}
 	}
 	if explains && by != p.Asks {
-		return ErrChatNotAsked
+		return ErrChatNotToExplain
 	}
 	end := &ChatQuestionEnd{By: by, Why: why, Explains: explains, At: now.UTC().Format(time.RFC3339)}
 	if _, err := tx.Exec(`UPDATE chat_posts SET ended = ?, version = ? WHERE id = ?`, end.stored(), version, id); err != nil {

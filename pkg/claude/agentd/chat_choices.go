@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -66,10 +67,14 @@ func (b *chatPostBody) pick(by chatCaller, root string, retry bool) (*db.ChatPic
 }
 
 // chatOptionLines are the options of a question as an agent reads them, with the
-// command that picks when it is the one asked; "" for a post without. target is what the
+// command that picks when it is the one asked, and that it is to wait when an explanation follows;
+// "" for any other post. target is what the
 // command takes for the channel.
 func chatOptionLines(p *db.ChatPost, reader, target string) (out string) {
 	var b strings.Builder
+	if p.EndsToExplain() && p.Author != reader {
+		return "\n(" + agent.ChatWaitToHear + ")"
+	}
 	if p.IsEnded() {
 		defer func() { out += chatEndedLine(p) }()
 	}

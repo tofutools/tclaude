@@ -32,7 +32,7 @@ test('what became of a question, in one line', async (t) => {
   assert.equal(settledText(question({}, { words: true })), 'Answered in words');
   assert.equal(settledText({ ...question({}, { words: true }), choices: undefined }), '', 'a thread as any other');
   assert.equal(settledText(question({}, { ended: { by: { id: 'operator' } } })), 'Dismissed (you)');
-  assert.equal(settledText(question({}, { ended: { by: { id: 'operator' }, how: 'will_explain' } })), 'Dismissed, explained in the thread (you)');
+  assert.equal(settledText(question({}, { ended: { by: { id: 'operator' }, how: 'will_explain' } })), 'Dismissed, to be explained in the thread (you)');
   assert.equal(settledText(question({}, { ended: { by: { id: 'agt_a', name: 'ann' }, why: 'settled' } })), 'Withdrawn (ann): settled');
 });
 

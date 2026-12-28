@@ -1411,7 +1411,7 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   const texts = thread.getByRole('log').locator('.chat-post .chat-text');
   await expect(texts.last()).toHaveText('Leave the wren without a frame.', { timeout: 15000 });
   await expect(texts.nth(-2)).toContainText('dismissed the question and will explain what to do instead. No option was chosen.');
-  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed, explained in the thread (you)');
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed, to be explained in the thread (you)');
 });
 
 test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {

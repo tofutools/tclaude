@@ -236,11 +236,26 @@ func TestChatQuestionEnd_WillExplain(t *testing.T) {
 	out, _, rc := h.cli(chatAnn, "thread", q.ID, "--json")
 	require.Zero(t, rc)
 	assert.Contains(t, out, `"how": "will_explain"`)
+	assert.Contains(t, out, `"will_explain": true`, "on the answer")
 	out, _, _ = h.cli(chatAnn, "thread", q.ID)
-	assert.Contains(t, out, "Dismissed, no option was chosen; what to do instead is explained in the thread")
+	assert.Contains(t, out, "Dismissed, no option was chosen; what to do instead is to be explained in the thread")
+	assert.Contains(t, out, "Whoever asked: Wait for that explanation")
 }
 
-// Scenario: an agent is asked, and no option fits.
+// Scenario: the same in a direct message, which reaches an agent another way.
+func TestChatQuestionEnd_WillExplainInADirectMessage(t *testing.T) {
+	h := newChatFlow(t)
+	q := h.send(chatAnn, map[string]any{"channel": "dm:operator", "body": "Which colour?", "ask": "operator", "options": blueOrGreen})
+	require.Equal(t, http.StatusOK, h.endQuestion("", q.ID, map[string]any{"end": true, "explain": true}))
+	var told []string
+	for _, m := range inboxOf(t, chatAnn) {
+		told = append(told, agentd.MessageNudgeTextForTest(m.ID))
+	}
+	assert.Contains(t, strings.Join(told, "\n"), "No option was chosen.\n(Wait for that explanation")
+}
+
+// Scenario: an agent is asked, and no option fits. Once it only dismissed the question, it cannot
+// say afterwards that an explanation follows.
 func TestChatQuestionEnd_AnAgentDismisses(t *testing.T) {
 	h := newChatFlow(t)
 	q := h.askColour(chatAnn, "bob")
@@ -248,6 +263,11 @@ func TestChatQuestionEnd_AnAgentDismisses(t *testing.T) {
 	require.Zero(t, rc, errs)
 	_, texts := h.asked(chatAnn, q.ID, q.ID)
 	assert.Equal(t, []string{"bob dismissed the question and will explain what to do instead. No option was chosen."}, texts)
+	q = h.askColour(chatAnn, "bob")
+	_, errs, rc = h.cli(chatBob, "withdraw", q.ID)
+	require.Zero(t, rc, errs)
+	_, _, rc = h.cli(chatBob, "withdraw", q.ID, "--explain")
+	assert.NotZero(t, rc)
 }
 
 // Scenario: "Dismiss" is sent again with its key after the question was opened again.

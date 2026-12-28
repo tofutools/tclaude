@@ -27,6 +27,10 @@ type chatAsked struct {
 	CanReopen  bool `json:"can_reopen,omitempty"`
 }
 
+// ChatWaitToHear is what an agent reads under the answer that dismissed its question, when an
+// explanation follows.
+const ChatWaitToHear = "Wait for that explanation: it comes in this thread and reaches you. Do not choose or go on by yourself."
+
 // printEnded says under a question how it ended.
 func printEnded(stdout io.Writer, p chatPost) {
 	if p.Asked == nil || p.Asked.Ended == nil {
@@ -38,7 +42,7 @@ func printEnded(stdout io.Writer, p chatPost) {
 		line += ", no option was chosen"
 	}
 	if end.How == "will_explain" {
-		line += "; what to do instead is explained in the thread"
+		line += "; what to do instead is to be explained in the thread"
 	} else if end.By.ID == p.Author {
 		line = "    Withdrawn"
 	}

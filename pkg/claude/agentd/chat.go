@@ -451,7 +451,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "exists", err.Error())
 	case errors.Is(err, db.ErrChatNotAsked):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
-	case errors.Is(err, db.ErrChatNotYourQuestion):
+	case errors.Is(err, db.ErrChatNotYourQuestion), errors.Is(err, db.ErrChatNotToExplain):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
 	case errors.Is(err, db.ErrChatQuestionPicked), errors.Is(err, db.ErrChatQuestionEnded):
 		writeError(w, http.StatusConflict, "answered", err.Error())

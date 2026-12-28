@@ -314,7 +314,10 @@ func TestPeerHumanChat_Dismisses(t *testing.T) {
 	assert.Contains(t, page(), `"how":"will_explain"`)
 	assert.Contains(t, page(), "dismissed the question and will explain what to do instead. No option was chosen.")
 	assert.NotContains(t, page(), `"can_dismiss":true`)
-	require.Equal(t, http.StatusOK, say(map[string]any{"body": "Paint it red."}), "the explanation")
+	agentd.ForgetHumanChatShownForTest()
+	require.Equal(t, http.StatusOK, say(map[string]any{"body": "Paint it red."}), "the explanation, however long it takes")
+	agentd.ForgetHumanChatShownForTest()
+	assert.Equal(t, http.StatusNotFound, say(map[string]any{"body": "Or not."}))
 }
 
 // What a thread points at is not opened with it.

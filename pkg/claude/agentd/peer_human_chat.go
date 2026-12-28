@@ -289,7 +289,7 @@ func (t *chatThreadJSON) stripForPeerHuman() {
 }
 
 // peerHumanChatFind returns the thread's first post when the machine may read it: it waits for
-// the operator, or did until a moment ago. Every other reason is the same 404.
+// the operator, or did until a moment ago, or for what they said they will explain. Every other reason is the same 404.
 // With the key of an answer that is there already it finds the thread for the second try.
 func peerHumanChatFind(peer, id, key string) (*db.ChatPost, *db.ChatChannel, db.ChatThread, error) {
 	none := db.ChatThread{}
@@ -308,6 +308,12 @@ func peerHumanChatFind(peer, id, key string) (*db.ChatPost, *db.ChatChannel, db.
 	}
 	if peerHumanChatStillShown(peer, p.ID, now) {
 		return p, c, t, nil
+	}
+	if !t.Done {
+		// They said that they will explain, and whoever asked waits for it.
+		if due, err := db.ChatExplanationDue(p.ID, db.ChatOperator); err != nil || due {
+			return p, c, t, err
+		}
 	}
 	if key != "" {
 		if used, err := db.ChatKeyUsed(c.ID, db.ChatOperator, key); err != nil || used {
@@ -450,6 +456,8 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		asked, err := db.GetChatPost(body.Question)
 		if err == nil && asked.Thread() != p.ID {
 			err = db.ErrChatPostNotFound
+		} else if err == nil && asked.Asks != by.ID {
+			err = db.ErrChatNotYourQuestion
 		}
 		if err != nil {
 			writeChatError(w, err)

@@ -20,7 +20,7 @@ export const ending = (entry) => !!entry && !entry.options.length && entry.state
 const nameOf = ({ id, name }) => (id === OPERATOR ? 'you' : name || id);
 
 const DISMISSED = 'Dismissed';
-const EXPLAINED = 'Dismissed, explained in the thread';
+const EXPLAINED = 'Dismissed, to be explained in the thread';
 
 // endedText is how a question ended: "Dismissed (you)".
 export function endedText(post) {

@@ -64,9 +64,6 @@ func chatQuestionViews(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, *chatAs
 	return choices, asked, nil
 }
 
-// chatWaitToHear is what an agent reads besides, when whom it asked will explain.
-const chatWaitToHear = "(Wait for that explanation: it comes in this thread and reaches you. Do not choose or go on by yourself.)"
-
 // chatEndedLine says to an agent that reads the question how it ended.
 func chatEndedLine(p *db.ChatPost) string {
 	line := "\n(No answer is needed any more"
@@ -74,7 +71,7 @@ func chatEndedLine(p *db.ChatPost) string {
 	case db.ChatEndDismissed:
 		line = "\n(Dismissed, no option was chosen"
 	case db.ChatEndWillExplain:
-		line = "\n(Dismissed, no option was chosen; what to do instead is explained in the thread"
+		line = "\n(Dismissed, no option was chosen; what to do instead is to be explained in the thread"
 	}
 	if p.Ended.Why != "" {
 		line += ": " + p.Ended.Why
@@ -110,7 +107,7 @@ func chatEndText(by chatCaller, p *db.ChatPost, explains bool, why string) strin
 // as any other.
 func sendChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller, p *db.ChatPost, explains bool, why, key string) (chatSent, bool) {
 	if explains && by.ID != p.Asks {
-		writeChatError(w, db.ErrChatNotAsked)
+		writeChatError(w, db.ErrChatNotToExplain)
 		return chatSent{}, false
 	}
 	return sendChatPost(w, r, by, chatPostBody{Thread: p.Thread(), Body: chatEndText(by, p, explains, why), Key: key,
@@ -148,6 +145,10 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	out := map[string]any{"question": p.ID, "ended": *body.End}
+	if body.Explain && p.IsEnded() && p.EndedHow() != db.ChatEndWillExplain {
+		writeChatError(w, db.ErrChatQuestionEnded)
+		return
+	}
 	switch {
 	case *body.End && !p.IsEnded() && (by.ID == p.Asks || why != "" || body.Explain):
 		setAuditDetail(r, "ended a question")
