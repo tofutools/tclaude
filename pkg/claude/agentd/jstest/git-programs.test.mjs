@@ -47,7 +47,7 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   const { show, calls } = await setup(t, programs, { leftOut: [
     { id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'hook', name: 'post-merge' }] });
   const line = await show('NewWorktreeLeftOut', { repo: '/work/app' });
-  assert.match(line.text(), /This repository has 2 hooks that won't run in the new worktree: post-checkout, post-merge\..*You can start without them\./);
+  assert.match(line.text(), /2 hooks of this repository won't run in the new worktree until you allow them: post-checkout, post-merge\..*You can start without them\./);
   await line.click('Look and allow');
   assert.match(line.text(), /outside the sandbox, with your rights/);
   assert.match(line.text(), /echo one/);
@@ -59,7 +59,7 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   assert.match(line.text(), /echo one/, 'the next one comes only by Next');
   await line.click('Next');
   assert.match(line.text(), /echo two/);
-  assert.match(line.text(), /This repository has 1 hook that won't run/);
+  assert.match(line.text(), /1 hook of this repository won't run in the new worktree until you allow it/);
   await line.click('Allow this content');
   assert.ok(line.button('Allowed').disabled);
   await line.click('Close');
@@ -95,6 +95,7 @@ test('a changed one shows what changed, and what it calls besides itself', async
   const { show } = await setup(t, { 1: hook('1', { before: { content: 'echo zero\n' }, calls_more: ['./tools/x'] }) });
   const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
   assert.deepEqual([...dialog.root.querySelectorAll('.dl.del, .dl.add')].map((line) => line.textContent), ['- echo zero', '+ echo one']);
+  assert.match(dialog.text(), /Repository\/work\/appYou allowed it before, and it has changed since/);
   assert.match(dialog.text(), /which this doesn't cover.*\.\/tools\/x/);
   await dialog.click('Show only the new text');
   assert.equal(dialog.root.querySelectorAll('.dl').length, 0);
@@ -117,10 +118,12 @@ for (const refused of ['too_long', 'binary']) {
 }
 
 test('Config lists what is allowed and takes it back after a question', async (t) => {
-  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout', allowed_at: '2026-12-01T10:00:00Z' }), hook('3', { name: 'post\u202e-checkout', allowed_at: '2026-12-02T10:00:00Z' })], waiting: [hook('2', { name: 'post-merge', changed: true })] });
+  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout', allowed_at: '2026-12-01T10:00:00Z' }), hook('3', { name: 'post\u202e-checkout', allowed_at: '2026-12-02T10:00:00Z' })], waiting: [hook('2', { name: 'post-merge', changed: true }), hook('4', { name: 'big', refused: 'too_long' })] });
   const asked = [];
   const list = await show('GitProgramList', { confirm: async (question) => { asked.push(question); return asked.length > 1; } });
-  assert.match(list.text(), /Allowed.*postU\+202E-checkout.*Left out.*post-merge hook, changed since you allowed it/);
+  assert.match(list.text(), /Waiting for you.*post-merge hook, changed since you allowed it.*Allowed.*postU\+202E-checkout/);
+  assert.match(list.text(), /big hook, can't be allowed\S*\s*Look(?! and)/);
+  assert.equal(list.text().match(/version f[13]/g).length, 2, 'two contents of one hook are told apart');
   await list.click('Take back');
   assert.equal(calls.filter((call) => call.method === 'DELETE').length, 0);
   assert.doesNotMatch(asked[0].body, /\u202e/);
@@ -172,11 +175,11 @@ test('the switch for running without asking asks once itself, and shows what hol
   assert.deepEqual([puts(), shown()], [['/api/git-programs/without-asking'], true]);
   assert.match(list.text(), /On: nothing is left out/);
   assert.match(list.text(), /post-checkout/);
-  assert.doesNotMatch(list.text(), /Left out|post-merge/);
+  assert.doesNotMatch(list.text(), /Waiting for you|post-merge/);
   yes = false;
   answer.without_asking = false;
   await flip(false);
   assert.equal(puts().length, 2, 'off needs no question');
   assert.equal(shown(), false);
-  assert.match(list.text(), /Left out.*post-merge/);
+  assert.match(list.text(), /Waiting for you.*post-merge/);
 });

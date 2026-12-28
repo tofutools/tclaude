@@ -1354,7 +1354,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       </${Group}>
 
       <${Group} title="Hooks and filters of repositories" lede="They run outside the sandbox, with your rights, so only once you allow exactly their content.">
-        <${Setting} title="Allowed" wide summary="What a repository changes is off again until you allow it anew. Your own git settings and Git LFS's usual hooks aren't asked about.">
+        <${Setting} title="What may run" wide summary="What a repository changes is off again until you allow it anew. Your own git settings and Git LFS's usual hooks aren't asked about.">
           <${GitProgramList} />
         </${Setting}>
       </${Group}>

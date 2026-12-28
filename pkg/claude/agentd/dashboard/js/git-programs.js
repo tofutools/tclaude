@@ -64,6 +64,9 @@ const shortName = (name) => (name.length > NAME_SHOWN ? `${name.slice(0, NAME_SH
 // ownEnter keeps Enter from the dialog around, which may close on it.
 const ownEnter = (event) => { if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) event.stopPropagation(); };
 
+// The repository as its folder: its programs are kept by its git folder.
+const folderOf = (repo) => String(repo ?? '').replace(/(.)\/\.git$/, '$1');
+
 const KINDS = { hook: 'hook', filter: 'filter', ssh_command: 'SSH command', lfs: 'LFS setting' };
 const kindOf = (kind) => KINDS[kind] || 'program';
 
@@ -97,7 +100,7 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
   const look = notes.filter((note) => note.id);
   const names = notes.slice(0, NAMES_SHOWN);
   return html`<div class="git-left-out" onKeyDown=${ownEnter}>
-    ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `This repository has ${leftOutSummary(notes)} that won't run${where && ` ${where}`}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
+    ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `${leftOutSummary(notes)} of this repository won't run${where && ` ${where}`} until you allow ${notes.length === 1 ? 'it' : 'them'}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
     ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>Look and allow<//>`}
     ${!done && notes.length > 0 && html` <span class="ui-hint">You can start without ${notes.length === 1 ? 'it' : 'them'}.</span>`}
     ${open && html`<${GitProgramDialog} ids=${open} fetchImpl=${fetchImpl} onAllowed=${onAllowed} onClose=${() => setOpen(null)} />`}
@@ -174,10 +177,10 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
     ${program && html`
       <dl class="git-program-facts">
         <dt>${kindOf(program.kind)}</dt><dd><code><${Visible} value=${program.name} /></code></dd>
-        <dt>Repository</dt><dd><${Visible} value=${program.repo} /></dd>
+        <dt>Repository</dt><dd><${Visible} value=${folderOf(program.repo)} /></dd>
         ${program.origin && html`<dt>Found in</dt><dd><${Visible} value=${program.origin} /></dd>`}
       </dl>
-      <p>If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. Only exactly this content: when it changes, it's off again and waits for you.</p>
+      <p>${program.before && !program.allowed_at && html`You allowed it before, and <strong>it has changed since</strong>. `}If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. Only exactly this content: when it changes, it's off again and waits for you.</p>
       ${program.refused ? html`<p class="git-program-warn" role="note">${REFUSED[program.refused] || "It can't be allowed."}</p>`
         : html`${program.calls_more?.length > 0 && html`<div class="git-program-warn" role="note">
             <p>It seems to use something else, which this doesn't cover: that can change without asking you. It runs from a copy in another folder, so it may not find files beside it.</p>
@@ -188,8 +191,10 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
   </${Dialog}>`;
 }
 
-// allowedLabel tells two contents of one hook apart.
-const allowedLabel = (program) => `allowed ${new Date(program.allowed_at).toLocaleString()}, ${(program.fingerprint || '').slice(0, 8)}`;
+// allowedLabel says when; the fingerprint only where it tells two contents of one hook apart.
+const sameProgram = (a, b) => a.id !== b.id && a.repo === b.repo && a.kind === b.kind && a.name === b.name;
+const allowedLabel = (program, all) => `allowed ${new Date(program.allowed_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${
+  all.some((other) => sameProgram(other, program)) ? `, version ${(program.fingerprint || '').slice(0, 8)}` : ''}`;
 
 export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellConfirm }) {
   const [list, setList] = useState(null);
@@ -208,8 +213,8 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   const takeBack = async (program) => {
     if (!await confirm({
       title: `Take back this ${kindOf(program.kind)}?`,
-      body: `${visibleText(shortName(program.name))} of ${visibleText(program.repo)} (${allowedLabel(program)}) won't run any more with this content, from the next time on. It waits for you again when tclaude comes across it.${
-        list.allowed.some((other) => other.id !== program.id && other.repo === program.repo && other.kind === program.kind && other.name === program.name)
+      body: `${visibleText(shortName(program.name))} of ${visibleText(folderOf(program.repo))} (${allowedLabel(program, list.allowed)}) won't run any more with this content, from the next time on. It waits for you again when tclaude comes across it.${
+        list.allowed.some((other) => sameProgram(other, program))
           ? ' Other content of it that you allowed stays allowed.' : ''}`,
       okLabel: 'Take back',
     })) return;
@@ -233,8 +238,8 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     if (mounted.current) setBusy(false);
   };
   const rows = (programs, action) => html`<ul class="git-program-list">${programs.map((program) => html`<li key=${program.id}>
-    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}${action && `, ${allowedLabel(program)}`}</span><small><${Visible} value=${program.repo} /></small></div>
-    <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action ? 'Look' : 'Look and allow'}<//>
+    <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}${program.refused && ", can't be allowed"}${action && `, ${allowedLabel(program, programs)}`}</span><small><${Visible} value=${folderOf(program.repo)} /></small></div>
+    <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action || program.refused ? 'Look' : 'Look and allow'}<//>
       ${action && html`<${Button} size="sm" disabled=${busy} onClick=${() => takeBack(program)}>Take back<//>`}</div>
   </li>`)}</ul>`;
   return html`<div class="git-programs">
@@ -247,8 +252,8 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
         void setWithoutAsking(on);
       }} /> Run repositories' hooks and filters without asking</label>
       <p class="ui-hint">${list.withoutAsking ? 'On: nothing is left out. What you allowed counts again once this is off.' : 'Off: a hook, filter or SSH command of a repository runs only once you allow it.'}</p>
-      <div class=${list.withoutAsking ? 'git-program-idle' : ''}><h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}</div>
-      ${!list.withoutAsking && list.waiting.length > 0 && html`<h4>Left out</h4>${rows(list.waiting, false)}`}`}
+      ${!list.withoutAsking && list.waiting.length > 0 && html`<h4>Waiting for you</h4>${rows(list.waiting, false)}`}
+      <div class=${list.withoutAsking ? 'git-program-idle' : ''}><h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}</div>`}
     ${open && html`<${GitProgramDialog} ids=${[open]} fetchImpl=${fetchImpl} onAllowed=${refresh} onClose=${() => setOpen('')} />`}
   </div>`;
 }
