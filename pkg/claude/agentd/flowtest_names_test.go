@@ -40,7 +40,6 @@ type peerViewWire = flowtest.PeerViewWire
 type performerEvent = flowtest.PerformerEvent
 type processScopedRunView = flowtest.ProcessScopedRunView
 type pushFixture = flowtest.PushFixture
-type recordingSpawner = flowtest.RecordingSpawner
 type scribeSummonResp = flowtest.ScribeSummonResp
 type sendRespView = flowtest.SendRespView
 type sentFileLinks = flowtest.SentFileLinks
