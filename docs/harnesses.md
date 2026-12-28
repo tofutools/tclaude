@@ -1140,9 +1140,9 @@ in a tmux pane. Support is at the minimum bar from
   `accept-edits` as unattended edits, and an `inherit` child as the broadest
   posture.
 - **Who can start Vibe agents.** For now only the operator can spawn a Vibe
-  agent, and a Vibe agent cannot spawn others: an unconfined launch cannot
-  take part in spawn lineage, and Vibe does not run under tclaude's sandbox
-  yet.
+  agent or change a Vibe agent's approval policy with a morph, and a Vibe
+  agent cannot spawn others: an unconfined launch cannot take part in spawn
+  lineage, and Vibe does not run under tclaude's sandbox yet.
 - **Sandbox.** Vibe has no sandbox of its own and does not run under
   tclaude's sandbox yet, so a Vibe agent runs with the sandbox off. With
   tclaude's sandbox as the install default, a Vibe spawn falls back to the

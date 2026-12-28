@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -100,4 +101,56 @@ func TestMorph_ConfinedOnlyApprovalFollowsTheRelaunchSandbox(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, rp.ApprovalPolicy)
 	assert.Equal(t, harness.PiApprovalAsk, *rp.ApprovalPolicy, "a refused morph records nothing")
+}
+
+// A busy agent's morph waits. If the sandbox is unlocked before it applies,
+// the queued switch to a confined-only posture is dropped before the agent is
+// stopped, and nothing is recorded.
+func TestMorph_QueuedConfinedOnlyApprovalIsRecheckedWhenApplied(t *testing.T) {
+	t.Setenv(session.ResourceDelegationDirEnv, "")
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	resp, _ := spawnPi(t, f, "crew", map[string]any{
+		"name": "pi-walled", "approval": harness.PiApprovalAsk, "sandbox_implementation": "tclaude-layer",
+	})
+	f.SetSessionStatus(resp.ConvID, session.StatusWorking)
+
+	rec := f.AsHuman().Morph(resp.AgentID, map[string]any{"approval": harness.PiApprovalAuto})
+	require.Equal(t, "pending", decodeMorph(t, rec.Code, rec.Body.Bytes()).Result)
+
+	override := harness.PiSandboxOff
+	require.NoError(t, db.SetTemporaryHarnessBuiltinModeForConv(
+		resp.ConvID, harness.PiSandboxOff, "tclaude-layer", "test", &override))
+	f.SetSessionStatus(resp.ConvID, session.StatusIdle)
+	agentd.SweepPendingMorphsForTest()
+
+	pending, err := db.PendingMorphForAgent(resp.AgentID)
+	require.NoError(t, err)
+	assert.Nil(t, pending, "the refused morph is dropped")
+	assert.True(t, f.World.Tmux.IsAlive(resp.TmuxSession), "the agent is not stopped for a morph that cannot apply")
+	rp, err := db.AgentRelaunchProfileForConv(resp.ConvID)
+	require.NoError(t, err)
+	require.NotNil(t, rp.ApprovalPolicy)
+	assert.Equal(t, harness.PiApprovalAsk, *rp.ApprovalPolicy)
+}
+
+// An agent that may morph a Vibe agent still may not change its approval: the
+// Vibe pane runs outside any sandbox the caller could have spawned it into.
+func TestVibeMorph_AgentCallerCannotChangeAnUnconfinedAgentsApproval(t *testing.T) {
+	t.Setenv(session.ResourceDelegationDirEnv, "")
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	g := f.HaveGroup("crew")
+	manager := spawnMorphWorker(t, f, "crew", "manager", map[string]any{"approval": "auto"})
+	require.NoError(t, db.AddAgentGroupOwner(g.ID, manager.ConvID, "<test>"))
+	vibe := f.AsHuman().SpawnWith("crew", map[string]any{"name": "mistral", "harness": "vibe", "approval": "ask"})
+	require.Equalf(t, http.StatusOK, vibe.Code, "body=%s", vibe.Raw)
+
+	rec := f.AsAgent(manager.ConvID).Morph(vibe.AgentID, map[string]any{"approval": "smart-approve", "dry_run": true})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "may not change the approval of a")
+
+	rec = f.AsHuman().Morph(vibe.AgentID, map[string]any{"approval": "smart-approve", "dry_run": true})
+	assert.Equal(t, http.StatusOK, rec.Code, "the operator still may: %s", rec.Body.String())
 }
