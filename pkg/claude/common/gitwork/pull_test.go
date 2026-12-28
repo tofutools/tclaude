@@ -393,7 +393,7 @@ func TestFetch_sshCommand(t *testing.T) {
 	assert.Empty(t, done.LeftOut)
 	assert.Equal(t, "two\n", w.read("clone/f"))
 	seen := w.read("seen")
-	assert.Contains(t, seen, w.repo+"||-i "+filepath.Join(w.root, "key")+" -o BatchMode=yes ")
+	assert.Contains(t, seen, w.repo+"||-i "+filepath.Join(w.root, "key")+" -o BatchMode=yes -o ForwardAgent=no ")
 
 	w.write("down", "", 0o600)
 	fetched, err = Fetch(ctx, w.repo, "origin", false)

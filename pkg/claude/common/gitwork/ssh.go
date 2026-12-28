@@ -33,6 +33,10 @@ func (f *Fetched) add(more Fetched) {
 	f.Failed = append(f.Failed, more.Failed...)
 }
 
+// sshAlways: it can't ask anybody, and lends no server the user's keys, which
+// their own configuration may do for all of them.
+const sshAlways = " -o BatchMode=yes -o ForwardAgent=no"
+
 // isSSH: git reaches this address with ssh.
 func isSSH(address string) bool {
 	scheme, _, found := strings.Cut(address, "://")
@@ -159,7 +163,7 @@ func sshEnv(configured, line, root string) []string {
 		program = strings.ToLower(path.Base(strings.Trim(words[0], `"'`)))
 	}
 	if program == "ssh" && onlyWords.MatchString(configured) {
-		line += " -o BatchMode=yes" // it can't ask anybody
+		line += sshAlways
 	}
 	env := []string{"GIT_SSH_COMMAND=cd " + shellQuoted(root) + " && " + line}
 	if program == "ssh" || program == "plink" || program == "tortoiseplink" {

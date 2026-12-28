@@ -681,7 +681,7 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 	if t.ssh != nil {
 		cmd.Env = append(cmd.Env, t.ssh...)
 	} else if _, own := (&looked{settings: t.users()}).get("core.sshcommand"); !own {
-		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes") // it can't ask anybody
+		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh"+sshAlways)
 	}
 	cmd.WaitDelay = 2 * time.Second
 	problem := &lastOf{limit: 4 << 10}
