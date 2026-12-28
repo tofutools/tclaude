@@ -1,0 +1,353 @@
+package repogit
+
+import (
+	"context"
+	"crypto/sha1" //nolint:gosec // git's name for a file's content, not a safeguard
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// How the index marks a file.
+const (
+	assumeUnchanged = 0x8000
+	intentToAdd     = 1 << 29 // git add -N
+	skipWorktree    = 1 << 30
+)
+
+const maxSubmoduleDepth = 8
+
+// maxCompared is how many bytes one question reads at most, all files together.
+const maxCompared = 4 << 30
+
+var (
+	errChanging  = errors.New("a file changed while it was looked at")
+	errElsewhere = errors.New("the working tree is somewhere else")
+)
+
+// HasChanges says whether the working tree that dir is in has anything
+// uncommitted: changed, staged or untracked files, also in its submodules. It
+// starts no program but git, whatever the repository and its submodules are
+// set up to run. An error means that it can't tell, and is never a "no".
+//
+// git status isn't asked, nor diff-files: both hand files to the
+// repository's content filters. The index says what each file was like when
+// git last wrote or read it. A file that is still like that has not changed,
+// and of any other the content is compared here, also one that Git LFS keeps
+// or whose line ends git converts. What another filter stores can't be compared:
+// when such a file was touched or copied, or is as new as the index, it counts
+// as changed.
+func HasChanges(ctx context.Context, dir string) (bool, error) {
+	left := int64(maxCompared)
+	return hasChanges(ctx, dir, 0, &left)
+}
+
+func hasChanges(ctx context.Context, dir string, depth int, left *int64) (bool, error) {
+	if depth > maxSubmoduleDepth {
+		return false, errors.New("submodules are nested too deeply")
+	}
+	top, err := local(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return false, err
+	}
+	top = strings.TrimSuffix(top, "\n")
+	// core.worktree can name any other folder.
+	if inside, err := isInside(dir, top); err != nil || !inside {
+		return false, errors.Join(errElsewhere, err)
+	}
+	here, err := local(ctx, dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return false, err
+	}
+	if there, err := local(ctx, top, "rev-parse", "--absolute-git-dir"); err != nil || there != here {
+		return false, errors.Join(errElsewhere, err)
+	}
+	if untracked, err := local(ctx, top, "ls-files", "--others", "--exclude-standard",
+		"--directory", "--no-empty-directory", "-z"); err != nil || untracked != "" {
+		return untracked != "", err
+	}
+	list, err := local(ctx, top, "ls-files", "--stage", "--debug", "-z")
+	if err != nil {
+		return false, err
+	}
+	files, err := parseIndex(list)
+	if err != nil {
+		return false, err
+	}
+	// Without a commit yet, all that is in the index is staged.
+	if _, err := local(ctx, top, "rev-parse", "--quiet", "--verify", "HEAD^{commit}"); err != nil {
+		if ctx.Err() != nil {
+			return false, err
+		}
+		if _, err := local(ctx, top, "symbolic-ref", "--quiet", "HEAD"); err != nil {
+			return false, err
+		}
+		return len(files) > 0, nil
+	}
+	if staged, err := local(ctx, top, "diff-index", "--cached", "--no-ext-diff", "--no-textconv",
+		"--no-renames", "--ignore-submodules=dirty", "--name-only", "-z", "HEAD", "--"); err != nil || staged != "" {
+		return staged != "", err
+	}
+	return filesChanged(ctx, top, files, depth, left)
+}
+
+func isInside(dir, top string) (bool, error) {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false, err
+	}
+	if top, err = filepath.EvalSymlinks(top); err != nil {
+		return false, err
+	}
+	rel, err := filepath.Rel(top, dir)
+	return err == nil && filepath.IsLocal(rel), err
+}
+
+func filesChanged(ctx context.Context, top string, files []indexFile, depth int, left *int64) (bool, error) {
+	indexPath, err := local(ctx, top, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return false, err
+	}
+	indexPath = strings.TrimSuffix(indexPath, "\n")
+	if !filepath.IsAbs(indexPath) {
+		indexPath = filepath.Join(top, indexPath)
+	}
+	var written time.Time
+	if info, err := os.Stat(indexPath); err == nil {
+		written = info.ModTime()
+	} else if len(files) > 0 {
+		return false, err
+	}
+	mode, err := local(ctx, top, "config", "--type=bool", "--default=true", "--get", "core.filemode")
+	if err != nil {
+		return false, err
+	}
+	// A Root follows no link out of the working tree.
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = root.Close() }()
+	folders := map[string]bool{".": true}
+	var others []indexFile // with other content than the one stored
+	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if file.flags&(assumeUnchanged|skipWorktree) != 0 {
+			continue
+		}
+		changed := file.stage != 0 || file.flags&intentToAdd != 0
+		if !changed && !isFolder(root, filepath.Dir(file.path), folders) {
+			changed = true // gone, or behind a link
+		}
+		if !changed && file.mode == "160000" {
+			changed, err = submoduleChanged(ctx, root, top, file, depth, left)
+		} else if !changed {
+			var other bool
+			changed, other, err = fileChanged(ctx, root, file, written, strings.TrimSpace(mode) == "true", left)
+			if other {
+				others = append(others, file)
+			}
+		}
+		if changed || err != nil {
+			return changed, err
+		}
+	}
+	return convertedChanged(ctx, root, top, others, left)
+}
+
+// isFolder: path and all above it are folders and no links. known has those
+// that were asked before.
+func isFolder(root *os.Root, path string, known map[string]bool) bool {
+	is, ok := known[path]
+	if !ok {
+		if is = isFolder(root, filepath.Dir(path), known); is {
+			info, err := root.Lstat(path)
+			is = err == nil && info.IsDir()
+		}
+		known[path] = is
+	}
+	return is
+}
+
+// submoduleChanged: another commit is checked out than the one recorded, or
+// the submodule has changes itself. One that isn't checked out has none.
+func submoduleChanged(ctx context.Context, root *os.Root, top string, file indexFile, depth int, left *int64) (bool, error) {
+	info, err := root.Lstat(file.path)
+	if err != nil {
+		return true, nil //nolint:nilerr // gone
+	}
+	if !info.IsDir() {
+		return true, nil
+	}
+	// Without a .git of its own, git would answer for the repository around it.
+	if _, err := root.Lstat(filepath.Join(file.path, ".git")); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	dir := filepath.Join(top, file.path)
+	head, err := local(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(head) != file.id {
+		return true, nil
+	}
+	return hasChanges(ctx, dir, depth+1, left)
+}
+
+// fileChanged: other says that only the content differs from what is stored,
+// which a conversion may account for.
+func fileChanged(ctx context.Context, root *os.Root, file indexFile, written time.Time, modes bool, left *int64) (changed, other bool, err error) {
+	info, err := root.Lstat(file.path)
+	if err != nil {
+		return true, false, nil //nolint:nilerr // gone
+	}
+	link := info.Mode()&os.ModeSymlink != 0
+	switch {
+	case link != (file.mode == "120000"), !link && !info.Mode().IsRegular():
+		return true, false, nil
+	case !link && modes && (info.Mode()&0o100 != 0) != (file.mode == "100755"):
+		return true, false, nil
+	}
+	// A file as young as the index can have changed again since, within the
+	// same tick of the clock. The index keeps 32 bits of a size.
+	if uint32(info.Size()) == uint32(file.size) && info.ModTime().Equal(file.modified) && file.modified.Before(written) {
+		if at, ok := statusTime(info); !ok || at.Equal(file.touched) {
+			return false, false, nil
+		}
+	}
+	if link {
+		target, err := root.Readlink(file.path)
+		return err == nil && contentID(file.id, int64(len(target)), strings.NewReader(target)) != file.id, false, err
+	}
+	err = readFile(ctx, root, file.path, left, func(content io.Reader, size int64) error {
+		other = contentID(file.id, size, content) != file.id
+		return nil
+	})
+	return false, other, err
+}
+
+// readFile gives use the content of a regular file, and never anything else.
+func readFile(ctx context.Context, root *os.Root, path string, left *int64, use func(content io.Reader, size int64) error) error {
+	info, err := root.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.Join(errChanging, err)
+	}
+	if *left -= info.Size(); *left < 0 {
+		return errors.New("too much to compare")
+	}
+	if beforeOpen != nil {
+		beforeOpen(path)
+	}
+	// Something else can stand there since: a pipe isn't waited for, and what
+	// is open has to be the file that was looked at.
+	content, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = content.Close() }()
+	if opened, err := content.Stat(); err != nil || !os.SameFile(info, opened) {
+		return errors.Join(errChanging, err)
+	}
+	if err := use(untilDone{ctx, io.LimitReader(content, info.Size()+1)}, info.Size()); err != nil {
+		return err
+	}
+	return ctx.Err()
+}
+
+// beforeOpen is for a test, between the look at a file and its opening.
+var beforeOpen func(path string)
+
+// contentID is git's name for a file with this content, as long as like is;
+// "" when it could not be read whole.
+func contentID(like string, size int64, content io.Reader) string {
+	var sum hash.Hash = sha1.New() //nolint:gosec // see the import
+	if len(like) == sha256.Size*2 {
+		sum = sha256.New()
+	}
+	_, _ = fmt.Fprintf(sum, "blob %d\x00", size)
+	if n, err := io.Copy(sum, content); err != nil || n != size {
+		return ""
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+type untilDone struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r untilDone) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+type indexFile struct {
+	mode, id, path    string
+	stage             int
+	touched, modified time.Time
+	size              int64
+	flags             uint64
+}
+
+// parseIndex reads ls-files --stage --debug -z: "<mode> <id> <stage>\t<path>"
+// up to a NUL, and then five lines with what the index knows of the file.
+func parseIndex(list string) ([]indexFile, error) {
+	var files []indexFile
+	for list != "" {
+		head, rest, _ := strings.Cut(list, "\x00")
+		about, path, ok := strings.Cut(head, "\t")
+		fields := strings.Fields(about)
+		lines := strings.SplitN(rest, "\n", 6)
+		if !ok || len(fields) != 3 || len(lines) != 6 {
+			return nil, errors.New("git ls-files answered in a form that is not known")
+		}
+		file := indexFile{mode: fields[0], id: fields[1], path: path}
+		for i, name := range []string{"dev:", "uid:"} { // not needed, but the form has to be the known one
+			if !strings.HasPrefix(strings.TrimSpace(lines[2+i]), name) {
+				return nil, errors.New("git ls-files answered in a form that is not known")
+			}
+		}
+		var err [5]error
+		file.stage, err[0] = strconv.Atoi(fields[2])
+		file.touched, err[1] = indexTime(lines[0], "ctime:")
+		file.modified, err[2] = indexTime(lines[1], "mtime:")
+		last := strings.Fields(lines[4]) // size: <n> flags: <hex>
+		if len(last) != 4 || last[0] != "size:" || last[2] != "flags:" {
+			return nil, errors.New("git ls-files answered in a form that is not known")
+		}
+		file.size, err[3] = strconv.ParseInt(last[1], 10, 64)
+		file.flags, err[4] = strconv.ParseUint(last[3], 16, 64)
+		if err := errors.Join(err[:]...); err != nil {
+			return nil, fmt.Errorf("git ls-files: %w", err)
+		}
+		files = append(files, file)
+		list = lines[5]
+	}
+	return files, nil
+}
+
+func indexTime(line, name string) (time.Time, error) {
+	value, ok := strings.CutPrefix(strings.TrimSpace(line), name)
+	sec, nsec, colon := strings.Cut(strings.TrimSpace(value), ":")
+	if !ok || !colon {
+		return time.Time{}, fmt.Errorf("no %s in %q", name, line)
+	}
+	s, err := strconv.ParseInt(sec, 10, 64)
+	n, err2 := strconv.ParseInt(nsec, 10, 64)
+	return time.Unix(s, n), errors.Join(err, err2)
+}
