@@ -644,8 +644,8 @@ export function MessageReader({ current, controller, model }) {
   } else {
     const deleteLock = trustLock('', 'deleting its messages');
     actions = html`<div class="mail-reader-actions">
-      <${Button} size="sm" onClick=${() => controller.setMessagesRead([message.id], !message.read)}
-        data-id=${message.id} title=${message.read ? 'Mark this message unread for the recipient' : 'Mark this message read on the recipient’s behalf'}>${message.read ? 'mark unread' : 'mark read'}<//>
+      ${!message.taken_back && html`<${Button} size="sm" onClick=${() => controller.setMessagesRead([message.id], !message.read)}
+        data-id=${message.id} title=${message.read ? 'Mark this message unread for the recipient' : 'Mark this message read on the recipient’s behalf'}>${message.read ? 'mark unread' : 'mark read'}<//>`}
       <span class="spacer"></span>
       <${Button} size="sm" variant="danger" data-id=${message.id} disabled=${!!deleteLock}
         onClick=${() => controller.deleteOneMessage(message.id)} title=${deleteLock ? undefined : 'Permanently delete this message'}>delete<//><${LockReason} why=${deleteLock} />
