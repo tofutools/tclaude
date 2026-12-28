@@ -24,7 +24,7 @@ async function setup(t, dones) {
   const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${List} /></div><//>`);
   const root = mounted.container;
   const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
-  const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => (one.getAttribute('aria-label') || one.textContent.trim()) === text);
+  const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => one.getAttribute('aria-label') === text || one.textContent.trim() === text);
   // show is what the daemon answers: these posts, of n, with what is different in them.
   const show = (item, posts, more = {}) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), ...more, posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
   const thread = (n, done) => act(() => { open.value = n ? post(n, done) : null; });

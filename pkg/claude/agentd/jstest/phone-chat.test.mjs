@@ -120,8 +120,8 @@ test('a post that is held offers its menu; marked unread it stays so while the c
   const items = await hold(h, h.postRow('po_2'));
   assert.deepEqual(labels(items), ['Open the thread', 'Copy text', 'Copy link', 'Mark unread', 'Mark done', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'Link a pull request', 'New task', 'Delete this post…']);
   assert.deepEqual([...h.root.querySelectorAll('.phone-chat-menu-title')].map((one) => one.textContent), ['This post', 'Its thread']);
-  const sign = (at) => items[at].querySelector('.phone-menu-icon').textContent;
-  assert.notEqual(sign(4), sign(5), 'done, and perhaps done');
+  const sign = (at) => items[at].querySelector('.phone-menu-icon svg').dataset.sign;
+  assert.deepEqual([4, 5, 8, 11].map(sign), ['done', 'propose', 'task', 'delete']);
   await h.tap(items[3]);
   assert.deepEqual(h.calls.at(-1), ['read', { post: 'po_2', unread: true }]);
   h.posts.push(post(5));
