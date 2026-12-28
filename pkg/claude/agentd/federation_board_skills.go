@@ -52,6 +52,9 @@ func boardSkillPublish(in boardItemInput) ([]byte, error) {
 		return nil, errors.New("publish exactly one skills/NAME item without config selectors")
 	}
 	name := strings.TrimPrefix(in.Only[0], "skills/")
+	if !skillbundle.ValidName(name) {
+		return nil, errors.New("invalid skill name")
+	}
 	roots, e := boardSkillRoots()
 	if e != nil {
 		return nil, e
