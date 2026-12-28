@@ -153,7 +153,7 @@ test('keys in the dialog stay there, whatever the dialog around does on them', a
 });
 
 test('the switch for running without asking asks once itself, and shows what holds', async (t) => {
-  const answer = { allowed: [], waiting: [], without_asking: false };
+  const answer = { allowed: [hook('1')], waiting: [hook('2', { name: 'post-merge' })], without_asking: false };
   const { show, calls, settle, harness } = await setup(t, {}, answer);
   let yes = false;
   const list = await show('GitProgramList', { confirm: async () => yes });
@@ -171,9 +171,12 @@ test('the switch for running without asking asks once itself, and shows what hol
   await flip(true);
   assert.deepEqual([puts(), shown()], [['/api/git-programs/without-asking'], true]);
   assert.match(list.text(), /On: nothing is left out/);
+  assert.match(list.text(), /post-checkout/);
+  assert.doesNotMatch(list.text(), /Left out|post-merge/);
   yes = false;
   answer.without_asking = false;
   await flip(false);
   assert.equal(puts().length, 2, 'off needs no question');
   assert.equal(shown(), false);
+  assert.match(list.text(), /Left out.*post-merge/);
 });

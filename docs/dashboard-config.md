@@ -300,8 +300,8 @@ with no restart. Open MRs and merge request badges follow within 30 seconds.
 
 **Hooks and filters of repositories** isn't a setting in the file: it lists what
 you [allowed to run](worktrees.md#hooks-and-filters-of-the-repository), with **Take
-back**, and what was left out, with **Look and allow**. Its switch, **Run what
-repositories name without asking**, holds at once, without Save.
+back**, and what was left out, with **Look and allow**. Its switch, **Run
+repositories' hooks and filters without asking**, holds at once, without Save.
 
 - **Protected branches** has three choices because the file has three meanings:
   **Default** leaves the key out, **None** saves `[]` (protection off), and

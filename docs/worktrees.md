@@ -63,8 +63,8 @@ only once you allow it:
 - Only you can allow it, in the dashboard of the machine that has the repository:
   no agent and no linked machine can.
 - **Config → Git & forges** lists what is allowed, with **Take back**.
-- If your agents run without a sandbox anyway, **Run what repositories name
-  without asking** in the same place turns the question off for all repositories.
+- If your agents run without a sandbox anyway, **Run repositories' hooks and
+  filters without asking** in the same place turns the question off for all repositories.
   It is off by default; whoever can write in a repository then decides what runs
   there with your rights.
 

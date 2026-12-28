@@ -222,7 +222,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     setBusy(true); setError('');
     try {
       if (!on || await confirm({
-        title: 'Run what repositories name without asking?',
+        title: "Run repositories' hooks and filters without asking?",
         body: "Hooks, filters and SSH commands of every repository then run outside the sandbox, with your rights, whoever wrote them. An agent that can write in a repository can write them too. That suits you if your agents run without a sandbox anyway.",
         okLabel: 'Run without asking',
       })) {
@@ -245,10 +245,10 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
         const on = event.currentTarget.checked;
         event.currentTarget.checked = list.withoutAsking; // until it holds
         void setWithoutAsking(on);
-      }} /> Run what repositories name without asking</label>
-      <p class="ui-hint">${list.withoutAsking ? 'On: nothing is left out, and what is listed here makes no difference.' : 'Off: a hook, filter or SSH command of a repository runs only once you allow it.'}</p>
-      <h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}
-      ${list.waiting.length > 0 && html`<h4>Left out</h4>${rows(list.waiting, false)}`}`}
+      }} /> Run repositories' hooks and filters without asking</label>
+      <p class="ui-hint">${list.withoutAsking ? 'On: nothing is left out. What you allowed counts again once this is off.' : 'Off: a hook, filter or SSH command of a repository runs only once you allow it.'}</p>
+      <div class=${list.withoutAsking ? 'git-program-idle' : ''}><h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}</div>
+      ${!list.withoutAsking && list.waiting.length > 0 && html`<h4>Left out</h4>${rows(list.waiting, false)}`}`}
     ${open && html`<${GitProgramDialog} ids=${[open]} fetchImpl=${fetchImpl} onAllowed=${refresh} onClose=${() => setOpen('')} />`}
   </div>`;
 }
