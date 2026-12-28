@@ -152,7 +152,8 @@ func messageToTakeBack(w http.ResponseWriter, myID, ref string) (*db.AgentMessag
 			return nil, false
 		}
 	}
-	if !(m.FromConv != "" && m.FromConv == myID || m.FromAgent != "" && m.FromAgent == peerAgentID(myID)) {
+	mine := m.FromConv != "" && m.FromConv == myID || m.FromAgent != "" && m.FromAgent == peerAgentID(myID)
+	if !mine {
 		writeError(w, http.StatusForbidden, "auth", "only its sender can take a message back")
 		return nil, false
 	}
