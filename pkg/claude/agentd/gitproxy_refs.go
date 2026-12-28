@@ -2,10 +2,12 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -49,9 +51,8 @@ import (
 //
 // The one process that touches agent-writable state is the import, and it holds
 // nothing worth stealing: `update-ref` speaks to no network and carries no
-// credential. The pins still ride on its argv, so `core.hooksPath` keeps the
-// reference-transaction hook — which fires on ref updates — pointed at the
-// daemon's empty directory.
+// credential. It has a hook, reference-transaction: `core.hooksPath` keeps the
+// one in the hooks folder out, and refsDir those that a configuration names.
 
 // gitRef is one (object id, ref name) pair, as `for-each-ref` reports it.
 type gitRef struct{ OID, Name string }
@@ -376,7 +377,11 @@ func (x *gitProxyXfer) importRefs(
 	// expected-value check follows it too, so the compare-and-swap does not
 	// stop it. Verified on git 2.43: without this flag, updating such a symref
 	// rewrote refs/heads/master; with it, only the symref itself is touched.
-	res, err := s.gitWith(probeCtx, gitOpts{Stdin: txn.String()},
+	refsDir, fault := x.refsDir(probeCtx, s)
+	if fault != nil {
+		return refImport{}, fault
+	}
+	res, err := x.gitIn(probeCtx, s, refsDir, gitOpts{Stdin: txn.String()},
 		"update-ref", "--stdin", "-z", "--no-deref")
 	if err != nil {
 		return refImport{}, faultf(http.StatusBadGateway, "ref_import_failed",
@@ -391,6 +396,78 @@ func (x *gitProxyXfer) importRefs(
 	out.ExitCode = res.ExitCode
 	out.Stderr = res.Stderr
 	return out, nil
+}
+
+// refsDir makes a git directory of the daemon's own, inside x.dir, in which only
+// the refs and their logs are the repository's, through links. A ref update has
+// a hook, and since git 2.54 a configuration can name one; here the
+// repository's configuration isn't read at all, whoever rewrites it meanwhile.
+//
+// Links lead to the common directory: that's where a linked worktree has the
+// refs that a fetch writes.
+func (x *gitProxyXfer) refsDir(ctx context.Context, s *gitProxySession) (string, *proxyFault) {
+	common, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if !ran || exit != 0 || !filepath.IsAbs(common) {
+		return "", faultf(http.StatusInternalServerError, "repo_unresolved", "could not locate this repository's refs")
+	}
+	dir := filepath.Join(x.dir, "import")
+	// HEAD can't be a link, and the import doesn't touch it.
+	files := map[string]string{"HEAD": "ref: refs/heads/none\n"}
+	links := []string{"refs", "logs", "packed-refs"}
+	settings := "[core]\n\tbare = true\n"
+	version := "0"
+	if isDirectory(filepath.Join(common, "reftable")) && !isDirectory(filepath.Join(common, "refs", "heads")) {
+		version = "1"
+		settings = "[extensions]\n\trefStorage = reftable\n" + settings
+		links = []string{"refs", "reftable"} // the logs are in there
+	}
+	settings += "\trepositoryformatversion = " + version + "\n"
+	// The two settings that say how refs are written. A bare repository has no
+	// logs by default, any other has.
+	logs := "true"
+	if s.gitProbe(ctx, "rev-parse", "--is-bare-repository") == "true" {
+		logs = ""
+	}
+	for key, value := range map[string]string{"logAllRefUpdates": logs, "sharedRepository": ""} {
+		if own := s.gitProbe(ctx, "config", "--get", "core."+key); plainSetting.MatchString(own) {
+			value = own
+		}
+		if value != "" {
+			settings += "\t" + key + " = " + value + "\n"
+		}
+	}
+	files["config"] = settings
+	err := os.RemoveAll(dir)
+	if err == nil {
+		err = os.Mkdir(dir, 0o700)
+	}
+	// Git can't make this one through a link that leads nowhere yet.
+	if err == nil && version == "0" && isDirectory(common) {
+		if err = os.Mkdir(filepath.Join(common, "logs"), 0o777); errors.Is(err, os.ErrExist) {
+			err = nil
+		}
+	}
+	for name, content := range files {
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600)
+		}
+	}
+	for _, name := range links {
+		if err == nil {
+			err = os.Symlink(filepath.Join(common, name), filepath.Join(dir, name))
+		}
+	}
+	if err != nil {
+		return "", faultf(http.StatusInternalServerError, "io", "could not prepare the ref update: %v", err)
+	}
+	return dir, nil
+}
+
+var plainSetting = regexp.MustCompile(`^[0-9A-Za-z]{1,16}$`)
+
+func isDirectory(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // appendRefCommand writes one NUL-delimited update-ref command.

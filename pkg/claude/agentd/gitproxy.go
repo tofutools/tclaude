@@ -51,7 +51,8 @@ import (
 //     empty directory). This covers pre-push, post-merge and
 //     reference-transaction, the last of which fires on ref updates — which is
 //     what makes it the one that matters for the fetch ref import, the only
-//     command this proxy still runs inside the agent's repository.
+//     command of this proxy that writes the agent's refs. Hooks that a
+//     configuration names are kept out there by refsDir.
 //   - Only network-half operations run here — fetch, push, ls-remote. None of
 //     them updates the working tree, so .gitattributes smudge/clean filters
 //     never execute. `tclaude proxy git pull` is deliberately split: the
@@ -643,11 +644,16 @@ func (x *gitProxyXfer) git(ctx context.Context, s *gitProxySession, args ...stri
 }
 
 func (x *gitProxyXfer) gitWith(ctx context.Context, s *gitProxySession, o gitOpts, args ...string) (ProxyResult, error) {
-	full := append(append([]string(nil), s.pins...), "--git-dir", x.dir)
+	return x.gitIn(ctx, s, x.dir, o, args...)
+}
+
+// gitIn is gitWith with another git directory of the daemon's.
+func (x *gitProxyXfer) gitIn(ctx context.Context, s *gitProxySession, dir string, o gitOpts, args ...string) (ProxyResult, error) {
+	full := append(append([]string(nil), s.pins...), "--git-dir", dir)
 	return proxyExec(ctx, ProxyCommand{
 		Tool: "git", Path: s.gitPath,
 		Args:           append(full, args...),
-		Dir:            x.dir,
+		Dir:            dir,
 		Env:            x.env(),
 		Stdin:          o.Stdin,
 		MaxOutputBytes: o.MaxOutputBytes,
