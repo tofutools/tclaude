@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 )
 
 // Several refs on a task (tk_01ad0884): the first is the task's ref as
@@ -240,9 +241,9 @@ func TestTaskboardPRRefTitleIsForTheOperator(t *testing.T) {
 func TestTaskboardLookupKeepsNoPRTitle(t *testing.T) {
 	h := newTaskboardFlow(t)
 	h.f.HaveGroup("crew")
-	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/7", "https://github.com/acme/shop/pull/7", "title of seven")
-	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/pull/8", "", "title of eight")
-	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/9", "", "title of nine")
+	taskboard.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/7", "https://github.com/acme/shop/pull/7", "title of seven")
+	taskboard.SaveTaskRefTrackerForTest("https://github.com/acme/shop/pull/8", "", "title of eight")
+	taskboard.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/9", "", "title of nine")
 	rec := h.call("", http.MethodPost, "/v1/groups/crew/taskboard/tasks",
 		map[string]any{"title": "all three", "add_refs": []string{"acme/shop#7", "acme/shop#8", "acme/shop#9"}})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

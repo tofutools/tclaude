@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -64,7 +65,7 @@ func (h *taskboardHarness) boardRefs() map[string][]tbLinkRef {
 
 // awbCLIAt makes the awb CLI report a remote server at server, or fail.
 func awbCLIAt(t *testing.T, server string) {
-	t.Cleanup(agentd.SetAWBCLIStatusForTest(func(context.Context) ([]byte, error) {
+	t.Cleanup(taskboard.SetAWBCLIStatusForTest(func(context.Context) ([]byte, error) {
 		if server == "" {
 			return nil, errors.New("no awb CLI on the daemon's PATH")
 		}

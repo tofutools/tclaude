@@ -1,0 +1,268 @@
+package taskboard
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
+	"github.com/tofutools/tclaude/pkg/claude/drawingboard"
+)
+
+// A drawing on a task (tk_413bdf5d): a drawing-board export rendered and
+// attached in one call, as a PNG the task's viewer previews, with a
+// reference back to the board so the viewer can open it there.
+//
+//	POST /v1/taskboard/tasks/{id}/drawings
+//	{board, node?, elements?, region?, scale?, name?, comment?, key?, replace?}
+//
+// With node, the board is a linked node's: that node draws it through its
+// peer view, as the caller (the operator, or an agent under its peer=
+// grants and the node's grants to this one), and the file here keeps the
+// node in its reference.
+//
+// It needs read access to the board and the task's own attach rules (or,
+// with a comment, its commenting rules). Exporting the same part of the same
+// board to the task again updates that file in place rather than adding
+// another; replace names the file to update explicitly. A comment posts the
+// drawing as a new comment's file.
+
+const taskboardDrawingBodyLimit = core.DrawingBoardExportBodyLimit + 64<<10
+
+// taskboardDrawingRefMaxElements bounds the ids a stored reference lists.
+const taskboardDrawingRefMaxElements = 200
+
+// selectionDigest is a digest of a pick of element ids, in any order.
+func selectionDigest(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	sorted := slices.Clone(ids)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
+	return hex.EncodeToString(sum[:16])
+}
+
+// newTaskboardDrawingRef is the reference stored for an export of elements
+// (or region) of board at version, showing crop.
+func newTaskboardDrawingRef(board string, version int64, elements []string, region *drawingboard.Box, crop drawingboard.Box) core.TaskboardDrawingRef {
+	d := core.TaskboardDrawingRef{Board: board, Version: version, Region: region, Crop: crop,
+		ElementCount: len(elements), Selection: selectionDigest(elements)}
+	if len(elements) <= taskboardDrawingRefMaxElements {
+		d.Elements = elements
+	}
+	return d
+}
+
+func drawingRefOf(a db.GroupTaskAttachment) (core.TaskboardDrawingRef, bool) {
+	var d core.TaskboardDrawingRef
+	if a.Drawing == "" || json.Unmarshal([]byte(a.Drawing), &d) != nil || d.Board == "" {
+		return core.TaskboardDrawingRef{}, false
+	}
+	return d, true
+}
+
+type taskboardDrawingRequest struct {
+	Board    string            `json:"board"`
+	Node     string            `json:"node"`
+	Elements []string          `json:"elements"`
+	Region   *drawingboard.Box `json:"region"`
+	Scale    float64           `json:"scale"`
+	Name     string            `json:"name"`
+	Comment  string            `json:"comment"`
+	// Key is a comment's idempotency key, as POST .../comments takes it: a
+	// retry with the same key and comment returns the first comment.
+	Key     string `json:"key"`
+	Replace int64  `json:"replace"`
+}
+
+// drawingFileName is the file's name: the given one (a .png, or none), or
+// the board's id.
+func drawingFileName(name, board string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = board
+	}
+	switch ext := strings.ToLower(filepath.Ext(name)); ext {
+	case ".png":
+	case "":
+		name += ".png"
+	default:
+		return "", fmt.Errorf("a drawing is attached as a .png, not %s", ext)
+	}
+	clean, _, err := core.FedAttachmentName(name)
+	return clean, err
+}
+
+func registerTaskboardDrawingRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/drawings", handleTaskboardTask(taskboardOwnGate, handleTaskboardDrawing))
+}
+
+func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup) {
+	var req taskboardDrawingRequest
+	if !decodeTaskboardBodyLimit(w, r, &req, taskboardDrawingBodyLimit) {
+		return
+	}
+	var comment, key string
+	if strings.TrimSpace(req.Comment) != "" {
+		if req.Replace != 0 {
+			core.WriteError(w, http.StatusBadRequest, "invalid_arg", "a comment posts a new file; replace updates a task's file")
+			return
+		}
+		text, err := validateTaskComment(req.Comment)
+		if err != nil {
+			core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+			return
+		}
+		comment = text
+		if key, err = validateTaskCommentKey(req.Key); err != nil {
+			core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+			return
+		}
+		if !requireTaskboardCommenter(w, r, g) {
+			return
+		}
+	} else if strings.TrimSpace(req.Key) != "" {
+		core.WriteError(w, http.StatusBadRequest, "invalid_arg", "a key goes with a comment; attaching the same part again updates its file anyway")
+		return
+	} else if !requireTaskboardTaskChange(w, r, g, t) {
+		return
+	}
+	if !core.DrawingBoardIDPattern.MatchString(req.Board) {
+		core.WriteError(w, http.StatusBadRequest, "invalid_arg", "board must be a drawing board id")
+		return
+	}
+	name, err := drawingFileName(req.Name, req.Board)
+	if err != nil {
+		core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
+	part := taskboardseam.DrawingPart{Elements: req.Elements, Region: req.Region, Scale: req.Scale}
+	var (
+		img     *drawingboard.Image
+		version int64
+		node    string
+		ok      bool
+	)
+	if strings.TrimSpace(req.Node) != "" {
+		img, version, node, ok = need.Drawings.MachinePNG(w, r, strings.TrimSpace(req.Node), req.Board, part)
+	} else {
+		img, version, ok = need.Drawings.PNG(w, r, req.Board, part)
+	}
+	if !ok {
+		return
+	}
+	if len(img.Data) > taskAttachmentMaxBytes {
+		core.WriteError(w, http.StatusRequestEntityTooLarge, "too_large",
+			fmt.Sprintf("the drawing is larger than %d MiB as a PNG; export a part of it, or at a smaller --scale", taskAttachmentMaxBytes>>20))
+		return
+	}
+	ref := newTaskboardDrawingRef(req.Board, version, req.Elements, req.Region, img.Crop)
+	ref.Node = node
+	from := "drawing board " + req.Board
+	if node != "" {
+		from += " on " + node
+	}
+	refJSON, _ := json.Marshal(ref)
+	actor := taskboardActor(r)
+	if comment != "" {
+		actor = taskboardCommentAuthor(r)
+	}
+	sha, err := storeTaskBlob(img.Data)
+	if err != nil {
+		core.WriteError(w, http.StatusInternalServerError, "io", "store attachment: "+err.Error())
+		return
+	}
+	row := db.GroupTaskAttachment{Name: name, SHA256: sha, SizeBytes: int64(len(img.Data)), ContentType: img.ContentType,
+		AddedBy: actor, Drawing: string(refJSON)}
+
+	if comment != "" {
+		c, created, err := db.AddGroupTaskComment(db.NewGroupTaskComment{TaskID: t.ID, Actor: actor, Body: comment, Key: key, Attachments: []db.GroupTaskAttachment{row}})
+		if err != nil {
+			writeTaskboardCommentError(w, err)
+			return
+		}
+		files, err := db.ListGroupTaskCommentAttachments(t.ID)
+		if err != nil {
+			core.WriteError(w, http.StatusInternalServerError, "db", "read the comment's file back")
+			return
+		}
+		// The key's comment has no file: it was deleted, or the key was a
+		// plain comment's.
+		if !created && (!c.DeletedAt.IsZero() || len(files[c.ID]) == 0) {
+			core.WriteError(w, http.StatusConflict, "key_conflict", fmt.Sprintf("key %q was already used for a comment without this drawing", key))
+			return
+		}
+		if len(files[c.ID]) == 0 {
+			core.WriteError(w, http.StatusInternalServerError, "db", "read the comment's file back")
+			return
+		}
+		// A retry of the same key answers the first comment, with its file.
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+			need.Audit.Detail(r, fmt.Sprintf("commented on %s (#%d) with %s", t.ID, c.ID, from))
+			mailTaskboardComment(r, g, t, c)
+		}
+		core.WriteJSON(w, status, map[string]any{"id": t.ID, "group": g.Name, "comment": c.ID,
+			"attachment": taskboardAttachmentViews(files[c.ID][:1])[0]})
+		return
+	}
+
+	target := req.Replace
+	if target != 0 {
+		a, err := db.GetGroupTaskAttachment(t.ID, target)
+		if errors.Is(err, db.ErrGroupTaskAttachmentNotFound) {
+			core.WriteError(w, http.StatusNotFound, "not_found", fmt.Sprintf("task %s has no attachment %d", t.ID, target))
+			return
+		}
+		if err != nil {
+			core.WriteError(w, http.StatusInternalServerError, "db", err.Error())
+			return
+		}
+		if _, ok := drawingRefOf(*a); !ok || a.CommentID != 0 {
+			core.WriteError(w, http.StatusConflict, "not_a_drawing", fmt.Sprintf("attachment %d is not a drawing on the task itself", target))
+			return
+		}
+	} else {
+		own, err := db.ListGroupTaskAttachments(t.ID)
+		if err != nil {
+			core.WriteError(w, http.StatusInternalServerError, "db", err.Error())
+			return
+		}
+		for _, a := range own {
+			if d, ok := drawingRefOf(a); ok && d.SameSelection(ref) {
+				target = a.ID
+				break
+			}
+		}
+	}
+	if target != 0 {
+		_, updated, err := db.ReplaceGroupTaskAttachmentFile(t.ID, target, row, actor)
+		if err != nil {
+			writeTaskboardError(w, err)
+			return
+		}
+		need.Audit.Detail(r, fmt.Sprintf("updated drawing %s on %s from %s", updated.Name, t.ID, from))
+		core.WriteJSON(w, http.StatusOK, map[string]any{"id": t.ID, "group": g.Name, "replaced": true,
+			"attachment": taskboardAttachmentViews([]db.GroupTaskAttachment{*updated})[0]})
+		return
+	}
+	_, added, err := db.AddGroupTaskAttachments(t.ID, []db.GroupTaskAttachment{row}, actor)
+	if err != nil {
+		writeTaskboardError(w, err)
+		return
+	}
+	need.Audit.Detail(r, fmt.Sprintf("attached drawing %s to %s from %s", added[0].Name, t.ID, from))
+	core.WriteJSON(w, http.StatusCreated, map[string]any{"id": t.ID, "group": g.Name,
+		"attachment": taskboardAttachmentViews(added)[0]})
+}

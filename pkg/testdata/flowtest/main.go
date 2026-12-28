@@ -22,6 +22,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
@@ -194,7 +195,7 @@ func Main(m *testing.M) {
 	agentd.SetExternalDaemonPIDForTest(-1)
 	// The board never runs the operator's awb CLI to learn its server;
 	// tests that need one swap SetAWBCLIStatusForTest.
-	agentd.SetAWBCLIStatusForTest(func(context.Context) ([]byte, error) {
+	taskboard.SetAWBCLIStatusForTest(func(context.Context) ([]byte, error) {
 		return nil, errors.New("agentd tests: no awb CLI")
 	})
 	agentd.SetOpenTerminalForTest(func(string) error {

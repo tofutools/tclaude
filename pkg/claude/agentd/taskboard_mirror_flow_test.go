@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -239,7 +240,7 @@ func TestTaskboardMirrorApproval(t *testing.T) {
 		Options: []db.GroupTaskQuestionOption{{Key: "approve", Label: "Allow"}, {Key: "deny", Label: "Deny"}}}
 	taskID, _, err = db.MirrorGroupTaskQuestion(h.crew.ID, worker, stale)
 	require.NoError(t, err)
-	agentd.SweepMirroredApprovalsForTest()
+	taskboard.SweepMirroredApprovalsForTest()
 	_, q = mirrored(t, "approval:apr-gone")
 	assert.Equal(t, db.GroupTaskQuestionClosed, q.State)
 	task, err = db.GetGroupTask(taskID)
@@ -262,7 +263,7 @@ func TestTaskboardMirrorRedactedForPeers(t *testing.T) {
 			{"kind": "comment", "comment": {"body": "the answer", "answers": 1}},
 			{"kind": "comment", "comment": {"body": "a comment"}}
 		]}`), &doc))
-	agentd.RedactMirroredForTest(doc)
+	taskboard.RedactMirroredForTest(doc)
 	out, err := json.Marshal(doc)
 	require.NoError(t, err)
 	s := string(out)

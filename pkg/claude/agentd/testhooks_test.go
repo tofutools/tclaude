@@ -2355,11 +2355,6 @@ func SeedPRReviewerForTest(rawURL, login string) {
 	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []core.PrReviewer{{Login: login, State: "approved"}}}, time.Now())
 }
 
-// SaveTaskRefTrackerForTest keeps what a lookup of a GitHub ref found, at resolvedURL.
-func SaveTaskRefTrackerForTest(refURL, resolvedURL, title string) {
-	saveTaskRefTracker("github", refURL, resolvedURL, "", title, "open")
-}
-
 // WebTerminalTmuxFlagsForTest is webTerminalTmuxFlags: the sandbox's swipe
 // TUI attaches with the client flags a dashboard terminal uses.
 func WebTerminalTmuxFlagsForTest() string { return webTerminalTmuxFlags() }

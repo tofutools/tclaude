@@ -10,7 +10,7 @@ import (
 
 // Files attached to a task on a group's task board (tcl-jy91ej). A row
 // names a content-addressed blob by its sha256; the daemon owns the bytes
-// (agentd/taskboard_attachments.go) and collects a blob no row names.
+// (daemon/taskboard/taskboard_attachments.go) and collects a blob no row names.
 
 const (
 	// GroupTaskAttachmentsCap bounds the files on one task.

@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -73,7 +74,7 @@ func TestTaskboardIdleWithoutReport(t *testing.T) {
 	// Working: not stalled, nothing sent.
 	h.f.SetSessionStatus(h.worker, session.StatusWorking)
 	time.Sleep(5 * time.Millisecond)
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	assert.False(t, h.stallView(task.ID).Stalled)
 	assert.Zero(t, tbStalledEvents(t, task.ID))
 
@@ -86,8 +87,8 @@ func TestTaskboardIdleWithoutReport(t *testing.T) {
 
 	leadBefore := len(tbInboxSubjects(t, h.lead))
 	workerBefore := len(tbInboxSubjects(t, h.worker))
-	agentd.SweepTaskboardIdleForTest(time.Now())
-	agentd.SweepTaskboardIdleForTest(time.Now()) // once per assignment
+	taskboard.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now()) // once per assignment
 	assert.Equal(t, 1, tbStalledEvents(t, task.ID))
 
 	lead := tbInboxSubjects(t, h.lead)
@@ -190,7 +191,7 @@ func TestTaskboardIdleWithoutReport(t *testing.T) {
 	// Idle again within the same assignment: no second announcement.
 	h.f.SetSessionStatus(h.worker, session.StatusIdle)
 	time.Sleep(5 * time.Millisecond)
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	assert.Equal(t, 1, tbStalledEvents(t, task.ID))
 	assert.Len(t, tbInboxSubjects(t, h.lead), leadBefore+1)
 
@@ -208,7 +209,7 @@ func TestTaskboardIdleOperatorAndOff(t *testing.T) {
 	code, body := h.post("", task.ID, "assign", map[string]any{"to": h.worker})
 	require.Equal(t, http.StatusOK, code, body)
 	h.f.SetSessionStatus(h.worker, session.StatusIdle)
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Second))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Second))
 	msgs, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, 20)
 	require.NoError(t, err)
 	var found bool
@@ -225,7 +226,7 @@ func TestTaskboardIdleOperatorAndOff(t *testing.T) {
 		Agent:     &config.AgentConfig{DefaultPermissions: []string{agentd.PermSelfTaskboard}},
 		Taskboard: &config.TaskboardConfig{IdleGrace: "0", IdleCheck: new(true)},
 	}))
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, other.ID))
 	assert.False(t, h.stallView(other.ID).Stalled)
 }
@@ -259,11 +260,11 @@ func TestTaskboardIdleClockRestartsOnUnblock(t *testing.T) {
 	code, body = h.post("", task.ID, "status", map[string]any{"status": "open"})
 	require.Equal(t, http.StatusOK, code, body)
 
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	assert.Zero(t, tbStalledEvents(t, task.ID), "not stalled right after the unblock")
 	assert.False(t, h.stallView(task.ID).Stalled)
 
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(2 * time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(2 * time.Hour))
 	assert.Equal(t, 1, tbStalledEvents(t, task.ID), "stalled once idle past the grace since the unblock")
 }
 
@@ -276,7 +277,7 @@ func TestTaskboardIdleReassignAndSelfTaken(t *testing.T) {
 	code, body := h.post(h.lead, task.ID, "assign", map[string]any{"to": h.worker})
 	require.Equal(t, http.StatusOK, code, body)
 	time.Sleep(5 * time.Millisecond)
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	require.Equal(t, 1, tbStalledEvents(t, task.ID))
 
 	// Away to the peer and back: a fresh assignment, announced again.
@@ -285,7 +286,7 @@ func TestTaskboardIdleReassignAndSelfTaken(t *testing.T) {
 	code, body = h.post(h.lead, task.ID, "assign", map[string]any{"to": h.worker})
 	require.Equal(t, http.StatusOK, code, body)
 	time.Sleep(5 * time.Millisecond)
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	assert.Equal(t, 2, tbStalledEvents(t, task.ID))
 
 	// Taken by the worker itself: no one else to tell, the worker is nudged.
@@ -296,7 +297,7 @@ func TestTaskboardIdleReassignAndSelfTaken(t *testing.T) {
 	humanBefore, err := db.CountHumanMessages(db.HumanMessageFilter{})
 	require.NoError(t, err)
 	time.Sleep(5 * time.Millisecond)
-	agentd.SweepTaskboardIdleForTest(time.Now())
+	taskboard.SweepTaskboardIdleForTest(time.Now())
 	assert.Equal(t, 1, tbStalledEvents(t, own.ID))
 	assert.Len(t, tbInboxSubjects(t, h.lead), leadBefore)
 	humanAfter, err := db.CountHumanMessages(db.HumanMessageFilter{})
