@@ -116,6 +116,8 @@ type Mail struct {
 	// Deliver and Nudge look at what waits for a conversation, or an agent.
 	Deliver func(conv string)
 	Nudge   func(agentID string)
+	// Still waits a moment until no notice is on its way to the conversation, and keeps it so.
+	Still func(conv string) (unlock func(), ok bool)
 	// NoticeWaits and WakeLater are the gap between two notices to one agent.
 	NoticeWaits func(conv string, sess *db.SessionRow, now time.Time) (any, taken bool)
 	WakeLater   func(conv, label string, d time.Duration, urgent bool)
@@ -314,6 +316,9 @@ type Posts struct {
 	// Answer and AnswerThere take an answer, to a post here or on a linked machine.
 	Answer      func(w http.ResponseWriter, r *http.Request, conv string, messageID int64, a Answer) bool
 	AnswerThere func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files PostFiles) bool
+	// Replace gives the message and the post that it is another text. An error is one that says
+	// that it can't be changed any more; any other it answers itself, and is not done.
+	Replace func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, post *db.ChatPost, body string) (done bool, err error)
 }
 
 // Wake is a message that tells of posts here.

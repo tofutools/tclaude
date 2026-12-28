@@ -906,6 +906,10 @@ Only its author can change a post. It is then marked as edited, and the old text
 is not kept. The author and the operator can delete it: the text and the files are removed for
 good, an empty marker stays, and so do the answers.
 
+With a direct message to an agent, the message in its inbox changes too, as long as
+it is unread: see [taking a message back](agents-and-groups.md#taking-a-message-back).
+If it was read before, the command says when.
+
 ## Reactions
 
 ```bash

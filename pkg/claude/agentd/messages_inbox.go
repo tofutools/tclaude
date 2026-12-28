@@ -232,6 +232,10 @@ func handleMessageByIDOrReply(w http.ResponseWriter, r *http.Request) {
 		handleMessageAttachment(w, r, parts[0], strings.TrimPrefix(parts[1], "attachments/"))
 		return
 	}
+	if len(parts) == 2 && parts[1] == "take-back" {
+		handleMessageTakeBack(w, r, parts[0])
+		return
+	}
 	if r.Method == http.MethodDelete {
 		handleMessageDelete(w, r, parts[0])
 		return
@@ -513,6 +517,14 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("failed to mark message %d as read: %v", id, err))
 			return
 		}
+		// From here on its sender can't change it: what it says now is what was read.
+		now, err := db.GetAgentMessage(id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		} else if now != nil {
+			m.Subject, m.Body = now.Subject, now.Body
+		}
 	}
 	m.Body += core.MailOptionLines(m)
 	there := theChat.Notices.FillThere(m, textThere)
@@ -646,6 +658,7 @@ type inboxItem struct {
 	ForwardState     string `json:"forward_state,omitempty"`
 	Delivered        bool   `json:"delivered,omitempty"`
 	NudgeDiscardedAt string `json:"nudge_discarded_at,omitempty"`
+	TakenBack        bool   `json:"taken_back,omitempty"`
 	ParentID         int64  `json:"parent_id,omitempty"`
 }
 
@@ -723,6 +736,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			item.ForwardedTo, item.ForwardState = localHomeMailStatus(m.ID)
 			item.To = m.ToConv
 			item.ToShort = agentwire.ShortAgentID(m.ToAgent, m.ToConv)
+			item.TakenBack = m.TakenBack()
 			item.Delivered = !m.DeliveredAt.IsZero() && m.NudgeDiscardedAt.IsZero()
 			if !m.NudgeDiscardedAt.IsZero() {
 				item.NudgeDiscardedAt = m.NudgeDiscardedAt.Format(time.RFC3339)

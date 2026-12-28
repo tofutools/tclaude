@@ -137,6 +137,8 @@ type chatPosted struct {
 	Hint string `json:"hint,omitempty"`
 	// Crossed is what the sender had not read.
 	Crossed *chatCrossed `json:"crossed,omitempty"`
+	// Mail is what became of the message that a changed direct message is.
+	Mail *mailChange `json:"mail,omitempty"`
 }
 
 type chatToldThere struct {
@@ -613,6 +615,7 @@ func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, out.where())
+	out.Mail.print(stdout)
 	out.printNames(stdout)
 	out.printAbsent(stdout, "")
 	offerChatFiles(out.FileLinks, stdout, stderr)
@@ -643,6 +646,7 @@ func runChatPostDelete(p *chatPostDeleteParams, stdout, stderr io.Writer) int {
 		return chatFail(stderr, err)
 	}
 	fmt.Fprintf(stdout, "Deleted #%d (%s).\n", out.Seq, out.ID)
+	out.Mail.print(stdout)
 	return rcOK
 }
 

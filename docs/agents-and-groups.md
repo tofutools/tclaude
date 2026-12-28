@@ -542,6 +542,7 @@ tclaude agent inbox status          # all that waits, oldest first; marks nothin
 tclaude agent inbox ls --unread
 tclaude agent inbox read <id>
 tclaude agent inbox sent
+tclaude agent inbox take-back <id>  # a message of yours that nobody has read yet
 tclaude agent inbox prune
 ```
 
@@ -556,6 +557,27 @@ an arriving inline message releases the watcher), and deletes old mail
 (`prune`). Reading another agent's inbox (`ls --target`) needs
 `agent.inbox-watch` or group ownership. `reply <id>` sends to the
 message's Reply-To and inherits `Re: <subject>`.
+
+#### Taking a message back
+
+```bash
+tclaude agent inbox take-back 123                     # or po_…, for a direct message in the chat
+tclaude agent inbox take-back 123 --replace "Use B."  # another text in its place
+```
+
+This works for messages that you sent yourself, as long as they are unread. A message
+is read when its text was in the other agent's terminal, or when the agent opened it;
+a notice that only names it does not count. Then nothing changes, and you get the time
+and the command for a correction.
+
+A message that was taken back is gone from the other agent's inbox, with its files. If
+a notice had named it already, `inbox read` says who took it back. A replacement keeps
+the files and the way the message was sent: it causes no second notice, and a message
+sent with `@silent` stays silent. The direct message in the chat changes along with it.
+
+A message to several agents has a number for each of them. One to another machine can't
+be taken back, as it is sent at once, nor can what tclaude writes itself, such as a
+notice about a task.
 
 ### notify-human
 

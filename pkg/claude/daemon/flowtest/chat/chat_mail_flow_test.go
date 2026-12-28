@@ -66,11 +66,12 @@ func TestChatMail_CopiesFilesAndLength(t *testing.T) {
 	assert.Equal(t, "bob", toEve[0].AlsoTo[0].Name)
 	require.Len(t, toBob[0].Files, 1)
 
-	// The file is there once, and stays as long as the mailbox has it.
+	// The file is there once, and stays as long as the mailbox has it: Bob has read the message.
 	mail := flowtest.InboxOf(t, flowtest.ChatBob)
 	atts, err := db.ListAgentMessageAttachments(mail[0].ID)
 	require.NoError(t, err)
 	require.Len(t, atts, 1)
+	require.NoError(t, db.MarkAgentMessageRead(mail[0].ID))
 	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodDelete, "/v1/chat/posts?post="+toBob[0].ID, nil).Code)
 	assert.FileExists(t, atts[0].StoragePath)
 

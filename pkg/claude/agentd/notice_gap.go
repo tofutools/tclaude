@@ -90,6 +90,17 @@ type noticeLock struct {
 // lockNotices lets one sender at a time decide and send for an agent: it has two
 // queues, and the reminders.
 func lockNotices(convID string) (unlock func()) {
+	unlock, _ = lockNoticesWithin(convID, nil)
+	return unlock
+}
+
+// tryLockNotices is lockNotices for whoever waits no longer than that.
+func tryLockNotices(convID string, wait time.Duration) (unlock func(), ok bool) {
+	deadline := time.Now().Add(wait)
+	return lockNoticesWithin(convID, &deadline)
+}
+
+func lockNoticesWithin(convID string, deadline *time.Time) (unlock func(), ok bool) {
 	key := convID
 	if agentID, _ := db.AgentIDForConv(convID); agentID != "" {
 		key = agentID
@@ -102,15 +113,28 @@ func lockNotices(convID string) (unlock func()) {
 	}
 	l.users++
 	noticeLocksMu.Unlock()
-	l.Lock()
-	return func() {
-		l.Unlock()
+	leave := func() {
 		noticeLocksMu.Lock()
 		if l.users--; l.users == 0 {
 			delete(noticeLocks, key)
 		}
 		noticeLocksMu.Unlock()
 	}
+	if deadline == nil {
+		l.Lock()
+	} else {
+		for !l.TryLock() {
+			if !time.Now().Before(*deadline) {
+				leave()
+				return nil, false
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	return func() {
+		l.Unlock()
+		leave()
+	}, true
 }
 
 // noticeWaits says whether the next notice has to wait: anything at all, and one that

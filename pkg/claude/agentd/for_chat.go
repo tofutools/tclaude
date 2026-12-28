@@ -73,7 +73,7 @@ func ForChat() chatseam.Agentd {
 			Route: resolveMessageRouting, IsRecipient: callerIsRecipient,
 			Queue: queueRegularAgentMessage, QueueFiles: queueRegularAgentMessageWithAttachments,
 			Deliver: enqueueDeliveryForConv, Nudge: enqueueAgentNudge,
-			NoticeWaits: noticeWaits, WakeLater: wakeQueueLater, RunsTclaude: convRunsTclaude,
+			Still: noNoticeNow, NoticeWaits: noticeWaits, WakeLater: wakeQueueLater, RunsTclaude: convRunsTclaude,
 			TellOperator: dispatchHumanMessageNotification,
 			DashboardURL: func() string { return popupBaseURL },
 		},
