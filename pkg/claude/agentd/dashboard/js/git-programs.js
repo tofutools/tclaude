@@ -95,18 +95,19 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
 
 function Content({ now, before, label }) {
   const [whole, setWhole] = useState(false);
-  const lines = now.split('\n').length;
+  const count = (text) => text.replace(/\n$/, '').split('\n').length;
+  const lines = count(now);
   const changed = before != null && before !== now;
-  const diffable = changed && lines * before.split('\n').length <= DIFF_CELLS;
+  const diffable = changed && lines * count(before) <= DIFF_CELLS;
   const sign = { add: '+', del: '-', ctx: ' ' };
-  return html`<section class="git-program-part">
+  return html`<div class="git-program-part">
     <header><strong>${label}</strong><span>${lines === 1 ? '1 line' : `${lines} lines`}</span>
       ${diffable && html`<${Button} size="sm" onClick=${() => setWhole(!whole)}>${whole ? 'Show what changed' : 'Show only the new text'}<//>`}</header>
     ${changed && !diffable && html`<p class="ui-hint">It changed since you allowed it, too much to show line by line. This is all of the new text.</p>`}
     <pre class="git-program-content config-diff" tabIndex="0" aria-label=${label}>${diffable && !whole
       ? lineDiff(before, now).map((line, i) => html`<span key=${i} class=${`dl ${line.t}`}>${sign[line.t]} <${Visible} value=${line.s} /></span>`)
       : html`<${Visible} value=${now} />`}</pre>
-  </section>`;
+  </div>`;
 }
 
 const REFUSED = {

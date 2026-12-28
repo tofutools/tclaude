@@ -50,6 +50,7 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   await line.click('Look and allow');
   assert.match(line.text(), /outside the sandbox, with your rights/);
   assert.match(line.text(), /echo one/);
+  assert.equal(line.root.querySelector('.git-program-content').closest('section'), null, 'the dashboard hides every section but the open tab');
   assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'looking allows nothing');
   await line.click('Allow this content');
   assert.deepEqual(calls.find((call) => call.method === 'POST'), { path: '/api/git-programs/1/allow', method: 'POST', body: { fingerprint: 'f1' } });
