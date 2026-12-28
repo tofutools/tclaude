@@ -97,11 +97,13 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
 }
 
 // GitFailed says which allowed ones ran and failed. What they were run for is done all the same.
+// output is there only for this machine's operator.
 export function GitFailed({ failed }) {
   if (!failed?.length) return null;
-  return html`<div class="git-left-out" role="alert">${failed.map((one, i) => html`<details key=${i}>
-    <summary>The ${kindOf(one.kind)} <code><${Visible} value=${one.name.slice(0, 80)} /></code> failed. The rest is done.</summary>
-    <pre class="git-program-content"><${Visible} value=${one.output || 'It said nothing.'} /></pre></details>`)}</div>`;
+  const line = (one) => html`The ${kindOf(one.kind)} <code><${Visible} value=${one.name.slice(0, 80)} /></code> ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}. The rest is done.`;
+  return html`<div class="git-left-out" role="alert">${failed.map((one, i) => (one.output
+    ? html`<details key=${i}><summary>${line(one)}</summary><pre class="git-program-content"><${Visible} value=${one.output} /></pre></details>`
+    : html`<div key=${i}>${line(one)}</div>`))}</div>`;
 }
 
 function Content({ now, before, label }) {

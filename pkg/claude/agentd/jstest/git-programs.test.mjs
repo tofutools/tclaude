@@ -72,10 +72,11 @@ test('kinds are counted one by one', async (t) => {
 
 test('one that failed is named with what it printed, as text', async (t) => {
   const { show } = await setup(t);
-  const failed = await show('GitFailed', { failed: [{ kind: 'hook', name: 'post-checkout', output: '<b>no</b>\u001b[2J' }] });
-  assert.match(failed.text(), /The hook post-checkout failed\. The rest is done\./);
+  const failed = await show('GitFailed', { failed: [{ kind: 'hook', name: 'post-checkout', exit_code: 3, output: '<b>no</b>\u001b[2J' }, { kind: 'filter', name: 'f', exit_code: -1 }] });
+  assert.match(failed.text(), /The hook post-checkout failed with exit code 3\. The rest is done\..*The filter f did not run to its end\./);
   assert.match(failed.text(), /<b>no<\/b>U\+001B\[2J/);
   assert.equal(failed.root.querySelector('b'), null);
+  assert.equal(failed.root.querySelectorAll('details').length, 1, 'no place for output where there is none');
 });
 
 test('nothing is said when nothing is left out, or no folder is chosen', async (t) => {
