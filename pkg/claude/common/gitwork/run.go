@@ -127,8 +127,11 @@ func (h usersHook) run(ctx context.Context, dir string, in surroundings, args ..
 
 // run runs a program, and returns failed when it was so.
 func (failed *ProgramFailed) run(ctx context.Context, dir string, in surroundings, argv []string) *ProgramFailed {
-	ctx, cancel := context.WithTimeout(ctx, programTime)
-	defer cancel()
+	if in.terminal == nil { // there the user sees it, and has Ctrl-C
+		limited, cancel := context.WithTimeout(ctx, programTime)
+		defer cancel()
+		ctx = limited
+	}
 	out := &lastOf{limit: 16 << 10}
 	start := func() error {
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -156,7 +159,10 @@ func (failed *ProgramFailed) run(ctx context.Context, dir string, in surrounding
 	var exit *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
-		failed.Output, failed.Shown = failed.Output+"\n"+ctx.Err().Error(), false
+		if failed.Shown {
+			failed.Output, failed.Shown = "", false
+		}
+		failed.Output += "\n" + ctx.Err().Error()
 	case errors.As(err, &exit):
 		failed.ExitCode = exit.ExitCode()
 	default:
@@ -196,6 +202,15 @@ func language() (env []string) {
 func programEnv() []string {
 	env := slices.DeleteFunc(repogit.Env(), func(entry string) bool { return strings.HasPrefix(entry, "LC_ALL=") })
 	return slices.Concat(env, language(), fromEnv("USER", "LOGNAME", "SHELL"), fromEnv(network...))
+}
+
+// usersEnv is all that the user has in their terminal, for a program in dir. As
+// with git, what says where another repository is stays out.
+func usersEnv(dir string) []string {
+	return append(slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "PWD"}, name)
+	}), "PWD="+dir)
 }
 
 // programSettings are the settings with one value that name a program which a git

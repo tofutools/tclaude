@@ -129,3 +129,13 @@ func TestAddWorktree_LFS(t *testing.T) {
 	_, err = AddWorktree(context.Background(), w.new("offline", "main"))
 	require.Error(t, err)
 }
+
+func TestLoginInAddress(t *testing.T) {
+	for said, want := range map[string]string{
+		`parse "http://me:se/cret@proxy:1": x`: `parse "http://proxy:1": x`,
+		"for http://me:secret@proxy:1":         "for http://proxy:1",
+		"https://host/a and b":                 "https://host/a and b",
+	} {
+		assert.Equal(t, want, loginInAddress.ReplaceAllString(said, "://"))
+	}
+}
