@@ -172,7 +172,7 @@ func TestSelectorKnowsTheSharedTestHelpers(t *testing.T) {
 			t.Fatalf("%s: %s", file, reason)
 		}
 		got := s.affectedBy(changed)
-		for _, want := range []string{"pkg/claude/agentd", "pkg/claude/daemon/flowtest/chat"} {
+		for _, want := range []string{"pkg/claude/agentd", "pkg/claude/daemon/flowtest/chat", "pkg/claude/daemon/flowtest/processes"} {
 			if !got[module+want] {
 				t.Errorf("a change in %s doesn't select %s", file, want)
 			}
