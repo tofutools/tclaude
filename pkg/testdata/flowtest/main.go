@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
@@ -127,7 +128,7 @@ func Main(m *testing.M) {
 	// Most tests want each message at once. Those of the gap set their own.
 	agentd.SetNoticeGapForTest(0)
 	// Most tests read what they have just changed on the other machine.
-	agentd.SetChatSharedForTest(0)
+	chat.SetChatSharedForTest(0)
 	// The sessions of the fixtures are up at once, and most report nothing.
 	agentd.SetNoticeStartMaxForTest(0)
 	cleanupTemplate, err := db.PrepareMigrationTemplateForTest()

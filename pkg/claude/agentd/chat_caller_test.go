@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -16,21 +17,21 @@ func daemonSources(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, f := range daemonSourceFiles(t) {
-		if strings.HasPrefix(f, "testonly_") {
+		if strings.HasPrefix(filepath.Base(f), "testonly_") {
 			continue
 		}
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err)
 		out[f] = string(raw)
 	}
-	require.Contains(t, out, "chat_access.go")
+	require.Contains(t, out, "../daemon/chat/chat_access.go")
 	return out
 }
 
 // Whose a request is gets decided by the functions of chatseam, and no other package can say what
 // kind a caller is. One that is filled in elsewhere would be nobody with an id.
 func TestChatCaller_IsMadeInOnePlace(t *testing.T) {
-	literal := regexp.MustCompile(`chatCaller\{[^}]`)
+	literal := regexp.MustCompile(`\b(chatCaller|chatseam\.Caller)\{[^}]`)
 	for f, src := range daemonSources(t) {
 		assert.Empty(t, literal.FindAllString(src, -1), "%s makes a chatCaller: use theOperator, agentHere, agentHereByConv, agentHereByID or chatCallerOf", f)
 	}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // LinkCarriesForTest is what a link carries as the operator is told, and beside it whether it
@@ -121,25 +120,4 @@ func SetFederationPollIntervalForTest(interval time.Duration) func() {
 	oldOutbox, oldSessions, oldCompletion := fedOutboxTick, fedSessionsTick, fedCompletionTick
 	fedOutboxTick, fedSessionsTick, fedCompletionTick = interval, interval, interval
 	return func() { fedOutboxTick, fedSessionsTick, fedCompletionTick = oldOutbox, oldSessions, oldCompletion }
-}
-
-// TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
-func TellOfLinkChannelsForTest() error {
-	onlyInTests()
-	return tellOfLinkChannels()
-}
-
-// RunLinkChannelsNoticeForTest runs the daemon's look at the links, which waits for gather after a
-// change. The returned function ends it.
-func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
-	onlyInTests()
-	prev := linkChannelsGather
-	linkChannelsGather = func() <-chan time.Time { return gather }
-	select {
-	case <-core.LinkChannelsChanged: // of an earlier test
-	default:
-	}
-	quit, done := make(chan struct{}), make(chan struct{})
-	go func() { defer close(done); runLinkChannelsNotice(quit) }()
-	return func() { close(quit); <-done; linkChannelsGather = prev }
 }

@@ -20,8 +20,10 @@ func SetChat(c chatseam.Chat) { theChat = c }
 
 func checkChat() error {
 	missing := chatseam.Missing(theChat)
-	for _, name := range chatseam.Missing(need) {
-		missing = append(missing, "for the chat: "+name)
+	if theChat.Missing != nil {
+		for _, name := range theChat.Missing() {
+			missing = append(missing, "for the chat: "+name)
+		}
 	}
 	if len(missing) > 0 {
 		return missingFiles("the chat", errors.New("nothing was handed in for "+strings.Join(missing, ", ")))

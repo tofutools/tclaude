@@ -14,7 +14,8 @@ async function load(t) {
 const post = (tasks, more = {}) => ({ id: 'po_1', author: 'operator', state: { thread: 'po_1', replies: 0, done: false, tasks, ...more } });
 
 test('a task is as its board has it now, else as it came; hidden and deleted ones have no title', async (t) => {
-  const { tasksOf, allOver, countText, isThread } = await load(t);
+  const { harness, tasksOf, allOver, countText } = await load(t);
+  const { isThread } = await harness.importDashboardModule('js/chat-tab-model.js');
   const state = { tasks: [task(1), task(2), { id: 'tk_00000003', hidden: true }, { id: 'tk_00000004', gone: 'deleted' }] };
   const now = tasksOf(state, new Map([['tk_00000001', { kind: 'task', ...task(1, DONE) }], ['tk_00000002', { id: 'tk_00000002', hidden: true }]]));
   assert.deepEqual(now.map(({ status, title }) => [status, title]), [['done', 'Task 1'], ['', 'Task 2'], [undefined, undefined], [undefined, undefined]]);

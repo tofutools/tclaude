@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
@@ -20,7 +21,7 @@ func shopPR(n int) string { return fmt.Sprintf("https://github.com/acme/shop/pul
 
 // forge answers for the pull requests by number, and says how often each was asked for.
 func forge(t *testing.T, states map[int]string) (asked func(n int) int) {
-	agentd.ForgetChatPRsAskedForTest()
+	chat.ForgetChatPRsAskedForTest()
 	calls := make(chan int, 1000)
 	counts := map[int]int{}
 	t.Cleanup(agentd.SetPresentedPRInfoWithChecksResolverForTest(func(url string) (int, string, string, string, bool) {

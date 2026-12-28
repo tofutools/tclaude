@@ -151,13 +151,16 @@ new question is both, and counts once.
 
 ## A post
 
-- A click anywhere on a post in a channel, or on the line under it that counts the replies, opens
-  its thread. Esc closes it. From the keyboard, Tab leads to the post's **Thread** button, or to the line with its replies. Config →
+- A small speech bubble beside the time counts a post's replies. After it stand the number that is new for
+  you, and whom the thread waits for: **◆ waiting for you** (on a narrow screen only ◆), *waiting for …*, or
+  **✓ done?** when somebody thinks it is done. An open thread that waits for nobody has the bubble alone.
+- A click anywhere on a post in a channel, or on its bubble, opens
+  its thread. Esc closes it. From the keyboard, Tab leads to the post's **Thread** button, or to its bubble. Config →
   **Chat** → **Click a post to open its thread** turns the click off, and then that button is there
   for the mouse too. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
-- With the pointer on a post its buttons are on its bottom line, right after the replies, as signs:
+- With the pointer on a post its buttons are on its bottom line, as signs:
   react, a green check for *Mark done*, a blue clipboard for *Link a task*, a yellow pen for
   *Edit*, a red bin for *Delete* and so on. Hold the pointer on one to read what it does. On a long
   post they stay at the end of what is in view.

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -18,58 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
-
-// The chat's own files. They are going to be a package of their own.
-var chatFile = regexp.MustCompile(`^(chat|chat_\w+|dashboard_chat_\w+|spawn_chat\w*|peer_human_chat\w*)\.go$`)
-
-// Both sides use these: short names for what lies below them, and helpers for tests.
-var neitherSide = regexp.MustCompile(`^(core_names|chatseam_names|testonly_\w+)\.go$`)
-
-func parsedSources(t *testing.T) map[string]*ast.File {
-	t.Helper()
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
-	out := map[string]*ast.File{}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || neitherSide.MatchString(f) {
-			continue
-		}
-		out[f], err = parser.ParseFile(token.NewFileSet(), f, nil, 0) // with what each file can't resolve by itself
-		require.NoError(t, err)
-	}
-	return out
-}
-
-// The chat and the rest of agentd know each other by the two lists of chatseam only, need and theChat.
-func TestForChat_NothingPassesTheLists(t *testing.T) {
-	files := parsedSources(t)
-	of := map[string]string{} // the names of the package, by the file that has them
-	for f, a := range files {
-		for name := range a.Scope.Objects {
-			of[name] = f
-		}
-	}
-	chats := 0
-	for f, a := range files {
-		if chatFile.MatchString(f) {
-			chats++
-		}
-		for _, id := range a.Unresolved {
-			from, known := of[id.Name]
-			if !known || chatFile.MatchString(f) == chatFile.MatchString(from) || f == "for_chat.go" && id.Name == "need" {
-				continue
-			}
-			if chatFile.MatchString(f) {
-				t.Errorf("%s uses %s of agentd (%s). The chat has from agentd what is in chatseam.Agentd, as need.…: add it there and in ForChat", f, id.Name, from)
-			} else {
-				t.Errorf("%s uses %s of the chat (%s). agentd has from the chat what is in chatseam.Chat, as theChat.…: add it there and in ChatForAgentd", f, id.Name, from)
-			}
-		}
-	}
-	require.Greater(t, chats, 40, "the chat's files are found by their names")
-}
 
 // These make a request in somebody's name, StartAs with the operator's authority for the operator.
 // They are for asking what somebody may do. A new place that uses one is a decision: look that the
@@ -85,7 +33,13 @@ func TestForChat_RequestsInSomebodysName(t *testing.T) {
 		"chatStartRequest for_chat.go": 1, "chatStartRequest federation_spawn_chat.go": 1,
 	}
 	got := map[string]int{}
-	for f, a := range parsedSources(t) {
+	for _, path := range daemonSourceFiles(t) {
+		f := filepath.Base(path)
+		if strings.HasPrefix(f, "testonly_") {
+			continue
+		}
+		a, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		require.NoError(t, err)
 		ast.Inspect(a, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.SelectorExpr:
@@ -110,51 +64,25 @@ func TestForChat_RequestsInSomebodysName(t *testing.T) {
 // An entry that nobody handed in is named, and serve doesn't start.
 func TestForChat_WhatIsMissingIsNamed(t *testing.T) {
 	require.NoError(t, checkChat(), "a test program hands both lists in")
-	chat, agentd := theChat, need
-	t.Cleanup(func() { theChat, need = chat, agentd })
+	chat := theChat
+	t.Cleanup(func() { theChat = chat })
 	theChat.Groups.RequireDelete = nil
-	need.Rights.Denied = nil
+	theChat.Missing = func() []string {
+		lacks := ForChat()
+		lacks.Rights.Denied = nil
+		return chatseam.Missing(lacks)
+	}
 	err := CheckFiles()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Groups.RequireDelete")
 	assert.Contains(t, err.Error(), "for the chat: Rights.Denied")
 
+	theChat.Missing = nil
+	assert.ErrorContains(t, CheckFiles(), "Missing")
+
 	missing := append(chatseam.Missing(chatseam.Chat{}), chatseam.Missing(chatseam.Agentd{})...)
 	assert.Contains(t, missing, "Snapshot")
 	assert.Greater(t, len(missing), 100)
-}
-
-// Undecided is no yes, at either place that sees what the grants say rather than asks for a right.
-func TestForChat_UndecidedIsNoYes(t *testing.T) {
-	setupTestDB(t)
-	inner := need
-	t.Cleanup(func() { need = inner })
-	var is core.PermResolution
-	need.Rights.Verdict = func(*http.Request, string, string) core.PermResolution { return is }
-	need.Rights.Unscoped = need.Rights.Verdict
-
-	_, err := db.CreateAgentGroup("others", "")
-	require.NoError(t, err)
-	c := &db.ChatChannel{ID: "ch_x"}
-	for _, conv := range []string{"conv-a", "conv-b"} {
-		_, _, err = db.EnsureAgentForConv(conv, "test")
-		require.NoError(t, err)
-	}
-	by, err := agentHereByConv("conv-a")
-	require.NoError(t, err)
-	require.True(t, by.Agent())
-	for _, one := range []struct {
-		is  core.PermResolution
-		yes bool
-	}{{permAllow, true}, {core.PermUndecided, false}, {core.PermDeny, false}} {
-		is = one.is
-		groups, err := chatListedGroups(need.Who.AskAs("conv-a"), by)
-		require.NoError(t, err)
-		assert.Equal(t, one.yes, len(groups) > 0, "groups to look in, with %v", is)
-		may, err := chatMayAsk(by.ID, "conv-b", false, c)
-		require.NoError(t, err)
-		assert.Equal(t, one.yes, may, "asking somebody in, with %v", is)
-	}
 }
 
 // Nothing is a plain nil. A nil pointer of the chat's own type in an interface is not nil: agentd

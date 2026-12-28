@@ -1,12 +1,12 @@
 // chat-tab-posts.js -- posts as they read in a channel and in a thread:
 //
-//   PostRow    one post, with its author, text and the chip of its thread
+//   PostRow    one post, with its author, text and the replies of its thread
 //   PostList   a scrolling run of them, which keeps its place
 
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -36,7 +36,7 @@ import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { PRMarks } from './chat-tab-prs.js';
-import { isThread, TaskLines } from './chat-tab-tasks.js';
+import { TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -45,7 +45,9 @@ export function ThreadStatus({ thread }) {
   const { kind, text } = threadStatus(thread);
   const mark = { you: '◆ ', done: '✓ ', proposed: '✓ ' }[kind] || '';
   const tag = { you: 'ui-tag-warn', other: 'ui-tag-accent' }[kind] || '';
-  return html`<span class=${`ui-tag ${tag} chat-status-${kind}`}>${mark}${text}</span>`;
+  // Where there is little room the sign alone says it (chat-tab.css).
+  if (kind === 'you') return html`<span class=${`ui-tag ${tag} chat-status-you`} title=${text}>${mark}<span class="chat-status-words">${text}</span></span>`;
+  return html`<span class=${`ui-tag ${tag} chat-status-${kind}`} title=${text}>${mark}${text}</span>`;
 }
 
 // TaskFor says for which new agent a post is a task, and how its start went. plain: in a row
@@ -165,11 +167,17 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const { named, text } = unreadOf(news?.[post.id]);
   const state = withPicks(post.state, post.id, writing?.picks);
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing({}), react: reactions?.open }).flat().filter((entry) => entry.bar);
+  // The replies, beside the time.
+  const about = onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen} title="Open the thread"
+    data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
+    <span class="chat-thread-count"><${PostSign} name="thread" />${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : html`${replies || ''}<span class="chat-unseen">${replies ? '' : '0'} ${replies === 1 ? 'reply' : 'replies'}</span>`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && threadStatus(state).kind !== 'open' && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
+  </button>`;
+  const prs = onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`;
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? html`${time}<${FoldArrow} short=${short} />` : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}<${FoldArrow} short=${short} /></div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}<${FoldArrow} short=${short} />${about}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
@@ -179,18 +187,15 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
-      ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
+      ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} prs=${prs} />`}
+      ${!post.state?.tasks?.length && prs}
       <${Proposed} thread=${post.state} id=${post.id} actions=${answers} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${reactions} />`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} /><${MuteLine} post=${post} offline=${writing.offline} />`}
       <div class="chat-post-foot">
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
-        ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
-          data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-          <span class="chat-thread-count">${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
-        </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
-        ${onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`}
+        ${onThread && post.state?.done && html`<${FoldButton} post=${post} />`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
           ${buttons.map(({ key, sign, run, bar }) => html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}><${PostSign} name=${sign} /><//>`)}
         </div>`}

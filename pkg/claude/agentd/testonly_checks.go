@@ -1,18 +1,13 @@
 package agentd
 
 import (
-	"bytes"
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -76,25 +71,6 @@ func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
 func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
 	onlyInTests()
 	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
-}
-
-// SetChatMachineForTest puts answer behind every linked machine. as is nil for the operator.
-func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
-	onlyInTests()
-	was := askChatMachine
-	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
-		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
-		r.Header = req.Header
-		served, over := context.WithCancel(r.Context()) // as acceptPeerViewOpen, once the answer is sent
-		defer over()
-		r = r.WithContext(served)
-		rec := answer(peer.InstanceID, peerViewPrincipalFrom(ctx), r)
-		if rec == nil {
-			return core.FedPeerViewReply{}, core.ErrPeerViewOffline
-		}
-		return core.FedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
-	}
-	return func() { askChatMachine = was }
 }
 
 // AsUnconfirmedPeer attaches a synthetic peer that classify() resolves
@@ -284,27 +260,20 @@ func SetPushTransportForTest(client *http.Client, hosts ...string) func() {
 	return func() { pushHTTPClient, pushServiceHosts = prevClient, prevHosts }
 }
 
-// ChatRightsOfElsewhereForTest is what somebody of another machine may do in a channel, asked as
-// the chat's own code asks it.
-func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
+// ChatLinkToMachineForTest reports whether a link lets an agent here, or the operator with conv
+// "", use the open channels of a group on another machine.
+func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID string) bool {
 	onlyInTests()
 	t.Helper()
-	by := chatseam.Elsewhere(participant)
-	c, err := db.GetChatChannel(channel)
+	link, err := chatLinkToMachine(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, conv, slug, peer, remoteGroupID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}
-	if read, err = chatReads(r, by, c); err != nil {
-		t.Fatal(err)
-	}
-	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
-		t.Fatal(err)
-	}
-	for _, slug := range []string{PermChatChannelsManage, PermChatChannelsCreateUngrouped, PermGroupsMembersManage, ""} {
-		if more, err := chatHolds(r, by, slug, c); err != nil || more {
-			t.Fatalf("a link gives reading and posting only, not %q (%v)", slug, err)
-		}
-	}
-	return read, post
+	return link != nil
+}
+
+// PeerViewPrincipalForTest is the agent that a view of another machine is asked for.
+func PeerViewPrincipalForTest(ctx context.Context) *proto.PeerViewAgent {
+	onlyInTests()
+	return peerViewPrincipalFrom(ctx)
 }

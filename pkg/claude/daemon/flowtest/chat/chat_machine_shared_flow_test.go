@@ -13,7 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -24,9 +26,9 @@ func newChatSharedFlow(t *testing.T, answer func(r *http.Request) (status int, b
 	asked = &atomic.Int64{}
 	var clock atomic.Int64
 	clock.Store(time.Now().UnixNano())
-	t.Cleanup(agentd.SetChatSharedForTest(5 * time.Second))
+	t.Cleanup(chat.SetChatSharedForTest(5 * time.Second))
 	t.Cleanup(agentd.SetNoticeClockForTest(func() time.Time { return time.Unix(0, clock.Load()) }, func(time.Duration, func()) {}))
-	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, _ *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
+	t.Cleanup(flowtest.SetChatMachine(func(_ string, _ *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
 		asked.Add(1)
 		status, body := answer(r)
 		if status == 0 {

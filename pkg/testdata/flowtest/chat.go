@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -1674,4 +1675,9 @@ func (h *ChatFlow) ThreadPosts(id string) []StartPost {
 func (h *ChatFlow) MayStart(conv string) {
 	h.T.Helper()
 	require.NoError(h.T, db.GrantAgentPermission(conv, agentd.PermGroupsMembersSpawn, "test"))
+}
+
+// SetChatMachine puts answer behind every linked machine. as is nil for the operator.
+func SetChatMachine(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
+	return chat.SetChatMachineForTest(agentd.PeerViewPrincipalForTest, answer)
 }
