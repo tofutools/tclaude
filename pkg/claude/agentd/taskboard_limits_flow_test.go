@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 )
 
 // tbLimitTask is a task as the limits read it.
@@ -268,7 +268,7 @@ func TestTaskboardLimitColumn(t *testing.T) {
 	assert.Equal(t, "in-review", got.QueuedFor)
 	assert.Equal(t, "In review is full, 1st in line", got.QueuedReason)
 
-	agentd.SweepTaskboardIdleForTest(now.Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(now.Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, waiting.ID), "waiting for review is not idling")
 	assert.Equal(t, 1, tbStalledEvents(t, working.ID))
 
@@ -314,7 +314,7 @@ func TestTaskboardLimitReopenAndSweep(t *testing.T) {
 	_, err := db.SetGroupTaskStatus(busy.ID, db.GroupTaskDone, "", "test")
 	require.NoError(t, err)
 	assert.False(t, h.limitView(closed.ID).started())
-	agentd.SweepTaskboardQueuesForTest()
+	taskboard.SweepTaskboardQueuesForTest()
 	assert.True(t, h.limitView(closed.ID).started())
 }
 

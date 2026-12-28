@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -208,7 +209,7 @@ func TestTaskboardAttachmentsCloneAndCollect(t *testing.T) {
 		[2]string{"log.txt", "the log"}), http.StatusCreated)
 	require.Len(t, created.Attachments, 1)
 	sha := created.Attachments[0].SHA256
-	blob := filepath.Join(agentd.TaskboardFilesDirForTest(), sha[:2], sha)
+	blob := filepath.Join(taskboard.TaskboardFilesDirForTest(), sha[:2], sha)
 	require.FileExists(t, blob)
 
 	rec := h.call("", http.MethodPost, "/v1/taskboard/tasks/"+created.ID+"/move-to-group", map[string]any{"group": "squad", "clone": true})
@@ -223,14 +224,14 @@ func TestTaskboardAttachmentsCloneAndCollect(t *testing.T) {
 	// Detached from the original, the clone still names it: it stays.
 	h.fileTask(h.call("", http.MethodDelete, fmt.Sprintf("/v1/taskboard/tasks/%s/attachments/%d", created.ID, created.Attachments[0].ID), nil), http.StatusOK)
 	later := time.Now().Add(time.Hour)
-	agentd.CollectTaskBlobsForTest(later)
+	taskboard.CollectTaskBlobsForTest(later)
 	require.FileExists(t, blob)
 
 	// Detached from the clone too: within the grace it stays, past it it goes.
 	h.fileTask(h.call("", http.MethodDelete, fmt.Sprintf("/v1/taskboard/tasks/%s/attachments/%d", cloned.Task.ID, cloned.Task.Attachments[0].ID), nil), http.StatusOK)
-	agentd.CollectTaskBlobsForTest(time.Now())
+	taskboard.CollectTaskBlobsForTest(time.Now())
 	require.FileExists(t, blob, "a fresh blob keeps its grace")
-	agentd.CollectTaskBlobsForTest(later)
+	taskboard.CollectTaskBlobsForTest(later)
 	_, err := os.Stat(blob)
 	assert.True(t, os.IsNotExist(err), "nothing names it any more: %v", err)
 }

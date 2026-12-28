@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -118,7 +118,7 @@ func TestTaskboardColumnsTaskLifecycle(t *testing.T) {
 
 	// Its agent idles with the PR open: no stall, no alarm.
 	h.f.SetSessionStatus(h.worker, session.StatusIdle)
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, task.ID))
 	assert.False(t, h.columnTask(task.ID).Stalled)
 	counts := h.contextCounts()
@@ -128,7 +128,7 @@ func TestTaskboardColumnsTaskLifecycle(t *testing.T) {
 	// Back to In progress: the stall clock runs again.
 	code, body = h.post(h.worker, task.ID, "stage", map[string]any{"stage": "next"})
 	assert.Empty(t, tbDecodeColumnTask(t, code, body, http.StatusOK).Column)
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
 	assert.Equal(t, 1, tbStalledEvents(t, task.ID))
 
 	// Closing clears it; a reopen comes back in progress.
@@ -255,7 +255,7 @@ func TestTaskboardColumnsLeavingRestartsIdleClock(t *testing.T) {
 				r.LastHook = long
 				require.NoError(t, db.SaveSession(r))
 			}
-			agentd.SweepTaskboardIdleForTest(time.Now())
+			taskboard.SweepTaskboardIdleForTest(time.Now())
 			require.Zero(t, tbStalledEvents(t, task.ID), "no stall In review")
 
 			if leave == "stage next" {
@@ -264,11 +264,11 @@ func TestTaskboardColumnsLeavingRestartsIdleClock(t *testing.T) {
 			} else {
 				h.columns("", http.MethodDelete, "/in-review", nil, http.StatusOK)
 			}
-			agentd.SweepTaskboardIdleForTest(time.Now())
+			taskboard.SweepTaskboardIdleForTest(time.Now())
 			assert.Zero(t, tbStalledEvents(t, task.ID), "not stalled right after leaving the column")
 			assert.False(t, h.columnTask(task.ID).Stalled)
 
-			agentd.SweepTaskboardIdleForTest(time.Now().Add(2 * time.Hour))
+			taskboard.SweepTaskboardIdleForTest(time.Now().Add(2 * time.Hour))
 			assert.Equal(t, 1, tbStalledEvents(t, task.ID), "stalled once idle past the grace since leaving")
 		})
 	}

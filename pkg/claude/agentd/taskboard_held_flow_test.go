@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -57,7 +57,7 @@ func TestTaskboardHeldIdeaStartsAndHolds(t *testing.T) {
 
 	// A held task never stalls, however long its assignee idles.
 	h.f.SetSessionStatus(h.worker, session.StatusIdle)
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
 	assert.Zero(t, tbStalledEvents(t, idea.ID))
 
 	// The context counts it as an idea, not in progress.
@@ -75,7 +75,7 @@ func TestTaskboardHeldIdeaStartsAndHolds(t *testing.T) {
 	counts = h.contextCounts()
 	assert.Zero(t, counts["ideas"])
 	assert.Equal(t, 1, counts["in_progress"]+counts["stalled"], "started: in progress (stalled, its agent idles)")
-	agentd.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
+	taskboard.SweepTaskboardIdleForTest(time.Now().Add(time.Hour))
 	assert.Equal(t, 1, tbStalledEvents(t, idea.ID), "a started task stalls")
 
 	// Held again, back in the ideas.

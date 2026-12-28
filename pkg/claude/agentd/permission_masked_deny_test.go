@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboard"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -109,7 +110,7 @@ func TestScopedSudoOverADenyInTheOtherReaders(t *testing.T) {
 		allowed      func() bool
 	}{
 		PermTaskboardRead: {"owner", `{"group":["beta"]}`, func() bool { return theTaskboard.Access.Reads(req, "owner", alpha) }},
-		PermSelfTaskboard: {"member", "", func() bool { return OwnsTaskboardForTest(req, "member", alpha) }},
+		PermSelfTaskboard: {"member", "", func() bool { return taskboard.OwnsTaskboardForTest(req, "member", alpha) }},
 		PermGroupsResourcesRead: {"member", `{"group":["beta"]}`,
 			func() bool { return agentHoldsGroupResource(req, "member", "alpha", false) }},
 		PermGroupsTriggersRead: {"owner", `{"group":["beta"]}`, func() bool {
@@ -189,7 +190,7 @@ func TestScopedSudoOverADenyOfTheUmbrella(t *testing.T) {
 
 	require.NoError(t, db.SetAgentPermissionOverride("member", PermTaskboardOptionsOwnRead, db.PermEffectGrant, "test"))
 	require.NoError(t, db.SetAgentPermissionOverride("member", PermTaskboardOptionsWrite, db.PermEffectDeny, "test"))
-	assert.True(t, ReadsTaskboardOptionsForTest(req, "member", alpha))
+	assert.True(t, taskboard.ReadsTaskboardOptionsForTest(req, "member", alpha))
 	giveSudo(t, "member", PermTaskboardOptionsWrite, `{"group":["beta"]}`)
-	assert.True(t, ReadsTaskboardOptionsForTest(req, "member", alpha), "own options stay readable")
+	assert.True(t, taskboard.ReadsTaskboardOptionsForTest(req, "member", alpha), "own options stay readable")
 }
