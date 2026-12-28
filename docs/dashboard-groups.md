@@ -718,4 +718,10 @@ merges or rebases are skipped with a reason. One failure doesn't stop the others
 Updates are not atomic: a failed later step can leave an earlier fetch, branch
 switch or discard in place, so check the repository before retrying. Closing the
 dialog is blocked while a batch runs, and losing the connection cancels what has
+not dialog is blocked while a batch runs, and losing the connection cancels what has
 not finished.
+
+Hooks and filters of a repository run only once you allow them, as for a
+[worktree](worktrees.md). For a pull that's its `post-merge` hook, `post-checkout`
+when it switches branches, and the filters in use. A filter that isn't allowed
+leaves its files as they are stored. Git LFS works as usual.

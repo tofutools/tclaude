@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
@@ -46,50 +46,18 @@ type dashboardGitResult struct {
 	Path   string `json:"path"`
 	Status string `json:"status"`
 	Detail string `json:"detail"`
+
+	done gitwork.Updated
 }
 
-// Retain only a bounded diagnostic from potentially noisy Git subprocesses.
-// Return the original size so truncation never blocks Git's pipe writer.
-type dashboardGitOutput struct {
-	data      []byte
-	limit     int
-	truncated bool
-}
-
-func (b *dashboardGitOutput) Write(p []byte) (int, error) {
-	n := len(p)
-	if len(b.data)+n > b.limit {
-		b.truncated = true
-	}
-	if left := b.limit - len(b.data); left > 0 {
-		b.data = append(b.data, p[:min(left, n)]...)
-	}
-	return n, nil
-}
-
+// dashboardGit asks git something about a work tree, without a network and
+// without any program of the repository's.
 func dashboardGit(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
-	cmd.WaitDelay = 2 * time.Second
-	stdout := dashboardGitOutput{limit: 4 * 1024 * 1024}
-	stderr := dashboardGitOutput{limit: 16 * 1024}
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	out := string(stdout.data)
+	out, err := repogit.Ask(ctx, dir, args...)
 	if !strings.HasSuffix(out, "\x00") {
 		out = strings.TrimSpace(out)
 	}
-	if stdout.truncated && err == nil {
-		err = fmt.Errorf("git output exceeded 4 MiB")
-	}
-	if err != nil {
-		detail := strings.TrimSpace(string(stderr.data))
-		if ctx.Err() != nil {
-			detail = ctx.Err().Error()
-		}
-		return out, fmt.Errorf("git %s: %s (%w)", args[0], detail, err)
-	}
-	return out, nil
+	return out, err
 }
 
 func dashboardGitRoot(ctx context.Context, dir string) (string, error) {
@@ -346,22 +314,6 @@ func dashboardGitRemote(ctx context.Context, path, branch string) (string, error
 	return "", fmt.Errorf("no unambiguous remote configured")
 }
 
-func dashboardGitDefault(ctx context.Context, path, remote string) (string, error) {
-	// A fetch does not refresh refs/remotes/<remote>/HEAD. Read the live
-	// default so a server-side main -> trunk change cannot pick an old branch.
-	out, err := dashboardGit(ctx, path, "ls-remote", "--symref", "--", remote, "HEAD")
-	if err != nil {
-		return "", err
-	}
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 3 && fields[0] == "ref:" && fields[2] == "HEAD" && strings.HasPrefix(fields[1], "refs/heads/") {
-			return strings.TrimPrefix(fields[1], "refs/heads/"), nil
-		}
-	}
-	return "", fmt.Errorf("remote default branch could not be determined")
-}
-
 // Preview inspection is strictly local. Cached remote HEAD is only a hint;
 // execution resolves the live default before switching branches.
 func inspectDashboardGit(ctx context.Context, repo dashboardGitRepo) dashboardGitRepo {
@@ -444,7 +396,9 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 	target := repo.Branch
 	remoteBranch := target
 	if request.SwitchDefault {
-		target, err = dashboardGitDefault(ctx, request.Path, repo.Remote)
+		// The live one: a fetch does not refresh refs/remotes/<remote>/HEAD, and
+		// the server may have another default by now.
+		target, err = gitwork.DefaultBranch(ctx, request.Path, repo.Remote)
 		if err != nil {
 			result.Detail = err.Error()
 			return result
@@ -490,12 +444,7 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 			return result
 		}
 	}
-	args := []string{"fetch", "--no-recurse-submodules"}
-	if request.Mode == "sync" {
-		args = append(args, "--prune")
-	}
-	args = append(args, "--", repo.Remote)
-	if _, err = dashboardGit(ctx, request.Path, args...); err != nil {
+	if err = gitwork.Fetch(ctx, request.Path, repo.Remote, request.Mode == "sync"); err != nil {
 		result.Status = "failed"
 		result.Detail = err.Error()
 		return result
@@ -514,19 +463,6 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 			return result
 		}
 	}
-	changed := false
-	run := func(args ...string) bool {
-		if _, err := dashboardGit(ctx, request.Path, args...); err != nil {
-			result.Status = "failed"
-			result.Detail = err.Error()
-			if changed {
-				result.Detail = "Earlier steps completed; inspect the checkout. " + result.Detail
-			}
-			return false
-		}
-		changed = true
-		return true
-	}
 	if request.Discard {
 		// reset --hard can delete an ignored directory obstructing a tracked
 		// file. Refuse such collisions before any requested discard, just as
@@ -535,26 +471,19 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 			result.Detail = err.Error()
 			return result
 		}
-		if !run("reset", "--hard", "HEAD") || !run("clean", "-fd") {
-			return result
-		}
 	}
-	if target != repo.Branch {
-		if localErr == nil {
-			if !run("switch", "--no-overwrite-ignore", "--no-guess", "--", target) {
-				return result
-			}
-		} else {
-			if !run("switch", "--no-overwrite-ignore", "--create", target, "--track", remoteRef) {
-				return result
-			}
-		}
-	}
-	if !run("merge", "--no-overwrite-ignore", "--ff-only", "--no-edit", "--", remoteRef) {
-		return result
-	}
+	result.done, err = gitwork.Update{Root: request.Path, Branch: target, Upstream: remoteRef,
+		Switch: target != repo.Branch, Create: target != repo.Branch && localErr != nil, Discard: request.Discard}.Do(ctx)
 	// Keep the local preview hint aligned with the default verified for this update.
-	if request.SwitchDefault && !run("symbolic-ref", "refs/remotes/"+repo.Remote+"/HEAD", remoteRef) {
+	if err == nil && request.SwitchDefault {
+		err = gitwork.SetRemoteHead(ctx, request.Path, repo.Remote, target)
+	}
+	if err != nil {
+		result.Status = "failed"
+		result.Detail = err.Error()
+		if result.done.Begun {
+			result.Detail = "Earlier steps completed; inspect the checkout. " + result.Detail
+		}
 		return result
 	}
 	result.Status = "updated"

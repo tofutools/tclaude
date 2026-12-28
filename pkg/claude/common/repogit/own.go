@@ -293,13 +293,20 @@ type RunOptions struct {
 	Given bool
 	Input io.Reader
 	Env   []string
+	// GitDir is a work tree's own directory in the repository, where git has its
+	// HEAD and index. All that is common is this one's, the configuration too.
+	GitDir string
 	// Program is run in git's place, with the same bounds.
 	Program string
 }
 
 // RunWith is Run with options.
 func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (string, error) {
-	argv := []string{"--no-pager", "--git-dir", o.Dir}
+	gitDir := o.Dir
+	if options.GitDir != "" {
+		gitDir = options.GitDir
+	}
+	argv := []string{"--no-pager", "--git-dir", gitDir}
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false") {
 		argv = append(argv, "-c", pin)
 	}
@@ -451,6 +458,11 @@ func (o *Own) Common() string { return o.common }
 
 // Mkdir makes a folder directly in the repository's directory.
 func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
+
+// Put writes a file directly in the repository's directory.
+func (o *Own) Put(name string, content []byte) error {
+	return o.repository.Edit(name, 0o644, func([]byte) ([]byte, error) { return content, nil })
+}
 
 // GiveWorktree puts a file into the repository's directory for one of its linked
 // work trees.
