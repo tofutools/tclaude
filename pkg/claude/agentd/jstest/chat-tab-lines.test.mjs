@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backspace, before, closeBox, cut, enter, escape, lineBreak, opens, place, readLines, remove, settle, tab, widen, withoutLastItems } from '../dashboard/js/chat-tab-lines.js';
+import { backspace, before, closeBox, codeDone, cut, enter, escape, lineBreak, opens, place, readLines, remove, settle, tab, widen, withoutLastItems } from '../dashboard/js/chat-tab-lines.js';
 
 // | is the cursor, and two of them a selection.
 const read = (marked) => { const from = marked.indexOf('|'); const to = marked.lastIndexOf('|'); return { text: marked.replaceAll('|', ''), from, to: to > from ? to - 1 : from }; };
@@ -43,7 +43,7 @@ test('Enter: code, lists and quotes go on, and end when there is nothing in them
 });
 
 test('Shift+Enter stays in the item', () => {
-  table(run(lineBreak), [['- a|', '- a\n  |'], ['10. a|b', '10. a\n    |b'], ['plain|', 'plain\n|'], ['> a|', '> a\n> |'], ['```\na|\n```', '```\na\n|\n```'], ['- a\n  |', '- a\n  \n  |']]);
+  table(run(lineBreak), [['- a|', '- a\n  |'], ['10. a|b', '10. a\n    |b'], ['plain|', 'plain\n|'], ['> a|', '> a\n> |'], ['```\na|\n```', '```\na\n|\n```'], ['```\n  a\n\n|\n```', '```\n  a\n\n\n|\n```'], ['```\n  a|\n```', '```\n  a\n  |\n```'], ['- a\n  |', '- a\n  \n  |']]);
 });
 
 test('Backspace takes the sign away, and goes back into what is above', () => {
@@ -76,6 +76,17 @@ test('Tab in a further line, where a number gets shorter, keeps the cursor and e
   table(run(tab), [['9. a\n10. b\n    c|', '9. a\n   1. b\n      c|'], ['9. a\n10. b\n    c|\n11. d', '9. a\n   1. b\n      c|\n10. d']]);
   const { text, from } = read('- a\n1000. b|\nlazy');
   assert.match(tab(text, from).text, /lazy$/);
+});
+
+test('Enter sends from a block of code, without the empty lines at its end', () => {
+  for (const [marked, want] of [
+    ['```\na|\n```', '```\na\n```'], ['```\na\n|\n```', '```\na\n```'], ['```\n|a\n\nb\n\n  \n```\nbelow', '```\na\n\nb\n```\nbelow'],
+    ['```\na\n\n```\n```\nb|\n\n```', '```\na\n\n```\n```\nb\n```'], ['hi\n```\n\n|\n```', 'hi\n```\n\n```'], ['- a\n  ```\n  b|\n  ```', '- a\n  ```\n  b\n  ```'],
+    ['```js\n|\n```\n', ''], ['a|\n```\nb\n```', null], ['```\na\n```\n|', null], ['- a|', null], ['|', null],
+  ]) {
+    const { text, from } = read(marked);
+    assert.equal(codeDone(text, from), want, JSON.stringify(marked));
+  }
 });
 
 test('nothing in a block closes it, and the cursor is never in one of its ends', () => {

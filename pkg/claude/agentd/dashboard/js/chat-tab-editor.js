@@ -8,7 +8,7 @@
 // dashboard-imperative-boundary: text-editor
 
 import { signal } from '@preact/signals';
-import { backspace, before, closeBox, cut, enter, escape, keep, lineBreak, opens, place, readLines, remove, rowOf, settle, tab } from './chat-tab-lines.js';
+import { backspace, before, closeBox, codeDone, cut, enter, escape, keep, lineBreak, opens, place, readLines, remove, rowOf, settle, tab } from './chat-tab-lines.js';
 import { canHostCodeMirror, loadCodeMirror } from './markdown-codemirror.js';
 
 // richOnPhone is chat.format_on_phone: the phone has the plain field otherwise.
@@ -165,7 +165,7 @@ function makeKit(cm) {
 // mountEditor builds a field in parent and answers something that ChatTextarea can use as it
 // uses a textarea: value, selectionStart, selectionEnd, setSelectionRange and focus; and
 // edit(text, at) and paste(text) for changes that Ctrl+Z takes back.
-//   on() gives what is wanted now: { onKeyDown, onPaste, onInput, onLook, onBlur, onSubmit, sends, readOnly, attrs, namesIn }
+//   on() gives what is wanted now: { onKeyDown, onPaste, onInput, onLook, onBlur, onSubmit(text, where it is not all that is written), sends, readOnly, attrs, namesIn }
 export function mountEditor(parent, { doc, selection = null, placeholder = '', on }) {
   const cm = library;
   kit ||= makeKit(cm);
@@ -253,7 +253,9 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
         return apply(view, { text: `${text.slice(0, named)}${line.raw}\n${text.slice(line.to)}`, at: line.to }, { alone: true });
       }
       fresh = false;
-      const answer = plain ? enter(text, from, to) : lineBreak(text, from, to);
+      const code = plain && wants.sends ? codeDone(text, head) : null;
+      if (code !== null) { if (code) wants.onSubmit(code); return true; }
+      const answer = plain || (line.kind === 'code' && !wants.sends) ? enter(text, from, to) : lineBreak(text, from, to);
       if (answer) return apply(view, answer);
       if (wants.sends) wants.onSubmit(); else apply(view, lineBreak(text, from, to));
       return true;
