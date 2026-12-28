@@ -2,14 +2,12 @@ package agentd
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -246,13 +244,6 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	return nil
 }
 
-// startsForOperatorElsewhere reports whether the operator of a fully trusted machine starts the
-// agent, as the operator here would.
-func startsForOperatorElsewhere(r *http.Request) bool {
-	node, _ := r.Context().Value(peerNodeKey{}).(peerNode)
-	return node.id != "" && node.full && peerGrantFromRequest(r) == nil
-}
-
 // Why there is no thread for whoever is on another machine. Without the right to post it is the
 // same for a channel that is private, not there or not open to them: it tells nobody which.
 const (
@@ -406,20 +397,6 @@ func boardTaskOfLink(link string) string {
 
 // startingChat holds the ids of the agents that this daemon is starting, for settleChatStarts.
 var startingChat sync.Map
-
-// chatStartRequest is a request of the caller's own.
-func chatStartRequest(by chatCaller) *http.Request {
-	if from, ok := db.ParseChatElsewhere(by.ID); ok {
-		// As servePeerChat has it: the authority holds no gate.
-		r, _ := http.NewRequest(http.MethodPost, "http://tclaude/internal/chat", nil)
-		return withPeerChatAuthority(r, &peerGrantAuthority{peer: from.Machine, author: peerFollowUpAuthor(nil, from.Machine), principal: by.ID, operator: from.Agent == ""})
-	}
-	if !by.operator() {
-		return httpRequestAsAgent(by.Conv)
-	}
-	r, _ := http.NewRequest(http.MethodPost, "http://tclaude/internal/chat", nil)
-	return r.WithContext(context.WithValue(r.Context(), peerKey{}, &peer{PID: os.Getpid(), HumanTokenValid: true}))
-}
 
 // begin writes the thread as the start begins, and puts the pointer to it in the text's place.
 // When it cannot be written, the agent gets the text.

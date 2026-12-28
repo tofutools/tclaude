@@ -74,23 +74,6 @@ func chatContext(c *db.ChatChannel) ActionContext {
 	return ActionContext{Group: c.GroupName, structuralGroup: c.GroupName, Channel: c.ID}
 }
 
-// chatDenied reports whether an explicit deny of slug is in force for the
-// action.
-func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	return !by.here() || resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
-}
-
-// chatGrantNames reports whether the agent holds slug through a grant whose
-// channel= names the channel.
-func chatGrantNames(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) bool {
-	return slices.ContainsFunc(resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers(), func(tier permVerdict) bool {
-		return tier.Resolution == permAllow && slices.ContainsFunc(tier.ScopeJSON, func(raw string) bool {
-			scope, err := permissionScopeForEval(raw)
-			return err == nil && len(scope[ScopeDimChannel]) > 0 && permissionScopeSatisfied(by.Conv, scope, chatContext(c))
-		})
-	})
-}
-
 // chatInGroup reports whether the agent is a member or an owner of the
 // group, archived or not.
 func chatInGroup(by chatCaller, groupID int64) (bool, error) {

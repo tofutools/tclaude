@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -164,43 +163,6 @@ func chatGroupForMachine(by chatCaller, identity string) (*db.AgentGroup, error)
 			return nil, err
 		}
 		return g, nil
-	}
-	return nil, nil
-}
-
-// chatLinkToMachine is the link by which an agent here, or the operator with conv "", uses the
-// open channels of a group on another machine, nil for none. slug is PermChatRead or PermChatPost.
-// A deny of it holds, and one of reading for both. What the other machine lets in, it asks itself.
-func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) (*db.FederationGroupLink, error) {
-	if !chatMachinesOn() {
-		return nil, nil
-	}
-	if known, err := db.GetFederationPeer(peer); err != nil || known == nil {
-		return nil, err
-	}
-	links, err := db.ListFederationGroupLinks(0)
-	if err != nil {
-		return nil, err
-	}
-	for i, l := range links {
-		if l.Peer != peer || l.RemoteGroupID != remoteGroupID || !carriageOf(&l, linkReachChat).Channels {
-			continue
-		}
-		if conv == "" {
-			if groupLinkSenderAllowed(r, "", l) {
-				return &links[i], nil
-			}
-			continue
-		}
-		if !linkSenderMember(conv, l) {
-			continue
-		}
-		actx := ActionContext{RemotePeer: l.Peer, RemoteGroup: l.RemoteGroupName}
-		if resolvePermissionVerdictForAction(r, conv, PermChatRead, actx).denies(conv, actx) ||
-			resolvePermissionVerdictForAction(r, conv, slug, actx).denies(conv, actx) {
-			continue
-		}
-		return &links[i], nil
 	}
 	return nil, nil
 }

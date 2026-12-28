@@ -11,7 +11,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 const (
@@ -23,12 +22,6 @@ const (
 	peerHumanChatStays = 10 * time.Minute
 )
 
-func addPeerHumanChatRules(rules map[string]peerViewRule) {
-	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, summary: true, serve: servePeerHumanChat(peerHumanChatList)}
-	rules["GET /api/human-chat/thread"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatThread)}
-	rules["POST "+core.PeerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
-}
-
 // peerHumanChatOpen reports whether the machine's rights count at all: the chat is on, the
 // operator has not shut it for the machine, and full trust opens it only once they were told.
 func peerHumanChatOpen(peer string) bool {
@@ -37,33 +30,6 @@ func peerHumanChatOpen(peer string) bool {
 	}
 	is, err := db.GetPeerHumanChat(peer)
 	return err == nil && !is.Off && (is.Told || !db.FederationPeerUnrestricted(peer))
-}
-
-// peerHumanChatHolds reports whether the machine's operator holds the right for the channel.
-func peerHumanChatHolds(peer, slug string, c *db.ChatChannel) bool {
-	if c.Kind == db.ChatDirect || c.GroupID == 0 {
-		return fedPeerHoldsUnscoped(peer, slug)
-	}
-	return fedPeerAllows(peer, c.GroupID, slug)
-}
-
-func servePeerHumanChat(handler func(http.ResponseWriter, *http.Request, *peerView, chatCaller)) func(http.ResponseWriter, *http.Request, *peerView, peerViewRule) {
-	return func(w http.ResponseWriter, r *http.Request, v *peerView, rule peerViewRule) {
-		peer := v.peer.InstanceID
-		if v.agent != nil || !peerHumanChatOpen(peer) || !fedPeerHoldsSomewhere(peer, rule.requires) {
-			writeError(w, http.StatusForbidden, "permission", "requires "+rule.requires)
-			return
-		}
-		limit, did := chatPeerReads, "read"
-		if r.Method != http.MethodGet {
-			limit, did = chatPeerPosts, "tried to answer"
-		}
-		if !limit.allow(peer) {
-			chatPeerLimited(w, "has "+did+" too often in the last minute", time.Minute)
-			return
-		}
-		handler(w, r, v, theOperatorAt(peer, proto.SafeName(peerDisplay(v.peer), false)))
-	}
 }
 
 // peerHumanChatShown remembers when a machine was last shown a thread in its list.

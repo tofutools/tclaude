@@ -47,16 +47,6 @@ func chatLiveDiff(before, now map[string]int64) (out chatLiveChanges, changed bo
 
 func init() { db.OnChatChange(core.ChatLive.Publish) }
 
-// GET /api/chat/live. The first message has every channel, so that whatever
-// happened before the socket opened is seen too. While there is no channel at
-// all, nothing is sent.
-func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
-	if !checkDashboardAuth(w, r) {
-		return
-	}
-	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
-}
-
 // serveChatLive takes no agents (only the dashboard opens it), so that it lasts at most as long as
 // the login.
 func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {

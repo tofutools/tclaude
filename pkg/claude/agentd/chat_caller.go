@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"net/http"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -106,21 +105,4 @@ func agentHereByID(participant string) (chatCaller, error) {
 		return chatCaller{}, err
 	}
 	return agentHere(conv, participant), nil
-}
-
-// chatCallerOf finds out whose the request is.
-func chatCallerOf(r *http.Request) (chatCaller, error) {
-	if requestFromPeerNode(r) || taskboardPeerAuthor(r) != "" {
-		c := chatCaller{kind: chatOperatorElsewhere}
-		if a := peerGrantFromRequest(r); a != nil {
-			if c.ID = a.principal; strings.Contains(c.ID, "/agent:") {
-				c.kind = chatAgentElsewhere
-			}
-		}
-		return c, nil
-	}
-	if callerIsHuman(r) {
-		return theOperator(), nil
-	}
-	return agentHereByConv(confirmedAgentConv(r))
 }

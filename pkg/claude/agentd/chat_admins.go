@@ -1,14 +1,12 @@
 package agentd
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -472,82 +470,6 @@ func chatTell(id, subject, body string) {
 	if err != nil {
 		slog.Warn("chat: could not tell an agent of a channel", "agent", id, "error", err)
 	}
-}
-
-// chatOwnLimit is how many active channels the agent may have made to make one in the
-// group, nil for no limit. The highest number of the grants that fit the group counts, and
-// one without a number sets none. Who has the right by membership or ownership has the
-// config's number, or what the group's owner scopes say; so has one that does not hold the
-// right at all, which held tells. Without a group it is about channels in none: a grant for
-// those without a number has the config's.
-func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (limit *int, held bool, err error) {
-	if by.operator() {
-		return nil, true, nil
-	}
-	slug, here := PermChatChannelsCreateUngrouped, ActionContext{}
-	if g != nil {
-		slug, here = PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}
-	}
-	// number is the scope's, 0 for none; fits is whether it covers the group.
-	number := func(scope PermissionScope) (n int, fits bool) {
-		if numbers := scope[ScopeDimMax]; len(numbers) > 0 {
-			n = permissionScopeCount(numbers[0])
-		}
-		scope = clonePermissionScope(scope)
-		delete(scope, ScopeDimMax)
-		return n, permissionScopeSatisfied(by.Conv, scope, here)
-	}
-	most, fitted := 0, false
-	for _, tier := range resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers() {
-		if tier.Resolution != permAllow {
-			continue
-		}
-		if len(tier.ScopeJSON) == 0 && g != nil {
-			return nil, true, nil
-		}
-		mine, bare := 0, len(tier.ScopeJSON) == 0
-		for _, raw := range tier.ScopeJSON {
-			scope, err := permissionScopeForEval(raw)
-			if err != nil {
-				continue // it is no grant
-			}
-			n, fits := number(scope)
-			switch {
-			case fits && n == 0 && g != nil:
-				return nil, true, nil
-			case fits && n == 0:
-				bare = true
-			case fits:
-				mine = max(mine, n)
-			}
-		}
-		if bare && (mine == 0 || !tier.Adds) {
-			mine = cfg.ChatMaxChannelsPerAgent()
-		} else if bare {
-			mine = max(mine, cfg.ChatMaxChannelsPerAgent())
-		}
-		most, fitted = max(most, mine), fitted || bare || mine > 0
-	}
-	if fitted {
-		return &most, true, nil
-	}
-	if g == nil {
-		return new(cfg.ChatMaxChannelsPerAgent()), false, nil
-	}
-	if m, err := db.FindMemberInGroup(g.ID, by.Conv); err != nil {
-		return nil, false, err
-	} else if m != nil {
-		held, most = true, cfg.ChatMaxChannelsPerAgent()
-	}
-	for _, scope := range ownerImpliedTierFor(by.Conv)[PermChatChannelsCreate].Scopes {
-		if n, fits := number(scope); fits {
-			held, most = true, max(most, cmp.Or(n, cfg.ChatMaxChannelsPerAgent()))
-		}
-	}
-	if !held {
-		most = cfg.ChatMaxChannelsPerAgent()
-	}
-	return &most, held, nil
 }
 
 // writeChatOwnLimit refuses a channel with those that the caller has made. slug is the

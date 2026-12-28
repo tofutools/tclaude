@@ -105,8 +105,3 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"peer": peer.InstanceID, "label": peer.Label, "off": is.Off,
 		"reads": why == "", "answers": why == "" && answers, "why": why})
 }
-
-// fedPeerHoldsSomewhere reports whether the peer holds the right for the whole node or in a group.
-func fedPeerHoldsSomewhere(peer, slug string) bool {
-	return fedPeerHoldsUnscoped(peer, slug) || peerOperatorHoldsInSomeGroup(&peerView{peer: &db.FederationPeer{InstanceID: peer}}, slug)
-}

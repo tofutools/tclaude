@@ -2,6 +2,8 @@ package agentd
 
 import "net/http"
 
+// The dashboard's own routes of the chat, behind its login.
+
 // chatSkillJSON is the answer of /api/chat/skill: whether the agents have the chat's skill
 // of this tclaude (agent.ChatSkillState), and after an install where it was written.
 type chatSkillJSON struct {
@@ -32,4 +34,14 @@ func handleDashboardChatSkill(w http.ResponseWriter, r *http.Request) {
 	}
 	out.State = state
 	writeJSON(w, http.StatusOK, out)
+}
+
+// GET /api/chat/live. The first message has every channel, so that whatever
+// happened before the socket opened is seen too. While there is no channel at
+// all, nothing is sent.
+func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
+	if !checkDashboardAuth(w, r) {
+		return
+	}
+	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
 }
