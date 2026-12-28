@@ -70,14 +70,15 @@ const folderOf = (repo) => String(repo ?? '').replace(/(.)\/\.git$/, '$1');
 const KINDS = { hook: 'hook', filter: 'filter', ssh_command: 'SSH command', lfs: 'LFS setting' };
 const kindOf = (kind) => KINDS[kind] || 'program';
 
-// A hook that git's configuration names, with a command and not a file (git 2.54 and newer).
-const isConfigured = (program) => program.kind === 'hook' && /^hook\..+\.command$/.test(program.name);
+// A hook's name begins with its event. One that git's configuration names (git 2.54 and newer) has
+// its key after it, "post-checkout hook.tidy.command", and a command as its content.
+const isConfigured = (program) => program.kind === 'hook' && program.name.includes(' ');
 
 function when(program) {
   if (program.kind === 'hook') {
-    if (program.name === 'post-checkout') return 'each time tclaude makes a worktree of this repository or switches its branch';
-    if (program.name === 'post-merge') return 'each time tclaude pulls this repository';
-    if (isConfigured(program)) return 'when tclaude makes a worktree of this repository, switches its branch or pulls it: the setting beside it says at which of these, and can change without asking you';
+    const event = program.name.split(' ')[0];
+    if (event === 'post-checkout') return 'each time tclaude makes a worktree of this repository or switches its branch';
+    if (event === 'post-merge') return 'each time tclaude pulls this repository';
   }
   if (program.kind === 'filter') return 'each time tclaude checks out files of this repository, a new worktree included';
   if (program.kind === 'ssh_command') return 'each time tclaude fetches or pulls this repository';

@@ -102,9 +102,9 @@ test('a changed one shows what changed, and what it calls besides itself', async
 });
 
 test('a hook from the configuration says when it runs, and that it is a setting', async (t) => {
-  const { show } = await setup(t, { 1: hook('1', { name: 'hook.tidy.up.command' }), 2: hook('2') });
+  const { show } = await setup(t, { 1: hook('1', { name: 'post-merge hook.tidy.up.command' }), 2: hook('2') });
   const dialog = await show('GitProgramDialog', { ids: ['1', '2'], onClose() {} });
-  assert.match(dialog.text(), /makes a worktree of this repository, switches its branch or pulls it.*Setting\s*1 line/);
+  assert.match(dialog.text(), /each time tclaude pulls this repository\..*Setting\s*1 line/);
   await dialog.click('Next');
   assert.match(dialog.text(), /each time tclaude makes a worktree.*Content\s*1 line/);
 });
