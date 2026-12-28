@@ -109,13 +109,13 @@ warning. Model and effort are remembered by the harness itself.
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only; no status hooks yet | ⚠️ durable inbox only; never injected into the shell |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook events yet | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
-| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no hooks yet | ❌ |
+| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no compaction event | ❌ |
 | Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ❌ | ❌ |
 | [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ | ❌ |
@@ -127,7 +127,7 @@ warning. Model and effort are remembered by the harness itself.
 | [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
-| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | ❌ (plugin hooks are a follow-up) | ❌ |
+| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
 | Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
 | Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ approval posture picks the tool set | ❌ | ❌ |
 | Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -1084,8 +1084,8 @@ stops asking.
 ## Mistral Vibe
 
 `--harness vibe` drives [Mistral Vibe](https://github.com/mistralai/mistral-vibe)
-in a tmux pane. Support is at the minimum bar from
-[Adding a harness](adding-a-harness.md), checked against Vibe 3.2.9:
+in a tmux pane. Support started at the minimum bar from
+[Adding a harness](adding-a-harness.md) and is checked against Vibe 3.2.9:
 
 - **Launch and resume.** A fresh launch runs under a tclaude-minted id
   (`vibe --session-id <uuid>`), so the agent is enrolled before the pane
@@ -1100,6 +1100,18 @@ in a tmux pane. Support is at the minimum bar from
   fresh agent instead.
 - **In-pane commands.** Rename types `/rename <title>`, compaction `/compact`
   and a soft stop `/exit`.
+- **Live status.** tclaude's own Vibe plugin reports the session: working
+  (with the running tool), waiting on an approval or a question, idle, the
+  model Vibe chose, the context use (as a share of the point where Vibe
+  compacts automatically) and the branch. tclaude writes the plugin
+  read-only under `~/.tclaude/vibe-plugin/` and each launch adds that
+  directory with `--add-dir`, which is how Vibe loads it; nothing is
+  installed into `~/.vibe`, and `tclaude setup` has nothing to do. The
+  added directory is visible to the model as an extra working directory.
+  The context meter fills from a session's second model call: Vibe saves
+  the window it measures against only after the first. An interrupted or
+  failed turn settles idle. Exit is still detected by the reaper's tmux/PID
+  liveness, since a killed Vibe reports no session end.
 - **Process name.** `vibe` is a launcher that execs a bundled native
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
   `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
@@ -1127,10 +1139,9 @@ in a tmux pane. Support is at the minimum bar from
     answer is kept in `~/.vibe/trusted_folders.toml`), or pass `--trust` through
     for a single launch.
 
-Not yet supported: conversation listing and search, `tclaude ask`, live
-status hooks (Vibe plugins can ship a `hooks.toml`; a tclaude plugin is the
-planned bridge), approval and sandbox postures, and usage reporting. Until
-hooks land, exit is detected by the reaper's tmux/PID liveness only.
+Not yet supported: conversation listing and search, `tclaude ask`, approval
+and sandbox postures, standing orders, and usage reporting (Vibe's hooks
+carry token counts but no cost).
 
 Pass-through arguments that would make the pane disagree with the recorded
 launch are refused: identity and directory (`--resume`, `-c`, `--session-id`,

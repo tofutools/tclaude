@@ -29,23 +29,28 @@ type PiUsage struct {
 	Subscription bool    `json:"subscription"`
 }
 
-// persistPiHookTelemetry stores the context meter and cost a pi hook carries.
-// pi has no status line, so the hook is the only writer: the percentage is
-// re-based onto a pinned auto-compaction window, as the status line does for
-// Claude Code, while the stored window stays the model's own. The extension
-// itself compacts at the pinned window, so the meter and the compaction agree.
+// persistPiHookTelemetry stores the model, context meter and cost a pi or
+// Vibe hook carries. Neither has a status line, so the hook is the only
+// writer. For pi the percentage is re-based onto a pinned auto-compaction
+// window, as the status line does for Claude Code, while the stored window
+// stays the model's own; the extension itself compacts at the pinned window,
+// so the meter and the compaction agree. Vibe compacts at its own threshold,
+// which the percentage its hook carries is already of
+// (enrichVibeHookContext), and reports no cost.
 func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb HookAmbient) {
-	if state == nil || state.Harness != harness.PiName || state.ID == "" || input.AgentID != "" {
+	if state == nil || (state.Harness != harness.PiName && state.Harness != harness.VibeName) ||
+		state.ID == "" || input.AgentID != "" {
 		return
 	}
 	if state.ConvID != "" && input.ConvID != "" && input.ConvID != state.ConvID {
 		return
 	}
 	// pi's `provider/model` is both what the dashboard shows and what a
-	// relaunch passes back to `--model`, as Codex's slug is.
+	// relaunch passes back to `--model`, as Codex's slug is. Vibe's is the
+	// id of its active model, which `--model` takes as well.
 	if input.Model != "" {
 		if err := db.UpdateSessionModelSlug(state.ID, input.Model); err != nil {
-			slog.Warn("pi: failed to update session model", "session_id", state.ID, "error", err, "module", "hooks")
+			slog.Warn("hook telemetry: failed to update session model", "session_id", state.ID, "error", err, "module", "hooks")
 		}
 	}
 	if c := input.PiContext; c != nil && c.ContextWindow != nil && *c.ContextWindow > 0 {
@@ -59,10 +64,13 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 				pct = *c.Percent
 			}
 		}
-		pinned := piPinnedCompactWindow(state.ID, amb)
+		var pinned int64
+		if state.Harness == harness.PiName {
+			pinned = piPinnedCompactWindow(state.ID, amb)
+		}
 		pct = harness.RebaseContextPercentage(pct, window, harness.EffectiveContextWindow(window, pinned))
 		if err := db.UpdateContextSnapshot(state.ID, pct, tokens, 0, window); err != nil {
-			slog.Warn("pi: failed to update context snapshot", "session_id", state.ID, "error", err, "module", "hooks")
+			slog.Warn("hook telemetry: failed to update context snapshot", "session_id", state.ID, "error", err, "module", "hooks")
 		}
 	}
 	if u := input.PiUsage; u != nil && u.CostUSD > 0 {
@@ -71,7 +79,7 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 			write = db.UpdateSessionVirtualCost
 		}
 		if err := write(state.ID, u.CostUSD); err != nil {
-			slog.Warn("pi: failed to update session cost", "session_id", state.ID, "error", err, "module", "hooks")
+			slog.Warn("hook telemetry: failed to update session cost", "session_id", state.ID, "error", err, "module", "hooks")
 		}
 	}
 }
@@ -85,7 +93,7 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 func piPinnedCompactWindow(sessionID string, amb HookAmbient) int64 {
 	if parsed, err := harness.ParseAutoCompactWindow(amb.AutoCompactWindow); err == nil && parsed != "" {
 		if err := db.UpdateSessionAutoCompactWindow(sessionID, parsed); err != nil {
-			slog.Warn("pi: failed to record auto-compact window", "session_id", sessionID, "error", err, "module", "hooks")
+			slog.Warn("hook telemetry: failed to record auto-compact window", "session_id", sessionID, "error", err, "module", "hooks")
 		}
 		return harness.AutoCompactWindowTokens(parsed)
 	}

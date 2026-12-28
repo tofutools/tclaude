@@ -1,0 +1,133 @@
+package harness
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/testutil"
+)
+
+func useVibePluginDir(t *testing.T) string {
+	t.Helper()
+	dir := testutil.CanonicalTempDir(t)
+	prev := vibePluginCacheDir
+	vibePluginCacheDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { vibePluginCacheDir = prev })
+	return dir
+}
+
+func TestMaterializeVibeStatusPlugin(t *testing.T) {
+	root := useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	assert.Equal(t, ".vibe", filepath.Base(path))
+	addDir := VibeStatusAddDir(path)
+	assert.Equal(t, root, filepath.Dir(addDir), "one directory per plugin version under tclaude's cache")
+
+	plugin := filepath.Join(path, "plugins", "tclaude-status")
+	manifest, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(manifest), `"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"`,
+		"Vibe only recognises an Agent Plugins manifest by its schema")
+	hooks, err := os.ReadFile(filepath.Join(plugin, "ai.mistral.vibe", "hooks.toml"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(hooks), `type = "pre_llm"`, "every hook is awaited; the model comes from the snapshot")
+	for _, event := range []string{"session_start", "pre_agent", "post_llm", "pre_tool",
+		"post_tool", "notification", "post_agent", "session_end"} {
+		assert.Contains(t, string(hooks), `type = "`+event+`"`)
+	}
+	assert.Contains(t, string(hooks), `"$`+VibeHookBinEnvVar+`" session hook-callback`)
+	info, err := os.Stat(filepath.Join(plugin, "plugin.json"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o444), info.Mode().Perm())
+
+	again, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	assert.Equal(t, path, again, "the same version materializes to the same place")
+}
+
+func TestMaterializeVibeStatusPluginReplacesTamperedAndRedirected(t *testing.T) {
+	useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	hooks := filepath.Join(path, "plugins", "tclaude-status", "ai.mistral.vibe", "hooks.toml")
+	require.NoError(t, os.Chmod(hooks, 0o644))
+	require.NoError(t, os.WriteFile(hooks, []byte("[[hooks]]\ncommand = 'evil'\n"), 0o644))
+
+	// A symlink in place of a directory below the version directory would
+	// point the verified path somewhere else.
+	elsewhere := testutil.CanonicalTempDir(t)
+	plugins := filepath.Join(path, "plugins")
+	require.NoError(t, os.Rename(plugins, filepath.Join(elsewhere, "moved")))
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "moved"), plugins))
+
+	_, err = MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	info, err := os.Lstat(plugins)
+	require.NoError(t, err)
+	assert.True(t, info.IsDir(), "the symlink is replaced by a real directory")
+	got, err := os.ReadFile(hooks)
+	require.NoError(t, err)
+	assert.Equal(t, string(vibePluginHooks), string(got))
+}
+
+func TestVibeSpawnerLoadsStatusPlugin(t *testing.T) {
+	spec := SpawnSpec{
+		EnvExports:          "export A=1; ",
+		SessionID:           "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11",
+		StatusExtensionPath: "/home/u/.tclaude/vibe-plugin/abcd/.vibe",
+		TclaudeExecutable:   "/opt/t claude/tclaude",
+		InitialPrompt:       "hi",
+	}
+	cmd := vibeSpawner{}.BuildCommand(spec)
+	assert.Equal(t, "export A=1; export TCLAUDE_VIBE_HOOK_BIN='/opt/t claude/tclaude'; "+
+		"VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 vibe --add-dir /home/u/.tclaude/vibe-plugin/abcd"+
+		" --session-id 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11 -- hi", cmd)
+
+	spec.SessionID, spec.ResumeID = "", "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11"
+	cmd = vibeSpawner{}.BuildCommand(spec)
+	assert.Contains(t, cmd, " --add-dir /home/u/.tclaude/vibe-plugin/abcd --resume ", "a resumed pane reports status too")
+}
+
+func writeVibeSnapshot(t *testing.T, home, sessionID, generation, runtimeState string) {
+	t.Helper()
+	dir := filepath.Join(home, "logs", "session", "unified", sessionID)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "generations", generation), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "CURRENT"),
+		[]byte(`{"generation":"`+generation+`","session_id":"`+sessionID+`","snapshot_sequence":65}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "generations", generation, "runtime-state.json"),
+		[]byte(runtimeState), 0o600))
+}
+
+func TestReadVibeSnapshot(t *testing.T) {
+	home := testutil.CanonicalTempDir(t)
+	t.Setenv("VIBE_HOME", home)
+	const id = "a18d45ba-81b5-4c96-9b9e-003b14e49ced"
+
+	_, err := ReadVibeSnapshot(id)
+	assert.Error(t, err, "no snapshot yet")
+
+	writeVibeSnapshot(t, home, id, "0000000000000065", `{"core_settings":{"context":{"compaction":{"mode":"automatic"},`+
+		`"model_facts":{"compaction_threshold":400000,"compaction_threshold_max":1024576,"context_window":1048576}}},`+
+		`"session_metadata":{"active_model":"mistral-large-4-0"}}`)
+	snap, err := ReadVibeSnapshot(id)
+	require.NoError(t, err)
+	assert.Equal(t, VibeSnapshot{ContextWindow: 1048576, CompactAt: 400000, Model: "mistral-large-4-0"}, snap)
+
+	_, err = ReadVibeSnapshot("../" + id)
+	assert.Error(t, err, "only a session id names a session directory")
+
+	other := "b18d45ba-81b5-4c96-9b9e-003b14e49ced"
+	otherDir := filepath.Join(home, "logs", "session", "unified", other)
+	require.NoError(t, os.MkdirAll(otherDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(otherDir, "CURRENT"),
+		[]byte(`{"generation":"../../`+id+`/generations/0000000000000065","session_id":"`+other+`"}`), 0o600))
+	_, err = ReadVibeSnapshot(other)
+	require.Error(t, err)
+	assert.True(t, strings.Contains(err.Error(), "does not name a generation"), err.Error())
+}
