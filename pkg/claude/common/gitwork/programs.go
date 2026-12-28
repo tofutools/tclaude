@@ -27,10 +27,10 @@ import (
 // for a bare one. A new worktree's commit isn't known yet, so it's HEAD's that
 // is looked at.
 func ForWorktree(ctx context.Context, root string) ([]gitallow.Program, error) {
-	return programsOf(ctx, root, "post-checkout")
+	return programsOf(ctx, root, false, "post-checkout")
 }
 
-func programsOf(ctx context.Context, root string, events ...string) (programs []gitallow.Program, err error) {
+func programsOf(ctx context.Context, root string, pull bool, events ...string) (programs []gitallow.Program, err error) {
 	repository, err := repogit.Look(ctx, root)
 	if err != nil {
 		return nil, err
@@ -54,12 +54,22 @@ func programsOf(ctx context.Context, root string, events ...string) (programs []
 			programs = append(programs, f.program)
 		}
 	}
+	// Making a worktree fetches only what the repository leaves elsewhere.
+	if pull || l.promisor() != "" || slices.ContainsFunc(l.filters, func(f filter) bool { return f.lfs }) {
+		ssh, err := l.sshOfRemotes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		programs = append(programs, ssh...)
+	}
 	return programs, nil
 }
 
 // looked is a repository as it's found once, and one of its commits.
 type looked struct {
 	repository repogit.Repository
+	root       string // the work tree that was asked in
+	fetched    Fetched
 	settings   []repogit.Setting
 	commit     string          // "" without any
 	others     []string        // more commits whose filters count

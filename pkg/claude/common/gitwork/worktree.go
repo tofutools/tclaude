@@ -116,6 +116,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	}
 	notes, notFetched := l.fetchLFS(ctx, own, w.Base)
 	added.LeftOut, added.NotFetched = append(added.LeftOut, notes...), notFetched
+	added.LeftOut, added.Failed = append(added.LeftOut, l.fetched.LeftOut...), l.fetched.Failed
 	if err := ctx.Err(); err != nil {
 		return Added{}, err
 	}
@@ -146,7 +147,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		}
 		return Added{}, err
 	}
-	added.Failed = l.failedFilters()
+	added.Failed = append(added.Failed, l.failedFilters()...)
 	if err := l.giveWorktreeSettings(own, w.Path); err != nil {
 		slog.Warn("git: the new worktree doesn't have the settings of the one it's made from", "worktree", w.Path, "error", err)
 	}

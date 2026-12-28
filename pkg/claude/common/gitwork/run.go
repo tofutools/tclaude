@@ -177,6 +177,14 @@ var network = []string{
 	"SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "NODE_EXTRA_CA_CERTS",
 }
 
+// logins are the variables by which a credential helper of the user's finds what it
+// keeps. Only the network step has them, where nothing of the repository's runs.
+var logins = []string{
+	"DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "USER", "LOGNAME",
+	"GH_CONFIG_DIR", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+	"GNUPGHOME", "PASSWORD_STORE_DIR", "GCM_CREDENTIAL_STORE",
+}
+
 // fromEnv are those of these variables that are set here.
 func fromEnv(names ...string) (env []string) {
 	for _, name := range names {

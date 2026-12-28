@@ -398,7 +398,9 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 	if request.SwitchDefault {
 		// The live one: a fetch does not refresh refs/remotes/<remote>/HEAD, and
 		// the server may have another default by now.
-		target, err = gitwork.DefaultBranch(ctx, request.Path, repo.Remote)
+		var fetched gitwork.Fetched
+		target, fetched, err = gitwork.DefaultBranch(ctx, request.Path, repo.Remote)
+		result.done.Add(fetched)
 		if err != nil {
 			result.Detail = err.Error()
 			return result
@@ -444,7 +446,9 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 			return result
 		}
 	}
-	if err = gitwork.Fetch(ctx, request.Path, repo.Remote, request.Mode == "sync"); err != nil {
+	fetched, err := gitwork.Fetch(ctx, request.Path, repo.Remote, request.Mode == "sync")
+	result.done.Add(fetched)
+	if err != nil {
 		result.Status = "failed"
 		result.Detail = err.Error()
 		return result
@@ -472,11 +476,16 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 			return result
 		}
 	}
-	result.done, err = gitwork.Update{Root: request.Path, Branch: target, Upstream: remoteRef,
+	done, err := gitwork.Update{Root: request.Path, Branch: target, Upstream: remoteRef,
 		Switch: target != repo.Branch, Create: target != repo.Branch && localErr != nil, Discard: request.Discard}.Do(ctx)
+	done.Add(result.done.Fetched)
+	result.done = done
 	// Keep the local preview hint aligned with the default verified for this update.
 	if err == nil && request.SwitchDefault {
-		err = gitwork.SetRemoteHead(ctx, request.Path, repo.Remote, target)
+		// It's done; a hook may have taken all of the time.
+		short, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		err = gitwork.SetRemoteHead(short, request.Path, repo.Remote, target)
+		cancel()
 	}
 	if err != nil {
 		result.Status = "failed"

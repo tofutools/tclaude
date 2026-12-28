@@ -226,6 +226,7 @@ func (l *looked) missingObjects(ctx context.Context, own *repogit.Own) (string, 
 // sparseOf takes over which files a sparse work tree has. Git takes those of the
 // work tree in which it's asked for a new one; a linked one has its own.
 func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) error {
+	l.root = root
 	from, settings := []string{"info", "sparse-checkout"}, []string{"config.worktree"}
 	name := repogit.WorktreeName(root)
 	if name != "" {
@@ -248,6 +249,9 @@ func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) er
 			if err == nil {
 				l.settings = append(l.settings, repogit.Setting{Key: key, Value: strings.TrimSpace(value), Theirs: true})
 			}
+		}
+		if value, err := own.Run(ctx, "config", "--file", filepath.Join(own.Dir, "asked-in"), "--get", "core.excludesfile"); err == nil {
+			l.settings = append(l.settings, repogit.Setting{Key: "core.excludesfile", Value: strings.TrimSuffix(value, "\n"), Theirs: true})
 		}
 	}
 	if sparse, _ := l.get("core.sparsecheckout"); !isTrue(sparse.Value) {
@@ -384,6 +388,9 @@ func (l *looked) linkLFS(own *repogit.Own, files []lfsFile) (missing []lfsFile, 
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return nil, err
 		}
+		if _, err := os.Lstat(target); err == nil {
+			continue // for another commit
+		}
 		if err := own.LinkFile(target, "lfs", "objects", f.oid[:2], f.oid[2:4], f.oid); err != nil {
 			missing = append(missing, f)
 		}
@@ -400,6 +407,10 @@ type transfer struct {
 	// whole: git checks that nothing is missing, as in a repository that isn't a
 	// partial clone.
 	whole bool
+	// ssh is what git gets for the repository's own core.sshCommand, once allowed;
+	// see useSSH.
+	ssh      []string
+	sshWaits bool
 }
 
 func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.Setting) error {
@@ -436,8 +447,12 @@ func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.S
 	if err != nil {
 		return err
 	}
+	address = t.absolute(strings.TrimSuffix(address, "\n"))
+	if err := t.useSSH(ctx, address); err != nil {
+		return err
+	}
 	settings := t.users()
-	settings = append(settings, repogit.Setting{Key: "remote.here.url", Value: strings.TrimSuffix(address, "\n")})
+	settings = append(settings, repogit.Setting{Key: "remote.here.url", Value: address})
 	return repogit.WriteSettings(filepath.Join(t.dir, "config"), append(settings, more...))
 }
 
@@ -518,7 +533,7 @@ func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile, chos
 			if err := os.MkdirAll(filepath.Dir(f.below(folder)), 0o700); err != nil {
 				return err
 			}
-			if err := os.Link(got, f.below(folder)); err != nil {
+			if err := os.Link(got, f.below(folder)); err != nil && !errors.Is(err, os.ErrExist) {
 				return err
 			}
 		}
@@ -581,6 +596,30 @@ func (l *looked) users() []repogit.Setting {
 	return slices.DeleteFunc(slices.Clone(l.settings), func(s repogit.Setting) bool { return s.Theirs || notGiven(s) })
 }
 
+// absolute is a remote's address as it's meant in the work tree, such as ../other.
+func (t *transfer) absolute(address string) string {
+	before, _, colon := strings.Cut(address, ":")
+	if address == "" || filepath.IsAbs(address) || colon && !strings.Contains(before, "/") {
+		return address
+	}
+	return filepath.Join(t.root, address)
+}
+
+// loginSettings are those of the repository's own that somebody can need to reach
+// the remote and that aren't used, for an error to name: a helper gets the login,
+// and a proxy can lead it elsewhere.
+func (l *looked) loginSettings() string {
+	var names []string
+	for _, s := range l.settings {
+		section, _, _ := strings.Cut(s.Key, ".")
+		name := section + s.Key[strings.LastIndex(s.Key, "."):] // what's between can be an address
+		if s.Theirs && (section == "credential" || section == "http") && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // loginInAddress is a name and password in an address, such as a proxy's.
 var loginInAddress = regexp.MustCompile(`://[^\s'"]*@`)
 
@@ -607,8 +646,14 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 			allowed += ":" + strings.TrimSuffix(name, ".allow")
 		}
 	}
-	cmd.Env = append(append(repogit.Env(), fromEnv(network...)...), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL="+allowed)
-	if _, own := (&looked{settings: t.users()}).get("core.sshcommand"); !own {
+	variables := slices.Concat(logins, network)
+	if t.ssh != nil {
+		variables = network // a program of the repository's runs, and needs no more
+	}
+	cmd.Env = append(append(repogit.Env(), fromEnv(variables...)...), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL="+allowed)
+	if t.ssh != nil {
+		cmd.Env = append(cmd.Env, t.ssh...)
+	} else if _, own := (&looked{settings: t.users()}).get("core.sshcommand"); !own {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes") // it can't ask anybody
 	}
 	cmd.WaitDelay = 2 * time.Second
@@ -620,7 +665,17 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, loginInAddress.ReplaceAllString(strings.TrimSpace(string(problem.text)), "://"))
+		said := loginInAddress.ReplaceAllString(strings.TrimSpace(string(problem.text)), "://")
+		if t.ssh != nil {
+			said = t.sshFailed(err, said)
+		}
+		if t.sshWaits {
+			said += "\nThis repository's core.sshCommand wasn't used: it waits for you to allow it."
+		}
+		if names := t.loginSettings(); names != "" {
+			said += "\nNot used, as this repository's own configuration has it: " + names + ". It counts in your ~/.gitconfig, also for one folder with includeIf."
+		}
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, said)
 	}
 	return answer.String(), nil
 }
