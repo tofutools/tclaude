@@ -41,7 +41,7 @@ type importRule struct {
 var importRules = []importRule{
 	{
 		pkg:   "pkg/claude/agentd",
-		users: []string{"pkg/claude/daemon/...", testHelpers + "/flowtest"},
+		users: []string{"pkg/claude/daemon", testHelpers + "/flowtest"},
 		why:   "agentd takes half a minute to compile; what imports it is compiled after it, and the daemon's files are handed in by pkg/claude/daemon",
 		debt:  []string{"pkg/claude/ask"},
 	},
@@ -49,6 +49,11 @@ var importRules = []importRule{
 		pkg:   "pkg/claude/daemon",
 		users: []string{"pkg/claude", "cmd/tclaude-agentd", testHelpers + "/flowtest"},
 		why:   "it's the top of the daemon: only the programs stand above it",
+	},
+	{
+		pkg:   "pkg/claude/daemon/chat",
+		users: []string{"pkg/claude/daemon", testHelpers + "/flowtest"},
+		why:   "the chat stands beside agentd: they know each other by the lists of pkg/claude/daemon/chatseam only",
 	},
 	{
 		pkg:   "pkg/claude/daemon/chatseam",

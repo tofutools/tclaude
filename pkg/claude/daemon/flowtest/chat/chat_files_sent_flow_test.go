@@ -19,6 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -37,10 +38,10 @@ type chatFilesSent struct {
 
 func newChatFilesSent(t *testing.T) *chatFilesSent {
 	h := &chatFilesSent{chatFilesBetween: newChatFilesBetween(t)}
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	// In the request: the two machines take turns with HOME.
-	t.Cleanup(agentd.SetChatSendingRunForTest(func(run func()) { run() }))
-	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+	t.Cleanup(chat.SetChatSendingRunForTest(func(run func()) { run() }))
+	t.Cleanup(flowtest.SetChatMachine(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		size := max(0, int(r.ContentLength))
 		if h.lose != nil && h.lose(r) {
 			return nil
@@ -147,7 +148,7 @@ func TestChatFilesSent_GoesOnAfterABreak(t *testing.T) {
 func (h *chatFilesSent) slowLine(perSecond *int64) *[]int64 {
 	h.T.Helper()
 	now, tried := time.Now(), &[]int64{}
-	h.T.Cleanup(agentd.SetChatLineClockForTest(func() time.Time { return now }))
+	h.T.Cleanup(chat.SetChatLineClockForTest(func() time.Time { return now }))
 	h.lose = func(r *http.Request) bool {
 		took := time.Duration(r.ContentLength*4/3) * time.Second / time.Duration(*perSecond)
 		if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
@@ -190,7 +191,7 @@ func TestChatFilesSent_AnAnswerIsLost(t *testing.T) {
 	h := newChatFilesSent(t)
 	film := string(someBytes(2 << 20))
 	now, lost := time.Now(), 0
-	t.Cleanup(agentd.SetChatLineClockForTest(func() time.Time { return now }))
+	t.Cleanup(chat.SetChatLineClockForTest(func() time.Time { return now }))
 	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 		if lost == 0 && r.URL.Query().Get("offset") == fmt.Sprint(512<<10) {
 			lost++
@@ -219,9 +220,9 @@ func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
 	h.slowLine(&speed)
 	slow, all := h.lose, time.Duration(0)
 	h.lose = func(r *http.Request) bool {
-		before := agentd.ChatLineNowForTest()
+		before := chat.ChatLineNowForTest()
 		lost := slow(r)
-		took := agentd.ChatLineNowForTest().Sub(before)
+		took := chat.ChatLineNowForTest().Sub(before)
 		all += took
 		h.onLaptop(func() {
 			// What waits there gets as much older, and the laptop clears up.
@@ -233,7 +234,7 @@ func TestChatFilesSent_LongerThanTheyAreKept(t *testing.T) {
 				at := info.ModTime().Add(-took)
 				require.NoError(t, os.Chtimes(path, at, at))
 			}
-			agentd.TidyChatFilesOnTheWayForTest()
+			chat.TidyChatFilesOnTheWayForTest()
 		})
 		return lost
 	}
@@ -309,7 +310,7 @@ func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
 		return rec
 	}
 	var run func()
-	t.Cleanup(agentd.SetChatSendingRunForTest(func(f func()) { run = f }))
+	t.Cleanup(chat.SetChatSendingRunForTest(func(f func()) { run = f }))
 	rec := h.files.PostFiles(flowtest.ChatAnn, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": "k", "later": true}, flowtest.ChatTestFile{Name: "a.txt", Data: "abc"})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	require.NotNil(t, run)
@@ -325,11 +326,11 @@ func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
 // Scenario: what is over a limit there, or not hers to post, is refused before anything is sent.
 func TestChatFilesSent_RefusedBeforeAnythingIsSent(t *testing.T) {
 	h := newChatFilesSent(t)
-	restore := agentd.SetChatFilesTakenForTest(100, 1<<30)
+	restore := chat.SetChatFilesTakenForTest(100, 1<<30)
 	rec := h.send(flowtest.ChatAnn, "kept", flowtest.ChatTestFile{Name: "a.bin", Data: string(someBytes(101))})
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	restore()
-	restore = agentd.SetChatFilesTakenForTest(1<<30, 100)
+	restore = chat.SetChatFilesTakenForTest(1<<30, 100)
 	rec = h.send(flowtest.ChatAnn, "day", flowtest.ChatTestFile{Name: "a.bin", Data: string(someBytes(101))})
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	restore()
@@ -403,7 +404,7 @@ func TestChatFilesSent_WhatIsLeftGoes(t *testing.T) {
 			at := time.Now().Add(-age)
 			require.NoError(t, os.Chtimes(path, at, at))
 		}
-		agentd.TidyChatFilesOnTheWayForTest()
+		chat.TidyChatFilesOnTheWayForTest()
 		require.Len(t, staged(), 1)
 		assert.Equal(t, "new", filepath.Base(staged()[0]))
 	})

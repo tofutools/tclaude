@@ -139,7 +139,7 @@ export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? na
 
 // stewardShort is the agent in the seat as posts show it and can name it, { id, name, full }: by its
 // name without that suffix. null when it has none, or another agent is really called so, or by a
-// name that begins with it (chatStewardShort in agentd/chat_mentions.go).
+// name that begins with it (chatStewardShort in daemon/chat/chat_mentions.go).
 export function stewardShort(snapshot) {
   const id = snapshot?.steward_active;
   if (!id) return null;
@@ -528,7 +528,7 @@ const NAME_ROWS = 50;
 // So many of those who are not in the channel, before anything is typed.
 const AWAY_ROWS = 3;
 // Names that mean somebody else in a post, or that it cannot be written with. One that begins
-// with a name of the operator would be theirs (chatNames.find in agentd/chat_mentions.go).
+// with a name of the operator would be theirs (chatNames.find in daemon/chat/chat_mentions.go).
 const beginsWith = (names) => new RegExp(`^(?:${names})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'iu');
 const notWritten = (name, operator) => /^channel$/i.test(name) || !/^\p{L}/u.test(name)
   || beginsWith(`operator${operator && `|${escaped(operator)}`}`).test(name);

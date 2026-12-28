@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// The names in agentd's testonly_*.go are in normal code only for the flow tests in packages of their own. No
+// The names in the testonly_*.go of agentd and the chat are in normal code only for the flow tests in packages of their own. No
 // code that isn't a test may use them, or import those packages, and each function among them stops
 // outside a test program. So nothing there may run one when the program starts.
 func TestTestOnlyNames(t *testing.T) {
-	const agentd, flowtest = "pkg/claude/agentd", "pkg/testdata/flowtest"
+	const agentd, chat, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/chat", "pkg/testdata/flowtest"
 	root := moduleRoot(t)
 	parse := func(path string) *ast.File {
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
@@ -33,6 +33,11 @@ func TestTestOnlyNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	chats, err := filepath.Glob(filepath.Join(root, chat, "testonly_*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, chats...)
 	for _, path := range files {
 		file := filepath.Base(path)
 		for _, d := range parse(path).Decls {
@@ -61,7 +66,7 @@ func TestTestOnlyNames(t *testing.T) {
 			}
 		}
 	}
-	if names["AsHumanPeer"] != "testonly_checks.go" {
+	if names["AsHumanPeer"] != "testonly_checks.go" || names["SetChatMachineForTest"] != "testonly_chat.go" {
 		t.Fatal("the test-only names were not found")
 	}
 
@@ -90,7 +95,8 @@ func TestTestOnlyNames(t *testing.T) {
 			}
 			return nil
 		}
-		here := filepath.ToSlash(filepath.Dir(rel)) == agentd
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		here := dir == agentd || dir == chat
 		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || here && strings.HasPrefix(d.Name(), "testonly_") {
 			return nil
 		}
@@ -98,7 +104,7 @@ func TestTestOnlyNames(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), flowtest) {
+		if !here && !strings.Contains(string(raw), agentd+`"`) && !strings.Contains(string(raw), chat+`"`) && !strings.Contains(string(raw), flowtest) {
 			return nil
 		}
 		read++

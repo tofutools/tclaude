@@ -28,7 +28,7 @@ func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, e
 	if !chatMachinesOn() {
 		return mail, false, nil
 	}
-	open, err := chatLinkIntoGroup(db.ChatElsewhere{Machine: l.Peer}, l.LocalGroupID)
+	open, err := theChat.Routes.PeerGroup(operatorElsewhere(l.Peer), target)
 	return mail, open != nil, err
 }
 

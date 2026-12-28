@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -37,7 +38,7 @@ const linksOpen = "now cover open channels too"
 
 func tellOfLinks(t *testing.T) {
 	t.Helper()
-	require.NoError(t, agentd.TellOfLinkChannelsForTest())
+	require.NoError(t, chat.TellOfLinkChannelsForTest())
 }
 
 // linkOpens says whether the link opens channels, by what is told of it and by what it does.
@@ -70,7 +71,7 @@ func TestChatMachinesOpen_ToldFirst(t *testing.T) {
 	assert.False(t, linkOpens(t, in.ID), "the chat is on, and nobody was told yet")
 	_, err = d.Exec(`CREATE TRIGGER no_message BEFORE INSERT ON human_messages BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`)
 	require.NoError(t, err)
-	require.Error(t, agentd.TellOfLinkChannelsForTest())
+	require.Error(t, chat.TellOfLinkChannelsForTest())
 	assert.False(t, linkOpens(t, in.ID), "it could not be told")
 	_, err = d.Exec(`DROP TRIGGER no_message`)
 	require.NoError(t, err)
@@ -183,7 +184,7 @@ func TestChatMachinesOpen_InARow(t *testing.T) {
 	}
 	flowtest.SetChatMachines(t, true, false)
 	gathered := make(chan time.Time)
-	defer agentd.RunLinkChannelsNoticeForTest(gathered)()
+	defer chat.RunLinkChannelsNoticeForTest(gathered)()
 	for _, g := range []string{"web", "docs"} {
 		require.Equal(t, http.StatusOK, flowtest.FedHuman(t, f, http.MethodPost, "/v1/groups/"+g+"/unarchive", nil).Code)
 	}

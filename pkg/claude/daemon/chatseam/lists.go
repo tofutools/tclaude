@@ -223,6 +223,8 @@ type Chat struct {
 	Starts  Starts
 	Groups  Groups
 	Upkeep  Upkeep
+	// Missing names what the chat did not get of its own list.
+	Missing func() []string
 	// Snapshot is the chat's part of the dashboard's snapshot, nil while the chat is off.
 	Snapshot func(cfg *config.Config) any
 }

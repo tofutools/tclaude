@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -68,7 +69,7 @@ func TestChatCaller_EveryRoute(t *testing.T) {
 	}
 	before, err := db.ChatVersions()
 	require.NoError(t, err)
-	routes := agentd.ChatRoutePatterns()
+	routes := chat.ChatRoutePatterns()
 	require.Greater(t, len(routes), 30)
 	for name, c := range callers {
 		if c.may {

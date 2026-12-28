@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentd/dashboard"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 )
 
 // HandIn gives agentd the page, the docs and the chat's skill, and agentd and the chat what each has
@@ -25,8 +26,8 @@ func HandIn() {
 	agentd.SetFiles(agentd.Files{Page: dashboard.FS, Docs: docs.FS, ChatSkill: agentd.ChatSkill{
 		Hint: agent.ChatSkillHint, State: agent.ChatSkillState, Install: installChatSkill,
 	}})
-	agentd.ChatSetAgentd(agentd.ForChat())
-	agentd.SetChat(agentd.ChatForAgentd())
+	chat.SetAgentd(agentd.ForChat())
+	agentd.SetChat(chat.ForAgentd())
 }
 
 func installChatSkill() ([]string, error) {

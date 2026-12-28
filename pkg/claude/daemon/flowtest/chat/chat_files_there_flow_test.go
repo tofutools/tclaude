@@ -25,6 +25,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -43,8 +44,8 @@ func newChatFilesBetween(t *testing.T) *chatFilesBetween {
 	h := &chatFilesBetween{chatTwoMachines: newChatTwoMachines(t)}
 	h.files = &flowtest.ChatFileFlow{ChatFlow: h.ChatFlow, Staging: t.TempDir(), Stored: t.TempDir()}
 	t.Cleanup(agentd.SetOperatorMessageAttachmentBasesForTest(h.files.Staging, h.files.Stored))
-	t.Cleanup(agentd.SetChatFilesThereForTest(2 << 30))
-	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+	t.Cleanup(chat.SetChatFilesThereForTest(2 << 30))
+	t.Cleanup(flowtest.SetChatMachine(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if strings.HasSuffix(r.URL.Path, "/chat/files") {
 			h.asked = append(h.asked, r.URL.Query())
 		}
@@ -208,7 +209,7 @@ func TestChatFilesThere_ACopyOpensNothing(t *testing.T) {
 				assert.Contains(t, rec.Body.String(), tc.says)
 				assert.NotContains(t, rec.Body.String(), "the notes")
 			}
-			agentd.TidyChatFilesThereForTest()
+			chat.TidyChatFilesThereForTest()
 			if name == "the link is gone here" {
 				assert.Empty(t, h.copies(), "the copies go with the link")
 			}
@@ -359,7 +360,7 @@ func TestChatFilesThere_AMachineGetsSoMuch(t *testing.T) {
 	h := newChatFilesBetween(t)
 	_, first := h.posted("a.bin", someBytes(60<<10))
 	_, second := h.posted("b.bin", someBytes(50<<10))
-	t.Cleanup(agentd.SetChatGivenPerDayForTest(100 << 10))
+	t.Cleanup(chat.SetChatGivenPerDayForTest(100 << 10))
 	require.Equal(t, http.StatusOK, h.open(flowtest.ChatAnn, first).Code)
 	rec := h.open(flowtest.ChatAnn, second)
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
@@ -381,13 +382,13 @@ func TestChatFilesThere_CopiesGo(t *testing.T) {
 	require.Len(t, copies, 3)
 	at := time.Now().Add(-8 * 24 * time.Hour)
 	require.NoError(t, os.Chtimes(copies[0], at, at))
-	agentd.TidyChatFilesThereForTest()
+	chat.TidyChatFilesThereForTest()
 	assert.Equal(t, copies[1:], h.copies())
 
 	at = time.Now().Add(-time.Hour)
 	require.NoError(t, os.Chtimes(copies[1], at, at))
-	t.Cleanup(agentd.SetChatFilesThereForTest(15 << 10))
-	agentd.TidyChatFilesThereForTest()
+	t.Cleanup(chat.SetChatFilesThereForTest(15 << 10))
+	chat.TidyChatFilesThereForTest()
 	assert.Equal(t, copies[2:], h.copies())
 	assert.Equal(t, http.StatusOK, h.open(flowtest.ChatAnn, paths[0]).Code, "it is only fetched again")
 }
@@ -413,7 +414,7 @@ func TestChatFilesThere_ASlowLine(t *testing.T) {
 func TestChatFilesThere_WhoJoinsDoesNotDependOnWhoBegan(t *testing.T) {
 	h := newChatFilesBetween(t)
 	data := someBytes(5 << 20)
-	key := agentd.ChatFetchForTest{Hash: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data)), Machine: h.laptopID}
+	key := chat.ChatFetchForTest{Hash: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data)), Machine: h.laptopID}
 	joined, refused := make(chan struct{}), &chatRefusedPiece{}
 	part := func(at, length int64) []byte { return data[at : at+length] }
 	began := key.Open(t.Context(), func(at, length int64) ([]byte, error) {
@@ -448,7 +449,7 @@ func TestChatPeer_PiecesOverTheRealLineFreeTheirPlace(t *testing.T) {
 	t.Cleanup(agentd.HoldPeerViewTimeForTest())
 	h := newPeerChatFlow(t)
 	freed := make(chan struct{}, 1)
-	t.Cleanup(agentd.SetChatPieceFreedForTest(func() { freed <- struct{}{} }))
+	t.Cleanup(chat.SetChatPieceFreedForTest(func() { freed <- struct{}{} }))
 	data := someBytes(60 << 10)
 	stored := filepath.Join(t.TempDir(), "plan.bin")
 	require.NoError(t, os.WriteFile(stored, data, 0o600))

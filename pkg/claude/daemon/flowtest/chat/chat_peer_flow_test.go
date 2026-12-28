@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -32,7 +33,7 @@ type peerChatFlow struct {
 func newPeerChatFlow(t *testing.T) *peerChatFlow {
 	t.Helper()
 	fh := flowtest.NewFedHarness(t)
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	flowtest.SetChatMachines(t, true, true)
 	h := &peerChatFlow{t: t, fh: fh, group: fh.F.HaveGroup("web")}
 	_, h.in = flowtest.OpenTwoWayLink(t, fh, "web", nil)
@@ -93,7 +94,7 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 	h := newPeerChatFlow(t)
 	bob := h.fh.Peer.Id.ID()
 	paths := h.paths(h.post(h.plans, "", "hello"))
-	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-5, "every route that reads is tried here, with a post, a thread that is settled, an offer of a file and a piece of it")
+	require.Len(t, paths, len(chat.PeerChatRoutePatterns())-5, "every route that reads is tried here, with a post, a thread that is settled, an offer of a file and a piece of it")
 	d, err := db.Open()
 	require.NoError(t, err)
 	all := func(want int, why string) {
@@ -183,7 +184,7 @@ func TestChatPeer_WhatIsRead(t *testing.T) {
 		for _, path := range []string{"history?channel=plans&unread=1", "history?channel=plans&new_after=1", "channels?along=1", "thread", "search?q=plan", "search?channel=plans&q=plan&in=ch:web/main"} {
 			assert.NotEqual(t, http.StatusOK, h.get(as, "/v1/groups/"+h.id+"/chat/"+path).Code, "%s %s", who, path)
 		}
-		for _, pattern := range agentd.ChatRoutePatterns() {
+		for _, pattern := range chat.ChatRoutePatterns() {
 			method, path, _ := strings.Cut(pattern, " ")
 			rec := testharness.Serve(as, testharness.JSONRequest(t, method, strings.NewReplacer("{post}", first.ID, "{file}", "0").Replace(path), map[string]any{}))
 			assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", who, pattern, rec.Body.String())
@@ -278,7 +279,7 @@ func TestChatPeer_WhatIsNotPosted(t *testing.T) {
 		{"thread": first.ID, "body": "x", "done": true}, {"channel": "plans", "body": "x", "attachment_token": "t"},
 		{"channel": "plans", "body": "x", "author": "operator"}, {"channel": "plans", "body": "x", "ask": "nobody-here"},
 	} {
-		agentd.ResetChatPeerLimitsForTest()
+		chat.ResetChatPeerLimitsForTest()
 		for who, as := range map[string]http.Handler{"operator": h.operator, "agent": h.agent} {
 			rec := h.send(as, body)
 			assert.True(t, rec.Code >= 400 && rec.Code < 500, "%s %v: %d %s", who, body, rec.Code, rec.Body.String())
@@ -302,7 +303,7 @@ func TestChatPeer_AMachinePostsSoMuch(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "your machine")
 	assert.Contains(t, rec.Body.String(), `"retry_after_seconds":60`)
 
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	author := db.ChatElsewhere{Machine: bob, Agent: "agt_eve"}.String()
 	for range 999 {
 		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.main.ID, Author: author, AuthorName: "eve", Body: "é"})
