@@ -1390,10 +1390,10 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   const plain = await ask('@operator May I hang the wren?');
   await open(page, 'design');
   const row = (post) => page.locator(`.chat-channel-pane .chat-post[data-post="${post}"]`);
-  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await row(id).getByRole('button', { name: 'Dismiss' }).click();
   await row(id).locator('.chat-ended-undo').click();
-  await row(id).getByRole('button', { name: 'Not relevant' }).click();
-  await expect(row(id).locator('.chat-settled-how')).toHaveText('No longer relevant (you)', { timeout: 15000 });
+  await row(id).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed (you)', { timeout: 15000 });
   await expect(row(id).locator('.chat-thread-chip')).toContainText('1 reply');
   await asAgent('PATCH', 'questions', { question: plain.id, end: true, why: 'it hangs' });
   await expect(row(plain.id).locator('.chat-settled-how')).toContainText('it hangs');
@@ -1403,6 +1403,15 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   await thread.getByRole('button', { name: 'Reopen' }).click();
   await expect(thread.getByRole('button', { name: 'Oak' })).toBeVisible();
   await expect(row(id).locator('.chat-thread-chip')).toContainText('waiting for you');
+  // Something else ends it too, and what is written at once comes after that.
+  await thread.getByRole('button', { name: 'Something else…' }).click();
+  await expect(field(page, '.chat-thread-pane')).toBeFocused();
+  await page.keyboard.type('Leave the wren without a frame.');
+  await page.keyboard.press('Enter');
+  const texts = thread.getByRole('log').locator('.chat-post .chat-text');
+  await expect(texts.last()).toHaveText('Leave the wren without a frame.', { timeout: 15000 });
+  await expect(texts.nth(-2)).toContainText('dismissed the question and will explain what to do instead. No option was chosen.');
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed, explained in the thread (you)');
 });
 
 test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
