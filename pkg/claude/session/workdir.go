@@ -1,10 +1,12 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // fileMutatingTools are the Claude Code tool names that signal "the
@@ -71,14 +73,14 @@ func GitLocationOf(dir string) (worktreeRoot, branch string) {
 	if dir == "" {
 		return "", ""
 	}
-	if out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
-		worktreeRoot = strings.TrimSpace(string(out))
+	if out, err := repogit.Ask(context.Background(), dir, "rev-parse", "--show-toplevel"); err == nil {
+		worktreeRoot = strings.TrimSpace(out)
 	}
 	if worktreeRoot == "" {
 		return "", ""
 	}
-	if out, err := exec.Command("git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
-		branch = strings.TrimSpace(string(out))
+	if out, err := repogit.Ask(context.Background(), dir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		branch = strings.TrimSpace(out)
 		if branch == "HEAD" {
 			branch = "" // detached HEAD — no branch name to report
 		}

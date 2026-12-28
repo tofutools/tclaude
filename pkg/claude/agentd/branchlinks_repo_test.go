@@ -382,3 +382,23 @@ func TestHardenedGitInfoTellsGhWhichRepository(t *testing.T) {
 		}
 	}
 }
+
+// Without the Git proxy too, gh is told the repository and stands outside the
+// work tree.
+func TestLegacyGitInfoTellsGhWhichRepository(t *testing.T) {
+	gitPath, root := branchLinkFixture(t)
+	log := ghShim(t)
+	repoDir := branchLinkGitRepo(t, gitPath, filepath.Join(root, "work"), "git@github.com:tofutools/tclaude.git")
+
+	info, ok := legacyGitInfo(repoDir, "feat")
+	require.True(t, ok)
+	assert.Equal(t, "https://github.com/tofutools/tclaude", info.RepoURL)
+	assert.Equal(t, "main", info.DefaultBranch)
+
+	recorded, err := os.ReadFile(log)
+	require.NoError(t, err, "gh must have been invoked at all")
+	for call := range strings.Lines(string(recorded)) {
+		assert.False(t, strings.HasPrefix(call, root), "gh stands outside the work tree: %s", call)
+		assert.Contains(t, call, "\t--repo\ttofutools/tclaude")
+	}
+}

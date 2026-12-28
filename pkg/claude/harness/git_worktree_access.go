@@ -1,10 +1,14 @@
 package harness
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // GitCommonDir resolves the repository-wide Git metadata directory for cwd.
@@ -28,15 +32,15 @@ func gitRevParseDir(cwd, field string) (string, error) {
 	if cwd == "" {
 		return "", nil
 	}
-	cmd := exec.Command("git", "-C", cwd, "rev-parse", "--path-format=absolute", field)
-	out, err := cmd.Output()
+	out, err := repogit.Ask(context.Background(), cwd, "rev-parse", "--path-format=absolute", field)
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
 			return "", nil
 		}
 		return "", fmt.Errorf("resolve git metadata dir for %q: %w", cwd, err)
 	}
-	dir := strings.TrimSpace(string(out))
+	dir := strings.TrimSpace(out)
 	if dir == "" {
 		return "", nil
 	}

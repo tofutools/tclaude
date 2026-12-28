@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -109,8 +108,7 @@ func arrivalQuote(s string) string {
 
 var arrivalCommitRE = regexp.MustCompile(`^[0-9a-fA-F]{40,64}$`)
 
-// These are local read-only Git probes, sharing one short deadline. Disable
-// fsmonitor hooks and discard output beyond the bounded diagnostic prefix.
+// These are local read-only Git probes, sharing one short deadline.
 func arrivalGit(ctx context.Context, cwd string, args ...string) (string, bool) {
 	out, ok, _ := arrivalGitProbe(ctx, cwd, args...)
 	return out, ok
@@ -122,31 +120,13 @@ func arrivalGitProbe(ctx context.Context, cwd string, args ...string) (string, b
 	if cwd == "" {
 		return "", false, false
 	}
-	argv := append([]string{"-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-C", cwd}, args...)
-	cmd := exec.CommandContext(ctx, "git", argv...)
-	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "GIT_") {
-			cmd.Env = append(cmd.Env, e)
-		}
-	}
-	out := &arrivalBuffer{}
-	cmd.Stdout = out
-	if err := cmd.Run(); err != nil {
+	out, err := repogit.Ask(ctx, cwd, args...)
+	if err != nil {
 		var exit *exec.ExitError
 		missing := ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1
 		return "", false, missing
 	}
-	return strings.TrimSpace(out.String()), true, false
-}
-
-type arrivalBuffer struct{ bytes.Buffer }
-
-func (b *arrivalBuffer) Write(p []byte) (int, error) {
-	n := len(p)
-	if left := 8192 - b.Len(); left > 0 {
-		_, _ = b.Buffer.Write(p[:min(left, len(p))])
-	}
-	return n, nil
+	return strings.TrimSpace(out[:min(len(out), 8192)]), true, false
 }
 func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

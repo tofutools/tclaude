@@ -232,7 +232,7 @@ func livePresentedPRInfoResolver(rawURL string) (presentedPRInfo, bool) {
 	if !ok {
 		return presentedPRInfo{}, false
 	}
-	out := runInDir("", "gh", args...)
+	out := runGH(args...)
 	if out == "" {
 		// Same reasoning as ghPRForBranch: the rollup is an enhancement, the
 		// PR's own state is what the badge colour depends on. Retry without
@@ -270,7 +270,7 @@ func livePresentedPRInfoWithoutChecks(rawURL string) (presentedPRInfo, bool) {
 	if !ok {
 		return presentedPRInfo{}, false
 	}
-	out := runInDir("", "gh", args...)
+	out := runGH(args...)
 	if out == "" {
 		return presentedPRInfo{}, false
 	}
@@ -659,7 +659,7 @@ func recentlyMergedPRSearchQueryForRepos(login string, repos []string) string {
 }
 
 func liveRecentlyMergedPRSearch(args ...string) (string, error) {
-	return runInDirWithError("", "gh", args...)
+	return runGHWithError(args...)
 }
 
 // boundedRecentlyMergedPRSearchRepos keeps the generated GitHub search query
@@ -728,12 +728,12 @@ func invalidateCachedGitHubLogin() {
 }
 
 func liveGitHubLoginResolver() (string, bool) {
-	login := runInDir("", "gh", "api", "--hostname", "github.com", "user", "--jq", ".login")
+	login := runGH("api", "--hostname", "github.com", "user", "--jq", ".login")
 	return login, login != ""
 }
 
 func liveConfiguredGitHubLoginResolver() (string, bool) {
-	login := runInDir("", "gh", "config", "get", "user", "--host", "github.com")
+	login := runGH("config", "get", "user", "--host", "github.com")
 	return login, login != ""
 }
 

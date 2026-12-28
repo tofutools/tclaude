@@ -1,10 +1,14 @@
 package worktree
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // cleanup.go is the worktree-removal half of agent cleanup. The
@@ -229,12 +233,13 @@ func removeLinkedWorktree(root, branch, expectTip string, force bool) (removed, 
 // checkout. root may already be absent as long as Git still has a linked
 // worktree registration for it.
 func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool) (removed, branchDeleted bool, err error) {
-	args := []string{"worktree", "remove"}
-	if force {
-		args = append(args, "--force")
+	if !force {
+		if err := nothingToLose(root); err != nil {
+			return false, false, err
+		}
 	}
-	args = append(args, root)
-	if _, rmErr := gitIn(mainPath, args...); rmErr != nil {
+	// Once more forced would also remove a locked one.
+	if _, rmErr := gitIn(mainPath, "worktree", "remove", "--force", "--", root); rmErr != nil {
 		if isNotAWorktreeErr(rmErr) {
 			return false, false, nil
 		}
@@ -256,6 +261,34 @@ func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool
 	deleted, brErr := deleteBranch(mainPath, branch, "")
 	return removed, deleted, brErr
 }
+
+// nothingToLose is what git asks before it removes a work tree that isn't
+// forced, without the content filters that its own look at the files runs.
+func nothingToLose(root string) error {
+	if _, err := os.Lstat(root); os.IsNotExist(err) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), removeLookTimeout)
+	defer cancel()
+	changed, err := repogit.HasChanges(ctx, root)
+	if err != nil {
+		return fmt.Errorf("could not tell whether %s has uncommitted changes: %w", root, err)
+	}
+	if changed {
+		return fmt.Errorf("%s contains modified or untracked files, use --force to delete it", root)
+	}
+	// A submodule's own repository goes with the work tree's data.
+	gitDir, err := gitIn(root, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	if inside, err := os.ReadDir(filepath.Join(gitDir, "modules")); err == nil && len(inside) > 0 {
+		return fmt.Errorf("%s contains submodules, use --force to delete it", root)
+	}
+	return nil
+}
+
+const removeLookTimeout = time.Minute
 
 // deleteBranchAt deletes branch from the repository at mainPath only while it
 // still points at expectTip. A branch that has moved (or is already gone) comes

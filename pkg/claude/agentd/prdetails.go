@@ -101,7 +101,7 @@ func livePRDetailsFetcher(rawURL string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	out := runInDir("", "gh", args...)
+	out := runGH(args...)
 	return out, out != ""
 }
 

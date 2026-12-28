@@ -628,7 +628,7 @@ func liveTrackedPRGraphQL(args []string) (out []byte, err error) {
 }
 
 func liveTrackedPRUserLookup(login string) (exists, known bool) {
-	_, err := runInDirWithError("", "gh", "api", "--hostname", "github.com", "users/"+login, "--jq", ".login")
+	_, err := runGHWithError("api", "--hostname", "github.com", "users/"+login, "--jq", ".login")
 	if err == nil {
 		return true, true
 	}
