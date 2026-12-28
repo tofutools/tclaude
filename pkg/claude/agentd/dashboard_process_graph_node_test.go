@@ -1,4 +1,4 @@
-package processes
+package agentd
 
 import (
 	"bytes"
@@ -31,9 +31,9 @@ func dashboardTestNode(t *testing.T, suite string) string {
 func TestProcessGraph_JSSyntax(t *testing.T) {
 	node := dashboardTestNode(t, "process graph")
 	for _, file := range []string{
-		"../../agentd/dashboard/js/process-layout.js",
-		"../../agentd/dashboard/js/process-selection.js",
-		"../../agentd/dashboard/js/process-graph.js",
+		"dashboard/js/process-layout.js",
+		"dashboard/js/process-selection.js",
+		"dashboard/js/process-graph.js",
 	} {
 		source, err := os.ReadFile(file)
 		if err != nil {
