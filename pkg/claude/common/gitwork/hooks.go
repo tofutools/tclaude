@@ -16,12 +16,17 @@ import (
 
 // hooks are the repository's hooks for an event, as git would run them: those of
 // its configuration (git 2.54 and newer), then the file in the hooks folder. Git
-// runs no file that isn't executable, so it isn't named either. The user's own
-// hooks aren't here; tclaude has never run them for a worktree.
+// runs no file that isn't executable, so it isn't named either.
 func (l *looked) hooks(ctx context.Context, event string) ([]gitallow.Program, error) {
-	programs, err := l.configuredHooks(ctx, event)
+	configured, err := l.configuredHooks(ctx, event)
 	if err != nil {
 		return nil, err
+	}
+	var programs []gitallow.Program
+	for _, h := range configured {
+		if h.theirs {
+			programs = append(programs, h.Program)
+		}
 	}
 	file, err := l.hookFile(ctx, event)
 	if err != nil {
@@ -95,7 +100,13 @@ func readHook(p gitallow.Program, name string) (*gitallow.Program, error) {
 	return &p, nil
 }
 
-func (l *looked) configuredHooks(ctx context.Context, event string) ([]gitallow.Program, error) {
+// configured is a hook of the configuration: the repository's, or the user's own.
+type configured struct {
+	gitallow.Program
+	theirs bool
+}
+
+func (l *looked) configuredHooks(ctx context.Context, event string) ([]configured, error) {
 	type hook struct {
 		name, command, origin string
 		theirs, off           bool
@@ -127,18 +138,20 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]gitallow.
 			}
 		}
 	}
-	var programs []gitallow.Program
+	var programs []configured
 	for _, h := range hooks {
-		if h.command == "" || h.off || !h.theirs || !slices.Contains(h.events, event) {
+		if h.command == "" || h.off || !slices.Contains(h.events, event) {
 			continue
 		}
 		// With the event, as in a file's name: allowed for one, it isn't for another.
 		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: event + " hook." + h.name + ".command",
 			Origin: l.origin(h.origin), Content: []byte(h.command)}
-		if err := l.addFile(ctx, &p); err != nil {
-			return nil, err
+		if h.theirs {
+			if err := l.addFile(ctx, &p); err != nil {
+				return nil, err
+			}
 		}
-		programs = append(programs, p)
+		programs = append(programs, configured{p, h.theirs})
 	}
 	if len(programs) == 0 {
 		return nil, nil
