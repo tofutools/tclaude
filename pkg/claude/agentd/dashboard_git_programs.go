@@ -29,7 +29,7 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 		if !checkDashboardAuth(w, r) {
 			return
 		}
-		if requestFromPeerNode(r) || peerNodeOf(r) != "" {
+		if fromLinkedMachine(r) {
 			writeError(w, http.StatusForbidden, "auth", "a repository's hooks are allowed on their own machine")
 			return
 		}

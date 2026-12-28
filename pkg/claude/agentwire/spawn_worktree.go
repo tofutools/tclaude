@@ -44,6 +44,8 @@ type WorktreePrepareResponse struct {
 type GitLeftOut struct {
 	Programs []gitallow.Note `json:"git_left_out,omitempty"`
 	AllowURL string          `json:"git_left_out_url,omitempty"`
+	// Count stands alone in an answer to a linked machine: how many, without paths and names.
+	Count int `json:"git_left_out_count,omitempty"`
 }
 
 // WorktreeDiscardRequest takes back a worktree prepared earlier in this

@@ -26,6 +26,10 @@ func TestPrintGitLeftOut(t *testing.T) {
 	assert.Contains(t, out.String(), "http://localhost/config/git")
 	assert.NotContains(t, out.String(), "\x1b")
 	assert.Equal(t, 2, bytes.Count(out.Bytes(), []byte("\n")))
+
+	out.Reset()
+	printGitLeftOut(&out, agentwire.GitLeftOut{Count: 2}) // from a linked machine
+	assert.Contains(t, out.String(), "Left out: 2 of the repository's hooks and filters")
 }
 
 // The answer for --json names them in git_left_out, and has no such field when there are none.

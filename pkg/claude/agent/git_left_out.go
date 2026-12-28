@@ -13,6 +13,9 @@ import (
 // The names come from the repository.
 func printGitLeftOut(w io.Writer, left agentwire.GitLeftOut) {
 	if len(left.Programs) == 0 {
+		if left.Count > 0 {
+			fmt.Fprintf(w, "  Left out: %d of the repository's hooks and filters: they run only once the operator of its machine allows them\n", left.Count)
+		}
 		return
 	}
 	const shown = 4
