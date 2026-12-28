@@ -210,6 +210,7 @@ runs:
           export TCLAUDE_AGENTD_TEST_LOG_DIR="$RUNNER_TEMP/agentd-test-logs"
           python3 scripts/ci/agentd-tests.py $race -timeout=10m $dirs
         }
+        flows_status=0
         case "${{ inputs.shard }}" in
           agentd|flowtest)
             python3 scripts/ci/test_agentd_tests.py
@@ -220,8 +221,14 @@ runs:
             all_pkgs="$(go list $pkgs)"
             flows="$(grep '/pkg/claude/daemon/flowtest' <<< "$all_pkgs" || true)"
             pkgs="$(grep -v '/pkg/claude/daemon/flowtest' <<< "$all_pkgs" || true)"
-            if [ -n "$flows" ]; then run_daemon_tests $flows; fi
-            if [ -z "$pkgs" ]; then exit 0; fi
+            if [ -n "$flows" ]; then
+              # A failure here must not keep the other packages from running.
+              set +e
+              (set -e; run_daemon_tests $flows)
+              flows_status=$?
+              set -e
+            fi
+            if [ -z "$pkgs" ]; then exit "$flows_status"; fi
             ;;
         esac
 
@@ -239,6 +246,7 @@ runs:
         else
           go test $race $timeout $pkgs
         fi
+        exit "$flows_status"
 
     - name: Slowest jstest suites
       if: always() && inputs.shard == 'jstest'
@@ -264,7 +272,7 @@ runs:
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload agentd test timings
-      if: always() && (inputs.shard == 'agentd' || inputs.shard == 'flowtest')
+      if: always() && (inputs.shard == 'agentd' || inputs.shard == 'flowtest' || inputs.shard == 'rest-all')
       uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.shard }}-test-logs-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}

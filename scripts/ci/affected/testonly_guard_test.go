@@ -15,7 +15,7 @@ import (
 
 // The names in agentd's testonly_*.go are in normal code only for the flow tests in packages of their own. No
 // code that isn't a test may use them, or import those packages, and each function among them stops
-// outside a test program.
+// outside a test program. So nothing there may run one when the program starts.
 func TestTestOnlyNames(t *testing.T) {
 	const agentd, flowtest = "pkg/claude/agentd", "pkg/claude/daemon/flowtest"
 	root := moduleRoot(t)
@@ -28,6 +28,7 @@ func TestTestOnlyNames(t *testing.T) {
 	}
 
 	names := map[string]string{} // name → its file
+	var values []ast.Expr        // what their variables start with
 	files, err := filepath.Glob(filepath.Join(root, agentd, "testonly_*.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +38,9 @@ func TestTestOnlyNames(t *testing.T) {
 		for _, d := range parse(path).Decls {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
-				if d.Recv == nil {
+				if d.Recv == nil && d.Name.Name == "init" {
+					t.Errorf("%s has an init, which runs in every program", file)
+				} else if d.Recv == nil {
 					names[d.Name.Name] = file
 				}
 				if d.Name.Name != "onlyInTests" && !startsWithCall(d, "onlyInTests") {
@@ -52,6 +55,7 @@ func TestTestOnlyNames(t *testing.T) {
 						for _, n := range s.Names {
 							names[n.Name] = file
 						}
+						values = append(values, s.Values...)
 					}
 				}
 			}
@@ -59,6 +63,15 @@ func TestTestOnlyNames(t *testing.T) {
 	}
 	if names["AsHumanPeer"] != "testonly_checks.go" {
 		t.Fatal("the test-only names were not found")
+	}
+
+	for _, v := range values {
+		ast.Inspect(v, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && names[id.Name] != "" {
+				t.Errorf("a variable in testonly_*.go starts with %s of %s, which runs in every program", id.Name, names[id.Name])
+			}
+			return true
+		})
 	}
 
 	read := 0
