@@ -39,7 +39,7 @@ function lastWords(last) {
   if (last === 'yes') return 'yes';
   if (last === 'no') return 'not yet';
   if (last === 'skipped') return 'skipped';
-  return last.replace(/^failed: /, 'failed: ');
+  return last;
 }
 
 // checkCount is "check 3 of 20" (the one coming next), or "3 checks made".

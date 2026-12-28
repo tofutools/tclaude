@@ -183,7 +183,8 @@ const SIGNS = { dm: '@', ch: '#' };
 // nameScore is 100 for the whole name or id, 90 for how a name begins and 60 for a part of
 // it, on the ladder of scoreMatch. only is the one command whose id begins with the query.
 function nameScore(cmd, q, only) {
-  let text = q.replace(PREFIXES[cmd.prefix] || /^$/, '');
+  const prefix = PREFIXES[cmd.prefix];
+  let text = prefix ? q.replace(prefix, '') : q;
   if (text.startsWith(SIGNS[cmd.prefix])) text = text.slice(1);
   if (!text) return 0;
   if (cmd === only || cmd.ids?.includes(text)) return 100;

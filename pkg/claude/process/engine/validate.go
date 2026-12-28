@@ -622,7 +622,6 @@ func topologicalOrder(tmpl *model.Template) ([]string, error) {
 		current := candidates[0]
 		candidates = candidates[1:]
 		order = append(order, current)
-		released := []string{}
 		for _, outcome := range sortedOutcomes(tmpl.Nodes[current].Next) {
 			if !orders(current, outcome) {
 				continue
@@ -630,36 +629,15 @@ func topologicalOrder(tmpl *model.Template) ([]string, error) {
 			target := tmpl.Nodes[current].Next[outcome]
 			remaining[target]--
 			if remaining[target] == 0 {
-				released = append(released, target)
+				candidates = append(candidates, target)
 			}
 		}
-		sort.Strings(released)
-		candidates = mergeSorted(candidates, released)
+		sort.Strings(candidates)
 	}
 	if len(order) != len(tmpl.Nodes) {
 		return nil, fmt.Errorf("%w: graph contains a cycle", ErrInvalidDefinition)
 	}
 	return order, nil
-}
-
-func mergeSorted(left, right []string) []string {
-	if len(right) == 0 {
-		return left
-	}
-	merged := make([]string, 0, len(left)+len(right))
-	i, j := 0, 0
-	for i < len(left) && j < len(right) {
-		if left[i] <= right[j] {
-			merged = append(merged, left[i])
-			i++
-		} else {
-			merged = append(merged, right[j])
-			j++
-		}
-	}
-	merged = append(merged, left[i:]...)
-	merged = append(merged, right[j:]...)
-	return merged
 }
 
 func sortedOutcomes(next model.Next) []string {
