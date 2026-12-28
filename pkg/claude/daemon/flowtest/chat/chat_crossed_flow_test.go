@@ -38,7 +38,7 @@ func TestAnswersThatCross(t *testing.T) {
 	h, root := crossedThread(t)
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "plan B"})
 
-	answer := []string{"message", "--thread", root, "plan A"}
+	answer := []string{"message", "ch:alpha", "--thread", root, "plan A"}
 	out, _, rc := h.Cli(flowtest.ChatAnn, answer...)
 	assert.NotZero(t, rc)
 	lines := strings.Split(strings.TrimSpace(out), "\n")
@@ -55,19 +55,19 @@ func TestAnswersThatCross(t *testing.T) {
 	assert.NotContains(t, out, "plan B", "she has seen it")
 	assert.Equal(t, []string{"plan B", "or plan C", "plan A"}, answersIn(t, root))
 
-	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "and D")
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "and D")
 	assert.Zero(t, rc, "nothing new: %s", out)
 	assert.NotContains(t, out, "had not read")
 
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "wait"})
-	_, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "another answer")
+	_, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "another answer")
 	assert.NotZero(t, rc, "the next answer is held again")
 }
 
 func TestAnswersThatCross_Force(t *testing.T) {
 	h, root := crossedThread(t)
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "plan B"})
-	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root, "--force", "plan A")
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "--force", "plan A")
 	assert.Zero(t, rc, out)
 	assert.Contains(t, out, "plan B")
 	assert.Equal(t, []string{"plan B", "plan A"}, answersIn(t, root))
@@ -87,7 +87,7 @@ func TestAnswersThatCross_ReplyAndAsk(t *testing.T) {
 	assert.Zero(t, rc, out)
 
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "hm"})
-	_, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "--ask", "bob", "why?")
+	_, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "--ask", "bob", "why?")
 	assert.NotZero(t, rc)
 	assert.NotContains(t, answersIn(t, root), "why?")
 }
@@ -100,7 +100,7 @@ func TestAnswersThatCross_Many(t *testing.T) {
 		h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": fmt.Sprintf("answer %d.", i)})
 	}
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": strings.Repeat("long ", 1000)})
-	out, _, _ := h.Cli(flowtest.ChatAnn, "message", "--thread", root, "mine")
+	out, _, _ := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "mine")
 	assert.Contains(t, out, "NOT SENT: 12 new posts")
 	assert.Contains(t, out, "(2 older ones: tclaude agent chat thread "+root+")")
 	assert.NotContains(t, out, "answer 1.")
@@ -110,17 +110,17 @@ func TestAnswersThatCross_Many(t *testing.T) {
 	now := core.NoticeNow
 	t.Cleanup(func() { core.NoticeNow = now })
 	core.NoticeNow = func() time.Time { return now().Add(11 * time.Minute) }
-	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root, "mine")
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "mine")
 	assert.Zero(t, rc, out)
 	assert.NotContains(t, out, "had not read")
-	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "and more")
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "and more")
 	assert.Zero(t, rc, out)
 	unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root), root, 0)
 	require.NoError(t, err)
 	assert.NotZero(t, unseen.Posts, "the long one is unread")
 
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "one more"})
-	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "--thread", root, "last")
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "last")
 	assert.NotZero(t, rc)
 	assert.Contains(t, out, "NOT SENT: 1 new post")
 }
@@ -143,7 +143,7 @@ func channelOf(t *testing.T, post string) string {
 func TestAnswersThatCross_NotHeld(t *testing.T) {
 	h, root := crossedThread(t)
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "plan B"})
-	_, _, rc := h.Cli("", "message", "--thread", root, "the operator's word")
+	_, _, rc := h.Cli("", "message", "ch:alpha", "--thread", root, "the operator's word")
 	assert.Zero(t, rc, "the operator")
 	_, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "a new subject")
 	assert.Zero(t, rc, "a post outside a thread")
@@ -173,7 +173,7 @@ func TestAnswersThatCross_Files(t *testing.T) {
 	// A file without words holds nobody, and is not taken for read with what comes after it.
 	require.Equal(t, http.StatusOK, h.PostFiles(flowtest.ChatBob, map[string]any{"thread": root.ID}, file).Code)
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "there"})
-	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "--thread", root.ID, "thanks")
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root.ID, "thanks")
 	assert.NotZero(t, rc)
 	assert.Contains(t, out, "NOT SENT: 1 new post")
 	unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root.ID), root.ID, 0)

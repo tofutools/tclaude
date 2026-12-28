@@ -46,6 +46,13 @@ func markChatPageRead(by chatseam.Caller, c *db.ChatChannel, rootID string, ask 
 	in := db.ChatReading{ChannelID: c.ID, Thread: rootID}
 	if len(posts) > 0 {
 		in.Seq = posts[len(posts)-1].Seq
+	} else if rootID != "" {
+		// A thread that nobody has answered in shows its first post.
+		first, err := db.GetChatPost(rootID)
+		if err != nil {
+			return err
+		}
+		in.Seq = first.Seq
 	}
 	if rootID == "" && !ask.Forward {
 		in.Seq = c.LastSeq

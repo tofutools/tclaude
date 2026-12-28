@@ -179,7 +179,7 @@ func TestChatThreadPRs_Reminders(t *testing.T) {
 	assert.Contains(t, run("post", "ch:alpha", "I move the button"), "PR for this? tclaude agent present-pr <url> --thread po_")
 	assert.NotContains(t, run("post", "dm:ann", "just us"), "PR for this?")
 	first := h.Say(flowtest.ChatAnn, "and the menu")
-	assert.NotContains(t, run("post", "ch:alpha", "--thread", first.ID, "on it"), "PR for this?")
+	assert.NotContains(t, run("post", "ch:alpha", "--thread", first.ID, "--force", "on it"), "PR for this?")
 
 	h.BoardTask(map[string]any{"title": "The menu", "thread": h.Say(flowtest.ChatAnn, "another").ID, "add_refs": []string{shopPR(5)}})
 	assert.NotContains(t, run("present-pr", shopPR(5)), "You wrote in", "it is on a thread by the task")

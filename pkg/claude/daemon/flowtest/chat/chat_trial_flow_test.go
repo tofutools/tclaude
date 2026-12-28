@@ -87,6 +87,7 @@ func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 	assert.Contains(t, run(flowtest.ChatBob, "unread"), "ch:alpha/plans")
 	assert.Contains(t, run(flowtest.ChatBob, "waiting", "--on", "me"), asked)
 	assert.Contains(t, run(flowtest.ChatBob, "history", "ch:alpha/main"), "The new tab")
+	assert.Contains(t, run(flowtest.ChatBob, "thread", asked), "Can you take the import?")
 	run(flowtest.ChatBob, "message", "ch:plans", "--thread", asked, "Yes, today.")
 	assert.NotContains(t, run(flowtest.ChatBob, "waiting", "--on", "me"), asked)
 	assert.Contains(t, run("", "history", "ch:alpha/plans"), "import", "the operator reads private channels too")
