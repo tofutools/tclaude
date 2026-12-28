@@ -2,16 +2,13 @@ package harness
 
 import (
 	"bytes"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"syscall"
 
 	"github.com/tofutools/tclaude/pkg/common"
@@ -84,62 +81,11 @@ func MaterializePiExtension() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("pi extension: %w", err)
 	}
-	files := piExtensionFiles()
-	names := make([]string, 0, len(files))
-	for name := range files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	hash := sha256.New()
-	for _, name := range names {
-		sum := sha256.Sum256(files[name])
-		hash.Write([]byte(name))
-		hash.Write(sum[:])
-	}
-	dir := filepath.Join(root, hex.EncodeToString(hash.Sum(nil)[:8]))
-	// The hash directory itself must be a real directory: a symlink there
-	// would point the verified path somewhere else.
-	if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
-		if err := os.Remove(dir); err != nil {
-			return "", fmt.Errorf("pi extension: replace %s: %w", dir, err)
-		}
-	}
-	for _, name := range names {
-		if err := materializePiExtensionFile(dir, name, files[name]); err != nil {
-			return "", err
-		}
+	dir, err := materializeHashedFiles(root, piExtensionFiles())
+	if err != nil {
+		return "", fmt.Errorf("pi extension: %w", err)
 	}
 	return filepath.Join(dir, piExtensionFile), nil
-}
-
-func materializePiExtensionFile(dir, name string, source []byte) error {
-	path := filepath.Join(dir, name)
-	if current, err := readNoFollow(path); err == nil && bytes.Equal(current, source) {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	tmp, err := os.CreateTemp(dir, ".tclaude-pi-*.ts")
-	if err != nil {
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(source); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	if err := tmp.Chmod(0o444); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("pi extension: %w", err)
-	}
-	return nil
 }
 
 // openRegularFile opens a regular file for reading, following a final
