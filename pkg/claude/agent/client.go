@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	tcommon "github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 // SocketPath is the well-known location for the tclaude agentd Unix socket.
@@ -314,7 +315,7 @@ type DaemonOpts struct {
 	// popup wait happens in the daemon BEFORE the endpoint runs, so a
 	// request that needs both waits for both.
 	Timeout time.Duration
-	// RetryOutput receives retry notices. Nil writes to cliStderr. This is
+	// RetryOutput receives retry notices. Nil writes to the terminal's stderr. This is
 	// primarily useful to callers that already expose an injectable stderr.
 	RetryOutput io.Writer
 	// NoRetry disables both connection and HTTP 5xx retries. Use it for
@@ -669,7 +670,7 @@ func retryOutput(out io.Writer) io.Writer {
 	if out != nil {
 		return out
 	}
-	return cliStderr
+	return termtext.Stderr
 }
 
 // doDaemonRequest retries transient failures at the single shared agentd
