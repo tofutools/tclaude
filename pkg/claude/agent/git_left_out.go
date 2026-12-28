@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
@@ -68,15 +69,42 @@ func printGitLeftOut(w io.Writer, left agentwire.GitOutcome) {
 		return
 	}
 	const shown = 4
-	var names []string
-	for i, p := range left.Programs {
-		if i == shown {
-			names = append(names, fmt.Sprintf("%d more", len(left.Programs)-shown))
-			break
+	var names, inCommand, lfs, unseen []string
+	for _, p := range left.Programs {
+		name := shortGitName(p.Name)
+		switch {
+		case p.NameInCommand:
+			inCommand = append(inCommand, name)
+		case p.Kind == gitallow.LFS && p.ID == "":
+			lfs = append(lfs, name)
+		case p.TooLong || p.Binary:
+			unseen = append(unseen, name)
+		default:
+			names = append(names, name)
 		}
-		names = append(names, shortGitName(p.Name))
 	}
-	fmt.Fprintf(w, "  Left out: %s: hooks and filters of a repository run only once the operator allows them\n", strings.Join(names, ", "))
+	list := func(names []string) string {
+		if more := len(names) - shown; more > 0 {
+			names = append(names[:shown:shown], fmt.Sprintf("%d more", more))
+		}
+		return strings.Join(names, ", ")
+	}
+	for _, never := range []struct {
+		names []string
+		why   string
+	}{
+		{inCommand, gitallow.NameInCommandText},
+		{lfs, "tclaude fetches Git LFS files itself and runs no other program for it."},
+		{unseen, "It's longer than 64 KiB or isn't text."},
+	} {
+		if len(never.names) > 0 {
+			fmt.Fprintf(w, "  Left out: %s, which can't be allowed. %s\n", list(never.names), never.why)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  Left out: %s: hooks and filters of a repository run only once the operator allows them\n", list(names))
 	if left.AllowURL != "" {
 		fmt.Fprintf(w, "            The operator can look at them and allow them in the dashboard: %s\n", left.AllowURL)
 	} else {

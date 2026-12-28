@@ -103,10 +103,14 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
   const notes = (all || []).filter((note) => !allowed.includes(note.id));
   if (!notes.length && !open) return null;
   const look = notes.filter((note) => note.id);
-  const names = notes.slice(0, NAMES_SHOWN);
+  const never = notes.filter(refusedFor);
+  const can = notes.filter((note) => !refusedFor(note));
+  const list = (some) => html`${some.slice(0, NAMES_SHOWN).map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${some.length > NAMES_SHOWN && `, and ${some.length - NAMES_SHOWN} more`}.`;
+  const reasons = [...new Set(never.map(refusedFor))];
   return html`<div class="git-left-out" onKeyDown=${ownEnter}>
-    ${notes.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(notes)} of this repository${where && ` ${where}`}` : `${leftOutSummary(notes)} of this repository won't run${where && ` ${where}`} until you allow ${notes.length === 1 ? 'it' : 'them'}`}: ${names.map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${notes.length > NAMES_SHOWN && `, and ${notes.length - NAMES_SHOWN} more`}.</span>`}
-    ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>Look and allow<//>`}
+    ${can.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(can)} of this repository${where && ` ${where}`}` : `${leftOutSummary(can)} of this repository won't run${where && ` ${where}`} until you allow ${can.length === 1 ? 'it' : 'them'}`}: ${list(can)}</span>`}
+    ${never.length > 0 && html`<span>${can.length > 0 && ' '}${done ? `Left out: ${leftOutSummary(never)} of this repository that can't be allowed` : `${leftOutSummary(never)} of this repository won't run${where && ` ${where}`} and can't be allowed`}: ${list(never)} ${reasons.map((why) => REFUSED[why]).join(' ')}</span>`}
+    ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>${can.length > 0 ? 'Look and allow' : 'Look'}<//>`}
     ${!done && notes.length > 0 && html` <span class="ui-hint">You can start without ${notes.length === 1 ? 'it' : 'them'}.</span>`}
     ${open && html`<${GitProgramDialog} ids=${open} fetchImpl=${fetchImpl} onAllowed=${onAllowed} onClose=${() => setOpen(null)} />`}
   </div>`;
@@ -157,7 +161,11 @@ function Content({ now, before, label }) {
 const REFUSED = {
   too_long: "It's longer than 64 KiB, so it can't be shown in full and can't be allowed.",
   binary: "It isn't text, so it can't be shown and can't be allowed.",
+  name_in_command: "It puts the file's name into a command. Put it into a script and give that %f as an argument.", // gitallow.NameInCommandText
+  lfs: 'tclaude fetches Git LFS files itself and runs no other program for it.',
 };
+// refusedFor is why a note can't be allowed, or ''. Those that are never asked about have no id.
+const refusedFor = (note) => ['too_long', 'binary', 'name_in_command'].find((why) => note[why]) || (note.kind === 'lfs' && !note.id ? 'lfs' : '');
 
 export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = globalThis.fetch }) {
   const [at, setAt] = useState(0);
@@ -250,7 +258,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     try {
       if (!on || await confirm({
         title: "Run repositories' hooks and filters without asking?",
-        body: "Hooks, filters and SSH commands of every repository then run outside the sandbox, with your rights, whoever wrote them. An agent that can write in a repository can write them too. That suits you if your agents run without a sandbox anyway.",
+        body: "Hooks, filters and SSH commands of every repository then run outside the sandbox, with your rights, whoever wrote them, and git puts the names of files into their commands as they are. An agent that can write in a repository can write them too. That suits you if your agents run without a sandbox anyway.",
         okLabel: 'Run without asking',
       })) {
         await call(fetchImpl, `${ROOT}/without-asking`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });

@@ -141,6 +141,17 @@ test('what went wrong with the worktree is in the last notice, once', async (t) 
   assert.deepEqual(notices, [[`cloned one. ${said}`, true], ['cloned two', false]]);
 });
 
+test('what can never be allowed says why, and offers nothing', async (t) => {
+  const { show } = await setup(t);
+  const never = [{ repo: REPO, kind: 'filter', name: 'filter.up.smudge', name_in_command: true }, { repo: REPO, kind: 'lfs', name: 'lfs.x' }];
+  const line = await show('GitLeftOut', { notes: never, where: 'in the new worktree' });
+  assert.match(line.text(), /^1 filter and 1 LFS setting of this repository won't run in the new worktree and can't be allowed: filter\.up\.smudge, lfs\.x\. It puts the file's name into a command\. Put it into a script and give that %f as an argument\. tclaude fetches/);
+  assert.equal(line.root.querySelector('button'), null);
+  const both = await show('GitLeftOut', { notes: [{ id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'hook', name: 'post-merge', binary: true }, never[0]], done: true });
+  assert.match(both.text(), /^Left out: 1 hook of this repository: post-checkout\. Left out: 1 hook and 1 filter of this repository that can't be allowed: post-merge, filter\.up\.smudge\./);
+  assert.equal(both.root.querySelectorAll('button').length, 1);
+});
+
 test('a line whose file is shown has nothing more to say', async (t) => {
   const { show } = await setup(t, { 1: hook('1', { kind: 'filter', name: 'filter.x.smudge', now: { content: 'sh tools/x', file: 'tools/x', file_content: 'cat\n' } }) });
   const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });

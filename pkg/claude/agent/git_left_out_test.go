@@ -29,6 +29,12 @@ func TestPrintGitLeftOut(t *testing.T) {
 	assert.Equal(t, 2, bytes.Count(out.Bytes(), []byte("\n")))
 
 	out.Reset()
+	printGitLeftOut(&out, agentwire.GitOutcome{Programs: []gitallow.Note{{Kind: gitallow.Filter, Name: "filter.up.smudge", NameInCommand: true}, {Kind: gitallow.LFS, Name: "lfs.x"}}})
+	assert.Contains(t, out.String(), "filter.up.smudge, which can't be allowed. "+gitallow.NameInCommandText)
+	assert.Contains(t, out.String(), "lfs.x, which can't be allowed.")
+	assert.NotContains(t, out.String(), "The operator can", "nothing to look at")
+
+	out.Reset()
 	printGitLeftOut(&out, agentwire.GitOutcome{Count: 2}) // from a linked machine
 	assert.Contains(t, out.String(), "Left out: 2 of the repository's hooks and filters")
 }
