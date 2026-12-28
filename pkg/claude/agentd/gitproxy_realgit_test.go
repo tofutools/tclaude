@@ -1226,6 +1226,13 @@ func TestOwnFolder_onlyTheAgentsOwn(t *testing.T) {
 	require.NotNil(t, fault)
 	assert.Equal(t, http.StatusConflict, fault.Status)
 
+	_, _, fault = w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
+	require.NotNil(t, fault)
+	real, folder, fault := w.session.repositoryFolder(filepath.Join(w.seed, ".git"))
+	require.Nil(t, fault)
+	assert.NoError(t, folder.Close())
+	assert.Equal(t, filepath.Join(w.seed, ".git"), real)
+
 	linked := filepath.Join(w.root, "linked")
 	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "other", linked)
 	w.session.ownRoot = linked

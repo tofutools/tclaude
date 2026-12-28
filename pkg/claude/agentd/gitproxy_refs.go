@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
@@ -412,9 +413,9 @@ func (x *gitProxyXfer) importRefs(
 	return out, nil
 }
 
-// ownFolder makes a git directory of the daemon's own for the ref update, inside
-// x.dir, or to set an upstream; see repogit.Own. The refs that a fetch writes are in the common
-// directory, for a linked worktree too.
+// ownFolder makes a git directory of the daemon's own inside x.dir, for the ref
+// update or to set an upstream; see repogit.Own. The refs that a fetch writes are
+// in the common directory, for a linked worktree too.
 func (x *gitProxyXfer) ownFolder(ctx context.Context, s *gitProxySession) (*repogit.Own, *proxyFault) {
 	common, exit, ran := s.gitProbeStrict(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if !ran || exit != 0 || !filepath.IsAbs(common) {
@@ -435,6 +436,21 @@ func (x *gitProxyXfer) ownFolder(ctx context.Context, s *gitProxySession) (*repo
 		return nil, faultf(http.StatusInternalServerError, "io", "could not prepare the ref update: %v", err)
 	}
 	return own, nil
+}
+
+// repositoryFolder opens the folder in which a repository keeps its refs, and
+// returns its path without links.
+func (s *gitProxySession) repositoryFolder(common string) (string, *confine.Folder, *proxyFault) {
+	folder, err := confine.Open(common)
+	if err != nil {
+		return "", nil, faultf(http.StatusInternalServerError, "repo_unresolved", "could not open this repository's git directory: %v", err)
+	}
+	real, err := folder.RealPath()
+	if err != nil || !s.belongs(real) {
+		_ = folder.Close()
+		return "", nil, faultf(http.StatusConflict, "repo_unresolved", "the git directory %s isn't the one of your work tree", common)
+	}
+	return real, folder, nil
 }
 
 // belongs: a common directory, a path without links, is the one of the agent's

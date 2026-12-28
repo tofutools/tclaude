@@ -96,11 +96,11 @@ func TestDeleteBranch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newOwnWorld(t, func(w ownWorld) {
 				w.git(w.repo, "branch", "tip")
+				if prepare != nil {
+					prepare(w) // git converts only a repository without linked worktrees
+				}
 				w.git(w.repo, "worktree", "add", "-q", "-b", "linked", filepath.Join(w.root, "linked"))
 				w.git(w.repo, "config", "branch.gone.remote", "origin")
-				if prepare != nil {
-					prepare(w)
-				}
 			})
 			require.NoError(t, DeleteBranch(ctx, w.repo, "gone", ""))
 			assert.ErrorIs(t, DeleteBranch(ctx, w.repo, "gone", ""), ErrNoBranch)
