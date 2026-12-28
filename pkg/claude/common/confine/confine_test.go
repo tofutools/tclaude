@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -134,10 +135,18 @@ func TestCommand_keepsTheRest(t *testing.T) {
 	assert.Equal(t, 7, exit.ExitCode())
 	first, count, _ := strings.Cut(string(out), "\n")
 	assert.Equal(t, "in|name|a b|1|"+dir, first)
+	most := 4 // the standard ones, and the one ls has open
+	if runtime.GOOS != "linux" {
+		// What this process itself was started with stays open there.
+		plain, err := exec.Command("/bin/sh", "-c", "ls /dev/fd/ | wc -l").Output()
+		require.NoError(t, err)
+		_, err = fmt.Sscan(string(plain), &most)
+		require.NoError(t, err)
+	}
 	var open int
 	_, err = fmt.Sscan(count, &open)
 	require.NoError(t, err)
-	assert.LessOrEqual(t, open, 4, "no file but the standard ones, and the one ls has open")
+	assert.LessOrEqual(t, open, most, "no other file is open")
 }
 
 func TestCommand_leavesModesAndTimes(t *testing.T) {
