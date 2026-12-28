@@ -208,14 +208,6 @@ func triggerMessageBody(group string, debounce int64) map[string]any {
 	}
 }
 
-func triggerFlow(t *testing.T) *testharness.Flow {
-	t.Helper()
-	agentd.ResetTriggerCIWatchStateForTest()
-	t.Cleanup(agentd.ResetTriggerCIWatchStateForTest)
-	f := newFlow(t)
-	return f
-}
-
 // Triggers are always on: with a fresh config the routes answer and a
 // presented PR persists its opening edge for the engine.
 func TestTriggersAlwaysServeRoutesAndEngine(t *testing.T) {

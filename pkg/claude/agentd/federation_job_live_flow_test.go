@@ -23,19 +23,19 @@ import (
 func publishJobNode(t *testing.T, p *fedPeer, load float64) {
 	t.Helper()
 	at := time.Now().UTC()
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: placementNode(load), NodeAt: at, Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: placementNode(load), NodeAt: at, Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
 	fedEventually(t, "job node published", func() bool {
-		raw, _, e := db.GetFederationCatalog(p.id.ID())
+		raw, _, e := db.GetFederationCatalog(p.Id.ID())
 		return e == nil && strings.Contains(raw, `"jobs"`)
 	})
 }
 func TestFederation_JobsFanoutPinsBeforeAnySubmission(t *testing.T) {
 	fh := newFedHarness(t)
 	other := addPlacementPeer(t, fh, "charlie")
-	publishJobNode(t, fh.peer, 2)
+	publishJobNode(t, fh.Peer, 2)
 	publishJobNode(t, other, 1)
 	body := map[string]any{"nodes": []string{"bob", "charlie"}, "repo": "project", "ref": "main", "group": "team", "command": "make test", "timeout_seconds": 10}
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs", body)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs", body)
 	require.Equal(t, 400, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "--ref")
 	var refusal struct {
@@ -47,7 +47,7 @@ func TestFederation_JobsFanoutPinsBeforeAnySubmission(t *testing.T) {
 	require.NoError(t, e)
 	require.Empty(t, jobs)
 	body["ref"] = strings.Repeat("a", 40)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs", body)
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs", body)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var sent struct {
 		Results []struct {
@@ -66,35 +66,35 @@ func TestFederation_JobsFanoutPinsBeforeAnySubmission(t *testing.T) {
 func TestFederation_JobsAutoSelectsOneAndDoesNotRetryBusy(t *testing.T) {
 	fh := newFedHarness(t)
 	other := addPlacementPeer(t, fh, "charlie")
-	publishJobNode(t, fh.peer, 4)
+	publishJobNode(t, fh.Peer, 4)
 	publishJobNode(t, other, 1)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "auto", "repo": "project", "ref": "main", "group": "team", "command": "make test", "timeout_seconds": 10})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "auto", "repo": "project", "ref": "main", "group": "team", "command": "make test", "timeout_seconds": 10})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var sent struct {
 		Job db.FederationJob `json:"job"`
 	}
 	testharness.DecodeJSON(t, rec, &sent)
-	require.Equal(t, other.id.ID(), sent.Job.Peer)
-	fedEventually(t, "chosen job arrives", func() bool { return len(other.envelopes(proto.KindJobRequest)) == 1 })
-	reply := other.envelope(proto.KindJobResult, proto.Endpoint{}, proto.JobResult{ID: sent.Job.ID, State: "refused", Code: "node_busy", ExitCode: 1})
+	require.Equal(t, other.Id.ID(), sent.Job.Peer)
+	fedEventually(t, "chosen job arrives", func() bool { return len(other.Envelopes(proto.KindJobRequest)) == 1 })
+	reply := other.Envelope(proto.KindJobResult, proto.Endpoint{}, proto.JobResult{ID: sent.Job.ID, State: "refused", Code: "node_busy", ExitCode: 1})
 	reply.From.Agent = ""
-	other.send(reply)
+	other.Send(reply)
 	fedEventually(t, "busy refusal stored", func() bool { j, e := db.GetFederationJob(sent.Job.ID); return e == nil && j.State == "refused" })
-	require.Empty(t, fh.peer.envelopes(proto.KindJobRequest))
+	require.Empty(t, fh.Peer.Envelopes(proto.KindJobRequest))
 	jobs, e := db.ListFederationJobs(false)
 	require.NoError(t, e)
 	require.Len(t, jobs, 1)
 }
 func TestFederation_JobsLiveFollowEncryptedReconnectDoesNotRerun(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
 	t.Cleanup(agentd.SetRemoteJobDirectRunnerForTest())
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "printf early; sleep 3; printf late >&2", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var j *db.FederationJob
 	fedEventually(t, "job running", func() bool { var e error; j, e = db.GetFederationJob(q.ID); return e == nil && j.State == "running" })
 	cursor := jobstream.Cursor{}
@@ -103,12 +103,12 @@ func TestFederation_JobsLiveFollowEncryptedReconnectDoesNotRerun(t *testing.T) {
 		kp, e := stream.NewKeyPair()
 		require.NoError(t, e)
 		req := bundletransfer.Request{Offer: q.ID, Stream: proto.NewEnvelopeID(), SHA256: j.Fingerprint, Key: kp.Pub}
-		env := fh.peer.envelope(proto.KindJobFollow, proto.Endpoint{}, req)
+		env := fh.Peer.Envelope(proto.KindJobFollow, proto.Endpoint{}, req)
 		env.From.Agent = ""
-		fh.peer.send(env)
+		fh.Peer.Send(env)
 		var a bundletransfer.Answer
 		fedEventually(t, "follow answer", func() bool {
-			for _, env := range fh.peer.envelopes(proto.KindJobFollowAnswer) {
+			for _, env := range fh.Peer.Envelopes(proto.KindJobFollowAnswer) {
 				var next bundletransfer.Answer
 				if env.DecodePayload(&next) == nil && next.Stream == req.Stream {
 					a = next
@@ -118,7 +118,7 @@ func TestFederation_JobsLiveFollowEncryptedReconnectDoesNotRerun(t *testing.T) {
 			return false
 		})
 		require.True(t, a.OK, a.Reason)
-		return fedPeerStream(t, fh.peer, req.Stream, kp, a.Key, true)
+		return fedPeerStream(t, fh.Peer, req.Stream, kp, a.Key, true)
 	}
 	first := follow()
 	f, e := jobstream.Read(first)
@@ -145,26 +145,26 @@ func TestFederation_JobsLiveFollowEncryptedReconnectDoesNotRerun(t *testing.T) {
 
 func TestFederation_JobsFollowAPIRequiresFramesAndLeavesExitPending(t *testing.T) {
 	fh := newFedHarness(t)
-	publishJobNode(t, fh.peer, 1)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "bob", "repo": "project", "ref": "main", "group": "team", "command": "make test", "timeout_seconds": 10})
+	publishJobNode(t, fh.Peer, 1)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/jobs", map[string]any{"node": "bob", "repo": "project", "ref": "main", "group": "team", "command": "make test", "timeout_seconds": 10})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var sent struct {
 		Job db.FederationJob `json:"job"`
 	}
 	testharness.DecodeJSON(t, rec, &sent)
 	result := make(chan *httptest.ResponseRecorder, 1)
-	go func() { result <- fedHuman(t, fh.f, http.MethodGet, "/v1/federation/jobs/"+sent.Job.ID+"/follow", nil) }()
-	fedEventually(t, "follow request", func() bool { return len(fh.peer.envelopes(proto.KindJobFollow)) > 0 })
+	go func() { result <- fedHuman(t, fh.F, http.MethodGet, "/v1/federation/jobs/"+sent.Job.ID+"/follow", nil) }()
+	fedEventually(t, "follow request", func() bool { return len(fh.Peer.Envelopes(proto.KindJobFollow)) > 0 })
 	var req bundletransfer.Request
-	require.NoError(t, fh.peer.envelopes(proto.KindJobFollow)[0].DecodePayload(&req))
+	require.NoError(t, fh.Peer.Envelopes(proto.KindJobFollow)[0].DecodePayload(&req))
 	require.Equal(t, sent.Job.ID, req.Offer)
 	require.Equal(t, sent.Job.Fingerprint, req.SHA256)
 	kp, e := stream.NewKeyPair()
 	require.NoError(t, e)
-	a := fh.peer.envelope(proto.KindJobFollowAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
+	a := fh.Peer.Envelope(proto.KindJobFollowAnswer, proto.Endpoint{}, bundletransfer.Answer{Request: bundletransfer.Request{Offer: req.Offer, Stream: req.Stream, SHA256: req.SHA256, Key: kp.Pub}, OK: true})
 	a.From.Agent = ""
-	fh.peer.send(a)
-	conn := fedPeerStream(t, fh.peer, req.Stream, kp, req.Key, false)
+	fh.Peer.Send(a)
+	conn := fedPeerStream(t, fh.Peer, req.Stream, kp, req.Key, false)
 	defer conn.Close()
 	enc := jobstream.NewEncoder(conn)
 	_, e = enc.Write(jobstream.Stdout, []byte("live"))

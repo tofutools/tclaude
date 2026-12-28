@@ -78,32 +78,32 @@ func TestAgentBundlePAFExportImport(t *testing.T) {
 // versions this node does not write, keeps receiving bundle v1.
 func TestFederation_AgentSharingFormatFollowsPeerCatalog(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("source")
 	const source = "019fe740-43a4-7023-b8ae-1ee64459f2c3"
 	cwd := testutil.CanonicalTempDir(t)
 	f.HaveAliveSession(source, "share-source", "share-source-pane", cwd)
 	f.HaveMember("source", source)
-	require.NoError(t, db.GrantAgentPermissionWithScope(source, "agent.share", fmt.Sprintf(`{"peer":["%s/destination"]}`, p.id.ID()), "human"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(source, "agent.share", fmt.Sprintf(`{"peer":["%s/destination"]}`, p.Id.ID()), "human"))
 	offer := func(n int) legacy.Info {
 		t.Helper()
 		rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/share-agent", map[string]any{"peer": "bob", "group": "destination", "agent": "self", "history": true}), source))
 		require.Equal(t, 200, rec.Code, rec.Body.String())
-		fedEventually(t, "agent offer", func() bool { return len(p.envelopes(proto.KindBundleOffer)) >= n })
+		fedEventually(t, "agent offer", func() bool { return len(p.Envelopes(proto.KindBundleOffer)) >= n })
 		var d bundletransfer.Descriptor
-		require.NoError(t, p.envelopes(proto.KindBundleOffer)[n-1].DecodePayload(&d))
+		require.NoError(t, p.Envelopes(proto.KindBundleOffer)[n-1].DecodePayload(&d))
 		b, info, err := legacy.DecodeBundleBytes(d.Inline, legacy.DecodeLimits{MaxBytes: 64 << 20}, "")
 		require.NoError(t, err)
 		require.NotNil(t, b.Manifest.History)
 		return info
 	}
-	require.NoError(t, db.PutFederationCatalog(p.id.ID(), `{}`, time.Now()))
+	require.NoError(t, db.PutFederationCatalog(p.Id.ID(), `{}`, time.Now()))
 	assert.Equal(t, legacy.SourceAgentBundleV1, offer(1).Source)
 
-	require.NoError(t, db.PutFederationCatalog(p.id.ID(), `{"paf_versions":["9.0"]}`, time.Now()))
+	require.NoError(t, db.PutFederationCatalog(p.Id.ID(), `{"paf_versions":["9.0"]}`, time.Now()))
 	assert.Equal(t, legacy.SourceAgentBundleV1, offer(2).Source)
 
-	require.NoError(t, db.PutFederationCatalog(p.id.ID(), `{"paf_versions":["`+paf.Version+`","9.0"]}`, time.Now()))
+	require.NoError(t, db.PutFederationCatalog(p.Id.ID(), `{"paf_versions":["`+paf.Version+`","9.0"]}`, time.Now()))
 	info := offer(3)
 	assert.Equal(t, paf.Format, info.Source)
 	require.Len(t, info.Signatures, 1)
@@ -116,7 +116,7 @@ func TestFederation_AgentSharingFormatFollowsPeerCatalog(t *testing.T) {
 func TestFederation_PAFAgentOfferContents(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	b := fedAgentBundle(t)
 	b.SetHistory("jsonl", "source-conversation", []byte("{\"text\":\"hello from the source\"}\n"))
@@ -124,13 +124,13 @@ func TestFederation_PAFAgentOfferContents(t *testing.T) {
 	require.NoError(t, legacy.WriteAgentBundle(b, &buf, legacy.WriteOptions{Producer: paf.Producer{Name: "tclaude", Version: "test"}}))
 	d := bundletransfer.New(bundletransfer.Agent, buf.Bytes(), "Shared agent", time.Now().Add(time.Hour))
 	d.Group = "receiver"
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 
 	h := agentd.BuildDashboardHandlerForTest()
-	base := "/api/federation/bundle-offers/" + d.ID + "/contents?peer=" + fh.peer.id.ID()
+	base := "/api/federation/bundle-offers/" + d.ID + "/contents?peer=" + fh.Peer.Id.ID()
 	rec := testharness.Serve(h, testharness.JSONRequest(t, http.MethodGet, base, nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var listing struct {

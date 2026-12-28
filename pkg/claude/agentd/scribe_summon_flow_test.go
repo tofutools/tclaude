@@ -33,35 +33,6 @@ import (
 // db.ListAgentGroupMembers (the agent listing) and
 // db.ListAgentPermissionOverridesForConv (the granted slugs).
 
-// scribeSummonResp is the decoded /v1/scribe response.
-type scribeSummonResp struct {
-	Name      string `json:"name"`
-	ConvID    string `json:"conv_id"`
-	Reused    bool   `json:"reused"`
-	FocusMode string `json:"focus_mode"`
-	FocusWS   string `json:"focus_ws"`
-}
-
-// stubScribeTerminal records how many times a scribe window was opened and
-// returns success (native), so summonScribe's auto-focus never touches a real
-// terminal.
-func stubScribeTerminal(t *testing.T) *int {
-	t.Helper()
-	var opens int
-	t.Cleanup(agentd.SetOpenTerminalForTest(func(string) error {
-		opens++
-		return nil
-	}))
-	return &opens
-}
-
-func decodeScribeResp(t *testing.T, rec *httptest.ResponseRecorder) scribeSummonResp {
-	t.Helper()
-	var resp scribeSummonResp
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp), "decode /v1/scribe body=%s", rec.Body.String())
-	return resp
-}
-
 type permissionAuditRow struct {
 	GrantedAt string
 	GrantedBy string

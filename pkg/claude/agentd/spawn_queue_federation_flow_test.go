@@ -39,11 +39,11 @@ func queueFedHarness(t *testing.T) (*fedHarness, *fedPeer) {
 	t.Helper()
 	fh := newFedHarness(t)
 	q := addPlacementPeer(t, fh, "carol")
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	for _, peer := range []*fedPeer{fh.peer, q} {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: peer.id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
+	for _, peer := range []*fedPeer{fh.Peer, q} {
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: peer.Id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
 	}
 	setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
 	return fh, q
@@ -57,14 +57,14 @@ func queueFedHarness(t *testing.T) (*fedHarness, *fedPeer) {
 // request on as pending for the operator, and the local spawn moves up.
 func TestSpawnQueue_RemoteRequestQueuesInSharedFIFO(t *testing.T) {
 	fh, q := queueFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
-	first := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "first", Brief: "first"})
-	p.send(first)
+	first := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "first", Brief: "first"})
+	p.Send(first)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, first.ID).Status)
 
-	second := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "second", Brief: "second brief text"})
-	q.send(second)
+	second := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "second", Brief: "second brief text"})
+	q.Send(second)
 	ack := fedAckFor(t, q, second.ID)
 	require.Equal(t, proto.AckAccepted, ack.Status, "an older requester sees an accepted request")
 	assert.Equal(t, "queued", ack.Code)
@@ -89,10 +89,10 @@ func TestSpawnQueue_RemoteRequestQueuesInSharedFIFO(t *testing.T) {
 	assert.NotContains(t, raw, "brief text", "the remote brief is not listed")
 
 	// A resend while it waits gets the same queued answer, and no second row.
-	before := len(q.envelopes(proto.KindAck))
-	q.send(second)
-	fedEventually(t, "duplicate queued ack", func() bool { return len(q.envelopes(proto.KindAck)) > before })
-	acks := q.envelopes(proto.KindAck)
+	before := len(q.Envelopes(proto.KindAck))
+	q.Send(second)
+	fedEventually(t, "duplicate queued ack", func() bool { return len(q.Envelopes(proto.KindAck)) > before })
+	acks := q.Envelopes(proto.KindAck)
 	var dup proto.AckPayload
 	require.NoError(t, acks[len(acks)-1].DecodePayload(&dup))
 	assert.Equal(t, "queued", dup.Code)
@@ -121,16 +121,16 @@ func TestSpawnQueue_RemoteRequestQueuesInSharedFIFO(t *testing.T) {
 // its queue entry, and tells the requester.
 func TestSpawnQueue_RemoteRequestCancelAndDeny(t *testing.T) {
 	fh, q := queueFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
-	hold := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "hold", Brief: "hold"})
-	p.send(hold)
+	hold := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "hold", Brief: "hold"})
+	p.Send(hold)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, hold.ID).Status)
-	a := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "a", Brief: "a"})
-	q.send(a)
+	a := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "a", Brief: "a"})
+	q.Send(a)
 	require.Equal(t, "queued", fedAckFor(t, q, a.ID).Code)
-	b := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "b", Brief: "b"})
-	q.send(b)
+	b := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "b", Brief: "b"})
+	q.Send(b)
 	require.Equal(t, "position 2", fedAckFor(t, q, b.ID).Reason)
 
 	list, _ := spawnQueueList(t, f, "")
@@ -150,7 +150,7 @@ func TestSpawnQueue_RemoteRequestCancelAndDeny(t *testing.T) {
 
 	fedEventually(t, "denied results sent", func() bool {
 		denied := 0
-		for _, env := range q.envelopes(proto.KindSpawnRes) {
+		for _, env := range q.Envelopes(proto.KindSpawnRes) {
 			var res proto.SpawnResultPayload
 			if env.DecodePayload(&res) == nil && res.Status == proto.SpawnDenied {
 				denied++
@@ -165,21 +165,21 @@ func TestSpawnQueue_RemoteRequestCancelAndDeny(t *testing.T) {
 // so placement can try the next node.
 func TestSpawnQueue_RemoteRefusedWhenNotQueueable(t *testing.T) {
 	fh, q := queueFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 
-	hold := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "hold", Brief: "hold"})
-	p.send(hold)
+	hold := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "hold", Brief: "hold"})
+	p.Send(hold)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, hold.ID).Status)
 
-	placed := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "placed", Brief: "placed", PlacementVersion: 1})
-	q.send(placed)
+	placed := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "placed", Brief: "placed", PlacementVersion: 1})
+	q.Send(placed)
 	ack := fedAckFor(t, q, placed.ID)
 	require.Equal(t, proto.AckRefused, ack.Status)
 	assert.Equal(t, "node_busy", ack.Code)
 
 	setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1})
-	plain := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "plain", Brief: "plain"})
-	q.send(plain)
+	plain := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "plain", Brief: "plain"})
+	q.Send(plain)
 	ack = fedAckFor(t, q, plain.ID)
 	require.Equal(t, proto.AckRefused, ack.Status)
 	assert.Equal(t, "node_busy", ack.Code)
@@ -189,7 +189,7 @@ func TestSpawnQueue_RemoteRefusedWhenNotQueueable(t *testing.T) {
 // "queued at peer (#N)" on its outbound request.
 func TestSpawnQueue_RequesterSeesQueuedAtPeer(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	publishPlacementNode(t, p, placementNode(0), "builders")
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "work"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -197,10 +197,10 @@ func TestSpawnQueue_RequesterSeesQueuedAtPeer(t *testing.T) {
 		EnvelopeID string `json:"envelope_id"`
 	}
 	testharness.DecodeJSON(t, rec, &sent)
-	fedEventually(t, "spawn request delivered", func() bool { return len(p.envelopes(proto.KindSpawnReq)) == 1 })
-	ack := p.envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted, Code: "queued", Reason: "position 3"})
-	ack.InReplyTo = p.envelopes(proto.KindSpawnReq)[0].ID
-	p.send(ack)
+	fedEventually(t, "spawn request delivered", func() bool { return len(p.Envelopes(proto.KindSpawnReq)) == 1 })
+	ack := p.Envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted, Code: "queued", Reason: "position 3"})
+	ack.InReplyTo = p.Envelopes(proto.KindSpawnReq)[0].ID
+	p.Send(ack)
 	fedEventually(t, "queued note", func() bool {
 		row, err := db.GetFederationOutbox(sent.EnvelopeID)
 		return err == nil && row != nil && row.State == db.FedOutboxAccepted && row.LastError == "queued at peer (#3)"
@@ -211,7 +211,7 @@ func TestSpawnQueue_RequesterSeesQueuedAtPeer(t *testing.T) {
 // when it is the least loaded, for one with free capacity.
 func TestSpawnQueue_PlacementSkipsNodeWithQueue(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 	q := addPlacementPeer(t, fh, "carol")
 	queued := placementNode(0)
 	queued.SpawnWhenFull = "queue"
@@ -219,14 +219,14 @@ func TestSpawnQueue_PlacementSkipsNodeWithQueue(t *testing.T) {
 	publishPlacementNode(t, p, queued, "builders")
 	publishPlacementNode(t, q, placementNode(3), "builders")
 	replyPlacementRequests(t, q, "", nil)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var out placementResult
 	testharness.DecodeJSON(t, rec, &out)
-	require.Equal(t, q.id.ID(), out.Placement.Selected)
-	require.Empty(t, p.envelopes(proto.KindSpawnReq))
+	require.Equal(t, q.Id.ID(), out.Placement.Selected)
+	require.Empty(t, p.Envelopes(proto.KindSpawnReq))
 	for _, c := range out.Placement.Candidates {
-		if c.Instance == p.id.ID() {
+		if c.Instance == p.Id.ID() {
 			assert.Contains(t, c.Reason, "queued")
 		}
 	}

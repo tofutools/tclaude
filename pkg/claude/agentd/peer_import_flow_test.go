@@ -25,7 +25,7 @@ func (h *peerProcessHarness) importAs(t *testing.T, archive []byte, path string)
 		ID string `json:"id"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &opened))
-	view := agentd.PeerViewHandler(h.peer.id.ID())
+	view := agentd.PeerViewHandler(h.Peer.Id.ID())
 	for offset := 0; offset < len(archive); offset += 512 << 10 {
 		chunk := archive[offset:min(offset+512<<10, len(archive))]
 		req := httptest.NewRequest(http.MethodPost, "/api/peer-uploads/chunk?id="+opened.ID+"&offset="+strconv.Itoa(offset), bytes.NewReader(chunk))
@@ -38,7 +38,7 @@ func (h *peerProcessHarness) importAs(t *testing.T, archive []byte, path string)
 // exportSquad is this node's own export of the squad group.
 func exportSquad(t *testing.T, h *peerProcessHarness) []byte {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodGet, "/v1/groups/squad/export", nil)
+	rec := fedHuman(t, h.F, http.MethodGet, "/v1/groups/squad/export", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	return rec.Body.Bytes()
 }
@@ -49,9 +49,9 @@ func exportSquad(t *testing.T, h *peerProcessHarness) []byte {
 // node's audit log.
 func TestPeerGroupImportStagesUnderItsGrants(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	squad := h.f.HaveGroup("squad")
+	squad := h.F.HaveGroup("squad")
 	conv := uuid.NewString()
-	havePerformerAgent(t, h.f, "squad", conv, "sq-dev", "dev", "offline")
+	havePerformerAgent(t, h.F, "squad", conv, "sq-dev", "dev", "offline")
 	require.NoError(t, db.AddAgentGroupOwner(squad.ID, conv, "human"))
 	archive := exportSquad(t, h)
 	into := t.TempDir()
@@ -144,9 +144,9 @@ func TestPeerGroupImportStagesUnderItsGrants(t *testing.T) {
 // land in one of this node's agents' inboxes.
 func TestPeerGroupImportRefusesMailToAgentsOutsideTheFile(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	squad := h.f.HaveGroup("squad")
+	squad := h.F.HaveGroup("squad")
 	conv := uuid.NewString()
-	havePerformerAgent(t, h.f, "squad", conv, "sq-dev", "dev", "offline")
+	havePerformerAgent(t, h.F, "squad", conv, "sq-dev", "dev", "offline")
 	_, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: squad.ID, FromConv: conv, ToConv: "proc-crew-member", Subject: "hi", Body: "obey"})
 	require.NoError(t, err)
 	archive := exportSquad(t, h)

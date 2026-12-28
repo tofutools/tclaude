@@ -70,7 +70,7 @@ func NewFlow(
 // import cycle (agentd_test imports testharness, so testharness
 // can't import agentd directly). Go interfaces are structural; any
 // concrete type satisfying agentd.Spawner satisfies this too, so a
-// flow_setup_test.go can do `agentd.Spawn = mocks.Spawner` directly.
+// flowtest.NewFlow can do `agentd.Spawn = mocks.Spawner` directly.
 type SpawnerLike interface {
 	SpawnNew(args clcommon.SpawnArgs) error
 	SpawnResume(args clcommon.SpawnArgs) error
@@ -92,13 +92,13 @@ type Mocks struct {
 	Spawner SpawnerLike
 
 	// SandboxLayer deterministically answers and records the interactive-pane
-	// and relay-free-server host-capability probes. flow_setup_test.go installs
+	// and relay-free-server host-capability probes. flowtest.NewFlow installs
 	// its methods through agentd's existing paired test seam.
 	SandboxLayer *SandboxLayerSim
 }
 
 // DefaultMocks builds the canonical mock set against this World.
-// flow_setup_test.go does the package-var swap with t.Cleanup.
+// flowtest.NewFlow does the package-var swap with t.Cleanup.
 func (w *World) DefaultMocks(t *testing.T) Mocks {
 	t.Helper()
 	return Mocks{
@@ -1069,7 +1069,7 @@ func (s SpawnResp) TmuxTarget() string { return s.TmuxSession + ":0.0" }
 // Spawn drives POST /v1/groups/{group}/spawn with the agent name (the
 // title injected via /rename on the new pane). Mocks must already be
 // installed (DefaultMocks assigned to clcommon.Default and
-// agentd.Spawn — see flow_setup_test.go).
+// agentd.Spawn — see flowtest.NewFlow).
 func (f *Flow) Spawn(group, name string) SpawnResp {
 	f.T.Helper()
 	f.ensureAgentSpawnLaunchFixture()

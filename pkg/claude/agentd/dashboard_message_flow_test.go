@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
@@ -24,16 +23,6 @@ import (
 // so the group fan-out logic is not duplicated. Leaving From blank on a
 // group send multicasts AS THE OPERATOR instead: no sender agent, every
 // row tagged operator-authored (a solo send still needs a From).
-
-// dashMessageMux sets a popup base URL — so the dashboard auth's
-// Origin pin is satisfiable — and returns the dashboard mux. The
-// dashTestHandler then injects the cookie + Origin every /api/*
-// request needs.
-func dashMessageMux(t *testing.T) http.Handler {
-	t.Helper()
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	return agentd.BuildDashboardHandlerForTest()
-}
 
 // postDashMessage POSTs /api/message through the dashboard mux.
 func postDashMessage(t *testing.T, mux http.Handler, body map[string]any) *httptest.ResponseRecorder {

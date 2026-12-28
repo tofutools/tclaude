@@ -148,7 +148,7 @@ func terminalAnswer(t *testing.T, p *fedPeer, sid string) proto.SessionAnswerPay
 	t.Helper()
 	var a proto.SessionAnswerPayload
 	fedEventually(t, "session answer", func() bool {
-		for _, e := range p.envelopes(proto.KindSessionAnswer) {
+		for _, e := range p.Envelopes(proto.KindSessionAnswer) {
 			var next proto.SessionAnswerPayload
 			if e.DecodePayload(&next) == nil && next.Stream == sid {
 				a = next
@@ -178,11 +178,11 @@ func terminalRead(t *testing.T, c *stream.Conn) terminal.Frame {
 }
 func terminalCatalogIncarnation(t *testing.T, fh *fedHarness, aid string) string {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermSessionsRead, "scope": "group=team"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermSessionsRead, "scope": "group=team"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	incarnation := ""
 	fedEventually(t, "session incarnation advertised", func() bool {
-		for _, e := range fh.peer.envelopes(proto.KindCatalog) {
+		for _, e := range fh.Peer.Envelopes(proto.KindCatalog) {
 			var c proto.CatalogPayload
 			if e.DecodePayload(&c) != nil {
 				continue
@@ -202,7 +202,7 @@ func terminalCatalogIncarnation(t *testing.T, fh *fedHarness, aid string) string
 
 func TestFederation_TerminalInputWatchKickAndPin(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-target"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "terminal-target")
@@ -223,7 +223,7 @@ func TestFederation_TerminalInputWatchKickAndPin(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		o := proto.SessionOpenPayload{Agent: aid, Session: "terminal-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: readonly, Cols: 80, Rows: 24}
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
 		return o, kp, terminalAnswer(t, p, o.Stream)
 	}
 	_, _, ans := open(false)
@@ -337,7 +337,7 @@ func TestFederation_TerminalInputWatchKickAndPin(t *testing.T) {
 
 func TestFederation_TerminalWatchRejectsInputAndRevocation(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-watch"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "watch")
@@ -357,7 +357,7 @@ func TestFederation_TerminalWatchRejectsInputAndRevocation(t *testing.T) {
 		require.NoError(t, err)
 		sid := proto.NewEnvelopeID()
 		o := proto.SessionOpenPayload{Agent: aid, Session: "watch-runtime", Incarnation: incarnation, Group: "team", Stream: sid, Key: kp.Pub, ReadOnly: true, Cols: 80, Rows: 24}
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
 		ans := terminalAnswer(t, p, sid)
 		require.True(t, ans.OK, ans.Reason)
 		c := fedPeerStream(t, p, sid, kp, ans.Key, true)
@@ -377,11 +377,11 @@ func TestFederation_TerminalWatchRejectsInputAndRevocation(t *testing.T) {
 
 func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const caller = "fed-terminal-reader"
 	f.HaveConvWithTitle(caller, "viewer")
 	row := proto.CatalogSession{Agent: "agt_remote00001", Session: "runtime", Incarnation: "remote-incarnation", Name: "remote"}
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSessions, proto.CapSessionsWatch, proto.CapSessionsAttach}, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSessions, proto.CapSessionsWatch, proto.CapSessionsAttach}, Sessions: []proto.CatalogSession{row}, SessionsAt: time.Now()}}}))
 	fedEventually(t, "terminal catalog received", func() bool {
 		return strings.Contains(fedHuman(t, f, http.MethodGet, "/v1/federation/sessions", nil).Body.String(), row.Agent)
 	})
@@ -395,11 +395,11 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	require.Equal(t, 403, request("").Code)
 	require.NoError(t, db.GrantAgentPermission(caller, agentd.PermSessionsWatch, "test"))
 	require.Equal(t, 403, request("").Code, "unscoped grant cannot cross restricted peer")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsWatch, `{"peer":["`+p.id.ID()+`/wrong"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsWatch, `{"peer":["`+p.Id.ID()+`/wrong"]}`, "test"))
 	require.Equal(t, 403, request("").Code)
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsWatch, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsWatch, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	require.Equal(t, 403, request("https://attacker.invalid").Code)
-	require.Empty(t, p.envelopes(proto.KindSessionOpen), "denials must not open remote renderers")
+	require.Empty(t, p.Envelopes(proto.KindSessionOpen), "denials must not open remote renderers")
 	// A correctly scoped CLI upgrade can receive output and send control frames.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.Mux.ServeHTTP(w, agentd.AsAgentPeer(r, caller)) }))
 	t.Cleanup(server.Close)
@@ -414,7 +414,7 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	}()
 	var env *proto.Envelope
 	fedEventually(t, "authorized session open", func() bool {
-		es := p.envelopes(proto.KindSessionOpen)
+		es := p.Envelopes(proto.KindSessionOpen)
 		if len(es) > 0 {
 			env = es[len(es)-1]
 			return true
@@ -426,9 +426,9 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	require.Equal(t, "builders", o.Group)
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	answer := p.envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: o.Stream, OK: true, Key: kp.Pub})
+	answer := p.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: o.Stream, OK: true, Key: kp.Pub})
 	answer.InReplyTo = env.ID
-	p.send(answer)
+	p.Send(answer)
 	conn := fedPeerStream(t, p, o.Stream, kp, o.Key, false)
 	var ws *websocket.Conn
 	select {
@@ -479,7 +479,7 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 
 func TestFederation_TerminalAdmissionBeforePaneProbes(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-limits"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "limited")
@@ -498,7 +498,7 @@ func TestFederation_TerminalAdmissionBeforePaneProbes(t *testing.T) {
 	require.NoError(t, err)
 	for i := 0; i < 31; i++ {
 		o := proto.SessionOpenPayload{Agent: aid, Session: "limits-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, Cols: 80, Rows: 24}
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
 		ans := terminalAnswer(t, p, o.Stream)
 		require.False(t, ans.OK)
 		if i == 30 {
@@ -519,7 +519,7 @@ func TestFederation_TerminalAdmissionBeforePaneProbes(t *testing.T) {
 // start window it is the ordinary "no longer live".
 func TestFederation_TerminalOpenWhileTheAgentIsStarting(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-starting"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "starting-target")
@@ -535,7 +535,7 @@ func TestFederation_TerminalOpenWhileTheAgentIsStarting(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		o := proto.SessionOpenPayload{Agent: aid, Session: "terminal-starting", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, Cols: 80, Rows: 24}
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
 		return terminalAnswer(t, p, o.Stream)
 	}
 
@@ -565,7 +565,7 @@ func TestFederation_TerminalOpenWhileTheAgentIsStarting(t *testing.T) {
 // not running.
 func TestFederation_TerminalOpenFollowsARelaunchUnderANewSession(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const conv = "fed-terminal-relaunch"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(conv, "relaunch-target")
@@ -581,7 +581,7 @@ func TestFederation_TerminalOpenFollowsARelaunchUnderANewSession(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		o := proto.SessionOpenPayload{Agent: aid, Session: sessionID, Incarnation: inc, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, Cols: 80, Rows: 24}
-		p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
+		p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, o))
 		return terminalAnswer(t, p, o.Stream)
 	}
 

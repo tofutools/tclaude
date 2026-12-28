@@ -20,14 +20,6 @@ import (
 // is driven with an explicit `now` so the 10-minute interval is exercised
 // without sleeping.
 
-const (
-	urSender    = "urem-send-bbbb-cccc-000000000001"
-	urRecipient = "urem-recv-bbbb-cccc-000000000002"
-	urLabel     = "spwn-urem-r"
-	urTmux      = "tclaude-spwn-urem-r"
-	urTarget    = urTmux + ":0.0"
-)
-
 // haveUnreadMessage stands up a group with an alive recipient, sends it a
 // message, drains the async delivery worker, and returns the flow plus the
 // delivered message id. The message is then delivered-but-unread — exactly the

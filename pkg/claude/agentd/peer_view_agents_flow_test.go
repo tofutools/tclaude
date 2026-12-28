@@ -28,13 +28,13 @@ func peerViewAudit(t *testing.T) []db.AuditLogEntry {
 // audited as operator@<inst>; an unrestricted peer runs the as-local paths.
 func TestPeerViewOperatorPrincipalPins(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	f.HaveAliveSession(moveSourceConv, "pin-source", "pin-pane", testutil.CanonicalTempDir(t))
 	f.HaveMember("crew", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	inst := fh.peer.id.ID()
+	inst := fh.Peer.Id.ID()
 	h := agentd.PeerViewHandler(inst)
 	serve := func(method, path string, body any) int {
 		return testharness.Serve(h, testharness.JSONRequest(t, method, path, body)).Code
@@ -66,11 +66,11 @@ func openAgentPeerView(t *testing.T, p *fedPeer, principal *proto.PeerViewAgent)
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	sid := proto.NewEnvelopeID()
-	env := p.envelope(proto.KindPeerViewOpen, proto.Endpoint{}, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub, Agent: principal})
-	p.send(env)
+	env := p.Envelope(proto.KindPeerViewOpen, proto.Endpoint{}, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub, Agent: principal})
+	p.Send(env)
 	var answer proto.PeerViewAnswerPayload
 	fedEventually(t, "peer view answer", func() bool {
-		for _, a := range p.envelopes(proto.KindPeerViewAnswer) {
+		for _, a := range p.Envelopes(proto.KindPeerViewAnswer) {
 			if a.InReplyTo == env.ID {
 				require.NoError(t, a.DecodePayload(&answer))
 				return true
@@ -103,13 +103,13 @@ func agentPeerViewExchange(t *testing.T, p *fedPeer, principal *proto.PeerViewAg
 // as its own operator, even when it trusts the peer unrestricted.
 func TestPeerViewAgentPrincipalReceiver(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveAliveSession(moveSourceConv, "agent-view-source", "agent-view-pane", testutil.CanonicalTempDir(t))
 	f.HaveMember("crew", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"crew"}}
 	for _, slug := range []string{agentd.PermGroupsRosterRead, agentd.PermGroupsMembersStop} {
 		rec := fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=crew"})
@@ -215,10 +215,10 @@ func TestPeerViewAgentPrincipalReceiver(t *testing.T) {
 // know agent principals.
 func TestPeerViewAgentSender(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const caller = "019fe740-43a4-7023-b8ae-0000000a6e01"
 	f.HaveEnrolledAgent(caller)
 	callerAgent, err := db.AgentIDForConv(caller)
@@ -227,7 +227,7 @@ func TestPeerViewAgentSender(t *testing.T) {
 	catalog := func(agentViews bool) {
 		t.Helper()
 		before, _, _ := db.GetFederationCatalog(inst)
-		p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: agentViews, Groups: []proto.CatalogGroup{
+		p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: agentViews, Groups: []proto.CatalogGroup{
 			{Name: "lab", Members: []proto.CatalogMember{{Agent: remote, Name: "target"}}},
 			{Name: "ops", Members: []proto.CatalogMember{{Agent: remote, Name: "target"}}},
 			{Name: "ci"},
@@ -293,7 +293,7 @@ func TestPeerViewAgentSender(t *testing.T) {
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- call("POST", "agents/"+remote+"/stop", nil) }()
 	conn := acceptOutboundPeerView(t, p, 0)
-	opens := p.envelopes(proto.KindPeerViewOpen)
+	opens := p.Envelopes(proto.KindPeerViewOpen)
 	var open proto.PeerViewOpenPayload
 	require.NoError(t, opens[0].DecodePayload(&open))
 	require.NotNil(t, open.Agent)
@@ -326,7 +326,7 @@ func TestPeerViewAgentSender(t *testing.T) {
 	go func() { done <- call("POST", "agents/"+remote+"/stop", nil) }()
 	var env *proto.Envelope
 	fedEventually(t, "second open", func() bool {
-		es := p.envelopes(proto.KindPeerViewOpen)
+		es := p.Envelopes(proto.KindPeerViewOpen)
 		if len(es) < 2 {
 			return false
 		}
@@ -337,27 +337,27 @@ func TestPeerViewAgentSender(t *testing.T) {
 	require.NoError(t, env.DecodePayload(&second))
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	legacy := p.envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: second.Stream, OK: true, Key: kp.Pub})
+	legacy := p.Envelope(proto.KindPeerViewAnswer, proto.Endpoint{}, proto.PeerViewAnswerPayload{Stream: second.Stream, OK: true, Key: kp.Pub})
 	legacy.InReplyTo = env.ID
-	p.send(legacy)
+	p.Send(legacy)
 	rec = <-done
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "peer_lacks_agent_views")
 
 	// A peer that does not advertise agent views never sees an agent principal.
 	catalog(false)
-	before := len(p.envelopes(proto.KindPeerViewOpen))
+	before := len(p.Envelopes(proto.KindPeerViewOpen))
 	rec = call("POST", "agents/"+remote+"/stop", nil)
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "peer_lacks_agent_views")
-	require.Len(t, p.envelopes(proto.KindPeerViewOpen), before)
+	require.Len(t, p.Envelopes(proto.KindPeerViewOpen), before)
 }
 
 // Every attempt counts toward an agent's peer view limit, refused ones too,
 // so a prompt-injected agent cannot probe what it holds.
 func TestPeerViewAgentRateLimitCountsRefusals(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
 	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
@@ -379,13 +379,13 @@ func TestPeerViewAgentRateLimitCountsRefusals(t *testing.T) {
 func TestPeerViewAgentDestructiveGrantWarns(t *testing.T) {
 	fh := newFedHarness(t)
 	const caller = "019fe740-43a4-7023-b8ae-0000000a6e03"
-	fh.f.HaveConvWithTitle(caller, "ops-lead")
-	fh.f.HaveEnrolledAgent(caller)
-	rec := fedHuman(t, fh.f, "POST", "/v1/permissions/grant", map[string]any{"target": caller, "slug": agentd.PermAgentRetire, "scope": map[string][]string{"peer": {"bob/lab"}}})
+	fh.F.HaveConvWithTitle(caller, "ops-lead")
+	fh.F.HaveEnrolledAgent(caller)
+	rec := fedHuman(t, fh.F, "POST", "/v1/permissions/grant", map[string]any{"target": caller, "slug": agentd.PermAgentRetire, "scope": map[string][]string{"peer": {"bob/lab"}}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "end sessions on", "an ordinary peer-scoped grant warns too")
 	for slug, warns := range map[string]bool{agentd.PermAgentStop: true, agentd.PermAgentRetire: true, agentd.PermAgentResume: true, agentd.PermAgentRename: false} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/permissions/peer-reach", map[string]any{"target": caller, "slugs": []string{slug}, "peer": "bob/lab"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/permissions/peer-reach", map[string]any{"target": caller, "slugs": []string{slug}, "peer": "bob/lab"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 		if warns {
 			require.Contains(t, rec.Body.String(), "end sessions on bob/lab", slug)

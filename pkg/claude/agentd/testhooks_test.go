@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -13,8 +12,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +19,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -57,55 +53,6 @@ func awaitForTest(t testing.TB, event <-chan struct{}, why string) {
 	case <-event:
 	case <-time.After(30 * time.Second):
 		t.Fatal(why)
-	}
-}
-
-// BuildHandlerForTest exposes the production /v1 mux to flow tests in
-// `package agentd_test`. The mux is identical to what serve() installs
-// — minus the socket plumbing. The _test.go suffix keeps it out of
-// production builds; only test binaries see it.
-func BuildHandlerForTest() http.Handler {
-	return buildMux()
-}
-
-// OpenCodeRuntimeFixture is the subprocess-free result flow tests return from
-// the managed OpenCode server boundary.
-type OpenCodeRuntimeFixture struct {
-	SessionID string
-	ConvID    string
-	ServerURL string
-	Password  string
-	PID       int
-}
-
-// SetOpenCodeRuntimeForTest swaps the managed-server subprocess and prompt
-// boundaries so flow tests can exercise OpenCode's production spawn path
-// without requiring a locally installed OpenCode binary.
-func SetOpenCodeRuntimeForTest(start func(sessionID, cwd, title, resumeID string) (OpenCodeRuntimeFixture, error)) func() {
-	previousStart := startOpenCodeRuntimeForSpawn
-	previousSend := sendOpenCodePromptForSpawn
-	startOpenCodeRuntimeForSpawn = func(
-		sessionID, cwd, title, resumeID, _ string,
-		_ string,
-		_ *session.TclaudeLayerLaunchSpec,
-		_ string,
-	) (*openCodeLaunch, error) {
-		fixture, err := start(sessionID, cwd, title, resumeID)
-		if err != nil {
-			return nil, err
-		}
-		return &openCodeLaunch{
-			SessionID: fixture.SessionID,
-			ConvID:    fixture.ConvID,
-			ServerURL: fixture.ServerURL,
-			Password:  fixture.Password,
-			PID:       fixture.PID,
-		}, nil
-	}
-	sendOpenCodePromptForSpawn = func(*openCodeLaunch, string, string, string, string) error { return nil }
-	return func() {
-		startOpenCodeRuntimeForSpawn = previousStart
-		sendOpenCodePromptForSpawn = previousSend
 	}
 }
 
@@ -334,28 +281,6 @@ func SetBranchHistoryPREnrichmentForTest(enabled bool) func() {
 	return func() { branchHistoryPREnrichment = prev }
 }
 
-// WaitForBackgroundForTest blocks until every goBackground goroutine
-// (spawn / clone post-init, etc.) has returned. Flow setup registers
-// this in t.Cleanup so the next test's db.ResetForTest doesn't race a
-// previous test's post-init goroutine inside db.Open's sync.Once, and
-// so t.TempDir's RemoveAll doesn't trip on writes that arrive after
-// teardown started (post-init writes to $HOME/.tclaude/db.sqlite via
-// db.FindSessionsByConvID).
-//
-// Drain time is bounded by reincarnateAliveTimeout — flow_setup_test.go
-// shrinks both timing knobs via SetWaitTimingsForTest so the bound is
-// milliseconds, not minutes.
-func WaitForBackgroundForTest() { waitBackground() }
-
-// ResetDeliveryDebounceForTest clears the process-local delivery throttle.
-// Flow scenarios reuse stable fixture conv IDs across -count iterations, while
-// production naturally retains this state for the daemon lifetime.
-func ResetDeliveryDebounceForTest() {
-	flushDebounceMu.Lock()
-	flushDebounce = map[string]time.Time{}
-	flushDebounceMu.Unlock()
-}
-
 // ResetCodexRefreshThrottleForTest makes the next dashboard snapshot poll the
 // incremental Codex telemetry follower immediately. Flow tests use stable
 // session IDs across -count iterations, unlike production daemon sessions.
@@ -388,32 +313,6 @@ func SetPrepareResourceCgroupForTest(
 	return func() { prepareResourceCgroup = previous }
 }
 
-// SetTmuxCacheTTLForTest overrides the shared LiveTmuxSessions cache TTL and
-// clears any warm entry, returning a restore closure. newFlow sets it to 0 so
-// the cache is transparent (every call re-probes) — preserving each existing
-// scenario's tmux-liveness freshness across back-to-back fetches. The TCL-370
-// coalescing test re-sets a positive TTL to observe the tick's parallel
-// handlers share one probe.
-func SetTmuxCacheTTLForTest(ttl time.Duration) func() {
-	liveTmuxCache.mu.Lock()
-	prev := liveTmuxCache.ttl
-	liveTmuxCache.ttl = ttl
-	liveTmuxCache.valid = false
-	liveTmuxCache.sessions = nil
-	liveTmuxCache.err = nil
-	liveTmuxCache.expires = time.Time{}
-	liveTmuxCache.mu.Unlock()
-	return func() {
-		liveTmuxCache.mu.Lock()
-		liveTmuxCache.ttl = prev
-		liveTmuxCache.valid = false
-		liveTmuxCache.sessions = nil
-		liveTmuxCache.err = nil
-		liveTmuxCache.expires = time.Time{}
-		liveTmuxCache.mu.Unlock()
-	}
-}
-
 // SweepWaveChoreographiesForTest runs one pass of the staged-spawn wave runner
 // (JOH-244) synchronously — the flow-test entry point that drives a
 // choreography forward one gate check without waiting on the production ticker.
@@ -421,43 +320,10 @@ func SetTmuxCacheTTLForTest(ttl time.Duration) func() {
 // a timer, so a test can assert wave-by-wave advancement deterministically.
 func SweepWaveChoreographiesForTest() { sweepWaveChoreographies() }
 
-// SetWaitTimingsForTest overrides reincarnateAliveTimeout +
-// reincarnateReadyDelay for the duration of a test. Returns a restore
-// closure intended for t.Cleanup. Flow tests call this at setup so the
-// post-init drain in WaitForBackgroundForTest can't sit for 60s when a
-// scenario doesn't bring the new conv online.
-func SetWaitTimingsForTest(aliveTimeout, readyDelay time.Duration) func() {
-	prevAlive := reincarnateAliveTimeout
-	prevDelay := reincarnateReadyDelay
-	reincarnateAliveTimeout = aliveTimeout
-	reincarnateReadyDelay = readyDelay
-	return func() {
-		reincarnateAliveTimeout = prevAlive
-		reincarnateReadyDelay = prevDelay
-	}
-}
-
 func SetReincarnateSpawnTimeoutForTest(timeout time.Duration) func() {
 	previous := reincarnateSpawnTimeout
 	reincarnateSpawnTimeout = timeout
 	return func() { reincarnateSpawnTimeout = previous }
-}
-
-// SetInjectSettleDelayForTest shrinks injectTextAndSubmit's per-send-keys
-// settle gap for the duration of a test. The simulator processes
-// keystrokes synchronously, so the production 500 ms window is pure dead
-// wait in flow tests — every soft /exit, /rename, welcome and nudge pays
-// ~1 s of it. Flow setup calls this so the whole suite stops sleeping.
-// Returns a restore closure for t.Cleanup.
-func SetInjectSettleDelayForTest(d time.Duration) func() {
-	prevSettle := injectSettleDelay
-	prevGap := signalExitKeyGap
-	injectSettleDelay = d
-	signalExitKeyGap = d
-	return func() {
-		injectSettleDelay = prevSettle
-		signalExitKeyGap = prevGap
-	}
 }
 
 // SetTmuxCommandTimeoutForTest shrinks the nudge-path subprocess deadline so
@@ -529,58 +395,6 @@ func SetStaleNudgeTimingForTest(threshold, every time.Duration) func() {
 	}
 }
 
-// SetSoftExitRetryDelayForTest shrinks the background soft-exit retry's
-// per-attempt wait for the duration of a test. Production waits a few
-// seconds between re-injecting /exit into a still-alive pane; under the
-// synchronous simulator that is pure dead wait that every stop/retire/
-// reincarnate flow would pay (and WaitForBackgroundForTest would block
-// on). Returns a restore closure for t.Cleanup.
-func SetSoftExitRetryDelayForTest(d time.Duration) func() {
-	prev := softExitRetryDelay
-	softExitRetryDelay = d
-	return func() { softExitRetryDelay = prev }
-}
-
-// SetSoftExitEscalationTimingForTest shrinks the escalation ladder's waits.
-// Production gives a pane 10s to honour its soft exit and 2s per signal step;
-// under the synchronous simulator both are pure dead wait that every
-// stop/retire flow (and the WaitForBackgroundForTest drain) would pay.
-func SetSoftExitEscalationTimingForTest(deadline, signalGrace, poll time.Duration) func() {
-	prevDeadline := softExitEscalationDeadline
-	prevGrace := softExitEscalationSignalGrace
-	prevPoll := softExitEscalationPollInterval
-	softExitEscalationDeadline = deadline
-	softExitEscalationSignalGrace = signalGrace
-	softExitEscalationPollInterval = poll
-	return func() {
-		softExitEscalationDeadline = prevDeadline
-		softExitEscalationSignalGrace = prevGrace
-		softExitEscalationPollInterval = prevPoll
-	}
-}
-
-// SetSoftExitEscalationProcessForTest swaps the ladder's two OS-process
-// boundaries: whether the pane process still exists, and how it is signalled.
-// A flow test drives a pane that survives tmux kill through them without the
-// suite ever signalling a real process.
-func SetSoftExitEscalationProcessForTest(
-	alive func(pid int) bool,
-	signal func(pid int, sig syscall.Signal) error,
-) func() {
-	prevAlive := lifecycleProcessAlive
-	prevSignal := signalLifecycleProcessGroup
-	if alive != nil {
-		lifecycleProcessAlive = alive
-	}
-	if signal != nil {
-		signalLifecycleProcessGroup = signal
-	}
-	return func() {
-		lifecycleProcessAlive = prevAlive
-		signalLifecycleProcessGroup = prevSignal
-	}
-}
-
 // LifecycleProcessAliveForTest calls whichever alive predicate is currently
 // installed. It exists so a flow test can PROVE the fixture neutralized the
 // escalation ladder's process rungs, rather than trusting that newFlow still
@@ -625,15 +439,6 @@ func InjectSoftExitForTest(convID, exitCmd, reason string) bool {
 	return injectSoftExit(convID, exitCmd, reason, nil)
 }
 
-// SetUnknownIntentCleanupDelayForTest shrinks the observer window retained
-// after a delivered soft-exit whose outcome cannot yet be observed. Production
-// leaves enough time for the reaper; flow tests use a short, explicit window.
-func SetUnknownIntentCleanupDelayForTest(d time.Duration) func() {
-	prev := unknownIntentCleanupDelay
-	unknownIntentCleanupDelay = d
-	return func() { unknownIntentCleanupDelay = prev }
-}
-
 // SetAwaitUnknownIntentCleanupForTest replaces the wait of that window, so that a test ends it
 // itself once it has read what must still be there.
 func SetAwaitUnknownIntentCleanupForTest(wait func()) func() {
@@ -651,30 +456,6 @@ func SetRemoteControlLinkGraceForTest(d time.Duration) func() {
 	return func() { remoteControlLinkGrace = prev }
 }
 
-// SetRemoteControlConfirmDelayForTest shrinks the remote-control disable
-// timing for the duration of a test — the pause before CC's confirm menu
-// renders, the gap between the menu keystrokes (Up/Up/Enter) and the pause
-// between the two halves of an "open" cycle — the same reason as
-// SetInjectSettleDelayForTest (the sim is synchronous). Returns a restore
-// closure for t.Cleanup.
-func SetRemoteControlConfirmDelayForTest(d time.Duration) func() {
-	prevConfirm := remoteControlConfirmDelay
-	prevStep := remoteControlMenuStepDelay
-	prevCycle, prevPoll := remoteControlCycleDelay, remoteControlCyclePoll
-	remoteControlConfirmDelay = d
-	remoteControlMenuStepDelay = d
-	// The cycle's wait for the pane to read off is a bound, not a pause: the
-	// sim reads off at once, and a test that needs the bound to pass (a
-	// disconnect that never takes) still gets a short one.
-	remoteControlCycleDelay = 100 * d
-	remoteControlCyclePoll = d
-	return func() {
-		remoteControlConfirmDelay = prevConfirm
-		remoteControlMenuStepDelay = prevStep
-		remoteControlCycleDelay, remoteControlCyclePoll = prevCycle, prevPoll
-	}
-}
-
 // ResetCodexContextRefreshForTest clears the process-local Codex context
 // refresh throttle. Flow tests reset the DB between scenarios; clearing this
 // cache keeps repeated runs of the same session label deterministic.
@@ -685,276 +466,6 @@ func ResetCodexContextRefreshForTest() {
 	defer codexContextRefreshMu.Unlock()
 	codexContextRefreshMu.last = nil
 	codexContextRefreshMu.stopping = false
-}
-
-// AsHumanPeer attaches a synthetic peer context that classify() resolves
-// to the human operator (classHuman) — modelling a CLI caller holding a
-// valid operator token. All permission gates pass.
-func AsHumanPeer(r *http.Request) *http.Request {
-	p := &peer{PID: 99999, HumanTokenValid: true}
-	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
-}
-
-// AsLinkedMachine marks a request as forwarded from a linked machine: by its operator with
-// unrestricted trust ("trusted"), or under grants by its operator ("operator") or an agent of it
-// ("agent").
-func AsLinkedMachine(r *http.Request, who string) *http.Request {
-	ctx := context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)
-	const machine = "machine-elsewhere"
-	switch who {
-	case "operator":
-		ctx = context.WithValue(ctx, peerGrantKey{}, &peerGrantAuthority{peer: machine, principal: peerPrincipal(nil, machine)})
-	case "agent":
-		ctx = context.WithValue(ctx, peerGrantKey{}, &peerGrantAuthority{peer: machine,
-			principal: peerPrincipal(&peerView{agent: &proto.PeerViewAgent{ID: "agt_elsewhere"}}, machine)})
-	}
-	return r.WithContext(ctx)
-}
-
-// AsRemoteLogin marks a request as the operator's from a phone or another computer, logged in
-// until expires.
-func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
-}
-
-// SpendChatPeerReactionsForTest counts as many reactions of the machine.
-func SpendChatPeerReactionsForTest(machine string, count int) {
-	for range count {
-		chatPeerReacts.allow(chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
-	}
-}
-
-// HoldChatPeerSearchForTest is a search of the machine that has not ended.
-func HoldChatPeerSearchForTest(machine string) (end func()) {
-	end, ok := admitChatPeerSearch(httptest.NewRecorder(), chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
-	if !ok {
-		panic("too many searches")
-	}
-	return end
-}
-
-// SetChatPeerSearchTimeForTest is how long a search over a link may take.
-func SetChatPeerSearchTimeForTest(d time.Duration) (restore func()) {
-	was := chatPeerSearchTime
-	chatPeerSearchTime = d
-	return func() { chatPeerSearchTime = was }
-}
-
-// PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
-func PeerChatRoutePatterns() []string {
-	var out []string
-	for pattern := range peerChatRoutes {
-		out = append(out, pattern)
-	}
-	return out
-}
-
-// PeerAgentViewHandlerForTest answers an agent of a linked machine, for the groups that its
-// machine checked.
-func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
-	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
-}
-
-// SetChatMachineForTest puts answer behind every linked machine. as is nil for the operator.
-func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
-	was := askChatMachine
-	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
-		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
-		r.Header = req.Header
-		served, over := context.WithCancel(r.Context()) // as acceptPeerViewOpen, once the answer is sent
-		defer over()
-		r = r.WithContext(served)
-		rec := answer(peer.InstanceID, peerViewPrincipalFrom(ctx), r)
-		if rec == nil {
-			return fedPeerViewReply{}, errPeerViewOffline
-		}
-		return fedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
-	}
-	return func() { askChatMachine = was }
-}
-
-// ChatReadsAtOnceForTest has what is read on another machine for a notice read by who asks for it.
-func ChatReadsAtOnceForTest() (restore func()) {
-	was := chatReadLater
-	chatReadLater = func(f func()) { f() }
-	return func() { chatReadLater = was }
-}
-
-// ChatNoticesThereReadyForTest hands an agent's waiting messages through what a delivery does with
-// them first, and returns how many can be given to it now.
-func ChatNoticesThereReadyForTest(agentID string) int {
-	msgs, err := db.ListUndeliveredForAgent(agentID)
-	if err != nil {
-		panic(err)
-	}
-	return len(withoutChatUnread(agentID, msgs, func() bool { return true }))
-}
-
-// SetChatSharedForTest sets how long what the operator read on another machine is given again.
-func SetChatSharedForTest(d time.Duration) func() {
-	prev := chatSharedFor
-	chatSharedFor = d
-	return func() { chatSharedFor = prev }
-}
-
-// ChatSharedUncountedForTest starts the operator's readings on another machine so that
-// WaitForBackgroundForTest doesn't wait for them: for a test whose other machine waits itself.
-func ChatSharedUncountedForTest() func() {
-	prev := chatSharedRun
-	chatSharedRun = func(f func()) { go f() }
-	return func() { chatSharedRun = prev }
-}
-
-// ResetChatTheresForTest forgets the posts that were read on other machines.
-func ResetChatTheresForTest() {
-	chatTheresRead.Lock()
-	defer chatTheresRead.Unlock()
-	clear(chatTheresRead.texts)
-	clear(chatTheresRead.reading)
-	chatOperatorTexts.Lock()
-	defer chatOperatorTexts.Unlock()
-	clear(chatOperatorTexts.texts)
-}
-
-// FederationCatalogForTest is what this machine says of itself to a linked one.
-func FederationCatalogForTest(peer string) (string, error) {
-	cat, err := buildFederationCatalog(peer)
-	if err != nil {
-		return "", err
-	}
-	raw, err := json.Marshal(cat)
-	return string(raw), err
-}
-
-// FederationPublicKeyForTest is the key behind FederationInstanceIDForTest.
-func FederationPublicKeyForTest() []byte {
-	id, err := federationIdentity()
-	if err != nil {
-		panic(err)
-	}
-	return id.Pub
-}
-
-// SpendInboundMailForTest uses up n of what a linked machine can send agents here in a minute.
-func SpendInboundMailForTest(instanceID string, n int) bool {
-	return currentFederation().allowInboundN(instanceID, n)
-}
-
-// PeerViewBodyLimitForTest is how large a request of a linked machine to path may be.
-func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) }
-
-// ResetChatPeerLimitsForTest forgets what linked machines asked for.
-func ResetChatPeerLimitsForTest() {
-	chatPeerReacts.mu.Lock()
-	clear(chatPeerReacts.days)
-	chatPeerReacts.mu.Unlock()
-	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces, chatPeerSentPieces} {
-		l.mu.Lock()
-		clear(l.at)
-		l.mu.Unlock()
-	}
-	for _, g := range []*chatGiven{chatGivenFiles, chatTakenFiles} {
-		g.mu.Lock()
-		clear(g.hours)
-		g.mu.Unlock()
-	}
-}
-
-// SetChatFilesTakenForTest sets how much of a machine's files is kept here, and taken in a day.
-func SetChatFilesTakenForTest(kept, perDay int64) func() {
-	chatTakenFiles.mu.Lock()
-	defer chatTakenFiles.mu.Unlock()
-	wasKept, wasDay := chatPeerKeptMost, chatTakenFiles.perDay
-	chatPeerKeptMost, chatTakenFiles.perDay = kept, perDay
-	return func() { chatPeerKeptMost, chatTakenFiles.perDay = wasKept, wasDay }
-}
-
-// SetChatSendingRunForTest has run start what sends a post with files to another machine.
-func SetChatSendingRunForTest(run func(func())) func() {
-	was := chatSendingRun
-	chatSendingRun = run
-	return func() { chatSendingRun = was }
-}
-
-func TidyChatFilesOnTheWayForTest() { tidyChatFilesOnTheWay() }
-
-// HoldPeerViewTimeForTest takes the time limit off what peers ask here: a slow machine then only
-// makes a test slow. Hold it before the federation starts.
-func HoldPeerViewTimeForTest() func() {
-	before := fedPeerViewServing
-	fedPeerViewServing = context.WithCancel
-	return func() { fedPeerViewServing = before }
-}
-
-// SetChatPieceFreedForTest hears of each piece of a file that has gone out and freed its place.
-func SetChatPieceFreedForTest(freed func()) func() {
-	chatGivenFiles.mu.Lock()
-	defer chatGivenFiles.mu.Unlock()
-	before := chatGivenFiles.freed
-	chatGivenFiles.freed = freed
-	return func() { SetChatPieceFreedForTest(before) }
-}
-
-// SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
-func SetChatGivenPerDayForTest(bytes int64) func() {
-	chatGivenFiles.mu.Lock()
-	defer chatGivenFiles.mu.Unlock()
-	before := chatGivenFiles.perDay
-	chatGivenFiles.perDay = bytes
-	return func() { SetChatGivenPerDayForTest(before) }
-}
-
-// ChatLineNowForTest is the time by that clock.
-func ChatLineNowForTest() time.Time { return chatLineNow() }
-
-// SetChatLineClockForTest is the clock by which pieces of files between machines are fast or slow.
-func SetChatLineClockForTest(now func() time.Time) func() {
-	before := chatLineNow
-	chatLineNow = now
-	return func() { chatLineNow = before }
-}
-
-// SetChatFilesThereForTest sets how much is kept of other machines' files, and has no pause before
-// a piece is asked for again.
-func SetChatFilesThereForTest(bytes int64) func() {
-	most, pause := chatFilesThereMostBytes, chatFetchPause
-	chatFilesThereMostBytes, chatFetchPause = bytes, 0
-	return func() { chatFilesThereMostBytes, chatFetchPause = most, pause }
-}
-
-func TidyChatFilesThereForTest() { tidyChatFilesThere() }
-
-// HoldPerMinuteForTest stops the clock of what a machine may do in a minute: on a slow computer a
-// test needs longer than that to use it up.
-func HoldPerMinuteForTest() func() {
-	prev, now := perMinuteNow, time.Now()
-	perMinuteNow = func() time.Time { return now }
-	return func() { perMinuteNow = prev }
-}
-
-// ChatRoutePatterns are the patterns of all chat routes.
-func ChatRoutePatterns() []string {
-	var out []string
-	for _, route := range chatRoutes {
-		out = append(out, route.pattern)
-	}
-	return out
-}
-
-// AsUnconfirmedPeer attaches a synthetic peer that classify() resolves
-// to classUnconfirmed — a caller with no Claude Code ancestor and no
-// operator token. Fail-closed: every human-vs-agent gate refuses it.
-func AsUnconfirmedPeer(r *http.Request) *http.Request {
-	p := &peer{PID: 99999}
-	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
-}
-
-// AsAgentPeer attaches a synthetic peer context that requirePermission
-// resolves to convID. Default-permission lookups (config + DB) still
-// run, so grants must be in place for the endpoint to succeed.
-func AsAgentPeer(r *http.Request, convID string) *http.Request {
-	p := &peer{PID: 99999, HasClaudeAncestor: true, ConvID: convID}
-	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
 }
 
 // AsAgentPeerWithPID is AsAgentPeer with a caller pid the test chooses.
@@ -1022,22 +533,6 @@ func SetProcTreeWithExeForTest(name, exe map[int]string, parent map[int]int) fun
 	return func() { procName, procParent, procExePath, procAlive = prevName, prevParent, prevExe, prevAlive }
 }
 
-// InstallBrokerProcTableTestDefaults turns off the whole-table process
-// snapshot for the test binary and makes liveness follow the per-pid parent
-// reader. Every identity test installs a synthetic tree over the per-pid
-// readers; a real `ps` snapshot would resolve those synthetic pids against
-// whatever host processes happen to hold the numbers. Called from TestMain.
-func InstallBrokerProcTableTestDefaults() {
-	brokerProcSnapshot = func() map[int]procTableEntry { return nil }
-	// Synthetic pids have no real process to read a start identity from;
-	// every one reads as the same, unchanging process.
-	brokerProcessStartIdentity = func(int) (string, time.Time, error) { return "test-start", time.Time{}, nil }
-	readProcEntry = func(pid int) procTableEntry {
-		return procTableEntry{ppid: procParent(pid), name: procName(pid)}
-	}
-	procAlive = func(pid int) bool { return pid > 0 && procParent(pid) != 0 }
-}
-
 // SetBrokerProcSnapshotForTest serves the brokered walks from a fixed
 // snapshot, modelling the macOS whole-table read. Returns a restore
 // function.
@@ -1068,16 +563,6 @@ func SetOperatorTokenForTest(tok string) func() {
 		operatorToken = prev
 		operatorTokenMu.Unlock()
 	}
-}
-
-// SetPopupBaseURLForTest overrides the popup base URL so flow tests
-// can reach the X-Tclaude-Ask-Human escalation branch without binding
-// a real loopback HTTP server. Returns a restore function tests can
-// schedule via t.Cleanup.
-func SetPopupBaseURLForTest(url string) func() {
-	prev := popupBaseURL
-	popupBaseURL = url
-	return func() { popupBaseURL = prev }
 }
 
 // ResetBgShellReconcileCacheForTest drops every cached background-shell
@@ -1238,31 +723,6 @@ func ServePeerDashboardSnapshotForTest(w http.ResponseWriter, r *http.Request) {
 	handleDashboardSnapshot(w, r.Clone(ctx))
 }
 
-// ServePeerDashboardForTest serves a dashboard request as a fully trusted
-// linked machine's operator makes it.
-func ServePeerDashboardForTest(w http.ResponseWriter, r *http.Request) {
-	peerDashboardMux().ServeHTTP(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
-}
-
-func BuildDashboardHandlerForTest() http.Handler {
-	initDashboardToken()
-	mux := http.NewServeMux()
-	registerDashboardRoutes(mux)
-	// Wrap with auditRequests exactly as the production popup server does,
-	// so flow tests exercise the dashboard audit-capture path too.
-	return &dashTestHandler{inner: auditRequests(mux)}
-}
-
-// RegisterDashboardRoutesForTest exposes registerDashboardRoutes
-// directly without the dashTestHandler cookie-injection wrapper. Lets
-// flow tests prove that the dashboard's auth check actually refuses
-// uncookied requests (rather than the test harness silently passing
-// because it always injects a cookie).
-func RegisterDashboardRoutesForTest(mux *http.ServeMux) {
-	initDashboardToken()
-	registerDashboardRoutes(mux)
-}
-
 // TermWSHook is the terminal-WebSocket PTY seam (see termWSHook in
 // dashboard_term.go): the env-gated real-browser terminal smoke swaps the
 // tmux/attach command runPTYOverWS would spawn for a deterministic PTY
@@ -1290,16 +750,6 @@ func SetTerminalNowForTest(now func() time.Time) func() {
 // TerminalStartWindowForTest is how long after a launch an agent terminal
 // still reports a missing pane as starting.
 const TerminalStartWindowForTest = terminalStartWindow
-
-// SetOpenTerminalForTest swaps the terminal-spawning seam so flow
-// tests can assert the `dir` endpoints' open path without popping a
-// real window (and without failing on CI hosts that have no terminal
-// emulator). Returns a restore function for t.Cleanup.
-func SetOpenTerminalForTest(fn func(string) error) func() {
-	prev := openTerminal
-	openTerminal = fn
-	return func() { openTerminal = prev }
-}
 
 // SetFocusAgentWindowForTest swaps the per-agent focus seam behind
 // the bulk /api/agent-windows endpoint so flow tests can assert which
@@ -1346,15 +796,6 @@ func SetHumanMessageAttachmentQuotasForTest(perSenderBytes, totalBytes int64, pe
 	return func() { humanMessageAttachmentLimits = old }
 }
 
-// SetHumanMessageAttachmentUploadTimerForTest controls when a stalled upload
-// times out without waiting for a real timer. start receives the production
-// timeout and callback and returns the callback used to stop the timer.
-func SetHumanMessageAttachmentUploadTimerForTest(start func(time.Duration, func()) func()) func() {
-	old := humanMessageAttachmentStartUploadTimer
-	humanMessageAttachmentStartUploadTimer = start
-	return func() { humanMessageAttachmentStartUploadTimer = old }
-}
-
 // SetTclaudeLayerHostAvailabilityForTest swaps the host-capability predicate
 // behind the sandbox-implementation gate, so a flow test can drive BOTH
 // branches deterministically. Neither is otherwise reachable on demand: a CI
@@ -1397,32 +838,6 @@ func SetFilteredNetworkPrerequisiteForTest(
 	return func() { probeFilteredNetworkPrerequisite = previous }
 }
 
-// SetTclaudeLayerHostAvailabilitiesForTest independently controls the
-// interactive-pane and relay-free-server capability disclosures.
-func SetTclaudeLayerHostAvailabilitiesForTest(
-	interactive, server func() error,
-) func() {
-	prev := tclaudeLayerHostAvailability
-	prevServer := tclaudeLayerServerHostAvailability
-	prevPresence := tclaudeLayerHostPresence
-	prevServerPresence := tclaudeLayerServerHostPresence
-	tclaudeLayerHostAvailability = interactive
-	tclaudeLayerServerHostAvailability = server
-	// The disclosure reads presence, the launch reads availability. A test
-	// describing a host without the tooling must move both, or it would assert
-	// a dashboard that contradicts the refusal on the same machine.
-	tclaudeLayerHostPresence = interactive
-	tclaudeLayerServerHostPresence = server
-	resetSandboxImplHostProbeCache()
-	return func() {
-		tclaudeLayerHostAvailability = prev
-		tclaudeLayerServerHostAvailability = prevServer
-		tclaudeLayerHostPresence = prevPresence
-		tclaudeLayerServerHostPresence = prevServerPresence
-		resetSandboxImplHostProbeCache()
-	}
-}
-
 // SetClipboardWriterForTest swaps the platform clipboard-write seam so a
 // flow test can assert that handleClipboard reached the copy path with the
 // exact text — without execing a real wl-copy/xclip/pbcopy/clip.exe (which
@@ -1457,36 +872,6 @@ func UnfocusAllAgentWindowsForTest() (targeted, detached, noWindow, failed int, 
 		return 0, 0, 0, 0, err
 	}
 	return resp.Targeted, resp.Detached, resp.NoWindow, resp.Failed, nil
-}
-
-// SetTileConfigForFocusForTest swaps the post-focus tiling config gate so
-// a flow test can force auto-tiling on (and pick the layout options)
-// without writing a config.json. Returns a restore for t.Cleanup.
-func SetTileConfigForFocusForTest(fn func() (bool, session.TileOptions)) func() {
-	prev := tileConfigForFocus
-	tileConfigForFocus = fn
-	return func() { tileConfigForFocus = prev }
-}
-
-// SetTileAgentWindowsForTest swaps the per-platform tiling dispatch behind
-// the bulk focus op so a flow test can assert the ORDERED spec set the
-// tiling pass was handed — layout math included — without moving a real
-// OS window. Returns a restore for t.Cleanup. Mirrors the focus seam.
-func SetTileAgentWindowsForTest(fn func([]session.TileSpec, session.TileOptions)) func() {
-	prev := tileAgentWindows
-	tileAgentWindows = fn
-	return func() { tileAgentWindows = prev }
-}
-
-// SetTileSettleWaitForTest no-ops the post-focus settle wait (the poll
-// for the focused windows' tmux clients to come up) so a flow test
-// doesn't sit at the stability timeout — the TmuxSim answers
-// list-clients empty, so no target would ever look attached. Returns a
-// restore for t.Cleanup.
-func SetTileSettleWaitForTest() func() {
-	prev := waitForFocusedWindows
-	waitForFocusedWindows = func([]windowTarget) {}
-	return func() { waitForFocusedWindows = prev }
 }
 
 // SetGitInfoResolverForTest swaps the git/gh resolver behind the
@@ -1566,47 +951,6 @@ func SetPresentedPRRemotePolicyCheckForTest(fn func(rawURL string) error) func()
 	return func() { presentedPRRemotePolicyCheck = prev }
 }
 
-// SetPresentedPRInfoWithChecksResolverForTest is the presented-PR twin of
-// SetGitInfoResolverWithChecksForTest: it also supplies the statusCheckRollup
-// that rides the same `gh pr view`, so the presented-PR piggyback write is
-// reachable from a test.
-func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number int, resolvedURL, state, rollupJSON string, ok bool)) func() {
-	prev := presentedPRInfoResolver
-	presentedPRInfoResolver = func(rawURL string) (presentedPRInfo, bool) {
-		number, resolvedURL, state, rollup, ok := fn(rawURL)
-		if !ok {
-			return presentedPRInfo{}, false
-		}
-		info := presentedPRInfo{Number: number, URL: resolvedURL, State: state}
-		if rollup != "" {
-			resolved := parseStatusCheckRollup(json.RawMessage(rollup), time.Now())
-			info.Checks = &resolved
-		}
-		return info, true
-	}
-	return func() { presentedPRInfoResolver = prev }
-}
-
-// ForgetChatPRsAskedForTest has threads ask for their pull requests again at once.
-func ForgetChatPRsAskedForTest() {
-	chatPRsAsked.Lock()
-	defer chatPRsAsked.Unlock()
-	chatPRsAsked.at = nil
-}
-
-// HoldPresentedPRForTest has it look as if the forge were being asked for it.
-func HoldPresentedPRForTest(t *testing.T, url string) {
-	key := presentedPRCacheKey(url)
-	presentedPRInflight.Store(key, struct{}{})
-	t.Cleanup(func() { presentedPRInflight.Delete(key) })
-}
-
-// SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
-func SavePresentedPRTitleForTest(url, title string) {
-	now := time.Now()
-	savePresentedPRCache(presentedPRCacheKey(url), url, presentedPRInfo{Title: title, URL: url, State: "open", FetchedAt: now}, now)
-}
-
 // SetBranchPRTitleForTest layers a PR title onto whatever the current
 // gitInfoResolver returns, modelling the `title` field the branch lookup's
 // `gh pr list` returns in production. Install it after the resolver it wraps.
@@ -1664,13 +1008,6 @@ func SetPRChecksStateResolverForTest(fn func(rawURL string) (rollupJSON, state s
 	return func() { prChecksResolver = prev }
 }
 
-func ResetTriggerCIWatchStateForTest() {
-	triggerCIWatchState.Lock()
-	triggerCIWatchState.initialized = false
-	triggerCIWatchState.identities = make(map[string]struct{})
-	triggerCIWatchState.Unlock()
-}
-
 func InitializeTriggerCIWatchStateForTest() { initializeTriggerCIWatchState() }
 
 func StartTriggerRuntimeForTest(stop <-chan struct{}) {
@@ -1718,27 +1055,6 @@ func SetAsyncSpawnInlineGraceForTest(d time.Duration) func() {
 	prev := asyncSpawnInlineGrace
 	asyncSpawnInlineGrace = d
 	return func() { asyncSpawnInlineGrace = prev }
-}
-
-// SetCodexAsyncSpawnResponseGraceForTest shrinks the seed-needing harness
-// response grace separately from the background inline-discovery budget, so a
-// flow test can assert that the HTTP response returns Pending quickly while the
-// short back-fill still promotes the spawn when its conv-id appears soon after.
-func SetCodexAsyncSpawnResponseGraceForTest(d time.Duration) func() {
-	prev := codexAsyncSpawnResponseGrace
-	codexAsyncSpawnResponseGrace = d
-	return func() { codexAsyncSpawnResponseGrace = prev }
-}
-
-// SetOpenCodeAsyncSpawnResponseGraceForTest adjusts how long the deferred
-// server-authoritative (OpenCode) spawn waits for its background continuation
-// before answering with a Pending row. Tests shrink it (with a blocked
-// runtime seam) to drive the pending path deterministically, or enlarge it to
-// pin the inline fast path regardless of scheduler jitter.
-func SetOpenCodeAsyncSpawnResponseGraceForTest(d time.Duration) func() {
-	prev := openCodeAsyncSpawnResponseGrace
-	openCodeAsyncSpawnResponseGrace = d
-	return func() { openCodeAsyncSpawnResponseGrace = prev }
 }
 
 // SetBeforeExecuteSpawnForTest installs a one-shot mutation seam after the
@@ -1796,12 +1112,6 @@ func SetBeforeSoftExitTargetRetryProbeForTest(fn func(int)) func() {
 	beforeSoftExitTargetRetryProbeForTest = fn
 	return func() { beforeSoftExitTargetRetryProbeForTest = prev }
 }
-
-// RunPendingSpawnSweepForTest runs one pending-spawn sweep synchronously,
-// so a flow test can deterministically trigger the back-fill that enrolls a
-// pending spawn once its conv-id has materialised — without starting the
-// sweeper's goroutine or waiting its interval.
-func RunPendingSpawnSweepForTest() { sweepPendingSpawns() }
 
 // SetAwaitCodexAppServerReadyForTest replaces the post-enrollment readiness
 // wait. Pending-spawn flow tests use it to exercise durable drive binding
@@ -1881,16 +1191,6 @@ func SeedApprovalForTest(id, perm string, autoGrantable bool) func() {
 		delete(approvals.pending, id)
 		approvals.mu.Unlock()
 	}
-}
-
-// ResetApprovalsForTest clears the in-memory approval registry so a flow test
-// that leaves a pending approval doesn't leak it into another test's snapshot
-// (the registry is a package global). Handled history lives in each test's temp
-// DB and is isolated there. Called from newFlow.
-func ResetApprovalsForTest() {
-	approvals.mu.Lock()
-	approvals.pending = map[string]*approvalRequest{}
-	approvals.mu.Unlock()
 }
 
 // SeedApprovalWithWaiterForTest registers a pending approval (perm,
@@ -2162,22 +1462,6 @@ func WaitForCodexApprovalProcessingForTest(t *testing.T, m *codexApprovalMonitor
 // than samples recorded by earlier tests in the same process.
 func ResetPerfForTest() { perfReset() }
 
-// SetOperatorMessageAttachmentBasesForTest isolates browser attachment staging
-// and durable agent-message files for flow tests.
-func SetOperatorMessageAttachmentBasesForTest(staging, durable string) func() {
-	previousStaging := spawnAttachmentsBase
-	previousDurable := operatorMessageAttachmentsBase
-	spawnAttachmentsBase = staging
-	operatorMessageAttachmentsBase = durable
-	return func() {
-		spawnAttachmentsBase = previousStaging
-		operatorMessageAttachmentsBase = previousDurable
-	}
-}
-
-// RegisterDaemonStagedAttachmentForTest makes path a file that the dashboard uploaded.
-func RegisterDaemonStagedAttachmentForTest(path string) { registerDaemonStagedAttachment(path) }
-
 // SetQueuedSpawnAttachmentBasesForTest isolates browser attachment staging
 // and the queued-spawn attachment store for flow tests.
 func SetQueuedSpawnAttachmentBasesForTest(staging, queued string) func() {
@@ -2189,21 +1473,6 @@ func SetQueuedSpawnAttachmentBasesForTest(staging, queued string) func() {
 		spawnAttachmentsBase = previousStaging
 		queuedSpawnAttachmentsBase = previousQueued
 	}
-}
-
-type dashTestHandler struct{ inner http.Handler }
-
-func (h *dashTestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Cookie") == "" {
-		r.AddCookie(&http.Cookie{
-			Name:  dashboardCookieName,
-			Value: dashboardSessionToken,
-		})
-	}
-	if popupBaseURL != "" && r.Header.Get("Origin") == "" {
-		r.Header.Set("Origin", popupBaseURL)
-	}
-	h.inner.ServeHTTP(w, r)
 }
 
 // ResetBrokerLimiterForTest clears the process-wide broker rate-limiter
@@ -2444,28 +1713,12 @@ func RegisterHookAckForTest(sessionID string) (string, error) {
 	return registerHookAck(sessionID, nil, nil)
 }
 
-// DisableBrokerPaneCacheForTest makes the brokered proof always take the
-// direct pane probe. Called from TestMain: the existing proof tests pin
-// brokerLivePaneProbe to specific answers, and a cache fed by the simulator
-// would answer ahead of it. Tests of the cache itself opt back in with
-// EnableBrokerPaneCacheForTest.
-// DisableFleetMetadataForTest keeps federation runtimes started by tests
-// from reading release metadata from the internet.
-func DisableFleetMetadataForTest() {
-	startFleetMetadata = func(context.Context, *sync.WaitGroup) {}
-}
-
 // SetFleetMetadataStartForTest observes the federation runtime starting its
 // release metadata loop: fn gets the runtime's context.
 func SetFleetMetadataStartForTest(fn func(context.Context)) func() {
 	prev := startFleetMetadata
 	startFleetMetadata = func(ctx context.Context, _ *sync.WaitGroup) { fn(ctx) }
 	return func() { startFleetMetadata = prev }
-}
-
-func DisableBrokerPaneCacheForTest() {
-	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) { return nil, errDisabledForTest }
-	resetBrokerPaneCache()
 }
 
 // EnableBrokerPaneCacheForTest routes the proof's pane facts through the
@@ -2485,14 +1738,6 @@ func EnableBrokerPaneCacheForTest() func() {
 // re-reads it.
 func ResetBrokerPaneCacheForTest() { resetBrokerPaneCache() }
 
-func resetBrokerPaneCache() {
-	// A refresh still in flight would publish a table read before the reset.
-	waitBackground()
-	brokerPaneCache.mu.Lock()
-	brokerPaneCache.table, brokerPaneCache.taken = nil, time.Time{}
-	brokerPaneCache.mu.Unlock()
-}
-
 // BrokerPaneCacheReadsForTest wraps the pane-list read to count how many
 // times the cache actually reached tmux. Returns the counter and a restore.
 func BrokerPaneCacheReadsForTest() (*int, func()) {
@@ -2503,49 +1748,6 @@ func BrokerPaneCacheReadsForTest() (*int, func()) {
 		return prev()
 	}
 	return &reads, func() { brokerPaneListFn = prev }
-}
-
-var errDisabledForTest = errors.New("disabled for test")
-
-// ResetFederationForTest stops any running federation runtime and drops the
-// cached instance identity, so the next scenario's HOME gets a fresh key.
-func ResetFederationForTest() {
-	stopFederation()
-	fedIdentityMu.Lock()
-	fedIdentity = nil
-	fedIdentityMu.Unlock()
-}
-
-// FederationInstanceIDForTest returns this daemon's federation instance id.
-func FederationInstanceIDForTest() string {
-	id, err := federationIdentity()
-	if err != nil {
-		panic(err)
-	}
-	return id.ID()
-}
-
-// HoldFederationOutboxForTest runs fn while no outbox pass can run: it holds
-// the lock flushOutbox takes for its whole pass. A fixture that seeds an
-// outbox row and then settles it does both inside fn, so the loop never sees
-// the row in between (a placeholder's junk sealed bytes would otherwise get it
-// refused as corrupt first, and the settle would then match nothing).
-func HoldFederationOutboxForTest(fn func()) {
-	rt := currentFederation()
-	if rt == nil {
-		fn()
-		return
-	}
-	rt.outboxMu.Lock()
-	defer rt.outboxMu.Unlock()
-	fn()
-}
-
-// FlushFederationOutboxForTest runs one outbox pass now.
-func FlushFederationOutboxForTest() {
-	if rt := currentFederation(); rt != nil {
-		rt.flushOutbox(context.Background())
-	}
 }
 
 // StartFederationAwayApprovalForTest exercises the production waiter, including
@@ -2793,14 +1995,6 @@ func RunSpawnPostInitForTest(convID, name string) {
 	runSpawnPostInit(convID, name, "", "", "", 0, false, "", "", "", "", true)
 }
 
-// SetFederationPollIntervalForTest changes only polling cadence. Call before
-// starting runtimes, and restore after stopping them; deadlines stay unchanged.
-func SetFederationPollIntervalForTest(interval time.Duration) func() {
-	oldOutbox, oldSessions, oldCompletion := fedOutboxTick, fedSessionsTick, fedCompletionTick
-	fedOutboxTick, fedSessionsTick, fedCompletionTick = interval, interval, interval
-	return func() { fedOutboxTick, fedSessionsTick, fedCompletionTick = oldOutbox, oldSessions, oldCompletion }
-}
-
 // SetProcessProgramLayerWrapForTest replaces only the rendering of tclaude's
 // own sandbox around a scoped program step. Scope resolution, recording, and
 // the program's execution stay on the production path.
@@ -2965,54 +2159,13 @@ func SetLegacyMessageAttachmentsBaseForTest(dir string) func() {
 
 func MigrateLegacyMessageAttachmentsForTest() { migrateLegacyMessageAttachments() }
 
-// SetAttachmentLimitsForTest limits the bytes of stored files, and returns the
-// restore.
-func SetAttachmentLimitsForTest(perAgent, total int64) func() {
-	previous := humanMessageAttachmentLimits
-	humanMessageAttachmentLimits[attachmentBytesPerAgent] = perAgent
-	humanMessageAttachmentLimits[attachmentBytesTotal] = total
-	return func() { humanMessageAttachmentLimits = previous }
-}
-
-func ReconcileMessageAttachmentsForTest() { reconcileAgentMessageAttachments() }
-
 func MessageAttachmentsBaseForTest() string { return operatorMessageAttachmentsBase }
-
-// CapturedApproval is what a stubbed popup showed the human.
-type CapturedApproval struct{ Label, Body string }
-
-// StubCapturingApprovalForTest answers popups with decision and records what
-// each one showed. Returns the records and a restore function.
-func StubCapturingApprovalForTest(decision bool) (*[]CapturedApproval, func()) {
-	prev := RequestHumanApprovalImpl
-	captured := &[]CapturedApproval{}
-	RequestHumanApprovalImpl = func(req *approvalRequest, _ string) bool {
-		*captured = append(*captured, CapturedApproval{Label: req.bodyLabel, Body: req.bodyPreview})
-		return decision
-	}
-	return captured, func() { RequestHumanApprovalImpl = prev }
-}
 
 // StubApprovalFuncForTest has decide answer each ask-human request by what it shows.
 func StubApprovalFuncForTest(decide func(body string) bool) (restore func()) {
 	prev := RequestHumanApprovalImpl
 	RequestHumanApprovalImpl = func(req *approvalRequest, _ string) bool { return decide(req.bodyPreview) }
 	return func() { RequestHumanApprovalImpl = prev }
-}
-
-// StubWaitingApprovalForTest makes each ask-human request wait until the
-// returned answer func is called, as a real popup waits for the human. raised
-// receives one value per request that reached the popup.
-func StubWaitingApprovalForTest() (raised <-chan struct{}, answer func(), restore func()) {
-	prev := RequestHumanApprovalImpl
-	reached := make(chan struct{}, maxPendingApprovals*2)
-	answered := make(chan struct{})
-	RequestHumanApprovalImpl = func(*approvalRequest, string) bool {
-		reached <- struct{}{}
-		<-answered
-		return true
-	}
-	return reached, func() { close(answered) }, func() { RequestHumanApprovalImpl = prev }
 }
 
 // SetApprovalHeldBytesForTest lowers the limits on bytes held for waiting
@@ -3037,14 +2190,6 @@ const FleetIdleLongerForTest = fleetIdleLonger
 
 // ExternalStewardRefusesForTest reports whether slug is on the never-list.
 func ExternalStewardRefusesForTest(slug string) bool { return externalStewardRefuses(slug) }
-
-// SetExternalDaemonPIDForTest changes which pid counts as the daemon in the
-// external steward's managed check, returning the restore function.
-func SetExternalDaemonPIDForTest(pid int) func() {
-	prev := externalDaemonPID
-	externalDaemonPID = func() int { return pid }
-	return func() { externalDaemonPID = prev }
-}
 
 // SetExternalCallerManagedForTest says whether the socket peer counts as a
 // tclaude-managed agent.
@@ -3157,9 +2302,6 @@ func PlacementSpawnAllowedForTest(r *http.Request, conv, peer, group string) boo
 func NotifyExternalStewardExpiriesForTest(now time.Time) {
 	notifyExternalStewardExpiries(now)
 }
-
-// RunSpawnQueueForTest runs one capacity-queue pass, as the daemon's ticker would.
-func RunSpawnQueueForTest() { runSpawnQueue() }
 
 // ReconcileSpawnQueueAtForTest settles launching entries, as daemon start does, at the time now.
 func ReconcileSpawnQueueAtForTest(now time.Time) { reconcileSpawnQueue(now) }
@@ -3318,32 +2460,6 @@ func SaveTaskRefTrackerForTest(refURL, resolvedURL, title string) {
 	saveTaskRefTracker("github", refURL, resolvedURL, "", title, "open")
 }
 
-// SetAWBCLIStatusForTest swaps the `awb status --json` run that tells the
-// board the awb CLI's server (taskboard_reflinks.go), and forgets what the
-// last one said. Returns a restore function for t.Cleanup.
-func SetAWBCLIStatusForTest(fn func(context.Context) ([]byte, error)) func() {
-	prev := setAWBCLIProbe(fn)
-	return func() { setAWBCLIProbe(prev) }
-}
-
-// DisableHarnessCatalogCacheForTest makes every harness catalog read build
-// the catalog inline, so a test that changes a harness opt-in or a readiness
-// probe sees the change on its next snapshot rather than a poll later.
-func DisableHarnessCatalogCacheForTest() {
-	harnessCatalogCache.Lock()
-	defer harnessCatalogCache.Unlock()
-	harnessCatalogCache.enabled = false
-}
-
-// ProbeShellTimesInlineForTest makes an expired shell-times read probe tmux on
-// the snapshot's own goroutine, so no background probe outlives the flow test
-// that swapped the tmux runner.
-func ProbeShellTimesInlineForTest() {
-	shellTimesProbe.mu.Lock()
-	defer shellTimesProbe.mu.Unlock()
-	shellTimesProbe.inline = true
-}
-
 // WebTerminalTmuxFlagsForTest is webTerminalTmuxFlags: the sandbox's swipe
 // TUI attaches with the client flags a dashboard terminal uses.
 func WebTerminalTmuxFlagsForTest() string { return webTerminalTmuxFlags() }
@@ -3374,28 +2490,6 @@ func SetApprovalClockForTest(now func() time.Time) func() {
 	return func() { approvalNow = prev }
 }
 
-// SetPushTransportForTest makes the push sender post with client and take
-// subscriptions on hosts (a fake push service's) besides the real push
-// services.
-func SetPushTransportForTest(client *http.Client, hosts ...string) func() {
-	prevClient, prevHosts := pushHTTPClient, pushServiceHosts
-	copied := *client
-	pushHTTPClient = noRedirects(&copied)
-	pushServiceHosts = append(slices.Clone(pushServiceHosts), hosts...)
-	return func() { pushHTTPClient, pushServiceHosts = prevClient, prevHosts }
-}
-
-// SetPushClockForTest replaces the push sender's clock.
-func SetPushClockForTest(now func() time.Time) func() {
-	prev := pushClock
-	pushClock = now
-	return func() { pushClock = prev }
-}
-
-// DrainPushForTest runs one pass of the push sender and returns how many
-// queued pushes it handled.
-func DrainPushForTest() int { return thePushSender.drain(context.Background()) }
-
 // AgentRestartIdleFailureForTest is the restart preflight's verdict on a row.
 func AgentRestartIdleFailureForTest(row *db.SessionRow) string {
 	return agentRestartIdleFailure(row, time.Now())
@@ -3417,45 +2511,9 @@ func SelfUpdateSchedulerRunsForTest() bool {
 // FleetBackupLoopForTest runs the backup schedule on the test's own clock.
 func FleetBackupLoopForTest(ctx context.Context, ticks <-chan time.Time) { fleetBackupLoop(ctx, ticks) }
 
-var defaultMessageAttachmentsBase string
-
 // DefaultMessageAttachmentsBaseForTest is where the files of messages are
 // outside of tests.
 func DefaultMessageAttachmentsBaseForTest() string { return defaultMessageAttachmentsBase }
-
-// IsolateFileFoldersForTest puts the daemon's folders for uploads and for the
-// files of messages under dir, for the whole test binary.
-func IsolateFileFoldersForTest(dir string) {
-	defaultMessageAttachmentsBase = operatorMessageAttachmentsBase
-	spawnAttachmentsBase = filepath.Join(dir, "uploads")
-	operatorMessageAttachmentsBase = filepath.Join(dir, "message-files")
-	legacyMessageAttachmentsBase = filepath.Join(dir, "legacy-message-files")
-	queuedSpawnAttachmentsBase = filepath.Join(dir, "queued-uploads")
-}
-
-// MessageNudgeTextForTest is what is pasted for a message.
-func MessageNudgeTextForTest(id int64) string { return messageNudgeText(id) }
-
-// SetNoticeGapForTest sets the gap between two notices to one agent, 0 for none, and
-// SetNoticeClockForTest the clock that it goes by. after gets what is to run later.
-func SetNoticeGapForTest(d time.Duration) func() {
-	prev := noticeGap
-	noticeGap = func() time.Duration { return d }
-	return func() { noticeGap = prev }
-}
-
-// SetNoticeStartMaxForTest sets how long mail waits for a harness that was just started.
-func SetNoticeStartMaxForTest(d time.Duration) func() {
-	prev := noticeStartMax
-	noticeStartMax = d
-	return func() { noticeStartMax = prev }
-}
-
-func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func())) func() {
-	prevNow, prevAfter := noticeNow, noticeAfter
-	noticeNow, noticeAfter = now, after
-	return func() { noticeNow, noticeAfter = prevNow, prevAfter }
-}
 
 // ForgetDeliveryStateForTest drops what a daemon has in memory about deliveries, as
 // when it stops.
@@ -3469,97 +2527,3 @@ func ForgetDeliveryStateForTest() {
 }
 
 func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
-
-// TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
-func TellOfLinkChannelsForTest() error { return tellOfLinkChannels() }
-
-// TellOfPeerHumanChatForTest is what it does then too.
-func TellOfPeerHumanChatForTest() error { return tellOfPeerHumanChat() }
-
-// CountChatUnreadForTest counts how often what is new for the operator is worked out.
-func CountChatUnreadForTest() (count func() int64, restore func()) {
-	var n atomic.Int64
-	old := chatUnreadOfOperator
-	chatUnreadOfOperator = func() (map[string]*db.ChatUnread, error) { n.Add(1); return old() }
-	return n.Load, func() { chatUnreadOfOperator = old }
-}
-
-// NoticeNameForTest is a name as a notice has it.
-func NoticeNameForTest(name string, most int) string { return noticeName(name, most) }
-
-// ChatRightsOfElsewhereForTest is what somebody of another machine may do in a channel, asked as
-// the chat's own code asks it.
-func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
-	t.Helper()
-	by := chatCaller{kind: chatOperatorElsewhere, ID: participant}
-	if strings.Contains(participant, "/agent:") {
-		by.kind = chatAgentElsewhere
-	}
-	c, err := db.GetChatChannel(channel)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}
-	if read, err = chatReads(r, by, c); err != nil {
-		t.Fatal(err)
-	}
-	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
-		t.Fatal(err)
-	}
-	for _, slug := range []string{PermChatChannelsManage, PermChatChannelsCreateUngrouped, PermGroupsMembersManage, ""} {
-		if more, err := chatHolds(r, by, slug, c); err != nil || more {
-			t.Fatalf("a link gives reading and posting only, not %q (%v)", slug, err)
-		}
-	}
-	return read, post
-}
-
-// ChatLinkToMachineForTest reports whether a link lets an agent here, or the operator with conv
-// "", use the open channels of a group on another machine.
-func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID string) bool {
-	t.Helper()
-	link, err := chatLinkToMachine(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, conv, slug, peer, remoteGroupID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return link != nil
-}
-
-// RunLinkChannelsNoticeForTest runs the daemon's look at the links, which waits for gather after a
-// change. The returned function ends it.
-func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
-	prev := linkChannelsGather
-	linkChannelsGather = func() <-chan time.Time { return gather }
-	select {
-	case <-linkChannelsChanged: // of an earlier test
-	default:
-	}
-	quit, done := make(chan struct{}), make(chan struct{})
-	go func() { defer close(done); runLinkChannelsNotice(quit) }()
-	return func() { close(quit); <-done; linkChannelsGather = prev }
-}
-
-// ChatFetchForTest is a file of another machine by its content, to open without that machine.
-type ChatFetchForTest struct {
-	Machine, Hash string
-	Size          int64
-}
-
-type ChatFetchReaderForTest struct{ *chatFetchReader }
-
-func (r ChatFetchReaderForTest) Begin() error { return r.begin() }
-
-func (k ChatFetchForTest) Open(ctx context.Context, piece func(at, length int64) ([]byte, error)) ChatFetchReaderForTest {
-	return ChatFetchReaderForTest{&chatFetchReader{ctx: ctx, key: chatFetchKey{k.Machine, k.Hash, k.Size},
-		piece: func(_ context.Context, at, length int64) (chatFilePieceJSON, error) {
-			data, err := piece(at, length)
-			return chatFilePieceJSON{Size: k.Size, Offset: at, Data: data}, err
-		}}}
-}
-
-// ForgetHumanChatShownForTest is a restart, for what the machines were shown.
-func ForgetHumanChatShownForTest() {
-	peerHumanChatShown.Lock()
-	defer peerHumanChatShown.Unlock()
-	clear(peerHumanChatShown.at)
-}

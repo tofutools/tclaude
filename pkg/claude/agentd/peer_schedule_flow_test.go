@@ -17,7 +17,7 @@ import (
 // id.
 func operatorCronJob(t *testing.T, h *peerProcessHarness, body map[string]any) int64 {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/cron", body)
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/cron", body)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var job struct {
 		ID int64 `json:"id"`
@@ -79,7 +79,7 @@ func TestPeerSchedulePins(t *testing.T) {
 // operatorJobs reads this node's cron jobs as its operator, by id.
 func operatorJobs(t *testing.T, h *peerProcessHarness) map[int64]map[string]any {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodGet, "/v1/cron", nil)
+	rec := fedHuman(t, h.F, http.MethodGet, "/v1/cron", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var out struct {
 		Jobs []map[string]any `json:"jobs"`
@@ -115,12 +115,12 @@ func peerJobIDs(t *testing.T, h *peerProcessHarness) ([]int64, string) {
 // a member's job under groups.members.schedule in every group it is in.
 func TestPeerCronJobsUnderGrants(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
+	h.F.HaveGroup("other")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	group := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup"})
 	member := operatorCronJob(t, h, map[string]any{"target": h.member, "interval": "1h", "body": "check in"})
 	hidden := operatorCronJob(t, h, map[string]any{"target": "group:other", "interval": "1h", "body": "not yours"})
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/cron/"+strconv.FormatInt(group, 10)+"/run-now", map[string]any{})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/cron/"+strconv.FormatInt(group, 10)+"/run-now", map[string]any{})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 
 	h.grant(t, agentd.PermGroupsMessagesSchedule, "group=crew")
@@ -137,7 +137,7 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 	// Runs: their statuses, never their error text.
 	_, err := db.InsertAgentCronRun(&db.AgentCronRun{JobID: group, FiredAt: time.Now(), Status: "send_failed", ErrorMsg: "open /home/op/.cron-secret: denied"})
 	require.NoError(t, err)
-	rec = fedHuman(t, h.f, http.MethodGet, "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
+	rec = fedHuman(t, h.F, http.MethodGet, "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
 	require.Contains(t, rec.Body.String(), ".cron-secret", "the operator reads the error")
 	code, body := h.call("GET", "/v1/cron/"+strconv.FormatInt(group, 10)+"/logs", nil)
 	require.Equal(t, 200, code, body)
@@ -180,7 +180,7 @@ func TestPeerCronJobsUnderGrants(t *testing.T) {
 // rules and other groups' stay this node's, and no rule is authored.
 func TestPeerTriggersUnderGrant(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	other := h.f.HaveGroup("other")
+	other := h.F.HaveGroup("other")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	crew := operatorTrigger(t, "crew-reviews", h.group.ID)
 	global := operatorTrigger(t, "global-reviews", 0)
@@ -238,11 +238,11 @@ func TestPeerTriggersUnderGrant(t *testing.T) {
 // pause's marker, so the job still comes back.
 func TestPeerCronReachAndReversibleDisable(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("side")
-	h.f.HaveGroup("leads")
-	lead := havePerformerAgent(t, h.f, "leads", "proc-lead", "lead", "lead", "idle")
-	both := havePerformerAgent(t, h.f, "crew", "proc-both", "both", "dev", "idle")
-	h.f.HaveMemberWithRole("side", "proc-both", "dev")
+	h.F.HaveGroup("side")
+	h.F.HaveGroup("leads")
+	lead := havePerformerAgent(t, h.F, "leads", "proc-lead", "lead", "lead", "idle")
+	both := havePerformerAgent(t, h.F, "crew", "proc-both", "both", "dev", "idle")
+	h.F.HaveMemberWithRole("side", "proc-both", "dev")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=side")
 	group := operatorCronJob(t, h, map[string]any{"target": "group:crew", "interval": "1h", "body": "standup", "owner": "proc-lead"})

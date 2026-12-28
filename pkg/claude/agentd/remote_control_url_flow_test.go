@@ -21,7 +21,7 @@ import (
 // interactively: status or watch-only grants show no link.
 func TestRemoteControlSessionURL_LocalSnapshotAndPeerAttachGate(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	monitor := agentd.StartConvMonitorForTest(t, 10*time.Millisecond)
 	if monitor == nil {
@@ -76,7 +76,7 @@ func TestRemoteControlSessionURL_LocalSnapshotAndPeerAttachGate(t *testing.T) {
 	agentd.WaitForConvMonitorStartupForTest(t, monitor2)
 	require.Contains(t, local(), link, "the link survives a restart")
 
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	peerSnapshot := func() string {
 		t.Helper()
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
@@ -100,7 +100,7 @@ func TestRemoteControlSessionURL_LocalSnapshotAndPeerAttachGate(t *testing.T) {
 	// The peer's agents cannot attach, so they never get it, even where the
 	// peer's operator does.
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"crew"}}
-	reply := agentPeerViewExchange(t, fh.peer, worker, http.MethodGet, "/api/snapshot", nil)
+	reply := agentPeerViewExchange(t, fh.Peer, worker, http.MethodGet, "/api/snapshot", nil)
 	require.Equal(t, http.StatusOK, reply.Status, string(reply.Body))
 	require.Contains(t, string(reply.Body), conv, "the peer's agent sees the agent")
 	require.NotContains(t, string(reply.Body), "remote_control_url", "a peer's agent gets no link")

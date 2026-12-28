@@ -22,7 +22,7 @@ import (
 // unexported mail is.
 func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const alice = "fedq-alice-bbbb-cccc-000000000001"
 	const carol = "fedq-carol-bbbb-cccc-000000000002"
 	f.HaveGroup("private")
@@ -36,13 +36,13 @@ func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	require.NoError(t, db.RecordFederationPeerQuestion(p.id.ID(), "tk_0000aaaa", aliceAgent, now, now.Add(time.Hour)))
-	require.NoError(t, db.RecordFederationPeerQuestion(p.id.ID(), "tk_0000cccc", aliceAgent, now.Add(-2*time.Hour), now.Add(-time.Hour)))
+	require.NoError(t, db.RecordFederationPeerQuestion(p.Id.ID(), "tk_0000aaaa", aliceAgent, now, now.Add(time.Hour)))
+	require.NoError(t, db.RecordFederationPeerQuestion(p.Id.ID(), "tk_0000cccc", aliceAgent, now.Add(-2*time.Hour), now.Add(-time.Hour)))
 
 	answer := func(to, task string) *proto.Envelope {
-		env := p.envelope(proto.KindMail, proto.Endpoint{Agent: to},
+		env := p.Envelope(proto.KindMail, proto.Endpoint{Agent: to},
 			proto.MailPayload{Subject: "[taskboard] answered: crew · " + task, Body: "Picked: Amber", TaskboardAnswer: task})
-		p.send(env)
+		p.Send(env)
 		return env
 	}
 	refused := func(env *proto.Envelope, what string) {
@@ -54,8 +54,8 @@ func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 
 	// Untagged mail, a question never asked, another agent and an expired
 	// record are all refused.
-	plain := p.envelope(proto.KindMail, proto.Endpoint{Agent: aliceAgent}, proto.MailPayload{Body: "no tag"})
-	p.send(plain)
+	plain := p.Envelope(proto.KindMail, proto.Endpoint{Agent: aliceAgent}, proto.MailPayload{Body: "no tag"})
+	p.Send(plain)
 	refused(plain, "untagged mail")
 	refused(answer(aliceAgent, "tk_0000bbbb"), "a forged answer to a question never asked")
 	refused(answer(carolAgent, "tk_0000aaaa"), "the answer to another agent")
@@ -79,10 +79,10 @@ func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 	for _, m := range queued {
 		require.NoError(t, db.MarkAgentMessageRead(m.ID))
 	}
-	p.mu.Lock()
-	p.got = nil
-	p.mu.Unlock()
-	p.send(ok)
+	p.Mu.Lock()
+	p.Got = nil
+	p.Mu.Unlock()
+	p.Send(ok)
 	assert.Equal(t, proto.AckAccepted, fedAckFor(t, p, ok.ID).Status, "the retry finds the record")
 	msgs, err := db.ListInboxForActor(alice, aliceAgent, 50)
 	require.NoError(t, err)
@@ -102,12 +102,12 @@ func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 // goes back to that agent as federation mail, tagged with the task.
 func TestFederation_TaskboardAnswerMailedToPeerAsker(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("crew")
 	const bob = "agt_bobremote0000000000000000"
 	q := &db.GroupTaskQuestion{Options: []db.GroupTaskQuestionOption{{Label: "Amber"}, {Label: "Teal"}}}
 	require.NoError(t, db.NormalizeGroupTaskQuestion(q))
-	q.AskedVia = "peer:" + p.id.ID() + "/agent:" + bob
+	q.AskedVia = "peer:" + p.Id.ID() + "/agent:" + bob
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: g.ID, Title: "Lane colour?", Stage: db.GroupTaskStageNext,
 		Actor: "peer: agent bob-agent (" + bob + ") of bob", AssigneeID: db.OperatorAssignee, Question: q})
 	require.NoError(t, err)
@@ -118,7 +118,7 @@ func TestFederation_TaskboardAnswerMailedToPeerAsker(t *testing.T) {
 	var mail proto.MailPayload
 	var to proto.Endpoint
 	fedEventually(t, "the answer mailed to the peer's asker", func() bool {
-		for _, env := range p.envelopes(proto.KindMail) {
+		for _, env := range p.Envelopes(proto.KindMail) {
 			var mp proto.MailPayload
 			if env.DecodePayload(&mp) == nil && mp.TaskboardAnswer == task.ID {
 				mail, to = mp, env.To
@@ -138,15 +138,15 @@ func TestFederation_TaskboardAnswerMailedToPeerAsker(t *testing.T) {
 // and that the peer accepted, for that agent.
 func TestFederation_TaskboardPeerQuestionRecorded(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const caller = "019fe740-43a4-7023-b8ae-0000000a7e01"
 	f.HaveEnrolledAgent(caller)
 	callerAgent, err := db.AgentIDForConv(caller)
 	require.NoError(t, err)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
 	fedEventually(t, "catalog stored", func() bool { c, _, _ := db.GetFederationCatalog(inst); return c != "" })
 	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermTaskboardWrite, `{"peer":["`+inst+`/lab"]}`, "test"))
 
@@ -171,8 +171,8 @@ func TestFederation_TaskboardPeerQuestionRecorded(t *testing.T) {
 	create(map[string]any{"title": "refused?", "question": map[string]any{}}, http.StatusBadRequest, `{"id":"tk_00001111","error":"no"}`)
 
 	for task, want := range map[string]string{"tk_0000eeee": proto.AckAccepted, "tk_0000ffff": proto.AckRefused, "tk_00001111": proto.AckRefused} {
-		env := p.envelope(proto.KindMail, proto.Endpoint{Agent: callerAgent}, proto.MailPayload{Body: "answer", TaskboardAnswer: task})
-		p.send(env)
+		env := p.Envelope(proto.KindMail, proto.Endpoint{Agent: callerAgent}, proto.MailPayload{Body: "answer", TaskboardAnswer: task})
+		p.Send(env)
 		assert.Equal(t, want, fedAckFor(t, p, env.ID).Status, task)
 	}
 }
@@ -182,15 +182,15 @@ func TestFederation_TaskboardPeerQuestionRecorded(t *testing.T) {
 // tagged "<task>#2", is let in; the task's own tag is not.
 func TestFederation_TaskboardPeerQuestionOnTaskRecorded(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const caller = "019fe740-43a4-7023-b8ae-0000000a7e02"
 	f.HaveEnrolledAgent(caller)
 	callerAgent, err := db.AgentIDForConv(caller)
 	require.NoError(t, err)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
 	fedEventually(t, "catalog stored", func() bool { c, _, _ := db.GetFederationCatalog(inst); return c != "" })
 	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermTaskboardWrite, `{"peer":["`+inst+`"]}`, "test"))
 
@@ -208,8 +208,8 @@ func TestFederation_TaskboardPeerQuestionOnTaskRecorded(t *testing.T) {
 	_ = conn.Close()
 
 	for task, want := range map[string]string{"tk_0000abcd": proto.AckRefused, "tk_0000abcd#2": proto.AckAccepted} {
-		env := p.envelope(proto.KindMail, proto.Endpoint{Agent: callerAgent}, proto.MailPayload{Body: "answer", TaskboardAnswer: task})
-		p.send(env)
+		env := p.Envelope(proto.KindMail, proto.Endpoint{Agent: callerAgent}, proto.MailPayload{Body: "answer", TaskboardAnswer: task})
+		p.Send(env)
 		assert.Equal(t, want, fedAckFor(t, p, env.ID).Status, task)
 	}
 }
@@ -218,21 +218,21 @@ func TestFederation_TaskboardPeerQuestionOnTaskRecorded(t *testing.T) {
 // answer goes back tagged "<task>#2".
 func TestFederation_TaskboardAnswerOnTaskMailedToPeerAsker(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("crew")
 	const bob = "agt_bobremote0000000000000001"
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: g.ID, Title: "Release", Stage: db.GroupTaskStageNext, Actor: "human:operator"})
 	require.NoError(t, err)
 	for _, title := range []string{"Which day?", "Who announces?"} {
 		_, _, err := db.AskGroupTaskQuestion(task.ID, &db.GroupTaskQuestion{Title: title,
-			AskedBy: "peer: agent bob-agent (" + bob + ") of bob", AskedVia: "peer:" + p.id.ID() + "/agent:" + bob})
+			AskedBy: "peer: agent bob-agent (" + bob + ") of bob", AskedVia: "peer:" + p.Id.ID() + "/agent:" + bob})
 		require.NoError(t, err)
 	}
 	rec := fedHuman(t, f, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/questions/2/answer", map[string]any{"text": "the lead"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var mail proto.MailPayload
 	fedEventually(t, "the answer mailed to the peer's asker", func() bool {
-		for _, env := range p.envelopes(proto.KindMail) {
+		for _, env := range p.Envelopes(proto.KindMail) {
 			var mp proto.MailPayload
 			if env.DecodePayload(&mp) == nil && mp.TaskboardAnswer == task.ID+"#2" {
 				mail = mp
@@ -249,12 +249,12 @@ func TestFederation_TaskboardAnswerOnTaskMailedToPeerAsker(t *testing.T) {
 // question is then not asked again by a reopen.
 func TestFederation_TaskboardDismissalMailedToPeerAsker(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("crew")
 	const bob = "agt_bobremote0000000000000000"
 	q := &db.GroupTaskQuestion{Options: []db.GroupTaskQuestionOption{{Label: "Amber"}, {Label: "Teal"}}}
 	require.NoError(t, db.NormalizeGroupTaskQuestion(q))
-	q.AskedVia = "peer:" + p.id.ID() + "/agent:" + bob
+	q.AskedVia = "peer:" + p.Id.ID() + "/agent:" + bob
 	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: g.ID, Title: "Lane colour?", Stage: db.GroupTaskStageNext,
 		Actor: "peer: agent bob-agent (" + bob + ") of bob", AssigneeID: db.OperatorAssignee, Question: q})
 	require.NoError(t, err)
@@ -262,7 +262,7 @@ func TestFederation_TaskboardDismissalMailedToPeerAsker(t *testing.T) {
 	rec := fedHuman(t, f, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/dismiss", map[string]any{})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	fedEventually(t, "the dismissal mailed to the peer's asker", func() bool {
-		for _, env := range p.envelopes(proto.KindMail) {
+		for _, env := range p.Envelopes(proto.KindMail) {
 			var mp proto.MailPayload
 			if env.DecodePayload(&mp) == nil && mp.TaskboardAnswer == task.ID {
 				return strings.Contains(mp.Subject, "dismissed") && strings.Contains(mp.Body, "no option was chosen")

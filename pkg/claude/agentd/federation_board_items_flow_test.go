@@ -46,7 +46,7 @@ func TestDashboardBoardItemPullPreviewImportWithoutPairing(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &invite))
 	publisher, e := proto.NewIdentity()
 	require.NoError(t, e)
-	opts := client.Options{URL: fh.url, Identity: publisher}
+	opts := client.Options{URL: fh.Url, Identity: publisher}
 	result, e := client.BoardCall(context.Background(), opts, invite.Secret, "keys.join", map[string]any{"board": board, "token": invite.Secret})
 	require.NoError(t, e)
 	require.Equal(t, 200, result.Status)
@@ -63,10 +63,10 @@ func TestDashboardBoardItemPullPreviewImportWithoutPairing(t *testing.T) {
 	require.NoError(t, e)
 	_, e = db.CreateRole(&db.Role{Name: "board-role", Brief: "Review carefully."})
 	require.NoError(t, e)
-	exported := fedHuman(t, fh.f, "GET", "/v1/config-bundle/export?only=roles/board-role", nil)
+	exported := fedHuman(t, fh.F, "GET", "/v1/config-bundle/export?only=roles/board-role", nil)
 	require.Equal(t, 200, exported.Code, exported.Body.String())
 	raw := exported.Body.Bytes()
-	require.Equal(t, 204, fedHuman(t, fh.f, "DELETE", "/v1/roles/board-role", nil).Code)
+	require.Equal(t, 204, fedHuman(t, fh.F, "DELETE", "/v1/roles/board-role", nil).Code)
 	publish := func(payload []byte, name string) proto.BoardItemVersion {
 		t.Helper()
 		sum := sha256.Sum256(payload)
@@ -95,7 +95,7 @@ func TestDashboardBoardItemPullPreviewImportWithoutPairing(t *testing.T) {
 	}
 	v := publish(raw, "review pack")
 	base := "/" + board + "/items/" + v.Item + "/versions/" + v.Version
-	row, e := fh.store.Get(publisher.ID())
+	row, e := fh.Store.Get(publisher.ID())
 	require.NoError(t, e)
 	require.Nil(t, row, "publisher is not fleet admitted")
 	peer, e := db.GetFederationPeer(publisher.ID())
@@ -243,7 +243,7 @@ func TestDashboardBoardItemPullPreviewImportWithoutPairing(t *testing.T) {
 	require.Equal(t, true, history["versions"].([]any)[0].(map[string]any)["invalid"])
 	require.NotEqual(t, 200, call("POST", "/"+board+"/items/"+invalid.Item+"/versions/"+invalid.Version+"/fetch", map[string]any{}).Code)
 	for _, op := range []struct{ method, tail string }{{"GET", "/updates"}, {"PUT", "/updates"}, {"GET", "/" + board + "/items"}, {"POST", "/" + board + "/items"}, {"POST", base + "/import"}, {"GET", base + "/download"}} {
-		require.Equal(t, 403, testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, op.method, "/api/federation/boards"+op.tail, map[string]any{})).Code)
+		require.Equal(t, 403, testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, op.method, "/api/federation/boards"+op.tail, map[string]any{})).Code)
 	}
-	require.Equal(t, 403, testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/boards/"+board+"/items", nil), "agent")).Code)
+	require.Equal(t, 403, testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "GET", "/v1/federation/boards/"+board+"/items", nil), "agent")).Code)
 }

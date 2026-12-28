@@ -17,10 +17,10 @@ import (
 
 func fedPool(t *testing.T, fh *fedHarness, name string, member bool) *db.FederationNodeGroup {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": name})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": name})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	if member {
-		rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/nodes/groups/"+name+"/members", map[string]any{"peer": "bob"})
+		rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/nodes/groups/"+name+"/members", map[string]any{"peer": "bob"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	g, err := db.GetFederationNodeGroup(name)
@@ -29,7 +29,7 @@ func fedPool(t *testing.T, fh *fedHarness, name string, member bool) *db.Federat
 }
 func TestFederation_NodeGroupLiveGrantAdmissionAndProvenance(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	fedPool(t, fh, "rigs", false)
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "group:rigs", "slug": "config.offer"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -51,7 +51,7 @@ func TestFederation_NodeGroupLiveGrantAdmissionAndProvenance(t *testing.T) {
 }
 func TestFederation_NodeGroupPeerScopeTracksMembershipAndIdentity(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	g := fedPool(t, fh, "rigs", true)
 	const source = "019fe740-43a4-7023-b8ae-1ee64459f2a1"
 	f.HaveGroup("source")
@@ -79,43 +79,43 @@ func TestFederation_NodeGroupPeerScopeTracksMembershipAndIdentity(t *testing.T) 
 func TestFederation_NodeGroupManagementIsOperatorOnly(t *testing.T) {
 	fh := newFedHarness(t)
 	const caller = "019fe740-43a4-7023-b8ae-1ee64459f2a1"
-	rec := testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": "rigs"}), caller))
+	rec := testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": "rigs"}), caller))
 	require.Equal(t, 403, rec.Code)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": "group:nested"})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/nodes/groups", map[string]any{"name": "group:nested"})
 	require.Equal(t, 400, rec.Code)
 }
 
 func TestFederation_NodeGroupAwayRevocationCannotReviveOldAnswer(t *testing.T) {
 	fh := newFedHarness(t)
 	fedPool(t, fh, "rigs", true)
-	fh.f.HaveConvWithTitle("away-requester", "requester")
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "group:rigs", "slug": agentd.PermApprovalsAnswer})
+	fh.F.HaveConvWithTitle("away-requester", "requester")
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "group:rigs", "slug": agentd.PermApprovalsAnswer})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	setFedAway(t, fh, time.Time{})
 	id := strings.Repeat("c", 32)
 	_, cleanup := agentd.StartFederationAwayApprovalForTest(id, "away-requester", 8*time.Second)
 	t.Cleanup(cleanup)
-	_, epoch := fedAwayTicket(t, fh.peer, id)
-	rec = fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
+	_, epoch := fedAwayTicket(t, fh.Peer, id)
+	rec = fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
 	require.Equal(t, 200, rec.Code)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
 	require.Equal(t, 200, rec.Code)
-	stale := sendFedAwayDecision(t, fh.peer, id, epoch, "approve")
-	awaitFedAwayAck(t, fh.peer, stale.ID, proto.AckRefused)
+	stale := sendFedAwayDecision(t, fh.Peer, id, epoch, "approve")
+	awaitFedAwayAck(t, fh.Peer, stale.ID, proto.AckRefused)
 }
 
 func TestFederation_NodeGroupSpawnPolicyPrecedence(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedPool(t, fh, "one", true)
 	fedPool(t, fh, "two", true)
 	grant := func(peer, scope string, cap int) {
-		rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": peer, "slug": agentd.PermGroupsMembersSpawn, "scope": scope, "spawn_policy": map[string]any{"max_live": cap}})
+		rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": peer, "slug": agentd.PermGroupsMembersSpawn, "scope": scope, "spawn_policy": map[string]any{"max_live": cap}})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	spawn := func(want bool) {
 		fedEventually(t, "spawn capability follows policy precedence", func() bool {
-			catalogs := fh.peer.envelopes(proto.KindCatalog)
+			catalogs := fh.Peer.Envelopes(proto.KindCatalog)
 			if len(catalogs) == 0 {
 				return false
 			}
@@ -144,10 +144,10 @@ func TestFederation_NodeGroupSpawnPolicyPrecedence(t *testing.T) {
 	spawn(false) // A broad direct policy cannot beat a specific pool policy.
 	grant("bob", "group=team", 4)
 	spawn(true) // An equally specific direct policy resolves the conflict.
-	rec := fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team"})
+	rec := fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	spawn(false)
-	rec = fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "group:two", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team"})
+	rec = fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "group:two", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	grant("group:two", "", 5)
 	spawn(true) // A unique specific pool policy beats broader matches.
@@ -159,17 +159,17 @@ func TestFederation_NodeGroupDelegationPreservesLivePredicate(t *testing.T) {
 	fedPool(t, fh, "other", true)
 	const lead = "019fe740-43a4-7023-b8ae-1ee64459f2a1"
 	const worker = "019fe740-43a4-7023-b8ae-1ee64459f2a2"
-	fh.f.HaveGroup("source")
-	fh.f.HaveMember("source", lead)
-	fh.f.HaveAliveSession(worker, "pool-worker", "pool-worker-pane", testutil.CanonicalTempDir(t))
-	fh.f.HaveMember("source", worker)
-	grantScoped(t, fh.f, lead, agentd.PermPermissionsGrant, nil)
-	grantScoped(t, fh.f, lead, agentd.PermAgentShare, map[string]any{"peer": []string{"group:rigs"}})
+	fh.F.HaveGroup("source")
+	fh.F.HaveMember("source", lead)
+	fh.F.HaveAliveSession(worker, "pool-worker", "pool-worker-pane", testutil.CanonicalTempDir(t))
+	fh.F.HaveMember("source", worker)
+	grantScoped(t, fh.F, lead, agentd.PermPermissionsGrant, nil)
+	grantScoped(t, fh.F, lead, agentd.PermAgentShare, map[string]any{"peer": []string{"group:rigs"}})
 	grant := func(target, scope string) *httptest.ResponseRecorder {
-		return agentReq(t, fh.f, lead, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": target, "slug": agentd.PermAgentShare, "scope": map[string]any{"peer": []string{scope}}})
+		return agentReq(t, fh.F, lead, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": target, "slug": agentd.PermAgentShare, "scope": map[string]any{"peer": []string{scope}}})
 	}
 	for _, target := range []string{lead, worker} {
-		rec := grant(target, fh.peer.id.ID())
+		rec := grant(target, fh.Peer.Id.ID())
 		require.Equal(t, 403, rec.Code, rec.Body.String())
 		require.Contains(t, rec.Body.String(), "scope_not_attenuated")
 	}
@@ -178,10 +178,10 @@ func TestFederation_NodeGroupDelegationPreservesLivePredicate(t *testing.T) {
 	rec = grant(worker, "group:rigs/builders")
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	share := func() *httptest.ResponseRecorder {
-		return agentReq(t, fh.f, worker, http.MethodPost, "/v1/federation/share-agent", map[string]any{"peer": "bob", "agent": "self", "group": "builders"})
+		return agentReq(t, fh.F, worker, http.MethodPost, "/v1/federation/share-agent", map[string]any{"peer": "bob", "agent": "self", "group": "builders"})
 	}
 	require.Equal(t, 200, share().Code)
-	rec = fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
+	rec = fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/nodes/groups/rigs/members", map[string]any{"peer": "bob"})
 	require.Equal(t, 200, rec.Code)
 	require.Equal(t, 403, share().Code, "delegated scope must keep tracking membership")
 }

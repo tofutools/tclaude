@@ -1,7 +1,6 @@
 package agentd_test
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -124,9 +123,4 @@ func TestReincarnate_OpenCodeHandoffSendFailureKeepsPredecessor(t *testing.T) {
 	assert.Equal(t, spawned.ConvID, current, "the predecessor stays the agent's live conversation")
 	assert.True(t, f.World.Tmux.IsAlive(spawned.TmuxSession), "the predecessor's pane is untouched")
 	assert.Equal(t, sessionsBefore, len(f.World.Tmux.Sessions()), "the failed successor's pane was stopped")
-}
-
-func decodeJSONInto(t *testing.T, raw []byte, v any) {
-	t.Helper()
-	require.NoError(t, json.Unmarshal(raw, v), "body=%s", raw)
 }

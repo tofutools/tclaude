@@ -112,7 +112,7 @@ func TestDashboardBoardTargetsArchiveAndCatalog(t *testing.T) {
 	require.Equal(t, 409, call("POST", base+"/import", opts).Code)
 	require.NoDirExists(t, filepath.Join(fresh, "demo"))
 	agentRequest := agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/federation/boards"+base+"/preview", map[string]any{"custom_dir": custom, "skill_targets": []string{"custom"}}), "agent")
-	require.Equal(t, 403, testharness.Serve(fh.f.Mux, agentRequest).Code, "agents cannot select custom directories")
+	require.Equal(t, 403, testharness.Serve(fh.F.Mux, agentRequest).Code, "agents cannot select custom directories")
 	for _, exec := range []bool{false, true} {
 		path := base + "/archive"
 		if exec {

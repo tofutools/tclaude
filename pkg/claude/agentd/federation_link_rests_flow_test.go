@@ -16,7 +16,7 @@ import (
 // group's list and in the dashboard.
 func TestFederation_LinkListSaysWhatRests(t *testing.T) {
 	fh := newFedHarness(t)
-	f, bob := fh.f, fh.peer.id.ID()
+	f, bob := fh.F, fh.Peer.Id.ID()
 	g := f.HaveGroup("web")
 	out, in := openTwoWayLink(t, fh, g.Name, nil)
 	dash := agentd.BuildDashboardHandlerForTest()

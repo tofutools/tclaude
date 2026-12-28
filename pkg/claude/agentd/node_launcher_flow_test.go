@@ -117,13 +117,13 @@ func TestNodeLauncherPeerAccess(t *testing.T) {
 	fh := newFedHarness(t)
 	l, fs, _ := testAppLauncher("linux")
 	t.Cleanup(agentd.SetAppLauncherForTest(l))
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()
 	}
 	grant := func(slug string) {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: slug}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: slug}))
 	}
 	code, _ := call("GET", "/api/node/launcher", nil)
 	require.Equal(t, 403, code)

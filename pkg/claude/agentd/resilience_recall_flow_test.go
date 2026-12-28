@@ -20,7 +20,7 @@ import (
 // for, and only one it holds.
 func TestResilience_CustodianReturnsHeldSnapshotOnRecall(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": "snapshots.receive"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	held := fedSendSnapshot(t, p, fedSealed(t, "bob's agent"), time.Now().UTC().Truncate(time.Second), 3)
@@ -28,9 +28,9 @@ func TestResilience_CustodianReturnsHeldSnapshotOnRecall(t *testing.T) {
 	fedEventually(t, "snapshot held", func() bool { return len(fedHeld(t, f).Held) == 1 })
 
 	recall := func(agent string) *proto.Envelope {
-		env := p.envelope(proto.KindResilienceRecall, proto.Endpoint{}, proto.ResilienceRecallPayload{Recall: proto.NewEnvelopeID(), SourceAgent: agent})
+		env := p.Envelope(proto.KindResilienceRecall, proto.Endpoint{}, proto.ResilienceRecallPayload{Recall: proto.NewEnvelopeID(), SourceAgent: agent})
 		env.From.Agent = ""
-		p.send(env)
+		p.Send(env)
 		return env
 	}
 	missing := recall("agt_notheld000000000000000000")
@@ -42,7 +42,7 @@ func TestResilience_CustodianReturnsHeldSnapshotOnRecall(t *testing.T) {
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, asked.ID).Status)
 	var returned bundletransfer.Descriptor
 	fedEventually(t, "returned snapshot offered", func() bool {
-		for _, e := range p.envelopes(proto.KindBundleOffer) {
+		for _, e := range p.Envelopes(proto.KindBundleOffer) {
 			if e.DecodePayload(&returned) == nil && returned.Type == bundletransfer.SnapshotReturn.Name {
 				return true
 			}
@@ -61,7 +61,7 @@ func TestResilience_CustodianReturnsHeldSnapshotOnRecall(t *testing.T) {
 // once, and recovers from it.
 func TestResilience_OriginRecallsAndRecovers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("recovered")
 	const conv = "019fe740-43a4-7023-b8ae-1ee64459f2e7"
 	f.HaveAliveSession(conv, "origin", "origin-pane", testutil.CanonicalTempDir(t))
@@ -71,9 +71,9 @@ func TestResilience_OriginRecallsAndRecovers(t *testing.T) {
 	require.NoError(t, err)
 
 	// The policy's snapshot is what bob holds.
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{ResilienceSnapshots: 1}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{ResilienceSnapshots: 1}))
 	fedEventually(t, "peer catalog stored", func() bool {
-		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		raw, _, _ := db.GetFederationCatalog(p.Id.ID())
 		return containsJSON(raw, `"resilience_snapshots":1`)
 	})
 	rec := fedHuman(t, f, http.MethodPost, "/v1/resilience/policies", map[string]any{"target": conv, "every": "1h", "to": "peer:bob", "keep": 3})
@@ -85,7 +85,7 @@ func TestResilience_OriginRecallsAndRecovers(t *testing.T) {
 	resilienceRun(t, f, policy.ID)
 	var sent bundletransfer.Descriptor
 	fedEventually(t, "snapshot sent", func() bool {
-		for _, e := range p.envelopes(proto.KindBundleOffer) {
+		for _, e := range p.Envelopes(proto.KindBundleOffer) {
 			if e.DecodePayload(&sent) == nil && sent.Type == bundletransfer.Snapshot.Name {
 				return true
 			}
@@ -98,9 +98,9 @@ func TestResilience_OriginRecallsAndRecovers(t *testing.T) {
 	ask := map[string]any{"from": "peer:bob", "source_agent": agentID}
 	rec = fedHuman(t, f, http.MethodPost, "/v1/resilience/recalls", ask)
 	require.Equal(t, 409, rec.Code, rec.Body.String())
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{ResilienceSnapshots: 2}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{ResilienceSnapshots: 2}))
 	fedEventually(t, "peer catalog v2", func() bool {
-		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		raw, _, _ := db.GetFederationCatalog(p.Id.ID())
 		return containsJSON(raw, `"resilience_snapshots":2`)
 	})
 	rec = testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/resilience/recalls", ask), "agent-caller"))
@@ -111,16 +111,16 @@ func TestResilience_OriginRecallsAndRecovers(t *testing.T) {
 		ID string `json:"id"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &recall))
-	fedEventually(t, "recall reaches the custodian", func() bool { return len(p.envelopes(proto.KindResilienceRecall)) == 1 })
+	fedEventually(t, "recall reaches the custodian", func() bool { return len(p.Envelopes(proto.KindResilienceRecall)) == 1 })
 
 	sendReturn := func(recallID, agent string, raw []byte) bundletransfer.Descriptor {
 		d := bundletransfer.New(bundletransfer.SnapshotReturn, raw, "Returned", time.Now().Add(time.Hour))
 		// The custodian's claimed time is not trusted; the signed one is.
 		d.Return = &bundletransfer.ReturnIntent{Recall: recallID, SourceAgent: agent, Offer: sent.ID, TakenAt: time.Now().Add(48 * time.Hour)}
-		env := p.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+		env := p.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 		env.From.Agent = ""
 		env.ID = d.ID
-		p.send(env)
+		p.Send(env)
 		return d
 	}
 	// Only an answer to an outstanding recall of that agent is admitted.

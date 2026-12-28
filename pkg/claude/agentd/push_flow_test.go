@@ -7,12 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -26,187 +24,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// fakePush is one push as the fake push service received it, decrypted
-// with the device's private key.
-type fakePush struct {
-	Device  string
-	Header  http.Header
-	Claims  map[string]any
-	Payload notify.PushPayload
-}
-
-// fakePushService stands in for a browser vendor's push service. It checks
-// each push's VAPID signature against the key it carries, decrypts the body
-// with the subscribed device's private key, and answers with the status set
-// for that device (201 by default).
-type fakePushService struct {
-	t       *testing.T
-	srv     *httptest.Server
-	mu      sync.Mutex
-	devices map[string]*fakeDevice
-	status  map[string]int
-	retry   map[string]string
-	got     []fakePush
-	now     func() time.Time
-}
-
-// fakeDevice is a browser's half of a subscription.
-type fakeDevice struct {
-	name string
-	key  *ecdh.PrivateKey
-	auth []byte
-}
-
-func newFakePushService(t *testing.T, now func() time.Time) *fakePushService {
-	t.Helper()
-	s := &fakePushService{t: t, devices: map[string]*fakeDevice{}, status: map[string]int{}, retry: map[string]string{}, now: now}
-	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.serve))
-	t.Cleanup(s.srv.Close)
-	host, _, _ := strings.Cut(strings.TrimPrefix(s.srv.URL, "https://"), ":")
-	t.Cleanup(agentd.SetPushTransportForTest(s.srv.Client(), host))
-	return s
-}
-
-func (s *fakePushService) serve(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/push/")
-	s.mu.Lock()
-	dev := s.devices[name]
-	status, retry := s.status[name], s.retry[name]
-	s.mu.Unlock()
-	if dev == nil {
-		http.Error(w, "unknown subscription", http.StatusNotFound)
-		return
-	}
-	claims, err := webpush.VerifyAuthorization(r.Header.Get("Authorization"), s.srv.URL, s.now())
-	if err != nil {
-		s.t.Errorf("push to %s: VAPID: %v", name, err)
-		http.Error(w, "bad vapid", http.StatusUnauthorized)
-		return
-	}
-	if r.Header.Get("Content-Encoding") != "aes128gcm" {
-		s.t.Errorf("push to %s: Content-Encoding %q", name, r.Header.Get("Content-Encoding"))
-	}
-	body, _ := io.ReadAll(r.Body)
-	plain, err := webpush.Decrypt(body, dev.key, dev.auth)
-	if err != nil {
-		s.t.Errorf("push to %s does not decrypt with the device's key: %v", name, err)
-		http.Error(w, "bad body", http.StatusBadRequest)
-		return
-	}
-	var payload notify.PushPayload
-	require.NoError(s.t, json.Unmarshal(plain, &payload), "plaintext: %s", plain)
-	s.mu.Lock()
-	s.got = append(s.got, fakePush{Device: name, Header: r.Header.Clone(), Claims: claims, Payload: payload})
-	s.mu.Unlock()
-	if retry != "" {
-		w.Header().Set("Retry-After", retry)
-	}
-	if status == 0 {
-		status = http.StatusCreated
-	}
-	w.WriteHeader(status)
-}
-
-// pushes returns what arrived so far and forgets it.
-func (s *fakePushService) pushes() []fakePush {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := s.got
-	s.got = nil
-	return out
-}
-
-func (s *fakePushService) answer(device string, status int, retryAfter string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.status[device], s.retry[device] = status, retryAfter
-}
-
-// subscribe makes a device and subscribes it through the dashboard the way
-// the service worker will: fetch the key, then post the subscription. It
-// returns the device id.
-func (s *fakePushService) subscribe(t *testing.T, dashboard http.Handler, name string) int64 {
-	t.Helper()
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	auth := make([]byte, 16)
-	_, _ = rand.Read(auth)
-	s.mu.Lock()
-	s.devices[name] = &fakeDevice{name: name, key: key, auth: auth}
-	s.mu.Unlock()
-
-	rec := testharness.Serve(dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/key", nil))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = testharness.Serve(dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
-		"endpoint": s.srv.URL + "/push/" + name,
-		"keys": map[string]string{
-			"p256dh": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
-			"auth":   base64.RawURLEncoding.EncodeToString(auth),
-		},
-		"label": name,
-	}))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var out struct {
-		Device struct {
-			ID int64 `json:"id"`
-		} `json:"device"`
-		New bool `json:"new"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-	require.True(t, out.New)
-	return out.Device.ID
-}
-
-// pushFixture is a flow with notifications on, a pinned push clock, and a
-// fake push service.
-type pushFixture struct {
-	f         *testharness.Flow
-	dashboard http.Handler
-	svc       *fakePushService
-	mu        sync.Mutex
-	now       time.Time
-}
-
 func newPushFixture(t *testing.T) *pushFixture {
 	t.Helper()
 	return newPushFixtureOn(t, newFlow(t))
-}
-
-// newPushFixtureOn is newPushFixture on a flow some other fixture made.
-func newPushFixtureOn(t *testing.T, f *testharness.Flow) *pushFixture {
-	t.Helper()
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	p := &pushFixture{f: f, now: time.Now()}
-	clock := func() time.Time {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		return p.now
-	}
-	t.Cleanup(agentd.SetPushClockForTest(clock))
-	t.Cleanup(notify.SetPushClockForTest(clock))
-	cfg, err := config.Load()
-	require.NoError(t, err)
-	cfg.Notifications.Enabled = true
-	require.NoError(t, config.Save(cfg))
-	p.dashboard = agentd.BuildDashboardHandlerForTest()
-	p.svc = newFakePushService(t, clock)
-	return p
-}
-
-func (p *pushFixture) advance(d time.Duration) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.now = p.now.Add(d)
-}
-
-// pushState reads GET /api/push.
-func (p *pushFixture) pushState(t *testing.T) map[string]any {
-	t.Helper()
-	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodGet, "/api/push", nil))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var st map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &st))
-	return st
 }
 
 // Scenario: the operator subscribed their phone, and an agent asks for sudo.
@@ -214,11 +34,11 @@ func (p *pushFixture) pushState(t *testing.T) map[string]any {
 // which permission, and nothing of the request itself.
 func TestPush_AccessRequestReachesThePhoneWithoutTheRequest(t *testing.T) {
 	p := newPushFixture(t)
-	phone := p.svc.subscribe(t, p.dashboard, "phone")
+	phone := p.Svc.Subscribe(t, p.Dashboard, "phone")
 	require.Positive(t, phone)
 
 	const conv = "push-sudo-aaaa-bbbb-1111"
-	p.f.HaveConvWithTitle(conv, "worker")
+	p.F.HaveConvWithTitle(conv, "worker")
 	ctx, hangUp := context.WithCancel(context.Background())
 	t.Cleanup(hangUp)
 	done := make(chan struct{})
@@ -227,14 +47,14 @@ func TestPush_AccessRequestReachesThePhoneWithoutTheRequest(t *testing.T) {
 		r := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/sudo", map[string]any{
 			"slugs": []string{"groups.create"}, "duration": "15m", "reason": "make the sudo-mobile group",
 		}).WithContext(ctx), conv)
-		testharness.Serve(p.f.Mux, r)
+		testharness.Serve(p.F.Mux, r)
 	}()
-	pendingAccessRequest(t, p.dashboard, "sudo.groups.create")
+	pendingAccessRequest(t, p.Dashboard, "sudo.groups.create")
 
 	var got []fakePush
 	require.Eventually(t, func() bool {
 		agentd.DrainPushForTest()
-		got = append(got, p.svc.pushes()...)
+		got = append(got, p.Svc.Pushes()...)
 		return len(got) > 0
 	}, 10*time.Second, 5*time.Millisecond, "the access request must be pushed")
 	require.Len(t, got, 1)
@@ -255,7 +75,7 @@ func TestPush_AccessRequestReachesThePhoneWithoutTheRequest(t *testing.T) {
 	hangUp()
 	<-done
 
-	devices := p.pushState(t)["devices"].([]any)
+	devices := p.PushState(t)["devices"].([]any)
 	require.Len(t, devices, 1)
 	assert.NotEmpty(t, devices[0].(map[string]any)["last_ok_at"], "the device shows when it last got a push")
 }
@@ -265,11 +85,11 @@ func TestPush_AccessRequestReachesThePhoneWithoutTheRequest(t *testing.T) {
 // it on for push sends it, and content-free mode sends no text at all.
 func TestPush_CategoriesAndContentFree(t *testing.T) {
 	p := newPushFixture(t)
-	p.svc.subscribe(t, p.dashboard, "phone")
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
 	const conv = "push-cat-aaaa-bbbb-2222"
-	p.f.HaveConvWithTitle(conv, "worker")
+	p.F.HaveConvWithTitle(conv, "worker")
 
-	st := p.pushState(t)
+	st := p.PushState(t)
 	cats := st["categories"].(map[string]any)
 	// On by default: an agent waiting on the operator. Off: the rest.
 	for cat, want := range map[string]bool{
@@ -281,19 +101,19 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 	assert.Equal(t, false, st["content_free"])
 
 	transition := func(session, to string) {
-		notify.OnStateTransition(session, conv, "working", to, p.f.TestCwd("proj"), "worker", "codex")
+		notify.OnStateTransition(session, conv, "working", to, p.F.TestCwd("proj"), "worker", "codex")
 		agentd.DrainPushForTest()
 	}
 	transition("sess-push-1", "idle")
-	assert.Empty(t, p.svc.pushes(), "idle is off for push, though the desktop's rule is on")
+	assert.Empty(t, p.Svc.Pushes(), "idle is off for push, though the desktop's rule is on")
 
 	setPush := func(body map[string]any) {
-		rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", body))
+		rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", body))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	}
 	setPush(map[string]any{"categories": map[string]bool{"idle": true}})
 	transition("sess-push-2", "idle")
-	got := p.svc.pushes()
+	got := p.Svc.Pushes()
 	require.Len(t, got, 1)
 	assert.Equal(t, "Codex: Idle", got[0].Payload.Title)
 	assert.Equal(t, "worker", got[0].Payload.Body)
@@ -301,7 +121,7 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 
 	setPush(map[string]any{"content_free": true})
 	transition("sess-push-3", "awaiting_input")
-	got = p.svc.pushes()
+	got = p.Svc.Pushes()
 	require.Len(t, got, 1)
 	assert.Empty(t, got[0].Payload.Title, "content-free: the push service carries no text")
 	assert.Empty(t, got[0].Payload.Body)
@@ -317,9 +137,9 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 	cfg.Notifications.Enabled = false
 	require.NoError(t, config.Save(cfg))
 	transition("sess-push-4", "awaiting_input")
-	assert.Empty(t, p.svc.pushes(), "the master switch silences push too")
+	assert.Empty(t, p.Svc.Pushes(), "the master switch silences push too")
 
-	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": map[string]bool{"bogus": true}}))
+	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": map[string]bool{"bogus": true}}))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
@@ -328,15 +148,15 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 // push again once the wait is over, not before.
 func TestPush_GoneDeviceIsRemovedAndBusyServiceRetried(t *testing.T) {
 	p := newPushFixture(t)
-	gone := p.svc.subscribe(t, p.dashboard, "old-phone")
-	busy := p.svc.subscribe(t, p.dashboard, "tablet")
-	p.svc.answer("old-phone", http.StatusGone, "")
-	p.svc.answer("tablet", http.StatusServiceUnavailable, "30")
+	gone := p.Svc.Subscribe(t, p.Dashboard, "old-phone")
+	busy := p.Svc.Subscribe(t, p.Dashboard, "tablet")
+	p.Svc.Answer("old-phone", http.StatusGone, "")
+	p.Svc.Answer("tablet", http.StatusServiceUnavailable, "30")
 
-	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
+	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, 2, agentd.DrainPushForTest())
-	first := p.svc.pushes()
+	first := p.Svc.Pushes()
 	require.Len(t, first, 2)
 	assert.Equal(t, "tclaude: test notification", first[0].Payload.Title)
 
@@ -346,12 +166,12 @@ func TestPush_GoneDeviceIsRemovedAndBusyServiceRetried(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, dev.LastError, "503")
 
-	p.advance(29 * time.Second)
+	p.Advance(29 * time.Second)
 	assert.Zero(t, agentd.DrainPushForTest(), "not before Retry-After")
-	p.svc.answer("tablet", http.StatusCreated, "")
-	p.advance(2 * time.Second)
+	p.Svc.Answer("tablet", http.StatusCreated, "")
+	p.Advance(2 * time.Second)
 	assert.Equal(t, 1, agentd.DrainPushForTest())
-	again := p.svc.pushes()
+	again := p.Svc.Pushes()
 	require.Len(t, again, 1)
 	assert.Equal(t, first[1].Payload.Tag, again[0].Payload.Tag, "the same push, retried")
 	dev, err = db.GetPushSubscription(busy)
@@ -359,14 +179,14 @@ func TestPush_GoneDeviceIsRemovedAndBusyServiceRetried(t *testing.T) {
 	assert.Empty(t, dev.LastError, "a delivery clears the error")
 
 	// A test push to one device reaches only it; removing it leaves none.
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", map[string]any{"device": busy}))
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", map[string]any{"device": busy}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	agentd.DrainPushForTest()
-	require.Len(t, p.svc.pushes(), 1)
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodDelete, "/api/push/devices/"+strconv.FormatInt(busy, 10), nil))
+	require.Len(t, p.Svc.Pushes(), 1)
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodDelete, "/api/push/devices/"+strconv.FormatInt(busy, 10), nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Empty(t, p.pushState(t)["devices"])
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
+	assert.Empty(t, p.PushState(t)["devices"])
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
 	assert.Equal(t, http.StatusConflict, rec.Code, "no device left to test")
 }
 
@@ -375,17 +195,17 @@ func TestPush_GoneDeviceIsRemovedAndBusyServiceRetried(t *testing.T) {
 // is refused up front.
 func TestPush_SubscribeRefusesEndpointsThatAreNotPushServices(t *testing.T) {
 	p := newPushFixture(t)
-	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/key", nil))
+	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/key", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	key, _ := ecdh.P256().GenerateKey(rand.Reader)
 	for _, endpoint := range []string{"https://192.168.1.10/admin", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.attacker.example/x"} {
-		rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
+		rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
 			"endpoint": endpoint,
 			"keys":     map[string]string{"p256dh": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), "auth": base64.RawURLEncoding.EncodeToString(make([]byte, 16))},
 		}))
 		assert.Equal(t, http.StatusBadRequest, rec.Code, endpoint)
 	}
-	assert.Empty(t, p.pushState(t)["devices"])
+	assert.Empty(t, p.PushState(t)["devices"])
 }
 
 // Scenario: the controls are the operator's. An agent on the socket is
@@ -396,7 +216,7 @@ func TestPush_ControlsAreTheOperatorsOnly(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	const conv = "push-agent-aaaa-bbbb-3333"
-	fh.f.HaveConvWithTitle(conv, "worker")
+	fh.F.HaveConvWithTitle(conv, "worker")
 
 	routes := []struct{ method, path string }{
 		{http.MethodGet, "/v1/push"},
@@ -408,16 +228,16 @@ func TestPush_ControlsAreTheOperatorsOnly(t *testing.T) {
 		{http.MethodPost, "/v1/push/reset-keys"},
 	}
 	for _, rt := range routes {
-		rec := testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, rt.method, rt.path, map[string]any{}), conv))
+		rec := testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, rt.method, rt.path, map[string]any{}), conv))
 		assert.Equal(t, http.StatusForbidden, rec.Code, "an agent is refused %s %s: %s", rt.method, rt.path, rec.Body.String())
 	}
-	rec := testharness.Serve(fh.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/push", nil)))
+	rec := testharness.Serve(fh.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/push", nil)))
 	assert.Equal(t, http.StatusOK, rec.Code, "the operator's CLI reads the state: %s", rec.Body.String())
-	rec = testharness.Serve(fh.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/push/config", map[string]any{"categories": map[string]bool{"idle": true}})))
+	rec = testharness.Serve(fh.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/push/config", map[string]any{"categories": map[string]bool{"idle": true}})))
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	for _, rt := range routes {
 		path := "/api" + strings.TrimPrefix(rt.path, "/v1")
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, rt.method, path, map[string]any{}))
@@ -451,7 +271,7 @@ func drainPushes(t *testing.T, svc *fakePushService, n int) []fakePush {
 	require.Eventually(t, func() bool {
 		agentd.WaitForBackgroundForTest()
 		agentd.DrainPushForTest()
-		got = append(got, svc.pushes()...)
+		got = append(got, svc.Pushes()...)
 		return len(got) >= n
 	}, 10*time.Second, 5*time.Millisecond, "want %d push(es)", n)
 	return got
@@ -464,7 +284,7 @@ func drainPushes(t *testing.T, svc *fakePushService, n int) []fakePush {
 func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	h := newTaskboardAssignFlow(t)
 	p := newPushFixtureOn(t, h.f)
-	p.svc.subscribe(t, p.dashboard, "phone")
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
 	require.NoError(t, db.GrantAgentPermission(h.worker, agentd.PermHumanNotify, "test"))
 
 	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Lane tint"})
@@ -472,7 +292,7 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	code, body := h.askOn(h.worker, task.ID, map[string]any{"title": "Lane colour?", "body": "secret context",
 		"options": []map[string]any{{"label": "Amber"}, {"label": "Teal"}}})
 	require.Equal(t, http.StatusCreated, code, body)
-	got := drainPushes(t, p.svc, 1)
+	got := drainPushes(t, p.Svc, 1)
 	require.Len(t, got, 1)
 	assert.Equal(t, "tclaude: Lane colour?", got[0].Payload.Title)
 	assert.Contains(t, got[0].Payload.Body, "crew")
@@ -480,12 +300,12 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	assert.Equal(t, "high", got[0].Header.Get("Urgency"))
 
 	// A task made for a question asks it too, in a new window.
-	p.advance(2 * time.Minute)
+	p.Advance(2 * time.Minute)
 	rec = h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{
 		"title": "Ship on Friday?", "question": map[string]any{"options": []map[string]any{{"label": "Yes"}, {"label": "No"}}},
 	})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	got = drainPushes(t, p.svc, 1)
+	got = drainPushes(t, p.Svc, 1)
 	assert.Equal(t, "tclaude: Ship on Friday?", got[0].Payload.Title, "a new window: the question itself")
 
 	notifyHuman := func(body map[string]any) int64 {
@@ -500,11 +320,11 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	notifyHuman(map[string]any{"subject": "Status", "body": "CI is green."})
 	agentd.WaitForBackgroundForTest()
 	agentd.DrainPushForTest()
-	assert.Empty(t, p.svc.pushes(), "a plain message is off for push by default")
+	assert.Empty(t, p.Svc.Pushes(), "a plain message is off for push by default")
 
-	p.advance(2 * time.Minute)
+	p.Advance(2 * time.Minute)
 	id := notifyHuman(map[string]any{"subject": "Layout?", "body": "Pick one.", "options": []string{"Tabs", "Sidebar"}})
-	got = drainPushes(t, p.svc, 1)
+	got = drainPushes(t, p.Svc, 1)
 	assert.Equal(t, "tclaude: Layout?", got[0].Payload.Title, "a decision card waits on the operator")
 	assert.Equal(t, fmt.Sprintf("/?decide=%d", id), got[0].Payload.URL, "a tap opens the decision's form")
 	assert.NotContains(t, got[0].Payload.Body, "Pick one.")
@@ -516,24 +336,24 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 // few, instead of failing silently forever.
 func TestPush_StaleKeyRefusedAndRejectingDevicePruned(t *testing.T) {
 	p := newPushFixture(t)
-	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/key", nil))
+	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/key", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	other, err := webpush.NewVAPID()
 	require.NoError(t, err)
 	key, _ := ecdh.P256().GenerateKey(rand.Reader)
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
-		"endpoint":               p.svc.srv.URL + "/push/stale",
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
+		"endpoint":               p.Svc.Srv.URL + "/push/stale",
 		"keys":                   map[string]string{"p256dh": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), "auth": base64.RawURLEncoding.EncodeToString(make([]byte, 16))},
 		"application_server_key": other.PublicKey(),
 	}))
 	assert.Equal(t, http.StatusConflict, rec.Code, "a subscription for another key is refused: %s", rec.Body.String())
 
-	id := p.svc.subscribe(t, p.dashboard, "phone")
-	p.svc.answer("phone", http.StatusForbidden, "")
+	id := p.Svc.Subscribe(t, p.Dashboard, "phone")
+	p.Svc.Answer("phone", http.StatusForbidden, "")
 	for i := range 5 {
 		_, err := db.GetPushSubscription(id)
 		require.NoError(t, err, "still subscribed before refusal %d", i+1)
-		rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
+		rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		require.Equal(t, 1, agentd.DrainPushForTest())
 	}
@@ -548,28 +368,28 @@ func TestPush_StaleKeyRefusedAndRejectingDevicePruned(t *testing.T) {
 func TestPush_QuestionsCollapsePerAsker(t *testing.T) {
 	h := newTaskboardAssignFlow(t)
 	p := newPushFixtureOn(t, h.f)
-	p.svc.subscribe(t, p.dashboard, "phone")
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
 	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Lane tint"})
 	task := h.task(rec, http.StatusCreated)
 	ask := func(title string) fakePush {
 		code, body := h.askOn(h.worker, task.ID, map[string]any{"title": title, "options": []map[string]any{{"label": "Yes"}, {"label": "No"}}})
 		require.Equal(t, http.StatusCreated, code, body)
-		return drainPushes(t, p.svc, 1)[0]
+		return drainPushes(t, p.Svc, 1)[0]
 	}
 	first := ask("Amber?")
 	assert.Equal(t, "tclaude: Amber?", first.Payload.Title)
-	p.advance(20 * time.Second)
+	p.Advance(20 * time.Second)
 	second := ask("Teal?")
 	assert.Equal(t, first.Payload.Tag, second.Payload.Tag, "a repeat replaces the first notification")
 	assert.Equal(t, first.Header.Get("Topic"), second.Header.Get("Topic"))
 	assert.Equal(t, "tclaude: 2 questions from tb-worker-2222 · crew", second.Payload.Title)
 	assert.Equal(t, "Latest: Teal?", second.Payload.Body)
-	p.advance(50 * time.Second)
+	p.Advance(50 * time.Second)
 	third := ask("Mauve?")
 	assert.Equal(t, first.Payload.Tag, third.Payload.Tag, "the window runs on from the latest question")
 	assert.Contains(t, third.Payload.Title, "3 questions")
 
-	p.advance(61 * time.Second)
+	p.Advance(61 * time.Second)
 	fresh := ask("Grey?")
 	assert.NotEqual(t, first.Payload.Tag, fresh.Payload.Tag, "after a quiet minute a question alerts afresh")
 	assert.Equal(t, "tclaude: Grey?", fresh.Payload.Title)
@@ -584,13 +404,13 @@ func TestPush_CarriesTheBrowserQueueID(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Notifications.Delivery = config.NotifyDeliveryBrowser
 	require.NoError(t, config.Save(cfg))
-	p.svc.subscribe(t, p.dashboard, "phone")
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
 	const conv = "push-bn-aaaa-bbbb-4444"
-	p.f.HaveConvWithTitle(conv, "worker")
+	p.F.HaveConvWithTitle(conv, "worker")
 
-	notify.OnStateTransition("sess-bn-1", conv, "working", "awaiting_permission", p.f.TestCwd("proj"), "worker", "claude")
+	notify.OnStateTransition("sess-bn-1", conv, "working", "awaiting_permission", p.F.TestCwd("proj"), "worker", "claude")
 	agentd.DrainPushForTest()
-	got := p.svc.pushes()
+	got := p.Svc.Pushes()
 	require.Len(t, got, 1)
 	banners, _, err := db.ListBrowserNotificationsSince(0)
 	require.NoError(t, err)
@@ -606,18 +426,18 @@ func TestPush_CarriesTheBrowserQueueID(t *testing.T) {
 // for an old key (it would otherwise get a 409 and subscribe anew).
 func TestPush_RefreshMovesARotatedDeviceAndNeverRevivesARemovedOne(t *testing.T) {
 	p := newPushFixture(t)
-	id := p.svc.subscribe(t, p.dashboard, "phone")
+	id := p.Svc.Subscribe(t, p.Dashboard, "phone")
 
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	auth := make([]byte, 16)
 	_, _ = rand.Read(auth)
-	p.svc.mu.Lock()
-	p.svc.devices["phone-rotated"] = &fakeDevice{name: "phone-rotated", key: key, auth: auth}
-	p.svc.mu.Unlock()
+	p.Svc.Mu.Lock()
+	p.Svc.Devices["phone-rotated"] = &fakeDevice{Name: "phone-rotated", Key: key, Auth: auth}
+	p.Svc.Mu.Unlock()
 	refresh := func(endpoint, old, appKey string) *httptest.ResponseRecorder {
-		return testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
-			"endpoint":               p.svc.srv.URL + "/push/" + endpoint,
+		return testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/devices", map[string]any{
+			"endpoint":               p.Svc.Srv.URL + "/push/" + endpoint,
 			"keys":                   map[string]string{"p256dh": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), "auth": base64.RawURLEncoding.EncodeToString(auth)},
 			"refresh":                true,
 			"old_endpoint":           old,
@@ -625,7 +445,7 @@ func TestPush_RefreshMovesARotatedDeviceAndNeverRevivesARemovedOne(t *testing.T)
 		}))
 	}
 
-	rec := refresh("phone-rotated", p.svc.srv.URL+"/push/phone", "")
+	rec := refresh("phone-rotated", p.Svc.Srv.URL+"/push/phone", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var out struct {
 		Device struct {
@@ -636,18 +456,18 @@ func TestPush_RefreshMovesARotatedDeviceAndNeverRevivesARemovedOne(t *testing.T)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	assert.Equal(t, id, out.Device.ID, "the same device, moved")
 	assert.False(t, out.New)
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/test", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	got := drainPushes(t, p.svc, 1)
+	got := drainPushes(t, p.Svc, 1)
 	assert.Equal(t, "phone-rotated", got[0].Device)
 
-	rec = testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodDelete, "/api/push/devices/"+strconv.FormatInt(id, 10), nil))
+	rec = testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodDelete, "/api/push/devices/"+strconv.FormatInt(id, 10), nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	other, err := webpush.NewVAPID()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusNotFound, refresh("phone-rotated", "", "").Code, "a removed device stays removed")
 	assert.Equal(t, http.StatusNotFound, refresh("phone-rotated", "", other.PublicKey()).Code,
 		"an old-key subscription of a removed device gets 404, not the 409 that re-subscribes")
-	assert.Equal(t, http.StatusNotFound, refresh("phone-rotated", p.svc.srv.URL+"/push/phone", "").Code,
+	assert.Equal(t, http.StatusNotFound, refresh("phone-rotated", p.Svc.Srv.URL+"/push/phone", "").Code,
 		"naming a removed old endpoint does not revive it")
 }

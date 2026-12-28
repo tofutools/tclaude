@@ -12,10 +12,10 @@ description: Set up Go + Node and run the Go test suite, whole or as one shard.
 inputs:
   shard:
     description: >-
-      Which slice to run: all | agentd | jstest | process | sandbox | rest |
-      rest-all (rest + process + sandbox in one job).
+      Which slice to run: all | agentd | flowtest | jstest | process | sandbox |
+      rest | rest-all (rest + flowtest + process + sandbox in one job).
       The named shards isolate the measured heavyweights (agentd's large
-      flow-test binary, jstest's 124 Node suites, the process tree's CPU-bound
+      flow-test binary, the flow tests in packages of their own, jstest's 124 Node suites, the process tree's CPU-bound
       packages) and the sandbox packages that modify their environment;
       `rest` is derived by subtracting the named shards' own `go list` output
       from the full package list, so the partition is exact by construction
@@ -64,11 +64,12 @@ runs:
     # key: a self-hosted runner keeps its own build cache, and preparing a
     # snapshot would delete every entry the job did not use from it.
     - name: Restore shard build cache
-      if: runner.environment != 'self-hosted' && (inputs.shard == 'agentd' || inputs.shard == 'sandbox')
+      if: runner.environment != 'self-hosted' && (inputs.shard == 'agentd' || inputs.shard == 'flowtest' || inputs.shard == 'sandbox')
       id: build-cache
       uses: ./.github/actions/test-build-cache
       with:
-        shard: ${{ inputs.shard }}
+        # flowtest needs what agentd's tests need, and saves nothing itself.
+        shard: ${{ inputs.shard == 'flowtest' && 'agentd' || inputs.shard }}
         race: ${{ inputs.race }}
 
     # The start of this shard's use of the build cache. On a main release
@@ -117,10 +118,17 @@ runs:
           all) pkgs="./..." ;;
           agentd)
             pkgs="./pkg/claude/agentd"
-            # One test binary holding every daemon flow test, run as
+            # One test binary, run as
             # 2-per-core concurrent processes (scripts/ci/agentd-tests.py),
             # each a few minutes long. A per-test watchdog (120s) names a
             # hang long before this per-process backstop is reached.
+            timeout="-timeout=10m"
+            ;;
+          flowtest)
+            # The daemon's flow tests in packages of their own. Not in the
+            # agentd shard: they need agentd compiled without its inner tests,
+            # which that shard doesn't otherwise do.
+            pkgs="./pkg/claude/daemon/flowtest/..."
             timeout="-timeout=10m"
             ;;
           jstest)
@@ -155,13 +163,13 @@ runs:
             # definitions, and a removed/renamed shard target fails here
             # loudly instead of silently dropping packages.
             all_pkgs="$(go list ./...)"
-            sharded_pkgs="$(go list ./pkg/claude/agentd ./pkg/claude/agentd/jstest ./pkg/claude/process/... ./pkg/claude/session/... ./pkg/claude/common/sandboxpolicy/... ./pkg/claude/sandboxassumptions/...)"
+            sharded_pkgs="$(go list ./pkg/claude/agentd ./pkg/claude/daemon/flowtest/... ./pkg/claude/agentd/jstest ./pkg/claude/process/... ./pkg/claude/session/... ./pkg/claude/common/sandboxpolicy/... ./pkg/claude/sandboxassumptions/...)"
             pkgs="$(comm -23 \
               <(printf '%s\n' "$all_pkgs" | sort) \
               <(printf '%s\n' "$sharded_pkgs" | sort))"
             ;;
           rest-all)
-            # rest + process + sandbox in one job, for runners where a job
+            # rest + flowtest + process + sandbox in one job, for runners where a job
             # slot costs more than the extra packages do (the macos-rest jobs
             # of the release workflows, and opted-in PR macOS CI).
             # Derived by subtraction, like rest.
@@ -192,15 +200,37 @@ runs:
           pkgs="$selected"
         fi
 
-        # agentd runs as several concurrent processes of one test binary,
-        # each over a slice of the test list, with a per-test hang watchdog;
-        # the runner reports each process's failures separately.
-        if [ "${{ inputs.shard }}" = agentd ]; then
-          python3 scripts/ci/test_agentd_tests.py
+        # The daemon's tests run as several concurrent processes, each over a
+        # slice of the test lists, with a per-test hang watchdog; the runner
+        # reports each process's failures separately.
+        run_daemon_tests() {
+          local dirs
+          dirs="$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "$@" | sed 's#^github.com/tofutools/tclaude/#./#')"
+          if [ -z "$dirs" ]; then return 0; fi
           export TCLAUDE_AGENTD_TEST_LOG_DIR="$RUNNER_TEMP/agentd-test-logs"
-          python3 scripts/ci/agentd-tests.py $race $timeout
-          exit 0
-        fi
+          python3 scripts/ci/agentd-tests.py $race -timeout=10m $dirs
+        }
+        flows_status=0
+        case "${{ inputs.shard }}" in
+          agentd|flowtest)
+            python3 scripts/ci/test_agentd_tests.py
+            run_daemon_tests $pkgs
+            exit 0
+            ;;
+          rest-all)
+            all_pkgs="$(go list $pkgs)"
+            flows="$(grep '/pkg/claude/daemon/flowtest' <<< "$all_pkgs" || true)"
+            pkgs="$(grep -v '/pkg/claude/daemon/flowtest' <<< "$all_pkgs" || true)"
+            if [ -n "$flows" ]; then
+              # A failure here must not keep the other packages from running.
+              set +e
+              (set -e; run_daemon_tests $flows)
+              flows_status=$?
+              set -e
+            fi
+            if [ -z "$pkgs" ]; then exit "$flows_status"; fi
+            ;;
+        esac
 
         # tcl-ha2ux1: stays until the jstest runner shutdowns are explained.
         if [ "${{ inputs.shard }}" = jstest ] && [ "$RUNNER_OS" = Linux ]; then
@@ -216,6 +246,7 @@ runs:
         else
           go test $race $timeout $pkgs
         fi
+        exit "$flows_status"
 
     - name: Slowest jstest suites
       if: always() && inputs.shard == 'jstest'
@@ -241,10 +272,10 @@ runs:
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload agentd test timings
-      if: always() && inputs.shard == 'agentd'
+      if: always() && (inputs.shard == 'agentd' || inputs.shard == 'flowtest' || inputs.shard == 'rest-all')
       uses: actions/upload-artifact@v7
       with:
-        name: agentd-test-logs-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}
+        name: ${{ inputs.shard }}-test-logs-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}
         path: ${{ runner.temp }}/agentd-test-logs/*.json
         retention-days: 7
         if-no-files-found: ignore
@@ -253,7 +284,7 @@ runs:
     # shard/platform and then prunes its predecessor; the module cache stays
     # under setup-go's existing policy. Reserve room before any parallel saves.
     - name: Check build cache budget
-      if: success() && inputs.save-build-cache == 'true' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.key != '' && steps.build-cache.outputs.cache-hit != 'true'
+      if: success() && inputs.save-build-cache == 'true' && inputs.shard != 'flowtest' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.key != '' && steps.build-cache.outputs.cache-hit != 'true'
       id: cache-budget
       shell: bash
       env:

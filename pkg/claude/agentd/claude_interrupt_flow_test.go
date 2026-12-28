@@ -79,7 +79,7 @@ func TestInterrupt_DashboardSendsEscToBusyClaudeAgent(t *testing.T) {
 // gets the Codex-only answer too: no key reaches a busy Claude Code pane.
 func TestInterrupt_EscIsNotForAgentsOrPeers(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	const conv = "019ec004-8888-2222-3333-444444444444"
 	f.HaveAliveSession(conv, "cc-busy", "tmux-cc-busy", f.World.HomeDir)
@@ -94,11 +94,11 @@ func TestInterrupt_EscIsNotForAgentsOrPeers(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code, body)
 	assert.Contains(t, body, "unsupported")
 
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
-	rec := testharness.Serve(agentd.PeerViewHandler(p.id.ID()), testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+agentID+"/interrupt", nil))
+	rec := testharness.Serve(agentd.PeerViewHandler(p.Id.ID()), testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+agentID+"/interrupt", nil))
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "unsupported")
 

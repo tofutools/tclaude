@@ -19,7 +19,7 @@ func TestPeerTemplateDeployStaysWithinItsSpawnGrants(t *testing.T) {
 		{"name": "loaded", "agents": []any{map[string]any{"name": "lead", "model": "opus"}}},
 		{"name": "crowned", "agents": []any{map[string]any{"name": "boss", "is_owner": true}}},
 	} {
-		rec := fedHuman(t, h.f, http.MethodPost, "/v1/templates", tmpl)
+		rec := fedHuman(t, h.F, http.MethodPost, "/v1/templates", tmpl)
 		require.Less(t, rec.Code, 300, rec.Body.String())
 	}
 	deploy := func(name string, body map[string]any) (int, string) {
@@ -54,23 +54,23 @@ func TestPeerTemplateDeployStaysWithinItsSpawnGrants(t *testing.T) {
 	// A per-agent profile choice reaches only a member with no launch config
 	// of its own, as the deploy applies it: it never hides the profile an
 	// agent already names.
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "prod-keys", "operator_only": true})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "prod-keys", "operator_only": true})
 	require.Less(t, rec.Code, 300, rec.Body.String())
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "open"})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/spawn-profiles", map[string]any{"name": "open"})
 	require.Less(t, rec.Code, 300, rec.Body.String())
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "pinned", "agents": []any{map[string]any{"name": "dev", "spawn_profile": "prod-keys"}}})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "pinned", "agents": []any{map[string]any{"name": "dev", "spawn_profile": "prod-keys"}}})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	h.grant(t, agentd.PermGroupsMembersSpawnProfile, "")
 	code, body = deploy("pinned", map[string]any{"group_name": "team", "agent_profiles": map[string]string{"dev": "open"}})
 	require.Equal(t, 403, code, "the operator-only profile still launches: %s", body)
 
 	// A profile it may pick, it may name.
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "opened", "agents": []any{map[string]any{"name": "dev", "spawn_profile": "open"}}})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "opened", "agents": []any{map[string]any{"name": "dev", "spawn_profile": "open"}}})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	code, body = deploy("opened", map[string]any{"group_name": "opened-team"})
 	require.Less(t, code, 300, body)
 	// Clearing the template's own context is a choice; echoing it is not.
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/templates", map[string]any{"name": "ruled", "default_context": "house rules", "agents": []any{map[string]any{"name": "dev"}}})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/templates", map[string]any{"name": "ruled", "default_context": "house rules", "agents": []any{map[string]any{"name": "dev"}}})
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	code, body = deploy("ruled", map[string]any{"group_name": "ruled-team", "context_override": ""})
 	require.Equal(t, 403, code, body)

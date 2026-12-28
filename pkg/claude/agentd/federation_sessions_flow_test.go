@@ -14,7 +14,7 @@ import (
 
 func TestFederation_SessionsExportAndTransitions(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const alice = "fed-sessions-alice"
 	f.HaveGroup("team")
 	f.HaveGroup("private")
@@ -36,7 +36,7 @@ func TestFederation_SessionsExportAndTransitions(t *testing.T) {
 	grant(agentd.PermGroupsRosterRead)
 	latest := func() proto.CatalogPayload {
 		var cat proto.CatalogPayload
-		cats := p.envelopes(proto.KindCatalog)
+		cats := p.Envelopes(proto.KindCatalog)
 		if len(cats) > 0 {
 			require.NoError(t, cats[len(cats)-1].DecodePayload(&cat))
 		}
@@ -55,7 +55,7 @@ func TestFederation_SessionsExportAndTransitions(t *testing.T) {
 	f.SetSessionStatus(alice, "awaiting_permission")
 	var waiting proto.CatalogSession
 	fedEventually(t, "prompt transition push", func() bool {
-		for _, e := range p.envelopes(proto.KindSessionsUpdate) {
+		for _, e := range p.Envelopes(proto.KindSessionsUpdate) {
 			var u proto.SessionsUpdatePayload
 			require.NoError(t, e.DecodePayload(&u))
 			for _, g := range u.Groups {
@@ -96,13 +96,13 @@ func TestFederation_SessionsExportAndTransitions(t *testing.T) {
 
 func TestFederation_SessionsReadScopeUpdatesAndStaleness(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const caller = "fed-sessions-reader"
 	f.HaveConvWithTitle(caller, "reader")
 	at := time.Now().UTC()
 	since := at.Add(-time.Minute)
 	row := proto.CatalogSession{Agent: "agt_remote00001", Session: "remote-runtime", Name: "remote", Harness: "codex", State: "working"}
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{
 		{Name: "builders", Caps: []string{proto.CapSessions}, Sessions: []proto.CatalogSession{row}, SessionsAt: at},
 		{Name: "secret", Caps: []string{proto.CapSessions}, Sessions: []proto.CatalogSession{{Agent: "agt_hidden00001", Session: "hidden-runtime", Name: "hidden", State: "idle"}}, SessionsAt: at},
 	}}))
@@ -129,7 +129,7 @@ func TestFederation_SessionsReadScopeUpdatesAndStaleness(t *testing.T) {
 	require.Empty(t, list(false))
 	require.NoError(t, db.GrantAgentPermission(caller, agentd.PermSessionsRead, "test"))
 	require.Empty(t, list(false), "unscoped grants never authorize a restricted peer")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsRead, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermSessionsRead, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	rows := list(false)
 	require.Len(t, rows, 1)
 	require.Equal(t, "agt_remote00001@bob", rows[0].Address)
@@ -138,14 +138,14 @@ func TestFederation_SessionsReadScopeUpdatesAndStaleness(t *testing.T) {
 	row.WaitingReason = "question"
 	row.WaitingObservedSince = &since
 	update := func(at time.Time, s proto.CatalogSession) {
-		p.send(p.envelope(proto.KindSessionsUpdate, proto.Endpoint{}, proto.SessionsUpdatePayload{Groups: []proto.SessionGroupUpdate{{Name: "builders", Sessions: []proto.CatalogSession{s}, At: at}}}))
+		p.Send(p.Envelope(proto.KindSessionsUpdate, proto.Endpoint{}, proto.SessionsUpdatePayload{Groups: []proto.SessionGroupUpdate{{Name: "builders", Sessions: []proto.CatalogSession{s}, At: at}}}))
 	}
-	raw, catalogAt, err := db.GetFederationCatalog(p.id.ID())
+	raw, catalogAt, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	require.NotEmpty(t, raw)
 	update(at.Add(time.Second), row)
 	fedEventually(t, "remote waiting update", func() bool { return list(false)[0].WaitingReason == "question" })
-	_, after, err := db.GetFederationCatalog(p.id.ID())
+	_, after, err := db.GetFederationCatalog(p.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, catalogAt, after, "state update does not refresh unrelated presence")
 	row.State = "working"
@@ -154,9 +154,9 @@ func TestFederation_SessionsReadScopeUpdatesAndStaleness(t *testing.T) {
 	update(at, row) // Delayed pushes cannot roll back a newer state.
 	// A following catalog serializes processing of the preceding update and must
 	// itself preserve the newer session snapshot.
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSessions}, Sessions: []proto.CatalogSession{row}, SessionsAt: at}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSessions}, Sessions: []proto.CatalogSession{row}, SessionsAt: at}}}))
 	fedEventually(t, "delayed catalog processed", func() bool { return len(list(true)) == 1 })
 	require.Equal(t, "question", list(false)[0].WaitingReason)
-	fh.hub.Close()
+	fh.Hub.Close()
 	fedEventually(t, "session stale on disconnect", func() bool { return list(false)[0].Stale })
 }

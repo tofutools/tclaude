@@ -28,7 +28,7 @@ func TestDashboardFederationNodeLabelsAndHubConfig(t *testing.T) {
 		req := testharness.JSONRequest(t, "HEAD", prefix+"node-labels", map[string]any{"remove": []string{"gpu"}})
 		handler := h
 		if prefix == "/v1/federation/" {
-			handler = fh.f.Mux
+			handler = fh.F.Mux
 			req = agentd.AsHumanPeer(req)
 		}
 		rec := testharness.Serve(handler, req)
@@ -37,7 +37,7 @@ func TestDashboardFederationNodeLabelsAndHubConfig(t *testing.T) {
 	}
 	call("POST", "node-labels", map[string]any{"remove": []string{"gpu"}}, 200)
 	require.JSONEq(t, `{"labels":["test-rig"]}`, call("GET", "node-labels", nil, 200))
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

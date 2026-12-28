@@ -30,7 +30,7 @@ import (
 // as a new agent through preview and import, and is gone once deleted.
 func TestBoardSnapshotShareFetchImportDelete(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("receiver")
 	const source = "019fe740-43a4-7023-b8ae-1ee64459f2e1"
 	f.HaveAliveSession(source, "original", "original-pane", testutil.CanonicalTempDir(t))
@@ -62,7 +62,7 @@ func TestBoardSnapshotShareFetchImportDelete(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &invite))
 	member, err := proto.NewIdentity()
 	require.NoError(t, err)
-	memberOpts := client.Options{URL: fh.url, Identity: member}
+	memberOpts := client.Options{URL: fh.Url, Identity: member}
 	joined, err := client.BoardCall(context.Background(), memberOpts, invite.Secret, "keys.join", map[string]any{"board": board, "token": invite.Secret})
 	require.NoError(t, err)
 	require.Equal(t, 200, joined.Status, string(joined.Body))

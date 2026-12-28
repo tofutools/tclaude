@@ -18,7 +18,7 @@ import (
 // view carries JSON only. A board outside its groups is not found.
 func TestPeerDrawingBoardExport(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	sec := h.f.HaveGroup("secret")
+	sec := h.F.HaveGroup("secret")
 	for id, groupID := range map[string]int64{"plan": h.group.ID, "hidden": sec.ID, "loose": 0} {
 		_, err := db.CreateCollabDrawingBoard(id, id, "operator", 500)
 		require.NoError(t, err)

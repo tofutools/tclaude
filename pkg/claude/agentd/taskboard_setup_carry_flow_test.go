@@ -249,7 +249,7 @@ func TestBoardSetupTemplateImportChecked(t *testing.T) {
 // tasks is not enough.
 func TestPeerBoardSetupClone(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	haveBoardSetup(t, h.f, "crew")
+	haveBoardSetup(t, h.F, "crew")
 	h.grant(t, agentd.PermGroupsClone, "group=crew")
 	h.grant(t, agentd.PermNodeGroupsCreate, "")
 
@@ -275,7 +275,7 @@ func TestPeerBoardSetupTemplateResnapshot(t *testing.T) {
 	grantLaunch(t, h)
 	_, err := db.SetAgentGroupOwnerScopes("crew", "")
 	require.NoError(t, err)
-	haveBoardSetup(t, h.f, "crew")
+	haveBoardSetup(t, h.F, "crew")
 	stored := func(name string) string {
 		tmpl, err := db.GetGroupTemplate(name)
 		require.NoError(t, err)
@@ -287,7 +287,7 @@ func TestPeerBoardSetupTemplateResnapshot(t *testing.T) {
 	require.Equal(t, 201, code, body)
 	assert.Empty(t, stored("peer-copy"), "a peer that may not read the board gets no setup")
 
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/templates/from-group", map[string]any{"group": "crew", "template_name": "curated"})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/templates/from-group", map[string]any{"group": "crew", "template_name": "curated"})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	curated := stored("curated")
 	require.NotEmpty(t, curated)
@@ -310,7 +310,7 @@ func TestPeerBoardSetupTemplateResnapshot(t *testing.T) {
 // is this node's own, and the new board starts with it.
 func TestPeerBoardSetupTemplateDeploy(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/templates", map[string]any{
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/templates", map[string]any{
 		"name": "boarded", "agents": []any{map[string]any{"name": "dev"}},
 		"taskboard": map[string]any{"columns": []map[string]any{{"slug": "review", "label": "Review"}}},
 	})
@@ -357,7 +357,7 @@ func peerDownloadAll(t *testing.T, h *peerProcessHarness, path string) []byte {
 // peer reads the board's options; reading its tasks is not enough.
 func TestPeerBoardSetupGroupExport(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	haveBoardSetup(t, h.f, "crew")
+	haveBoardSetup(t, h.F, "crew")
 	h.grant(t, agentd.PermGroupsExport, "group=crew")
 	h.grant(t, agentd.PermSessionsFilesRead, "group=crew")
 	h.grant(t, agentd.PermTaskboardRead, "group=crew")

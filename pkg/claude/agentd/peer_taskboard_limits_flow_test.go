@@ -33,14 +33,14 @@ func newPeerLimitsHarness(t *testing.T) *peerLimitsHarness {
 	t.Helper()
 	fh := newFedHarness(t)
 	saveTaskboardConfig(t, nil)
-	fh.f.HaveGroup("crew")
+	fh.F.HaveGroup("crew")
 	h := &peerLimitsHarness{peerProcessHarness: &peerProcessHarness{fedHarness: fh},
-		view: agentd.PeerViewHandler(fh.peer.id.ID()), first: "tb-peer-lim-first-1111", second: "tb-peer-lim-second-2222"}
+		view: agentd.PeerViewHandler(fh.Peer.Id.ID()), first: "tb-peer-lim-first-1111", second: "tb-peer-lim-second-2222"}
 	for _, conv := range []string{h.first, h.second} {
-		fh.f.HaveConvWithTitle(conv, conv)
+		fh.F.HaveConvWithTitle(conv, conv)
 		_, _, err := db.EnsureAgentForConv(conv, "test")
 		require.NoError(t, err)
-		fh.f.HaveMember("crew", conv)
+		fh.F.HaveMember("crew", conv)
 	}
 	return h
 }
@@ -55,14 +55,14 @@ func (h *peerLimitsHarness) bob(t *testing.T, method, path string, body any) (in
 // options sets the board's options as this node's operator.
 func (h *peerLimitsHarness) options(t *testing.T, set map[string]string) {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodPatch, tbOptionsPath, map[string]any{"set": set})
+	rec := fedHuman(t, h.F, http.MethodPatch, tbOptionsPath, map[string]any{"set": set})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 // add adds a task in next as this node's operator.
 func (h *peerLimitsHarness) add(t *testing.T, title string) string {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": title, "stage": "next"})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": title, "stage": "next"})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var out tbTask
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
@@ -208,11 +208,11 @@ func TestPeerTaskboardLimitRefuseWarnAndOver(t *testing.T) {
 	// Its agent follows the limit, even once its node may go over.
 	h.grant(t, agentd.PermTaskboardOptionsWrite, "group=crew")
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
-	reply := agentPeerViewExchange(t, h.peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+task+"/assign",
+	reply := agentPeerViewExchange(t, h.Peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+task+"/assign",
 		map[string]any{"to": h.second, "over_limit": true})
 	assert.Equal(t, http.StatusForbidden, reply.Status, string(reply.Body))
 	assert.Contains(t, string(reply.Body), "an agent follows it")
-	reply = agentPeerViewExchange(t, h.peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+task+"/assign",
+	reply = agentPeerViewExchange(t, h.Peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+task+"/assign",
 		map[string]any{"to": h.second})
 	assert.Equal(t, http.StatusConflict, reply.Status, string(reply.Body))
 	assert.NotContains(t, string(reply.Body), "over_limit", "no confirm offered to an agent")
@@ -269,7 +269,7 @@ func TestPeerTaskboardLimitUnrestricted(t *testing.T) {
 		h.grant(t, slug, "group=crew")
 	}
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
-	reply := agentPeerViewExchange(t, h.peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+h.add(t, "agent's")+"/assign",
+	reply := agentPeerViewExchange(t, h.Peer, worker, http.MethodPost, "/v1/taskboard/tasks/"+h.add(t, "agent's")+"/assign",
 		map[string]any{"to": h.first, "over_limit": true})
 	assert.Equal(t, http.StatusForbidden, reply.Status, string(reply.Body))
 	assert.Contains(t, string(reply.Body), "an agent follows it")
@@ -287,14 +287,14 @@ func TestPeerTaskboardLimitCLIOverLimit(t *testing.T) {
 	code, body := h.assign(t, h.add(t, "holds the slot"), h.first, nil)
 	require.Equal(t, http.StatusOK, code, body)
 	task := h.add(t, "over by CLI")
-	bridgeAgentClientToMux(t, h.f.Mux)
+	bridgeAgentClientToMux(t, h.F.Mux)
 	opened := 0
 	run := func(args ...string) (int, string, string) {
 		t.Helper()
 		stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 		done := make(chan int, 1)
 		go func() { done <- agent.RunTaskboardCLI(args, stdout, stderr) }()
-		conn := acceptOutboundPeerView(t, h.peer, opened)
+		conn := acceptOutboundPeerView(t, h.Peer, opened)
 		opened++
 		wire := readPeerViewWire(t, conn)
 		req := httptest.NewRequest(wire.Method, wire.URI, bytes.NewReader(wire.Body))
@@ -327,16 +327,16 @@ func TestPeerTaskboardLimitCLIOverLimit(t *testing.T) {
 // target frees lets it in.
 func TestPeerTaskboardLimitMoveToGroup(t *testing.T) {
 	h := newPeerLimitsHarness(t)
-	h.f.HaveGroup("ops")
-	h.f.HaveMember("ops", h.first)
+	h.F.HaveGroup("ops")
+	h.F.HaveMember("ops", h.first)
 	for _, grant := range [][2]string{{agentd.PermTaskboardAssign, "group=crew"}, {agentd.PermTaskboardManage, "group=crew"},
 		{agentd.PermTaskboardTransfer, "group=ops"}, {agentd.PermTaskboardWrite, "group=ops"}, {agentd.PermTaskboardAssign, "group=ops"}} {
 		h.grant(t, grant[0], grant[1])
 	}
-	rec := fedHuman(t, h.f, http.MethodPatch, "/v1/groups/ops/taskboard/options",
+	rec := fedHuman(t, h.F, http.MethodPatch, "/v1/groups/ops/taskboard/options",
 		map[string]any{"set": map[string]string{"limits.in_progress.max": "1"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/groups/ops/taskboard/tasks", map[string]any{"title": "ops work", "to": h.first, "stage": "next"})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/groups/ops/taskboard/tasks", map[string]any{"title": "ops work", "to": h.first, "stage": "next"})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var opsWork tbTask
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &opsWork))

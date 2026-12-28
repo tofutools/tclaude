@@ -49,7 +49,7 @@ func requireHeldInBackground(t *testing.T, marks ...string) {
 func TestFederation_CatalogRequestAfterEnrollmentIsBackgroundWork(t *testing.T) {
 	fh := newFedHarness(t)
 	in, tok := fedEnrollPreviewed(t, fh, db.FederationTrustRestricted)
-	in["confirm_fingerprint"], in["unrestricted"] = proto.Fingerprint(fh.peer.id.Pub), true
+	in["confirm_fingerprint"], in["unrestricted"] = proto.Fingerprint(fh.Peer.Id.Pub), true
 
 	hold := make(chan struct{})
 	release := sync.OnceFunc(func() { close(hold) })
@@ -70,7 +70,7 @@ func TestFederation_AwayForwardingIsBackgroundWork(t *testing.T) {
 	release := sync.OnceFunc(agentd.HoldPendingApprovalsForTest())
 	t.Cleanup(release)
 
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/away", map[string]any{"cover": "bob"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/away", map[string]any{"cover": "bob"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	requireHeldInBackground(t, "forwardPendingAwayApprovals")
 }
@@ -80,7 +80,7 @@ func TestFederation_ReloadAfterPeerRotationIsBackgroundWork(t *testing.T) {
 	next, err := proto.NewIdentity()
 	require.NoError(t, err)
 	issued := time.Now().Add(-time.Minute)
-	rotation, err := proto.NewRotation(fh.peer.id, next, "", 1, issued, time.Second)
+	rotation, err := proto.NewRotation(fh.Peer.Id, next, "", 1, issued, time.Second)
 	require.NoError(t, err)
 
 	release := sync.OnceFunc(agentd.HoldFederationLifecycleForTest())

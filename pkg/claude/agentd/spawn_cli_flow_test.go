@@ -2,7 +2,6 @@ package agentd_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,74 +18,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
-
-// bridgeAgentClientToMux routes agent.DaemonRequest through h (with
-// AsHumanPeer auth) so a CLI invocation runs end-to-end against the
-// real daemon mux. Restores via t.Cleanup.
-//
-// This is the only "wiring" the CLI flow tests introduce. CCSim and
-// TmuxSim are the boundary mocks established by newFlow; everything
-// inside the daemon — DB writes, permission gates, group/membership
-// rules, request decoding — runs unchanged. The bridge stands in for
-// the production Unix-socket transport so we don't need a live socket
-// for tests; the bytes flowing through are still the same JSON the
-// real client would have sent.
-func bridgeAgentClientToMux(t *testing.T, h http.Handler) {
-	bridgeAgentClientToMuxWithPeer(t, h, agentd.AsHumanPeer)
-}
-
-// bridgeAgentClientToMuxAsAgent is the agent-authenticated counterpart used by
-// CLI flow tests whose server-side result depends on caller lineage.
-func bridgeAgentClientToMuxAsAgent(t *testing.T, h http.Handler, convID string) {
-	bridgeAgentClientToMuxWithPeer(t, h, func(r *http.Request) *http.Request {
-		return agentd.AsAgentPeer(r, convID)
-	})
-}
-
-func bridgeAgentClientToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Request) *http.Request) {
-	t.Helper()
-
-	prevAvail := agent.DaemonAvailableImpl
-	agent.DaemonAvailableImpl = func() bool { return true }
-
-	prevReq := agent.DaemonRequestImpl
-	agent.DaemonRequestImpl = func(method, path string, in, out any, _ agent.DaemonOpts) error {
-		var body []byte
-		if in != nil {
-			b, err := json.Marshal(in)
-			if err != nil {
-				return err
-			}
-			body = b
-		}
-		r := httptest.NewRequest(method, path, bytes.NewReader(body))
-		if in != nil {
-			r.Header.Set("Content-Type", "application/json")
-		}
-		r = wrap(r)
-		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, r)
-		if rr.Code >= 400 {
-			var envelope struct {
-				Error string `json:"error"`
-				Code  string `json:"code"`
-			}
-			_ = json.Unmarshal(rr.Body.Bytes(), &envelope)
-			return &agent.DaemonError{
-				Status: rr.Code, Code: envelope.Code, Msg: envelope.Error, Raw: rr.Body.Bytes(),
-			}
-		}
-		if out != nil && rr.Body.Len() > 0 {
-			return json.Unmarshal(rr.Body.Bytes(), out)
-		}
-		return nil
-	}
-
-	t.Cleanup(func() {
-		agent.DaemonAvailableImpl = prevAvail
-		agent.DaemonRequestImpl = prevReq
-	})
-}
 
 // chdirTo chdirs to dir and restores on cleanup.
 func chdirTo(t *testing.T, dir string) {

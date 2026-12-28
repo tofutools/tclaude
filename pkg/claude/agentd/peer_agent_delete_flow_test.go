@@ -16,8 +16,8 @@ import (
 // a peer holding the delete grant everywhere.
 func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	other := h.f.HaveGroup("other")
-	agentID := havePerformerAgent(t, h.f, "crew", "del-conv", "del", "dev", "offline")
+	other := h.F.HaveGroup("other")
+	agentID := havePerformerAgent(t, h.F, "crew", "del-conv", "del", "dev", "offline")
 	require.NoError(t, db.AddAgentGroupOwner(other.ID, "del-conv", "human"))
 	del := func(query string) (int, string) { return h.call("DELETE", "/api/agents/"+agentID+query, nil) }
 
@@ -33,8 +33,8 @@ func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 	// An archived group's membership goes with the delete too, and the
 	// group may come back: the grant must name it.
 	// (A grant names a group while it is active, and outlives its archiving.)
-	h.f.HaveGroup("attic")
-	h.f.HaveMemberWithRole("attic", "del-conv", "dev")
+	h.F.HaveGroup("attic")
+	h.F.HaveMemberWithRole("attic", "del-conv", "dev")
 	require.NoError(t, db.ArchiveAgentGroup("attic"))
 	code, body = del("")
 	require.Equal(t, 403, code, "an archived group of the agent: %s", body)
@@ -69,7 +69,7 @@ func TestPeerAgentDeleteHoldsItsGroupsAndNeverTheWorktree(t *testing.T) {
 // the export records one; unrestricted trust gets the export as it is.
 func TestPeerAgentDebugExportRedactsEnvironmentValues(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	agentID := havePerformerAgent(t, h.f, "crew", "dbg-conv", "dbg", "dev", "offline")
+	agentID := havePerformerAgent(t, h.F, "crew", "dbg-conv", "dbg", "dev", "offline")
 	require.NoError(t, db.SetAgentInitialSpawnConfig(agentID, `{"profile":"","environment":[{"name":"SPAWN_TOKEN","value":"s3cret-spawn"}]}`))
 	require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &sandboxpolicy.Snapshot{
 		Version:                    sandboxpolicy.SnapshotVersion,
@@ -105,8 +105,8 @@ func TestPeerAgentDebugExportRedactsEnvironmentValues(t *testing.T) {
 // group of the agent (the gate; a status read stands in for a switch).
 func TestPeerAgentRemoteControlHoldsItsGroups(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
-	h.f.HaveMemberWithRole("other", "proc-crew-member", "dev")
+	h.F.HaveGroup("other")
+	h.F.HaveMemberWithRole("other", "proc-crew-member", "dev")
 	rc := func() (int, string) {
 		return h.call("POST", "/api/agents/"+h.member+"/remote-control", map[string]any{"intent": "status"})
 	}

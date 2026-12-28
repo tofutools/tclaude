@@ -18,7 +18,7 @@ import (
 
 func TestDashboardFederationJobsAndRepos(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	root := fedJobRepo(t, fh)
 	fedAllowJobs(t, fh)
@@ -44,9 +44,9 @@ func TestDashboardFederationJobsAndRepos(t *testing.T) {
 	delete(body, "revision")
 	call("POST", "repos", body, 200)
 	q := proto.JobRequest{ID: proto.NewEnvelopeID(), Repo: "project", Ref: "main", Group: "team", Harness: "shell", Command: "cat hello", Timeout: 10}
-	env := fh.peer.envelope(proto.KindJobRequest, proto.Endpoint{}, q)
+	env := fh.Peer.Envelope(proto.KindJobRequest, proto.Endpoint{}, q)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	job := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, "completed", job.State, string(job.Result))
 	call("GET", "jobs", nil, 200)
@@ -56,9 +56,9 @@ func TestDashboardFederationJobsAndRepos(t *testing.T) {
 	call("POST", "jobs/"+q.ID+"/approve", nil, 409)
 	call("POST", "jobs/"+q.ID+"/acknowledge-stopped", map[string]bool{}, 400)
 	// Outgoing job submission and cancellation preserve the durable CLI identity.
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "team", Caps: []string{proto.CapJobs}}}}))
 	fedEventually(t, "job catalog", func() bool {
-		raw, _, _ := db.GetFederationCatalog(fh.peer.id.ID())
+		raw, _, _ := db.GetFederationCatalog(fh.Peer.Id.ID())
 		return strings.Contains(raw, `"jobs"`)
 	})
 	var sent struct {
@@ -69,7 +69,7 @@ func TestDashboardFederationJobsAndRepos(t *testing.T) {
 	call("POST", "jobs/"+sent.Job.ID+"/retry", nil, 200)
 	call("POST", "jobs/"+sent.Job.ID+"/cancel", nil, 200)
 	call("DELETE", "repos/second", nil, 200)
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -86,7 +86,7 @@ func TestDashboardFederationJobsAndRepos(t *testing.T) {
 func TestDashboardFederationRepositoryGroupNames(t *testing.T) {
 	fh := newFedHarness(t)
 	for _, name := range []string{"team", "alpha", "zeta"} {
-		fh.f.HaveGroup(name)
+		fh.F.HaveGroup(name)
 	}
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	root := fedJobRepo(t, fh)
@@ -113,7 +113,7 @@ func TestDashboardFederationRepositoryGroupNames(t *testing.T) {
 		t.Helper()
 		var raw []byte
 		if cli {
-			rec := fedHuman(t, fh.f, "GET", "/v1/federation/repos", nil)
+			rec := fedHuman(t, fh.F, "GET", "/v1/federation/repos", nil)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			raw = rec.Body.Bytes()
 		} else {
@@ -149,7 +149,7 @@ func TestDashboardFederationRepositoryGroupNames(t *testing.T) {
 
 func TestDashboardFederationIncomingViewerKick(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	const conv = "dashboard-viewed-agent"
 	f.HaveGroup("team")
@@ -168,7 +168,7 @@ func TestDashboardFederationIncomingViewerKick(t *testing.T) {
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	opening := proto.SessionOpenPayload{Agent: aid, Session: "view-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, Cols: 80, Rows: 24}
-	p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, opening))
+	p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, opening))
 	answer := terminalAnswer(t, p, opening.Stream)
 	require.True(t, answer.OK, answer.Reason)
 	conn := fedPeerStream(t, p, opening.Stream, kp, answer.Key, true)
@@ -188,7 +188,7 @@ func TestDashboardFederationIncomingViewerKick(t *testing.T) {
 		rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/federation/viewers", nil))
 		return !strings.Contains(rec.Body.String(), opening.Stream)
 	})
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))

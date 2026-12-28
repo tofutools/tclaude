@@ -20,7 +20,7 @@ import (
 
 func TestPeerActionsWholeFootprintAndBodyLimits(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	for _, name := range []string{"one", "two", "owned"} {
 		f.HaveGroup(name)
 	}
@@ -29,7 +29,7 @@ func TestPeerActionsWholeFootprintAndBodyLimits(t *testing.T) {
 	f.HaveMember("two", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	post := func(action string, body any) int {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/"+action, body)).Code
 	}
@@ -87,7 +87,7 @@ func TestPeerActionsWholeFootprintAndBodyLimits(t *testing.T) {
 		r, err := db.GetFederationSpawnRequest(job.ID)
 		return err == nil && r != nil && (r.Status == db.FedSpawnApproved || r.Reason != "")
 	}, 5*time.Second, 10*time.Millisecond)
-	_, err = db.UntrustFederationPeer(fh.peer.id.ID())
+	_, err = db.UntrustFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, 403, post("stop", nil))
 }
@@ -96,10 +96,10 @@ func TestPeerMoveRevokedBeforeRunningConfirmation(t *testing.T) {
 	fh := newFedHarness(t)
 	aid := fedMoveSource(t, fh)
 	for _, slug := range []string{agentd.PermAgentMove, agentd.PermGroupsMembersRetire} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/move", map[string]any{"group": "receiver"}))
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/move", map[string]any{"group": "receiver"}))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var reply struct {
 		Offer struct {
@@ -107,17 +107,17 @@ func TestPeerMoveRevokedBeforeRunningConfirmation(t *testing.T) {
 		} `json:"offer"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &reply))
-	m, err := db.GetFederationAgentMove("out", fh.peer.id.ID(), reply.Offer.D.ID)
+	m, err := db.GetFederationAgentMove("out", fh.Peer.Id.ID(), reply.Offer.D.ID)
 	require.NoError(t, err)
-	require.Equal(t, "peer:"+fh.peer.id.ID(), m.Initiator)
+	require.Equal(t, "peer:"+fh.Peer.Id.ID(), m.Initiator)
 	require.False(t, m.Human)
 	group, err := db.GetAgentGroupByName("source")
 	require.NoError(t, err)
-	_, err = db.DeleteFederationPeerGrant(fh.peer.id.ID(), agentd.PermAgentMove, db.FederationGroupScope(group.ID))
+	_, err = db.DeleteFederationPeerGrant(fh.Peer.Id.ID(), agentd.PermAgentMove, db.FederationGroupScope(group.ID))
 	require.NoError(t, err)
 	fedMoveConfirm(t, fh, reply.Offer.D, reply.Offer.D.SHA256)
 	require.Eventually(t, func() bool {
-		m, _ := db.GetFederationAgentMove("out", fh.peer.id.ID(), reply.Offer.D.ID)
+		m, _ := db.GetFederationAgentMove("out", fh.Peer.Id.ID(), reply.Offer.D.ID)
 		return m != nil && m.State == "blocked"
 	}, 5*time.Second, 10*time.Millisecond)
 	actor, err := db.GetAgent(aid)
@@ -127,7 +127,7 @@ func TestPeerMoveRevokedBeforeRunningConfirmation(t *testing.T) {
 
 func TestPeerCloneAndRetireProductionCores(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveConvWithTitle(moveSourceConv, "peer-worker")
 	f.HaveEnrolledAgent(moveSourceConv)
 	f.HaveAliveSession(moveSourceConv, "peer-clone-source", "peer-clone-pane", f.TestCwd("work"))
@@ -139,7 +139,7 @@ func TestPeerCloneAndRetireProductionCores(t *testing.T) {
 		rec := fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/clone", map[string]any{"no_copy_conv": true, "follow_up": "remote task"}))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var reply struct {
@@ -167,7 +167,7 @@ func TestPeerCloneAndRetireProductionCores(t *testing.T) {
 // clone grant on that group as well as on the source's.
 func TestPeerCloneIntoGrantedGroup(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveConvWithTitle(moveSourceConv, "peer-worker")
 	f.HaveEnrolledAgent(moveSourceConv)
 	f.HaveAliveSession(moveSourceConv, "peer-clone-source", "peer-clone-pane", f.TestCwd("work"))
@@ -181,7 +181,7 @@ func TestPeerCloneIntoGrantedGroup(t *testing.T) {
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	grant("source")
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	clone := func() *httptest.ResponseRecorder {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/clone", map[string]any{"no_copy_conv": true, "group": "target"}))
 	}
@@ -207,10 +207,10 @@ func TestPeerTeleportProductionOffer(t *testing.T) {
 	fh := newFedHarness(t)
 	aid := fedTeleportSource(t, fh)
 	for _, slug := range []string{agentd.PermAgentMove, agentd.PermGroupsMembersRetire} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/teleport", map[string]any{"group": "receiver", "note": "task handoff"}))
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/teleport", map[string]any{"group": "receiver", "note": "task handoff"}))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var reply struct {
 		Offer struct {
@@ -220,9 +220,9 @@ func TestPeerTeleportProductionOffer(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &reply))
 	require.NotNil(t, reply.Offer.D.Teleport)
 	require.Equal(t, aid, reply.Offer.D.Teleport.SourceAgent)
-	m, err := db.GetFederationAgentMove("out", fh.peer.id.ID(), reply.Offer.D.ID)
+	m, err := db.GetFederationAgentMove("out", fh.Peer.Id.ID(), reply.Offer.D.ID)
 	require.NoError(t, err)
-	require.Equal(t, "peer:"+fh.peer.id.ID(), m.Initiator)
+	require.Equal(t, "peer:"+fh.Peer.Id.ID(), m.Initiator)
 	require.False(t, m.Human)
 }
 
@@ -232,13 +232,13 @@ func TestPeerTeleportProductionOffer(t *testing.T) {
 // Codex drive stay local.
 func TestPeerResumeAndRestartGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("one")
 	f.HaveAliveSession(moveSourceConv, "remote-resume-source", "remote-resume-pane", testutil.CanonicalTempDir(t))
 	f.HaveMember("one", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	post := func(action string, body any) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/"+action, body))
 		return rec.Code, rec.Body.String()
@@ -275,7 +275,7 @@ func TestPeerResumeAndRestartGrants(t *testing.T) {
 	code, body = post("sandbox-restart", map[string]any{"action": "restore"})
 	require.NotEqual(t, 403, code, body)
 
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -289,7 +289,7 @@ func TestPeerResumeAndRestartGrants(t *testing.T) {
 // its whole footprint holds, retire and clone counting the groups it owns.
 func TestPeerLifecycleTakesTheRegularDialogs(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	for _, name := range []string{"crew", "owned"} {
 		f.HaveGroup(name)
 	}
@@ -300,7 +300,7 @@ func TestPeerLifecycleTakesTheRegularDialogs(t *testing.T) {
 	owned, err := db.GetAgentGroupByName("owned")
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupOwner(owned.ID, moveSourceConv, "fixture"))
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	grant := func(slug, group string) {
 		rec := fedHuman(t, f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=" + group})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -352,13 +352,13 @@ func TestPeerMovesAnAgentOnToAThirdNodeOnlyUnderUnrestrictedTrust(t *testing.T) 
 	fh := newFedHarness(t)
 	aid := fedMoveSource(t, fh)
 	for _, slug := range []string{agentd.PermAgentMove, agentd.PermGroupsMembersRetire} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=source"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	carol, err := proto.NewIdentity()
 	require.NoError(t, err)
 	require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: carol.ID(), PubKey: carol.Pub, Label: "carol", Name: "carol-box"}))
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	move := func(to string) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/agents/"+aid+"/move", map[string]any{"group": "receiver", "to": to}))
 		return rec.Code, rec.Body.String()
@@ -380,7 +380,7 @@ func TestPeerMovesAnAgentOnToAThirdNodeOnlyUnderUnrestrictedTrust(t *testing.T) 
 // follow-up the banner would push past the cap is refused, saying why.
 func TestPeerAgentCloneFollowUpIsAttributed(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveConvWithTitle(moveSourceConv, "peer-worker")
 	f.HaveEnrolledAgent(moveSourceConv)
 	f.HaveAliveSession(moveSourceConv, "peer-clone-source", "peer-clone-pane", f.TestCwd("work"))

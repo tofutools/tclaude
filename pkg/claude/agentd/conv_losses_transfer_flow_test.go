@@ -72,7 +72,7 @@ func assertCountsOnly(t *testing.T, l *paf.Losses) {
 func fedAdvertisePAF(t *testing.T, fh *fedHarness, cat proto.CatalogPayload) {
 	t.Helper()
 	cat.PAFVersions = []string{paf.Version}
-	require.NoError(t, db.PutFederationCatalog(fh.peer.id.ID(), string(mustJSON(t, cat)), time.Now()))
+	require.NoError(t, db.PutFederationCatalog(fh.Peer.Id.ID(), string(mustJSON(t, cat)), time.Now()))
 }
 
 // Scenario: an agent whose conversation came from a harness translation is
@@ -122,20 +122,20 @@ func TestClonesKeepTheLossChain(t *testing.T) {
 // Expected: the offered archive carries the chain, with no text in it.
 func TestFederation_AgentOfferSendsLossCountsOnly(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("source")
 	const source = "0f0e0d0c-0b0a-4908-8706-050403020d02"
 	seedClaudeConversation(t, f, source, "share-src", testutil.CanonicalTempDir(t))
 	f.HaveMember("source", source)
 	storeConversionReport(t, source)
 	fedAdvertisePAF(t, fh, proto.CatalogPayload{})
-	require.NoError(t, db.GrantAgentPermissionWithScope(source, "agent.share", fmt.Sprintf(`{"peer":["%s/destination"]}`, p.id.ID()), "human"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(source, "agent.share", fmt.Sprintf(`{"peer":["%s/destination"]}`, p.Id.ID()), "human"))
 
 	rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/share-agent", map[string]any{"peer": "bob", "group": "destination", "agent": "self", "history": true}), source))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	fedEventually(t, "agent offer", func() bool { return len(p.envelopes(proto.KindBundleOffer)) >= 1 })
+	fedEventually(t, "agent offer", func() bool { return len(p.Envelopes(proto.KindBundleOffer)) >= 1 })
 	var d bundletransfer.Descriptor
-	require.NoError(t, p.envelopes(proto.KindBundleOffer)[0].DecodePayload(&d))
+	require.NoError(t, p.Envelopes(proto.KindBundleOffer)[0].DecodePayload(&d))
 	require.NotEmpty(t, d.Inline)
 	assertCountsOnly(t, archiveLosses(t, d.Inline))
 }
@@ -149,13 +149,13 @@ func TestFederation_TeleportSendsLossCountsOnly(t *testing.T) {
 	fedMoveSource(t, fh)
 	fedAdvertisePAF(t, fh, proto.CatalogPayload{AgentMoves: true, AgentTeleports: 1, Groups: []proto.CatalogGroup{}})
 	storeConversionReport(t, moveSourceConv)
-	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermSelfTeleport, `{"peer":["`+fh.peer.id.ID()+`"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermSelfTeleport, `{"peer":["`+fh.Peer.Id.ID()+`"]}`, "test"))
 
 	rec := fedSelfTeleport(t, fh, map[string]any{"peer": "bob", "group": "receiver", "note": "Continue.", "credentials": "local"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	fedEventually(t, "teleport offer", func() bool { return len(fh.peer.envelopes(proto.KindBundleOffer)) >= 1 })
+	fedEventually(t, "teleport offer", func() bool { return len(fh.Peer.Envelopes(proto.KindBundleOffer)) >= 1 })
 	var d bundletransfer.Descriptor
-	require.NoError(t, fh.peer.envelopes(proto.KindBundleOffer)[0].DecodePayload(&d))
+	require.NoError(t, fh.Peer.Envelopes(proto.KindBundleOffer)[0].DecodePayload(&d))
 	require.NotNil(t, d.Teleport)
 	require.NotEmpty(t, d.Inline)
 	assertCountsOnly(t, archiveLosses(t, d.Inline))
@@ -168,7 +168,7 @@ func TestFederation_TeleportSendsLossCountsOnly(t *testing.T) {
 // export from here passes the chain on.
 func TestFederation_AgentOfferLandsLossChain(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	const source = "0f0e0d0c-0b0a-4908-8706-050403020d03"
@@ -181,10 +181,10 @@ func TestFederation_AgentOfferLandsLossChain(t *testing.T) {
 
 	d := bundletransfer.New(bundletransfer.Agent, raw, "Shared agent", time.Now().Add(time.Hour))
 	d.Group = "receiver"
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
 	rec = fedHuman(t, f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": testutil.CanonicalTempDir(t), "apply": true, "name": "received"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var result struct {

@@ -441,9 +441,9 @@ func TestTaskboardOptionsCLI(t *testing.T) {
 func TestPeerTaskboardOptions(t *testing.T) {
 	fh := newFedHarness(t)
 	saveTaskboardConfig(t, nil)
-	fh.f.HaveGroup("crew")
+	fh.F.HaveGroup("crew")
 	h := &peerProcessHarness{fedHarness: fh}
-	view := agentd.PeerViewHandler(fh.peer.id.ID())
+	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(view, testharness.JSONRequest(t, method, tbOptionsPath, body))

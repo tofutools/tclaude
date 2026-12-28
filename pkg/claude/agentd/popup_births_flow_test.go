@@ -125,8 +125,8 @@ func TestPopup_BirthsAskAgainWhenItGivesMoreNow(t *testing.T) {
 // The popup of a spawn says where the thread with its task goes, and only when there is one.
 func TestPopup_ASpawnSaysWhereItsTaskGoes(t *testing.T) {
 	h := newChatFlow(t)
-	h.create(chatAnn, "alpha", "ops")
-	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
+	h.Create(chatAnn, "alpha", "ops")
+	rec := h.Call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	for _, tc := range []struct{ body, says string }{
@@ -139,7 +139,7 @@ func TestPopup_ASpawnSaysWhereItsTaskGoes(t *testing.T) {
 		shown, restore := agentd.StubCapturingApprovalForTest(false)
 		req := httptest.NewRequest(http.MethodPost, "/v1/groups/alpha/spawn", strings.NewReader(tc.body))
 		req.Header.Set("X-Tclaude-Ask-Human", "5s")
-		rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, chatAnn))
+		rec := testharness.Serve(h.F.Mux, agentd.AsAgentPeer(req, chatAnn))
 		restore()
 		require.Len(t, *shown, 1, rec.Body.String())
 		first, _, _ := strings.Cut((*shown)[0].Body, "\n\nRequest:\n")
@@ -149,5 +149,5 @@ func TestPopup_ASpawnSaysWhereItsTaskGoes(t *testing.T) {
 		}
 		assert.Contains(t, first, tc.says)
 	}
-	assert.Empty(t, h.startPosts("", "channel=ch:alpha"), "asking posts nothing")
+	assert.Empty(t, h.StartPosts("", "channel=ch:alpha"), "asking posts nothing")
 }

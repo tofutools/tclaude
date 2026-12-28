@@ -119,9 +119,9 @@ func TestPeerTaskboardEpicsUnderTaskboardGrants(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Features = &config.FeaturesConfig{Taskboard: new(true)}
 	require.NoError(t, config.Save(cfg))
-	fh.f.HaveGroup("crew")
+	fh.F.HaveGroup("crew")
 	h := &peerProcessHarness{fedHarness: fh}
-	view := agentd.PeerViewHandler(fh.peer.id.ID())
+	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, tbEpicTask, string) {
 		t.Helper()
 		rec := testharness.Serve(view, testharness.JSONRequest(t, method, path, body))

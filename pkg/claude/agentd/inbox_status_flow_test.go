@@ -1,7 +1,6 @@
 package agentd_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,54 +13,18 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-type inboxStatusItem struct {
-	Kind     string  `json:"kind"`
-	Messages []int64 `json:"messages"`
-	Subject  string  `json:"subject"`
-	Thread   string  `json:"thread"`
-	Posts    int     `json:"posts"`
-	AsksYou  bool    `json:"asks_you"`
-	Read     string  `json:"read"`
-}
-
-type inboxStatusJSON struct {
-	Waiting  []inboxStatusItem `json:"waiting"`
-	Channels []struct {
-		Channel string `json:"channel"`
-		Posts   int    `json:"posts"`
-		Threads []struct {
-			Thread, Title, Read string
-			Posts               int
-			Wrote               bool   `json:"you_wrote"`
-			Task                string `json:"your_task"`
-		} `json:"threads"`
-		ThreadCount    int `json:"thread_count"`
-		ThreadsWithYou int `json:"threads_with_you"`
-	} `json:"channels"`
-}
-
-func (h *chatFlow) status(conv string) (out inboxStatusJSON, text string) {
-	h.t.Helper()
-	raw, errs, rc := h.cli(conv, "status", "--json")
-	require.Zero(h.t, rc, errs)
-	require.NoError(h.t, json.Unmarshal([]byte(raw), &out))
-	text, errs, rc = h.cli(conv, "status")
-	require.Zero(h.t, rc, errs)
-	return out, text
-}
-
 // Scenario: an agent asks what waits for it. The list is oldest first, with one line
 // for all that is new in a thread, and stays the same until the agent reads something.
 // The command that a line names reads it.
 func TestInboxStatus_ChatPosts(t *testing.T) {
 	h := newChatFlow(t)
-	root := h.say(chatAnn, "the plan")
-	h.send(chatBob, map[string]any{"thread": root.ID, "body": "one"})
-	h.mustPost(chatBob, "dm:ann", "just us")
-	h.send(chatBob, map[string]any{"thread": root.ID, "body": "is it two?", "ask": "ann"})
-	h.say(chatBob, "for everybody")
+	root := h.Say(chatAnn, "the plan")
+	h.Send(chatBob, map[string]any{"thread": root.ID, "body": "one"})
+	h.MustPost(chatBob, "dm:ann", "just us")
+	h.Send(chatBob, map[string]any{"thread": root.ID, "body": "is it two?", "ask": "ann"})
+	h.Say(chatBob, "for everybody")
 
-	st, text := h.status(chatAnn)
+	st, text := h.Status(chatAnn)
 	require.Len(t, st.Waiting, 2, text)
 	thread, direct := st.Waiting[0], st.Waiting[1]
 	assert.Equal(t, "thread", thread.Kind)
@@ -74,7 +37,7 @@ func TestInboxStatus_ChatPosts(t *testing.T) {
 	require.Len(t, st.Channels, 1)
 	assert.Equal(t, "ch:alpha/main", st.Channels[0].Channel)
 
-	_, again := h.status(chatAnn)
+	_, again := h.Status(chatAnn)
 	assert.Equal(t, text, again)
 	for _, m := range inboxOf(t, chatAnn) {
 		assert.True(t, m.ReadAt.IsZero(), "asking marks nothing as read")
@@ -82,10 +45,10 @@ func TestInboxStatus_ChatPosts(t *testing.T) {
 
 	read, isChat := strings.CutPrefix(thread.Read, "tclaude agent chat ")
 	require.True(t, isChat, thread.Read)
-	out, errs, rc := h.cli(chatAnn, strings.Fields(read)...)
+	out, errs, rc := h.Cli(chatAnn, strings.Fields(read)...)
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "is it two?")
-	st, text = h.status(chatAnn)
+	st, text = h.Status(chatAnn)
 	require.Len(t, st.Waiting, 1, text)
 	assert.Equal(t, "direct", st.Waiting[0].Kind)
 }
@@ -94,13 +57,13 @@ func TestInboxStatus_ChatPosts(t *testing.T) {
 // where the JSON is not.
 func TestInboxStatus_ChatOff(t *testing.T) {
 	f := newFlow(t)
-	h := &chatFlow{t, f}
+	h := &chatFlow{T: t, F: f}
 	f.HaveGroup("alpha")
 	for conv, name := range map[string]string{chatAnn: "ann", chatBob: "bob"} {
 		f.HaveConvWithTitle(conv, name)
 		f.HaveMember("alpha", conv)
 	}
-	_, text := h.status(chatAnn)
+	_, text := h.Status(chatAnn)
 	assert.Contains(t, text, "Nothing waits for you.")
 
 	long := strings.Repeat("release ", 20) + "end"
@@ -108,7 +71,7 @@ func TestInboxStatus_ChatOff(t *testing.T) {
 		rec := postMessage(t, f, chatBob, body)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	}
-	st, text := h.status(chatAnn)
+	st, text := h.Status(chatAnn)
 	require.Len(t, st.Waiting, 2, text)
 	assert.Equal(t, long, st.Waiting[0].Subject)
 	assert.NotContains(t, text, long)
@@ -128,18 +91,18 @@ func TestInboxStatus_ChatOff(t *testing.T) {
 func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 	const main = "ch:alpha/main"
 	h := newChatFlow(t)
-	mine := h.say(chatBob, "Which colour?\nA long story")
-	task := h.say(chatBob, "The kettle leaks")
-	rec := h.call(chatAnn, http.MethodPost, "/v1/groups/alpha/taskboard/tasks", map[string]any{"title": "Mend it", "thread": task.ID})
+	mine := h.Say(chatBob, "Which colour?\nA long story")
+	task := h.Say(chatBob, "The kettle leaks")
+	rec := h.Call(chatAnn, http.MethodPost, "/v1/groups/alpha/taskboard/tasks", map[string]any{"title": "Mend it", "thread": task.ID})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	h.send(chatAnn, map[string]any{"thread": mine.ID, "body": "blue"})
-	_, errs, rc := h.cli(chatAnn, "read", "--all")
+	h.Send(chatAnn, map[string]any{"thread": mine.ID, "body": "blue"})
+	_, errs, rc := h.Cli(chatAnn, "read", "--all")
 	require.Zero(t, rc, errs)
-	_, text := h.status(chatAnn)
+	_, text := h.Status(chatAnn)
 	assert.NotContains(t, text, main)
 
-	h.send(chatBob, map[string]any{"thread": task.ID, "body": "still"})
-	st, text := h.status(chatAnn)
+	h.Send(chatBob, map[string]any{"thread": task.ID, "body": "still"})
+	st, text := h.Status(chatAnn)
 	require.Len(t, st.Channels, 1, text)
 	require.Len(t, st.Channels[0].Threads, 1)
 	one := st.Channels[0].Threads[0]
@@ -151,12 +114,12 @@ func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 
 	var last chatSent
 	for _, name := range []string{"one", "two", "three"} {
-		last = h.say(chatBob, name)
+		last = h.Say(chatBob, name)
 	}
-	h.send(chatBob, map[string]any{"thread": last.ID, "body": "more"})
-	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": last.ID, "name": "The third"}).Code)
-	h.send(chatBob, map[string]any{"thread": mine.ID, "body": "or green"})
-	st, text = h.status(chatAnn)
+	h.Send(chatBob, map[string]any{"thread": last.ID, "body": "more"})
+	require.Equal(t, http.StatusOK, h.Call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": last.ID, "name": "The third"}).Code)
+	h.Send(chatBob, map[string]any{"thread": mine.ID, "body": "or green"})
+	st, text = h.Status(chatAnn)
 	require.Len(t, st.Channels[0].Threads, 3)
 	assert.Equal(t, 5, st.Channels[0].ThreadCount)
 	assert.Equal(t, 2, st.Channels[0].ThreadsWithYou)
@@ -166,18 +129,18 @@ func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 	assert.Equal(t, "Which colour?", first.Title)
 	assert.True(t, first.Wrote)
 	assert.Contains(t, text, "  2 new  “The third”\n    … and 2 more")
-	_, again := h.status(chatAnn)
+	_, again := h.Status(chatAnn)
 	assert.Equal(t, text, again)
 
-	out, errs, rc := h.cli(chatAnn, strings.Fields(strings.TrimPrefix(one.Read, "tclaude agent chat "))...)
+	out, errs, rc := h.Cli(chatAnn, strings.Fields(strings.TrimPrefix(one.Read, "tclaude agent chat "))...)
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "still")
 	// Following the commands, also that of a new first post, one gets to the end of the list.
 	for range 5 {
-		if st, _ = h.status(chatAnn); len(st.Channels) == 0 {
+		if st, _ = h.Status(chatAnn); len(st.Channels) == 0 {
 			break
 		}
-		out, errs, rc = h.cli(chatAnn, strings.Fields(strings.TrimPrefix(st.Channels[0].Threads[0].Read, "tclaude agent chat "))...)
+		out, errs, rc = h.Cli(chatAnn, strings.Fields(strings.TrimPrefix(st.Channels[0].Threads[0].Read, "tclaude agent chat "))...)
 		require.Zero(t, rc, errs)
 		assert.NotContains(t, out, "No answers that you have not read")
 	}
@@ -190,9 +153,9 @@ func TestInboxStatus_AfterALongTime(t *testing.T) {
 	h := newChatFlow(t)
 	size := func(threads int) int {
 		t.Helper()
-		raw, errs, rc := h.cli(chatAnn, "status", "--json")
+		raw, errs, rc := h.Cli(chatAnn, "status", "--json")
 		require.Zero(t, rc, errs)
-		st, _ := h.status(chatAnn)
+		st, _ := h.Status(chatAnn)
 		require.Len(t, st.Channels, 1)
 		assert.Equal(t, threads, st.Channels[0].ThreadCount)
 		assert.Len(t, st.Channels[0].Threads, 3)
@@ -201,11 +164,11 @@ func TestInboxStatus_AfterALongTime(t *testing.T) {
 	}
 	line := strings.Repeat("a long first line ", 40)
 	for range 5 {
-		h.say(chatBob, line)
+		h.Say(chatBob, line)
 	}
 	few := size(5)
 	for range 30 {
-		h.say(chatBob, line)
+		h.Say(chatBob, line)
 	}
 	assert.InDelta(t, few, size(35), 10)
 }
@@ -214,15 +177,15 @@ func TestInboxStatus_AfterALongTime(t *testing.T) {
 // Bob are in.
 func TestInboxStatus_PrivateChannelOfAnother(t *testing.T) {
 	h := newChatFlowWithCat(t)
-	h.private(chatBob, "hush")
-	require.Equal(t, http.StatusOK, h.invite(chatBob, "ch:alpha/hush", "ann"))
-	h.mustPost(chatBob, "ch:alpha/hush", "the secret plan")
-	h.say(chatBob, "for everybody")
-	_, text := h.status(chatAnn)
+	h.Private(chatBob, "hush")
+	require.Equal(t, http.StatusOK, h.Invite(chatBob, "ch:alpha/hush", "ann"))
+	h.MustPost(chatBob, "ch:alpha/hush", "the secret plan")
+	h.Say(chatBob, "for everybody")
+	_, text := h.Status(chatAnn)
 	assert.Contains(t, text, "the secret plan")
 
 	require.NoError(t, db.GrantAgentPermission(chatCat, agentd.PermAgentInboxWatch, "test"))
-	raw, errs, rc := h.cli(chatCat, "status", "--target", chatAnn, "--json")
+	raw, errs, rc := h.Cli(chatCat, "status", "--target", chatAnn, "--json")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, raw, "for everybody")
 	assert.NotContains(t, raw, "secret")
@@ -234,23 +197,23 @@ func TestInboxStatus_PrivateChannelOfAnother(t *testing.T) {
 func TestInboxStatus_ChannelByALink(t *testing.T) {
 	const main = "ch:alpha/main"
 	h := newChatFlow(t)
-	h.linkGroups("beta", "alpha", db.LinkModeMembersToMembers)
-	hers := h.send(chatEve, map[string]any{"channel": main, "body": "Which port?"})
-	h.say(chatBob, "for alpha")
-	other := h.say(chatBob, "of alpha's own")
-	h.send(chatAnn, map[string]any{"thread": other.ID, "body": "indeed"})
-	h.mustPost("", "ch:beta/main", "for beta")
-	st, text := h.status(chatEve)
+	h.LinkGroups("beta", "alpha", db.LinkModeMembersToMembers)
+	hers := h.Send(chatEve, map[string]any{"channel": main, "body": "Which port?"})
+	h.Say(chatBob, "for alpha")
+	other := h.Say(chatBob, "of alpha's own")
+	h.Send(chatAnn, map[string]any{"thread": other.ID, "body": "indeed"})
+	h.MustPost("", "ch:beta/main", "for beta")
+	st, text := h.Status(chatEve)
 	assert.Empty(t, st.Waiting, text)
 	require.Len(t, st.Channels, 1, text)
 	assert.Equal(t, "ch:beta/main", st.Channels[0].Channel)
 	assert.NotContains(t, text, main)
 
-	h.linkGroups("alpha", "beta", db.LinkModeMembersToMembers) // else Bob may not name her
-	named := h.say(chatBob, "see here @eve")
-	asked := h.send(chatBob, map[string]any{"channel": main, "body": "Done?", "ask": "eve"})
-	h.send(chatBob, map[string]any{"thread": hers.ID, "body": "Port 80."})
-	st, text = h.status(chatEve)
+	h.LinkGroups("alpha", "beta", db.LinkModeMembersToMembers) // else Bob may not name her
+	named := h.Say(chatBob, "see here @eve")
+	asked := h.Send(chatBob, map[string]any{"channel": main, "body": "Done?", "ask": "eve"})
+	h.Send(chatBob, map[string]any{"thread": hers.ID, "body": "Port 80."})
+	st, text = h.Status(chatEve)
 	threads := []string{}
 	for _, w := range st.Waiting {
 		threads = append(threads, w.Thread)

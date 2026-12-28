@@ -64,7 +64,7 @@ so a job the change cannot need never claims a runner:
 
 - **docs**: only docs changed — only the mkdocs and Learn-commands checks run.
 - **ui**: only dashboard/jstest assets, agentd's `dashboard_*_test.go` and
-  docs changed — the Linux agentd, jstest and rest shards run (plus lint when
+  docs changed — the Linux agentd, flowtest, jstest and rest shards run (plus lint when
   a Go test changed); every smoke is skipped.
 - **code**: everything else runs every test shard. Sandbox, proxy, session
   and harness-launch code also runs the filtered-proxy and proxy-posture
@@ -857,7 +857,8 @@ to the page shown.
 
 ## Writing flow tests
 
-Flow tests in `pkg/claude/agentd/*_flow_test.go` are regular Go tests
+Flow tests, in `pkg/claude/agentd/*_flow_test.go` and in packages of their
+own under `pkg/claude/daemon/flowtest/` (`chat`), are regular Go tests
 — they run under bare `go test ./...`. Boundaries (`tmux`, the
 `tclaude session new` subprocess) are mocked by assigning fake
 implementations to package-wide interface vars (`clcommon.Default`,
@@ -865,16 +866,32 @@ implementations to package-wide interface vars (`clcommon.Default`,
 production singletons. No toolchain dependency, no build tag, no
 wrapper script.
 
-Flow tests live next to the code they exercise (e.g. `pkg/claude/
-agentd/spawn_flow_test.go`) and use the
+A part of the daemon whose flow tests have a package under `flowtest/` gets
+its new ones there; the others are still in `pkg/claude/agentd` (e.g.
+`spawn_flow_test.go`). In a package of its own, a test after a change takes
+less than half as long: Go compiles `agentd` once, not a second time
+together with its inner tests. For that, all files in such a package are
+tests in the outer package (`package chat_test`), and one of them has
+`func TestMain(m *testing.M) { flowtest.Main(m) }`, which keeps the tests
+away from the real `HOME` and tmux server. Run them with
+`scripts/test.sh ./pkg/claude/daemon/flowtest/chat -run '^TestChat_…'`.
+
+What several groups of flow tests need is in `flowtest` itself. A test-only
+name of `agentd` that they need goes into a `testonly_*.go` file there, and
+first see whether the test can go the public way instead. Every function in
+those files begins with `onlyInTests()`. What gets around a check belongs in
+`testonly_checks.go`, what moves a limit in `testonly_limits.go`. No other code may use these names or import `flowtest`;
+`TestTestOnlyNames` guards that.
+
+Flow tests use the
 [`pkg/testharness`](pkg/testharness) DSL. A scenario reads as
 Given / When / Then:
 
 ```go
-package agentd_test
+package chat_test
 
 func TestSpawn_RenamesAndResumes(t *testing.T) {
-    f := newFlow(t)
+    f := flowtest.NewFlow(t)
 
     f.HaveGroup("alpha")
 
@@ -889,11 +906,10 @@ func TestSpawn_RenamesAndResumes(t *testing.T) {
 }
 ```
 
-`newFlow(t)` lives in `pkg/claude/agentd/flow_setup_test.go` and
-swaps `clcommon.Default` (Tmux interface) and `agentd.Spawn`
+`flowtest.NewFlow(t)` (`newFlow(t)` in `pkg/claude/agentd`) swaps `clcommon.Default` (Tmux interface) and `agentd.Spawn`
 (Spawner interface) for simulator-backed fakes. Scenarios that need
 to override further can shadow with another assignment after
-`newFlow` returns; the original cleanup still runs and restores the
+`NewFlow` returns; the original cleanup still runs and restores the
 production singletons.
 
 When adding a new scenario:

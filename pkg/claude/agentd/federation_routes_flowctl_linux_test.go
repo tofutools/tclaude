@@ -46,7 +46,7 @@ func fedRandom(n int) []byte {
 func TestFederation_RouteFlowControlServesBulkToSlowPeer(t *testing.T) {
 	skipFedRoutes(t)
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	download, upload := fedRandom(3<<20), fedRandom(1<<20)
 	target, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -99,7 +99,7 @@ func TestFederation_RouteFlowControlServesBulkToSlowPeer(t *testing.T) {
 	rec = fedGrantCaps(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"group": "svc", "peer": "bob", "caps": []string{"routes"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	fedEventually(t, "catalog with the route", func() bool {
-		cats := p.envelopes(proto.KindCatalog)
+		cats := p.Envelopes(proto.KindCatalog)
 		if len(cats) == 0 {
 			return false
 		}
@@ -115,7 +115,7 @@ func TestFederation_RouteFlowControlServesBulkToSlowPeer(t *testing.T) {
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	sid := proto.NewEnvelopeID()
-	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
+	p.Send(p.Envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
 	ans := fedRouteAnswerFor(t, p, sid)
 	require.True(t, ans.OK, ans.Reason)
 	conn := fedPeerStream(t, p, sid, kp, ans.Key, true)
@@ -142,7 +142,7 @@ func TestFederation_RouteFlowControlServesBulkToSlowPeer(t *testing.T) {
 func TestFederation_RouteFlowControlOpensRemoteRouteInBulk(t *testing.T) {
 	skipFedRoutes(t)
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const alice = "fedfc-alice-bbbb-cccc-000000000001"
 	f.HaveGroup("team")
@@ -154,11 +154,11 @@ func TestFederation_RouteFlowControlOpensRemoteRouteInBulk(t *testing.T) {
 	require.NoError(t, db.ReplaceAgentGroupPermissions(g.ID, []string{agentd.PermRoutesConsume}, "test"))
 
 	const remoteRoute = "rte_00112233445566778899aabbccddeef0"
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
 		Name: "builders", Caps: []string{proto.CapRoutes},
 		Routes: []proto.CatalogRoute{{ID: remoteRoute, Publisher: "srv", Name: "bulk"}},
 	}}}))
-	require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	var lease map[string]any
 	fedEventually(t, "remote route opens", func() bool {
 		r, body := serveRouteAgent(t, f, http.MethodPost, "/v1/federation/routes/open", alice, map[string]any{"group": "team", "peer": "bob", "route": "srv/bulk"})
@@ -190,7 +190,7 @@ func TestFederation_RouteFlowControlOpensRemoteRouteInBulk(t *testing.T) {
 	// Bob serves the real route.
 	var open *proto.Envelope
 	fedEventually(t, "route_open sent", func() bool {
-		if es := p.envelopes(proto.KindRouteOpen); len(es) > 0 {
+		if es := p.Envelopes(proto.KindRouteOpen); len(es) > 0 {
 			open = es[0]
 			return true
 		}
@@ -200,7 +200,7 @@ func TestFederation_RouteFlowControlOpensRemoteRouteInBulk(t *testing.T) {
 	require.NoError(t, open.DecodePayload(&req))
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	p.send(fedRouteAnswerTo(p, open, proto.RouteAnswerPayload{Stream: req.Stream, OK: true, Key: kp.Pub}))
+	p.Send(fedRouteAnswerTo(p, open, proto.RouteAnswerPayload{Stream: req.Stream, OK: true, Key: kp.Pub}))
 	conn := fedPeerStream(t, p, req.Stream, kp, req.Key, false)
 	uploaded := make(chan []byte, 1)
 	go func() {

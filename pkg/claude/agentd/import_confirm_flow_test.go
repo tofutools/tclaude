@@ -210,9 +210,9 @@ func multipartArchive(t *testing.T, fields map[string]string, archive []byte) (*
 func TestImportConfirm_PeerForwardedRequestCannotClaimHuman(t *testing.T) {
 	fh := newFedHarness(t)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	archive := confirmGroupArchive(t, "forwarded")
-	confirm, _, _ := inspectConfirm(t, fh.f, archive, agentd.AsHumanPeer)
+	confirm, _, _ := inspectConfirm(t, fh.F, archive, agentd.AsHumanPeer)
 
 	q := url.Values{"keep_digest": {confirm.Digest}, "keep_all": {"true"}}
 	body, contentType := multipartArchive(t, map[string]string{"into": testutil.CanonicalTempDir(t)}, archive)
@@ -387,9 +387,9 @@ func fedMoveOffer(t *testing.T, p *fedPeer) bundletransfer.Descriptor {
 	d := bundletransfer.New(bundletransfer.Agent, raw, "Moved agent", time.Now().Add(time.Hour))
 	d.Group = "receiver"
 	d.Move = &bundletransfer.MoveIntent{SourceAgent: "agt_bobremote0000000000000000", SourceConv: moveSourceConv}
-	env := p.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := p.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	p.send(env)
+	p.Send(env)
 	return d
 }
 
@@ -425,7 +425,7 @@ func TestImportConfirm_HandAcceptedOfferUsesTheList(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fh := newFedHarness(t)
-			f, p := fh.f, fh.peer
+			f, p := fh.F, fh.Peer
 			f.HaveGroup("receiver")
 			fedReceiveAgents(t, fh, "receiver")
 			if tc.grant {
@@ -473,15 +473,15 @@ func TestImportConfirm_OfferWithNoSelectionTakesTheTicks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveGroup("receiver")
+			fh.F.HaveGroup("receiver")
 			fedReceiveAgents(t, fh, "receiver")
-			fedGrantTeleportReceive(t, fh.f)
+			fedGrantTeleportReceive(t, fh.F)
 			if tc.unrestricted {
 				setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 			}
-			d := fedMoveOffer(t, fh.peer)
-			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, d.ID).Status)
-			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": testutil.CanonicalTempDir(t), "apply": true})
+			d := fedMoveOffer(t, fh.Peer)
+			require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, d.ID).Status)
+			rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": testutil.CanonicalTempDir(t), "apply": true})
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), tc.want)
 		})

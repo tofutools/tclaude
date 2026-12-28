@@ -36,7 +36,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	board := created["id"].(string)
 	require.Equal(t, "owner", created["role"])
 	require.NotEmpty(t, must("GET", "", nil)["boards"])
-	v1 := fedHuman(t, fh.f, "GET", "/v1/federation/boards/"+board, nil)
+	v1 := fedHuman(t, fh.F, "GET", "/v1/federation/boards/"+board, nil)
 	require.Equal(t, 200, v1.Code, v1.Body.String())
 	require.Equal(t, 409, call("DELETE", "/"+board+"/membership", nil).Code)
 	invitation := must("POST", "/"+board+"/invites", map[string]any{"role": "reader", "ttl_seconds": 120})
@@ -56,7 +56,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	reader, err := proto.NewIdentity()
 	require.NoError(t, err)
-	opts := client.Options{URL: fh.url, Identity: reader}
+	opts := client.Options{URL: fh.Url, Identity: reader}
 	result, err := client.BoardCall(context.Background(), opts, decoded.Secret, "keys.join", map[string]any{"board": board, "token": decoded.Secret})
 	require.NoError(t, err)
 	require.Equal(t, 200, result.Status, result.Error)
@@ -77,7 +77,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	result, err = client.BoardCall(context.Background(), opts, "", "keys.install", map[string]any{"board": board, "epoch": pack.Epoch, "envelopes": map[string]*proto.Encrypted{reader.ID(): envelope}, "key_proofs": map[string][]byte{reader.ID(): proto.BoardKeyProof(key, board, pack.Epoch, reader.ID())}})
 	require.NoError(t, err)
 	require.Equal(t, 200, result.Status, result.Error)
-	row, err := fh.store.Get(reader.ID())
+	row, err := fh.Store.Get(reader.ID())
 	require.NoError(t, err)
 	require.Nil(t, row, "board member is not fleet admitted")
 	members := must("GET", "/"+board+"/members", nil)
@@ -111,10 +111,10 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	otherKey := make([]byte, 32)
 	_, err = rand.Read(otherKey)
 	require.NoError(t, err)
-	box, err := proto.SealBoardKey(fh.peer.id.Pub, other, 1, otherKey)
+	box, err := proto.SealBoardKey(fh.Peer.Id.Pub, other, 1, otherKey)
 	require.NoError(t, err)
-	peerOpts := client.Options{URL: fh.url, Identity: fh.peer.id}
-	result, err = client.BoardCall(context.Background(), peerOpts, "", "boards.create", map[string]any{"board": other, "name": "other", "envelopes": map[string]*proto.Encrypted{fh.peer.id.ID(): box}, "key_proofs": map[string][]byte{fh.peer.id.ID(): proto.BoardKeyProof(otherKey, other, 1, fh.peer.id.ID())}})
+	peerOpts := client.Options{URL: fh.Url, Identity: fh.Peer.Id}
+	result, err = client.BoardCall(context.Background(), peerOpts, "", "boards.create", map[string]any{"board": other, "name": "other", "envelopes": map[string]*proto.Encrypted{fh.Peer.Id.ID(): box}, "key_proofs": map[string][]byte{fh.Peer.Id.ID(): proto.BoardKeyProof(otherKey, other, 1, fh.Peer.Id.ID())}})
 	require.NoError(t, err)
 	require.Equal(t, 200, result.Status, result.Error)
 	bearer := proto.NewEnvelopeID()
@@ -126,7 +126,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	result, err = client.BoardCall(context.Background(), peerOpts, "", "invites.create", map[string]any{"board": other, "token": bearer, "role": "reader", "ttl_seconds": 120, "epoch": 1, "key_package": base64.RawStdEncoding.EncodeToString(cipher)})
 	require.NoError(t, err)
 	require.Equal(t, 200, result.Status, result.Error)
-	raw, err = json.Marshal(map[string]string{"hub": fh.url, "board": other, "secret": bearer, "key": hex.EncodeToString(wrapping)})
+	raw, err = json.Marshal(map[string]string{"hub": fh.Url, "board": other, "secret": bearer, "key": hex.EncodeToString(wrapping)})
 	require.NoError(t, err)
 	joined := must("POST", "/join", map[string]any{"token": "board1_" + base64.RawURLEncoding.EncodeToString(raw)})
 	require.Equal(t, "reader", joined["role"])
@@ -138,7 +138,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	require.Equal(t, 403, again.Code, again.Body.String())
 	require.Contains(t, again.Body.String(), `"board_invite"`)
 	// Even an unrestricted peer cannot use local board authority.
-	peerView := agentd.PeerViewHandler(fh.peer.id.ID())
+	peerView := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	for _, endpoint := range []struct{ method, tail string }{
 		{"DELETE", "/" + board}, {"GET", ""}, {"POST", ""}, {"POST", "/join"}, {"GET", "/" + board},
 		{"GET", "/" + board + "/members"}, {"PUT", "/" + board + "/members/" + reader.ID()},
@@ -156,7 +156,7 @@ func TestDashboardContentBoardMembershipKeysAndModeration(t *testing.T) {
 	// Human-only routes must refuse agent authority, including read surfaces.
 	for _, method := range []string{"GET", "POST"} {
 		req := agentd.AsAgentPeer(testharness.JSONRequest(t, method, "/v1/federation/boards", map[string]any{}), "board-agent")
-		rec := testharness.Serve(fh.f.Mux, req)
+		rec := testharness.Serve(fh.F.Mux, req)
 		require.Equal(t, 403, rec.Code)
 	}
 }

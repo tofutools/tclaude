@@ -24,14 +24,14 @@ var proofAsked = regexp.MustCompile(`write access under \[([^\] ]+)\].*\.tclaude
 // itself, and the owners that it makes stay owners when it is gone.
 func TestStewardTeam(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	f := c.f
+	f := c.F
 	asked, restore := agentd.StubCountingApprovalForTest(true)
 	t.Cleanup(restore)
 	f.HaveGroup("other")
 	require.Equal(t, http.StatusOK, f.AsHuman().SpawnWith("other", map[string]any{"name": "first"}).Code)
 	require.Equal(t, http.StatusCreated, createProfile(t, f, map[string]any{"name": "rights", "harness": "claude",
 		"permission_overrides": map[string]any{agentd.PermGroupsMembersSpawn: "grant"}}).Code, "the operator's")
-	steward := c.summon()
+	steward := c.Summon()
 
 	send := func(askHuman bool, path string, body map[string]any) *httptest.ResponseRecorder {
 		t.Helper()
@@ -124,12 +124,12 @@ func TestStewardTeam(t *testing.T) {
 	made, made2 := owners("made"), owners("made2")
 	require.Len(t, made, 1)
 	require.Len(t, made2, 1)
-	c.shutDown(steward)
+	c.ShutDown(steward)
 	assert.Subset(t, owners("task"), []string{lead, second}, "the Steward is gone, its owners stay")
 	assert.Equal(t, made, owners("made"))
 	assert.Equal(t, made2, owners("made2"))
 	assert.Contains(t, owners("other"), third)
-	next := c.summon()
+	next := c.Summon()
 	require.NotEqual(t, steward, next)
 	assert.Subset(t, owners("task"), []string{lead, second}, "and with the next Steward")
 }

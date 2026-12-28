@@ -2,10 +2,6 @@ package agentd_test
 
 import (
 	"bytes"
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,52 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/testharness"
 )
-
-// bridgeRawPostToMux serves the CLI's raw uploads from h as the operator.
-func bridgeRawPostToMux(t *testing.T, h http.Handler) {
-	t.Helper()
-	bridgeRawPostToMuxWithPeer(t, h, agentd.AsHumanPeer)
-}
-
-func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Request) *http.Request) {
-	t.Helper()
-	prev := agent.DaemonPostRawWithOptionsImpl
-	agent.DaemonPostRawWithOptionsImpl = func(path, contentType string, body []byte, _ http.Header, out any, _ agent.DaemonOpts) error {
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
-		req.Header.Set("Content-Type", contentType)
-		rec := testharness.Serve(h, wrap(req))
-		if rec.Code >= 400 {
-			var e struct {
-				Error string `json:"error"`
-				Code  string `json:"code"`
-			}
-			_ = json.Unmarshal(rec.Body.Bytes(), &e)
-			return &agent.DaemonError{Status: rec.Code, Code: e.Code, Msg: e.Error, Raw: rec.Body.Bytes()}
-		}
-		if out != nil && rec.Body.Len() > 0 {
-			return json.Unmarshal(rec.Body.Bytes(), out)
-		}
-		return nil
-	}
-	prevUpload := agent.DaemonPostUploadImpl
-	agent.DaemonPostUploadImpl = func(path string, u *agent.FileUpload, out any, opts agent.DaemonOpts) error {
-		r, err := u.Open()
-		if err != nil {
-			return err
-		}
-		body, err := io.ReadAll(r)
-		if err != nil {
-			return err
-		}
-		require.Len(t, body, int(u.Size), "the length that was announced")
-		return agent.DaemonPostRawWithOptionsImpl(path, u.ContentType, body, nil, out, opts)
-	}
-	t.Cleanup(func() { agent.DaemonPostRawWithOptionsImpl, agent.DaemonPostUploadImpl = prev, prevUpload })
-}
 
 // The CLI's files on a task: add --attach lands the task with its files,
 // show lists them, attach adds more, attachments --save writes them out

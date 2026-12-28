@@ -35,19 +35,19 @@ func fedAutoTeleport(t *testing.T, fh *fedHarness, n int, group string, perms []
 	require.NoError(t, err)
 	d := bundletransfer.New(bundletransfer.Agent, raw, "Teleport continuation", time.Now().Add(time.Hour))
 	d.Group = group
-	d.Teleport = &bundletransfer.TeleportIntent{Version: 1, Chain: proto.NewEnvelopeID(), OriginInstance: fh.peer.id.ID(),
+	d.Teleport = &bundletransfer.TeleportIntent{Version: 1, Chain: proto.NewEnvelopeID(), OriginInstance: fh.Peer.Id.ID(),
 		OriginAgent: source, SourceAgent: source, SourceConv: sourceConv, Note: "Finish the task",
-		Hops: []bundletransfer.TeleportHop{{Offer: d.ID, FromInstance: fh.peer.id.ID(), FromAgent: source,
-			ToInstance: fh.peer.agentdID, ToGroup: group, At: time.Now().UTC()}}}
+		Hops: []bundletransfer.TeleportHop{{Offer: d.ID, FromInstance: fh.Peer.Id.ID(), FromAgent: source,
+			ToInstance: fh.Peer.AgentdID, ToGroup: group, At: time.Now().UTC()}}}
 	d.Move = &bundletransfer.MoveIntent{SourceAgent: source, SourceConv: sourceConv}
-	env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+	env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 	env.ID = d.ID
-	fh.peer.send(env)
-	ack := fedAckFor(t, fh.peer, d.ID)
+	fh.Peer.Send(env)
+	ack := fedAckFor(t, fh.Peer, d.ID)
 	require.Equal(t, proto.AckAccepted, ack.Status, "%+v", ack)
 	var row *db.FederationTeleport
 	fedEventually(t, "automatic teleport landing", func() bool {
-		row, _ = db.GetFederationTeleport("in", fh.peer.id.ID(), d.ID)
+		row, _ = db.GetFederationTeleport("in", fh.Peer.Id.ID(), d.ID)
 		return row != nil && row.State != "auto_pending" && row.State != "admitting"
 	})
 	require.Equal(t, "landed", row.State)
@@ -69,7 +69,7 @@ func fedAutoTeleport(t *testing.T, fh *fedHarness, n int, group string, perms []
 // authorizes nothing, and the operator sees it marked inert (tcl-kpksgl).
 func TestFederationUnscopedRequiresGroupGrantIsInert(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	receiver, err := db.GetAgentGroupByName("receiver")
 	require.NoError(t, err)
 	_, err = db.CreateSpawnProfile(&db.SpawnProfile{Name: "landing", Harness: "claude", Approval: "default"})
@@ -99,7 +99,7 @@ func TestFederationUnscopedRequiresGroupGrantIsInert(t *testing.T) {
 	assert.NotContains(t, landed, agentd.PermFleetRead, "an unscoped carry grant must not admit carried permissions")
 	assert.Contains(t, brief, "Dropped: "+agentd.PermFleetRead+": receiver has not granted agents.receive.permissions")
 
-	rec := fedHuman(t, fh.f, http.MethodGet, "/v1/federation/grants?peer=bob", nil)
+	rec := fedHuman(t, fh.F, http.MethodGet, "/v1/federation/grants?peer=bob", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var grants struct {
 		Grants []struct {
@@ -116,7 +116,7 @@ func TestFederationUnscopedRequiresGroupGrantIsInert(t *testing.T) {
 	assert.Equal(t, "needs a group scope: grant it per group", inert[agentd.PermAgentsReceivePermissions+"|"], "the unscoped grant is marked inert")
 	assert.Empty(t, inert[agentd.PermAgentsTeleportReceive+"|group_id="+itoa64(receiver.ID)], "a scoped grant is not")
 
-	rec = fedHuman(t, fh.f, http.MethodGet, "/v1/federation/profiles/legacy-node", nil)
+	rec = fedHuman(t, fh.F, http.MethodGet, "/v1/federation/profiles/legacy-node", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var view struct {
 		Warnings []string `json:"warnings"`
@@ -125,7 +125,7 @@ func TestFederationUnscopedRequiresGroupGrantIsInert(t *testing.T) {
 	assert.Equal(t, []string{"peer grant agents.receive.permissions is inert: needs a group scope: grant it per group"}, view.Warnings)
 
 	// Granted on the group, the same carry lands.
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermAgentsReceivePermissions, Scope: db.FederationGroupScope(receiver.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermAgentsReceivePermissions, Scope: db.FederationGroupScope(receiver.ID)}))
 	landed, _ = fedAutoTeleport(t, fh, 2, "receiver", carried)
 	assert.Equal(t, "grant", landed[agentd.PermFleetRead], "a group-scoped carry grant admits it")
 }

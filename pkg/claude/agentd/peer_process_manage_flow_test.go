@@ -20,7 +20,7 @@ func startOperatorRun(t *testing.T, h *peerProcessHarness, id, template string, 
 	for k, v := range extra {
 		body[k] = v
 	}
-	rec := processRuntimeRequest(t, h.f, http.MethodPost, "/v1/process/runs", body)
+	rec := processRuntimeRequest(t, h.F, http.MethodPost, "/v1/process/runs", body)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	agentd.WaitForProcessDispatchForTest()
 	return id
@@ -73,7 +73,7 @@ func gateThenProgram(id string) *model.Template {
 // runEvents reads a run's events as this node's operator.
 func runEvents(t *testing.T, h *peerProcessHarness, runID string) []performerEvent {
 	t.Helper()
-	rec := processRuntimeRequest(t, h.f, http.MethodGet, "/v1/process/runs/"+runID+"/events", nil)
+	rec := processRuntimeRequest(t, h.F, http.MethodGet, "/v1/process/runs/"+runID+"/events", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var page struct {
 		Events []performerEvent `json:"events"`
@@ -87,13 +87,13 @@ func runEvents(t *testing.T, h *peerProcessHarness, runID string) []performerEve
 // words are recorded as its own.
 func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, gateThenProgram("deploy"))
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	h.grant(t, agentd.PermProcessRunsRead, "")
 	prog := startOperatorRun(t, h, "run_deploy", "deploy", map[string]any{"group": "crew", "authorizeProgramProfiles": []string{"safe"}})
 	gate := startOperatorRun(t, h, "run_gate", "gate", map[string]any{"group": "crew"})
-	peerActor := "peer:" + h.peer.id.ID()
+	peerActor := "peer:" + h.Peer.Id.ID()
 
 	code, body := h.call("POST", "/v1/process/runs/"+gate+"/pause", map[string]any{})
 	require.Equal(t, 403, code, "no manage grant: %s", body)
@@ -150,15 +150,15 @@ func TestPeerProcessManageUnderTheProgramFreeRule(t *testing.T) {
 // agent-bound run for, inside the run's own scope.
 func TestPeerProcessManageAssignIsBounded(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, performerTemplate("work", devPerformer(), nil))
-	second := havePerformerAgent(t, h.f, "crew", "proc-crew-second", "second", "dev", "working")
-	h.f.HaveGroup("hidden")
-	hidden := havePerformerAgent(t, h.f, "hidden", "proc-hidden-dev", "hidden-dev", "dev", "idle")
+	second := havePerformerAgent(t, h.F, "crew", "proc-crew-second", "second", "dev", "working")
+	h.F.HaveGroup("hidden")
+	hidden := havePerformerAgent(t, h.F, "hidden", "proc-hidden-dev", "hidden-dev", "dev", "idle")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	h.grant(t, agentd.PermProcessRunsManage, "")
 	run := startOperatorRun(t, h, "run_work", "work", map[string]any{"group": "crew"})
-	view := showPerformerRun(t, h.f, run)
+	view := showPerformerRun(t, h.F, run)
 	require.Len(t, view.Commands, 1)
 	require.Equal(t, h.member, view.Commands[0].Performer.AgentID, "the idle member took it")
 	assign := "/v1/process/runs/" + run + "/nodes/" + performerNode + "/assign"
@@ -183,14 +183,14 @@ func TestPeerProcessManageAssignIsBounded(t *testing.T) {
 // path, and never decides: a decision is a human gate.
 func TestPeerProcessManageAsAgentPrincipal(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, gateThenProgram("deploy"))
 	h.trustUnrestricted(t)
 	prog := startOperatorRun(t, h, "run_deploy", "deploy", map[string]any{"group": "crew", "authorizeProgramProfiles": []string{"safe"}})
 	gate := startOperatorRun(t, h, "run_gate", "gate", map[string]any{"group": "crew"})
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker"}
 	call := func(path string, body any) (int, string) {
-		reply := agentPeerViewExchange(t, h.peer, worker, "POST", path, body)
+		reply := agentPeerViewExchange(t, h.Peer, worker, "POST", path, body)
 		return reply.Status, string(reply.Body)
 	}
 	// Decide is not on the agent allowlist; the receiver also refuses it
@@ -201,7 +201,7 @@ func TestPeerProcessManageAsAgentPrincipal(t *testing.T) {
 	require.Equal(t, http.StatusConflict, code, body)
 	code, body = call("/v1/process/runs/"+gate+"/pause", map[string]any{})
 	require.Equal(t, 200, code, body)
-	require.Contains(t, body, `"by":"peer:`+h.peer.id.ID()+`/agent:`+worker.ID+`"`)
+	require.Contains(t, body, `"by":"peer:`+h.Peer.Id.ID()+`/agent:`+worker.ID+`"`)
 	code, body = call("/v1/process/runs/"+gate+"/resume", map[string]any{})
 	require.Equal(t, http.StatusAccepted, code, "an agent resumes a program-free run: %s", body)
 	// The assignee is in the body, outside the footprint the agent's node
@@ -215,7 +215,7 @@ func TestPeerProcessManageAsAgentPrincipal(t *testing.T) {
 // A peer-owned run never spawns, so its own spawn fallback does not matter.
 func TestPeerProcessManageRefusesRunsThatCanSpawn(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	performer := devPerformer()
 	performer.Spawn = model.SpawnAllowed
 	putProcessRuntimeTemplate(t, root, performerTemplate("spawny", performer, nil))
@@ -247,14 +247,14 @@ func TestPeerProcessManageRefusesRunsThatCanSpawn(t *testing.T) {
 // the banner is refused with how much room there is.
 func TestPeerProcessManageResolvesABlockedBranch(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	putProcessRuntimeTemplate(t, root, performerTemplate("once", devPerformer(), &model.RetryPolicy{MaxAttempts: 1}))
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	h.grant(t, agentd.PermProcessRunsManage, "")
 	run := startOperatorRun(t, h, "run_once", "once", map[string]any{"group": "crew"})
-	failed := reportAs(t, h.f, "proc-crew-member", map[string]any{"outcome": "failed", "note": "could not"})
+	failed := reportAs(t, h.F, "proc-crew-member", map[string]any{"outcome": "failed", "note": "could not"})
 	require.Equal(t, http.StatusOK, failed.Code, failed.Body.String())
-	view := showPerformerRun(t, h.f, run)
+	view := showPerformerRun(t, h.F, run)
 	require.Equal(t, "blocked", view.Action, "%+v", view)
 
 	resolve := "/v1/process/runs/" + run + "/resolve-blocked"
@@ -271,6 +271,6 @@ func TestPeerProcessManageResolvesABlockedBranch(t *testing.T) {
 		}
 	}
 	require.NotNil(t, resolved)
-	require.Equal(t, "peer:"+h.peer.id.ID(), resolved.Actor)
+	require.Equal(t, "peer:"+h.Peer.Id.ID(), resolved.Actor)
 	require.Contains(t, string(resolved.Payload), "[remote request from the operator of linked node bob")
 }

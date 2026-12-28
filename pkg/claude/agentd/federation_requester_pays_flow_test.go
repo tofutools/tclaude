@@ -23,22 +23,22 @@ import (
 
 func fedRequesterCatalog(t *testing.T, fh *fedHarness, support int) {
 	t.Helper()
-	fh.peer.send(fh.peer.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{RequesterPays: support, Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSpawn}}}}))
+	fh.Peer.Send(fh.Peer.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{RequesterPays: support, Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapSpawn}}}}))
 	fedEventually(t, "requester-pays catalog", func() bool {
-		raw, _, err := db.GetFederationCatalog(fh.peer.id.ID())
+		raw, _, err := db.GetFederationCatalog(fh.Peer.Id.ID())
 		var c proto.CatalogPayload
 		return err == nil && json.Unmarshal([]byte(raw), &c) == nil && len(c.Groups) > 0 && c.RequesterPays == support
 	})
 }
 func fedRequesterControl(t *testing.T, fh *fedHarness, p proto.ModelLeasePayload) bool {
 	t.Helper()
-	env := fh.peer.envelope(proto.KindModelLease, proto.Endpoint{}, p)
+	env := fh.Peer.Envelope(proto.KindModelLease, proto.Endpoint{}, p)
 	env.From.Agent = ""
 	env.InReplyTo = proto.NewEnvelopeID()
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var ok bool
 	fedEventually(t, "lease answer", func() bool {
-		for _, a := range fh.peer.envelopes(proto.KindModelLeaseAnswer) {
+		for _, a := range fh.Peer.Envelopes(proto.KindModelLeaseAnswer) {
 			if a.InReplyTo == env.InReplyTo {
 				var answer proto.ModelLeaseAnswerPayload
 				if a.DecodePayload(&answer) == nil {
@@ -67,18 +67,18 @@ func TestFederation_RequesterPaysLeaseAdmissionAndStream(t *testing.T) {
 	}))
 	defer upstream.Close()
 	fedModelPolicy(t, fh, upstream.URL)
-	rec := fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
+	rec := fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxyLeased, "scope": "http_proxy=model"})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxyLeased, "scope": "http_proxy=model"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	fedRequesterCatalog(t, fh, 0)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "work", "credentials": "proxy:model@self"})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "work", "credentials": "proxy:model@self"})
 	require.NotEqual(t, 200, rec.Code)
 	require.Contains(t, rec.Body.String(), "does not support requester-pays")
 	fedRequesterCatalog(t, fh, 1)
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "work", "credentials": "proxy:model@self"})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "builders", "brief": "work", "credentials": "proxy:model@self"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	rec = fedHuman(t, fh.f, http.MethodGet, "/v1/models/leases", nil)
+	rec = fedHuman(t, fh.F, http.MethodGet, "/v1/models/leases", nil)
 	require.Equal(t, 200, rec.Code)
 	var leases []db.ModelProxyLease
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &leases))
@@ -98,11 +98,11 @@ func TestFederation_RequesterPaysLeaseAdmissionAndStream(t *testing.T) {
 		kp, err := stream.NewKeyPair()
 		require.NoError(t, err)
 		opening.Version, opening.Stream, opening.Key = 1, proto.NewEnvelopeID(), kp.Pub
-		env := fh.peer.envelope(proto.KindModelOpen, proto.Endpoint{}, opening)
+		env := fh.Peer.Envelope(proto.KindModelOpen, proto.Endpoint{}, opening)
 		env.From.Agent = ""
-		fh.peer.send(env)
+		fh.Peer.Send(env)
 		fedEventually(t, "refused open", func() bool {
-			for _, a := range fh.peer.envelopes(proto.KindModelAnswer) {
+			for _, a := range fh.Peer.Envelopes(proto.KindModelAnswer) {
 				var answer proto.ModelAnswerPayload
 				if a.DecodePayload(&answer) == nil && answer.Stream == opening.Stream {
 					return !answer.OK
@@ -157,20 +157,20 @@ func TestFederation_RequesterPaysLeaseAdmissionAndStream(t *testing.T) {
 	_ = resp.Body.Close()
 	_ = flow.Close()
 	require.Equal(t, 200, resp.StatusCode, string(result))
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/models/leases", map[string]string{"id": l.ID})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/models/leases", map[string]string{"id": l.ID})
 	require.Equal(t, 200, rec.Code)
 	require.False(t, fedRequesterControl(t, fh, control))
 }
 
 func TestFederation_RequesterPaysRequiredRefusesMissingOffer(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"requester_pays": "required"}})
+	fh.F.HaveGroup("team")
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"requester_pays": "required"}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	env := fh.peer.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work"})
-	fh.peer.send(env)
+	env := fh.Peer.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work"})
+	fh.Peer.Send(env)
 	fedEventually(t, "missing payer refusal", func() bool {
-		for _, a := range fh.peer.envelopes(proto.KindAck) {
+		for _, a := range fh.Peer.Envelopes(proto.KindAck) {
 			var ack proto.AckPayload
 			if a.InReplyTo == env.ID && a.DecodePayload(&ack) == nil {
 				return ack.Status == proto.AckRefused && strings.Contains(ack.Reason, "requires requester-pays")
@@ -187,13 +187,13 @@ func TestFederation_RequesterPaysWorkerRouteIsFrozenBeforeBirth(t *testing.T) {
 	for _, policy := range []string{"off", "allowed", "required"} {
 		t.Run(policy, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveGroup("team")
-			profile := fedNodeProfile(t, fh, "payer-workers", db.FederationNodeProfileSpec{RequesterPays: policy, PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermGroupsRosterRead, Scope: "group=team"}}, WorkerPermissions: map[string]db.PermissionOverride{agentd.PermModelsProxy: {Effect: "grant", Scope: `{"peer":["` + fh.peer.id.ID() + `"],"http_proxy":["model"]}`}}})
+			fh.F.HaveGroup("team")
+			profile := fedNodeProfile(t, fh, "payer-workers", db.FederationNodeProfileSpec{RequesterPays: policy, PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermGroupsRosterRead, Scope: "group=team"}}, WorkerPermissions: map[string]db.PermissionOverride{agentd.PermModelsProxy: {Effect: "grant", Scope: `{"peer":["` + fh.Peer.Id.ID() + `"],"http_proxy":["model"]}`}}})
 			fedApplyNodeProfile(t, fh, profile)
 			lease := proto.NewEnvelopeID()
-			env := fh.peer.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "worker", Brief: "work", Credentials: "proxy:model@" + fh.peer.id.ID(), ModelLease: lease})
-			fh.peer.send(env)
-			ack := fedAckFor(t, fh.peer, env.ID)
+			env := fh.Peer.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Name: "worker", Brief: "work", Credentials: "proxy:model@" + fh.Peer.Id.ID(), ModelLease: lease})
+			fh.Peer.Send(env)
+			ack := fedAckFor(t, fh.Peer, env.ID)
 			if policy == "off" {
 				require.Equal(t, proto.AckRefused, ack.Status)
 				require.Contains(t, ack.Reason, "policy is off")
@@ -218,7 +218,7 @@ func TestFederation_RequesterPaysWorkerRouteIsFrozenBeforeBirth(t *testing.T) {
 			births := 0
 			agentd.Spawn = &fedProfileBirthSpawner{inner: previous, check: func(a clcommon.SpawnArgs) {
 				births++
-				require.Equal(t, "model@"+fh.peer.id.ID(), a.ModelProxy)
+				require.Equal(t, "model@"+fh.Peer.Id.ID(), a.ModelProxy)
 				worker, err := db.AgentIDForConv(a.SessionID)
 				require.NoError(t, err)
 				binding, err := db.GetModelProxyWorkerLease(worker)
@@ -228,7 +228,7 @@ func TestFederation_RequesterPaysWorkerRouteIsFrozenBeforeBirth(t *testing.T) {
 				require.Equal(t, env.ID, binding.Request)
 			}}
 			t.Cleanup(func() { agentd.Spawn = previous })
-			rec := fedHuman(t, fh.f, http.MethodPost, fmt.Sprintf("/v1/federation/spawn-requests/%d/approve", row.ID), map[string]any{})
+			rec := fedHuman(t, fh.F, http.MethodPost, fmt.Sprintf("/v1/federation/spawn-requests/%d/approve", row.ID), map[string]any{})
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			require.Equal(t, 1, births)
 		})
@@ -239,9 +239,9 @@ func TestFederation_RequesterPaysTeleportIssuesOfferBoundLease(t *testing.T) {
 	fh := newFedHarness(t)
 	fedTeleportSource(t, fh)
 	fedModelPolicy(t, fh, "https://provider.invalid")
-	require.NoError(t, db.PutFederationCatalog(fh.peer.id.ID(), string(mustJSON(t, proto.CatalogPayload{RequesterPays: 1, AgentTeleports: 1, AgentMoves: true, Groups: []proto.CatalogGroup{}})), time.Now()))
-	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermSelfTeleport, `{"peer":["`+fh.peer.id.ID()+`"]}`, "test"))
-	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermModelsProxy, `{"peer":["`+fh.peer.id.ID()+`"],"http_proxy":["model"]}`, "test"))
+	require.NoError(t, db.PutFederationCatalog(fh.Peer.Id.ID(), string(mustJSON(t, proto.CatalogPayload{RequesterPays: 1, AgentTeleports: 1, AgentMoves: true, Groups: []proto.CatalogGroup{}})), time.Now()))
+	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermSelfTeleport, `{"peer":["`+fh.Peer.Id.ID()+`"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(moveSourceConv, agentd.PermModelsProxy, `{"peer":["`+fh.Peer.Id.ID()+`"],"http_proxy":["model"]}`, "test"))
 	rec := fedSelfTeleport(t, fh, map[string]any{"peer": "bob", "group": "receiver", "credentials": "proxy:model@self"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var result struct {
@@ -253,7 +253,7 @@ func TestFederation_RequesterPaysTeleportIssuesOfferBoundLease(t *testing.T) {
 	d := result.Offer.D
 	require.NotNil(t, d.Teleport)
 	require.NotEmpty(t, d.Teleport.ModelLease)
-	require.Equal(t, "proxy:model@"+fh.peer.agentdID, d.Teleport.Credentials)
+	require.Equal(t, "proxy:model@"+fh.Peer.AgentdID, d.Teleport.Credentials)
 	l, err := db.GetModelProxyLease(d.Teleport.ModelLease)
 	require.NoError(t, err)
 	require.NotNil(t, l)

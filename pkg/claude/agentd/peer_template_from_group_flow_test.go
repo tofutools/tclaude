@@ -29,10 +29,10 @@ func peerFromGroupFixture(t *testing.T) *peerProcessHarness {
 	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, "proc-crew-member", "human"))
 	require.NoError(t, db.GrantAgentPermission("proc-crew-member", agentd.PermGroupsMembersStop, "human"))
 	// A member with grants and nothing else its profile would record.
-	h.f.HaveConvWithTitle("crew-quiet", "quiet")
-	h.f.HaveMemberWithRole("crew", "crew-quiet", "quiet")
+	h.F.HaveConvWithTitle("crew-quiet", "quiet")
+	h.F.HaveMemberWithRole("crew", "crew-quiet", "quiet")
 	require.NoError(t, db.GrantAgentPermission("crew-quiet", agentd.PermGroupsMembersStop, "human"))
-	h.f.HaveConvWithTitle("crew-outside-owner", "outside-owner")
+	h.F.HaveConvWithTitle("crew-outside-owner", "outside-owner")
 	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, "crew-outside-owner", "human"))
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	h.grant(t, agentd.PermTemplatesManage, "")

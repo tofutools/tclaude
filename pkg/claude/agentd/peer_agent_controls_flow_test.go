@@ -21,7 +21,7 @@ import (
 // dashboard twin under the peer's grant.
 func TestPeerAgentControlsPins(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveConvWithTitle("ctl-keep", "keep")
 	f.HaveAliveSession("ctl-keep", "spwn-ctl-keep", "tmux-ctl-keep", f.World.HomeDir)
@@ -32,7 +32,7 @@ func TestPeerAgentControlsPins(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=crew"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -46,7 +46,7 @@ func TestPeerAgentControlsPins(t *testing.T) {
 	require.Equal(t, 200, code, body)
 	require.Contains(t, body, "kept")
 
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -67,7 +67,7 @@ func TestPeerAgentControlsPins(t *testing.T) {
 // held in every group the agent is in; no peer text reaches its pane.
 func TestPeerAgentControlsUnderGroupGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveGroup("other")
 	f.HaveConvWithTitle("ctl-solo", "solo")
@@ -87,7 +87,7 @@ func TestPeerAgentControlsUnderGroupGrants(t *testing.T) {
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	grant(agentd.PermGroupsRosterRead)
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
@@ -171,13 +171,13 @@ func TestPeerAgentControlsUnderGroupGrants(t *testing.T) {
 // an unrestricted peer: no follow-up, no forced or cleared reincarnation.
 func TestPeerAgentControlsAsAgentPrincipal(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("crew")
 	f.HaveAliveSession(moveSourceConv, "ctl-agent-source", "ctl-agent-pane", testutil.CanonicalTempDir(t))
 	f.HaveMember("crew", moveSourceConv)
 	aid, err := db.AgentIDForConv(moveSourceConv)
 	require.NoError(t, err)
-	peer, err := db.GetFederationPeer(p.id.ID())
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -206,7 +206,7 @@ func TestPeerAgentControlsAsAgentPrincipal(t *testing.T) {
 // caller's is typed into the peer's pane.
 func TestRemoteMemberControls(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	remoteMemberCatalog(t, fh)
 	run := func(method, path string, body any) chan *httptest.ResponseRecorder {
 		ch := make(chan *httptest.ResponseRecorder, 1)
@@ -215,7 +215,7 @@ func TestRemoteMemberControls(t *testing.T) {
 	}
 	rec := fedHuman(t, f, "POST", "/v1/agent/target@bob/compact", map[string]any{"follow_up": "x"})
 	require.Equal(t, 400, rec.Code, rec.Body.String())
-	require.Empty(t, p.envelopes(proto.KindPeerViewOpen))
+	require.Empty(t, p.Envelopes(proto.KindPeerViewOpen))
 
 	ch := run("POST", "/v1/agent/target@bob/compact", nil)
 	_, wire := answerRemoteMemberVerb(t, p, 0, `{"action":"compact"}`)

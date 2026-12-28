@@ -50,15 +50,15 @@ func TestFederation_ModelGatewayShareDollarCap(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermMessageDirect, "spawn_policy": map[string]any{"max_usd": 5}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermMessageDirect, "spawn_policy": map[string]any{"max_usd": 5}})
 	require.Equal(t, http.StatusBadRequest, rec.Code, "a dollar cap belongs on models.proxy only")
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 2.5}})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 2.5}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	body := `{"model":"test-model","max_tokens":5,"messages":[{"role":"user","content":"hello"}]}`
 	usage := func() []db.ModelProxyUsage {
 		var out []db.ModelProxyUsage
-		rec := fedHuman(t, fh.f, http.MethodGet, "/v1/models/usage", nil)
+		rec := fedHuman(t, fh.F, http.MethodGet, "/v1/models/usage", nil)
 		require.Equal(t, 200, rec.Code)
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		return out
@@ -107,7 +107,7 @@ func TestFederation_ModelGatewayShareDollarCap(t *testing.T) {
 	require.Contains(t, result, "no price for free-model")
 
 	// Raising the cap keeps what was spent; the share continues.
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 4}})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 4}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	status, result = fedModelCall(t, fh, body)
 	require.Equal(t, 200, status, result)
@@ -147,14 +147,14 @@ func TestFederation_ModelGatewayShareCapsStackAndUnansweredRequests(t *testing.T
 	})
 	require.NoError(t, err)
 	grant := func(scope string, usd float64) {
-		rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": scope, "spawn_policy": map[string]any{"max_usd": usd}})
+		rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": scope, "spawn_policy": map[string]any{"max_usd": usd}})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	}
 	grant("http_proxy=model", 100)
 	grant("", 1) // the overall cap is the tighter one
 	usage := func() []db.ModelProxyUsage {
 		var out []db.ModelProxyUsage
-		rec := fedHuman(t, fh.f, http.MethodGet, "/v1/models/usage", nil)
+		rec := fedHuman(t, fh.F, http.MethodGet, "/v1/models/usage", nil)
 		require.Equal(t, 200, rec.Code)
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		return out

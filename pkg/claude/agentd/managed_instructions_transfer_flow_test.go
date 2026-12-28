@@ -124,7 +124,7 @@ func TestManagedInstructionsImportApprovalAndReceiverRules(t *testing.T) {
 
 func TestManagedInstructionsPeerCapabilityRefusalAndExplicitOmission(t *testing.T) {
 	fh := newFedHarness(t)
-	f, peer := fh.f, fh.peer
+	f, peer := fh.F, fh.Peer
 	f.HaveGroup("source")
 	group, err := db.GetAgentGroupByName("source")
 	require.NoError(t, err)
@@ -134,7 +134,7 @@ func TestManagedInstructionsPeerCapabilityRefusalAndExplicitOmission(t *testing.
 	snapshot, err := db.GetManagedInstructionLaunch(source.AgentID)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(snapshot.Root) })
-	require.NoError(t, db.PutFederationCatalog(peer.id.ID(), `{"paf_versions":["0.1"]}`, time.Now()))
+	require.NoError(t, db.PutFederationCatalog(peer.Id.ID(), `{"paf_versions":["0.1"]}`, time.Now()))
 	share := func(omit bool) *httptest.ResponseRecorder {
 		return fedHuman(t, f, http.MethodPost, "/v1/federation/share-agent", map[string]any{"peer": "bob", "group": "destination", "agent": source.ConvID, "omit_managed_instructions": omit})
 	}
@@ -142,21 +142,21 @@ func TestManagedInstructionsPeerCapabilityRefusalAndExplicitOmission(t *testing.
 	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
 	require.Contains(t, refused.Body.String(), "managed_instructions_unsupported")
 	require.DirExists(t, snapshot.Root)
-	require.Empty(t, peer.envelopes(proto.KindBundleOffer))
+	require.Empty(t, peer.Envelopes(proto.KindBundleOffer))
 	omitted := share(true)
 	require.Equal(t, http.StatusOK, omitted.Code, omitted.Body.String())
-	fedEventually(t, "explicitly omitted offer", func() bool { return len(peer.envelopes(proto.KindBundleOffer)) == 1 })
+	fedEventually(t, "explicitly omitted offer", func() bool { return len(peer.Envelopes(proto.KindBundleOffer)) == 1 })
 	var descriptor bundletransfer.Descriptor
-	require.NoError(t, peer.envelopes(proto.KindBundleOffer)[0].DecodePayload(&descriptor))
+	require.NoError(t, peer.Envelopes(proto.KindBundleOffer)[0].DecodePayload(&descriptor))
 	decoded, _, err := legacy.DecodeBundleBytes(descriptor.Inline, legacy.DecodeLimits{MaxBytes: 64 << 20}, "")
 	require.NoError(t, err)
 	defer decoded.Close()
 	require.Empty(t, decoded.ManagedInstructions)
-	require.NoError(t, db.PutFederationCatalog(peer.id.ID(), `{"paf_versions":["0.1"],"managed_instructions":1}`, time.Now()))
+	require.NoError(t, db.PutFederationCatalog(peer.Id.ID(), `{"paf_versions":["0.1"],"managed_instructions":1}`, time.Now()))
 	carried := share(false)
 	require.Equal(t, http.StatusOK, carried.Code, carried.Body.String())
-	fedEventually(t, "managed offer", func() bool { return len(peer.envelopes(proto.KindBundleOffer)) == 2 })
-	require.NoError(t, peer.envelopes(proto.KindBundleOffer)[1].DecodePayload(&descriptor))
+	fedEventually(t, "managed offer", func() bool { return len(peer.Envelopes(proto.KindBundleOffer)) == 2 })
+	require.NoError(t, peer.Envelopes(proto.KindBundleOffer)[1].DecodePayload(&descriptor))
 	decodedWithItems, _, err := legacy.DecodeBundleBytes(descriptor.Inline, legacy.DecodeLimits{MaxBytes: 64 << 20}, "")
 	require.NoError(t, err)
 	defer decodedWithItems.Close()
@@ -166,7 +166,7 @@ func TestManagedInstructionsPeerCapabilityRefusalAndExplicitOmission(t *testing.
 
 func TestManagedInstructionsIncomingOfferRequiresHumanScriptApproval(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("receiver")
+	fh.F.HaveGroup("receiver")
 	fedReceiveAgents(t, fh, "receiver")
 	bundle := fedAgentBundle(t)
 	// A quoted hook key must be treated as code even without a script asset.
@@ -177,14 +177,14 @@ func TestManagedInstructionsIncomingOfferRequiresHumanScriptApproval(t *testing.
 	require.NoError(t, legacy.WriteAgentBundle(bundle, &archive, legacy.WriteOptions{Producer: paf.Producer{Name: "test"}}))
 	descriptor := bundletransfer.New(bundletransfer.Agent, archive.Bytes(), "Managed skill", time.Now().Add(time.Hour))
 	descriptor.Group = "receiver"
-	envelope := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, descriptor)
+	envelope := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, descriptor)
 	envelope.ID = descriptor.ID
-	fh.peer.send(envelope)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, descriptor.ID).Status)
+	fh.Peer.Send(envelope)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, descriptor.ID).Status)
 	path := "/v1/federation/bundle-offers/" + descriptor.ID + "/import"
 	cwd := testutil.CanonicalTempDir(t)
 	input := map[string]any{"cwd": cwd}
-	preview := fedHuman(t, fh.f, http.MethodPost, path, input)
+	preview := fedHuman(t, fh.F, http.MethodPost, path, input)
 	require.Equal(t, 200, preview.Code, preview.Body.String())
 	var view struct {
 		Digest   string `json:"managed_instruction_digest"`
@@ -193,14 +193,14 @@ func TestManagedInstructionsIncomingOfferRequiresHumanScriptApproval(t *testing.
 	require.NoError(t, json.Unmarshal(preview.Body.Bytes(), &view))
 	require.True(t, view.Required)
 	input["apply"] = true
-	denied := fedHuman(t, fh.f, http.MethodPost, path, input)
+	denied := fedHuman(t, fh.F, http.MethodPost, path, input)
 	require.Equal(t, 409, denied.Code, denied.Body.String())
 	require.Contains(t, denied.Body.String(), "managed_script_approval_required")
-	stored, err := db.GetFederationBundleOffer("in", fh.peer.id.ID(), descriptor.ID)
+	stored, err := db.GetFederationBundleOffer("in", fh.Peer.Id.ID(), descriptor.ID)
 	require.NoError(t, err)
 	require.Empty(t, stored.ImportAgent, "a consent refusal must leave the offer retryable")
 	input["approve_managed_scripts"] = view.Digest
-	applied := fedHuman(t, fh.f, http.MethodPost, path, input)
+	applied := fedHuman(t, fh.F, http.MethodPost, path, input)
 	require.Equal(t, 200, applied.Code, applied.Body.String())
 	var result struct {
 		Spawn struct {

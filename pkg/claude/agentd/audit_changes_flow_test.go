@@ -49,7 +49,7 @@ func TestAudit_GitLabProxyActions(t *testing.T) {
 
 func TestAudit_PeerReach(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	const conv = "019fe740-43a4-7023-b8ae-1ee64459f3b1"
 	f.HaveGroup("ops")
 	f.HaveConvWithTitle(conv, "reach-agent")
@@ -113,12 +113,12 @@ func TestAudit_ResourceLocksAndProcessRuns(t *testing.T) {
 
 func TestAudit_GrantsToALinkedMachine(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	body := map[string]any{"peer": "bob", "slug": agentd.PermSessionsWatch, "scope": "group=team"}
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", body).Code)
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", body).Code)
 	row := requireOneAuditRow(t, "federation.grant", http.StatusOK)
-	assert.Contains(t, row.TargetLabel, fh.peer.id.ID()+" "+agentd.PermSessionsWatch)
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodDelete, "/v1/federation/grants", body).Code)
+	assert.Contains(t, row.TargetLabel, fh.Peer.Id.ID()+" "+agentd.PermSessionsWatch)
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodDelete, "/v1/federation/grants", body).Code)
 	requireOneAuditRow(t, "federation.grant.revoke", http.StatusOK)
 }
 
@@ -126,17 +126,17 @@ func TestAudit_GrantsToALinkedMachine(t *testing.T) {
 // only asks what would happen gets none.
 func TestAudit_OneRowForAnActionAndNoneForAPreview(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	const conv = "019fe740-43a4-7023-b8ae-1ee64459f3b2"
-	fh.f.HaveConvWithTitle(conv, "asker")
-	fh.f.HaveMember("team", conv)
+	fh.F.HaveConvWithTitle(conv, "asker")
+	fh.F.HaveMember("team", conv)
 
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/return", map[string]any{}).Code)
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/return", map[string]any{}).Code)
 	requireOneAuditRow(t, "federation.return", http.StatusOK)
-	require.Equal(t, http.StatusForbidden, agentReq(t, fh.f, conv, http.MethodPost, "/v1/federation/return", map[string]any{}).Code)
+	require.Equal(t, http.StatusForbidden, agentReq(t, fh.F, conv, http.MethodPost, "/v1/federation/return", map[string]any{}).Code)
 	require.Len(t, auditRows(t, "federation.return"), 2, "the handler's own row, and the refusal")
 
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/identity/rotate", map[string]any{}).Code)
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/identity/rotate", map[string]any{}).Code)
 	assert.Empty(t, auditRows(t, "federation.identity.rotate"), "a preview changes nothing")
 
 	require.Equal(t, http.StatusNotFound, testharness.Serve(agentd.BuildDashboardHandlerForTest(),

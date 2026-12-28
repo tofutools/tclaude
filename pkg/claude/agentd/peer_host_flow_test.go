@@ -15,7 +15,7 @@ import (
 // trust reads the status as this node's operator does.
 func TestPeerHostStatusWithoutPaths(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	work := h.f.TestCwd("secret-work-dir")
+	work := h.F.TestCwd("secret-work-dir")
 	every := 100.0
 	require.NoError(t, config.Save(&config.Config{Host: &config.HostConfig{WorkDirs: []string{work}, WarnDiskAvailablePercent: &every}}))
 	agentd.RefreshHostMetricsForTest()
@@ -28,7 +28,7 @@ func TestPeerHostStatusWithoutPaths(t *testing.T) {
 	require.NotContains(t, body, work, "no host path")
 	require.NotContains(t, body, "secret-work-dir")
 	require.NotContains(t, body, config.DataDir(), "nor the data dir")
-	require.NotContains(t, body, h.f.World.HomeDir, "nor the home dir")
+	require.NotContains(t, body, h.F.World.HomeDir, "nor the home dir")
 	var got struct {
 		Status string `json:"status"`
 		CPU    struct {

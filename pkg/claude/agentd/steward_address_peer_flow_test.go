@@ -30,18 +30,18 @@ func newStewardPeerFlow(t *testing.T) *stewardCarryFlow {
 	t.Helper()
 	c := newStewardCarryFlow(t)
 	setSteward(t, "", "")
-	c.f.HaveGroup("crew")
+	c.F.HaveGroup("crew")
 	for conv, title := range map[string]string{stewardPeerWorker: "worker", stewardPeerLead: "steward", stewardPeerOther: "other"} {
-		c.f.HaveConvWithTitle(conv, title)
-		c.f.HaveMember("crew", conv)
-		c.f.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.f.TestCwd(title))
+		c.F.HaveConvWithTitle(conv, title)
+		c.F.HaveMember("crew", conv)
+		c.F.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.F.TestCwd(title))
 	}
 	return c
 }
 
 func stewardPeerSend(t *testing.T, c *stewardCarryFlow, from string, req map[string]any) (int, string) {
 	t.Helper()
-	rec := testharness.Serve(c.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages", req), from))
+	rec := testharness.Serve(c.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages", req), from))
 	return rec.Code, rec.Body.String()
 }
 
@@ -62,21 +62,21 @@ func TestStewardAddress_ALeadNamedStewardIsReachedWhenNoStewardRuns(t *testing.T
 func TestStewardAddress_AnAgentOutsideTheSendersGroupsDoesNotCount(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	setSteward(t, "", "")
-	c.f.HaveGroup("crew")
-	c.f.HaveGroup("elsewhere")
+	c.F.HaveGroup("crew")
+	c.F.HaveGroup("elsewhere")
 	for conv, title := range map[string]string{stewardPeerWorker: "worker", stewardPeerLead: "steward"} {
-		c.f.HaveConvWithTitle(conv, title)
-		c.f.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.f.TestCwd(title))
+		c.F.HaveConvWithTitle(conv, title)
+		c.F.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.F.TestCwd(title))
 	}
-	c.f.HaveMember("crew", stewardPeerWorker)
-	c.f.HaveMember("elsewhere", stewardPeerLead)
+	c.F.HaveMember("crew", stewardPeerWorker)
+	c.F.HaveMember("elsewhere", stewardPeerLead)
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "not for a stranger"})
 	assert.Equal(t, http.StatusNotFound, code, body)
 	assert.Contains(t, body, "no Steward is online")
 	assert.False(t, convMessagesContain(t, stewardPeerLead, "not for a stranger"))
 
-	steward := c.summon()
+	steward := c.Summon()
 	require.NoError(t, db.GrantAgentPermissionWithScope(stewardPeerWorker, agentd.PermMessageDirect, "", "test"))
 	code, body = stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "for the companion"})
 	require.Equal(t, http.StatusOK, code, body)
@@ -92,11 +92,11 @@ func TestStewardAddress_ACustomNameIsNotAConversationPrefix(t *testing.T) {
 	cfg.Steward = &config.StewardConfig{Name: "cafe"}
 	require.NoError(t, config.Save(cfg))
 	const prefixed = "cafe0000-bbbb-cccc-dddd-000000000004"
-	c.f.HaveGroup("crew")
+	c.F.HaveGroup("crew")
 	for conv, title := range map[string]string{stewardPeerWorker: "worker", prefixed: "builder"} {
-		c.f.HaveConvWithTitle(conv, title)
-		c.f.HaveMember("crew", conv)
-		c.f.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.f.TestCwd(title))
+		c.F.HaveConvWithTitle(conv, title)
+		c.F.HaveMember("crew", conv)
+		c.F.HaveAliveSession(conv, "lbl-"+title, "tclaude-stwp-"+title, c.F.TestCwd(title))
 	}
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "cafe", "body": "for the Steward only"})
@@ -107,20 +107,20 @@ func TestStewardAddress_ACustomNameIsNotAConversationPrefix(t *testing.T) {
 
 func TestStewardAddress_ARunningStewardAndAPeerOfTheSameNameIsAmbiguous(t *testing.T) {
 	c := newStewardPeerFlow(t)
-	steward := c.summon()
+	steward := c.Summon()
 	require.NoError(t, db.GrantAgentPermissionWithScope(stewardPeerWorker, agentd.PermMessageDirect, "", "test"))
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "which one"})
 
 	require.Equal(t, http.StatusConflict, code, body)
 	assert.Contains(t, body, `"code":"ambiguous"`)
-	assert.Contains(t, body, c.agentID(steward), "the error names the Steward")
-	assert.Contains(t, body, c.agentID(stewardPeerLead), "and the agent of the same name")
+	assert.Contains(t, body, c.AgentID(steward), "the error names the Steward")
+	assert.Contains(t, body, c.AgentID(stewardPeerLead), "and the agent of the same name")
 	assert.False(t, convMessagesContain(t, steward, "which one"))
 	assert.False(t, convMessagesContain(t, stewardPeerLead, "which one"))
 
 	// The operator's own message means the Steward, whatever an agent is named.
-	rec := c.post("/api/operator-message", map[string]any{"to": "steward", "body": "from the operator"})
+	rec := c.Post("/api/operator-message", map[string]any{"to": "steward", "body": "from the operator"})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	assert.True(t, convMessagesContain(t, steward, "from the operator"))
 	assert.False(t, convMessagesContain(t, stewardPeerLead, "from the operator"))
@@ -129,9 +129,9 @@ func TestStewardAddress_ARunningStewardAndAPeerOfTheSameNameIsAmbiguous(t *testi
 func TestStewardAddress_ARunningStewardKeepsAnAddressNoAgentShares(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	setSteward(t, "", "")
-	c.f.HaveConvWithTitle(stewardPeerWorker, "worker")
-	c.f.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.f.TestCwd("worker"))
-	steward := c.summon()
+	c.F.HaveConvWithTitle(stewardPeerWorker, "worker")
+	c.F.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.F.TestCwd("worker"))
+	steward := c.Summon()
 	require.NoError(t, db.GrantAgentPermissionWithScope(stewardPeerWorker, agentd.PermMessageDirect, "", "test"))
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "for the companion"})
@@ -143,10 +143,10 @@ func TestStewardAddress_ARunningStewardKeepsAnAddressNoAgentShares(t *testing.T)
 func TestStewardAddress_WithNoSuchAgentNoStewardIsStillTheAnswer(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	setSteward(t, "", "")
-	c.f.HaveConvWithTitle(stewardPeerWorker, "worker")
-	c.f.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.f.TestCwd("worker"))
-	earlier := c.summon()
-	c.shutDown(earlier)
+	c.F.HaveConvWithTitle(stewardPeerWorker, "worker")
+	c.F.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.F.TestCwd("worker"))
+	earlier := c.Summon()
+	c.ShutDown(earlier)
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "nobody"})
 
@@ -159,12 +159,12 @@ func TestStewardAddress_WithNoSuchAgentNoStewardIsStillTheAnswer(t *testing.T) {
 func TestStewardAddress_AStoppedPeerOfTheNameDoesNotTakeIt(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	setSteward(t, "", "")
-	c.f.HaveGroup("crew")
-	c.f.HaveConvWithTitle(stewardPeerWorker, "worker")
-	c.f.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.f.TestCwd("worker"))
-	c.f.HaveConvWithTitle(stewardPeerLead, "steward")
-	c.f.HaveMember("crew", stewardPeerWorker)
-	c.f.HaveMember("crew", stewardPeerLead)
+	c.F.HaveGroup("crew")
+	c.F.HaveConvWithTitle(stewardPeerWorker, "worker")
+	c.F.HaveAliveSession(stewardPeerWorker, "lbl-worker", "tclaude-stwp-worker", c.F.TestCwd("worker"))
+	c.F.HaveConvWithTitle(stewardPeerLead, "steward")
+	c.F.HaveMember("crew", stewardPeerWorker)
+	c.F.HaveMember("crew", stewardPeerLead)
 
 	code, body := stewardPeerSend(t, c, stewardPeerWorker, map[string]any{"to": "steward", "body": "to a stopped lead"})
 

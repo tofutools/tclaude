@@ -64,9 +64,9 @@ func seedRemoteConfigSecrets(t *testing.T) {
 func TestRemoteConfigGrantsSecretsAndDrift(t *testing.T) {
 	fh := newFedHarness(t)
 	seedRemoteConfigSecrets(t)
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	grant := func(slug string) {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: slug}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: slug}))
 	}
 	call := func(method, path string, body any) (int, remoteConfigView, string) {
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, method, path, body))
@@ -297,9 +297,9 @@ func TestRemoteConfigGrantsSecretsAndDrift(t *testing.T) {
 	require.Equal(t, "deploy-s3cret", cfg.SelfUpdate().Custom.Command)
 
 	// Every change and refusal is audited under the peer, without values.
-	rec := fedHuman(t, fh.f, "GET", "/v1/federation/audit", nil)
+	rec := fedHuman(t, fh.F, "GET", "/v1/federation/audit", nil)
 	require.Equal(t, 200, rec.Code)
 	require.Contains(t, rec.Body.String(), "federation.node.config")
-	require.Contains(t, rec.Body.String(), "operator@"+fh.peer.id.ID())
+	require.Contains(t, rec.Body.String(), "operator@"+fh.Peer.Id.ID())
 	require.NotContains(t, rec.Body.String(), "new-value")
 }

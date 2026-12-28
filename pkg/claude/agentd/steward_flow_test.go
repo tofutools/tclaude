@@ -20,14 +20,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-func setSteward(t *testing.T, reads, writes string) {
-	t.Helper()
-	cfg, err := config.Load()
-	require.NoError(t, err)
-	cfg.Steward = &config.StewardConfig{Reads: reads, Writes: writes}
-	require.NoError(t, config.Save(cfg))
-}
-
 // The Steward's group is fixed: a summon under any other name would land where
 // nothing recognises it. The name compares after trimming.
 func TestSteward_SummonRejectsAnotherName(t *testing.T) {
@@ -446,7 +438,7 @@ func TestSteward_DefaultPermissionsAreTheOperators(t *testing.T) {
 // one instance lifts the deny, short of choosing to.
 func TestSteward_StoredDenyOutlastsInstanceEdits(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	steward := c.summon()
+	steward := c.Summon()
 	require.NoError(t, db.SetStewardCarriedPermission(agentd.PermFleetRead, db.Deny(), "operator"))
 	denied := func(step string) {
 		t.Helper()
@@ -455,22 +447,22 @@ func TestSteward_StoredDenyOutlastsInstanceEdits(t *testing.T) {
 		assert.Equal(t, db.Deny(), stored[agentd.PermFleetRead], step)
 	}
 
-	rec := c.post("/api/permissions", map[string]any{"conv": steward, "overrides": map[string]string{agentd.PermFleetRead: "default"}})
+	rec := c.Post("/api/permissions", map[string]any{"conv": steward, "overrides": map[string]string{agentd.PermFleetRead: "default"}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	denied("taking the grant off this Steward")
 
-	rec = c.post("/api/permissions", map[string]any{"conv": steward, "overrides": map[string]string{agentd.PermFleetRead: "grant"}})
+	rec = c.Post("/api/permissions", map[string]any{"conv": steward, "overrides": map[string]string{agentd.PermFleetRead: "grant"}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	denied("giving it to this Steward only")
 
 	for _, verb := range []string{"deny", "revoke"} {
-		rec = testharness.Serve(c.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/"+verb,
+		rec = testharness.Serve(c.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/"+verb,
 			map[string]any{"target": steward, "slug": agentd.PermFleetRead})))
 		require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 		denied("the operator's CLI " + verb)
 	}
 
-	rec = c.post("/api/permissions", map[string]any{"conv": steward,
+	rec = c.Post("/api/permissions", map[string]any{"conv": steward,
 		"overrides": map[string]string{agentd.PermFleetRead: "grant"}, "carry": map[string]bool{agentd.PermFleetRead: true}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	stored, err := db.ListStewardCarriedPermissions()
@@ -672,58 +664,6 @@ func TestSteward_ListsEveryAgentAndGroup(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, sent.Code, "with writes off, seeing an agent does not reach it")
 }
 
-// stewardCarryFlow is a Steward's lifecycle as the dashboard drives it.
-type stewardCarryFlow struct {
-	t    *testing.T
-	f    *testharness.Flow
-	dash http.Handler
-}
-
-func newStewardCarryFlow(t *testing.T) *stewardCarryFlow {
-	f, _ := processAuthoringFlow(t)
-	stubScribeTerminal(t)
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	return &stewardCarryFlow{t: t, f: f, dash: dashMessageMux(t)}
-}
-
-func (c *stewardCarryFlow) summon() string {
-	c.t.Helper()
-	rec := testharness.Serve(c.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(c.t, http.MethodPost, "/v1/scribe", map[string]any{
-		"name": "steward", "scope": map[string]any{"kind": "steward"}, "brief": "Help.",
-	})))
-	require.Equalf(c.t, http.StatusOK, rec.Code, "summon body=%s", rec.Body.String())
-	return decodeScribeResp(c.t, rec).ConvID
-}
-
-func (c *stewardCarryFlow) post(path string, body any) *httptest.ResponseRecorder {
-	c.t.Helper()
-	return testharness.Serve(c.dash, testharness.JSONRequest(c.t, http.MethodPost, path, body))
-}
-
-func (c *stewardCarryFlow) shutDown(conv string) {
-	c.t.Helper()
-	rec := c.post("/api/agents/"+conv+"/retire", nil)
-	require.Equalf(c.t, http.StatusOK, rec.Code, "retire body=%s", rec.Body.String())
-}
-
-func (c *stewardCarryFlow) agentID(conv string) string {
-	c.t.Helper()
-	id, err := db.AgentIDForConv(conv)
-	require.NoError(c.t, err)
-	return id
-}
-
-func (c *stewardCarryFlow) sudoSlugs(conv string) map[string]*db.SudoGrant {
-	c.t.Helper()
-	rows, err := db.ListActiveSudoGrants(conv)
-	require.NoError(c.t, err)
-	out := map[string]*db.SudoGrant{}
-	for _, row := range rows {
-		out[row.Slug] = row
-	}
-	return out
-}
-
 func stewardOverride(t *testing.T, conv, slug string) string {
 	t.Helper()
 	effect, ok, err := db.AgentPermissionOverride(conv, slug)
@@ -738,8 +678,8 @@ func stewardOverride(t *testing.T, conv, slug string) string {
 // reaches the next one, denies and scopes included.
 func TestSteward_CarriedPermissionsReachOnlyTheChosenGrants(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/permissions", map[string]any{
+	first := c.Summon()
+	rec := c.Post("/api/permissions", map[string]any{
 		"conv": first,
 		"overrides": map[string]string{
 			agentd.PermNodeExec: "grant", agentd.PermAgentStop: "grant", agentd.PermAgentDelete: "deny",
@@ -749,9 +689,9 @@ func TestSteward_CarriedPermissionsReachOnlyTheChosenGrants(t *testing.T) {
 		"carry":  map[string]bool{agentd.PermAgentStop: true, agentd.PermAgentDelete: true, agentd.PermGroupsMembersSpawn: true},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(first)
+	c.ShutDown(first)
 
-	second := c.summon()
+	second := c.Summon()
 	require.NotEqual(t, first, second, "a shut-down Steward is not reused")
 	assert.Equal(t, "", stewardOverride(t, second, agentd.PermNodeExec), "this Steward only ends with it")
 	assert.Equal(t, "grant", stewardOverride(t, second, agentd.PermAgentStop))
@@ -767,45 +707,45 @@ func TestSteward_CarriedPermissionsReachOnlyTheChosenGrants(t *testing.T) {
 	assert.Contains(t, scope, `"dev"`, "the scope comes along")
 
 	// Revoking from a later instance holds for the ones after it.
-	rec = c.post("/api/permissions", map[string]any{"conv": second, "overrides": map[string]string{agentd.PermAgentStop: "default"}})
+	rec = c.Post("/api/permissions", map[string]any{"conv": second, "overrides": map[string]string{agentd.PermAgentStop: "default"}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(second)
-	third := c.summon()
+	c.ShutDown(second)
+	third := c.Summon()
 	assert.Equal(t, "", stewardOverride(t, third, agentd.PermAgentStop))
 	assert.Equal(t, "deny", stewardOverride(t, third, agentd.PermAgentDelete), "the others stay")
 
 	// Taking the choice back keeps the grant here and stops storing it.
-	rec = c.post("/api/permissions", map[string]any{
+	rec = c.Post("/api/permissions", map[string]any{
 		"conv": third, "overrides": map[string]string{agentd.PermAgentDelete: "deny"}, "carry": map[string]bool{agentd.PermAgentDelete: false},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	assert.Equal(t, "deny", stewardOverride(t, third, agentd.PermAgentDelete))
-	c.shutDown(third)
-	assert.Equal(t, "", stewardOverride(t, c.summon(), agentd.PermAgentDelete))
+	c.ShutDown(third)
+	assert.Equal(t, "", stewardOverride(t, c.Summon(), agentd.PermAgentDelete))
 }
 
 func TestSteward_CarriedSudoKeepsItsExpiry(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/sudo", map[string]any{
-		"agent_id": c.agentID(first), "slugs": []string{agentd.PermNodeExec, agentd.PermAgentStop}, "duration": "45s",
+	first := c.Summon()
+	rec := c.Post("/api/sudo", map[string]any{
+		"agent_id": c.AgentID(first), "slugs": []string{agentd.PermNodeExec, agentd.PermAgentStop}, "duration": "45s",
 		"carry": []string{agentd.PermNodeExec},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	original := c.sudoSlugs(first)[agentd.PermNodeExec].ExpiresAt
-	c.shutDown(first)
+	original := c.SudoSlugs(first)[agentd.PermNodeExec].ExpiresAt
+	c.ShutDown(first)
 
-	second := c.summon()
-	held := c.sudoSlugs(second)
+	second := c.Summon()
+	held := c.SudoSlugs(second)
 	require.Contains(t, held, agentd.PermNodeExec)
 	assert.NotContains(t, held, agentd.PermAgentStop, "this Steward only ends with it")
 	assert.True(t, original.Equal(held[agentd.PermNodeExec].ExpiresAt), "a new Steward never restarts the clock")
 
 	// Extending reaches the stored grant, and running out ends it for good.
 	require.Greater(t, mustExtend(t, held[agentd.PermNodeExec].ID, time.Now().Add(150*time.Millisecond)), int64(0))
-	c.shutDown(second)
+	c.ShutDown(second)
 	time.Sleep(200 * time.Millisecond)
-	assert.Empty(t, c.sudoSlugs(c.summon()), "an expired grant is not handed on")
+	assert.Empty(t, c.SudoSlugs(c.Summon()), "an expired grant is not handed on")
 }
 
 func mustExtend(t *testing.T, id int64, to time.Time) int64 {
@@ -817,30 +757,30 @@ func mustExtend(t *testing.T, id int64, to time.Time) int64 {
 
 func TestSteward_RevokingCarriedSudoHoldsForLaterStewards(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/sudo", map[string]any{
-		"agent_id": c.agentID(first), "slugs": []string{agentd.PermNodeExec}, "duration": "30m", "carry": []string{agentd.PermNodeExec},
+	first := c.Summon()
+	rec := c.Post("/api/sudo", map[string]any{
+		"agent_id": c.AgentID(first), "slugs": []string{agentd.PermNodeExec}, "duration": "30m", "carry": []string{agentd.PermNodeExec},
 	})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(first)
-	second := c.summon()
-	grant := c.sudoSlugs(second)[agentd.PermNodeExec]
+	c.ShutDown(first)
+	second := c.Summon()
+	grant := c.SudoSlugs(second)[agentd.PermNodeExec]
 	require.NotNil(t, grant)
-	revoke := testharness.Serve(c.dash, testharness.JSONRequest(t, http.MethodDelete, fmt.Sprintf("/api/sudo/%d", grant.ID), nil))
+	revoke := testharness.Serve(c.Dash, testharness.JSONRequest(t, http.MethodDelete, fmt.Sprintf("/api/sudo/%d", grant.ID), nil))
 	require.Equalf(t, http.StatusOK, revoke.Code, "body=%s", revoke.Body.String())
-	c.shutDown(second)
-	assert.Empty(t, c.sudoSlugs(c.summon()))
+	c.ShutDown(second)
+	assert.Empty(t, c.SudoSlugs(c.Summon()))
 }
 
 // Storing is for real Stewards, and what Config gives stays in Config.
 func TestSteward_CarryIsRefusedOutsideItsRules(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	steward := c.summon()
+	steward := c.Summon()
 	const named = "stwd-aaaa-bbbb-cccc-000000000002"
-	c.f.HaveGroup("team")
-	c.f.HaveMember("team", named)
-	c.f.HaveAliveSession(named, "steward", "tclaude-named", c.f.TestCwd("work"))
-	namedAgent := c.agentID(named)
+	c.F.HaveGroup("team")
+	c.F.HaveMember("team", named)
+	c.F.HaveAliveSession(named, "steward", "tclaude-named", c.F.TestCwd("work"))
+	namedAgent := c.AgentID(named)
 
 	for name, tc := range map[string]struct {
 		path string
@@ -849,77 +789,77 @@ func TestSteward_CarryIsRefusedOutsideItsRules(t *testing.T) {
 	}{
 		"an agent named steward": {"/api/permissions", map[string]any{"conv": named, "overrides": map[string]string{agentd.PermAgentStop: "grant"}, "carry": map[string]bool{agentd.PermAgentStop: true}}, http.StatusForbidden},
 		"its sudo":               {"/api/sudo", map[string]any{"agent_id": namedAgent, "slugs": []string{agentd.PermAgentStop}, "carry": []string{agentd.PermAgentStop}}, http.StatusForbidden},
-		"sudo grant authority":   {"/api/sudo", map[string]any{"agent_id": c.agentID(steward), "slugs": []string{agentd.PermPermissionsGrant}, "duration": "5m", "carry": []string{agentd.PermPermissionsGrant}}, http.StatusForbidden},
+		"sudo grant authority":   {"/api/sudo", map[string]any{"agent_id": c.AgentID(steward), "slugs": []string{agentd.PermPermissionsGrant}, "duration": "5m", "carry": []string{agentd.PermPermissionsGrant}}, http.StatusForbidden},
 	} {
-		assert.Equal(t, tc.want, c.post(tc.path, tc.body).Code, name)
+		assert.Equal(t, tc.want, c.Post(tc.path, tc.body).Code, name)
 	}
-	c.shutDown(steward)
-	assert.Equal(t, "", stewardOverride(t, c.summon(), agentd.PermAgentStop))
+	c.ShutDown(steward)
+	assert.Equal(t, "", stewardOverride(t, c.Summon(), agentd.PermAgentStop))
 }
 
 // Revoke-all is the last resort, so it reaches a stored grant with no Steward
 // running, when no live row links to it.
 func TestSteward_RevokeAllReachesStoredSudoBetweenStewards(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/sudo", map[string]any{"agent_id": c.agentID(first), "slugs": []string{agentd.PermNodeExec},
+	first := c.Summon()
+	rec := c.Post("/api/sudo", map[string]any{"agent_id": c.AgentID(first), "slugs": []string{agentd.PermNodeExec},
 		"duration": "45s", "carry": []string{agentd.PermNodeExec}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(first)
+	c.ShutDown(first)
 
 	n, err := db.RevokeAllActiveSudoGrants()
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n, "the count covers the stored grant")
-	assert.Empty(t, c.sudoSlugs(c.summon()))
+	assert.Empty(t, c.SudoSlugs(c.Summon()))
 }
 
 // A CLI revoke or deny of a stored grant holds for later Stewards, and a later
 // save of an unrelated row is no choice about a slug the instance does not hold.
 func TestSteward_StoredGrantFollowsCLIAndSurvivesUnrelatedSaves(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/permissions", map[string]any{"conv": first,
+	first := c.Summon()
+	rec := c.Post("/api/permissions", map[string]any{"conv": first,
 		"overrides": map[string]string{agentd.PermAgentStop: "grant", agentd.PermNodeExec: "grant"},
 		"carry":     map[string]bool{agentd.PermAgentStop: true, agentd.PermNodeExec: true}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 
 	// The row is gone from this instance by other means, so a save posts Default.
 	require.NoError(t, func() error { _, err := db.RevokeAgentPermission(first, agentd.PermNodeExec); return err }())
-	rec = c.post("/api/permissions", map[string]any{"conv": first,
+	rec = c.Post("/api/permissions", map[string]any{"conv": first,
 		"overrides": map[string]string{agentd.PermNodeExec: "default", agentd.PermAgentStop: "grant"}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	stored, err := db.ListStewardCarriedPermissions()
 	require.NoError(t, err)
 	assert.Contains(t, stored, agentd.PermNodeExec)
 
-	revoked := testharness.Serve(c.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/revoke",
+	revoked := testharness.Serve(c.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/revoke",
 		map[string]any{"target": first, "slug": agentd.PermAgentStop})))
 	require.Equalf(t, http.StatusOK, revoked.Code, "body=%s", revoked.Body.String())
-	c.shutDown(first)
-	assert.Equal(t, "", stewardOverride(t, c.summon(), agentd.PermAgentStop))
+	c.ShutDown(first)
+	assert.Equal(t, "", stewardOverride(t, c.Summon(), agentd.PermAgentStop))
 }
 
 // Stored sudo stands on the operator's approval: an agent's summon must not
 // pass it on, and a Steward scope with an id is not the real Steward.
 func TestSteward_StoredSudoReachesOnlyTheOperatorsSummon(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	first := c.summon()
-	rec := c.post("/api/sudo", map[string]any{"agent_id": c.agentID(first), "slugs": []string{agentd.PermNodeExec},
+	first := c.Summon()
+	rec := c.Post("/api/sudo", map[string]any{"agent_id": c.AgentID(first), "slugs": []string{agentd.PermNodeExec},
 		"duration": "45s", "carry": []string{agentd.PermNodeExec}})
 	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	c.shutDown(first)
+	c.ShutDown(first)
 
-	crafted := testharness.Serve(c.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/scribe", map[string]any{
+	crafted := testharness.Serve(c.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "steward", "scope": map[string]any{"kind": "steward", "id": "x"}, "brief": "Help.",
 	})))
 	assert.Equalf(t, http.StatusBadRequest, crafted.Code, "body=%s", crafted.Body.String())
 
 	const caller = "stwd-aaaa-bbbb-cccc-000000000009"
-	c.f.HaveGroup("leads")
-	haveSpawnCapableMember(t, c.f, "leads", caller)
+	c.F.HaveGroup("leads")
+	haveSpawnCapableMember(t, c.F, "leads", caller)
 	require.NoError(t, db.SetAgentPermissionOverride(caller, agentd.PermGroupsMembersSpawn, db.PermEffectGrant, "test"))
 	require.NoError(t, db.SetAgentPermissionOverride(caller, agentd.PermPermissionsGrant, db.PermEffectGrant, "test"))
-	byAgent := agentReq(t, c.f, caller, http.MethodPost, "/v1/scribe", map[string]any{
+	byAgent := agentReq(t, c.F, caller, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "steward", "scope": map[string]any{"kind": "steward"}, "brief": "Help.",
 	})
 	assert.Equalf(t, http.StatusForbidden, byAgent.Code, "an agent summons no Steward, whatever it holds: body=%s", byAgent.Body.String())
@@ -929,7 +869,7 @@ func TestSteward_StoredSudoReachesOnlyTheOperatorsSummon(t *testing.T) {
 // one that is live, so a save has to tell it.
 func TestSteward_RunningStewardHearsANewName(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	saveName := func(name string) {
 		cfg, err := config.Load()
 		require.NoError(t, err)
@@ -937,7 +877,7 @@ func TestSteward_RunningStewardHearsANewName(t *testing.T) {
 			cfg.Steward = &config.StewardConfig{}
 		}
 		cfg.Steward.Name = name
-		rec := c.post("/api/config", map[string]any{"config": cfg})
+		rec := c.Post("/api/config", map[string]any{"config": cfg})
 		require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 	}
 	nameMail := func() []string {
@@ -980,7 +920,7 @@ func stewardOverrideHeld(t *testing.T, conv, slug string) (string, bool) {
 // by any route, stays off.
 func TestSteward_ReconcileAddsANewSlugAndKeepsRemovalsAndDenies(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	accessMail := func() []*db.AgentMessage {
 		messages, err := db.ListAgentMessagesForConv(conv, 100) // also what is delivered by now
 		require.NoError(t, err)
@@ -1028,7 +968,7 @@ func TestSteward_ReconcileAddsANewSlugAndKeepsRemovalsAndDenies(t *testing.T) {
 // screenshot. It gets capture, and any other gap counts as deliberate.
 func TestSteward_ReconcileOfAStewardFromBeforeTheRecord(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	d, err := db.Open()
 	require.NoError(t, err)
 	_, err = d.Exec(`DELETE FROM steward_offered_permissions WHERE slug <> ?`, db.StewardRecordOpened)
@@ -1054,7 +994,7 @@ func TestSteward_ReconcileOfAStewardFromBeforeTheRecord(t *testing.T) {
 // than a summon. Those are not access, so reconcile gives it nothing.
 func TestSteward_ReconcileLeavesAnAgentThatWasNeverSummoned(t *testing.T) {
 	c := newStewardCarryFlow(t)
-	conv := c.summon()
+	conv := c.Summon()
 	d, err := db.Open()
 	require.NoError(t, err)
 	_, err = d.Exec(`DELETE FROM steward_offered_permissions`)

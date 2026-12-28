@@ -162,7 +162,7 @@ func TestChildSandboxInheritsWithoutProbingTheParentsDirectories(t *testing.T) {
 // from nor capped by any local agent.
 func TestChildSandboxRuleLeavesFederationSpawnsUnchanged(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("team")
 	writeRoot := testutil.CanonicalTempDir(t)
 	_, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "team-wide",
@@ -180,11 +180,11 @@ func TestChildSandboxRuleLeavesFederationSpawnsUnchanged(t *testing.T) {
 // waits for its automatic approval, and returns the worker's conversation.
 func fedAutoSpawn(t *testing.T, fh *fedHarness, group, name string) string {
 	t.Helper()
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=" + group})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	env := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: group, Name: name, Brief: "work"})
-	p.send(env)
+	env := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: group, Name: name, Brief: "work"})
+	p.Send(env)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, env.ID).Status)
 	var approved *db.FederationSpawnRequest
 	fedEventually(t, "automatic approval", func() bool {

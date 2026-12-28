@@ -220,13 +220,13 @@ func TestLaunchProfilePeersSeeKeysOnly(t *testing.T) {
 	shellLaunch(t, []string{"/usr/local/bin/tclaude", "agentd", "serve"}, map[string]string{"PATH": "/usr/bin", "LANG": "C.UTF-8", "OPENAI_API_KEY": "sk-o"})
 	require.NoError(t, config.Save(&config.Config{Service: &config.ServiceConfig{Launch: &config.LaunchProfile{
 		Flags: []string{"--no-tray"}, Env: []config.LaunchEnv{{Key: "LANG", Value: "C.UTF-8"}}, InheritEnv: []string{"PATH"}}}}))
-	peer := agentd.PeerViewHandler(fh.peer.id.ID())
+	peer := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method string, body any) (int, string) {
 		rec := testharness.Serve(peer, testharness.JSONRequest(t, method, "/api/node/service/launch", body))
 		return rec.Code, rec.Body.String()
 	}
 	grant := func(slug string) {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: slug}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: slug}))
 	}
 	code, _ := call("GET", nil)
 	require.Equal(t, 403, code)

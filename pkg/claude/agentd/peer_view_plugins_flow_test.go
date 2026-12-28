@@ -19,7 +19,7 @@ import (
 // its peer view, which serves them only under unrestricted trust.
 func TestPeerViewPluginsNeedUnrestrictedTrust(t *testing.T) {
 	fh := newFedHarness(t)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/plugins", nil))
 	require.Equal(t, 403, rec.Code, "a restricted peer reads no plugins: %s", rec.Body.String())
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/plugins", map[string]any{"name": "probe", "steps": []any{map[string]any{"name": "s", "check": "true"}}}))
@@ -46,10 +46,10 @@ func TestPeerViewPluginsNeedUnrestrictedTrust(t *testing.T) {
 func TestFederationPeerProxyReachesTheProcessAPI(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	p := fh.peer
+	p := fh.Peer
 	h := agentd.BuildDashboardHandlerForTest()
 	ch := make(chan *httptest.ResponseRecorder, 1)
-	req := testharness.JSONRequest(t, "GET", "/api/peer/"+p.id.ID()+"/v1/process/templates", nil)
+	req := testharness.JSONRequest(t, "GET", "/api/peer/"+p.Id.ID()+"/v1/process/templates", nil)
 	go func() { ch <- testharness.Serve(h, req) }()
 
 	conn := acceptOutboundPeerView(t, p, 0)
@@ -68,7 +68,7 @@ func TestFederationPeerProxyReachesTheProcessAPI(t *testing.T) {
 
 	// The peer's side: its template library only under unrestricted trust.
 	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte(`{}`), 0o644))
-	view := agentd.PeerViewHandler(fh.peer.id.ID())
+	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(view, testharness.JSONRequest(t, "GET", "/v1/process/templates", nil))
 	require.Equal(t, 403, rec.Code, rec.Body.String())
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)

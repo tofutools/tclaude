@@ -40,7 +40,7 @@ func fedRouteAnswerFor(t *testing.T, p *fedPeer, sid string) proto.RouteAnswerPa
 }
 
 func fedRouteAnswered(p *fedPeer, sid string) (proto.RouteAnswerPayload, bool) {
-	for _, e := range p.envelopes(proto.KindRouteAnswer) {
+	for _, e := range p.Envelopes(proto.KindRouteAnswer) {
 		var a proto.RouteAnswerPayload
 		if e.DecodePayload(&a) == nil && a.Stream == sid {
 			return a, true
@@ -82,24 +82,9 @@ func readRouteOpen(t *testing.T, p *fedPeer, sid string, helper net.Conn) routeb
 // fedRouteAnswerTo builds the scripted peer's answer to one route_open, bound
 // to that open the way a real peer binds it (InReplyTo is the open's ID).
 func fedRouteAnswerTo(p *fedPeer, open *proto.Envelope, a proto.RouteAnswerPayload) *proto.Envelope {
-	env := p.envelope(proto.KindRouteAnswer, proto.Endpoint{}, a)
+	env := p.Envelope(proto.KindRouteAnswer, proto.Endpoint{}, a)
 	env.InReplyTo = open.ID
 	return env
-}
-
-// fedPeerStream joins the hub stream sid from the scripted peer's side.
-func fedPeerStream(t *testing.T, p *fedPeer, sid string, kp *stream.KeyPair, daemonKey []byte, initiator bool) *stream.Conn {
-	t.Helper()
-	keys, err := stream.DeriveKeys(kp, daemonKey, sid, initiator)
-	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	ws, err := p.cl.DialStream(ctx, sid, p.agentdID)
-	require.NoError(t, err)
-	c, err := stream.New(ws, keys)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
-	return c
 }
 
 func readBrokerFrameWithin(t *testing.T, conn net.Conn, d time.Duration) routebroker.Frame {
@@ -115,7 +100,7 @@ func readBrokerFrameWithin(t *testing.T, conn net.Conn, d time.Duration) routebr
 func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	skipFedRoutes(t)
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const pub = "fedr1-pub-bbbb-cccc-000000000001"
 	f.HaveGroup("svc")
@@ -163,7 +148,7 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	rec = fedGrantCaps(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"group": "svc", "peer": "bob", "caps": []string{"roster", "routes"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	fedEventually(t, "catalog with the route", func() bool {
-		cats := p.envelopes(proto.KindCatalog)
+		cats := p.Envelopes(proto.KindCatalog)
 		if len(cats) == 0 {
 			return false
 		}
@@ -177,15 +162,15 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	sid := proto.NewEnvelopeID()
-	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: hidden["id"].(string), Stream: sid, Key: kp.Pub}))
+	p.Send(p.Envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: hidden["id"].(string), Stream: sid, Key: kp.Pub}))
 	ans := fedRouteAnswerFor(t, p, sid)
 	require.False(t, ans.OK)
 	require.Equal(t, "no such ready route", ans.Reason)
 
 	// Open the exported route: the helper sees an ordinary broker stream.
 	sid = proto.NewEnvelopeID()
-	open := p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub})
-	p.send(open)
+	open := p.Envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub})
+	p.Send(open)
 	fr := readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind)
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
@@ -224,12 +209,12 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	require.Equal(t, stream, fr.Stream)
 
 	// A replayed open is ignored rather than opening another stream.
-	p.send(open)
+	p.Send(open)
 
 	// A peer that aborts mid-stream resets the local connection; it is
 	// never presented to the target as a finished request.
 	sid = proto.NewEnvelopeID()
-	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
+	p.Send(p.Envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
 	fr = readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind, "the replayed open must not have opened a stream")
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
@@ -246,7 +231,7 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	// A target that half-closes and then aborts resets the peer's side: a
 	// CLOSE after one half-close is not the broker's orderly end.
 	sid = proto.NewEnvelopeID()
-	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
+	p.Send(p.Envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
 	fr = readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind)
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
@@ -296,7 +281,7 @@ func TestFederation_UnrestrictedRoutesOpenRemoteRoute(t *testing.T) {
 func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 	skipFedRoutes(t)
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 
 	const alice = "fedr2-alice-bbbb-cccc-000000000001"
 	const carol = "fedr2-carol-bbbb-cccc-000000000002"
@@ -311,7 +296,7 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 	require.NoError(t, db.ReplaceAgentGroupPermissions(g.ID, []string{agentd.PermRoutesConsume}, "test"))
 
 	const remoteRoute = "rte_00112233445566778899aabbccddeeff"
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
 		Name: "builders", Caps: []string{proto.CapRoutes},
 		Routes: []proto.CatalogRoute{{ID: remoteRoute, Publisher: "srv", Name: "api"}},
 	}}}))
@@ -335,7 +320,7 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 		// The existing unscoped group grant becomes usable towards this peer.
 		setFedTrustLevel(t, fh, "unrestricted")
 	} else {
-		require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+		require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	}
 	res, lease := openRemote(alice)
 	require.Equal(t, http.StatusCreated, res.StatusCode, lease)
@@ -368,7 +353,7 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 	// The daemon asks bob to open the real route; bob accepts.
 	var open *proto.Envelope
 	fedEventually(t, "route_open sent", func() bool {
-		if es := p.envelopes(proto.KindRouteOpen); len(es) > 0 {
+		if es := p.Envelopes(proto.KindRouteOpen); len(es) > 0 {
 			open = es[0]
 			return true
 		}
@@ -381,10 +366,10 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 	require.NoError(t, err)
 	// An answer that names the stream but replies to some other envelope is
 	// not this open's answer. It is dropped, and the open keeps waiting.
-	decoy := p.envelope(proto.KindRouteAnswer, proto.Endpoint{}, proto.RouteAnswerPayload{Stream: req.Stream, Reason: "decoy"})
+	decoy := p.Envelope(proto.KindRouteAnswer, proto.Endpoint{}, proto.RouteAnswerPayload{Stream: req.Stream, Reason: "decoy"})
 	decoy.InReplyTo = proto.NewEnvelopeID()
-	p.send(decoy)
-	p.send(fedRouteAnswerTo(p, open, proto.RouteAnswerPayload{Stream: req.Stream, OK: true, Key: kp.Pub}))
+	p.Send(decoy)
+	p.Send(fedRouteAnswerTo(p, open, proto.RouteAnswerPayload{Stream: req.Stream, OK: true, Key: kp.Pub}))
 	conn := fedPeerStream(t, p, req.Stream, kp, req.Key, false)
 	require.Equal(t, routebroker.KindOpenOK, readBrokerFrameWithin(t, helper, 30*time.Second).Kind)
 
@@ -401,10 +386,10 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 
 	// A refused open surfaces as an ordinary open error.
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpen, Stream: 2}, 0))
-	fedEventually(t, "second route_open", func() bool { return len(p.envelopes(proto.KindRouteOpen)) == 2 })
-	second := p.envelopes(proto.KindRouteOpen)[1]
+	fedEventually(t, "second route_open", func() bool { return len(p.Envelopes(proto.KindRouteOpen)) == 2 })
+	second := p.Envelopes(proto.KindRouteOpen)[1]
 	require.NoError(t, second.DecodePayload(&req))
-	p.send(fedRouteAnswerTo(p, second, proto.RouteAnswerPayload{Stream: req.Stream, Reason: "busy"}))
+	p.Send(fedRouteAnswerTo(p, second, proto.RouteAnswerPayload{Stream: req.Stream, Reason: "busy"}))
 	fr = readBrokerFrameWithin(t, helper, 10*time.Second)
 	require.Equal(t, routebroker.KindOpenError, fr.Kind)
 	require.Equal(t, uint64(2), fr.Stream)
@@ -426,7 +411,7 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 		// The existing unscoped group grant becomes usable towards this peer.
 		setFedTrustLevel(t, fh, "unrestricted")
 	} else {
-		require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+		require.NoError(t, db.GrantAgentPermissionWithScope(alice, agentd.PermRoutesConsume, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	}
 	res, lease = openRemote(alice)
 	require.Equal(t, http.StatusCreated, res.StatusCode, lease)
@@ -440,7 +425,7 @@ func testFederationRoutesOpenRemoteRoute(t *testing.T, unrestricted bool) {
 func TestFederation_PeerGrantPreservesLocalRouteAuthority(t *testing.T) {
 	skipFedRoutes(t)
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const publisher = "fed-local-publisher"
 	const consumer = "fed-local-consumer"
 	f.HaveGroup("team")
@@ -473,7 +458,7 @@ func TestFederation_PeerGrantPreservesLocalRouteAuthority(t *testing.T) {
 	cat := proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "builders", Caps: []string{proto.CapRoutes}, Routes: []proto.CatalogRoute{{ID: "rte_00112233445566778899aabbccddeeff", Publisher: "srv", Name: "api"}}}}}
 	raw, err := json.Marshal(cat)
 	require.NoError(t, err)
-	require.NoError(t, db.PutFederationCatalog(p.id.ID(), string(raw), time.Now()))
+	require.NoError(t, db.PutFederationCatalog(p.Id.ID(), string(raw), time.Now()))
 	rec, _ = serveRouteAgent(t, f, http.MethodPost, "/v1/federation/routes/open", consumer, map[string]any{"group": "team", "peer": "bob", "route": "srv/api"})
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "route_permission")

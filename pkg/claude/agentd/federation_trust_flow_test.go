@@ -15,30 +15,22 @@ import (
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
-func setFedTrustLevel(t *testing.T, fh *fedHarness, level string) {
-	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{
-		"instance": "bob", "level": level, "confirm_fingerprint": proto.Fingerprint(fh.peer.id.Pub),
-	})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-}
-
 func TestFederation_TrustLevelCatalogAndConfirmation(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("one")
 	f.HaveGroup("two")
 	f.HaveGroup("archived")
 	require.NoError(t, db.ArchiveAgentGroup("archived"))
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "unrestricted"})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
-	require.Contains(t, rec.Body.String(), proto.Fingerprint(p.id.Pub))
-	peer, err := db.GetFederationPeer(p.id.ID())
+	require.Contains(t, rec.Body.String(), proto.Fingerprint(p.Id.Pub))
+	peer, err := db.GetFederationPeer(p.Id.ID())
 	require.NoError(t, err)
 	require.Equal(t, db.FederationTrustRestricted, peer.TrustLevel)
 	setFedTrustLevel(t, fh, "unrestricted")
 	latest := func() proto.CatalogPayload {
-		cats := p.envelopes(proto.KindCatalog)
+		cats := p.Envelopes(proto.KindCatalog)
 		if len(cats) == 0 {
 			return proto.CatalogPayload{}
 		}
@@ -58,17 +50,17 @@ func TestFederation_TrustLevelCatalogAndConfirmation(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `"level":"restricted"`)
 	rec = fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "unknown"})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
-	rec = testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "unrestricted", "confirm_fingerprint": proto.Fingerprint(p.id.Pub)}), "agent"))
+	rec = testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "unrestricted", "confirm_fingerprint": proto.Fingerprint(p.Id.Pub)}), "agent"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
 }
 
 func TestFederation_TrustDowngradeCatalogOrdering(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("visible-before-downgrade")
 	agentd.WaitForBackgroundForTest()
 	fedEventually(t, "initial restricted catalog received", func() bool {
-		return len(p.envelopes(proto.KindCatalog)) > 0
+		return len(p.Envelopes(proto.KindCatalog)) > 0
 	})
 
 	// Hold the first catalog built under unrestricted trust after it selected
@@ -103,7 +95,7 @@ func TestFederation_TrustDowngradeCatalogOrdering(t *testing.T) {
 	// serialized per peer, so the held build's own stamp is the boundary.
 	sinceUpgrade := func() []proto.CatalogPayload {
 		var out []proto.CatalogPayload
-		for _, env := range p.envelopes(proto.KindCatalog) {
+		for _, env := range p.Envelopes(proto.KindCatalog) {
 			var cat proto.CatalogPayload
 			require.NoError(t, env.DecodePayload(&cat))
 			if cat.NodeAt.After(heldAt) || cat.NodeAt.Equal(heldAt) && len(cat.Groups) > 0 {
@@ -144,12 +136,12 @@ func TestFederation_TrustDowngradeCatalogOrdering(t *testing.T) {
 
 func TestFederation_UnrestrictedRequestingGrantsAndDowngrade(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	const alice = "fed-trust-alice-bbbb-cccc-000000000001"
 	f.HaveGroup("team")
 	f.HaveConvWithTitle(alice, "alice")
 	f.HaveMember("team", alice)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Groups: []proto.CatalogGroup{{
 		Name: "builders", Caps: []string{proto.CapRoster, proto.CapMail, proto.CapSpawn},
 		Members: []proto.CatalogMember{{Agent: "agt_bobremote0000000000000000", Name: "bob-agent"}},
 	}}}))

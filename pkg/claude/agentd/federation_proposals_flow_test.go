@@ -1,8 +1,6 @@
 package agentd_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -16,24 +14,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-func proposalDigest(t *testing.T, p proto.PeerProposalPayload) string {
-	t.Helper()
-	b, err := json.Marshal(p)
-	require.NoError(t, err)
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:])
-}
-func sendProposalControl(p *fedPeer, kind string, payload any) string {
-	env := p.envelope(kind, proto.Endpoint{}, payload)
-	env.From.Agent = ""
-	env.From.Name = "operator"
-	p.send(env)
-	return env.ID
-}
-
 func TestFederation_ProposalVisibilityAndDuplicateReceipt(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("offered")
 	f.HaveConvWithTitle("proposal-member-00001", "private-roster-name")
 	f.HaveMember(g.Name, "proposal-member-00001")
@@ -46,7 +29,7 @@ func TestFederation_ProposalVisibilityAndDuplicateReceipt(t *testing.T) {
 	var offered proto.PeerProposalPayload
 	fedEventually(t, "signed proposal", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
+		envs := p.Envelopes(proto.KindPeerProposal)
 		if len(envs) == 0 {
 			return false
 		}
@@ -57,44 +40,44 @@ func TestFederation_ProposalVisibilityAndDuplicateReceipt(t *testing.T) {
 	encoded, err := json.Marshal(offered)
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "private-roster-name")
-	grants, err := db.ListFederationPeerGrants(p.id.ID())
+	grants, err := db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Empty(t, grants, "proposal alone must not share")
 	decision := proto.PeerProposalDecisionPayload{ID: offered.ID, Revision: offered.Revision, RevisionHash: proposalDigest(t, offered), Decision: "accept", ItemIDs: []string{offered.Items[0].ID}, WithoutMembers: []string{offered.Items[0].ID}}
 	sendProposalControl(p, proto.KindPeerProposalDecision, decision)
-	fedEventually(t, "narrowed visibility grant", func() bool { grants, _ = db.ListFederationPeerGrants(p.id.ID()); return len(grants) == 1 })
+	fedEventually(t, "narrowed visibility grant", func() bool { grants, _ = db.ListFederationPeerGrants(p.Id.ID()); return len(grants) == 1 })
 	require.Equal(t, agentd.PermGroupsVisibilityRead, grants[0].Slug)
 	require.False(t, grants[0].SpawnPolicy.IncludeMembers)
 	require.Equal(t, db.FederationGroupScope(g.ID), grants[0].Scope)
 	// A lost acknowledgement and duplicate decision cannot undo later revocation.
-	removed, err := db.DeleteFederationPeerGrant(p.id.ID(), grants[0].Slug, grants[0].Scope)
+	removed, err := db.DeleteFederationPeerGrant(p.Id.ID(), grants[0].Slug, grants[0].Scope)
 	require.NoError(t, err)
 	require.True(t, removed)
 	retry := sendProposalControl(p, proto.KindPeerProposalDecision, decision)
 	fedEventually(t, "duplicate decision acknowledged", func() bool {
-		for _, ack := range p.envelopes(proto.KindAck) {
+		for _, ack := range p.Envelopes(proto.KindAck) {
 			if ack.InReplyTo == retry {
 				return true
 			}
 		}
 		return false
 	})
-	grants, err = db.ListFederationPeerGrants(p.id.ID())
+	grants, err = db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Empty(t, grants)
 }
 
 func TestFederation_ProposalRequiresHumanAndDurableDeadline(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("incoming")
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
-	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.agentdID, GroupID: gid, GroupName: g.Name, Status: "pending"}
-	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
-	p.send(p.envelope(proto.KindPeerProposal, proto.Endpoint{}, proposal))
+	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.AgentdID, GroupID: gid, GroupName: g.Name, Status: "pending"}
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.Id.ID(), Author: p.Id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
+	p.Send(p.Envelope(proto.KindPeerProposal, proto.Endpoint{}, proposal))
 	fedEventually(t, "agent proposal refusal", func() bool {
-		for _, e := range p.envelopes(proto.KindAck) {
+		for _, e := range p.Envelopes(proto.KindAck) {
 			var a proto.AckPayload
 			require.NoError(t, e.DecodePayload(&a))
 			if a.Status == proto.AckRefused {
@@ -116,14 +99,14 @@ func TestFederation_ProposalRequiresHumanAndDurableDeadline(t *testing.T) {
 	require.NoError(t, db.ExpireFederationProposals(time.Now().Add(2*time.Hour)))
 	rec = fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 1, "decision": "accept", "item_ids": []string{item.ID}})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	grants, err := db.ListFederationPeerGrants(p.id.ID())
+	grants, err := db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Empty(t, grants)
 }
 
 func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	source := f.HaveGroup("source")
 	f.HaveConvWithTitle("link-source-00001", "source-agent")
 	f.HaveMember(source.Name, "link-source-00001")
@@ -136,7 +119,7 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 			State     string `json:"state"`
 		} `json:"edges"`
 	}
-	fedEventually(t, "link capable catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, remoteID) })
+	fedEventually(t, "link capable catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.Id.ID()); return strings.Contains(raw, remoteID) })
 	created := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": remoteID, "mode": db.LinkModeMembersToMembers})
 	require.Equal(t, http.StatusAccepted, created.Code, created.Body.String())
 	testharness.DecodeJSON(t, created, &response)
@@ -145,7 +128,7 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 	var proposal proto.PeerProposalPayload
 	fedEventually(t, "link proposal at peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
+		envs := p.Envelopes(proto.KindPeerProposal)
 		if len(envs) == 0 {
 			return false
 		}
@@ -168,7 +151,7 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 		testharness.DecodeJSON(t, rec, &sent)
 		fedEventually(t, "bound group mail", func() bool {
 			agentd.FlushFederationOutboxForTest()
-			for _, env := range p.envelopes(proto.KindGroupMail) {
+			for _, env := range p.Envelopes(proto.KindGroupMail) {
 				if env.ID == sent.EnvelopeID {
 					var mail proto.GroupMailPayload
 					require.NoError(t, env.DecodePayload(&mail))
@@ -183,9 +166,9 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 	}
 	retryID := sendLinkedMail("linked group hello")
 	deliveredID := sendLinkedMail("delivered original for reply")
-	ack := p.envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted})
+	ack := p.Envelope(proto.KindAck, proto.Endpoint{}, proto.AckPayload{Status: proto.AckAccepted})
 	ack.InReplyTo = deliveredID
-	p.send(ack)
+	p.Send(ack)
 	fedEventually(t, "delivered original settled", func() bool {
 		row, err := db.GetFederationOutbox(deliveredID)
 		return err == nil && row != nil && row.State == db.FedOutboxAccepted
@@ -200,9 +183,9 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 	// Even a delivered original must not keep reply authority after revocation.
 	aid, err := db.AgentIDForConv("link-source-00001")
 	require.NoError(t, err)
-	reply := p.envelope(proto.KindMail, proto.Endpoint{Agent: aid}, proto.MailPayload{Body: "reply after revocation"})
+	reply := p.Envelope(proto.KindMail, proto.Endpoint{Agent: aid}, proto.MailPayload{Body: "reply after revocation"})
 	reply.InReplyTo = deliveredID
-	p.send(reply)
+	p.Send(reply)
 	require.Equal(t, proto.AckRefused, fedAckOf(t, p, reply.ID).Status)
 	// The deleted link is gone, and a replayed acceptance does not bring it back.
 	fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposalDecision, decision))
@@ -215,7 +198,7 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 
 func TestFederation_ProposalCounterChangesLinkEndpoint(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	source := f.HaveGroup("counter-source")
 	f.HaveConvWithTitle("counter-source-00001", "source-agent")
 	f.HaveMember(source.Name, "counter-source-00001")
@@ -225,13 +208,13 @@ func TestFederation_ProposalCounterChangesLinkEndpoint(t *testing.T) {
 		{ID: first, Name: "first", Caps: []string{proto.CapGroupVisibility}},
 		{ID: second, Name: "second", Caps: []string{proto.CapGroupVisibility}},
 	}})
-	fedEventually(t, "counter catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, second) })
+	fedEventually(t, "counter catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.Id.ID()); return strings.Contains(raw, second) })
 	created := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": first, "mode": db.LinkModeMembersToMembers})
 	require.Equal(t, http.StatusAccepted, created.Code, created.Body.String())
 	var original proto.PeerProposalPayload
 	fedEventually(t, "original proposal", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
+		envs := p.Envelopes(proto.KindPeerProposal)
 		if len(envs) == 0 {
 			return false
 		}
@@ -240,7 +223,7 @@ func TestFederation_ProposalCounterChangesLinkEndpoint(t *testing.T) {
 	})
 	counter := original
 	counter.Items = append([]proto.ProposalItem(nil), original.Items...)
-	counter.Author, counter.Revision, counter.PreviousHash = p.id.ID(), 2, proposalDigest(t, original)
+	counter.Author, counter.Revision, counter.PreviousHash = p.Id.ID(), 2, proposalDigest(t, original)
 	counter.Items[0].GroupID, counter.Items[0].GroupName = second, "second"
 	sendProposalControl(p, proto.KindPeerProposal, counter)
 	fedEventually(t, "counter received", func() bool { row, _ := db.GetFederationProposal(original.ID); return row != nil && row.Revision == 2 })
@@ -258,7 +241,7 @@ func TestFederation_ProposalCounterChangesLinkEndpoint(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	fedEventually(t, "mail reaches revised destination", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, env := range p.envelopes(proto.KindGroupMail) {
+		for _, env := range p.Envelopes(proto.KindGroupMail) {
 			var mail proto.GroupMailPayload
 			require.NoError(t, env.DecodePayload(&mail))
 			if mail.Body == "approved endpoint" {
@@ -272,15 +255,15 @@ func TestFederation_ProposalCounterChangesLinkEndpoint(t *testing.T) {
 
 func TestFederation_ProposalCounterRetainsPrivateOfferAndTurn(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	local := f.HaveGroup("share-back")
 	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true})
 	fedEventually(t, "private offer capable peer", func() bool {
-		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		raw, _, _ := db.GetFederationCatalog(p.Id.ID())
 		return strings.Contains(raw, "peer_proposals")
 	})
-	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.id.ID(), GroupID: "grp_33333333333333333333333333333333", GroupName: "private-offer", IncludeMembers: true, MemberCount: 7, Status: "pending"}
-	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
+	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.Id.ID(), GroupID: "grp_33333333333333333333333333333333", GroupName: "private-offer", IncludeMembers: true, MemberCount: 7, Status: "pending"}
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.Id.ID(), Author: p.Id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
 	sendProposalControl(p, proto.KindPeerProposal, proposal)
 	fedEventually(t, "private offer received", func() bool { row, _ := db.GetFederationProposal(proposal.ID); return row != nil })
 	item.IncludeMembers = false
@@ -292,31 +275,31 @@ func TestFederation_ProposalCounterRetainsPrivateOfferAndTurn(t *testing.T) {
 	require.Equal(t, "them", view["awaiting"])
 	rec = fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 2, "decision": "accept", "item_ids": []string{item.ID}})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	grants, err := db.ListFederationPeerGrants(p.id.ID())
+	grants, err := db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Empty(t, grants, "countering must not share anything")
 }
 
 func TestFederation_ProposalPartialAutoIngressAndImmediateRevoke(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("partial-ingress")
 	f.HaveConvWithTitle("partial-recipient-0001", "recipient")
 	f.HaveMember(g.Name, "partial-recipient-0001")
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(g.ID)}))
 	ungranted := f.HaveGroup("manual-ingress")
 	ungrantedID, err := db.FederationGroupIdentity(ungranted.ID)
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(ungranted.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(ungranted.ID)}))
 	remote := "grp_44444444444444444444444444444444"
-	incoming := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: g.Name, Source: p.id.ID(), SourceGroupID: remote, SourceGroupName: "remote", Mode: db.LinkModeMembersToMembers, Status: "pending"}
-	outgoing := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.id.ID(), GroupID: remote, GroupName: "remote", Source: p.agentdID, SourceGroupID: gid, SourceGroupName: g.Name, Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	incoming := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.AgentdID, GroupID: gid, GroupName: g.Name, Source: p.Id.ID(), SourceGroupID: remote, SourceGroupName: "remote", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	outgoing := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.Id.ID(), GroupID: remote, GroupName: "remote", Source: p.AgentdID, SourceGroupID: gid, SourceGroupName: g.Name, Mode: db.LinkModeMembersToMembers, Status: "pending"}
 	manual := incoming
 	manual.ID, manual.GroupID, manual.GroupName = proto.NewEnvelopeID(), ungrantedID, ungranted.Name
-	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{incoming, outgoing, manual}}
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.Id.ID(), Author: p.Id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{incoming, outgoing, manual}}
 	sendProposalControl(p, proto.KindPeerProposal, proposal)
 	fedEventually(t, "only granted ingress auto-applies", func() bool {
 		l, _ := db.GetFederationGroupLink("xlink_" + proposal.ID + "_" + incoming.ID)
@@ -335,32 +318,32 @@ func TestFederation_ProposalPartialAutoIngressAndImmediateRevoke(t *testing.T) {
 		return l != nil && l.RemoteState == "active"
 	})
 	authority := &proto.GroupLinkMailAuthority{ProposalID: proposal.ID, ItemID: incoming.ID, SourceGroupID: remote, GroupID: gid}
-	mail := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: authority, Body: "exact ingress works"})
-	p.send(mail)
+	mail := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: authority, Body: "exact ingress works"})
+	p.Send(mail)
 	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, mail.ID).Status)
 	require.Len(t, fedRemoteBodies(t, "partial-recipient-0001"), 1)
 	rec := fedHuman(t, f, http.MethodDelete, "/v1/groups/"+g.Name+"/links/xlink_"+proposal.ID+"_"+incoming.ID, nil)
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	late := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: authority, Body: "revoked ingress"})
-	p.send(late)
+	late := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: authority, Body: "revoked ingress"})
+	p.Send(late)
 	require.Equal(t, proto.AckRefused, fedAckOf(t, p, late.ID).Status)
 	require.Len(t, fedRemoteBodies(t, "partial-recipient-0001"), 1)
 }
 
 func TestFederation_ProposalAcceptShareAndLinkTogether(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("share-and-link")
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
-	share := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.agentdID, GroupID: gid, GroupName: g.Name, Status: "pending"}
-	link := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: g.Name, Source: p.id.ID(), SourceGroupID: "grp_55555555555555555555555555555555", SourceGroupName: "remote", Mode: db.LinkModeMembersToMembers, Status: "pending"}
-	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{link, share}}
+	share := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.AgentdID, GroupID: gid, GroupName: g.Name, Status: "pending"}
+	link := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.AgentdID, GroupID: gid, GroupName: g.Name, Source: p.Id.ID(), SourceGroupID: "grp_55555555555555555555555555555555", SourceGroupName: "remote", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.Id.ID(), Author: p.Id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{link, share}}
 	sendProposalControl(p, proto.KindPeerProposal, proposal)
 	fedEventually(t, "combined offer", func() bool { row, _ := db.GetFederationProposal(proposal.ID); return row != nil })
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 1, "decision": "accept", "item_ids": []string{link.ID, share.ID}})
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	grants, err := db.ListFederationPeerGrants(p.id.ID())
+	grants, err := db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Len(t, grants, 1)
 	require.Equal(t, agentd.PermGroupsVisibilityRead, grants[0].Slug)
@@ -371,13 +354,13 @@ func TestFederation_ProposalAcceptShareAndLinkTogether(t *testing.T) {
 
 func TestFederation_ProposalWithdrawRetainsAppliedEdge(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("withdraw-group")
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
 	remote := "grp_66666666666666666666666666666666"
 	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: remote, Name: "remote", Caps: []string{proto.CapGroupVisibility}}}})
-	fedEventually(t, "withdraw catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, remote) })
+	fedEventually(t, "withdraw catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.Id.ID()); return strings.Contains(raw, remote) })
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals", map[string]any{"peer": "bob", "items": []proto.ProposalItem{
 		{Kind: proto.ProposalGroupLink, Host: "them", GroupID: remote, Source: "us", SourceGroupID: gid, Mode: db.LinkModeMembersToMembers},
 		{Kind: proto.ProposalShareVisibility, Host: "us", GroupID: gid},
@@ -386,7 +369,7 @@ func TestFederation_ProposalWithdrawRetainsAppliedEdge(t *testing.T) {
 	var proposal proto.PeerProposalPayload
 	fedEventually(t, "withdraw offer", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		envs := p.envelopes(proto.KindPeerProposal)
+		envs := p.Envelopes(proto.KindPeerProposal)
 		if len(envs) == 0 {
 			return false
 		}
@@ -400,7 +383,7 @@ func TestFederation_ProposalWithdrawRetainsAppliedEdge(t *testing.T) {
 		return l != nil && l.RemoteState == "active"
 	})
 	counter := proposal
-	counter.Author, counter.Revision, counter.PreviousHash = p.id.ID(), 2, proposalDigest(t, proposal)
+	counter.Author, counter.Revision, counter.PreviousHash = p.Id.ID(), 2, proposalDigest(t, proposal)
 	counter.Note = "retaining the approved edge, negotiating the share"
 	sendProposalControl(p, proto.KindPeerProposal, counter)
 	fedEventually(t, "counter retains applied receipts", func() bool {
@@ -422,7 +405,7 @@ func TestFederation_ProposalWithdrawRetainsAppliedEdge(t *testing.T) {
 	testharness.DecodeJSON(t, rec, &view)
 	require.Equal(t, "withdrawn", view["state"])
 	require.Empty(t, view["awaiting"])
-	grants, err := db.ListFederationPeerGrants(p.id.ID())
+	grants, err := db.ListFederationPeerGrants(p.Id.ID())
 	require.NoError(t, err)
 	require.Empty(t, grants)
 }

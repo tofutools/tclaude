@@ -26,10 +26,10 @@ func addPlacementPeer(t *testing.T, fh *fedHarness, label string) *fedPeer {
 	t.Helper()
 	id, err := proto.NewIdentity()
 	require.NoError(t, err)
-	require.NoError(t, fh.store.Admit(id.ID()))
-	p := &fedPeer{t: t, id: id, agentdID: fh.peer.agentdID}
-	cl, err := client.New(client.Options{URL: fh.url, Identity: id, Name: label, MaxBackoff: 200 * time.Millisecond, OnDeliver: func(from string, s *proto.Sealed) {
-		key, ok := p.cl.LookupKey(from)
+	require.NoError(t, fh.Store.Admit(id.ID()))
+	p := &fedPeer{T: t, Id: id, AgentdID: fh.Peer.AgentdID}
+	cl, err := client.New(client.Options{URL: fh.Url, Identity: id, Name: label, MaxBackoff: 200 * time.Millisecond, OnDeliver: func(from string, s *proto.Sealed) {
+		key, ok := p.Cl.LookupKey(from)
 		if !ok {
 			return
 		}
@@ -37,24 +37,24 @@ func addPlacementPeer(t *testing.T, fh *fedHarness, label string) *fedPeer {
 		if err != nil {
 			return
 		}
-		p.take(env)
+		p.Take(env)
 	}})
 	require.NoError(t, err)
-	p.cl = cl
+	p.Cl = cl
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { cl.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 	fedEventually(t, "additional placement peer online", func() bool {
-		for _, row := range fedStatus(t, fh.f).Peers {
+		for _, row := range fedStatus(t, fh.F).Peers {
 			if row.InstanceID == id.ID() && row.Online {
 				return true
 			}
 		}
 		return false
 	})
-	fedEventually(t, "additional peer directory", func() bool { _, ok := cl.LookupKey(p.agentdID); return ok })
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": id.ID(), "label": label})
+	fedEventually(t, "additional peer directory", func() bool { _, ok := cl.LookupKey(p.AgentdID); return ok })
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": id.ID(), "label": label})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	return p
 }
@@ -70,9 +70,9 @@ func publishPlacementNode(t *testing.T, p *fedPeer, n *proto.NodeMetadata, group
 		gs = append(gs, proto.CatalogGroup{Name: name, Caps: []string{proto.CapSpawn}})
 	}
 	at := time.Now().UTC()
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: n, NodeAt: at, Groups: gs}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{Node: n, NodeAt: at, Groups: gs}))
 	fedEventually(t, "placement node publication", func() bool {
-		raw, _, err := db.GetFederationCatalog(p.id.ID())
+		raw, _, err := db.GetFederationCatalog(p.Id.ID())
 		if err != nil {
 			return false
 		}
@@ -95,7 +95,7 @@ func replyPlacementRequests(t *testing.T, p *fedPeer, code string, before func()
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				for _, e := range p.envelopes(proto.KindSpawnReq) {
+				for _, e := range p.Envelopes(proto.KindSpawnReq) {
 					if seen[e.ID] {
 						continue
 					}
@@ -109,9 +109,9 @@ func replyPlacementRequests(t *testing.T, p *fedPeer, code string, before func()
 						ack.Code = code
 						ack.Reason = "scripted terminal refusal"
 					}
-					response := p.envelope(proto.KindAck, proto.Endpoint{}, ack)
+					response := p.Envelope(proto.KindAck, proto.Endpoint{}, ack)
 					response.InReplyTo = e.ID
-					p.send(response)
+					p.Send(response)
 				}
 			}
 		}
@@ -135,7 +135,7 @@ type placementResult struct {
 
 func TestFederation_PlacementRanksScopesAndPool(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 	q := addPlacementPeer(t, fh, "carol")
 	publishPlacementNode(t, p, placementNode(8), "builders")
 	publishPlacementNode(t, q, placementNode(1), "builders")
@@ -148,7 +148,7 @@ func TestFederation_PlacementRanksScopesAndPool(t *testing.T) {
 		} else {
 			req = agentd.AsAgentPeer(req, caller)
 		}
-		rec := testharness.Serve(fh.f.Mux, req)
+		rec := testharness.Serve(fh.F.Mux, req)
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 		var out placementResult
 		testharness.DecodeJSON(t, rec, &out)
@@ -156,39 +156,39 @@ func TestFederation_PlacementRanksScopesAndPool(t *testing.T) {
 	}
 	req := map[string]any{"node": "auto", "brief": "review", "require": "os=darwin,harness=codex,label=test-rig"}
 	out := send("", req)
-	require.Equal(t, q.id.ID(), out.Placement.Selected)
+	require.Equal(t, q.Id.ID(), out.Placement.Selected)
 	require.Len(t, out.Placement.Candidates, 2)
 	var wire proto.SpawnRequestPayload
-	require.NoError(t, q.envelopes(proto.KindSpawnReq)[0].DecodePayload(&wire))
+	require.NoError(t, q.Envelopes(proto.KindSpawnReq)[0].DecodePayload(&wire))
 	require.Equal(t, 1, wire.PlacementVersion)
 	require.Equal(t, req["require"], wire.Require)
 	const caller = "placement-agent"
-	fh.f.HaveConvWithTitle(caller, "placer")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.id.ID()+`"]}`, "test"))
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermGroupsMembersSpawn, `{"peer":["`+p.id.ID()+`/builders"]}`, "test"))
+	fh.F.HaveConvWithTitle(caller, "placer")
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.Id.ID()+`"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermGroupsMembersSpawn, `{"peer":["`+p.Id.ID()+`/builders"]}`, "test"))
 	out = send(caller, req)
-	require.Equal(t, p.id.ID(), out.Placement.Selected)
+	require.Equal(t, p.Id.ID(), out.Placement.Selected)
 	require.Len(t, out.Placement.Candidates, 1, "explanation does not reveal metadata beyond caller node.read")
 	pool, err := db.CreateFederationNodeGroup("rigs")
 	require.NoError(t, err)
-	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, p.id.ID()))
+	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, p.Id.ID()))
 	req["node"] = "group:rigs"
 	out = send("", req)
-	require.Equal(t, p.id.ID(), out.Placement.Selected)
+	require.Equal(t, p.Id.ID(), out.Placement.Selected)
 	req["node"] = "auto"
 	req["prefer"] = "most-free-ram"
 	n := placementNode(8)
 	n.Resources.RAM.AvailableBytes = 7 << 30
 	publishPlacementNode(t, p, n, "builders")
 	out = send("", req)
-	require.Equal(t, p.id.ID(), out.Placement.Selected)
+	require.Equal(t, p.Id.ID(), out.Placement.Selected)
 }
 
 func TestFederation_PlacementBusyOnlyFallback(t *testing.T) {
 	for _, code := range []string{"node_busy", "denied", ""} {
 		t.Run(fmt.Sprintf("code-%s", code), func(t *testing.T) {
 			fh := newFedHarness(t)
-			p := fh.peer
+			p := fh.Peer
 			q := addPlacementPeer(t, fh, "carol")
 			publishPlacementNode(t, p, placementNode(0), "builders")
 			publishPlacementNode(t, q, placementNode(4), "builders")
@@ -196,16 +196,16 @@ func TestFederation_PlacementBusyOnlyFallback(t *testing.T) {
 				replyPlacementRequests(t, p, code, nil)
 			}
 			replyPlacementRequests(t, q, "", nil)
-			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
+			rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			var out placementResult
 			testharness.DecodeJSON(t, rec, &out)
 			if code == "node_busy" {
-				require.Equal(t, q.id.ID(), out.Placement.Selected)
-				require.Len(t, q.envelopes(proto.KindSpawnReq), 1)
+				require.Equal(t, q.Id.ID(), out.Placement.Selected)
+				require.Len(t, q.Envelopes(proto.KindSpawnReq), 1)
 			} else {
-				require.Equal(t, p.id.ID(), out.Placement.Selected)
-				require.Empty(t, q.envelopes(proto.KindSpawnReq), "uncertainty and other refusals stop placement")
+				require.Equal(t, p.Id.ID(), out.Placement.Selected)
+				require.Empty(t, q.Envelopes(proto.KindSpawnReq), "uncertainty and other refusals stop placement")
 			}
 		})
 	}
@@ -228,24 +228,24 @@ func TestFederation_PlacementRejectsStaleMissingAndAmbiguous(t *testing.T) {
 			fh := newFedHarness(t)
 			n := placementNode(0)
 			tc.change(n)
-			publishPlacementNode(t, fh.peer, n, tc.groups...)
-			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
+			publishPlacementNode(t, fh.Peer, n, tc.groups...)
+			rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"})
 			require.Equal(t, 409, rec.Code, rec.Body.String())
 			require.Contains(t, rec.Body.String(), tc.why)
-			require.Empty(t, fh.peer.envelopes(proto.KindSpawnReq))
+			require.Empty(t, fh.Peer.Envelopes(proto.KindSpawnReq))
 		})
 	}
 }
 
 func TestFederation_NodeCapacityCountsPendingAndDuplicate(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	q := addPlacementPeer(t, fh, "carol")
 	f.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
 	for _, peer := range []*fedPeer{p, q} {
-		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: peer.id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: peer.Id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
 	}
 	_, err = config.Update(func(c *config.Config, e error) error {
 		if e != nil {
@@ -255,12 +255,12 @@ func TestFederation_NodeCapacityCountsPendingAndDuplicate(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	a := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "first"})
-	b := q.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "second"})
+	a := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "first"})
+	b := q.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "second"})
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); p.send(a) }()
-	go func() { defer wg.Done(); q.send(b) }()
+	go func() { defer wg.Done(); p.Send(a) }()
+	go func() { defer wg.Done(); q.Send(b) }()
 	wg.Wait()
 	ackA, ackB := fedAckFor(t, p, a.ID), fedAckFor(t, q, b.ID)
 	require.NotEqual(t, ackA.Status, ackB.Status)
@@ -274,10 +274,10 @@ func TestFederation_NodeCapacityCountsPendingAndDuplicate(t *testing.T) {
 	} else {
 		require.Equal(t, "node_busy", ackB.Code)
 	}
-	before := len(winner.envelopes(proto.KindAck))
-	winner.send(env)
-	fedEventually(t, "duplicate capacity acknowledgement", func() bool { return len(winner.envelopes(proto.KindAck)) > before })
-	acks := winner.envelopes(proto.KindAck)
+	before := len(winner.Envelopes(proto.KindAck))
+	winner.Send(env)
+	fedEventually(t, "duplicate capacity acknowledgement", func() bool { return len(winner.Envelopes(proto.KindAck)) > before })
+	acks := winner.Envelopes(proto.KindAck)
 	var duplicate proto.AckPayload
 	require.NoError(t, acks[len(acks)-1].DecodePayload(&duplicate))
 	require.Equal(t, proto.AckAccepted, duplicate.Status)
@@ -297,10 +297,10 @@ func TestFederation_NodeCapacityCountsPendingAndDuplicate(t *testing.T) {
 	if winner == q {
 		loser, rejected = p, a
 	}
-	before = len(loser.envelopes(proto.KindAck))
-	loser.send(rejected)
-	fedEventually(t, "terminal busy replay", func() bool { return len(loser.envelopes(proto.KindAck)) > before })
-	acks = loser.envelopes(proto.KindAck)
+	before = len(loser.Envelopes(proto.KindAck))
+	loser.Send(rejected)
+	fedEventually(t, "terminal busy replay", func() bool { return len(loser.Envelopes(proto.KindAck)) > before })
+	acks = loser.Envelopes(proto.KindAck)
 	require.NoError(t, acks[len(acks)-1].DecodePayload(&duplicate))
 	require.Equal(t, proto.AckRefused, duplicate.Status)
 	require.Equal(t, "node_busy", duplicate.Code)
@@ -312,25 +312,25 @@ func TestFederation_NodeCapacityCountsPendingAndDuplicate(t *testing.T) {
 
 func TestFederation_PlacementReceiverChecksRequirements(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	f.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
 	wrong := "linux"
 	if runtime.GOOS == "linux" {
 		wrong = "darwin"
 	}
-	e := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "os=" + wrong})
-	p.send(e)
+	e := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "os=" + wrong})
+	p.Send(e)
 	ack := fedAckFor(t, p, e.ID)
 	require.Equal(t, proto.AckRefused, ack.Status)
 	require.Equal(t, "node_incompatible", ack.Code)
 	rows, err := db.ListFederationSpawnRequests(100)
 	require.NoError(t, err)
 	require.Empty(t, rows)
-	e = p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "os=" + runtime.GOOS})
-	p.send(e)
+	e = p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "os=" + runtime.GOOS})
+	p.Send(e)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, e.ID).Status)
 	rows, err = db.ListFederationSpawnRequests(100)
 	require.NoError(t, err)
@@ -340,30 +340,30 @@ func TestFederation_PlacementReceiverChecksRequirements(t *testing.T) {
 
 func TestFederation_PlacementRechecksPoolIdentityAfterBusy(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 	q := addPlacementPeer(t, fh, "carol")
 	publishPlacementNode(t, p, placementNode(0), "builders")
 	publishPlacementNode(t, q, placementNode(4), "builders")
 	pool, err := db.CreateFederationNodeGroup("rigs")
 	require.NoError(t, err)
-	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, p.id.ID()))
-	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, q.id.ID()))
+	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, p.Id.ID()))
+	require.NoError(t, db.AddFederationNodeGroupPeer(pool.ID, q.Id.ID()))
 	replyPlacementRequests(t, p, "node_busy", func() {
 		require.NoError(t, db.DeleteFederationNodeGroup(pool.ID))
 		replacement, err := db.CreateFederationNodeGroup("rigs")
 		require.NoError(t, err)
-		require.NoError(t, db.AddFederationNodeGroupPeer(replacement.ID, q.id.ID()))
+		require.NoError(t, db.AddFederationNodeGroupPeer(replacement.ID, q.Id.ID()))
 	})
 	replyPlacementRequests(t, q, "", nil)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "group:rigs", "brief": "work"})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "group:rigs", "brief": "work"})
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "no longer in selected pool")
-	require.Empty(t, q.envelopes(proto.KindSpawnReq))
+	require.Empty(t, q.Envelopes(proto.KindSpawnReq))
 }
 
 func TestFederation_PlacementApprovalUsesReceiverHarness(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	fakeBin := f.TestCwd("fake-bin")
 	require.NoError(t, os.MkdirAll(fakeBin, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(fakeBin, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0700))
@@ -371,7 +371,7 @@ func TestFederation_PlacementApprovalUsesReceiverHarness(t *testing.T) {
 	f.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(g.ID)}))
 	_, err = config.Update(func(c *config.Config, e error) error {
 		if e != nil {
 			return e
@@ -380,8 +380,8 @@ func TestFederation_PlacementApprovalUsesReceiverHarness(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	e := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "harness=claude"})
-	p.send(e)
+	e := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "harness=claude"})
+	p.Send(e)
 	require.Equal(t, proto.AckAccepted, fedAckFor(t, p, e.ID).Status)
 	rows, err := db.ListFederationSpawnRequests(100)
 	require.NoError(t, err)
@@ -403,7 +403,7 @@ func TestFederation_PlacementApprovalUsesReceiverHarness(t *testing.T) {
 
 func TestFederation_PlacementRejectsIncompatibleAutoPolicy(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	fakeBin := f.TestCwd("fake-bin")
 	require.NoError(t, os.MkdirAll(fakeBin, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(fakeBin, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0700))
@@ -411,9 +411,9 @@ func TestFederation_PlacementRejectsIncompatibleAutoPolicy(t *testing.T) {
 	f.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsMembersSpawn, Scope: db.FederationGroupScope(g.ID), SpawnPolicy: db.FederationSpawnPolicy{Harness: "codex", MaxLive: 1}}))
-	e := p.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "harness=claude"})
-	p.send(e)
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermGroupsMembersSpawn, Scope: db.FederationGroupScope(g.ID), SpawnPolicy: db.FederationSpawnPolicy{Harness: "codex", MaxLive: 1}}))
+	e := p.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Brief: "work", PlacementVersion: 1, Require: "harness=claude"})
+	p.Send(e)
 	ack := fedAckFor(t, p, e.ID)
 	require.Equal(t, proto.AckRefused, ack.Status)
 	require.Equal(t, "node_incompatible", ack.Code)
@@ -424,30 +424,30 @@ func TestFederation_PlacementRejectsIncompatibleAutoPolicy(t *testing.T) {
 
 func TestFederation_PlacementRechecksWithdrawnAuthority(t *testing.T) {
 	fh := newFedHarness(t)
-	p := fh.peer
+	p := fh.Peer
 	q := addPlacementPeer(t, fh, "carol")
 	publishPlacementNode(t, p, placementNode(0), "builders")
 	publishPlacementNode(t, q, placementNode(4), "builders")
 	const caller = "placement-revoked"
-	fh.f.HaveConvWithTitle(caller, "placer")
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.id.ID()+`","`+q.id.ID()+`"]}`, "test"))
-	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermGroupsMembersSpawn, `{"peer":["`+p.id.ID()+`/builders","`+q.id.ID()+`/builders"]}`, "test"))
+	fh.F.HaveConvWithTitle(caller, "placer")
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermNodeRead, `{"peer":["`+p.Id.ID()+`","`+q.Id.ID()+`"]}`, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermGroupsMembersSpawn, `{"peer":["`+p.Id.ID()+`/builders","`+q.Id.ID()+`/builders"]}`, "test"))
 	replyPlacementRequests(t, p, "node_busy", func() {
 		require.NoError(t, db.SetAgentPermissionOverride(caller, agentd.PermNodeRead, db.PermEffectDeny, "test"))
 	})
 	replyPlacementRequests(t, q, "", nil)
 	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"node": "auto", "brief": "work"}), caller)
-	rec := testharness.Serve(fh.f.Mux, req)
+	rec := testharness.Serve(fh.F.Mux, req)
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 	var out placementResult
 	testharness.DecodeJSON(t, rec, &out)
 	require.Empty(t, out.Placement.Candidates, "withdrawn metadata must not appear in the final explanation")
-	require.Empty(t, q.envelopes(proto.KindSpawnReq), "withdrawn authority prevents another send")
+	require.Empty(t, q.Envelopes(proto.KindSpawnReq), "withdrawn authority prevents another send")
 }
 
 func TestFederation_NodeCapacityKeepsUnconfirmedLocalLaunch(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("team")
 	t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(50 * time.Millisecond))
 	f.World.SkipSpawnRow = true
@@ -485,7 +485,7 @@ func TestFederation_NodeCapacityKeepsUnconfirmedLocalLaunch(t *testing.T) {
 func TestFederation_NodeCapacitySweepWaitsForPresetPane(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("team")
 	g, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)

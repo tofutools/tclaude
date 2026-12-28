@@ -15,13 +15,13 @@ import (
 // trust holds them all.
 func TestPeerViewManagesNodeDefaultsAndCreatesGroups(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("one")
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "cheap", Harness: "claude", Model: "haiku"})
 	require.NoError(t, err)
 	_, err = db.CreateSandboxProfile(&db.SandboxProfile{Name: "locked"})
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	do := func(method, path string, body any) int {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 		return rec.Code
@@ -88,8 +88,8 @@ func TestPeerViewManagesNodeDefaultsAndCreatesGroups(t *testing.T) {
 // trust saves it as this node's own operator would.
 func TestPeerViewCreatesSpawnProfiles(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	f := fh.F
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	do := func(body any) int {
 		return testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/spawn-profiles", body)).Code
 	}

@@ -30,7 +30,7 @@ func TestFederationTerminalFileRefusesReplacementPane(t *testing.T) {
 }
 func terminalFileTargetFlow(t *testing.T, homeRoot, pinChange bool) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	root := testutil.CanonicalTempDir(t)
 	if homeRoot {
 		var e error
@@ -63,7 +63,7 @@ func terminalFileTargetFlow(t *testing.T, homeRoot, pinChange bool) {
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
 	open := proto.SessionOpenPayload{Agent: aid, Session: "file-runtime", Incarnation: incarnation, Group: "team", Stream: proto.NewEnvelopeID(), Key: kp.Pub, ReadOnly: true, Cols: 80, Rows: 24}
-	p.send(p.envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
+	p.Send(p.Envelope(proto.KindSessionOpen, proto.Endpoint{}, open))
 	a := terminalAnswer(t, p, open.Stream)
 	require.True(t, a.OK, a.Reason)
 	require.False(t, a.Files)
@@ -81,12 +81,12 @@ func terminalFileTargetFlow(t *testing.T, homeRoot, pinChange bool) {
 			Head   bool   `json:"head"`
 			List   bool   `json:"list"`
 		}{bundletransfer.Request{Offer: open.Stream, Stream: sid, Key: key.Pub}, open.Stream, path, head, list}
-		env := p.envelope(proto.KindTerminalFile, proto.Endpoint{}, req)
+		env := p.Envelope(proto.KindTerminalFile, proto.Endpoint{}, req)
 		env.From.Agent = ""
-		p.send(env)
+		p.Send(env)
 		var answer bundletransfer.Answer
 		fedEventually(t, "file answer", func() bool {
-			for _, e := range p.envelopes(proto.KindBundleAnswer) {
+			for _, e := range p.Envelopes(proto.KindBundleAnswer) {
 				var a bundletransfer.Answer
 				if e.DecodePayload(&a) == nil && a.Stream == sid {
 					answer = a

@@ -28,7 +28,7 @@ import (
 // group, and refuses its edits.
 func TestPeerDrawingBoardsAgentReceiver(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	crew := f.HaveGroup("crew")
 	secret := f.HaveGroup("secret")
 	dash := agentd.BuildDashboardHandlerForTest()
@@ -101,10 +101,10 @@ func TestPeerDrawingBoardsAgentReceiver(t *testing.T) {
 // board id names no group there.
 func TestPeerDrawingBoardsAgentSender(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	const caller = "019fe740-43a4-7023-b8ae-0000000db0a1"
 	f.HaveEnrolledAgent(caller)
 	sendPeerCatalog(t, p, inst)
@@ -135,7 +135,7 @@ func TestPeerDrawingBoardsAgentSender(t *testing.T) {
 		{"GET", "drawing-boards/plan?since=3", "/api/drawing-boards/plan?since=3"},
 		{"POST", "drawing-boards/plan/export?format=json", "/api/drawing-boards/plan/export?format=json"},
 	} {
-		after := len(p.envelopes(proto.KindPeerViewOpen))
+		after := len(p.Envelopes(proto.KindPeerViewOpen))
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- call(c.method, c.tail, map[string]any{"format": "png"}) }()
 		conn := acceptOutboundPeerView(t, p, after)
@@ -156,7 +156,7 @@ func TestPeerDrawingBoardsAgentSender(t *testing.T) {
 	}
 	pick := map[string]any{"format": "png", "elements": ids}
 	require.Greater(t, len(mustJSON(t, pick)), 32<<10, "the pick is more than a control request carries")
-	after := len(p.envelopes(proto.KindPeerViewOpen))
+	after := len(p.Envelopes(proto.KindPeerViewOpen))
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- call("POST", "drawing-boards/plan/export?format=json", pick) }()
 	conn := acceptOutboundPeerView(t, p, after)
@@ -178,10 +178,10 @@ func TestPeerDrawingBoardsAgentSender(t *testing.T) {
 // board of the same id on this node is another file.
 func TestTaskboardDrawingFromALinkedNode(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	agentd.ResetAgentPeerViewLimitsForTest()
 	t.Cleanup(agentd.ResetAgentPeerViewLimitsForTest)
-	inst := p.id.ID()
+	inst := p.Id.ID()
 	f.HaveGroup("crew")
 	sendPeerCatalog(t, p, inst)
 	rec := fedHuman(t, f, "POST", "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "explain the design"})
@@ -196,7 +196,7 @@ func TestTaskboardDrawingFromALinkedNode(t *testing.T) {
 	require.NoError(t, png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 4, 3))))
 	peerReply := func(body []byte) {
 		t.Helper()
-		after := len(p.envelopes(proto.KindPeerViewOpen))
+		after := len(p.Envelopes(proto.KindPeerViewOpen))
 		conn := acceptOutboundPeerView(t, p, after-1)
 		wire := readPeerViewWire(t, conn)
 		assert.Equal(t, "POST", wire.Method)
@@ -211,10 +211,10 @@ func TestTaskboardDrawingFromALinkedNode(t *testing.T) {
 		"width": 4, "height": 3, "version": 9, "elements": 1, "crop": map[string]any{"x": 0, "y": 0, "width": 4, "height": 3}})
 	attach := func(req *http.Request, reply []byte) *httptest.ResponseRecorder {
 		t.Helper()
-		before := len(p.envelopes(proto.KindPeerViewOpen))
+		before := len(p.Envelopes(proto.KindPeerViewOpen))
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- testharness.Serve(f.Mux, req) }()
-		fedEventually(t, "the export goes out", func() bool { return len(p.envelopes(proto.KindPeerViewOpen)) > before })
+		fedEventually(t, "the export goes out", func() bool { return len(p.Envelopes(proto.KindPeerViewOpen)) > before })
 		peerReply(reply)
 		return <-done
 	}
@@ -259,11 +259,11 @@ func TestTaskboardDrawingFromALinkedNode(t *testing.T) {
 	agentReq := func() *http.Request {
 		return agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", drawings, map[string]any{"board": "plan", "node": "bob", "elements": []string{"box"}}), caller)
 	}
-	before := len(p.envelopes(proto.KindPeerViewOpen))
+	before := len(p.Envelopes(proto.KindPeerViewOpen))
 	rec = testharness.Serve(f.Mux, agentReq())
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), agentd.PermDrawingBoardsRead)
-	assert.Len(t, p.envelopes(proto.KindPeerViewOpen), before, "nothing went out")
+	assert.Len(t, p.Envelopes(proto.KindPeerViewOpen), before, "nothing went out")
 	require.NoError(t, db.GrantAgentPermissionWithScope(caller, agentd.PermDrawingBoardsRead, `{"peer":["`+inst+`"]}`, "test"))
 	// A node it names that does not exist is counted and audited as any
 	// agent peer view is: no uncounted probing of which nodes there are.
@@ -284,7 +284,7 @@ func TestTaskboardDrawingFromALinkedNode(t *testing.T) {
 func sendPeerCatalog(t *testing.T, p *fedPeer, inst string) {
 	t.Helper()
 	before, _, _ := db.GetFederationCatalog(inst)
-	p.send(p.envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
+	p.Send(p.Envelope(proto.KindCatalog, proto.Endpoint{}, proto.CatalogPayload{PeerViewAgents: true, Groups: []proto.CatalogGroup{{Name: "lab"}}}))
 	fedEventually(t, "catalog stored", func() bool {
 		after, _, _ := db.GetFederationCatalog(inst)
 		return after != before && after != ""

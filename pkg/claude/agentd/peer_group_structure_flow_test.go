@@ -30,8 +30,8 @@ func peerGroupHasMember(t *testing.T, group, conv string) bool {
 // the agent is already in: joining puts it under another group's settings.
 func TestPeerMemberAddHoldsTheAgentsGroups(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("squad")
-	havePerformerAgent(t, h.f, "squad", "sq-conv", "sq", "dev", "offline")
+	h.F.HaveGroup("squad")
+	havePerformerAgent(t, h.F, "squad", "sq-conv", "sq", "dev", "offline")
 	add := func(body map[string]any) (int, string) { return h.call("POST", "/api/groups/crew/members", body) }
 
 	code, body := add(map[string]any{"conv": "sq-conv"})
@@ -55,9 +55,9 @@ func TestPeerMemberAddHoldsTheAgentsGroups(t *testing.T) {
 // which takes that group's spawn grant; a move takes the target's.
 func TestPeerMemberRemoveAndMoveHoldTheLaunchTheyHandOver(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("squad")
-	havePerformerAgent(t, h.f, "crew", "dual-conv", "dual", "dev", "offline")
-	h.f.HaveMemberWithRole("squad", "dual-conv", "dev")
+	h.F.HaveGroup("squad")
+	havePerformerAgent(t, h.F, "crew", "dual-conv", "dual", "dev", "offline")
+	h.F.HaveMemberWithRole("squad", "dual-conv", "dev")
 	_, err := db.SetAgentGroupEnvironment("squad", []sandboxpolicy.EnvironmentEntry{{Name: "A", Value: "b"}})
 	require.NoError(t, err)
 	remove := func(conv string) (int, string) { return h.call("DELETE", "/api/groups/crew/members/"+conv, nil) }
@@ -95,7 +95,7 @@ func TestPeerMemberRemoveAndMoveHoldTheLaunchTheyHandOver(t *testing.T) {
 // groups.link.remove in its source.
 func TestPeerGroupLinksHoldBothEnds(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("squad")
+	h.F.HaveGroup("squad")
 	h.grant(t, agentd.PermGroupsLinkAdd, "group=crew")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=squad")
 	code, body := h.call("POST", "/api/groups/crew/links", map[string]any{"to": "squad"})
@@ -133,7 +133,7 @@ func TestPeerGroupLinksHoldBothEnds(t *testing.T) {
 // Archive, unarchive and delete take their grant in the group.
 func TestPeerGroupArchiveAndDelete(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("temp")
+	h.F.HaveGroup("temp")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	code, body := h.call("POST", "/api/groups/crew/archive", nil)
 	require.Equal(t, 403, code, body)
@@ -166,9 +166,9 @@ func TestPeerGroupArchiveAndDelete(t *testing.T) {
 // setting on the group: the rebind reaches both.
 func TestPeerLeaveChecksEveryGroupTheRebindReaches(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("attic")
-	havePerformerAgent(t, h.f, "crew", "arch-conv", "arch", "dev", "offline")
-	h.f.HaveMemberWithRole("attic", "arch-conv", "dev")
+	h.F.HaveGroup("attic")
+	havePerformerAgent(t, h.F, "crew", "arch-conv", "arch", "dev", "offline")
+	h.F.HaveMemberWithRole("attic", "arch-conv", "dev")
 	_, err := db.SetAgentGroupEnvironment("attic", []sandboxpolicy.EnvironmentEntry{{Name: "A", Value: "b"}})
 	require.NoError(t, err)
 	require.NoError(t, db.ArchiveAgentGroup("attic"))
@@ -179,11 +179,11 @@ func TestPeerLeaveChecksEveryGroupTheRebindReaches(t *testing.T) {
 	require.Contains(t, body, "a group you cannot see")
 	require.NotContains(t, body, "attic")
 
-	temp := h.f.HaveGroup("temp")
-	squad := h.f.HaveGroup("squad")
+	temp := h.F.HaveGroup("temp")
+	squad := h.F.HaveGroup("squad")
 	_, err = db.SetAgentGroupEnvironment("squad", []sandboxpolicy.EnvironmentEntry{{Name: "A", Value: "b"}})
 	require.NoError(t, err)
-	agentID := havePerformerAgent(t, h.f, "squad", "pinned-conv", "pinned", "dev", "offline")
+	agentID := havePerformerAgent(t, h.F, "squad", "pinned-conv", "pinned", "dev", "offline")
 	require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &sandboxpolicy.Snapshot{Version: sandboxpolicy.SnapshotVersion, ResolutionGroupID: temp.ID}))
 	_ = squad
 	h.grant(t, agentd.PermGroupsDelete, "group=temp")

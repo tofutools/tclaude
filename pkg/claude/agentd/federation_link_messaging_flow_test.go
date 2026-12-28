@@ -26,7 +26,7 @@ func setLinkMessaging(t *testing.T, f *testharness.Flow, group, id string, on bo
 // the inbound edge, the peer's mail over it is refused.
 func TestFederation_LinkMessagingCanBeTurnedOff(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	g := f.HaveGroup("counterslop")
 	const member = "link-sender-000001"
 	f.HaveConvWithTitle(member, "link-sender")
@@ -56,15 +56,15 @@ func TestFederation_LinkMessagingCanBeTurnedOff(t *testing.T) {
 	require.Equal(t, false, why["allowed"])
 	require.Contains(t, why["message"], "messaging turned off")
 	require.Contains(t, why["message"], out.ID)
-	require.Equal(t, "on", groupXLinkFlags(t, f, g.Name, out.ID).members, "member visibility follows its own flag")
-	require.Equal(t, "off", groupXLinkFlags(t, f, g.Name, out.ID).messaging)
+	require.Equal(t, "on", groupXLinkFlags(t, f, g.Name, out.ID).Members, "member visibility follows its own flag")
+	require.Equal(t, "off", groupXLinkFlags(t, f, g.Name, out.ID).Messaging)
 
 	// An explicit grant is its own authority, where the peer exports mail
 	// for the group; the refusal still names the link until one is held.
 	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept, proto.CapMail}}}})
 	rec = postMessage(t, f, member, map[string]any{"to": to, "body": "still refused"})
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	grant := postPermissionScope(t, f, "grant", map[string]any{"target": member, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.id.ID() + "/counterslop"}}})
+	grant := postPermissionScope(t, f, "grant", map[string]any{"target": member, "slug": agentd.PermMessageDirect, "scope": map[string]any{"peer": []string{p.Id.ID() + "/counterslop"}}})
 	require.Equal(t, http.StatusOK, grant.Code, grant.Body)
 	fedEventually(t, "message.direct works with link messaging off, once the mail-capable catalog lands", func() bool { return send() == http.StatusOK })
 	revoke := postPermissionScope(t, f, "revoke", map[string]any{"target": member, "slug": agentd.PermMessageDirect})
@@ -82,8 +82,8 @@ func TestFederation_LinkMessagingCanBeTurnedOff(t *testing.T) {
 	gid, err := db.FederationGroupIdentity(g.ID)
 	require.NoError(t, err)
 	inbound := func(body string) string {
-		env := p.envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: &proto.GroupLinkMailAuthority{ProposalID: link.ProposalID, ItemID: link.ItemID, SourceGroupID: linkRemoteGroup, GroupID: gid}, Body: body})
-		p.send(env)
+		env := p.Envelope(proto.KindGroupMail, proto.Endpoint{}, proto.GroupMailPayload{Group: g.Name, Link: &proto.GroupLinkMailAuthority{ProposalID: link.ProposalID, ItemID: link.ItemID, SourceGroupID: linkRemoteGroup, GroupID: gid}, Body: body})
+		p.Send(env)
 		return fedAckOf(t, p, env.ID).Status
 	}
 	require.NotEqual(t, proto.AckAccepted, inbound("refused inbound"))
@@ -92,34 +92,6 @@ func TestFederation_LinkMessagingCanBeTurnedOff(t *testing.T) {
 	// With our half off, an explicit export of the group with mail still
 	// admits the peer's mail, link authority attached or not.
 	setLinkMessaging(t, f, g.Name, in.ID, false)
-	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermMessageDirect, Scope: db.FederationGroupScope(g.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.Id.ID(), Slug: agentd.PermMessageDirect, Scope: db.FederationGroupScope(g.ID)}))
 	require.Equal(t, proto.AckAccepted, inbound("accepted under the export grant"))
-}
-
-type xlinkFlags struct{ members, messaging string }
-
-func groupXLinkFlags(t *testing.T, f *testharness.Flow, group, id string) xlinkFlags {
-	t.Helper()
-	rec := fedHuman(t, f, http.MethodGet, "/v1/groups/"+group+"/links", nil)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var rows []struct {
-		ID               any   `json:"id"`
-		MemberVisibility *bool `json:"member_visibility"`
-		Messaging        *bool `json:"messaging"`
-	}
-	testharness.DecodeJSON(t, rec, &rows)
-	onOff := func(v *bool) string {
-		require.NotNil(t, v)
-		if *v {
-			return "on"
-		}
-		return "off"
-	}
-	for _, r := range rows {
-		if r.ID == id {
-			return xlinkFlags{onOff(r.MemberVisibility), onOff(r.Messaging)}
-		}
-	}
-	t.Fatalf("link %s not listed", id)
-	return xlinkFlags{}
 }

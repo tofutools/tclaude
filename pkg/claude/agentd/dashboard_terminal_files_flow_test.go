@@ -27,7 +27,7 @@ func TestDashboardTerminalFileVerifiedDownloadAndHead(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	ws, _, open := dashboardTerminalOpen(t, fh, "watch")
 	defer ws.Close()
-	path := "/api/federation/terminal?" + url.Values{"peer": {fh.peer.id.ID()}, "agent": {open.Agent}, "mode": {"watch"}}.Encode()
+	path := "/api/federation/terminal?" + url.Values{"peer": {fh.Peer.Id.ID()}, "agent": {open.Agent}, "mode": {"watch"}}.Encode()
 	endpoint := "/api/federation/terminal-file?" + url.Values{"terminal": {path}, "viewer": {open.Stream}, "path": {"report.txt"}}.Encode()
 	for _, test := range []struct {
 		method  string
@@ -35,14 +35,14 @@ func TestDashboardTerminalFileVerifiedDownloadAndHead(t *testing.T) {
 		status  int
 		list    bool
 	}{{"GET", false, 200, false}, {"HEAD", false, 200, false}, {"GET", true, 403, false}, {"GET", false, 200, true}} {
-		before := len(fh.peer.envelopes(proto.KindTerminalFile))
+		before := len(fh.Peer.Envelopes(proto.KindTerminalFile))
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
 			done <- testharness.Serve(agentd.BuildDashboardHandlerForTest(), httptest.NewRequest(test.method, endpoint+"&list="+fmt.Sprint(test.list), nil))
 		}()
 		var env *proto.Envelope
 		fedEventually(t, "browser file request", func() bool {
-			es := fh.peer.envelopes(proto.KindTerminalFile)
+			es := fh.Peer.Envelopes(proto.KindTerminalFile)
 			if len(es) > before {
 				env = es[len(es)-1]
 				return true
@@ -64,11 +64,11 @@ func TestDashboardTerminalFileVerifiedDownloadAndHead(t *testing.T) {
 		require.NoError(t, err)
 		answer := bundletransfer.Answer{Request: req.Request, OK: true}
 		answer.Key = kp.Pub
-		reply := fh.peer.envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
+		reply := fh.Peer.Envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
 		reply.From.Agent = ""
 		reply.InReplyTo = env.ID
-		fh.peer.send(reply)
-		conn := fedPeerStream(t, fh.peer, req.Stream, kp, req.Key, false)
+		fh.Peer.Send(reply)
+		conn := fedPeerStream(t, fh.Peer, req.Stream, kp, req.Key, false)
 		body := []byte("binary report\x00\xff")
 		if test.list {
 			body = []byte(`{"entries":[{"path":"report.txt","kind":"file","size":9}],"truncated":false}`)
@@ -116,7 +116,7 @@ func TestDashboardTerminalFileVerifiedDownloadAndHead(t *testing.T) {
 	agentd.RegisterDashboardRoutesForTest(rawMux)
 	refused := testharness.Serve(rawMux, httptest.NewRequest("GET", endpoint, nil))
 	require.Equal(t, 403, refused.Code)
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -139,11 +139,11 @@ func cliFileTransferFlow(t *testing.T, reset, list bool) {
 	row := dashboardRemoteTerminalCatalog(t, fh, proto.CapSessionsWatch, proto.CapSessionsFilesRead)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		done <- fedHuman(t, fh.f, "GET", "/v1/federation/file?"+url.Values{"target": {row.Agent + "@bob"}, "path": {"empty.txt"}, "list": {fmt.Sprint(list)}}.Encode(), nil)
+		done <- fedHuman(t, fh.F, "GET", "/v1/federation/file?"+url.Values{"target": {row.Agent + "@bob"}, "path": {"empty.txt"}, "list": {fmt.Sprint(list)}}.Encode(), nil)
 	}()
 	var env *proto.Envelope
 	fedEventually(t, "CLI viewer open", func() bool {
-		es := fh.peer.envelopes(proto.KindSessionOpen)
+		es := fh.Peer.Envelopes(proto.KindSessionOpen)
 		if len(es) > 0 {
 			env = es[len(es)-1]
 			return true
@@ -156,13 +156,13 @@ func cliFileTransferFlow(t *testing.T, reset, list bool) {
 	require.True(t, open.ReadOnly)
 	kp, err := stream.NewKeyPair()
 	require.NoError(t, err)
-	answerEnv := fh.peer.envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, OK: true, Key: kp.Pub, Cols: 80, Rows: 24, Files: true})
+	answerEnv := fh.Peer.Envelope(proto.KindSessionAnswer, proto.Endpoint{}, proto.SessionAnswerPayload{Stream: open.Stream, OK: true, Key: kp.Pub, Cols: 80, Rows: 24, Files: true})
 	answerEnv.InReplyTo = env.ID
-	fh.peer.send(answerEnv)
-	viewer := fedPeerStream(t, fh.peer, open.Stream, kp, open.Key, false)
+	fh.Peer.Send(answerEnv)
+	viewer := fedPeerStream(t, fh.Peer, open.Stream, kp, open.Key, false)
 	defer viewer.Close()
 	fedEventually(t, "CLI file request", func() bool {
-		es := fh.peer.envelopes(proto.KindTerminalFile)
+		es := fh.Peer.Envelopes(proto.KindTerminalFile)
 		if len(es) > 0 {
 			env = es[len(es)-1]
 			return true
@@ -182,11 +182,11 @@ func cliFileTransferFlow(t *testing.T, reset, list bool) {
 	require.NoError(t, err)
 	answer := bundletransfer.Answer{Request: req.Request, OK: true}
 	answer.Key = fileKey.Pub
-	reply := fh.peer.envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
+	reply := fh.Peer.Envelope(proto.KindBundleAnswer, proto.Endpoint{}, answer)
 	reply.From.Agent = ""
 	reply.InReplyTo = env.ID
-	fh.peer.send(reply)
-	file := fedPeerStream(t, fh.peer, req.Stream, fileKey, req.Key, false)
+	fh.Peer.Send(reply)
+	file := fedPeerStream(t, fh.Peer, req.Stream, fileKey, req.Key, false)
 	var body []byte
 	if list {
 		body = []byte(`{"entries":[],"truncated":false}`)
@@ -228,14 +228,14 @@ func cliFileTransferFlow(t *testing.T, reset, list bool) {
 	} else {
 		require.Contains(t, rec.Header().Get("Content-Disposition"), "empty.txt")
 	}
-	viewers := fedHuman(t, fh.f, "GET", "/v1/federation/viewers", nil)
+	viewers := fedHuman(t, fh.F, "GET", "/v1/federation/viewers", nil)
 	require.NotContains(t, viewers.Body.String(), open.Stream)
 }
 
 func TestFederationFileCLINameAddressGuidance(t *testing.T) {
 	fh := newFedHarness(t)
 	dashboardRemoteTerminalCatalog(t, fh, proto.CapSessionsWatch, proto.CapSessionsFilesRead)
-	rec := fedHuman(t, fh.f, "GET", "/v1/federation/file?target=reviewer-1@bob&path=notes.txt", nil)
+	rec := fedHuman(t, fh.F, "GET", "/v1/federation/file?target=reviewer-1@bob&path=notes.txt", nil)
 	require.Equal(t, 403, rec.Code)
 	require.Contains(t, rec.Body.String(), "unknown session")
 	require.Contains(t, rec.Body.String(), "federation sessions")

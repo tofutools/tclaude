@@ -35,7 +35,7 @@ func TestDashboardHubExecTwoLocksOutputAuditAndRevocation(t *testing.T) {
 		testharness.DecodeJSON(t, rec, &out)
 		return out
 	}
-	token, err := fh.store.PrepareAdminClaim(false, time.Now())
+	token, err := fh.Store.PrepareAdminClaim(false, time.Now())
 	require.NoError(t, err)
 	call("GET", "status", nil)
 	must("GET", "status", nil)
@@ -45,9 +45,9 @@ func TestDashboardHubExecTwoLocksOutputAuditAndRevocation(t *testing.T) {
 	require.Equal(t, false, initial["can_exec"])
 	require.Equal(t, false, initial["accept_remote_scripts"])
 	require.Equal(t, 403, call("POST", "run", map[string]any{"script": "printf denied"}).Code)
-	require.NoError(t, fh.store.GrantExec(local))
+	require.NoError(t, fh.Store.GrantExec(local))
 	require.Equal(t, 409, call("POST", "run", map[string]any{"script": "printf denied"}).Code)
-	config := filepath.Join(filepath.Dir(fh.store.ClaimPath()), "hub-config.json")
+	config := filepath.Join(filepath.Dir(fh.Store.ClaimPath()), "hub-config.json")
 	require.NoError(t, os.WriteFile(config, []byte(`{"accept_remote_scripts":true}`), 0600))
 	status := must("GET", "run", nil)
 	require.Equal(t, true, status["can_exec"])
@@ -92,14 +92,14 @@ func TestDashboardHubExecTwoLocksOutputAuditAndRevocation(t *testing.T) {
 	raw, _ = json.Marshal(logs)
 	require.NotContains(t, string(raw), "hub-secret-output")
 	// A second admin can inspect metadata/audit but cannot read output or script.
-	peer := fh.peer.id.ID()
+	peer := fh.Peer.Id.ID()
 	must("POST", "admins", map[string]any{"instance": peer, "capabilities": []string{"hub.logs.read"}})
 	rpc := func(op string, p any) map[string]any {
 		t.Helper()
-		r, e := fh.peer.cl.AdminCall(context.Background(), op, p)
+		r, e := fh.Peer.Cl.AdminCall(context.Background(), op, p)
 		require.NoError(t, e)
 		if r.Code == "admin_generation" {
-			r, e = fh.peer.cl.AdminCall(context.Background(), op, p)
+			r, e = fh.Peer.Cl.AdminCall(context.Background(), op, p)
 			require.NoError(t, e)
 		}
 		require.Equal(t, 200, r.Status, r.Error)
@@ -116,7 +116,7 @@ func TestDashboardHubExecTwoLocksOutputAuditAndRevocation(t *testing.T) {
 	raw, _ = json.Marshal(redacted)
 	require.NotContains(t, string(raw), "hub-secret-output")
 	require.Contains(t, string(raw), `"redacted":true`)
-	result, err := fh.peer.cl.AdminCall(context.Background(), "run.logs", map[string]any{"job_id": id, "stream": "stdout"})
+	result, err := fh.Peer.Cl.AdminCall(context.Background(), "run.logs", map[string]any{"job_id": id, "stream": "stdout"})
 	require.NoError(t, err)
 	require.Equal(t, 403, result.Status)
 	require.Equal(t, "hub_exec_required", result.Code)
@@ -136,7 +136,7 @@ func TestDashboardHubExecTwoLocksOutputAuditAndRevocation(t *testing.T) {
 	require.Equal(t, 403, call("POST", "run", map[string]any{"script": "printf denied"}).Code)
 	require.Equal(t, 400, call("GET", "run/jobs/"+id+"/logs?offset=-1", nil).Code)
 	require.Equal(t, 404, call("GET", "run/jobs/"+strings.Repeat("0", 32), nil).Code)
-	rec := fedHuman(t, fh.f, "GET", "/v1/federation/hub/run", nil)
+	rec := fedHuman(t, fh.F, "GET", "/v1/federation/hub/run", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 func TestDashboardHubExecRoutesAreLocalHumanOnly(t *testing.T) {
@@ -146,10 +146,10 @@ func TestDashboardHubExecRoutesAreLocalHumanOnly(t *testing.T) {
 	id := strings.Repeat("0", 32)
 	for _, route := range []struct{ method, tail string }{{"GET", "run"}, {"POST", "run"}, {"GET", "run/jobs/" + id}, {"GET", "run/jobs/" + id + "/logs"}, {"GET", "audit"}} {
 		req := testharness.JSONRequest(t, route.method, "/api/federation/hub/"+route.tail, map[string]any{})
-		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), req)
+		rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), req)
 		require.Equal(t, 403, rec.Code, route.tail)
 		req = testharness.JSONRequest(t, route.method, "/v1/federation/hub/"+route.tail, map[string]any{})
-		rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(req, "hub-agent"))
+		rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(req, "hub-agent"))
 		require.Equal(t, 403, rec.Code, route.tail)
 	}
 	req := testharness.JSONRequest(t, "POST", "/api/federation/hub/run", map[string]any{"script": "printf nope"})

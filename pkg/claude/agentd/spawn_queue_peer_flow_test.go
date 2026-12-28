@@ -20,7 +20,7 @@ import (
 // dialog does, while this machine is full. It returns the agent that holds the place.
 func trustedMachineQueues(t *testing.T, fh *fedHarness) (occupant string) {
 	t.Helper()
-	fh.f.HaveGroup("crew")
+	fh.F.HaveGroup("crew")
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	_, err := config.Update(func(c *config.Config, e error) error {
 		c.Features = &config.FeaturesConfig{Chat: true}
@@ -28,19 +28,11 @@ func trustedMachineQueues(t *testing.T, fh *fedHarness) (occupant string) {
 	})
 	require.NoError(t, err)
 	setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
-	first := fh.f.AsHuman().Spawn("crew", "first")
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, http.MethodPost,
+	first := fh.F.AsHuman().Spawn("crew", "first")
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, http.MethodPost,
 		"/api/groups/crew/spawn?as=local", map[string]any{"name": "waiter", "initial_message": "Paint the shed", "auto_focus": false}))
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	return first.TmuxSession
-}
-
-func queueOutcome(t *testing.T) *db.SpawnQueueEntry {
-	t.Helper()
-	all, err := db.ListSpawnQueue(true)
-	require.NoError(t, err)
-	require.Len(t, all, 1)
-	return all[0]
 }
 
 // Scenario: the operator of a trusted machine asks for a spawn that has to wait. It stays that
@@ -49,14 +41,14 @@ func queueOutcome(t *testing.T) *db.SpawnQueueEntry {
 func TestSpawnQueue_ATrustedMachinesSpawnStaysItsOwn(t *testing.T) {
 	fh := newFedHarness(t)
 	occupant := trustedMachineQueues(t, fh)
-	machine := fh.peer.id.ID()
+	machine := fh.Peer.Id.ID()
 
-	list, _ := spawnQueueList(t, fh.f, "")
+	list, _ := spawnQueueList(t, fh.F, "")
 	require.Len(t, list.Entries, 1)
 	assert.Equal(t, db.SpawnRequesterPeer, list.Entries[0].RequesterKind)
 	assert.Contains(t, list.Entries[0].RequestedBy, "operator of linked node ")
 
-	fh.f.MarkOffline(occupant)
+	fh.F.MarkOffline(occupant)
 	agentd.RunSpawnQueueForTest()
 	e := queueOutcome(t)
 	require.Equal(t, db.SpawnQueueLaunched, e.State, e.Reason)
@@ -90,10 +82,10 @@ func TestSpawnQueue_ATrustedMachinesSpawnStaysItsOwn(t *testing.T) {
 	assert.Empty(t, posts, "no link lets that machine post here")
 	assert.Zero(t, main.LastSeq, "nor was there a post")
 	started := false
-	for _, m := range fh.f.ListGroupMembers("crew") {
+	for _, m := range fh.F.ListGroupMembers("crew") {
 		if m.Title == "waiter" {
 			started = true
-			fh.f.AssertSpawnInitialPrompt(m.ConvID, "Paint the shed", 10*time.Second)
+			fh.F.AssertSpawnInitialPrompt(m.ConvID, "Paint the shed", 10*time.Second)
 		}
 	}
 	assert.True(t, started, "the agent has its task itself")
@@ -108,7 +100,7 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 	}{
 		"lowered": {func(t *testing.T, fh *fedHarness) { setFedTrustLevel(t, fh, db.FederationTrustRestricted) }, "lost its unrestricted trust"},
 		"unlinked": {func(t *testing.T, fh *fedHarness) {
-			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
+			rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.Equal(t, db.SpawnQueueFailed, queueOutcome(t).State, "at once")
 		}, "was unlinked"},
@@ -124,7 +116,7 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 			fh := newFedHarness(t)
 			occupant := trustedMachineQueues(t, fh)
 			c.change(t, fh)
-			fh.f.MarkOffline(occupant)
+			fh.F.MarkOffline(occupant)
 			agentd.RunSpawnQueueForTest()
 			e := queueOutcome(t)
 			assert.Equal(t, db.SpawnQueueFailed, e.State)
@@ -152,9 +144,9 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 			rows, err := db.ListAuditLog(db.AuditLogFilter{Limit: 100})
 			require.NoError(t, err)
 			assert.True(t, slices.ContainsFunc(rows, func(row db.AuditLogEntry) bool {
-				return row.Verb == "spawn.queue.failed" && row.ActorLabel == "remote:operator@"+fh.peer.id.ID()
+				return row.Verb == "spawn.queue.failed" && row.ActorLabel == "remote:operator@"+fh.Peer.Id.ID()
 			}))
-			for _, m := range fh.f.ListGroupMembers("crew") {
+			for _, m := range fh.F.ListGroupMembers("crew") {
 				assert.NotEqual(t, "waiter", m.Title)
 			}
 		})
@@ -166,12 +158,12 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 func TestSpawnQueue_ANewLinkStartsNothingOfTheOldOne(t *testing.T) {
 	fh := newFedHarness(t)
 	occupant := trustedMachineQueues(t, fh)
-	p, err := db.GetFederationPeer(fh.peer.id.ID())
+	p, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	_, err = db.UntrustFederationPeer(p.InstanceID)
 	require.NoError(t, err)
 	require.NoError(t, db.TrustFederationPeer(*p))
-	fh.f.MarkOffline(occupant)
+	fh.F.MarkOffline(occupant)
 	agentd.RunSpawnQueueForTest()
 	e := queueOutcome(t)
 	assert.Equal(t, db.SpawnQueueFailed, e.State)
@@ -183,7 +175,7 @@ func TestSpawnQueue_ANewLinkStartsNothingOfTheOldOne(t *testing.T) {
 func TestSpawnQueue_ASpawnWithASubscriptionDoesNotWait(t *testing.T) {
 	fh := newFedHarness(t)
 	trustedMachineQueues(t, fh)
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, http.MethodPost,
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, http.MethodPost,
 		"/api/groups/crew/spawn?as=local", map[string]any{"name": "other", "auto_focus": false, "claude_subscription_token": fakeSubscriptionToken}))
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "never stored")
@@ -195,7 +187,7 @@ func queueMailToMachine(t *testing.T, fh *fedHarness) (mail proto.MailPayload) {
 	t.Helper()
 	fedEventually(t, "mail to the operator who asked", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		got := fh.peer.envelopes(proto.KindOperatorMail)
+		got := fh.Peer.Envelopes(proto.KindOperatorMail)
 		if len(got) == 0 {
 			return false
 		}

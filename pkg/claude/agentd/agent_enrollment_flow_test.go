@@ -56,11 +56,6 @@ func postAgentVerb(t *testing.T, mux http.Handler, conv, verb string) *httpResul
 	return &httpResult{Code: rec.Code, Body: rec.Body.String()}
 }
 
-type httpResult struct {
-	Code int
-	Body string
-}
-
 // Scenario: a conversation that was never enrolled is NOT an agent —
 // it surfaces in the snapshot's conversations[] list (a promotion
 // candidate), never in agents[].

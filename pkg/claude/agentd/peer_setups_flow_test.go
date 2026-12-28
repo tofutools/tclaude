@@ -78,7 +78,7 @@ func onHere(t *testing.T, h *peerProcessHarness) func(method, path string, body 
 			rec := testharness.Serve(dash, dashReq(t, method, path, body))
 			return rec.Code, rec.Body.String()
 		}
-		rec := fedHuman(t, h.f, method, path, body)
+		rec := fedHuman(t, h.F, method, path, body)
 		return rec.Code, rec.Body.String()
 	}
 }
@@ -141,7 +141,7 @@ func untrustBob(t *testing.T, h *peerProcessHarness, preview bool) *struct {
 		} `json:"stops"`
 		Stopped []db.PeerSetup `json:"stopped"`
 	}{}
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob", "preview": preview})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob", "preview": preview})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	testharness.DecodeJSON(t, rec, out)
 	return out
@@ -159,12 +159,12 @@ func TestPeerSetups_StopWithTheTrust(t *testing.T) {
 			require.Len(t, untrustBob(t, h, false).Stopped, 4)
 		},
 		"key revoked": func(t *testing.T, h *peerProcessHarness) {
-			body := map[string]any{"old": h.peer.id.ID()}
-			rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke", body)
+			body := map[string]any{"old": h.Peer.Id.ID()}
+			rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/identity/revoke", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), "theirs trigger", "the preview lists it")
 			body["apply"] = true
-			rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/identity/revoke", body)
+			rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/identity/revoke", body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		},
 	} {
@@ -192,7 +192,7 @@ func TestPeerSetups_ThePreviewListsAndChangesNothing(t *testing.T) {
 	seen := untrustBob(t, h, true)
 	assert.Len(t, seen.Stops.Items, 4)
 	assert.False(t, seen.Stops.Older)
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "restricted", "preview": true})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": "bob", "level": "restricted", "preview": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "theirs-order")
 	assert.Equal(t, allRunning, goesOn(t, theirs))
@@ -294,7 +294,7 @@ func TestPeerSetups_WhatTheMachineChanged(t *testing.T) {
 func TestPeerSetups_NothingIsSetUpAfterTheTrustEnded(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	setFedTrustLevel(t, h.fedHarness, db.FederationTrustUnrestricted)
-	late := db.ChangeBy{Peer: h.peer.id.ID(), Full: true}
+	late := db.ChangeBy{Peer: h.Peer.Id.ID(), Full: true}
 	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
 	_, err := db.InsertAgentCronJob(&db.AgentCronJob{Name: "late", By: late, TargetKind: db.CronTargetGroup, GroupID: h.group.ID,
 		IntervalSeconds: 3600, Body: "x", Enabled: true})
@@ -321,14 +321,14 @@ func TestPeerSetups_AWaitingSpawnEndsWithTheTrust(t *testing.T) {
 func TestPeerSetups_LaterWavesDontStart(t *testing.T) {
 	fh := newFedHarness(t)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	require.Equal(t, http.StatusCreated, humanReq(t, fh.f, http.MethodPost, "/v1/templates", map[string]any{
+	require.Equal(t, http.StatusCreated, humanReq(t, fh.F, http.MethodPost, "/v1/templates", map[string]any{
 		"name": "staged",
 		"agents": []templateAgentSpec{
 			{Name: "lead", Role: "lead", IsOwner: true, Wave: 0},
 			{Name: "dev", Role: "dev", Wave: 1},
 		},
 	}).Code)
-	rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, http.MethodPost,
+	rec := testharness.Serve(agentd.PeerViewHandler(fh.Peer.Id.ID()), testharness.JSONRequest(t, http.MethodPost,
 		"/api/templates/staged/instantiate", map[string]any{"group_name": "raid", "mission": "m"}))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	agentd.WaitForBackgroundForTest()
@@ -339,10 +339,10 @@ func TestPeerSetups_LaterWavesDontStart(t *testing.T) {
 	owners, err := db.ListAgentGroupOwners(g.ID)
 	require.NoError(t, err)
 	require.Len(t, owners, 1)
-	assert.Equal(t, "peer:"+fh.peer.id.ID(), owners[0].GrantedBy)
+	assert.Equal(t, "peer:"+fh.Peer.Id.ID(), owners[0].GrantedBy)
 
 	setFedTrustLevel(t, fh, db.FederationTrustRestricted)
-	settleWaveMember(t, fh.f, lead)
+	settleWaveMember(t, fh.F, lead)
 	assert.Empty(t, memberByRole(t, "raid", "dev"))
 	assert.Equal(t, 1, memberCount(t, "raid"))
 	c, err := db.GetWaveChoreography(g.ID)

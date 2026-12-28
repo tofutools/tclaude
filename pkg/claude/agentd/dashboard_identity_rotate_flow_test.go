@@ -20,7 +20,7 @@ func TestDashboardIdentityRotatePreviewIsReadOnly(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	key, err := os.ReadFile(agentd.FederationKeyPath())
 	require.NoError(t, err)
-	before := fedStatus(t, fh.f).InstanceID
+	before := fedStatus(t, fh.F).InstanceID
 	h := agentd.BuildDashboardHandlerForTest()
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/federation/identity/rotate", map[string]any{}))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -47,7 +47,7 @@ func TestDashboardIdentityRotatePreviewIsReadOnly(t *testing.T) {
 	after, err := os.ReadFile(agentd.FederationKeyPath())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(key, after))
-	require.Equal(t, before, fedStatus(t, fh.f).InstanceID)
+	require.Equal(t, before, fedStatus(t, fh.F).InstanceID)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/federation/identity/rotations", nil))
 	require.Equal(t, 200, rec.Code)
 	var state struct {
@@ -72,7 +72,7 @@ func TestDashboardIdentityRotateApplyStagesLinkedSuccessor(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	before := fedStatus(t, fh.f).InstanceID
+	before := fedStatus(t, fh.F).InstanceID
 	h := agentd.BuildDashboardHandlerForTest()
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/federation/identity/rotate", map[string]any{"apply": true}))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -113,7 +113,7 @@ func TestDashboardIdentityRotateApplyStagesLinkedSuccessor(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
 	require.Equal(t, true, preview["pending"])
 	require.Equal(t, float64(1), preview["hop_count"])
-	fedEventually(t, "rotation runtime reconnected", func() bool { status := fedStatus(t, fh.f); return status.Hub != nil && status.Hub.State == "connected" })
+	fedEventually(t, "rotation runtime reconnected", func() bool { status := fedStatus(t, fh.F); return status.Hub != nil && status.Hub.State == "connected" })
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/federation/identity/rotate", map[string]any{"apply": true}))
 	require.Equal(t, 409, rec.Code)
 	require.Contains(t, rec.Body.String(), "rotation is already pending")
@@ -122,12 +122,12 @@ func TestDashboardIdentityRotateApplyStagesLinkedSuccessor(t *testing.T) {
 func TestDashboardIdentityRotateRefusesPeersAndNonHumans(t *testing.T) {
 	fh := newFedHarness(t)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
-	peer, err := db.GetFederationPeer(fh.peer.id.ID())
+	peer, err := db.GetFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
-	fh.f.HaveConvWithTitle("identity-agent", "reader")
-	before := fedStatus(t, fh.f).InstanceID
+	fh.F.HaveConvWithTitle("identity-agent", "reader")
+	before := fedStatus(t, fh.F).InstanceID
 	raw := http.NewServeMux()
 	agentd.RegisterDashboardRoutesForTest(raw)
 	for _, apply := range []bool{false, true} {
@@ -136,10 +136,10 @@ func TestDashboardIdentityRotateRefusesPeersAndNonHumans(t *testing.T) {
 		require.Equal(t, 403, rec.Code, rec.Body.String())
 		rec = testharness.Serve(raw, testharness.JSONRequest(t, "POST", "/api/federation/identity/rotate", body))
 		require.Equal(t, 403, rec.Code, rec.Body.String())
-		rec = testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/federation/identity/rotate", body), "identity-agent"))
+		rec = testharness.Serve(fh.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, "POST", "/v1/federation/identity/rotate", body), "identity-agent"))
 		require.Equal(t, 403, rec.Code, rec.Body.String())
 	}
-	require.Equal(t, before, fedStatus(t, fh.f).InstanceID)
+	require.Equal(t, before, fedStatus(t, fh.F).InstanceID)
 	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, "GET", "/api/federation/identity/rotations", nil))
 	require.Equal(t, 200, rec.Code)
 	require.NotContains(t, rec.Body.String(), `"pending":true`)

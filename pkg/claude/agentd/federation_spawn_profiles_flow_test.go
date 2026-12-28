@@ -22,19 +22,19 @@ func fedSelectableProfile(t *testing.T, name, model string) {
 }
 func fedSelectableGrant(t *testing.T, fh *fedHarness, names ...string) {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"allowed_profiles": names, "max_live": 8}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"allowed_profiles": names, "max_live": 8}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 func TestFederation_SelectableProfilesCatalogAndReceiverLaunch(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedSelectableProfile(t, "group-default", "haiku")
 	fedSelectableProfile(t, "reviewer", "sonnet")
 	_, err := db.SetAgentGroupDefaultProfile("team", "group-default")
 	require.NoError(t, err)
 	fedSelectableGrant(t, fh, "reviewer")
 	fedEventually(t, "safe selectable profile catalog", func() bool {
-		cats := fh.peer.envelopes(proto.KindCatalog)
+		cats := fh.Peer.Envelopes(proto.KindCatalog)
 		if len(cats) == 0 {
 			return false
 		}
@@ -65,9 +65,9 @@ func TestFederation_SelectableProfilesCatalogAndReceiverLaunch(t *testing.T) {
 	}}
 	t.Cleanup(func() { agentd.Spawn = previous })
 	for _, profile := range []string{"reviewer", ""} {
-		env := fh.peer.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: profile, Brief: "review", Credentials: "local"})
-		fh.peer.send(env)
-		require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, env.ID).Status)
+		env := fh.Peer.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: profile, Brief: "review", Credentials: "local"})
+		fh.Peer.Send(env)
+		require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, env.ID).Status)
 		fedEventually(t, "selected profile worker", func() bool {
 			rows, e := db.ListFederationSpawnRequests(100)
 			if e != nil {
@@ -84,9 +84,9 @@ func TestFederation_SelectableProfilesCatalogAndReceiverLaunch(t *testing.T) {
 	}
 	require.EqualValues(t, 2, births.Load())
 	for _, profile := range []string{"group-default", "unknown"} {
-		env := fh.peer.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: profile, Brief: "review"})
-		fh.peer.send(env)
-		ack := fedAckFor(t, fh.peer, env.ID)
+		env := fh.Peer.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: profile, Brief: "review"})
+		fh.Peer.Send(env)
+		ack := fedAckFor(t, fh.Peer, env.ID)
 		require.Equal(t, proto.AckRefused, ack.Status)
 		require.Equal(t, "profile_not_allowed", ack.Code)
 	}
@@ -95,14 +95,14 @@ func TestFederation_SelectableProfilesCatalogAndReceiverLaunch(t *testing.T) {
 
 func TestFederation_SelectableProfileRecheckedAfterFailedLaunch(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
+	fh.F.HaveGroup("team")
 	fedSelectableProfile(t, "reviewer", "sonnet")
 	fedSelectableGrant(t, fh, "reviewer")
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"allowed_profiles": []string{"reviewer"}, "harness": "missing-harness", "max_live": 8}})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsMembersSpawn, "scope": "group=team", "spawn_policy": map[string]any{"allowed_profiles": []string{"reviewer"}, "harness": "missing-harness", "max_live": 8}})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	env := fh.peer.envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: "reviewer", Brief: "review", Credentials: "local"})
-	fh.peer.send(env)
-	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.peer, env.ID).Status)
+	env := fh.Peer.Envelope(proto.KindSpawnReq, proto.Endpoint{}, proto.SpawnRequestPayload{Group: "team", Profile: "reviewer", Brief: "review", Credentials: "local"})
+	fh.Peer.Send(env)
+	require.Equal(t, proto.AckAccepted, fedAckFor(t, fh.Peer, env.ID).Status)
 	var pending *db.FederationSpawnRequest
 	fedEventually(t, "failed selected-profile request", func() bool {
 		rows, e := db.ListFederationSpawnRequests(100)
@@ -118,15 +118,15 @@ func TestFederation_SelectableProfileRecheckedAfterFailedLaunch(t *testing.T) {
 		return false
 	})
 	fedSelectableGrant(t, fh)
-	rec = fedHuman(t, fh.f, http.MethodPost, fmt.Sprintf("/v1/federation/spawn-requests/%d/approve", pending.ID), map[string]any{})
+	rec = fedHuman(t, fh.F, http.MethodPost, fmt.Sprintf("/v1/federation/spawn-requests/%d/approve", pending.ID), map[string]any{})
 	require.Equal(t, 409, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "profile_not_allowed")
-	require.NoError(t, db.PutFederationCatalog(fh.peer.id.ID(), string(mustJSON(t, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "remote", Caps: []string{proto.CapSpawn}, SpawnProfiles: []proto.CatalogSpawnProfile{{Name: "reviewer", Harness: "claude"}}}}})), time.Now()))
+	require.NoError(t, db.PutFederationCatalog(fh.Peer.Id.ID(), string(mustJSON(t, proto.CatalogPayload{Groups: []proto.CatalogGroup{{Name: "remote", Caps: []string{proto.CapSpawn}, SpawnProfiles: []proto.CatalogSpawnProfile{{Name: "reviewer", Harness: "claude"}}}}})), time.Now()))
 	for _, tc := range []struct {
 		profile string
 		status  int
 	}{{"reviewer", 200}, {"unknown", 403}} {
-		rec = fedHuman(t, fh.f, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "remote", "profile": tc.profile, "brief": "review"})
+		rec = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/spawn-requests", map[string]any{"peer": "bob", "group": "remote", "profile": tc.profile, "brief": "review"})
 		require.Equal(t, tc.status, rec.Code, rec.Body.String())
 	}
 }

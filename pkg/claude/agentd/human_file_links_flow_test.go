@@ -29,26 +29,6 @@ type fileLinkFlow struct {
 	dir  string
 }
 
-type sentFileLinks struct {
-	ID        int64 `json:"id"`
-	FileLinks *struct {
-		Nonce string   `json:"nonce"`
-		Paths []string `json:"paths"`
-		Over  []string `json:"over"`
-	} `json:"file_links"`
-}
-
-type shownFileLink struct {
-	Start       int    `json:"start"`
-	End         int    `json:"end"`
-	Label       string `json:"label"`
-	Path        string `json:"path"`
-	SizeBytes   int64  `json:"size_bytes"`
-	URL         string `json:"url"`
-	ContentType string `json:"content_type"`
-	Video       bool   `json:"video"`
-}
-
 func newFileLinkFlow(t *testing.T) *fileLinkFlow {
 	f := newFlow(t)
 	f.HaveConvWithTitle(fileLinkConv, "film-maker")

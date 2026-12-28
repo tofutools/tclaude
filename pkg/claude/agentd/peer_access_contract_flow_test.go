@@ -11,13 +11,13 @@ import (
 
 func TestPeerAccessVisibleGroupIdentityAndRequestability(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("team")
-	fh.f.HaveGroup("hidden")
+	fh.F.HaveGroup("team")
+	fh.F.HaveGroup("hidden")
 	group, err := db.GetAgentGroupByName("team")
 	require.NoError(t, err)
-	rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsRosterRead, "scope": "group=team"})
+	rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermGroupsRosterRead, "scope": "group=team"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	for _, path := range []string{"/api/snapshot", "/api/groups"} {
 		rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", path, nil))
 		require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -68,9 +68,9 @@ func TestPeerAccessVisibleGroupIdentityAndRequestability(t *testing.T) {
 	}
 	testharness.DecodeJSON(t, rec, &pending)
 	for _, ttl := range []int{0, 3601} {
-		rec = fedHuman(t, fh.f, "POST", "/v1/federation/access-requests/"+pending.ID+"/decision", map[string]any{"decision": "approve", "grant_ttl_seconds": ttl})
+		rec = fedHuman(t, fh.F, "POST", "/v1/federation/access-requests/"+pending.ID+"/decision", map[string]any{"decision": "approve", "grant_ttl_seconds": ttl})
 		require.Equal(t, 400, rec.Code, rec.Body.String())
 	}
-	rec = fedHuman(t, fh.f, "POST", "/v1/federation/access-requests/"+pending.ID+"/decision", map[string]string{"decision": "deny"})
+	rec = fedHuman(t, fh.F, "POST", "/v1/federation/access-requests/"+pending.ID+"/decision", map[string]string{"decision": "deny"})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }

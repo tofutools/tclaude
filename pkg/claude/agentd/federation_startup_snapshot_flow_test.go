@@ -21,7 +21,7 @@ func TestFederationImportedStartupContextAfterCompaction(t *testing.T) {
 	for _, mode := range []string{"clone", "move", "teleport", "teleport_home"} {
 		t.Run(mode, func(t *testing.T) {
 			fh := newFedHarness(t)
-			fh.f.HaveGroup("receiver")
+			fh.F.HaveGroup("receiver")
 			fedReceiveAgents(t, fh, "receiver")
 			_, err := db.SetAgentGroupDefaultContext("receiver", "Target operator startup guidance.")
 			require.NoError(t, err)
@@ -30,10 +30,10 @@ func TestFederationImportedStartupContextAfterCompaction(t *testing.T) {
 				d = fedIncomingTeleport(t, fh, "local", func(in *bundletransfer.TeleportIntent) {
 					if mode == "teleport_home" {
 						in.Home = true
-						in.OriginInstance = fh.peer.agentdID
+						in.OriginInstance = fh.Peer.AgentdID
 						in.Clone = false
 						last := in.Hops[0]
-						first := bundletransfer.TeleportHop{Offer: proto.NewEnvelopeID(), FromInstance: fh.peer.agentdID, FromAgent: in.OriginAgent, ToInstance: fh.peer.id.ID(), ToGroup: "source", At: time.Now().Add(-24 * time.Hour)}
+						first := bundletransfer.TeleportHop{Offer: proto.NewEnvelopeID(), FromInstance: fh.Peer.AgentdID, FromAgent: in.OriginAgent, ToInstance: fh.Peer.Id.ID(), ToGroup: "source", At: time.Now().Add(-24 * time.Hour)}
 						in.Hops = []bundletransfer.TeleportHop{first, last}
 					}
 				})
@@ -49,13 +49,13 @@ func TestFederationImportedStartupContextAfterCompaction(t *testing.T) {
 				if mode == "move" {
 					d.Move = &bundletransfer.MoveIntent{SourceAgent: "agt_bobremote0000000000000000", SourceConv: moveSourceConv}
 				}
-				env := fh.peer.envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
+				env := fh.Peer.Envelope(proto.KindBundleOffer, proto.Endpoint{}, d)
 				env.ID = d.ID
-				fh.peer.send(env)
+				fh.Peer.Send(env)
 			}
-			ack := fedAckFor(t, fh.peer, d.ID)
+			ack := fedAckFor(t, fh.Peer, d.ID)
 			require.Equal(t, proto.AckAccepted, ack.Status, ack.Reason)
-			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": testutil.CanonicalTempDir(t), "name": "arriving-worker", "apply": true})
+			rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/bundle-offers/"+d.ID+"/import", map[string]any{"cwd": testutil.CanonicalTempDir(t), "name": "arriving-worker", "apply": true})
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			var result struct {
 				Spawn struct {
@@ -70,7 +70,7 @@ func TestFederationImportedStartupContextAfterCompaction(t *testing.T) {
 			brief := arrivalInbox(t, result.Spawn.ConvID)
 			require.Contains(t, brief, "Arrival briefing")
 			require.Contains(t, brief, actor.AgentID)
-			require.Contains(t, brief, fh.peer.id.ID())
+			require.Contains(t, brief, fh.Peer.Id.ID())
 			require.Contains(t, brief, "source permissions not copied")
 			if mode == "teleport_home" {
 				require.Contains(t, brief, "Arrival briefing — teleport home")
@@ -88,7 +88,7 @@ func TestFederationImportedStartupContextAfterCompaction(t *testing.T) {
 			// Re-injection must follow the receiving operator's current group policy.
 			_, err = db.SetAgentGroupDefaultContext("receiver", "Updated target operator guidance after arrival.")
 			require.NoError(t, err)
-			require.Equal(t, 200, fh.f.Compact(result.Spawn.ConvID).Code)
+			require.Equal(t, 200, fh.F.Compact(result.Spawn.ConvID).Code)
 			var messages []*db.AgentMessage
 			require.Eventually(t, func() bool {
 				messages = reinjectedInbox(t, result.Spawn.ConvID, actor.AgentID)

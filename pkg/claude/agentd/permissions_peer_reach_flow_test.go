@@ -23,7 +23,7 @@ type peerReachRows struct {
 
 func peerReach(t *testing.T, fh *fedHarness, body map[string]any) (int, peerReachRows, string) {
 	t.Helper()
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/permissions/peer-reach", body)
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/permissions/peer-reach", body)
 	var out peerReachRows
 	if rec.Code == http.StatusOK {
 		testharness.DecodeJSON(t, rec, &out)
@@ -42,8 +42,8 @@ func reachOf(rows peerReachRows, kind, holder, slug string) []string {
 
 func TestPeerReach_MergesPeerGroupsIntoAnAgentsGrantAndRevokesOne(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
-	bob := fh.peer.id.ID()
+	f := fh.F
+	bob := fh.Peer.Id.ID()
 	const agent = "019fe740-43a4-7023-b8ae-1ee64459f3a1"
 	f.HaveGroup("ops")
 	f.HaveConvWithTitle(agent, "reach-agent")
@@ -76,7 +76,7 @@ func TestPeerReach_MergesPeerGroupsIntoAnAgentsGrantAndRevokesOne(t *testing.T) 
 
 func TestPeerReach_RefusesARowHeldForLocalUseAndWritesNothing(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	const agent = "019fe740-43a4-7023-b8ae-1ee64459f3a2"
 	f.HaveGroup("ops")
 	f.HaveAliveSession(agent, "local-agent", "local-agent-pane", f.TestCwd("local"))
@@ -99,8 +99,8 @@ func TestPeerReach_RefusesARowHeldForLocalUseAndWritesNothing(t *testing.T) {
 
 func TestPeerReach_OnAGroupKeepsItsOtherGrants(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
-	bob := fh.peer.id.ID()
+	f := fh.F
+	bob := fh.Peer.Id.ID()
 	f.HaveGroup("ops")
 	rec := fedHuman(t, f, http.MethodPatch, "/v1/groups/ops", map[string]any{"permissions": []string{"groups.roster.read"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -124,7 +124,7 @@ func TestPeerReach_OnAGroupKeepsItsOtherGrants(t *testing.T) {
 
 func TestPeerReach_NamesMembersWhoseOwnGrantWinsOverTheGroups(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	const own = "019fe740-43a4-7023-b8ae-1ee64459f3a3"
 	const plain = "019fe740-43a4-7023-b8ae-1ee64459f3a4"
 	f.HaveGroup("ops")
@@ -159,8 +159,8 @@ func TestPeerReach_NamesMembersWhoseOwnGrantWinsOverTheGroups(t *testing.T) {
 
 func TestPeerReach_RemovesAPeerGroupAfterThePeerIsUntrusted(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
-	bob := fh.peer.id.ID()
+	f := fh.F
+	bob := fh.Peer.Id.ID()
 	f.HaveGroup("ops")
 	code, _, body := peerReach(t, fh, map[string]any{"group": "ops", "slugs": []string{"message.direct"}, "peer": "bob/builders"})
 	require.Equal(t, http.StatusOK, code, body)

@@ -15,16 +15,16 @@ import (
 // when the chat is on, with the links that still open channels then.
 func TestGroupLinkNotice_ToldOnce(t *testing.T) {
 	h := newChatFlow(t)
-	h.f.HaveGroup("gamma")
-	there := h.linkGroups("beta", "alpha", db.LinkModeOwnersToMembers)
-	closed := h.linkGroups("gamma", "alpha", db.LinkModeMembersToMembers)
+	h.F.HaveGroup("gamma")
+	there := h.LinkGroups("beta", "alpha", db.LinkModeOwnersToMembers)
+	closed := h.LinkGroups("gamma", "alpha", db.LinkModeMembersToMembers)
 	d, err := db.Open()
 	require.NoError(t, err)
 	_, err = d.Exec(`INSERT INTO agent_group_link_notices (link_id) VALUES (?), (?)`, there, closed)
 	require.NoError(t, err)
 	_, err = d.Exec(`UPDATE agent_group_links SET channels = 0 WHERE id = ?`, closed)
 	require.NoError(t, err)
-	h.linkGroups("alpha", "gamma", db.LinkModeMembersToMembers) // made after the update
+	h.LinkGroups("alpha", "gamma", db.LinkModeMembersToMembers) // made after the update
 	told := func() (bodies []string) {
 		rows, err := d.Query(`SELECT body FROM human_messages`)
 		require.NoError(t, err)

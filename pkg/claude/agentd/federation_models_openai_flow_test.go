@@ -249,12 +249,12 @@ func fedModelControlAnswer(t *testing.T, fh *fedHarness, p proto.ModelOpenPayloa
 	p.Version = 2
 	p.Stream = proto.NewEnvelopeID()
 	p.Key = kp.Pub
-	env := fh.peer.envelope(proto.KindModelOpen, proto.Endpoint{}, p)
+	env := fh.Peer.Envelope(proto.KindModelOpen, proto.Endpoint{}, p)
 	env.From.Agent = ""
-	fh.peer.send(env)
+	fh.Peer.Send(env)
 	var answer proto.ModelAnswerPayload
 	fedEventually(t, "model control answer", func() bool {
-		for _, env := range fh.peer.envelopes(proto.KindModelAnswer) {
+		for _, env := range fh.Peer.Envelopes(proto.KindModelAnswer) {
 			var a proto.ModelAnswerPayload
 			if env.DecodePayload(&a) == nil && a.Stream == p.Stream {
 				answer = a

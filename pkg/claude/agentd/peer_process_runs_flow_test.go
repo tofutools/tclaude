@@ -29,19 +29,19 @@ type peerProcessHarness struct {
 func newPeerProcessHarness(t *testing.T) *peerProcessHarness {
 	t.Helper()
 	fh := newFedHarness(t)
-	root := filepath.Join(fh.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(fh.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	t.Cleanup(agentd.SetProcessStoreRootForTest(root))
 	t.Cleanup(agentd.ResetProcessRunRuntimeForTest())
 	putProcessRuntimeTemplate(t, root, processHumanGateTemplate("gate"))
 	putProcessRuntimeTemplate(t, root, processRuntimeTemplate("prog", 1))
-	g := fh.f.HaveGroup("crew")
-	havePerformerAgent(t, fh.f, "crew", "proc-crew-member", "worker", "dev", "idle")
+	g := fh.F.HaveGroup("crew")
+	havePerformerAgent(t, fh.F, "crew", "proc-crew-member", "worker", "dev", "idle")
 	require.NoError(t, db.InitGroupProcess(g.ID, []db.ProcessPhase{
 		{Name: "design", Roles: []string{"architect"}},
 		{Name: "build", Roles: []string{"dev"}},
 		{Name: "review", Roles: []string{"reviewer"}},
 	}, "human"))
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	return &peerProcessHarness{
 		fedHarness: fh, group: g, member: agentIDOf(t, "proc-crew-member"),
 		call: func(method, path string, body any) (int, string) {
@@ -58,13 +58,13 @@ func (h *peerProcessHarness) grant(t *testing.T, slug, scope string) {
 	if scope != "" {
 		body["scope"] = scope
 	}
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/grants", body)
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/grants", body)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 }
 
 func (h *peerProcessHarness) trustUnrestricted(t *testing.T) {
 	t.Helper()
-	peer, err := db.GetFederationPeer(h.peer.id.ID())
+	peer, err := db.GetFederationPeer(h.Peer.Id.ID())
 	require.NoError(t, err)
 	peer.TrustLevel = db.FederationTrustUnrestricted
 	require.NoError(t, db.TrustFederationPeer(*peer))
@@ -122,7 +122,7 @@ func peerRunOwner(t *testing.T, body string) string {
 // agent's. Every option that would widen it is refused.
 func TestPeerProcessRunStartUnderGrants(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("hidden")
+	h.F.HaveGroup("hidden")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	gate := func(extra map[string]any) map[string]any {
 		body := map[string]any{"templateId": "gate", "authorizeProgramProfiles": []string{}}
@@ -155,7 +155,7 @@ func TestPeerProcessRunStartUnderGrants(t *testing.T) {
 
 	code, body = h.call("POST", "/v1/process/runs", gate(map[string]any{"group": "crew"}))
 	require.Equal(t, http.StatusCreated, code, body)
-	require.Equal(t, "peer:"+h.peer.id.ID(), peerRunOwner(t, body))
+	require.Equal(t, "peer:"+h.Peer.Id.ID(), peerRunOwner(t, body))
 	doc := peerRunDoc(t, body)
 	require.NotContains(t, doc, "programAuthorizations", "the start answer is redacted too")
 
@@ -165,8 +165,8 @@ func TestPeerProcessRunStartUnderGrants(t *testing.T) {
 	h.grant(t, agentd.PermGroupsMembersProcess, "group=crew")
 	code, body = h.call("POST", "/v1/process/runs", gate(map[string]any{"agent": h.member}))
 	require.Equal(t, http.StatusCreated, code, body)
-	require.Equal(t, "peer:"+h.peer.id.ID(), peerRunOwner(t, body), "the bound agent does not own it")
-	h.f.HaveMember("hidden", "proc-crew-member")
+	require.Equal(t, "peer:"+h.Peer.Id.ID(), peerRunOwner(t, body), "the bound agent does not own it")
+	h.F.HaveMember("hidden", "proc-crew-member")
 	code, body = h.call("POST", "/v1/process/runs", gate(map[string]any{"agent": h.member}))
 	require.Equal(t, 403, code, "the agent is also in an ungranted group: %s", body)
 }
@@ -177,7 +177,7 @@ func TestPeerProcessRunReadsAreRedacted(t *testing.T) {
 	h := newPeerProcessHarness(t)
 	h.grant(t, agentd.PermGroupsRosterRead, "group=crew")
 	// This node's operator runs a program template.
-	rec := processRuntimeRequest(t, h.f, http.MethodPost, "/v1/process/runs",
+	rec := processRuntimeRequest(t, h.F, http.MethodPost, "/v1/process/runs",
 		map[string]any{"id": "run_local_prog", "templateId": "prog", "authorizeProgramProfiles": []string{"safe"}})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	local := peerRunDoc(t, rec.Body.String())
@@ -227,7 +227,7 @@ func TestPeerProcessRunReadsAreRedacted(t *testing.T) {
 // peer, and never spawns a performer: an attempt that would need one fails.
 func TestPeerProcessRunDispatchIsAttributedAndSpawnsNothing(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	root := filepath.Join(h.f.World.HomeDir, ".tclaude", "process-runtime-authoring")
+	root := filepath.Join(h.F.World.HomeDir, ".tclaude", "process-runtime-authoring")
 	work := performerTemplate("work", model.Performer{Kind: model.PerformerAgent, Profile: "dev",
 		Prompt: "Implement {{ params.issue }}."}, nil)
 	work.Params = map[string]model.Param{"issue": {Type: "string"}}
@@ -268,7 +268,7 @@ func TestPeerProcessRunDispatchIsAttributedAndSpawnsNothing(t *testing.T) {
 	code, body = h.call("POST", "/v1/process/runs", map[string]any{"templateId": "needs-qa", "group": "crew", "authorizeProgramProfiles": []string{}})
 	require.Equal(t, http.StatusCreated, code, body)
 	runID := peerRunDoc(t, body)["id"].(string)
-	view := showPerformerRun(t, h.f, runID)
+	view := showPerformerRun(t, h.F, runID)
 	// The attempt fails rather than wait (S6b): its owner can never spawn.
 	require.Equal(t, engine.RunFailed, view.Status, "%+v", view)
 	require.Len(t, view.Performers, 1)
@@ -311,11 +311,11 @@ func TestPeerGroupProcessAdvanceIsAttributed(t *testing.T) {
 // footprint its node checked, and reads redacted.
 func TestPeerProcessRunsAsAgentPrincipal(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("hidden")
+	h.F.HaveGroup("hidden")
 	h.trustUnrestricted(t)
 	worker := &proto.PeerViewAgent{ID: "agt_bobworker000000000000000", Name: "bob-worker", Groups: []string{"crew"}}
 	start := func(body map[string]any) (int, string) {
-		reply := agentPeerViewExchange(t, h.peer, worker, "POST", "/v1/process/runs", body)
+		reply := agentPeerViewExchange(t, h.Peer, worker, "POST", "/v1/process/runs", body)
 		return reply.Status, string(reply.Body)
 	}
 	code, body := start(map[string]any{"templateId": "gate", "group": "crew", "authorizeProgramProfiles": []string{"safe"}})
@@ -328,18 +328,18 @@ func TestPeerProcessRunsAsAgentPrincipal(t *testing.T) {
 
 	code, body = start(map[string]any{"templateId": "gate", "group": "crew", "authorizeProgramProfiles": []string{}})
 	require.Equal(t, http.StatusCreated, code, body)
-	require.Equal(t, "peer:"+h.peer.id.ID()+"/agent:"+worker.ID, peerRunOwner(t, body))
+	require.Equal(t, "peer:"+h.Peer.Id.ID()+"/agent:"+worker.ID, peerRunOwner(t, body))
 	runID := peerRunDoc(t, body)["id"].(string)
 
-	reply := agentPeerViewExchange(t, h.peer, worker, "GET", "/v1/process/runs/"+runID, nil)
+	reply := agentPeerViewExchange(t, h.Peer, worker, "GET", "/v1/process/runs/"+runID, nil)
 	require.Equal(t, 200, reply.Status, string(reply.Body))
 	require.NotContains(t, peerRunDoc(t, string(reply.Body)), "programAuthorizations", "an agent reads redacted")
 
 	// One agent: its footprint is every group the agent is in.
 	code, body = start(map[string]any{"templateId": "gate", "agent": h.member, "authorizeProgramProfiles": []string{}})
 	require.Equal(t, http.StatusCreated, code, body)
-	require.Equal(t, "peer:"+h.peer.id.ID()+"/agent:"+worker.ID, peerRunOwner(t, body))
-	h.f.HaveMember("hidden", "proc-crew-member")
+	require.Equal(t, "peer:"+h.Peer.Id.ID()+"/agent:"+worker.ID, peerRunOwner(t, body))
+	h.F.HaveMember("hidden", "proc-crew-member")
 	code, body = start(map[string]any{"templateId": "gate", "agent": h.member, "authorizeProgramProfiles": []string{}})
 	require.Equal(t, 403, code, "the agent is also in a group outside the checked footprint: %s", body)
 	require.Contains(t, body, "agent_footprint")

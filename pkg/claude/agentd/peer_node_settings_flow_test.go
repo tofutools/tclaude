@@ -18,12 +18,12 @@ import (
 // loosens one, switches between two that confine, or pins a harness mode.
 func TestPeerAgentSandboxImplOnlyAddsConfinement(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	spawn := h.f.AsHuman().Spawn("crew", "boxed")
+	spawn := h.F.AsHuman().Spawn("crew", "boxed")
 	require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
-	h.f.AsHuman().Stop(spawn.ConvID, false)
+	h.F.AsHuman().Stop(spawn.ConvID, false)
 	local := func(impl string) {
 		t.Helper()
-		rec := testharness.Serve(h.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost,
+		rec := testharness.Serve(h.F.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost,
 			"/v1/agent/"+spawn.ConvID+"/sandbox-impl", map[string]any{"implementation": impl})))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	}
@@ -175,7 +175,7 @@ func TestPeerSandboxProfilesOnlyNarrowTheirInclude(t *testing.T) {
 	// An agent spawned under it resumes by its name once its ID is gone, so a
 	// delete and a recreate would move the agent onto whatever the new one
 	// includes.
-	agentID := havePerformerAgent(t, h.f, "crew", "boxed-conv", "boxed", "dev", "offline")
+	agentID := havePerformerAgent(t, h.F, "crew", "boxed-conv", "boxed", "dev", "offline")
 	require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &sandboxpolicy.Snapshot{
 		Version: sandboxpolicy.SnapshotVersion,
 		Applied: []sandboxpolicy.AppliedProfile{{Scope: sandboxpolicy.ScopeExplicit, ID: mine.ID + 1000, Name: "mine2"}},

@@ -379,14 +379,6 @@ func postNotifyAttachmentWithMetadata(t *testing.T, mux http.Handler, conv strin
 	return testharness.Serve(mux, agentd.AsAgentPeer(req, conv))
 }
 
-// dashHandlerForTest returns the cookie-authed dashboard mux with the
-// popup base URL set, so checkDashboardAuth's Origin pin is satisfied.
-func dashHandlerForTest(t *testing.T) http.Handler {
-	t.Helper()
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	return agentd.BuildDashboardHandlerForTest()
-}
-
 // Scenario: a PO holding the human.notify slug sends a notification.
 // The daemon gates on the slug, then persists the message — snapshotting
 // the caller's title and group for the human-facing attribution.

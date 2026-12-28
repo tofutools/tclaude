@@ -53,7 +53,7 @@ func toldOfLinks(t *testing.T) []string {
 // old links work again with that, and nobody reads of one that did all along.
 func TestFederation_AChangeSaysWhichLinksItBringsBack(t *testing.T) {
 	fh := newFedHarness(t)
-	f, bob := fh.f, fh.peer.id.ID()
+	f, bob := fh.F, fh.Peer.Id.ID()
 	setChatMachines(t, true, true)
 	f.HaveGroup("web")
 	fedPool(t, fh, "rigs", false)
@@ -76,7 +76,7 @@ func TestFederation_AChangeSaysWhichLinksItBringsBack(t *testing.T) {
 	assert.Empty(t, cameBack(t, post("grants", share)), "once")
 
 	unshare()
-	assert.Equal(t, in, cameBack(t, post("peers/trust", map[string]any{"instance": bob, "label": "bob", "level": "unrestricted", "confirm_fingerprint": proto.Fingerprint(fh.peer.id.Pub)})), "raised")
+	assert.Equal(t, in, cameBack(t, post("peers/trust", map[string]any{"instance": bob, "label": "bob", "level": "unrestricted", "confirm_fingerprint": proto.Fingerprint(fh.Peer.Id.Pub)})), "raised")
 
 	unshare()
 	share["peer"] = "group:rigs"
@@ -99,8 +99,8 @@ func TestFederation_AChangeSaysWhichLinksItBringsBack(t *testing.T) {
 // Where nobody sees an answer, a message says it.
 func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
-	bob := p.id.ID()
+	f, p := fh.F, fh.Peer
+	bob := p.Id.ID()
 	setChatMachines(t, true, true)
 	web, shared := f.HaveGroup("web"), f.HaveGroup("shared")
 	openTwoWayLink(t, fh, "web", nil)
@@ -122,7 +122,7 @@ func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 
 	unshare()
 	req := fedEnrollmentMessage(t, p, proto.KindEnrollRequest, "", proto.EnrollmentRequest{Token: bearer})
-	p.send(req)
+	p.Send(req)
 	require.True(t, fedEnrollmentResult(t, p, req.ID).Accepted)
 	node := "node-" + bob
 	assert.Equal(t, "Old links with "+node+" work again\n"+node+" enrolled again with a token, and these links between groups carry something again:\n\n- “web” into “counterslop” on "+node+": messages, and that group's open chat channels\n\nTo change or remove one: Groups, the group's Links.", told(1))
@@ -131,7 +131,7 @@ func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 	trust()
 	webID, err := db.FederationGroupIdentity(web.ID)
 	require.NoError(t, err)
-	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.agentdID, GroupID: webID, GroupName: "web", Status: "pending"}
+	item := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalShareVisibility, Host: p.AgentdID, GroupID: webID, GroupName: "web", Status: "pending"}
 	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: bob, Author: bob, Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{item}}
 	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposal, proposal)).Status)
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 1, "decision": "accept", "item_ids": []string{item.ID}})
@@ -162,7 +162,7 @@ func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 	var ours proto.PeerProposalPayload
 	fedEventually(t, "it is there", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		all := p.envelopes(proto.KindPeerProposal)
+		all := p.Envelopes(proto.KindPeerProposal)
 		ours = proto.PeerProposalPayload{}
 		require.NoError(t, all[len(all)-1].DecodePayload(&ours))
 		return len(ours.Items) == 1 && ours.Items[0].Kind == proto.ProposalShareVisibility

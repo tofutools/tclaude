@@ -14,12 +14,12 @@ import (
 
 func TestFederationGrantIdentityOrphanAndNumericNameCollision(t *testing.T) {
 	fh := newFedHarness(t)
-	fh.f.HaveGroup("gone")
+	fh.F.HaveGroup("gone")
 	deleted, err := db.GetAgentGroupByName("gone")
 	require.NoError(t, err)
 	require.NotNil(t, deleted)
 	numericName := fmt.Sprint(deleted.ID)
-	fh.f.HaveGroup(numericName)
+	fh.F.HaveGroup(numericName)
 	live, err := db.GetAgentGroupByName(numericName)
 	require.NoError(t, err)
 	require.NotNil(t, live)
@@ -30,14 +30,14 @@ func TestFederationGrantIdentityOrphanAndNumericNameCollision(t *testing.T) {
 		t.Run(selector, func(t *testing.T) {
 			// Model rows retained by a pre-fix version, after deletion.
 			for _, id := range []int64{deleted.ID, live.ID} {
-				grant := db.FederationPeerGrant{Peer: fh.peer.id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(id)}
+				grant := db.FederationPeerGrant{Peer: fh.Peer.Id.ID(), Slug: agentd.PermGroupsRosterRead, Scope: db.FederationGroupScope(id)}
 				if selector == "bob" {
 					require.NoError(t, db.UpsertFederationPeerGrant(grant))
 				} else {
 					require.NoError(t, db.UpsertFederationNodeGroupGrant(pool.ID, grant))
 				}
 			}
-			rec := fedHuman(t, fh.f, "GET", "/v1/federation/grants?peer="+selector, nil)
+			rec := fedHuman(t, fh.F, "GET", "/v1/federation/grants?peer="+selector, nil)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			var response struct {
 				Grants []struct {
@@ -63,24 +63,24 @@ func TestFederationGrantIdentityOrphanAndNumericNameCollision(t *testing.T) {
 			}
 			require.NotEmpty(t, orphanScope)
 			body := map[string]any{"peer": selector, "slug": agentd.PermGroupsRosterRead, "scope": orphanScope}
-			rec = fedHuman(t, fh.f, "POST", "/v1/federation/grants", body)
+			rec = fedHuman(t, fh.F, "POST", "/v1/federation/grants", body)
 			require.Equal(t, 400, rec.Code, "cannot grant a missing group by ID")
-			rec = fedHuman(t, fh.f, "DELETE", "/v1/federation/grants", body)
+			rec = fedHuman(t, fh.F, "DELETE", "/v1/federation/grants", body)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
-			rec = fedHuman(t, fh.f, "GET", "/v1/federation/grants?peer="+selector, nil)
+			rec = fedHuman(t, fh.F, "GET", "/v1/federation/grants?peer="+selector, nil)
 			require.Equal(t, 200, rec.Code)
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 			require.Len(t, response.Grants, 1)
 			require.Equal(t, live.ID, response.Grants[0].GroupID, "orphan revoke must preserve the numeric-named group's grant")
 			body["scope"] = "group=" + numericName
-			rec = fedHuman(t, fh.f, "DELETE", "/v1/federation/grants", body)
+			rec = fedHuman(t, fh.F, "DELETE", "/v1/federation/grants", body)
 			require.Equal(t, 200, rec.Code, rec.Body.String())
 			body["scope"] = fmt.Sprintf("group_id=%d", live.ID)
-			rec = fedHuman(t, fh.f, "POST", "/v1/federation/grants", body)
+			rec = fedHuman(t, fh.F, "POST", "/v1/federation/grants", body)
 			require.Equal(t, 200, rec.Code)
 			for _, invalid := range []string{"group_id=0", "group_id=-1", "group_id=01", "group_id=+1", "group_id=1,other=2"} {
 				body["scope"] = invalid
-				rec = fedHuman(t, fh.f, "DELETE", "/v1/federation/grants", body)
+				rec = fedHuman(t, fh.F, "DELETE", "/v1/federation/grants", body)
 				require.Equal(t, 400, rec.Code, invalid)
 			}
 		})

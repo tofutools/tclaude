@@ -15,7 +15,7 @@ import (
 
 func TestPeerViewScopedReadsWritesAndRevocation(t *testing.T) {
 	fh := newFedHarness(t)
-	f, p := fh.f, fh.peer
+	f, p := fh.F, fh.Peer
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://localhost:12345"))
 	f.HaveGroup("visible")
 	f.HaveGroup("hidden-group")
@@ -35,7 +35,7 @@ func TestPeerViewScopedReadsWritesAndRevocation(t *testing.T) {
 		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=visible"})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
-	h := agentd.PeerViewHandler(p.id.ID())
+	h := agentd.PeerViewHandler(p.Id.ID())
 	read := func(path string) map[string]any {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", path, nil))
@@ -84,19 +84,19 @@ func TestPeerViewScopedReadsWritesAndRevocation(t *testing.T) {
 	require.Equal(t, "operator@bob (remote)", mail["from_title"])
 	require.Equal(t, true, mail["remote"])
 	require.Contains(t, messages[0].Body, "bob")
-	audit, err := db.ListFederationActivity(p.id.ID(), time.Time{}, 100)
+	audit, err := db.ListFederationActivity(p.Id.ID(), time.Time{}, 100)
 	require.NoError(t, err)
 	require.NotEmpty(t, audit)
 	found := false
 	for _, row := range audit {
 		if row.Kind == "federation.peer_view" && row.Status == 202 {
-			require.Equal(t, "remote:operator@"+p.id.ID(), row.Actor)
+			require.Equal(t, "remote:operator@"+p.Id.ID(), row.Actor)
 			require.Equal(t, aid, row.Target)
 			found = true
 		}
 	}
 	require.True(t, found)
-	_, err = db.DeleteFederationPeerGrant(p.id.ID(), agentd.PermMessageDirect, db.FederationGroupScope(g.ID))
+	_, err = db.DeleteFederationPeerGrant(p.Id.ID(), agentd.PermMessageDirect, db.FederationGroupScope(g.ID))
 	require.NoError(t, err)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/operator-message", body))
 	require.Equal(t, 403, rec.Code)
@@ -114,14 +114,14 @@ func TestPeerViewScopedReadsWritesAndRevocation(t *testing.T) {
 
 func TestPeerViewInstanceGrantsAndUnrestricted(t *testing.T) {
 	fh := newFedHarness(t)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/usage-history", nil))
 	require.Equal(t, 403, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), agentd.PermCostsRead)
 	for _, slug := range []string{agentd.PermCostsRead, agentd.PermFederationAuditRead} {
-		rec := fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=anything"})
+		rec := fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug, "scope": "group=anything"})
 		require.Equal(t, 400, rec.Code, rec.Body.String())
-		rec = fedHuman(t, fh.f, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug})
+		rec = fedHuman(t, fh.F, "POST", "/v1/federation/grants", map[string]any{"peer": "bob", "slug": slug})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 	}
 	for _, path := range []string{"/api/costs", "/api/audit", "/api/usage-history"} {
@@ -137,7 +137,7 @@ func TestPeerViewInstanceGrantsAndUnrestricted(t *testing.T) {
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/usage-history/point", map[string]any{}))
 	require.Equal(t, 403, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "peer_view_local_only")
-	fh.f.HaveGroup("private-group")
+	fh.F.HaveGroup("private-group")
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/snapshot", nil))
 	require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -163,7 +163,7 @@ func TestPeerViewInstanceGrantsAndUnrestricted(t *testing.T) {
 	rec = testharness.Serve(h, testharness.JSONRequest(t, "GET", "/api/snapshot", nil))
 	require.Equal(t, 200, rec.Code)
 	require.NotContains(t, rec.Body.String(), "private-group")
-	_, err := db.UntrustFederationPeer(fh.peer.id.ID())
+	_, err := db.UntrustFederationPeer(fh.Peer.Id.ID())
 	require.NoError(t, err)
 	req := testharness.JSONRequest(t, "GET", "/api/snapshot", nil)
 	req.Header.Set("X-Tclaude-Peer", "bob")
@@ -176,13 +176,13 @@ func TestPeerViewInstanceGrantsAndUnrestricted(t *testing.T) {
 // included, and stays refused for a restricted peer.
 func TestPeerUnrestrictedReachesTheLocalDashboard(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	f.HaveConvWithTitle("local-eq", "worker")
 	f.HaveMember("crew", "local-eq")
 	aid, err := db.AgentIDForConv("local-eq")
 	require.NoError(t, err)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))
 		return rec.Code, rec.Body.String()
@@ -218,10 +218,10 @@ func TestPeerUnrestrictedReachesTheLocalDashboard(t *testing.T) {
 // route stays the remote spawn request.
 func TestPeerUnrestrictedSpawnsThroughTheLocalDialogRoute(t *testing.T) {
 	fh := newFedHarness(t)
-	f := fh.f
+	f := fh.F
 	f.HaveGroup("crew")
 	require.Equal(t, 200, f.SpawnWith("crew", map[string]any{"name": "seed"}).Code, "the launch fixture is in place")
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	local := map[string]any{"name": "from-peer", "initial_message": "hello", "auto_focus": false}
 	call := func(path string) (int, string) {
 		rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", path, local))
@@ -248,7 +248,7 @@ func TestPeerUnrestrictedSpawnsThroughTheLocalDialogRoute(t *testing.T) {
 // node's operator does.
 func TestPeerViewAnnouncesToAllLiveOnlyUnderUnrestrictedTrust(t *testing.T) {
 	fh := newFedHarness(t)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	announce := map[string]any{"all_live": true, "subject": "heads up", "body": "deploy at noon"}
 	rec := testharness.Serve(h, testharness.JSONRequest(t, "POST", "/api/operator-message", announce))
 	require.Equal(t, 400, rec.Code, rec.Body.String())

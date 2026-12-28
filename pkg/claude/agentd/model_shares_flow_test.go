@@ -36,7 +36,7 @@ func TestFederation_ModelSharesDiscovery(t *testing.T) {
 		_, _ = io.WriteString(w, `{"type":"message","content":[],"usage":{"input_tokens":10,"output_tokens":3}}`)
 	}))
 	defer upstream.Close()
-	view := agentd.PeerViewHandler(fh.peer.id.ID())
+	view := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	asPeer := func() []shareRow {
 		rec := testharness.Serve(view, testharness.JSONRequest(t, "GET", "/api/model-shares", nil))
 		require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -60,7 +60,7 @@ func TestFederation_ModelSharesDiscovery(t *testing.T) {
 	})
 	require.NoError(t, err)
 	ends := time.Now().Add(48 * time.Hour).Truncate(time.Second)
-	rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 20}, "expires_at": ends})
+	rec := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/grants", map[string]any{"peer": "bob", "slug": agentd.PermModelsProxy, "scope": "http_proxy=model", "spawn_policy": map[string]any{"max_usd": 20}, "expires_at": ends})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	status, result := fedModelCall(t, fh, `{"model":"test-model","max_tokens":5,"messages":[]}`)
 	require.Equal(t, 200, status, result)
@@ -78,16 +78,16 @@ func TestFederation_ModelSharesDiscovery(t *testing.T) {
 	require.NotNil(t, s.ExpiresAt)
 	require.True(t, s.ExpiresAt.Equal(ends))
 
-	rec = fedHuman(t, fh.f, http.MethodGet, "/v1/models/shares", nil)
+	rec = fedHuman(t, fh.F, http.MethodGet, "/v1/models/shares", nil)
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	var given struct {
 		Shares []shareRow `json:"shares"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &given))
 	require.Len(t, given.Shares, 1)
-	require.Equal(t, fh.peer.id.ID(), given.Shares[0].Peer)
+	require.Equal(t, fh.Peer.Id.ID(), given.Shares[0].Peer)
 
-	rec = fedHuman(t, fh.f, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "peer": "bob", "disabled": true})
+	rec = fedHuman(t, fh.F, http.MethodPost, "/v1/models/control", map[string]any{"name": "model", "peer": "bob", "disabled": true})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
 	require.Empty(t, asPeer(), "a peer blocked on the gateway is not offered it")
 }

@@ -17,7 +17,7 @@ import (
 func TestUnrestrictedPeerCopiesACatalogItemAsListed(t *testing.T) {
 	fh := newFedHarness(t)
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
-	h := agentd.PeerViewHandler(fh.peer.id.ID())
+	h := agentd.PeerViewHandler(fh.Peer.Id.ID())
 	call := func(method, path string, body any) []byte {
 		t.Helper()
 		rec := testharness.Serve(h, testharness.JSONRequest(t, method, path, body))

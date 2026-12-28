@@ -140,8 +140,8 @@ func TestPeerGroupOwnersHoldTheOwnerTier(t *testing.T) {
 	code, body = h.call("POST", "/api/groups/crew/owners", map[string]any{"conv": "proc-crew-member"})
 	require.Equal(t, 403, code, body)
 	require.Contains(t, body, agentd.PermGroupsMembersSpawn, "names what an owner holds beyond the peer")
-	h.f.HaveGroup("other")
-	havePerformerAgent(t, h.f, "other", "outsider-conv", "outsider", "dev", "offline")
+	h.F.HaveGroup("other")
+	havePerformerAgent(t, h.F, "other", "outsider-conv", "outsider", "dev", "offline")
 	h.grant(t, agentd.PermGroupsRosterRead, "group=other")
 	code, body = h.call("POST", "/api/groups/crew/owners", map[string]any{"conv": "outsider-conv"})
 	require.Equal(t, 403, code, "only a member: %s", body)
@@ -159,7 +159,7 @@ func TestPeerGroupOwnersHoldTheOwnerTier(t *testing.T) {
 // another group, past the ceiling it was judged by.
 func TestPeerConferredScopesPinTheirGroupNames(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
+	h.F.HaveGroup("other")
 	for _, g := range []string{"crew", "other"} {
 		h.grant(t, agentd.PermGroupsRosterRead, "group="+g)
 		h.grant(t, agentd.PermGroupsSettings, "group="+g)
@@ -190,7 +190,7 @@ func TestPeerConferredScopesPinTheirGroupNames(t *testing.T) {
 // not narrow, since it turns a local row into a remote one.
 func TestPeerGroupPermissionsCatalogueAndNarrowing(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	h.f.HaveGroup("other")
+	h.F.HaveGroup("other")
 	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(h.group.ID, []db.PermissionGrant{
 		{Slug: agentd.PermGroupsMembersStop},
 	}, "human"))

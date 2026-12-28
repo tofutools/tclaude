@@ -27,7 +27,7 @@ type fedTrustRequestView struct {
 
 func fedTrustRequestStatus(t *testing.T, h *fedHarness) fedTrustRequestView {
 	t.Helper()
-	rec := fedHuman(t, h.f, http.MethodGet, "/v1/federation/status?summary=1&untrusted=1", nil)
+	rec := fedHuman(t, h.F, http.MethodGet, "/v1/federation/status?summary=1&untrusted=1", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var v fedTrustRequestView
 	testharness.DecodeJSON(t, rec, &v)
@@ -39,15 +39,15 @@ func fedTrustRequestStatus(t *testing.T, h *fedHarness) fedTrustRequestView {
 // dismiss it, and this node can ask an instance in turn.
 func TestFederation_TrustRequests(t *testing.T) {
 	h := newFedHarness(t)
-	bob := h.peer.id.ID()
+	bob := h.Peer.Id.ID()
 	ask := func(note string, trustsYou bool) *proto.Envelope {
-		env, err := proto.NewEnvelope(h.peer.id, proto.KindTrustRequest, proto.Endpoint{}, proto.Endpoint{Instance: h.peer.agentdID}, time.Minute, proto.TrustRequest{Note: note, TrustsYou: trustsYou})
+		env, err := proto.NewEnvelope(h.Peer.Id, proto.KindTrustRequest, proto.Endpoint{}, proto.Endpoint{Instance: h.Peer.AgentdID}, time.Minute, proto.TrustRequest{Note: note, TrustsYou: trustsYou})
 		require.NoError(t, err)
-		h.peer.send(env)
+		h.Peer.Send(env)
 		return env
 	}
 
-	rec := fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob})
+	rec := fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Nil(t, fedTrustRequestStatus(t, h).Peers[0].TrustRequest)
 
@@ -59,28 +59,28 @@ func TestFederation_TrustRequests(t *testing.T) {
 	require.Equal(t, "hi, it's bob [31m on the laptop", row.TrustRequest.Note, "control characters are flattened")
 	require.True(t, row.TrustRequest.TrustsYou)
 
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust-request/dismiss", map[string]any{"instance": bob})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust-request/dismiss", map[string]any{"instance": bob})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Nil(t, fedTrustRequestStatus(t, h).Peers[0].TrustRequest)
 	// A replay of the dismissed envelope stays dismissed; a new request shows.
-	h.peer.send(first)
+	h.Peer.Send(first)
 	time.Sleep(10 * time.Millisecond)
 	ask("asking again", false)
 	fedEventually(t, "new trust request shown", func() bool { return fedTrustRequestStatus(t, h).Peers[0].TrustRequest != nil })
 	time.Sleep(50 * time.Millisecond)
 	require.Equal(t, "asking again", fedTrustRequestStatus(t, h).Peers[0].TrustRequest.Note)
 
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob, "note": strings.Repeat("x", 201)})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob, "note": strings.Repeat("x", 201)})
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob, "note": "alice here"})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob, "note": "alice here"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	fedEventually(t, "bob receives the request", func() bool { return len(h.peer.envelopes(proto.KindTrustRequest)) == 1 })
+	fedEventually(t, "bob receives the request", func() bool { return len(h.Peer.Envelopes(proto.KindTrustRequest)) == 1 })
 	var got proto.TrustRequest
-	require.NoError(t, h.peer.envelopes(proto.KindTrustRequest)[0].DecodePayload(&got))
+	require.NoError(t, h.Peer.Envelopes(proto.KindTrustRequest)[0].DecodePayload(&got))
 	require.Equal(t, proto.TrustRequest{Note: "alice here"}, got, "this node does not trust bob any more")
 	require.NotNil(t, fedTrustRequestStatus(t, h).Peers[0].TrustRequestedAt)
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": bob})
 	require.Equal(t, http.StatusTooManyRequests, rec.Code, "one request per instance a minute")
-	rec = fedHuman(t, h.f, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": "inst_nobody"})
+	rec = fedHuman(t, h.F, http.MethodPost, "/v1/federation/peers/trust-request", map[string]any{"instance": "inst_nobody"})
 	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 }

@@ -23,19 +23,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// importResult mirrors the daemon's importResponse JSON.
-type importResult struct {
-	Group          string            `json:"group"`
-	GroupID        int64             `json:"group_id"`
-	TargetDir      string            `json:"target_dir"`
-	AgentCount     int               `json:"agent_count"`
-	MessageCount   int               `json:"message_count"`
-	ConvRemaps     map[string]string `json:"conv_remaps"`
-	Retitled       map[string]string `json:"retitled"`
-	SkippedAliases []string          `json:"skipped_head_aliases"`
-	FileWarnings   []string          `json:"file_warnings"`
-}
-
 // exportGroup drives GET /v1/groups/{name}/export as the human peer and
 // returns the raw .zip bytes.
 func exportGroup(t *testing.T, f *testharness.Flow, group string) []byte {
@@ -55,27 +42,6 @@ func exportGroupAs(t *testing.T, f *testharness.Flow, group, format string) []by
 	require.Equal(t, http.StatusOK, rec.Code,
 		"export %q: body=%s", group, rec.Body.String())
 	return rec.Body.Bytes()
-}
-
-// importArchive drives POST /v1/groups/import as the human peer. as may
-// be empty. It returns the recorder so error-path tests can inspect the
-// status; importArchiveOK is the success-asserting wrapper.
-func importArchive(f *testharness.Flow, archive []byte, into, as string) *httptest.ResponseRecorder {
-	path := "/v1/groups/import?into=" + url.QueryEscape(into)
-	if as != "" {
-		path += "&as=" + url.QueryEscape(as)
-	}
-	r := agentd.AsHumanPeer(httptest.NewRequest(http.MethodPost, path, bytes.NewReader(archive)))
-	return testharness.Serve(f.Mux, r)
-}
-
-func importArchiveOK(t *testing.T, f *testharness.Flow, archive []byte, into, as string) importResult {
-	t.Helper()
-	rec := importArchive(f, archive, into, as)
-	require.Equal(t, http.StatusOK, rec.Code, "import: body=%s", rec.Body.String())
-	var out importResult
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), "decode import: %s", rec.Body.String())
-	return out
 }
 
 // convJSONLPath is where a conv's .jsonl lives on disk for a given cwd.

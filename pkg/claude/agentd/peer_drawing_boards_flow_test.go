@@ -17,8 +17,8 @@ import (
 // undo stay this node's own dashboard's.
 func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	h := newPeerProcessHarness(t)
-	sec := h.f.HaveGroup("secret")
-	other := h.f.HaveGroup("other")
+	sec := h.F.HaveGroup("secret")
+	other := h.F.HaveGroup("other")
 	drawingBoard := func(id string, groupID int64) {
 		_, err := db.CreateCollabDrawingBoard(id, id, "operator", 500)
 		require.NoError(t, err)
@@ -29,7 +29,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	drawingBoard("plan", h.group.ID)
 	drawingBoard("hidden", sec.ID)
 	drawingBoard("loose", 0)
-	outsider := havePerformerAgent(t, h.f, "secret", "sec-conv", "sec", "dev", "idle")
+	outsider := havePerformerAgent(t, h.F, "secret", "sec-conv", "sec", "dev", "idle")
 	_, err := db.SetCollabDrawingBoardParticipant("plan", outsider, false)
 	require.NoError(t, err)
 	list := func() []string {
@@ -98,7 +98,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	require.Len(t, elems, 1)
 	b, err := db.GetCollabDrawingBoard("plan")
 	require.NoError(t, err)
-	require.Equal(t, "operator@"+h.peer.id.ID(), b.UpdatedBy, "authored as the peer's operator")
+	require.Equal(t, "operator@"+h.Peer.Id.ID(), b.UpdatedBy, "authored as the peer's operator")
 	code, body = h.call("PATCH", "/api/drawing-boards/hidden", edit)
 	require.Equal(t, 404, code, body)
 	code, body = h.call("POST", "/api/drawing-boards/plan/title", map[string]any{"title": "Plan"})
@@ -140,7 +140,7 @@ func TestPeerDrawingBoardsWithinTheirGroups(t *testing.T) {
 	require.Equal(t, 200, code, body)
 	loose, err := db.GetCollabDrawingBoard("loose")
 	require.NoError(t, err)
-	require.Equal(t, "operator@"+h.peer.id.ID(), loose.UpdatedBy, "unrestricted edits are the peer's too, not this node's operator's")
+	require.Equal(t, "operator@"+h.Peer.Id.ID(), loose.UpdatedBy, "unrestricted edits are the peer's too, not this node's operator's")
 }
 
 // A drawing board this node's operator locked is not a remote operator's to change,
@@ -153,7 +153,7 @@ func TestPeerDrawingBoardsHonorOperatorLocks(t *testing.T) {
 	require.NoError(t, db.SetGroupResourceLocked(db.GroupResourceDrawingBoard, "plan", true))
 	code, body := h.call("PATCH", "/api/drawing-boards/plan", map[string]any{"elements": []map[string]any{}})
 	require.Equal(t, 404, code, "a drawing board the peer cannot read stays unknown, locked or not: %s", body)
-	h.f.HaveGroup("other")
+	h.F.HaveGroup("other")
 	h.grant(t, agentd.PermGroupsResourcesWrite, "group=crew")
 	h.grant(t, agentd.PermGroupsResourcesWrite, "group=other")
 	changes := []struct {

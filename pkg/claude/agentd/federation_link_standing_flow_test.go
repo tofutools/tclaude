@@ -36,7 +36,7 @@ type trustPreview struct {
 // a trust says is what comes of it.
 func TestFederation_WhatALinkCarriesIsWhatIsSaid(t *testing.T) {
 	fh := newFedHarness(t)
-	f, bob := fh.f, fh.peer.id.ID()
+	f, bob := fh.F, fh.Peer.Id.ID()
 	setChatMachines(t, true, true)
 	g := f.HaveGroup("web")
 	out, in := openTwoWayLink(t, fh, g.Name, nil)
@@ -61,7 +61,7 @@ func TestFederation_WhatALinkCarriesIsWhatIsSaid(t *testing.T) {
 		t.Helper()
 		p := preview()
 		require.Len(t, p.Links, 2)
-		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "level": level, "confirm_fingerprint": proto.Fingerprint(fh.peer.id.Pub)})
+		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "level": level, "confirm_fingerprint": proto.Fingerprint(fh.Peer.Id.Pub)})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		for _, l := range p.Links {
 			assert.Equal(t, "web", l.Group)
@@ -146,7 +146,7 @@ func TestFederation_WhatALinkCarriesIsWhatIsSaid(t *testing.T) {
 // A profile that shares the group brings the way in back at once, and the preview knows it.
 func TestFederation_TrustPreviewCountsWhatTheProfileShares(t *testing.T) {
 	fh := newFedHarness(t)
-	f, bob := fh.f, fh.peer.id.ID()
+	f, bob := fh.F, fh.Peer.Id.ID()
 	g := f.HaveGroup("web")
 	_, in := openTwoWayLink(t, fh, g.Name, nil)
 	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
@@ -197,7 +197,7 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, subject+body, "nothing for somebody without such a link")
 
-	fh.f.HaveGroup("web")
+	fh.F.HaveGroup("web")
 	out, in := openTwoWayLink(t, fh, "web", nil)
 	notice := func() string {
 		t.Helper()
@@ -213,9 +213,9 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 	}
 	assert.Equal(t, start+"\nChannels here, open to others:\n- “web”: the agents of “counterslop” on bob, and the operator there\n"+there+end(in.ID), notice())
 
-	require.NoError(t, db.SetFederationPeerAgentViews(fh.peer.id.ID(), db.FederationPeerAgentViewsDeny))
+	require.NoError(t, db.SetFederationPeerAgentViews(fh.Peer.Id.ID(), db.FederationPeerAgentViewsDeny))
 	assert.Contains(t, notice(), "- “web”: the operator of bob, by the link from “counterslop”\n")
-	require.NoError(t, db.SetFederationPeerAgentViews(fh.peer.id.ID(), db.FederationPeerAgentViewsAllow))
+	require.NoError(t, db.SetFederationPeerAgentViews(fh.Peer.Id.ID(), db.FederationPeerAgentViewsAllow))
 
 	off, hidden, shown := true, true, false
 	stays := "\nThese links carry messages only, as before:\n- “counterslop” on bob into “web”: "
@@ -230,12 +230,12 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 	on := false
 	_, err = db.SetFederationGroupLinkFlags(in.ID, nil, nil, &on)
 	require.NoError(t, err)
-	bob := fh.peer.id.ID()
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
+	bob := fh.Peer.Id.ID()
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
 	_, body, err = agentd.MachineLinksNoticeForTest()
 	require.NoError(t, err)
 	assert.Empty(t, body, "a machine that isn't trusted now")
-	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "label": "bob"}).Code)
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "label": "bob"}).Code)
 	assert.Equal(t, start+there+"\nThese links carry nothing now. When that changes, they carry messages and open channels too:\n- “counterslop” on bob into “web”: “web” isn't shared with bob\n"+end(out.ID), notice())
 
 	// A link without messages has nothing to tell.
