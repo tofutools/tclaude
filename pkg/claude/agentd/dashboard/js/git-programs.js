@@ -86,6 +86,25 @@ function when(program) {
   return 'when tclaude runs git in this repository';
 }
 
+// oneEach joins the lines of one filter, filter.x.smudge and filter.x.clean: git uses both, so it's one
+// thing to allow. Each has its programs' ids to look at, and why it can't be allowed, or ''. A line that
+// waits alone keeps its own name.
+export function oneEach(programs) {
+  const found = new Map();
+  for (const [i, program] of programs.entries()) {
+    const filter = program.kind === 'filter' && String(program.name).match(/^(.*)\.(?:smudge|clean)$/s)?.[1];
+    const key = filter ? JSON.stringify([program.repo, filter]) : i;
+    const one = found.get(key);
+    if (one) { one.programs.push(program); one.name = filter; } else found.set(key, { ...program, programs: [program] });
+  }
+  return [...found.values()].map((one) => ({
+    ...one,
+    changed: one.programs.some((program) => program.changed),
+    refused: one.programs.map(refusedFor).find(Boolean) || '',
+    ids: one.programs.every((program) => program.id) ? one.programs.map((program) => program.id) : [],
+  }));
+}
+
 // leftOutSummary counts by kind: "2 hooks and 1 filter".
 export function leftOutSummary(notes) {
   const count = new Map();
@@ -100,17 +119,17 @@ export function leftOutSummary(notes) {
 export function GitLeftOut({ notes: all, allowed = [], where = '', done = false, onAllowed = null, fetchImpl = globalThis.fetch }) {
   // The dialog keeps the ids it was opened with, while the line loses what is allowed.
   const [open, setOpen] = useState(null);
-  const notes = (all || []).filter((note) => !allowed.includes(note.id));
+  const notes = oneEach((all || []).filter((note) => !allowed.includes(note.id)));
   if (!notes.length && !open) return null;
-  const look = notes.filter((note) => note.id);
-  const never = notes.filter(refusedFor);
-  const can = notes.filter((note) => !refusedFor(note));
+  const look = notes.filter((note) => note.ids.length);
+  const never = notes.filter((note) => note.refused);
+  const can = notes.filter((note) => !note.refused);
   const list = (some) => html`${some.slice(0, NAMES_SHOWN).map((note, i) => html`<span key=${i}>${i > 0 && ', '}<code><${Visible} value=${shortName(note.name)} /></code>${note.changed && ' (changed)'}</span>`)}${some.length > NAMES_SHOWN && `, and ${some.length - NAMES_SHOWN} more`}.`;
-  const reasons = [...new Set(never.map(refusedFor))];
+  const reasons = [...new Set(never.map((note) => note.refused))];
   return html`<div class="git-left-out" onKeyDown=${ownEnter}>
     ${can.length > 0 && html`<span>${done ? `Left out: ${leftOutSummary(can)} of this repository${where && ` ${where}`}` : `${leftOutSummary(can)} of this repository won't run${where && ` ${where}`} until you allow ${can.length === 1 ? 'it' : 'them'}`}: ${list(can)}</span>`}
     ${never.length > 0 && html`<span>${can.length > 0 && ' '}${done ? `Left out: ${leftOutSummary(never)} of this repository that can't be allowed` : `${leftOutSummary(never)} of this repository won't run${where && ` ${where}`} and can't be allowed`}: ${list(never)} ${reasons.map((why) => REFUSED[why]).join(' ')}</span>`}
-    ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.id))}>${can.length > 0 ? 'Look and allow' : 'Look'}<//>`}
+    ${look.length > 0 && html` <${Button} size="sm" onClick=${() => setOpen(look.map((note) => note.ids))}>${can.length > 0 ? 'Look and allow' : 'Look'}<//>`}
     ${!done && notes.length > 0 && html` <span class="ui-hint">You can start without ${notes.length === 1 ? 'it' : 'them'}.</span>`}
     ${open && html`<${GitProgramDialog} ids=${open} fetchImpl=${fetchImpl} onAllowed=${onAllowed} onClose=${() => setOpen(null)} />`}
   </div>`;
@@ -168,37 +187,45 @@ const REFUSED = {
   lfs: 'tclaude fetches Git LFS files itself and runs no other program for it.',
 };
 // refusedFor is why a note can't be allowed, or ''. Those that are never asked about have no id.
-const refusedFor = (note) => ['too_long', 'binary', 'name_in_command'].find((why) => note[why]) || (note.kind === 'lfs' && !note.id ? 'lfs' : '');
+const refusedFor = (note) => note.refused || ['too_long', 'binary', 'name_in_command'].find((why) => note[why]) || (note.kind === 'lfs' && !note.id ? 'lfs' : '');
 
+// ids has one entry for each question: a program's id, or those of one filter's lines.
 export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = globalThis.fetch }) {
   const [at, setAt] = useState(0);
   const [loaded, setLoaded] = useState(null);
   const [allowed, setAllowed] = useState(new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const id = ids[at];
-  const program = loaded?.id === id ? loaded : null;
+  const key = [ids[at]].flat().join(' ');
+  const programs = loaded?.key === key ? loaded.programs : null;
   useEffect(() => {
     let current = true;
     setLoaded(null); setError('');
-    call(fetchImpl, `${ROOT}/${encodeURIComponent(id)}`)
-      .then((data) => { if (current) setLoaded(data); }, (e) => { if (current) setError(e.message); });
+    Promise.all(key.split(' ').map((id) => call(fetchImpl, `${ROOT}/${encodeURIComponent(id)}`)))
+      .then((all) => { if (current) setLoaded({ key, programs: all }); }, (e) => { if (current) setError(e.message); });
     return () => { current = false; };
-  }, [id, fetchImpl]);
-  const isAllowed = !!program?.allowed_at || allowed.has(id);
+  }, [key, fetchImpl]);
+  const program = programs && oneEach(programs)[0];
+  const waits = (one) => !one.allowed_at && !allowed.has(one.id);
+  const isAllowed = !!programs && !programs.some(waits);
   const allow = async () => {
     setBusy(true); setError('');
     try {
-      await call(fetchImpl, `${ROOT}/${encodeURIComponent(id)}/allow`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fingerprint: program.fingerprint }),
-      });
-      setAllowed((before) => new Set(before).add(id));
-      onAllowed?.(id); // the next one only by Next: a second click must not allow what wasn't looked at
+      for (const one of programs.filter(waits)) {
+        await call(fetchImpl, `${ROOT}/${encodeURIComponent(one.id)}/allow`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fingerprint: one.fingerprint }),
+        });
+        setAllowed((before) => new Set(before).add(one.id));
+      }
+      for (const one of programs) onAllowed?.(one.id); // the next one only by Next: a second click must not allow what wasn't looked at
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const command = program && (program.kind !== 'hook' || isConfigured(program));
-  const hidden = command && !program.now.file; // a command line, and it isn't sure which file it runs
+  const hidden = command && programs.some((one) => !one.now.file); // a command line, and it isn't sure which file it runs
+  const callsMore = [...new Set((programs || []).flatMap((one) => one.calls_more || []))];
+  const origins = [...new Set((programs || []).map((one) => one.origin).filter(Boolean))];
+  const label = (one) => (!command ? 'Content' : programs.length < 2 ? 'Setting' : html`Setting <${Visible} value=${one.name.split('.').at(-1)} />`);
   return html`<${Dialog} id="git-program-modal" dialogClass="cron-create-modal git-program-modal" onClose=${onClose} busy=${busy}
     title=${program ? html`Allow this ${kindOf(program.kind)}?` : 'Hooks and filters'} error=${error}
     cancel=${isAllowed || program?.refused ? 'Close' : 'Not now'}
@@ -210,16 +237,17 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
       <dl class="git-program-facts">
         <dt>${kindOf(program.kind)}</dt><dd><code><${Visible} value=${program.name} /></code></dd>
         <dt>Repository</dt><dd><${Visible} value=${folderOf(program.repo)} /></dd>
-        ${program.origin && html`<dt>Found in</dt><dd><${Visible} value=${program.origin} /></dd>`}
+        ${origins.map((origin) => html`<dt key=${`t${origin}`}>Found in</dt><dd key=${origin}><${Visible} value=${origin} /></dd>`)}
       </dl>
-      <p>${program.before && !program.allowed_at && html`You allowed it before, and <strong>it has changed since</strong>. `}If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. What it calls runs too, also this repository's other hooks, scripts and filters. Only exactly this content: when it changes, it's off again and waits for you.</p>
+      ${programs.length > 1 && html`<p>Git uses both lines of this filter, so it runs only when both are allowed. You allow them together.</p>`}
+      <p>${programs.some((one) => one.before && !one.allowed_at) && html`You allowed it before, and <strong>it has changed since</strong>. `}If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. What it calls runs too, also this repository's other hooks, scripts and filters. Only exactly this content: when it changes, it's off again and waits for you.</p>
       ${program.refused ? html`<p class="git-program-warn" role="note">${REFUSED[program.refused] || "It can't be allowed."}</p>`
-        : html`${(hidden || program.calls_more?.length > 0) && html`<div class="git-program-warn" role="note">
+        : html`${(hidden || callsMore.length > 0) && html`<div class="git-program-warn" role="note">
             <p>${hidden ? "It may run files of this repository that aren't shown here. They can change without a new question."
               : "It seems to use something else, which can change without a new question. It runs from a copy in another folder, so it may not find files beside it."}</p>
-            ${program.calls_more?.length > 0 && html`<ul>${program.calls_more.map((name) => html`<li key=${name}><code><${Visible} value=${name} /></code></li>`)}</ul>`}</div>`}
-          <${Content} key=${`${id}-c`} label=${command ? 'Setting' : 'Content'} now=${program.now.content} before=${program.before?.content} />
-          ${program.now.file && html`<${Content} key=${`${id}-f`} label=${html`Script <${Visible} value=${program.now.file} />`} now=${program.now.file_content || ''} before=${program.before && (program.before.file_content || '')} />`}`}
+            ${callsMore.length > 0 && html`<ul>${callsMore.map((name) => html`<li key=${name}><code><${Visible} value=${name} /></code></li>`)}</ul>`}</div>`}
+          ${programs.map((one) => html`<${Content} key=${`${one.id}-c`} label=${label(one)} now=${one.now.content} before=${one.before?.content} />
+          ${one.now.file && html`<${Content} key=${`${one.id}-f`} label=${html`Script <${Visible} value=${one.now.file} />`} now=${one.now.file_content || ''} before=${one.before && (one.before.file_content || '')} />`}`)}`}
     `}
   </${Dialog}>`;
 }
@@ -233,7 +261,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState('');
+  const [open, setOpen] = useState(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   const refresh = useCallback(async () => {
@@ -272,7 +300,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   };
   const rows = (programs, action) => html`<ul class="git-program-list">${programs.map((program) => html`<li key=${program.id}>
     <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}${program.refused && ", can't be allowed"}${action && `, ${allowedLabel(program, programs)}`}</span><small><${Visible} value=${folderOf(program.repo)} /></small></div>
-    <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action || program.refused ? 'Look' : 'Look and allow'}<//>
+    <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.ids || program.id)}>${action || program.refused ? 'Look' : 'Look and allow'}<//>
       ${action && html`<${Button} size="sm" disabled=${busy} onClick=${() => takeBack(program)}>Take back<//>`}</div>
   </li>`)}</ul>`;
   return html`<div class="git-programs">
@@ -285,9 +313,9 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
         void setWithoutAsking(on);
       }} /> Run repositories' hooks and filters without asking</label>
       <p class="ui-hint">${list.withoutAsking ? 'On: nothing is left out. What you allowed counts again once this is off.' : 'Off: a hook, filter or SSH command of a repository runs only once you allow it.'}</p>
-      ${!list.withoutAsking && list.waiting.length > 0 && html`<h4>Waiting for you</h4>${rows(list.waiting, false)}`}
-      <div class=${list.withoutAsking ? 'git-program-idle' : ''}><h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}</div>`}
-    ${open && html`<${GitProgramDialog} ids=${[open]} fetchImpl=${fetchImpl} onAllowed=${refresh} onClose=${() => setOpen('')} />`}
+      ${!list.withoutAsking && list.waiting.length > 0 && html`<h4>Waiting for you</h4>${rows(oneEach(list.waiting), false)}`}
+      <div class=${list.withoutAsking ? 'git-program-idle' : ''}><h4>Allowed</h4>${list.allowed.some((program) => program.kind === 'filter' && program.name.endsWith('.clean')) && html`<p class="ui-hint">A filter runs only while both of its lines, smudge and clean, are allowed.</p>`}${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}</div>`}
+    ${open && html`<${GitProgramDialog} ids=${[open]} fetchImpl=${fetchImpl} onAllowed=${refresh} onClose=${() => setOpen(null)} />`}
   </div>`;
 }
 
