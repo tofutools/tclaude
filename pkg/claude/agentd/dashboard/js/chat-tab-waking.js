@@ -18,6 +18,7 @@ import { useDismissablePopover } from './hover-popover.js';
 const html = htm.bind(h);
 
 const REST_MS = 250;
+const ENDS = ['pointerup', 'pointercancel'];
 let note = null; // of the WakingNote on the page
 
 // meansOf is what the word does on that post, in a direct message for its one agent.
@@ -72,10 +73,12 @@ export function WakingNote() {
 }
 
 // The press that closes the note does not open a thread as well. A button that it hits works.
+const CLICK_MS = 400; // from the end of a press to its click, if it is one
 function pressOnlyCloses() {
   const { window } = globalThis;
-  const done = () => { window.removeEventListener('click', click, true); window.removeEventListener('pointerdown', done, true); };
+  const done = () => { window.removeEventListener('click', click, true); for (const type of ENDS) window.removeEventListener(type, over, true); };
+  const over = () => globalThis.setTimeout(done, CLICK_MS);
   const click = (event) => { done(); if (!event.target.closest?.(CONTROLS)) event.preventDefault(); };
   window.addEventListener('click', click, true);
-  globalThis.setTimeout(() => window.addEventListener('pointerdown', done, true));
+  for (const type of ENDS) window.addEventListener(type, over, true);
 }
