@@ -1103,10 +1103,12 @@ in a tmux pane. Support is at the minimum bar from
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
   `VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0`, so a pane's tools stay in its own
   process tree and are identified as that agent. An organization config can
-  still force Vibe's shared app server; it then runs detached from every pane,
-  so its tools' calls carry no agent identity. They are never attributed to
-  another agent, and are refused unless they present the operator token, which
-  an unsandboxed process can read like any other tclaude state.
+  still force Vibe's shared app server, and the launch setting cannot override
+  it, so check that your organization config leaves it off. A shared server
+  runs detached from every pane, so its tools' calls carry no agent identity:
+  they are never attributed to another agent, and calls that need an identity
+  are refused unless they present the operator token, which an unsandboxed
+  process can read like any other tclaude state.
 - **Who can start Vibe agents.** For now only the operator can spawn a Vibe
   agent, and a Vibe agent cannot spawn others: Vibe declares no approval
   posture yet, which spawn lineage needs on both sides.
