@@ -275,16 +275,6 @@ func TestDescribeRemoteAccessSetup_RedactsSecrets(t *testing.T) {
 	}
 }
 
-func TestNormalizeProcessRunAuthorizationsReturnsDurableEmptyList(t *testing.T) {
-	profiles, err := normalizeProcessRunAuthorizations(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if profiles == nil || len(profiles) != 0 {
-		t.Fatalf("empty profiles = %#v, want non-nil empty list", profiles)
-	}
-}
-
 // recordApprovalDecision writes one popup-sourced audit row attributed to
 // the operator, naming the requesting agent as the target and the decided
 // permission in the detail.
@@ -492,4 +482,10 @@ func TestSpawnAuditRedactsEnvironmentValues(t *testing.T) {
 		assert.Contains(t, detail, `"sandbox_policy":{"environment":["API_TOKEN"]}`)
 	}
 	assert.Contains(t, encodeSpawnAuditDetail("", []byte(request), nil, nil, false), `{"name":"API_TOKEN","value":"[redacted]"}`)
+}
+
+func TestProcessRunCreateAuditDoesNotPrebufferRequestBody(t *testing.T) {
+	route, _, _, ok := matchAuditRoute(http.MethodPost, "/v1/process/runs")
+	require.True(t, ok)
+	assert.Nil(t, route.describe, "the bounded handler supplies audit detail after strict decoding")
 }

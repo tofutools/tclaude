@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -38,17 +37,4 @@ func wipeIncompatibleProcessRuns() error {
 			"count", removed, "version", engine.CheckpointVersion)
 	}
 	return nil
-}
-
-// SetProcessStoreRootForTest redirects the authoring store and P0 cleanup.
-func SetProcessStoreRootForTest(root string) func() {
-	core.ProcessStoreRootMu.Lock()
-	previous := core.ProcessStoreRootOverride
-	core.ProcessStoreRootOverride = root
-	core.ProcessStoreRootMu.Unlock()
-	return func() {
-		core.ProcessStoreRootMu.Lock()
-		core.ProcessStoreRootOverride = previous
-		core.ProcessStoreRootMu.Unlock()
-	}
 }

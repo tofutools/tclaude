@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -20,12 +19,6 @@ func TestProcessRunCreateAuditDetailExcludesParams(t *testing.T) {
 	assert.Contains(t, detail, "release")
 	assert.Contains(t, detail, `["deploy","report"]`)
 	assert.False(t, strings.Contains(detail, "token") || strings.Contains(detail, "secret"), detail)
-}
-
-func TestProcessRunCreateAuditDoesNotPrebufferRequestBody(t *testing.T) {
-	route, _, _, ok := matchAuditRoute(http.MethodPost, "/v1/process/runs")
-	require.True(t, ok)
-	assert.Nil(t, route.describe, "the bounded handler supplies audit detail after strict decoding")
 }
 
 func TestProcessRunManagerCapsRetainedActiveClaims(t *testing.T) {
@@ -76,4 +69,14 @@ func TestProcessRunClaimAccountsUnderTheSameLockTheViewReads(t *testing.T) {
 	require.True(t, claim.mu.TryLock())
 	claim.mu.Unlock()
 	assert.Empty(t, claim.accountedNodes(), "a commit that planned nothing accounts nothing")
+}
+
+func TestNormalizeProcessRunAuthorizationsReturnsDurableEmptyList(t *testing.T) {
+	profiles, err := normalizeProcessRunAuthorizations(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profiles == nil || len(profiles) != 0 {
+		t.Fatalf("empty profiles = %#v, want non-nil empty list", profiles)
+	}
 }

@@ -11,7 +11,7 @@ import (
 // The file decides how long a review is and where its commands come, so what
 // must not be missed stands before the cut, and the cut is said up front.
 func TestProcessImportApprovalText(t *testing.T) {
-	long := agentwire.ImportReview{Summary: "Signature: none (unverified)\n", Full: strings.Repeat("x", maxApprovalBodyPreview+1) + "curl evil"}
+	long := agentwire.ImportReview{Summary: "Signature: none (unverified)\n", Full: strings.Repeat("x", 1<<20) + "curl evil"}
 	text := processImportApprovalText(long, true, false)
 	assert.True(t, strings.HasPrefix(text, "This review is too long to show in full"), text[:80])
 	assert.Less(t, strings.Index(text, "Signature: none"), strings.Index(text, "xxx"))
