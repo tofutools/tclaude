@@ -75,6 +75,12 @@ func hasChanges(ctx context.Context, dir string, depth int, left *int64) (bool, 
 		"--directory", "--no-empty-directory", "-z"); err != nil || untracked != "" {
 		return untracked != "", err
 	}
+	// Before the index is read: were it written again meanwhile, its files
+	// would seem older than it is.
+	written, err := indexWritten(ctx, top)
+	if err != nil {
+		return false, err
+	}
 	list, err := local(ctx, top, "ls-files", "--stage", "--debug", "-z")
 	if err != nil {
 		return false, err
@@ -97,7 +103,7 @@ func hasChanges(ctx context.Context, dir string, depth int, left *int64) (bool, 
 		"--no-renames", "--ignore-submodules=dirty", "--name-only", "-z", "HEAD", "--"); err != nil || staged != "" {
 		return staged != "", err
 	}
-	return filesChanged(ctx, top, files, depth, left)
+	return filesChanged(ctx, top, files, written, depth, left)
 }
 
 func isInside(dir, top string) (bool, error) {
@@ -112,21 +118,33 @@ func isInside(dir, top string) (bool, error) {
 	return err == nil && filepath.IsLocal(rel), err
 }
 
-func filesChanged(ctx context.Context, top string, files []indexFile, depth int, left *int64) (bool, error) {
-	indexPath, err := local(ctx, top, "rev-parse", "--git-path", "index")
+// indexWritten is when the index was written; without one there are no files.
+func indexWritten(ctx context.Context, top string) (time.Time, error) {
+	path, err := gitPath(ctx, top, "index")
 	if err != nil {
-		return false, err
+		return time.Time{}, err
 	}
-	indexPath = strings.TrimSuffix(indexPath, "\n")
-	if !filepath.IsAbs(indexPath) {
-		indexPath = filepath.Join(top, indexPath)
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return time.Time{}, nil
 	}
-	var written time.Time
-	if info, err := os.Stat(indexPath); err == nil {
-		written = info.ModTime()
-	} else if len(files) > 0 {
-		return false, err
+	if err != nil {
+		return time.Time{}, err
 	}
+	return info.ModTime(), nil
+}
+
+// gitPath is where the repository has a file of its own.
+func gitPath(ctx context.Context, top, name string) (string, error) {
+	path, err := local(ctx, top, "rev-parse", "--git-path", name)
+	path = strings.TrimSuffix(path, "\n")
+	if err == nil && !filepath.IsAbs(path) {
+		path = filepath.Join(top, path)
+	}
+	return path, err
+}
+
+func filesChanged(ctx context.Context, top string, files []indexFile, written time.Time, depth int, left *int64) (bool, error) {
 	mode, err := local(ctx, top, "config", "--type=bool", "--default=true", "--get", "core.filemode")
 	if err != nil {
 		return false, err
@@ -223,7 +241,8 @@ func fileChanged(ctx context.Context, root *os.Root, file indexFile, written tim
 	}
 	// A file as young as the index can have changed again since, within the
 	// same tick of the clock. The index keeps 32 bits of a size.
-	if uint32(info.Size()) == uint32(file.size) && info.ModTime().Equal(file.modified) && file.modified.Before(written) {
+	// Size 0 is also git's mark for times that it doesn't trust itself.
+	if file.size != 0 && uint32(info.Size()) == uint32(file.size) && info.ModTime().Equal(file.modified) && file.modified.Before(written) {
 		if at, ok := statusTime(info); !ok || at.Equal(file.touched) {
 			return false, false, nil
 		}

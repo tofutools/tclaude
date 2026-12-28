@@ -361,6 +361,38 @@ func TestHasChanges_ofConvertedFiles(t *testing.T) {
 		write(t, filepath.Join(dir, "run"), "r1\r\n")
 		assert.True(t, changes(t, dir))
 	})
+	for name, tc := range map[string][3]string{ // attributes, stored, there
+		"binary":                     {"", "a\x00b\n", "a\x00b\r\n"},
+		"the older name for -text":   {"*.x -crlf\n", "a\n", "a\r\n"},
+		"a return that ends no line": {"*.x text=auto\n", "a\rb\n", "a\rb\r\n"},
+	} {
+		t.Run("left alone by git: "+name, func(t *testing.T) {
+			dir := repo(t)
+			write(t, filepath.Join(dir, "a.x"), tc[1])
+			write(t, filepath.Join(dir, ".gitattributes"), tc[0])
+			git(t, dir, "add", ".")
+			git(t, dir, "commit", "-qm", "x")
+			git(t, dir, "config", "core.autocrlf", "true")
+			write(t, filepath.Join(dir, "a.x"), tc[2])
+			assert.True(t, changes(t, dir))
+		})
+	}
+	t.Run("attributes without an end", func(t *testing.T) {
+		for _, set := range []func(t *testing.T, dir string){
+			func(t *testing.T, dir string) { git(t, dir, "config", "core.attributesFile", "/dev/zero") },
+			func(t *testing.T, dir string) {
+				path := filepath.Join(dir, ".git", "info", "attributes")
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.Symlink("/dev/zero", path))
+			},
+		} {
+			dir := repo(t)
+			set(t, dir)
+			write(t, filepath.Join(dir, "run"), "r2\n")
+			_, err := HasChanges(context.Background(), dir)
+			assert.Error(t, err)
+		}
+	})
 	t.Run("another filter", func(t *testing.T) {
 		dir := repo(t)
 		write(t, filepath.Join(dir, ".git", "info", "attributes"), "run filter=x eol=crlf\n")
@@ -380,15 +412,46 @@ func TestHasChanges_goesOnlySoDeep(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// A partial clone gets what it lacks from its remote; not for this question.
+// git marks with size 0 an entry whose times it doesn't trust.
+func TestFileChanged_doesNotTrustSizeZero(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	write(t, path, "")
+	info, err := os.Lstat(path)
+	require.NoError(t, err)
+	touched, _ := statusTime(info)
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	defer func() { _ = root.Close() }()
+	left := int64(maxCompared)
+	_, other, err := fileChanged(context.Background(), root, indexFile{mode: "100644", id: "78981922613b2afb6025042ff6bd878ac1994e85",
+		path: "f", modified: info.ModTime(), touched: touched}, info.ModTime().Add(time.Hour), true, &left)
+	require.NoError(t, err)
+	assert.True(t, other)
+}
+
+// A partial clone gets what it lacks from its remote; not for this question,
+// also when git is too old to be told so outright.
 func TestHasChanges_fetchesNothing(t *testing.T) {
+	for _, address := range []string{"ext::%s", "none::x", "_::x"} {
+		for _, newer := range []string{"GIT_NO_LAZY_FETCH=1", "GIT_NO_LAZY_FETCH=0"} {
+			name, _, _ := strings.Cut(address, ":") // git reads a "%" in the folder's name
+			t.Run(name+" "+newer, func(t *testing.T) { fetchesNothing(t, address, newer) })
+		}
+	}
+}
+
+func fetchesNothing(t *testing.T, address, newer string) {
+	before := newerNoFetch
+	newerNoFetch = newer
+	defer func() { newerNoFetch = before }()
 	dir := repo(t)
 	ran := filepath.Join(filepath.Dir(dir), "ran")
 	program := filepath.Join(filepath.Dir(dir), "program")
 	require.NoError(t, os.WriteFile(program, fmt.Appendf(nil, "#!/bin/sh\necho ran >> '%s'\nexit 1\n", ran), 0o755))
 	for _, pair := range [][2]string{
 		{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"}, {"remote.origin.promisor", "true"},
-		{"remote.origin.url", "ext::" + program}, {"protocol.ext.allow", "always"}, {"protocol.allow", "always"},
+		{"remote.origin.url", strings.Replace(address, "%s", program, 1)}, {"alias.remote-none", "!" + program}, {"protocol.ext.allow", "always"}, {"protocol.allow", "always"},
 	} {
 		git(t, dir, "config", pair[0], pair[1])
 	}
@@ -399,10 +462,12 @@ func TestHasChanges_fetchesNothing(t *testing.T) {
 	_, err = HasChanges(context.Background(), dir)
 	assert.Error(t, err)
 	assert.NoFileExists(t, ran)
-	cmd := exec.Command("git", "ls-tree", "HEAD") // the trap itself works
-	cmd.Dir, cmd.Env = dir, Env()
-	_ = cmd.Run()
-	assert.FileExists(t, ran)
+	if address != "_::x" { // the trap itself works
+		cmd := exec.Command("git", "ls-tree", "HEAD")
+		cmd.Dir, cmd.Env = dir, Env()
+		_ = cmd.Run()
+		assert.FileExists(t, ran)
+	}
 }
 
 func TestAtMost(t *testing.T) {

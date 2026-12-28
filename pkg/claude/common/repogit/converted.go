@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -39,13 +40,19 @@ func convertedChanged(ctx context.Context, root *os.Root, top string, files []in
 			!convertsLineEnds(about, strings.TrimSpace(auto) == "true"):
 			return true, nil
 		}
+		// Where the file only might be text, git looks at it and leaves alone
+		// what doesn't seem to be. Here anything odd counts as changed.
+		forced := about["text"] == "set" || (about["text"] == "unspecified" && about["eol"] == "crlf")
 		var length int64
+		odd := false
 		err := readFile(ctx, root, file.path, left, func(content io.Reader, _ int64) (err error) {
-			length, err = io.Copy(io.Discard, &unixLines{in: bufio.NewReader(content)})
+			lines := &unixLines{in: bufio.NewReader(content)}
+			length, err = io.Copy(io.Discard, lines)
+			odd = lines.odd
 			return err
 		})
-		if err != nil {
-			return false, err
+		if err != nil || (odd && !forced) {
+			return err == nil, err
 		}
 		var id string
 		err = readFile(ctx, root, file.path, left, func(content io.Reader, _ int64) error {
@@ -61,23 +68,26 @@ func convertedChanged(ctx context.Context, root *os.Root, top string, files []in
 
 func convertsLineEnds(about map[string]string, auto bool) bool {
 	text, eol := about["text"], about["eol"]
-	if text == "unset" {
+	if text == "unset" || about["crlf"] != "unspecified" { // crlf: the older name for text
 		return false
 	}
 	return eol == "crlf" || (eol == "unspecified" && auto)
 }
 
 func attributesOf(ctx context.Context, top string, files []indexFile) (map[string]map[string]string, error) {
+	if err := attributesReadable(ctx, top); err != nil {
+		return nil, err
+	}
 	var paths strings.Builder
 	for _, file := range files {
 		paths.WriteString(file.path + "\x00")
 	}
-	out, err := localWith(ctx, top, paths.String(), "check-attr", "--stdin", "-z", "filter", "text", "eol", "working-tree-encoding")
+	out, err := localWith(ctx, top, paths.String(), "check-attr", "--stdin", "-z", "filter", "text", "eol", "crlf", "working-tree-encoding")
 	if err != nil {
 		return nil, err
 	}
 	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	if len(fields) != len(files)*4*3 {
+	if len(fields) != len(files)*5*3 {
 		return nil, errors.New("git check-attr answered in a form that is not known")
 	}
 	about := map[string]map[string]string{}
@@ -88,6 +98,37 @@ func attributesOf(ctx context.Context, top string, files []indexFile) (map[strin
 		about[fields[i]][fields[i+1]] = fields[i+2]
 	}
 	return about, nil
+}
+
+const maxAttributes = 4 << 20
+
+// attributesReadable: git reads a line of these files whole, however long, and
+// they can be a link to something without an end.
+func attributesReadable(ctx context.Context, top string) error {
+	own, err := gitPath(ctx, top, "info/attributes")
+	if err != nil {
+		return err
+	}
+	named, err := local(ctx, top, "config", "--type=path", "--default=", "--get", "core.attributesFile")
+	if err != nil {
+		return err
+	}
+	for _, path := range []string{own, strings.TrimSuffix(named, "\n")} {
+		if path == "" {
+			continue
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(top, path)
+		}
+		info, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxAttributes {
+			return errors.Join(errors.New("the attributes are in no ordinary file"), err)
+		}
+	}
+	return nil
 }
 
 // maxNote is more than any note of Git LFS has.
@@ -147,8 +188,12 @@ func keptByLFSChanged(ctx context.Context, root *os.Root, top string, files []in
 	return false, nil
 }
 
-// unixLines reads with "\r\n" as "\n".
-type unixLines struct{ in *bufio.Reader }
+// unixLines reads with "\r\n" as "\n". odd: there was something else that text
+// seldom has, such as a NUL or a "\r" alone.
+type unixLines struct {
+	in  *bufio.Reader
+	odd bool
+}
 
 func (r *unixLines) Read(p []byte) (int, error) {
 	for n := range p {
@@ -161,6 +206,7 @@ func (r *unixLines) Read(p []byte) (int, error) {
 				b, _ = r.in.ReadByte()
 			}
 		}
+		r.odd = r.odd || b == 0x7f || (b < ' ' && b != '\n' && b != '\t')
 		p[n] = b
 	}
 	return len(p), nil

@@ -94,9 +94,7 @@ func localWith(ctx context.Context, dir, input string, args ...string) (string, 
 	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(input)
-	// GIT_ALLOW_PROTOCOL goes before every protocol.<name>.allow, and no
-	// transport has this name. GIT_NO_LAZY_FETCH says the same to newer gits.
-	cmd.Env = append(Env(), "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(Env(), noTransport, newerNoFetch, "GIT_OPTIONAL_LOCKS=0")
 	cmd.WaitDelay = 2 * time.Second
 	out, problem := atMost{left: maxOutput}, atMost{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = &out, &problem
@@ -116,6 +114,14 @@ func localWith(ctx context.Context, dir, input string, args ...string) (string, 
 	}
 	return out.text.String(), nil
 }
+
+// noTransport goes before every protocol.<name>.allow. The one transport it
+// allows can't be: any name of letters could be a helper, git-remote-<name>,
+// which an alias can define, but no key in a configuration has a "_".
+const noTransport = "GIT_ALLOW_PROTOCOL=_"
+
+// newerNoFetch says the same to a git that knows it.
+var newerNoFetch = "GIT_NO_LAZY_FETCH=1"
 
 const maxOutput = 256 << 20
 
