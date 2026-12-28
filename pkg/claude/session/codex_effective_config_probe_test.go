@@ -118,39 +118,23 @@ func TestCodexEffectiveConfigLookPathNamesCandidateItCannotExamine(t *testing.T)
 	assert.NotContains(t, err.Error(), "not found in the launch PATH")
 }
 
-// A relative PATH entry means "relative to the process that uses it", and that
-// process is the launch, not this one. Resolving it against the parent's cwd
-// would inspect one codex and let the launch run a different one.
-func TestCodexEffectiveConfigLookPathResolvesRelativeEntryFromLaunchCwd(t *testing.T) {
-	parent := t.TempDir()
-	launch := t.TempDir()
-	decoy := writeCodexStub(t, filepath.Join(parent, "bin"), 0o755, codexStubBody)
-	want := writeCodexStub(t, filepath.Join(launch, "bin"), 0o755, codexStubBody)
-	t.Chdir(parent)
-
-	resolved, err := codexEffectiveConfigLookPath(launch, "bin")
-	require.NoError(t, err)
-	assert.Equal(t, want, resolved)
-	assert.NotEqual(t, decoy, resolved,
-		"a relative PATH entry must not resolve against the parent process cwd")
-}
-
-// Candidates come back absolute. An empty PATH element must not collapse to the
-// bare name "codex", which exec would resolve against the PARENT process PATH.
-func TestCodexEffectiveConfigLookPathReturnsAbsoluteCandidate(t *testing.T) {
-	launch := t.TempDir()
-	want := writeCodexStub(t, launch, 0o755, codexStubBody)
+// Only a program in an absolute folder is started, as for exec.LookPath. One that
+// the pane's shell would find before it, in the project, is refused by name.
+func TestCodexEffectiveConfigLookPathCountsAbsoluteFoldersOnly(t *testing.T) {
+	project, empty, installed := t.TempDir(), t.TempDir(), t.TempDir()
+	writeCodexStub(t, project, 0o755, codexStubBody)
+	writeCodexStub(t, filepath.Join(project, "bin"), 0o755, codexStubBody)
+	want := writeCodexStub(t, installed, 0o755, codexStubBody)
 	t.Chdir(t.TempDir())
-
-	// A lone separator is two EMPTY entries, which is the case that used to
-	// collapse to the bare name; a wholly empty PATH is a different branch that
-	// defers to exec.LookPath.
-	for _, entry := range []string{string(os.PathListSeparator), "."} {
-		resolved, err := codexEffectiveConfigLookPath(launch, entry)
-		require.NoErrorf(t, err, "PATH entry %q", entry)
-		assert.Truef(t, filepath.IsAbs(resolved),
-			"PATH entry %q resolved to non-absolute %q", entry, resolved)
-		assert.Equalf(t, want, resolved, "PATH entry %q", entry)
+	sep := string(os.PathListSeparator)
+	for _, entry := range []string{"", ".", "bin", "./bin"} {
+		_, err := codexEffectiveConfigLookPath(project, entry+sep+installed)
+		assert.ErrorContains(t, err, "relative to the project", "PATH entry %q", entry)
+		for cwd, path := range map[string]string{project: installed + sep + entry, empty: entry + sep + installed} {
+			resolved, err := codexEffectiveConfigLookPath(cwd, path)
+			require.NoError(t, err)
+			assert.Equal(t, want, resolved, "PATH %q", path)
+		}
 	}
 }
 

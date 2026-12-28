@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // SandboxCapabilityReopenUnderDeny is the stable wire kind for refusing the
@@ -173,6 +174,7 @@ func codexExecutableIdentity() (string, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd.Dir = executil.NeutralDir
 	cmd.Env = []string{"HOME=/", "CODEX_HOME=/", "PATH=" + os.Getenv("PATH")}
 	version, err := cmd.Output()
 	if err != nil {

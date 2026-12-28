@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 const (
@@ -28,7 +29,9 @@ type copilotQuotaDeps struct {
 var defaultCopilotQuotaDeps = copilotQuotaDeps{
 	lookPath: exec.LookPath,
 	commandOutput: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Dir = executil.NeutralDir
+		return cmd.CombinedOutput()
 	},
 	fetchQuota: fetchCopilotQuota,
 	now:        time.Now,

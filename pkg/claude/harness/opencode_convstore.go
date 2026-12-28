@@ -18,6 +18,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/opencodeapi"
 	"golang.org/x/sync/errgroup"
 )
@@ -177,7 +178,8 @@ var openCodeIsolation = []string{
 // openCodeCLIEnvironment is the environment of a CLI run tclaude starts itself.
 // Such a run is outside any sandbox, and the project directory and an agent's
 // private state are both writable by that agent, so nothing there may be loaded
-// as config. A run against private state takes only its data directory; the
+// as config, and the git that OpenCode asks about the project fetches nothing.
+// A run against private state takes only its data directory; the
 // agent's config, cache and state are replaced by fresh directories, removed by
 // the returned cleanup.
 //
@@ -192,7 +194,7 @@ func openCodeCLIEnvironment(environment []string) ([]string, func(), error) {
 		}
 	}
 	if data == "" {
-		return append(env, environment...), func() {}, nil
+		return append(append(env, environment...), repogit.NoFetch()...), func() {}, nil
 	}
 	fresh, err := os.MkdirTemp("", "tclaude-opencode-cli-*")
 	if err != nil {
@@ -208,7 +210,7 @@ func openCodeCLIEnvironment(environment []string) ([]string, func(), error) {
 		}
 		env = append(env, name+"="+path)
 	}
-	return env, cleanup, nil
+	return append(env, repogit.NoFetch()...), cleanup, nil
 }
 
 // listOpenCodeSessions deliberately uses the supported CLI instead of reading

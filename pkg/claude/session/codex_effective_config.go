@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -545,7 +546,8 @@ func sortedEnvironment(environment map[string]string) []string {
 }
 
 // codexEffectiveConfigLookPath resolves the Codex binary against the launch
-// PATH rather than the parent process's. It walks the entries itself instead of
+// PATH rather than the parent process's, in absolute folders only. It walks the
+// entries itself instead of
 // swapping os.Environ around exec.LookPath, because a launch preflight can run
 // concurrently with others and must not mutate process-global state.
 //
@@ -564,13 +566,16 @@ var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
 	}
 	var unusable []string
 	for _, dir := range filepath.SplitList(path) {
-		if dir == "" {
-			dir = "."
-		}
-		candidate, err := codexPathCandidate(cwd, dir)
-		if err != nil {
+		// As exec.LookPath: a program in a folder of the project isn't started.
+		// Passing over it would check another one than the pane's shell finds.
+		if !filepath.IsAbs(dir) {
+			found := filepath.Join(cwd, dir, "codex")
+			if info, err := os.Stat(found); err == nil && !info.IsDir() && codexExecutableAccess(found) == nil {
+				return "", fmt.Errorf("PATH finds %q in %q, a folder relative to the project: write that folder's whole path in PATH (or in the environment of the agent's profile), or put the installed %q before it", "codex", cmp.Or(dir, "."), "codex")
+			}
 			continue
 		}
+		candidate := filepath.Join(dir, "codex")
 		// A permission answer — from the stat as much as from the access
 		// check — is the operator's problem and has to be reported as one. A
 		// directory on the way to the candidate that this process may not
@@ -610,28 +615,6 @@ var codexEffectiveConfigLookPath = func(cwd, path string) (string, error) {
 	}
 	return "", fmt.Errorf(
 		"%q not found in the launch PATH", "codex")
-}
-
-// codexPathCandidate resolves one PATH entry's codex to an absolute path,
-// against the LAUNCH working directory rather than this process's.
-//
-// A relative PATH entry means "relative to the process that uses it", and that
-// process is the launch, not the daemon running this preflight — resolving it
-// here against the parent's cwd would inspect one file while the launch runs
-// another, which defeats the point of reading the Codex the launch will get.
-// The absolute result also matters for a different reason: filepath.Join cleans
-// a leading "./" away entirely, so an empty PATH element would otherwise yield
-// the bare name "codex", and exec resolves a name with no separator against the
-// PARENT process PATH — the thing this walk exists to avoid.
-func codexPathCandidate(cwd, dir string) (string, error) {
-	candidate := filepath.Join(dir, "codex")
-	if filepath.IsAbs(candidate) {
-		return candidate, nil
-	}
-	if launchDir := strings.TrimSpace(cwd); filepath.IsAbs(launchDir) {
-		return filepath.Join(launchDir, candidate), nil
-	}
-	return filepath.Abs(candidate)
 }
 
 // boundedBuffer keeps only the tail of a stream. Codex can be chatty on stderr

@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 )
 
 // trackedprs.go backs the colleague tabs of the footer's PR popover: the
@@ -614,6 +615,7 @@ func liveTrackedPRGraphQL(args []string) (out []byte, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), trackedPRSearchTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Dir = executil.NeutralDir
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err = cmd.Output()

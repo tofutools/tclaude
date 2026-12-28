@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
+	"github.com/tofutools/tclaude/pkg/common/executil"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -51,6 +52,7 @@ func output(parent context.Context, binary string, args ...string) string {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Dir = executil.NeutralDir
 	configureProbeProcess(cmd)
 	var b limitedOutput
 	cmd.Stdout = &b

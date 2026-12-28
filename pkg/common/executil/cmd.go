@@ -11,6 +11,10 @@ import (
 // DefaultGracePeriod is the time between SIGTERM and SIGKILL.
 const DefaultGracePeriod = 5 * time.Second
 
+// NeutralDir is where a program runs that needs no folder of its own, such as a
+// version check: there on every machine, no project, and no agent can write it.
+const NeutralDir = "/"
+
 // Cmd wraps exec.Cmd with graceful shutdown: on context cancellation, SIGTERM is sent
 // to the process and its children (process group). If they don't exit within GracePeriod,
 // SIGKILL is sent to the entire group.

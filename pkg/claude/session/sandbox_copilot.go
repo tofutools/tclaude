@@ -158,8 +158,8 @@ func copilotLaunchExecutable(environment map[string]string) string {
 		return ""
 	}
 	for _, dir := range filepath.SplitList(path) {
-		if strings.TrimSpace(dir) == "" {
-			continue
+		if !filepath.IsAbs(dir) {
+			continue // as in codexEffectiveConfigLookPath
 		}
 		candidate := filepath.Join(dir, binary)
 		info, err := os.Stat(candidate)
