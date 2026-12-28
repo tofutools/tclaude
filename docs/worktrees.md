@@ -45,6 +45,28 @@ agent spawn --worktree` and friends — see
 folder that holds its repository, so this is how an agent gets a sibling
 worktree: the daemon creates it on the agent's behalf.
 
+### Hooks and filters of the repository
+
+When tclaude itself runs git (a worktree for an agent, a pull or sync from the
+dashboard), that happens outside the sandbox, with your rights. A hook, or a
+filter, SSH command or LFS setting from the repository's own config, runs there
+only once you allow it:
+
+- What was left out is named where it happens, with **Look and allow**: in the
+  form for a new agent before you start it, in the git dialog, and in the answer
+  of `tclaude agent spawn` (`git_left_out` with `--json`). Nothing waits for it.
+- The dialog shows the whole content, what changed since you last allowed it, and
+  what it seems to call besides itself, which your approval doesn't cover.
+- An approval is for that repository, with all its worktrees, and exactly that
+  content. Changed content is off again. What is longer than 64 KiB or isn't
+  text can't be allowed.
+- Only you can allow it, in the dashboard of the machine that has the repository:
+  no agent and no linked machine can.
+- **Config → Git & forges** lists what is allowed, with **Take back**.
+
+Your own git settings (`~/.gitconfig`, `/etc/gitconfig`) count as before, and
+Git LFS's usual setup isn't asked about.
+
 ## Restoring a worktree
 
 ```bash
