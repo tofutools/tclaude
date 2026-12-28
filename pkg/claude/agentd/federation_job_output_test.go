@@ -2,11 +2,14 @@ package agentd
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -108,4 +111,66 @@ func TestIncrementalJobOutputPreservesSplitUTF8AndBoundsSmallWrites(t *testing.T
 	}
 	require.Equal(t, []byte{0xe2, 0x82, 0xac, 0xff, 0x00}, stdout.Bytes())
 	require.Equal(t, bytes.Repeat([]byte("x"), 300), stderr.Bytes())
+}
+
+// endsAfterRead lets happen what may happen between reading to the end of the live file and
+// asking for the job's state: the last output is written, and the job ends.
+type endsAfterRead struct {
+	io.Reader
+	end func()
+}
+
+func (r *endsAfterRead) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err == io.EOF && r.end != nil {
+		r.end()
+		r.end = nil
+	}
+	return n, err
+}
+
+func TestTailJobFrames_LastOutputBeforeTheEnd(t *testing.T) {
+	for _, state := range []string{"completed", "failed", "canceled", "timeout", "unknown"} {
+		t.Run(state, func(t *testing.T) {
+			setupTestDB(t)
+			require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: "peer", PubKey: []byte("key"), Label: "peer"}))
+			j := &db.FederationJob{ID: "job", Direction: "in", Peer: "peer", State: "running", Request: json.RawMessage(`{}`), ExpiresAt: time.Now().Add(time.Hour)}
+			require.NoError(t, db.InsertFederationJob(j))
+			path := filepath.Join(testutil.CanonicalTempDir(t), "live.frames")
+			file, err := os.Create(path)
+			require.NoError(t, err)
+			defer file.Close()
+			live := jobstream.NewEncoder(file)
+			_, err = live.Write(jobstream.Stdout, []byte("early"))
+			require.NoError(t, err)
+			reader, err := os.Open(path)
+			require.NoError(t, err)
+			defer reader.Close()
+
+			var sent bytes.Buffer
+			err = tailJobFrames(context.Background(), &endsAfterRead{Reader: reader, end: func() {
+				_, err := live.Write(jobstream.Stderr, []byte("late"))
+				require.NoError(t, err)
+				require.NoError(t, db.TransitionFederationJob(j.ID, "running", state, nil))
+			}}, j, &sent)
+			if state == "unknown" {
+				require.Error(t, err, "nobody may take this for a clean end")
+			} else {
+				require.NoError(t, err)
+			}
+
+			var stdout, stderr bytes.Buffer
+			cursor := jobstream.Cursor{}
+			for {
+				frame, err := jobstream.Read(&sent)
+				if err == io.EOF {
+					break
+				}
+				require.NoError(t, err)
+				require.NoError(t, cursor.Apply(frame, &stdout, &stderr))
+			}
+			require.Equal(t, "early", stdout.String())
+			require.Equal(t, "late", stderr.String())
+		})
+	}
 }
