@@ -1416,7 +1416,7 @@ func handleDashboardHumanMessagesDelete(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		removeHumanMessageAttachmentPaths(paths)
-		humanMessagesEnded(body.IDs, "Deleted in Messages", mirrorActorOperator)
+		humanMessagesEnded(body.IDs, "Deleted in Messages", core.MirrorActorOperator)
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 		return
 	}
@@ -1430,7 +1430,7 @@ func handleDashboardHumanMessagesDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	removeHumanMessageAttachmentPaths(paths)
-	humanMessagesEnded([]int64{body.ID}, "Deleted in Messages", mirrorActorOperator)
+	humanMessagesEnded([]int64{body.ID}, "Deleted in Messages", core.MirrorActorOperator)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 }
 

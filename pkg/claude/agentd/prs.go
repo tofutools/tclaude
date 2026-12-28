@@ -819,7 +819,7 @@ func githubPRRefFromURL(rawURL string) (githubPRRef, bool) {
 	if err != nil || !strings.EqualFold(u.Host, "github.com") {
 		return githubPRRef{}, false
 	}
-	segs := pathSegments(u.Path)
+	segs := core.PathSegments(u.Path)
 	if len(segs) < 4 || segs[0] == "" || segs[1] == "" ||
 		segs[2] != "pull" || !isAllDigits(segs[3]) ||
 		!isGitHubOwnerSlug(segs[0]) || !isGitHubRepoSlug(segs[1]) {

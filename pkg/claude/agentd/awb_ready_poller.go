@@ -378,12 +378,12 @@ func (w awbReadyWorker) tickDispatch(ctx context.Context, dispatch *db.AWBReadyD
 	if err != nil {
 		return err
 	}
-	if !containsFold(issue.Assignees, w.session.policy.Username) {
+	if !core.ContainsFold(issue.Assignees, w.session.policy.Username) {
 		claimed, claimErr := w.claim(ctx, dispatch.IssueID)
 		if claimErr != nil {
 			return claimErr
 		}
-		if !containsFold(claimed.Assignees, w.session.policy.Username) {
+		if !core.ContainsFold(claimed.Assignees, w.session.policy.Username) {
 			return fmt.Errorf("AWB claim response did not assign issue to configured account")
 		}
 	}
@@ -795,15 +795,6 @@ func internalHumanJSON(handler http.HandlerFunc, path string, in, out any) error
 	}
 	return nil
 }
-func containsFold(values []string, want string) bool {
-	for _, v := range values {
-		if strings.EqualFold(v, want) {
-			return true
-		}
-	}
-	return false
-}
-
 func (w awbReadyWorker) audit(verb, issue string, status int) {
 	w.auditDetail(verb, issue, status, "")
 }

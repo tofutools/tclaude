@@ -70,10 +70,9 @@ const (
 )
 
 var (
-	drawingBoardIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	elementIDPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	drawingBoardColor     = regexp.MustCompile(`^(#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|transparent)$`)
-	pngMagic              = []byte("\x89PNG\r\n\x1a\n")
+	elementIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	drawingBoardColor = regexp.MustCompile(`^(#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|transparent)$`)
+	pngMagic          = []byte("\x89PNG\r\n\x1a\n")
 )
 
 var (
@@ -410,7 +409,7 @@ func writeDrawingBoardStoreError(w http.ResponseWriter, err error) {
 // drawingBoardPathID reads and checks the {id} path value.
 func drawingBoardPathID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id := r.PathValue("id")
-	if !drawingBoardIDPattern.MatchString(id) {
+	if !core.DrawingBoardIDPattern.MatchString(id) {
 		writeError(w, http.StatusNotFound, "not_found", "drawing board not found")
 		return "", false
 	}
@@ -534,7 +533,7 @@ func createDrawingBoard(w http.ResponseWriter, rawID, rawTitle, group, by, agent
 	if id == "" {
 		id = drawingBoardIDFromTitle(title)
 	}
-	if !drawingBoardIDPattern.MatchString(id) {
+	if !core.DrawingBoardIDPattern.MatchString(id) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "drawing board id must match [a-z0-9][a-z0-9-]{0,63}")
 		return nil, false
 	}

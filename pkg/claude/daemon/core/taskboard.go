@@ -156,3 +156,20 @@ func Rfc3339(t time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
+
+const PermTaskboardRead = "taskboard.read"
+
+const PermTaskboardWrite = "taskboard.write"
+
+const PermTaskboardManage = "taskboard.manage"
+
+// PermTaskboardColumns manages a board's columns: add, rename, reorder,
+// remove, hide, show, cordon and uncordon (taskboard_columns.go).
+// taskboard.manage implies it (permissionUmbrellaFor).
+const PermTaskboardColumns = "taskboard.columns"
+
+// PermTaskboardTransfer moves or clones a task into a group's board from
+// another group (tclaude agent taskboard move-to-group).
+const PermTaskboardTransfer = "taskboard.transfer"
+
+const PermSelfTaskboard = "self.taskboard"

@@ -103,7 +103,7 @@ func drawingFileName(name, board string) (string, error) {
 	default:
 		return "", fmt.Errorf("a drawing is attached as a .png, not %s", ext)
 	}
-	clean, _, err := fedAttachmentName(name)
+	clean, _, err := core.FedAttachmentName(name)
 	return clean, err
 }
 
@@ -141,7 +141,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 	} else if !requireTaskboardTaskChange(w, r, g, t) {
 		return
 	}
-	if !drawingBoardIDPattern.MatchString(req.Board) {
+	if !core.DrawingBoardIDPattern.MatchString(req.Board) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "board must be a drawing board id")
 		return
 	}

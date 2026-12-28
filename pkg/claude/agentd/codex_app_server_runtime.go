@@ -21,6 +21,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
@@ -175,7 +176,7 @@ func prepareCodexAppServerRuntime(args *clcommon.SpawnArgs) error {
 		return fmt.Errorf("write one-shot Codex TUI capability handoff: %w", err)
 	}
 	runtime := db.CodexAppServerRuntime{
-		Generation: generation, LaunchID: firstNonEmpty(args.Label, args.ConvID),
+		Generation: generation, LaunchID: core.FirstNonEmpty(args.Label, args.ConvID),
 		AgentID: owner, ConvID: args.ConvID, SocketPath: args.CodexAppServerSocket,
 		State: db.CodexAppServerWarming,
 	}
@@ -246,15 +247,6 @@ func codexAppServerClientOptions(runtime db.CodexAppServerRuntime) (*codexappser
 		return nil, err
 	}
 	return &codexappserver.Options{CodexVersion: runtime.CodexVersion, BearerToken: token}, nil
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return "unknown"
 }
 
 func failPreparedCodexAppServerRuntime(args clcommon.SpawnArgs, cause error) {

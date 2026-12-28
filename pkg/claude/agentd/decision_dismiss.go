@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Dismissing decisions (notify-human --option ...) that are no longer
@@ -24,7 +25,6 @@ import (
 // dismissing its own decisions is told by the command's output instead.
 
 const maxDismissIDs = 500
-const maxDismissReasonLen = 2048
 
 type decisionDismissResult struct {
 	ID        int64  `json:"id"`
@@ -86,7 +86,7 @@ func dismissDecisions(ids []int64, by, reason string, mine func(*db.HumanMessage
 		results = append(results, res)
 	}
 	for _, m := range dismissed {
-		why, actor := "Dismissed in Messages", mirrorActorOperator
+		why, actor := "Dismissed in Messages", core.MirrorActorOperator
 		if by == db.HumanDismissedByAgent {
 			why, actor = "Withdrawn by its asker", "agent:"+m.FromAgent
 		}
@@ -165,8 +165,8 @@ func decodeDecisionDismiss(w http.ResponseWriter, r *http.Request) (*decisionDis
 		return nil, false
 	}
 	body.Reason = strings.TrimSpace(body.Reason)
-	if len(body.Reason) > maxDismissReasonLen {
-		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("reason too long: %d bytes, max %d", len(body.Reason), maxDismissReasonLen))
+	if len(body.Reason) > core.MaxDismissReasonLen {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("reason too long: %d bytes, max %d", len(body.Reason), core.MaxDismissReasonLen))
 		return nil, false
 	}
 	if len(body.IDs) > maxDismissIDs {

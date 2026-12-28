@@ -1,6 +1,8 @@
 package core
 
 import (
+	"strings"
+
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -28,4 +30,13 @@ func LiveAWBReadyAgentSettled(agentID string) (bool, error) {
 		return false, err
 	}
 	return row == nil || row.Status == session.StatusIdle || row.Status == session.StatusExited, nil
+}
+
+func ContainsFold(values []string, want string) bool {
+	for _, v := range values {
+		if strings.EqualFold(v, want) {
+			return true
+		}
+	}
+	return false
 }

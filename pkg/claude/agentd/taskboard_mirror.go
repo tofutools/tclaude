@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -31,11 +30,6 @@ import (
 // The question lands on the board of the group taskboardMirrorGroup picks, on
 // the asker's current task there, or on a new question task for the
 // operator. Mirroring fails soft: the original is never held up by it.
-
-const (
-	mirrorActorOperator = "human:operator"
-	mirrorActorSystem   = "system"
-)
 
 // taskboardMirrorGroup is the group whose board a mirrored question of
 // agentID lands on: hint (the group the original names) if the agent is a
@@ -83,8 +77,6 @@ func taskboardMirrorGroup(agentID, hint string) *db.AgentGroup {
 func notifyQuestionSource(id int64) string {
 	return db.GroupTaskQuestionSourceNotify + strconv.FormatInt(id, 10)
 }
-
-func approvalQuestionSource(id string) string { return db.GroupTaskQuestionSourceApproval + id }
 
 // humanMessageQuestion is what a notify-human message asks the operator, or
 // nil for one that asks nothing: a decision (options), or a message whose
@@ -154,7 +146,7 @@ func humanMessageAnswered(orig *db.HumanMessage, choice int, text string) {
 	if r := []rune(text); len(r) > db.GroupTaskAnswerTextMax {
 		text = string(r[:db.GroupTaskAnswerTextMax-1]) + "…"
 	}
-	if _, _, err := db.AnswerGroupTaskQuestionBySource(notifyQuestionSource(orig.ID), picked, text, mirrorActorOperator, false); err != nil {
+	if _, _, err := db.AnswerGroupTaskQuestionBySource(notifyQuestionSource(orig.ID), picked, text, core.MirrorActorOperator, false); err != nil {
 		slog.Warn("taskboard mirror: record a notify-human answer", "message", orig.ID, "err", err)
 	}
 }
@@ -169,113 +161,34 @@ func humanMessagesEnded(ids []int64, why, actor string) {
 	}
 }
 
-// Option keys of a mirrored --ask-human prompt: the decisions of
-// POST /api/access-requests/{id}/decision.
-const (
-	approvalPickApprove      = "approve"
-	approvalPickAlways       = "always"
-	approvalPickAlwaysScoped = "always_scoped"
-	approvalPickDeny         = "deny"
-)
-
-// approvalFactsOnBoard is how long what approving does may be for the board's question, whose
-// text ends at GroupTaskQuestionBodyMax.
-const approvalFactsOnBoard = 4 << 10
-
-// approvalQuestion is the board's question for an agent's pending
-// --ask-human prompt: Allow, Always allow (where the prompt offers it,
-// scoped or not), Deny. nil when what it does is too long to be shown there: it is asked
-// where it can be read whole.
-func approvalQuestion(req *approvalRequest) *db.GroupTaskQuestion {
-	// A title can be anything: it gets no lines of its own, and what approving does comes first.
-	who := clipRunes(onOneLine(cmp.Or(req.convTitle, req.agentID)), 80)
-	title := fmt.Sprintf("%s asks for %s", who, req.perm)
-	var ctx []string
-	// Indented, so that it is shown as it is.
-	facts := req.facts()
-	if len(facts) > approvalFactsOnBoard {
-		return nil
-	}
-	if facts != "" {
-		ctx = append(ctx, "What approving does:\n\n    "+strings.ReplaceAll(facts, "\n", "\n    "))
-	}
-	if req.targetGroup != "" {
-		ctx = append(ctx, "Group: "+req.targetGroup)
-	}
-	if req.targetConvID != "" {
-		ctx = append(ctx, "On: "+clipRunes(onOneLine(cmp.Or(req.targetConvTitle, req.targetConvID)), 80))
-	}
-	if req.scopeDisplay != "" {
-		ctx = append(ctx, "Scope: "+req.scopeDisplay)
-	}
-	if req.method != "" || req.path != "" {
-		ctx = append(ctx, "Request: `"+strings.TrimSpace(req.method+" "+req.path)+"`")
-	}
-	ctx = append(ctx, "Unanswered, it is denied when it times out. It is also in Messages → Access requests.")
-	opts := []db.GroupTaskQuestionOption{{Key: approvalPickApprove, Label: "Allow", Description: "this request only"}}
-	if req.autoGrantable {
-		opts = append(opts, db.GroupTaskQuestionOption{Key: approvalPickAlways, Label: "Always allow",
-			Description: "grant " + req.perm + " to this agent"})
-		if req.scopeJSON != "" && isScopedAutoGrantableSlug(req.perm) {
-			opts = append(opts, db.GroupTaskQuestionOption{Key: approvalPickAlwaysScoped, Label: "Always allow, scoped",
-				Description: core.TruncateBytes("grant "+req.perm+" for "+req.scopeDisplay, db.GroupTaskQuestionDescMax)})
-		}
-	}
-	opts = append(opts, db.GroupTaskQuestionOption{Key: approvalPickDeny, Label: "Deny"})
-	return &db.GroupTaskQuestion{Title: title, Body: strings.Join(ctx, "\n\n"), Options: opts,
-		Source: approvalQuestionSource(req.id)}
-}
-
-// mirrorApproval puts an agent's pending --ask-human prompt on the board. A
-// linked node's access request is this node's operator's alone: not mirrored.
-func mirrorApproval(req *approvalRequest) {
-	if req == nil || req.peerAccess != nil || req.agentID == "" {
-		return
-	}
-	g := taskboardMirrorGroup(req.agentID, req.targetGroup)
+// mirrorQuestion puts the question that agentID asked elsewhere on the board of the group that
+// taskboardMirrorGroup picks. question is asked for only when there is one; nil is not mirrored.
+func mirrorQuestion(agentID, hint string, question func() *db.GroupTaskQuestion) {
+	g := taskboardMirrorGroup(agentID, hint)
 	if g == nil {
 		return
 	}
-	q := approvalQuestion(req)
+	q := question()
 	if q == nil {
 		return
 	}
-	if _, _, err := db.MirrorGroupTaskQuestion(g.ID, req.agentID, q); err != nil {
-		slog.Warn("taskboard mirror: --ask-human prompt", "request", req.id, "group", g.Name, "err", err)
+	if _, _, err := db.MirrorGroupTaskQuestion(g.ID, agentID, q); err != nil {
+		slog.Warn("taskboard mirror: put a question on the board", "source", q.Source, "group", g.Name, "err", err)
 	}
 }
 
-// approvalResolved records on the board how an agent's --ask-human prompt
-// ended, whoever decided it. A question task made for it is archived.
-func approvalResolved(req *approvalRequest, outcome string) {
-	if req == nil || req.peerAccess != nil {
-		return
-	}
-	source := approvalQuestionSource(req.id)
-	pick, closed := "", "Timed out: denied"
-	switch outcome {
-	case "timed out":
-	case approvalWithdrawn:
-		closed = "Withdrawn: the agent stopped waiting"
-	case "approved":
-		pick = approvalPickApprove
-	case "always":
-		pick = approvalPickAlways
-	case "always (scoped)":
-		pick = approvalPickAlwaysScoped
-	case "declined":
-		pick = approvalPickDeny
-	default:
-		slog.Warn("taskboard mirror: an --ask-human outcome without a board answer", "request", req.id, "outcome", outcome)
-	}
+// mirroredQuestionEnded records on the board how the original of the question
+// with this source ended: with the operator's pick, or, without one, closed
+// for the reason why. A question task made for it is archived.
+func mirroredQuestionEnded(source, pick, why string) {
 	var err error
 	if pick == "" {
-		err = db.CloseGroupTaskQuestionBySource(source, closed, mirrorActorSystem, true)
+		err = db.CloseGroupTaskQuestionBySource(source, why, core.MirrorActorSystem, true)
 	} else {
-		_, _, err = db.AnswerGroupTaskQuestionBySource(source, []string{pick}, "", mirrorActorOperator, true)
+		_, _, err = db.AnswerGroupTaskQuestionBySource(source, []string{pick}, "", core.MirrorActorOperator, true)
 	}
 	if err != nil {
-		slog.Warn("taskboard mirror: record an --ask-human outcome", "request", req.id, "outcome", outcome, "err", err)
+		slog.Warn("taskboard mirror: record how a question ended", "source", source, "pick", pick, "err", err)
 	}
 }
 
@@ -285,10 +198,10 @@ func approvalResolved(req *approvalRequest, outcome string) {
 func sweepMirroredApprovals() {
 	live := func(source string) bool {
 		id, ok := strings.CutPrefix(source, db.GroupTaskQuestionSourceApproval)
-		return ok && pendingApproval(id) != nil
+		return ok && approvalIsPending(id)
 	}
 	if err := db.CloseGroupTaskQuestionsBySourcePrefix(db.GroupTaskQuestionSourceApproval,
-		"Expired: the daemon restarted", mirrorActorSystem, true, live); err != nil {
+		"Expired: the daemon restarted", core.MirrorActorSystem, true, live); err != nil {
 		slog.Warn("taskboard mirror: close the last run's --ask-human prompts", "err", err)
 	}
 }
@@ -298,7 +211,7 @@ func sweepMirroredApprovals() {
 // as it takes it. Only the operator answers it here, as there; a linked node
 // answers the original in this node's human inbox, under its rules.
 func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *db.GroupTaskQuestion, picked []string, text string, dismiss bool) {
-	if taskboardActor(r) != mirrorActorOperator || taskboardPeerAuthor(r) != "" {
+	if taskboardActor(r) != core.MirrorActorOperator || taskboardPeerAuthor(r) != "" {
 		writeError(w, http.StatusForbidden, "operator_only",
 			fmt.Sprintf("Q%d mirrors %s: only the operator answers it, here or where it was asked", q.N, q.Source))
 		return
@@ -346,7 +259,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		if _, fail := replyHumanMessage(r.Context(), core.HumanMessageReply{ID: id, Body: text, Choice: choice}); fail != nil {
 			switch fail.Code {
 			case "not_found":
-				humanMessagesEnded([]int64{id}, "Deleted in Messages", mirrorActorSystem)
+				humanMessagesEnded([]int64{id}, "Deleted in Messages", core.MirrorActorSystem)
 			case "decided", "dismissed":
 				syncMirroredHumanMessage(id)
 			}
@@ -359,18 +272,8 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 			writeError(w, http.StatusBadRequest, "invalid_arg", "an access request takes a pick, no text")
 			return
 		}
-		req := pendingApproval(id)
-		if req == nil {
-			writeError(w, http.StatusConflict, "not_pending", "the access request is decided or expired already")
-			return
-		}
-		sent, fail := decideApproval(req, key)
-		if fail != nil {
+		if fail := answerApprovalFromBoard(id, key); fail != nil {
 			fail.Write(w)
-			return
-		}
-		if !sent {
-			writeError(w, http.StatusConflict, "decided", "the access request was decided already")
 			return
 		}
 	default:
@@ -395,14 +298,14 @@ func dismissMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.Agent
 		return
 	}
 	why = strings.TrimSpace(why)
-	if len(why) > maxDismissReasonLen {
+	if len(why) > core.MaxDismissReasonLen {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the reason is too long")
 		return
 	}
 	results, dismissed := dismissDecisions([]int64{id}, db.HumanDismissedByOperator, why, nil)
 	if len(dismissed) == 0 {
 		if results[0].Code == "not_found" {
-			humanMessagesEnded([]int64{id}, "Deleted in Messages", mirrorActorSystem)
+			humanMessagesEnded([]int64{id}, "Deleted in Messages", core.MirrorActorSystem)
 		} else {
 			syncMirroredHumanMessage(id)
 		}
@@ -436,6 +339,6 @@ func syncMirroredHumanMessage(id int64) {
 			}
 		}
 	case !m.DismissedAt.IsZero():
-		humanMessagesEnded([]int64{id}, "Dismissed in Messages", mirrorActorSystem)
+		humanMessagesEnded([]int64{id}, "Dismissed in Messages", core.MirrorActorSystem)
 	}
 }
