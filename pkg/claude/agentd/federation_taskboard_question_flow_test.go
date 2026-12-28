@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -65,7 +66,7 @@ func TestFederation_TaskboardAnswerToPeerAsker(t *testing.T) {
 	// retries), and keeps the record: the retry, once there is room, is let
 	// in.
 	require.NoError(t, db.GrantAgentPermissionWithScope(carol, agentd.PermMessageDirect, "", "test"))
-	for i := range agentd.RegularAgentMessageQueueLimitForTest {
+	for i := range core.RegularAgentMessageQueueLimit {
 		rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages",
 			map[string]any{"to": "alice-agent", "body": "filler"}), carol))
 		require.Equalf(t, http.StatusOK, rec.Code, "filler %d: %s", i, rec.Body.String())
