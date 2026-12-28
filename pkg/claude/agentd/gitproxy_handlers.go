@@ -59,6 +59,7 @@ type gitProxyOutcome struct {
 	Stderr    string `json:"stderr,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
 	TimedOut  bool   `json:"timed_out,omitempty"`
+	Note      string `json:"note,omitempty"` // from the proxy, not from git
 }
 
 type gitProxyRemoteView struct {
@@ -484,6 +485,12 @@ func handleGitProxyPush(w http.ResponseWriter, r *http.Request) {
 	args = append(args, "--", resolved.PushURL,
 		fmt.Sprintf("%s:refs/heads/%s", sha, branch))
 
+	note, fault := s.lfsFilesBeforePush(ctx, resolved, sha, branch)
+	if fault != nil {
+		writeProxyFault(w, fault)
+		return
+	}
+	s.note = note
 	s.runIsolatedAndRespond(ctx, w, r, resolved, branch, args, body.SetUpstream)
 }
 
@@ -648,6 +655,7 @@ func (s *gitProxySession) respondWithOutcome(
 		Stderr:    res.Stderr,
 		Truncated: res.Truncated,
 		TimedOut:  res.TimedOut,
+		Note:      s.note,
 	})
 }
 

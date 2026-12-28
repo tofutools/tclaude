@@ -30,10 +30,11 @@ import (
 // `pull` is the one verb that is split across the boundary. See runGitPull.
 
 // gitProxyTimeout is the client-side timeout for a proxied network operation.
-// It must exceed the daemon's own gitProxyNetworkTimeout (120s) so a slow push
+// It must exceed the daemon's own gitProxyNetworkTimeout (120s) and the 30s that
+// it asks for LFS files before a push (gitProxyLFSTimeout), so a slow push
 // surfaces the daemon's timed_out answer rather than a client-side hang-up
 // that leaves the agent unsure whether the push landed.
-const gitProxyTimeout = 150 * time.Second
+const gitProxyTimeout = 190 * time.Second
 
 func gitCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{
@@ -75,6 +76,7 @@ type gitProxyOutcome struct {
 	Stderr    string `json:"stderr"`
 	Truncated bool   `json:"truncated"`
 	TimedOut  bool   `json:"timed_out"`
+	Note      string `json:"note"` // from the proxy, not from git
 }
 
 // render prints a proxied git result and returns the process exit code.
@@ -86,6 +88,9 @@ func (o *gitProxyOutcome) render(stdout, stderr io.Writer, what string) int {
 	// echoed either way rather than only on failure.
 	if s := strings.TrimRight(o.Stderr, "\n"); s != "" {
 		fmt.Fprintln(stderr, s)
+	}
+	if o.Note != "" {
+		fmt.Fprintln(stderr, "Note: "+o.Note)
 	}
 	if o.Truncated {
 		fmt.Fprintln(stderr, "(output truncated by the daemon; the tail is shown)")

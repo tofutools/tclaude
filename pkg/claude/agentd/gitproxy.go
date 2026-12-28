@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
@@ -761,6 +762,15 @@ func gitProxySSHCommand(policy config.GitProxyConfig) string {
 	return strings.Join(parts, " ")
 }
 
+// gitProxySSHOptions is the same for an ssh that the proxy starts itself, as an argv.
+func gitProxySSHOptions(policy config.GitProxyConfig) []string {
+	args := []string{"-o", "BatchMode=yes"}
+	if key := expandTilde(strings.TrimSpace(policy.SSHKey)); key != "" {
+		args = append(args, "-i", key, "-o", "IdentitiesOnly=yes")
+	}
+	return args
+}
+
 // shellVarHint explains the one path form the daemon deliberately does NOT
 // expand. A config file is not a shell, so "${HOME}/token.txt" arrives
 // literally — and the resulting "no such file or directory" names a path that
@@ -887,6 +897,7 @@ type gitProxySession struct {
 	gitPath  string
 	repoRoot string
 	pins     []string
+	note     string // for the answer: gitProxyOutcome.Note
 
 	// ownRoot is repoRoot, a path without links, when resolveProxyRepo has shown
 	// that its repository is the agent's. It's empty when the operator chose repoRoot.
@@ -1771,6 +1782,12 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 			if _, hasPassword := u.User.Password(); hasPassword {
 				return remoteRef{}, errors.New("refusing a remote URL with an embedded password")
 			}
+		}
+		// Once more on what the %-escapes stand for: a line break in the path or
+		// the user name would begin a line of its own where they are passed on.
+		// An escaped space is ordinary (Azure DevOps).
+		if strings.ContainsFunc(u.User.Username()+u.Path, unicode.IsControl) {
+			return remoteRef{}, errors.New("refusing a remote URL containing control characters")
 		}
 		if port := u.Port(); port != "" &&
 			(admitPort == nil || !admitPort(strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), port)) {
