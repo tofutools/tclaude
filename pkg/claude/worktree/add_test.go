@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 )
 
 // Who calls decides: the operator's command line asks what a repository may run,
@@ -68,4 +69,12 @@ func TestTellAdded(t *testing.T) {
 	out.Reset()
 	tellAdded(&out, Added{Path: added.Path})
 	assert.Empty(t, out.String())
+	failed := gitwork.ProgramFailed{Kind: gitallow.Hook, Name: "post-checkout", ExitCode: 1, Output: "said"}
+	tellAdded(&out, Added{Failed: []gitwork.ProgramFailed{failed}})
+	assert.Contains(t, out.String(), "said")
+	out.Reset()
+	failed.Shown = true
+	tellAdded(&out, Added{Failed: []gitwork.ProgramFailed{failed}})
+	assert.Contains(t, out.String(), "hook post-checkout failed")
+	assert.NotContains(t, out.String(), "said", "not twice")
 }

@@ -50,6 +50,12 @@ func parseSettings(out string) ([]Setting, error) {
 			s.Theirs, s.PerWorktree = true, fields[i] == "worktree"
 		case "command": // our own pins
 			continue
+		case "unknown":
+			// Apple's git has a file of its own, before every other. A repository's
+			// come after the system's and the user's.
+			if i > 0 && fields[i-3] != "unknown" {
+				return nil, errors.New("git config names no scope for " + s.Key)
+			}
 		default:
 			return nil, errors.New("git config names a scope that is not known: " + fields[i])
 		}

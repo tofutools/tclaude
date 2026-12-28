@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,12 +24,11 @@ type Worktree struct {
 	Branch string
 	New    bool   // the branch is made, from Base; without one it has no commit
 	Base   string // as git reads it
-	// NoTrack: the new branch follows none, whatever Base is.
-	NoTrack    bool
-	NoLockWait bool // see repogit.Own
 	// UsersHooks: the user's own post-checkout hooks run too, as with git. That's
 	// for their own command line; the daemon has never run them.
 	UsersHooks bool
+	// Terminal gets what hooks print as it comes: the user's own, or nil.
+	Terminal io.Writer
 }
 
 // Added is a new worktree.
@@ -61,7 +61,6 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		return Added{}, err
 	}
 	defer func() { _ = own.Close() }()
-	own.NoLockWait = w.NoLockWait
 
 	var revision string
 	if w.New {
@@ -111,14 +110,11 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	added := Added{Path: w.Path, LeftOut: leftOut}
 
 	// Beside our git directory, so that no filter can write there.
-	programs := &copies{folder: filepath.Join(filepath.Dir(own.Dir), "programs"), env: l.hookEnv()}
+	programs := &copies{folder: filepath.Join(filepath.Dir(own.Dir), "programs"), hooks: surroundings{l.hookEnv(), w.Terminal}}
 	if err := l.give(own, programs, allowed[len(hooks):], strings.TrimPrefix(w.Base, "refs/heads/")); err != nil {
 		return Added{}, err
 	}
-	notes, notFetched, err := l.fetchLFS(ctx, own, w.Base)
-	if err != nil {
-		return Added{}, err
-	}
+	notes, notFetched := l.fetchLFS(ctx, own, w.Base)
 	added.LeftOut, added.NotFetched = append(added.LeftOut, notes...), notFetched
 	if err := ctx.Err(); err != nil {
 		return Added{}, err
@@ -140,9 +136,6 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	case w.Base == "":
 		args = append(args, "--orphan", "-b", w.Branch, "--", w.Path)
 	default:
-		if w.NoTrack {
-			args = append(args, "--no-track")
-		}
 		args = append(args, "-b", w.Branch, "--", w.Path, w.Base)
 	}
 	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
@@ -157,14 +150,12 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if err := l.giveWorktreeSettings(own, w.Path); err != nil {
 		slog.Warn("git: the new worktree doesn't have the settings of the one it's made from", "worktree", w.Path, "error", err)
 	}
-	if !w.NoTrack {
-		added.NoUpstream = own.GiveUpstream(ctx, w.Branch)
-	}
+	added.NoUpstream = own.GiveUpstream(ctx, w.Branch)
 
 	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
 		for _, hook := range usersHooks {
-			if failed := hook.run(ctx, w.Path, programs.env, args...); failed != nil {
+			if failed := hook.run(ctx, w.Path, surroundings{os.Environ(), w.Terminal}, args...); failed != nil {
 				added.Failed = append(added.Failed, *failed)
 			}
 		}

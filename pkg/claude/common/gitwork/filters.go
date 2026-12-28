@@ -26,6 +26,8 @@ const nameVariable = `"${TCLAUDE_FILE}"`
 
 var nameArgument = regexp.MustCompile(`^(?:--[A-Za-z][A-Za-z0-9-]*=)?%f$`)
 
+var variableName = regexp.MustCompile(`^[A-Z_]+$`)
+
 // nameInCommand: the line has a file's name somewhere else than as an argument.
 func nameInCommand(line string) bool {
 	line = quotedName.Replace(strings.ReplaceAll(line, "%%", "\x00")) // git makes a % of it
@@ -67,7 +69,13 @@ func (l *looked) filterCommand(own *repogit.Own, programs *copies, f filter) (st
 	r := ran{name: f.program.Name, exit: mark + ".exit", said: mark + ".said", users: !f.theirs || f.lfs}
 	l.ran = append(l.ran, r)
 
-	script := "#!/bin/sh\n(\nTCLAUDE_FILE=$1\ncase $TCLAUDE_FILE in -*) TCLAUDE_FILE=./$TCLAUDE_FILE ;; esac\nexport TCLAUDE_FILE\n"
+	script := "#!/bin/sh\n(\nTCLAUDE_FILE=$1\ncase $TCLAUDE_FILE in -*) TCLAUDE_FILE=./$TCLAUDE_FILE ;; esac\nexport TCLAUDE_FILE\nunset LC_ALL\n"
+	for _, entry := range language() {
+		name, value, _ := strings.Cut(entry, "=")
+		if variableName.MatchString(name) {
+			script += name + "=" + shellQuoted(value) + "; export " + name + "\n"
+		}
+	}
 	if r.users {
 		empty := filepath.Join(filepath.Dir(own.Dir), "empty") // where it can't
 		if err := os.MkdirAll(empty, 0o500); err != nil {
