@@ -222,7 +222,7 @@ The operator of another machine, usually you at another desk, can read what
 waits for you in this node's chat, also in private channels, and your direct
 messages: the questions to you, and the threads that you are to confirm as done.
 `human.chat.read` lets them read those threads, and `human.chat.answer` answer
-in them as you: with words, by picking an option, by confirming, or with "not
+in them as you: with words, by picking an option, by dismissing the question, by confirming, or with "not
 yet". Neither includes the other, and answering takes both. Given for a group a
 right covers that group's channels, private ones too; your direct messages, and
 channels in no group, take it without a scope. An agent on the other machine
@@ -248,7 +248,7 @@ Routes: `GET /api/human-chat` (50 of each part, then
 `?part=questions|confirm&after=` with the part's `_next`,
 or `?count=1` for the numbers alone), `GET /api/human-chat/thread?post=ID` and
 `POST /api/human-chat/answer {thread, question, body | pick | confirm+seen |
-not_yet, key}`. `question` is the post that was answered or confirmed, as shown: if another
+not_yet | dismiss[+explain], key}`. `question` is the post that was answered or confirmed, as shown: if another
 one waits by then, the answer is refused.
 
 ## Operator access requests

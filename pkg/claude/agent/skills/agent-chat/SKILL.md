@@ -226,8 +226,13 @@ tclaude agent chat post ch:web/main "Which colour for the header?" --ask operato
 ```
 
 As soon as you don't need an answer any more, withdraw the question, with options or without, so that
-it waits for nobody: `tclaude agent chat withdraw po_… "settled in the design"`. The same command ends a
-question that you are asked and that is not relevant any more.
+it waits for nobody: `tclaude agent chat withdraw po_… "settled in the design"`. The same command
+dismisses a question that you are asked, without a choice; with `--explain` whoever asked waits for
+what you write next in the thread.
+
+Your own question can be dismissed too: "… dismissed the question. No option was chosen." Then
+nothing was decided: do not take the option you recommended. When it says "and will explain what to
+do instead", wait for that; it comes in the thread and reaches you.
 
 A pick comes as an answer with the label. `Green (was: Blue)` means that they changed their
 mind: what you began for Blue no longer holds. When a question with options asks you, pick with

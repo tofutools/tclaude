@@ -289,7 +289,7 @@ func (t *chatThreadJSON) stripForPeerHuman() {
 }
 
 // peerHumanChatFind returns the thread's first post when the machine may read it: it waits for
-// the operator, or did until a moment ago. Every other reason is the same 404.
+// the operator, or did until a moment ago, or for what they said they will explain. Every other reason is the same 404.
 // With the key of an answer that is there already it finds the thread for the second try.
 func peerHumanChatFind(peer, id, key string) (*db.ChatPost, *db.ChatChannel, db.ChatThread, error) {
 	none := db.ChatThread{}
@@ -308,6 +308,12 @@ func peerHumanChatFind(peer, id, key string) (*db.ChatPost, *db.ChatChannel, db.
 	}
 	if peerHumanChatStillShown(peer, p.ID, now) {
 		return p, c, t, nil
+	}
+	if !t.Done {
+		// They said that they will explain, and whoever asked waits for it.
+		if due, err := db.ChatExplanationDue(p.ID, db.ChatOperator); err != nil || due {
+			return p, c, t, err
+		}
 	}
 	if key != "" {
 		if used, err := db.ChatKeyUsed(c.ID, db.ChatOperator, key); err != nil || used {
@@ -386,9 +392,12 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		// Pick are numbers of its options.
 		Pick []int `json:"pick"`
 		// Confirm that the thread is done, as it was at version Seen, or say that it is NotYet.
-		Confirm bool   `json:"confirm"`
-		Seen    int64  `json:"seen"`
-		NotYet  bool   `json:"not_yet"`
+		Confirm bool  `json:"confirm"`
+		Seen    int64 `json:"seen"`
+		NotYet  bool  `json:"not_yet"`
+		// Dismiss the question, and with Explain say in the thread what to do instead.
+		Dismiss bool   `json:"dismiss"`
+		Explain bool   `json:"explain"`
 		Key     string `json:"key"`
 	}
 	if !decodePeerActionLimit(w, r, &body, chatPeerPostBodyLimit) {
@@ -406,9 +415,15 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		return
 	}
 	picks, words := len(body.Pick) > 0, strings.TrimSpace(body.Body)
-	if body.Confirm && body.NotYet || picks && (body.Confirm || body.NotYet) || body.Question == "" ||
-		body.Confirm != (body.Seen > 0) || !picks && !body.Confirm && !body.NotYet && words == "" {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "give the question that is answered, and one answer: words, a pick, confirm with the version that was read, or not_yet")
+	ways := 0
+	for _, one := range []bool{picks, body.Confirm, body.NotYet, body.Dismiss} {
+		if one {
+			ways++
+		}
+	}
+	if ways > 1 || ways == 0 && words == "" || body.Question == "" || body.Confirm != (body.Seen > 0) ||
+		body.Dismiss && words != "" || body.Explain && !body.Dismiss {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "give the question that is answered, and one answer: words, a pick, confirm with the version that was read, not_yet, or dismiss, with explain or without")
 		return
 	}
 	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Pick: body.Pick}
@@ -434,7 +449,24 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		v.auditDetail = "not yet thread=" + p.ID
 		post.Body, post.reopen = cmp.Or(words, "Not done yet."), true
 	}
-	sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{})
+	var sent chatSent
+	var ok bool
+	if body.Dismiss {
+		v.auditDetail = "dismiss question thread=" + p.ID
+		asked, err := db.GetChatPost(body.Question)
+		if err == nil && asked.Thread() != p.ID {
+			err = db.ErrChatPostNotFound
+		} else if err == nil && asked.Asks != by.ID {
+			err = db.ErrChatNotYourQuestion
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		sent, ok = sendChatQuestionEnd(w, r, by, asked, body.Explain, "", body.Key)
+	} else {
+		sent, ok = sendChatPost(w, r, by, post, &chatPostFiles{})
+	}
 	if !ok {
 		return
 	}

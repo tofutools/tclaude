@@ -204,6 +204,9 @@ type chatPostJSON struct {
 	Pick    *chatPickJSON    `json:"pick,omitempty"`
 	// Asked is on a question, with options or without.
 	Asked *chatAskedJSON `json:"question,omitempty"`
+	// WillExplain is on the answer that dismissed a question: whoever asked is to wait for what its
+	// author writes next in the thread.
+	WillExplain bool `json:"will_explain,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReactionJSON `json:"reactions,omitempty"`
 	// TaskFor is the agent that was started with this post as its task.
@@ -405,6 +408,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
 			return nil, err
 		}
+		view.WillExplain = p.EndsToExplain()
 		if p.Pick != nil {
 			view.Pick = &chatPickJSON{ChatPick: *p.Pick, Words: p.Pick.Words}
 		}
@@ -447,7 +451,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "exists", err.Error())
 	case errors.Is(err, db.ErrChatNotAsked):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
-	case errors.Is(err, db.ErrChatNotYourQuestion):
+	case errors.Is(err, db.ErrChatNotYourQuestion), errors.Is(err, db.ErrChatNotToExplain):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
 	case errors.Is(err, db.ErrChatQuestionPicked), errors.Is(err, db.ErrChatQuestionEnded):
 		writeError(w, http.StatusConflict, "answered", err.Error())

@@ -181,8 +181,10 @@ type chatPostBody struct {
 	confirm bool
 	// seen goes with confirm: the highest version that was read (db.ConfirmChatThread).
 	seen int64
-	// ends is a question that the post ends, and endWhy why (handleChatQuestionEnd).
+	// ends is a question that the post ends, endWhy why, and endExplains whether its author will
+	// explain what to do instead (sendChatQuestionEnd).
 	ends, endWhy string
+	endExplains  bool
 	// start says for which new agent the post is a task. That its author may post here was
 	// settled before the spawn, and the post wakes nobody: the agent gets it with its brief,
 	// and it is nobody else's to take.
@@ -440,7 +442,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		}
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
-		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, EndExplains: body.endExplains, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel, sent.done = c, body.Done

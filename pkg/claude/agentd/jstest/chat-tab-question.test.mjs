@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 
 const question = (more = {}, asked = {}) => ({ id: 'q', seq: 1, version: 1, channel_id: 'c', author: 'agt_a', author_name: 'ann', created_at: '2026-01-01T10:00:00Z', body: 'Which colour?\n\nThere is much to say about colours.',
-  question: { to: { id: 'operator', name: 'operator' }, can_end: true, ...asked }, choices: { options: [{ label: 'Blue' }, { label: 'Green' }], asked: 'operator', can_pick: true, ...more } });
+  question: { to: { id: 'operator', name: 'operator' }, can_end: true, can_dismiss: true, ...asked }, choices: { options: [{ label: 'Blue' }, { label: 'Green' }], asked: 'operator', can_pick: true, ...more } });
 
 async function setup(t) {
   const harness = await createPreactHarness(t);
@@ -31,7 +31,8 @@ test('what became of a question, in one line', async (t) => {
   assert.equal(settledText({ ...withdrawn, version: 2 }, { state: 'failed', version: 1 }), 'Withdrawn (ann)', 'the post is newer than the error');
   assert.equal(settledText(question({}, { words: true })), 'Answered in words');
   assert.equal(settledText({ ...question({}, { words: true }), choices: undefined }), '', 'a thread as any other');
-  assert.equal(settledText(question({}, { ended: { by: { id: 'operator' } } })), 'No longer relevant (you)');
+  assert.equal(settledText(question({}, { ended: { by: { id: 'operator' } } })), 'Dismissed (you)');
+  assert.equal(settledText(question({}, { ended: { by: { id: 'operator' }, how: 'will_explain' } })), 'Dismissed, to be explained in the thread (you)');
   assert.equal(settledText(question({}, { ended: { by: { id: 'agt_a', name: 'ann' }, why: 'settled' } })), 'Withdrawn (ann): settled');
 });
 
@@ -49,12 +50,12 @@ test('a settled question is short in the channel, and whole in its thread', asyn
   await thread.unmount();
 });
 
-test('Not relevant can be undone for a moment, and is sent then', async (t) => {
+test('Dismiss can be undone for a moment, and is sent then', async (t) => {
   const { harness, Row, ended, elapse, picks } = await setup(t);
   const mounted = await harness.mount(harness.html`<${Row} post=${question()} />`);
   const press = (query) => harness.act(() => { mounted.container.querySelector(query).click(); });
   await press('.chat-end-question');
-  assert.match(mounted.container.textContent, /No longer relevant in a moment/);
+  assert.match(mounted.container.textContent, /Dismissed in a moment/);
   assert.equal(mounted.container.querySelector('button.chat-choice'), null, 'nothing is picked meanwhile');
   await press('.chat-ended-undo');
   assert.equal(mounted.container.querySelectorAll('button.chat-choice').length, 2);
@@ -65,6 +66,31 @@ test('Not relevant can be undone for a moment, and is sent then', async (t) => {
   assert.deepEqual(ended, [{ question: 'q', end: true, key: 'key', keepalive: false }]);
   await picks.reopen(question());
   assert.deepEqual(ended[1], { question: 'q', end: false });
+  await mounted.unmount();
+});
+
+test('Something else… ends the question too, and what is written after it comes after it', async (t) => {
+  const { harness, Row, ended, picks } = await setup(t);
+  const mounted = await harness.mount(harness.html`<${Row} post=${question()} />`);
+  const press = (words) => harness.act(() => { [...mounted.container.querySelectorAll('button')].find((one) => one.textContent === words).click(); });
+  await press('Something else…');
+  assert.equal(picks.words.value, 'q', 'the field of the thread is asked for');
+  assert.equal(picks.picks.value.q.text, 'The operator dismissed the question and will explain what to do instead. No option was chosen.');
+  await press('Undo');
+  assert.equal(mounted.container.querySelectorAll('button.chat-choice').length, 2);
+  await press('Something else…');
+  await harness.act(() => picks.settle('another'));
+  assert.deepEqual(ended, []);
+  await harness.act(() => picks.settle('q'));
+  assert.deepEqual(ended, [{ question: 'q', end: true, explain: true, key: 'key', keepalive: false }], 'not only when the time is over');
+  await mounted.unmount();
+});
+
+test('an answer in words leaves Dismiss in the thread', async (t) => {
+  const { harness, Row } = await setup(t);
+  const mounted = await harness.mount(harness.html`<${Row} post=${question({}, { words: true })} inThread />`);
+  assert.equal(mounted.container.querySelector('.chat-end-question').textContent, 'Dismiss');
+  assert.match(mounted.container.textContent, /Answered in words/);
   await mounted.unmount();
 });
 

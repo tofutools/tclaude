@@ -1390,10 +1390,10 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   const plain = await ask('@operator May I hang the wren?');
   await open(page, 'design');
   const row = (post) => page.locator(`.chat-channel-pane .chat-post[data-post="${post}"]`);
-  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await row(id).getByRole('button', { name: 'Dismiss' }).click();
   await row(id).locator('.chat-ended-undo').click();
-  await row(id).getByRole('button', { name: 'Not relevant' }).click();
-  await expect(row(id).locator('.chat-settled-how')).toHaveText('No longer relevant (you)', { timeout: 15000 });
+  await row(id).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed (you)', { timeout: 15000 });
   await expect(row(id).locator('.chat-thread-chip')).toContainText('1 reply');
   await asAgent('PATCH', 'questions', { question: plain.id, end: true, why: 'it hangs' });
   await expect(row(plain.id).locator('.chat-settled-how')).toContainText('it hangs');
@@ -1403,6 +1403,15 @@ test('a question that needs no answer is ended, by whom it asks and by who asked
   await thread.getByRole('button', { name: 'Reopen' }).click();
   await expect(thread.getByRole('button', { name: 'Oak' })).toBeVisible();
   await expect(row(id).locator('.chat-thread-chip')).toContainText('waiting for you');
+  // Something else ends it too, and what is written at once comes after that.
+  await thread.getByRole('button', { name: 'Something else…' }).click();
+  await expect(field(page, 'thread')).toBeFocused();
+  await page.keyboard.type('Leave the wren without a frame.');
+  await page.keyboard.press('Enter');
+  const texts = thread.getByRole('log').locator('.chat-post .chat-text');
+  await expect(texts.last()).toHaveText('Leave the wren without a frame.', { timeout: 15000 });
+  await expect(texts.nth(-2)).toContainText('dismissed the question and will explain what to do instead. No option was chosen.');
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('Dismissed, to be explained in the thread (you)');
 });
 
 test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
@@ -1633,7 +1642,7 @@ test('the limit on making channels is a number in the permissions, and is there 
   await page.goto('/chat');
   await channel(page, 'releases').click();
   const editor = page.locator('#perm-edit-modal');
-  const row = editor.locator('.perm-row[data-slug="chat.channels.create"]');
+  const row = editor.locator('.perm-may-row[data-slug="chat.channels.create"]');
   const open = async () => {
     await page.locator('.chat-channel-pane .chat-members-button').click();
     const member = page.locator('.chat-member').filter({ hasText: 'lead' });
@@ -1643,8 +1652,10 @@ test('the limit on making channels is a number in the permissions, and is there 
   };
   const limit = editor.getByLabel(/^At most/);
   await open();
-  await row.getByRole('button', { name: 'Grant', exact: true }).click();
-  await row.locator('button.perm-scope-twisty').click();
+  // It has the right as the owner of webshop: a limit needs a grant of its own.
+  await editor.getByRole('button', { name: 'Add a permission' }).click();
+  await editor.getByRole('combobox', { name: 'Permission to add' }).fill('chat.channels.create');
+  await editor.locator('[role="option"][data-key="chat.channels.create"]').click();
   await limit.fill('two');
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).toContainText('must be a whole number from 1');
@@ -1656,7 +1667,7 @@ test('the limit on making channels is a number in the permissions, and is there 
   await page.reload();
   await open();
   await expect(row).toContainText('at most 2');
-  await row.getByRole('button', { name: 'Default', exact: true }).click();
+  await row.getByRole('button', { name: 'Remove chat.channels.create', exact: true }).click();
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await page.locator('.chat-members .chat-close').click();

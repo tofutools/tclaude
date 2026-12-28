@@ -178,6 +178,8 @@ type chatPost struct {
 	Pick    *chatPick    `json:"pick,omitempty"`
 	// Asked is on a question.
 	Asked *chatAsked `json:"question,omitempty"`
+	// WillExplain is on the answer that dismissed a question, when an explanation follows.
+	WillExplain bool `json:"will_explain,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// inThread: say which thread it is in.
@@ -913,6 +915,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	}
 	printChoices(stdout, p)
 	printEnded(stdout, p)
+	if p.WillExplain {
+		fmt.Fprintf(stdout, "    Whoever asked: %s\n", ChatWaitToHear)
+	}
 	if f := p.Found; f != nil {
 		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(chatAuthorMarked(f.AuthorName, f.Author, f.Outside), chatPieceText(f.Piece), false, 0))
 	}

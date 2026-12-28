@@ -211,7 +211,7 @@ async function draw(t, lists, { own = {}, phone = false } = {}) {
   const [{ WaitingPane }, { createPicks }] = await Promise.all([harness.importDashboardModule('js/chat-tab-waiting.js'), harness.importDashboardModule('js/chat-tab-choices.js')]);
   const told = [];
   const shown = [];
-  const farPicks = createPicks({ pick: ({ thread, question, pick, key }) => merged.answer(thread, question, { pick }, { key }), wait: () => 0, uuid: () => 'picked' });
+  const farPicks = createPicks({ end: ({ question, explain, key }, thread) => merged.answer(thread, question, { dismiss: true, ...(explain ? { explain } : {}) }, { key }), pick: ({ thread, question, pick, key }) => merged.answer(thread, question, { pick }, { key }), wait: () => 0, uuid: () => 'picked' });
   merged.look(true);
   await pass(2);
   const { container } = await harness.mount(harness.preact.h(WaitingPane, { waiting: { phase: 'ready', rows: [], confirm: [], ...own }, actions: { notify: (text) => told.push(text) }, merged, farPicks, phone, onOpen: (...of) => shown.push(of), onShow: (at) => shown.push(at), onBack() {}, onRetry() {} }));
@@ -241,6 +241,21 @@ test('one list of all machines, the longest waiting first', async (t) => {
   assert.deepEqual(titles(), ['Which day?', 'Blue or green?', 'Paint the shed']);
   await click(button('✓ Confirm'));
   assert.deepEqual(titles(), ['Which day?', 'Blue or green?']);
+});
+
+test('a question of another machine is dismissed there, unless that machine is older', async (t) => {
+  const options = { choices: { options: [{ label: 'Yes' }, { label: 'No' }], can_pick: true } };
+  let answered = false;
+  const { button, click, container, calls, shown } = await draw(t, {
+    inst_laptop: ({ path }) => { if (path === '/answer') answered = true; return path === '/answer' ? { id: 'po_9', seq: 9 } : listOf(answered ? [] : [ask('po_1', 'Drop the table?', 25, { first: { ...options, question: { can_end: true, can_dismiss: true } } })]); },
+    inst_server: listOf([ask('po_1', 'Which day?', 60, { first: options })]),
+  });
+  const [older, newer] = container.querySelectorAll('.chat-waiting-row');
+  assert.equal(button('Dismiss', older), undefined);
+  assert.ok(button('Dismiss', newer));
+  await click(button('Something else…', newer));
+  assert.deepEqual(calls.find(({ path }) => path === '/answer').body, { thread: 'po_1', question: 'po_1', key: 'picked', dismiss: true, explain: true });
+  assert.equal(shown.length, 1, 'its thread is open to write in');
 });
 
 test('what a machine says that shows nothing, may not be answered, or is away', async (t) => {

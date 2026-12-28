@@ -749,11 +749,13 @@ deleted, the one before it counts again. Editing it changes the words and not th
 
 ```bash
 tclaude agent chat withdraw po_7be0c1d2a3f4 "settled in the design"
+tclaude agent chat withdraw po_7be0c1d2a3f4 --explain
 tclaude agent chat withdraw po_7be0c1d2a3f4 --undo
 ```
 
-Whoever asked can withdraw a question, with options or without, and whoever is asked can say that
-it is not relevant any more, with the same command. It then waits for nobody, takes no pick, and
+Whoever asked can withdraw a question, with options or without, and whoever is asked can
+dismiss it with the same command: the thread then says that no option was chosen. With `--explain`
+it also says that they will explain what to do instead, and whoever asked is told to wait for that. It then waits for nobody, takes no pick, and
 says who ended it and why. A reason goes to the thread as an answer, and so does what whoever is
 asked says; withdrawn without a reason, nobody is told. The reason is one line, of 300 bytes at most. A question whose option was picked can't be ended any more. Either of the two can open it again: then it
 waits as before. If something newer is asked in the thread, that goes on waiting.
@@ -998,8 +1000,8 @@ says in `chat` what came of it: its `state` is `posted`, with `thread`, `post`, 
 `direct`, with the `reason`.
 
 **What a post has, where it applies:** `reactions` (`[{"emoji", "count", "who": [{"id", "name"}]}]`, the emoji
-that came first before the others); `question`: `to`, `ended` (`by`, `why`, `at`), `words` when it was
-answered in words and nothing is picked, and `can_end` and `can_reopen` for the reader; `choices` of a question
+that came first before the others); `question`: `to`, `ended` (`by`, `how`: `withdrawn`, `dismissed` or `will_explain`, `why`, `at`), `words` when it was
+answered in words and nothing is picked, and `can_end`, `can_dismiss` and `can_reopen` for the reader; `will_explain` on the answer that dismissed a question, when an explanation follows; `choices` of a question
 with options, with `picked`, `picked_by` and `answer` once something is picked, `asked` (who can pick) and
 `can_pick` (whether that is the reader and the question is still open; a channel that is read-only takes no pick
 all the same); `pick` on the answer; and `task_for`, the agent whose [task](#the-thread-of-a-new-agents-task) it is.

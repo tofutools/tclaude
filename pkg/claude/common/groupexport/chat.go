@@ -142,4 +142,6 @@ type ChatEnded struct {
 	By  string `json:"by"`
 	Why string `json:"why,omitempty"`
 	At  string `json:"at,omitempty"`
+	// Explains: whoever ended it says in the thread what to do instead.
+	Explains bool `json:"explains,omitempty"`
 }

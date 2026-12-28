@@ -75,8 +75,8 @@ top of the list.
 ![Waiting for you: one question in words, and one with two options, of which one is recommended](assets/chat-waiting.png)
 
 If the question has options, click one. For three seconds **Undo** takes it back; then it is sent, and the agent goes
-on. **Something else…** lets you answer in your own words, and **Not relevant** ends a question that needs no
-answer. You can also click the question, and read its whole thread first.
+on. **Dismiss** ends the question without a choice. **Something else…** does too, and you write in the thread what
+to do instead; the agent waits for that. You can also click the question, and read its whole thread first.
 
 If your agent only writes its suggestions as text, there is nothing under **Waiting for you**: answer in the thread. An
 agent that has read the chat's skill knows how to ask with options.
