@@ -322,7 +322,7 @@ test('a click on a post opens its thread while the switch is on, and only a plai
   // The press that takes the mark away opens nothing, and neither does one while a post is changed.
   await down(); marked = ''; await up(text('po_1')); await wait();
   assert.equal(await opened(), '');
-  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Edit').click());
+  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.getAttribute('aria-label') === 'Edit').click());
   assert.equal(await click(text('po_1')), '');
   await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Cancel').click());
   // Nor one while words are written in a line of their own, or one that closes a popover of the page.
@@ -1155,13 +1155,29 @@ test('what waits for the operator is picked from the list, where they can write'
   await mounted.unmount();
 });
 
+test('a post’s buttons are signs, and say what they do', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const buttons = async (more) => {
+    const post = { id: 'po_1', author: 'operator', body: 'hello', created_at: '2026-09-16T08:00:00Z', ...more };
+    const { container, unmount } = await harness.mount(harness.html`<${PostRow} post=${post} onThread=${() => {}} writing=${{ people: [], actions: {}, reactions: { of: () => [], open() {} } }} />`);
+    const all = [...container.querySelectorAll('.chat-post-tools button')];
+    for (const one of all) { assert.equal(one.textContent, ''); assert.ok(one.title); assert.ok(one.querySelector('path').getAttribute('d')); }
+    const said = all.map((one) => [one.getAttribute('aria-label'), one.querySelector('svg').dataset.sign || 'react']);
+    await unmount();
+    return said;
+  };
+  assert.deepEqual(await buttons(), [['Thread', 'thread'], ['Add a reaction', 'react'], ['Mark done', 'done'], ['Link a task', 'task'], ['Edit', 'edit'], ['Delete', 'delete']]);
+  assert.ok((await buttons({ state: { done: true, replies: 1 }, found: true })).some(([words, sign]) => words === 'Reopen' && sign === 'reopen'));
+});
+
 test('of an answer that was picked only the words are changed', async (t) => {
   const harness = await createPreactHarness(t);
   const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
   const saved = [];
   const post = { id: 'po_a', thread: 'po_q', seq: 2, author: 'operator', body: 'Green (was: Blue)\n\nbut dark', created_at: '2026-06-16T10:00:00Z', pick: { question: 'po_q', options: [2], labels: ['Green'], was: ['Blue'], words: 'but dark' } };
   const mounted = await harness.mount(harness.html`<${PostRow} post=${post} writing=${{ people: [], actions: { edit: async (its, body) => { saved.push(body); } } }} />`);
-  const button = (text) => [...mounted.container.querySelectorAll('button')].find((one) => one.textContent === text);
+  const button = (text) => [...mounted.container.querySelectorAll('button')].find((one) => one.getAttribute('aria-label') === text || one.textContent === text);
   await harness.act(() => button('Edit').click());
   const field = mounted.container.querySelector('textarea');
   assert.equal(field.value, 'but dark');
@@ -1589,7 +1605,7 @@ test('who is named and not there is said under a new post, and under a first pos
 
   await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
   await settle();
-  const button = (text) => [...root.querySelectorAll('.chat-thread-pane .chat-first button')].find((one) => one.textContent === text);
+  const button = (text) => [...root.querySelectorAll('.chat-thread-pane .chat-first button')].find((one) => one.getAttribute('aria-label') === text || one.textContent === text);
   await harness.act(() => button('Edit').click());
   await type(harness, root.querySelector('.chat-first textarea'), '@zoe look');
   await harness.act(() => button('Save').click());

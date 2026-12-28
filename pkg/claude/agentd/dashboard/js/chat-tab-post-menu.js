@@ -14,6 +14,7 @@ import { ENDS } from './chat-tab-question.js';
 import { renaming } from './chat-tab-rename.js';
 import { linkingPR } from './chat-tab-prs.js';
 import { creating, isThread, linking } from './chat-tab-tasks.js';
+import { PostSign } from './chat-tab-post-signs.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { writeClipboard } from './insecure-origin.js';
 import { toPath } from './nav-history-core.js';
@@ -40,7 +41,8 @@ export const asked = signal(null);
 // postEntries are what a post offers, in their order, with a new part where the menu has a
 // line. onThread opens its thread and is there in a channel, writing where the operator can
 // write, react and edit where these are possible. onMute opens the form, and mute is the
-// thread's now. unread is the post from which on Mark unread counts. An entry with bar is one of the buttons too: its words there, and its sign.
+// thread's now. unread is the post from which on Mark unread counts. An entry with sign
+// has that one of chat-tab-post-signs.js. One with bar is one of the buttons too: words says to a screen reader what it does.
 export function postEntries({ post, channel, onThread, writing, actions, edit, react, mute = null, onMute = null, unread = post }) {
   const { notify } = actions || {};
   const done = !!post.state?.done;
@@ -50,22 +52,22 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   const whole = async () => (post.left_out ? { ...post, ...await actions.wholePost(post.id), state: post.state } : post);
   const withWhole = (then) => async () => { try { then(await whole()); } catch (error) { notify(error.message, true); } };
   return [[
-    onThread && (there || post.state) && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
+    onThread && (there || post.state) && { key: 'thread', icon: '💬', sign: 'thread', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
       bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
-    there && react && { key: 'react', icon: '☺', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
+    there && react && { key: 'react', icon: '☺', sign: 'react', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
     writing && first && there && { key: 'rename', icon: '✏', label: 'Rename…', run: () => { renaming.value = post; } },
-    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓?', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
-      bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
-    writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
+    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓?', sign: 'propose', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
+      bar: { words: 'I think it’s done', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
+    writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', sign: done ? 'reopen' : 'done', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
       bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
     writing?.picks && there && post.question?.can_end && { key: 'end', icon: '⊘', label: post.author === OPERATOR ? 'Withdraw the question' : 'Dismiss the question', run: () => writing.picks.choose(post, ENDS) },
     writing?.picks && there && post.question?.can_reopen && { key: 'ask-again', icon: '↺', label: 'Ask again', run: () => writing.picks.reopen(post) },
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
   ], [
-    writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
+    writing && first && there && { key: 'task', icon: '☑', sign: 'task', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
     writing && first && there && actions.linkPR && { key: 'pr', icon: '⎇', label: 'Link a pull request', run: () => { linkingPR.value = post; } },
     writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: withWhole((it) => { creating.value = it; }) },
     writing && channel && channel.kind !== 'direct' && actions.spawn && first && there && { key: 'start-agent', icon: '✦', label: 'Start an agent here…', run: () => actions.spawn(channel, { id: post.id, title: postLine(post) }) },
@@ -73,8 +75,8 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
     post.body && there && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.left_out ? whole().then(({ body }) => body) : post.body, 'Text', notify) },
     channel && { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
   ], [
-    writing && edit && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post), bar: { words: 'Edit' } },
-    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete this post…', danger: true, run: () => actions.remove(post), bar: { words: 'Delete' } },
+    writing && edit && canEdit(post) && { key: 'edit', icon: '✎', sign: 'edit', label: 'Edit', run: () => edit(post), bar: { words: 'Edit' } },
+    writing && canDelete(post) && { key: 'delete', icon: '🗑', sign: 'delete', label: 'Delete this post…', danger: true, run: () => actions.remove(post), bar: { words: 'Delete' } },
   ]].map((part) => part.filter(Boolean)).filter((part) => part.length);
 }
 
@@ -165,6 +167,6 @@ export function PostMenu({ parts, at, from, onClose }) {
   return html`<div ref=${root} class="chat-post-menu ui-popover" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onKeyDown=${onKeyDown}>
     <${Menu} size="sm" aria-label="Post">${parts.map(({ title, items: some }, index) => html`${index > 0 && html`<${MenuSep} />`}
       <div role="group" class="chat-post-menu-part" aria-label=${title || null}>${title && html`<${MenuHeading}>${title}<//>`}
-      ${some.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}>${item.label}<//>`)}</div>`)}<//>
+      ${some.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}><span class="chat-post-menu-sign">${item.sign && html`<${PostSign} name=${item.sign} />`}</span>${item.label}<//>`)}</div>`)}<//>
   </div>`;
 }

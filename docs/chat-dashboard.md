@@ -157,9 +157,10 @@ new question is both, and counts once.
   for the mouse too. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
-- With the pointer on a post its buttons are on its bottom line, right after the replies: react,
-  *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
-  and in a narrow pane they are signs.
+- With the pointer on a post its buttons are on its bottom line, right after the replies, as signs:
+  react, a green check for *Mark done*, a blue clipboard for *Link a task*, a yellow pen for
+  *Edit*, a red bin for *Delete* and so on. Hold the pointer on one to read what it does. On a long
+  post they stay at the end of what is in view.
 - A right-click on a post, on the line of a done one, or on a row of *Threads* opens a menu with all
   that can be done with it: first what is about **this post**, then **its thread**, and at the
   end *Delete this post…*. The menu key and
@@ -457,7 +458,7 @@ as the board does. In a channel more than two are one line, *3 tasks, 1 done*, t
 unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
 brief, and a click opens it on its board.
 
-**＋ Link a task** in the thread, or ☑ at a post in the channel, finds one by words of its title,
+**＋ Link a task** in the thread, or the blue clipboard at a post in the channel, finds one by words of its title,
 its id or its address. ✕ takes one off the thread; it stays on its board. When all of them are
 done, the thread offers to be marked done, or to be proposed as done where somebody else began
 it. On the phone *Link a task* is in the post's menu too.
