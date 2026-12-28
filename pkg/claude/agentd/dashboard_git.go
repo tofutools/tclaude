@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -507,6 +508,10 @@ func runDashboardGit(ctx context.Context, request dashboardGitRequest) dashboard
 	}
 	result.Status = "updated"
 	result.Detail = "Up to date on " + target
+	if done.NoUpstream != nil {
+		result.Detail += ", but which branch it follows could not be set"
+		slog.Warn("git: could not set the upstream after a pull", "repo", request.Path, "branch", target, "error", done.NoUpstream)
+	}
 	return result
 }
 

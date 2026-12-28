@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -339,7 +340,10 @@ func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		said := strings.ReplaceAll(strings.TrimSpace(problem.text.String()), o.Dir, o.common)
+		// Where this directory is, and the programs beside it, is nobody's business.
+		said := strings.ReplaceAll(problem.text.String(), o.Dir, o.common)
+		lines := slices.DeleteFunc(strings.Split(said, "\n"), func(line string) bool { return strings.Contains(line, filepath.Dir(o.Dir)) })
+		said = strings.TrimSpace(strings.Join(lines, "\n"))
 		return "", fmt.Errorf("%s %s: %w: %s", program, args[0], err, said)
 	}
 	if err := o.Written(); err != nil {

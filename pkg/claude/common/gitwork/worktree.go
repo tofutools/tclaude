@@ -145,10 +145,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
 		// Git has emptied it, but for one that was stopped.
 		_ = parent.RemoveAll(filepath.Base(w.Path))
-		for _, f := range l.failedFilters() { // a required one; what it said is for the operator
-			err = fmt.Errorf("%w (%s failed)", err, f.Name)
-		}
-		return Added{}, err
+		return Added{}, withFilters(err, l.failedFilters())
 	}
 	added.Failed = append(added.Failed, l.failedFilters()...)
 	if err := l.giveWorktreeSettings(own, w.Path); err != nil {
@@ -172,6 +169,15 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		}
 	}
 	return added, nil
+}
+
+// withFilters names those that failed: a required one stops git, and what it said
+// is for the operator.
+func withFilters(err error, failed []ProgramFailed) error {
+	for _, f := range failed {
+		err = fmt.Errorf("%w (%s failed)", err, f.Name)
+	}
+	return err
 }
 
 // existing is what a new worktree of something that is there begins with: the
