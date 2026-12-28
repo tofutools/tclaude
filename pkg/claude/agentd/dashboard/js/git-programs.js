@@ -201,7 +201,7 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
         <dt>Repository</dt><dd><${Visible} value=${folderOf(program.repo)} /></dd>
         ${program.origin && html`<dt>Found in</dt><dd><${Visible} value=${program.origin} /></dd>`}
       </dl>
-      <p>${program.before && !program.allowed_at && html`You allowed it before, and <strong>it has changed since</strong>. `}If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. What it calls runs too, also this repository's own scripts and filters. Only exactly this content: when it changes, it's off again and waits for you.</p>
+      <p>${program.before && !program.allowed_at && html`You allowed it before, and <strong>it has changed since</strong>. `}If you allow it, it runs <strong>outside the sandbox, with your rights</strong>, ${when(program)}. What it calls runs too, also this repository's other hooks, scripts and filters. Only exactly this content: when it changes, it's off again and waits for you.</p>
       ${program.refused ? html`<p class="git-program-warn" role="note">${REFUSED[program.refused] || "It can't be allowed."}</p>`
         : html`${(hidden || program.calls_more?.length > 0) && html`<div class="git-program-warn" role="note">
             <p>${hidden ? "It may run files of this repository that aren't shown here. They can change without a new question."

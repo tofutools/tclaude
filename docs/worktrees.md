@@ -62,7 +62,8 @@ only once you allow it:
   of `tclaude agent spawn` (`git_left_out` with `--json`). Nothing waits for it.
 - The dialog shows the whole content, what changed since you last allowed it, and
   what it seems to call besides itself. What it calls runs too, also the
-  repository's own scripts and filters, and can change without a new question.
+  repository's other hooks, scripts and filters, and can change without a new
+  question.
 - An approval is for that repository, with all its worktrees, and exactly that
   content. Changed content is off again. What is longer than 64 KiB or isn't
   text can't be allowed.

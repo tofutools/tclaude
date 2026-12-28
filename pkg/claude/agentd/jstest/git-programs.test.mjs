@@ -144,7 +144,7 @@ test('what went wrong with the worktree is in the last notice, once', async (t) 
 test('a line whose file is shown has nothing more to say', async (t) => {
   const { show } = await setup(t, { 1: hook('1', { kind: 'filter', name: 'filter.x.smudge', now: { content: 'sh tools/x', file: 'tools/x', file_content: 'cat\n' } }) });
   const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
-  assert.match(dialog.text(), /What it calls runs too, also this repository's own scripts and filters\./);
+  assert.match(dialog.text(), /What it calls runs too, also this repository's other hooks, scripts and filters\./);
   assert.doesNotMatch(dialog.text(), /aren't shown here/);
 });
 
