@@ -2294,3 +2294,42 @@ test('posts of a long thread are ticked and go on in a new one', async ({ page }
   await thread.locator('.chat-copied-head').getByText('to the original').click();
   await expect(thread.locator('.chat-first .chat-continued')).toContainText('Something else');
 });
+
+test('the open thread is marked on the scroll bar, and its title and the mark lead to its post', async ({ page }) => {
+  await page.goto('/chat');
+  await channel(page, 'design').click();
+  const root = await page.evaluate(async () => {
+    const send = async (body) => {
+      const response = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const first = await send({ channel: 'ch:webshop/design', body: 'The thread that is looked for' });
+    for (let n = 1; n < 90; n += 1) await send({ channel: 'ch:webshop/design', body: `Later post ${n}` });
+    return first;
+  });
+  const thread = page.locator('.chat-thread-pane');
+  const box = page.locator('.chat-channel-pane .chat-scroll');
+  const post = box.locator(`article[data-post="${root.id}"]`);
+  const mark = page.locator('.chat-channel-pane .chat-marks-open');
+  const toEnd = () => box.evaluate((one) => { one.dispatchEvent(new WheelEvent('wheel')); one.scrollTop = one.scrollHeight; });
+  await page.goto(`/chat/${root.channel_id}/${root.id}`);
+  await expect(thread.getByText('The thread that is looked for')).toBeVisible();
+  await expect(mark).toHaveCount(1);
+  const title = thread.getByRole('button', { name: 'Thread: show in the channel' });
+  await title.click();
+  await expect(post).toBeInViewport();
+  await expect(post).toHaveClass(/chat-post-found/);
+  await expect(thread).toBeVisible();
+  await toEnd();
+  await expect(post).not.toBeInViewport();
+  await mark.click();
+  await expect(post).toBeInViewport();
+  // In a narrow window the thread lies over the channel, and makes room for it.
+  await toEnd();
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(box).toBeHidden();
+  await title.click();
+  await expect(thread).toHaveCount(0);
+  await expect(post).toBeInViewport();
+});

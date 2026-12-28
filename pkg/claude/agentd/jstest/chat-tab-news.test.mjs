@@ -42,13 +42,17 @@ test('marks that are close are one', async (t) => {
   const { marksOf } = await load(t);
   const marks = marksOf([{ id: 'o', at: 'older', y: 0 }, { id: 'p', at: 'older', y: 0 }, { id: 'a', at: 'here', y: 2 }, { id: 'b', at: 'here', y: 60 }, { id: 'c', at: 'here', y: 66 }, { id: 'n', at: 'newer', y: 200 }], 200);
   assert.deepEqual(marks.map(({ y, places }) => [y, places.map(({ id }) => id).join('')]), [[7, 'op'], [7, 'a'], [60, 'bc'], [193, 'n']]);
+  const beside = (y, by) => marksOf([{ id: 'a', at: 'here', y }, { id: 'o', at: 'here', y: by, open: true }], 200).map((mark) => mark.y);
+  assert.deepEqual([beside(60, 100), beside(60, 58), beside(193, 193)], [[60, 100], [60, 66], [193, 187]], 'the open thread’s is one of its own, and never hidden');
 });
 
 // The list of posts is 100 high and each post 40; scrollTop is where it is.
-async function pane(t, unread, { phone = false } = {}) {
+async function pane(t, unread, { phone = false, open = 0 } = {}) {
   const harness = await createPreactHarness(t);
   const { ChannelPane } = await harness.importDashboardModule('js/chat-tab-panes.js');
   await (await harness.importDashboardModule('js/markdown-model.js')).loadMarkdownParser();
+  const { createJump, showInChannel } = await harness.importDashboardModule('js/chat-tab-news.js');
+  const jump = createJump();
   const all = Array.from({ length: 30 }, (_, i) => post(i + 1));
   const proto = Object.getPrototypeOf(Object.getPrototypeOf(harness.window.document.createElement('div')));
   const sizes = { clientHeight: 100, scrollHeight: 400 };
@@ -78,11 +82,11 @@ async function pane(t, unread, { phone = false } = {}) {
   } };
   const opened = [];
   const channel = { id: 'ch_1', kind: 'main', group: 'web', name: 'web', address: 'ch:web/main', version: 30, unread };
-  const { container } = await harness.mount(harness.html`<${ChannelPane} channel=${channel} feed=${feed} snapshot=${{ agents: [], groups: [] }} openThread="" here=${() => true} onThread=${(id) => opened.push(id)} writing=${{ phone, people: [], members: [], actions: {}, drafts: { of: () => harness.signals.signal({ text: '', files: [] }) }, about: null }} />`);
+  const { container } = await harness.mount(harness.html`<${ChannelPane} channel=${channel} feed=${feed} snapshot=${{ agents: [], groups: [] }} openThread=${open ? `po_${open}` : ''} openPost=${open ? all[open - 1] : null} jump=${jump} here=${() => true} onThread=${(id) => opened.push(id)} writing=${{ phone, people: [], members: [], actions: {}, drafts: { of: () => harness.signals.signal({ text: '', files: [] }) }, about: null }} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
   await settle();
   const press = async (button) => { await harness.act(() => button.click()); await settle(); };
-  return { container, harness, net, view, all, asked, opened, press, settle, arrow: (way) => press(container.querySelector(`[aria-label="Scroll ${way} to a thread with news"]`)),
+  return { jump, showInChannel, container, harness, net, view, all, asked, opened, press, settle, arrow: (way) => press(container.querySelector(`[aria-label="Scroll ${way} to a thread with news"]`)),
     lit: () => container.querySelector('.chat-post-found')?.dataset.post, count: () => container.querySelector('.chat-news-count')?.textContent, marks: () => [...container.querySelectorAll('.chat-marks > button')] };
 }
 
@@ -177,4 +181,37 @@ test('without news there are no arrows', async (t) => {
   const { container, marks } = await pane(t, undefined);
   assert.equal(container.querySelector('.chat-news-way'), null);
   assert.equal(marks().length, 0);
+});
+
+test('the open thread has a mark of its own, which leads there and is no news', async (t) => {
+  const { count, lit, marks, opened, press, asked } = await pane(t, news(24, 28), { open: 26 });
+  const open = () => marks().find((mark) => mark.className === 'chat-marks-open');
+  assert.equal(marks().length, 3);
+  assert.equal(open().title, 'The open thread');
+  await press(open());
+  assert.deepEqual([lit(), count(), asked, opened], ['po_26', '', [], []]);
+});
+
+test('an open thread in older posts is marked at the top, and a click fetches it, without any news', async (t) => {
+  const { lit, marks, press, asked } = await pane(t, undefined, { open: 4 });
+  assert.deepEqual(marks().map((mark) => [mark.className, mark.style.top]), [['chat-marks-open', '7px']]);
+  await press(marks()[0]);
+  assert.deepEqual([asked, lit()], [[4], 'po_4']);
+});
+
+test('the title of a thread leads to its post, at once or when the channel can be seen', async (t) => {
+  const { all, asked, harness, jump, lit, settle, showInChannel, view } = await pane(t, undefined, { open: 26 });
+  let left = 0;
+  const show = async (post) => { await harness.act(() => showInChannel(jump, { ...post, channel_id: 'ch_1' }, () => { left += 1; })); await settle(); };
+  await show(all[25]);
+  assert.deepEqual([lit(), left, jump.wanted], ['po_26', 0, null], 'the thread stays open');
+  const { show: real } = jump.list;
+  jump.list.show = () => false;
+  jump.list.covered = () => true;
+  await show(all[2]);
+  assert.deepEqual([left, jump.wanted.id], [1, 'po_3'], 'it lies over the channel: it is closed');
+  jump.list.show = real;
+  await harness.act(() => { view.value = { ...view.value }; });
+  await settle();
+  assert.deepEqual([asked, lit(), jump.wanted], [[3], 'po_3', null]);
 });

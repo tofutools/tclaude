@@ -11,7 +11,7 @@ import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js';
 import { ProposeLine, ToConfirm, doneItems, proposing, settling } from './chat-tab-propose.js';
 import { aboutOf, statusWords } from './faces.js';
-import { Arrows, threadPlaces, useJump } from './chat-tab-news.js';
+import { Arrows, threadPlaces, useJump, useWanted } from './chat-tab-news.js';
 import { alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { StuckBar } from './chat-tab-stuck.js';
@@ -128,6 +128,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   const last = useRef(null);
   const own = useJump();
   const jump = given || own;
+  useWanted(jump, channel?.id);
   const places = usePlaces(channel, feed, openThread);
   const counts = feed.view.value.filter;
   const reading = useReading();
@@ -160,8 +161,8 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   </section>`;
 }
 
-// mute is the thread's, and onMute opens the form for it.
-export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
+// mute is the thread's, and onMute opens the form for it. onShow goes to its post in the channel.
+export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
@@ -193,7 +194,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fres
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head"><div class="chat-head-name">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
-      <h2 class="chat-title">Thread</h2>
+      <h2 class="chat-title">${onShow && first ? html`<button data-ui-exempt type="button" class="chat-title-go" title="Show in the channel" aria-label="Thread: show in the channel" onClick=${() => onShow(first)}>Thread</button>` : 'Thread'}</h2>
       ${status && threadStatus(status).kind !== 'open' && !toConfirm(status) && html`<${ThreadStatus} thread=${status} />`}
       </div><div class="chat-head-tools">
       ${can.propose && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}

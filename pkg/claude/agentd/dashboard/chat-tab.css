@@ -223,6 +223,9 @@ span.chat-tree-fold { cursor: default; }
 .chat-head-about:has(.chat-direct-groups) { min-width: 84px; }
 .chat-head-tools { --chat-head-gap: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px var(--chat-head-gap); min-width: 0; margin-left: auto; }
 .chat-head-tools .chat-news-group { flex: none; }
+.chat-title-go { padding: 2px 0; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-title-go:hover { text-decoration: underline; text-underline-offset: 3px; }
+.chat-title-go:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-title { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-open-threads { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .chat-open-threads:hover { color: var(--ui-text); text-decoration: underline; }
@@ -262,6 +265,8 @@ span.chat-tree-fold { cursor: default; }
 .chat-marks { position: absolute; top: 0; bottom: 0; right: 0; width: 16px; pointer-events: none; }
 .chat-marks > button { position: absolute; right: 0; width: 16px; height: 14px; margin: -7px 0 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
 .chat-marks > button::after { content: ""; position: absolute; top: 5px; right: 1px; width: 12px; height: 4px; border-radius: 2px; background: var(--chat-you); }
+/* The open thread's: a light one of its post's blue. */
+.chat-marks > .chat-marks-open::after { background: #79c0ff; }
 .chat-marks > button:hover::after { top: 4px; height: 6px; }
 /* Both hold a button in its place over the posts, and take no room. */
 .chat-over-at { position: sticky; top: 0; z-index: 1; height: 0; }

@@ -33,7 +33,7 @@ import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { NewestContext, NewestMark, useNewest } from './chat-tab-stuck.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer, readFilter } from './chat-tab-filter.js';
-import { Marks, nextPlace } from './chat-tab-news.js';
+import { Marks, nextPlace, openPlace } from './chat-tab-news.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
@@ -579,6 +579,16 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     if (!row) return 0;
     return row.bottom <= view.top ? -1 : row.top >= view.bottom ? 1 : 0;
   };
+  const placeOpen = useMemo(() => (marks && openThread ? openPlace(openPost?.id === openThread ? openPost : null, { posts: shown, older, newer: windowed, filter: feed.view.peek().filter }) : null), [marks, openThread, openPost?.id, openPost?.seq, shown, older, windowed]);
+  const onBar = useMemo(() => (placeOpen ? [...places, placeOpen] : places), [places, placeOpen]);
+  if (jump) {
+    jump.list.show = ({ id, seq }) => {
+      if (!boxRef.current?.clientHeight) return false;
+      void goTo({ id, seq, at: shown.some((post) => post.id === id) ? 'here' : '' });
+      return true;
+    };
+    jump.list.covered = () => !!boxRef.current && !boxRef.current.clientHeight;
+  }
   if (jump) jump.list.go = (way) => { if (boxRef.current && places.length) void goTo(nextPlace(places, way, { at: jump.at.peek(), sideOf })); };
   if (endRef) endRef.current = toEnd;
   // changeLast lets the operator change their newest post of those that are loaded, and says
@@ -700,6 +710,6 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
       </div>
       ${(windowed || newer) && html`<div key="newer" class="chat-newer-at" aria-live="off"><${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//></div>`}
     </div>
-    ${marks && places.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${places} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
+    ${marks && onBar.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${onBar} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
   </div><//><//>`;
 }
