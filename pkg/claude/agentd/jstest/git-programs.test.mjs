@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const REPO = '/work/app/.git';
+const hook = (id, over = {}) => ({ id, repo: REPO, kind: 'hook', name: 'post-checkout', fingerprint: `f${id}`, now: { content: 'echo one\n' }, ...over });
+
+async function setup(t, programs = {}, { leftOut = [], allowed = [], waiting = [] } = {}) {
+  const harness = await createPreactHarness(t);
+  const page = await harness.importDashboardModule('js/git-programs.js');
+  const calls = [];
+  const fetchImpl = async (path, options = {}) => {
+    calls.push({ path, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+    const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+    if (path === '/api/git-programs') return reply(200, { allowed, waiting });
+    if (path.startsWith('/api/git-programs/worktree?')) return reply(200, { git_left_out: leftOut });
+    const id = path.split('/')[3];
+    if (options.method) return reply(200, {});
+    return programs[id] ? reply(200, programs[id]) : reply(404, { error: 'this entry is gone' });
+  };
+  const settle = async (fn = () => {}) => {
+    await harness.act(async () => { await fn(); });
+    for (let i = 0; i < 3; i++) await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve)); });
+  };
+  const show = async (name, props) => {
+    const mounted = await harness.mount(harness.html`<${page[name]} fetchImpl=${fetchImpl} ...${props} />`);
+    await settle();
+    const root = mounted.container;
+    const button = (label) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+    return { root, button, text: () => root.textContent.replace(/\s+/g, ' '), click: (label) => settle(() => harness.fireEvent(button(label), 'click')) };
+  };
+  return { page, calls, show, settle };
+}
+
+test('what is not seen, or would turn the text around, is written out', async (t) => {
+  const { page } = await setup(t);
+  assert.deepEqual(page.visibleParts('a\tb\nå 日'), [{ text: 'a\tb\nå 日' }]);
+  assert.deepEqual(page.visibleParts('a\u202eb'), [{ text: 'a' }, { mark: 'U+202E' }, { text: 'b' }]);
+  for (const char of ['\r', '\u001b', '\u0000', '\u200b', '\u2066', '\u00a0', '\u2028', '\ufeff', '\u3164', '\ufe0f', '\u{e0041}', '\u115f']) {
+    assert.equal(page.visibleParts(`x${char}y`)[1].mark?.slice(0, 2), 'U+', JSON.stringify(char));
+  }
+});
+
+test('the line names what is left out, and allowing sends the fingerprint that was shown', async (t) => {
+  const programs = { 1: hook('1'), 2: hook('2', { name: 'post-merge', now: { content: 'echo two\n' } }) };
+  const { show, calls } = await setup(t, programs, { leftOut: [
+    { id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'hook', name: 'post-merge' }] });
+  const line = await show('NewWorktreeLeftOut', { repo: '/work/app' });
+  assert.match(line.text(), /This repository has 2 hooks that won't run in the new worktree: post-checkout, post-merge\./);
+  await line.click('Look and allow');
+  assert.match(line.text(), /outside the sandbox, with your rights/);
+  assert.match(line.text(), /echo one/);
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'looking allows nothing');
+  await line.click('Allow this content');
+  assert.deepEqual(calls.find((call) => call.method === 'POST'), { path: '/api/git-programs/1/allow', method: 'POST', body: { fingerprint: 'f1' } });
+  assert.match(line.text(), /echo two/, 'the next one follows');
+  assert.match(line.text(), /This repository has 1 hook that won't run/);
+  await line.click('Allow this content');
+  assert.ok(line.button('Allowed').disabled);
+  await line.click('Close');
+  assert.equal(line.root.textContent, '');
+});
+
+test('nothing is said when nothing is left out, or no folder is chosen', async (t) => {
+  const { show, calls } = await setup(t);
+  assert.equal((await show('NewWorktreeLeftOut', { repo: '/work/app' })).root.textContent, '');
+  const before = calls.length;
+  assert.equal((await show('NewWorktreeLeftOut', { repo: '' })).root.textContent, '');
+  assert.equal(calls.length, before);
+});
+
+test('a changed one shows what changed, and what it calls besides itself', async (t) => {
+  const { show } = await setup(t, { 1: hook('1', { before: { content: 'echo zero\n' }, calls_more: ['./tools/x'] }) });
+  const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
+  assert.deepEqual([...dialog.root.querySelectorAll('.dl.del, .dl.add')].map((line) => line.textContent), ['- echo zero', '+ echo one']);
+  assert.match(dialog.text(), /which this doesn't cover.*\.\/tools\/x/);
+  await dialog.click('Show only the new text');
+  assert.equal(dialog.root.querySelectorAll('.dl').length, 0);
+});
+
+test('a text of many lines is shown whole instead of compared', async (t) => {
+  const { show } = await setup(t, { 1: hook('1', { now: { content: '\n'.repeat(60000) }, before: { content: '\n'.repeat(59999) } }) });
+  const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
+  assert.match(dialog.text(), /too much to show line by line/);
+  assert.equal(dialog.root.querySelectorAll('.dl').length, 0);
+});
+
+for (const refused of ['too_long', 'binary']) {
+  test(`what cannot be shown cannot be allowed: ${refused}`, async (t) => {
+    const { show } = await setup(t, { 1: hook('1', { refused, now: { content: '' } }) });
+    const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
+    assert.match(dialog.text(), /can't be allowed/);
+    assert.equal(dialog.button('Allow this content'), undefined);
+  });
+}
+
+test('Config lists what is allowed and takes it back after a question', async (t) => {
+  const { show, calls } = await setup(t, {}, { allowed: [hook('1', { name: 'post\u202e-checkout' })], waiting: [hook('2', { name: 'post-merge' })] });
+  const asked = [];
+  const list = await show('GitProgramList', { confirm: async (question) => { asked.push(question); return asked.length > 1; } });
+  assert.match(list.text(), /Allowed.*postU\+202E-checkout.*Left out.*post-merge/);
+  await list.click('Take back');
+  assert.equal(calls.filter((call) => call.method === 'DELETE').length, 0);
+  assert.doesNotMatch(asked[0].body, /\u202e/);
+  await list.click('Take back');
+  assert.equal(calls.find((call) => call.method === 'DELETE').path, '/api/git-programs/1');
+});

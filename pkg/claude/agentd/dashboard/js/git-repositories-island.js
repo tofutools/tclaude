@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
+import { GitLeftOut } from './git-programs.js';
 import { registerGitRepositoriesController } from './git-repositories-controller.js';
 import { gitRepoRequests, matchingGitRepos, readGitConcurrency, rememberGitConcurrency } from './git-repositories-actions.js';
 import { withShortcut } from './keybindings.js';
@@ -106,6 +107,7 @@ export function GitRepositoriesDialog({ current, state, actions }) {
             <span class="git-repo-groups" title=${repo.groups.join(', ')}>${repo.groups.join(', ')}</span>
           </label>
           ${repo.error || outcome?.detail ? html`<div class="git-repo-detail" role=${outcome?.status === 'failed' ? 'alert' : undefined}>${outcome?.detail || repo.error}</div>` : null}
+          ${outcome?.git_left_out?.length ? current.node ? html`<div class="git-repo-detail">Hooks or filters of this repository were left out. Its own machine's operator can allow them.</div>` : html`<div class="git-repo-detail"><${GitLeftOut} notes=${outcome.git_left_out} done /></div>` : null}
         </div>`;
       })}
       ${!loading && !visible.length ? html`<p class="ui-empty-block">${repos.length ? 'No matching repositories.' : 'No repositories found in this scope.'}</p>` : null}

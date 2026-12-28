@@ -13,6 +13,7 @@ import { nodeHref } from './fleet-model.js';
 import { openUsageRulesManager } from './modal-usage-rules.js';
 import { KnowledgeSourceRow } from './knowledge-source-island.js';
 import { ExternalStewardManager } from './config-external-stewards.js';
+import { GitProgramList } from './git-programs.js';
 import { RelaunchPolicyTable } from './relaunch-policy-table.js';
 import { RemoteAdminPanel } from './remote-admin.js';
 import { ServicePanel } from './config-service.js';
@@ -1352,6 +1353,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
         </${Setting}>
       </${Group}>
 
+      <${Group} title="Hooks and filters of repositories" lede="They run outside the sandbox, with your rights, so only once you allow exactly their content.">
+        <${Setting} title="Allowed" wide summary="What a repository changes is off again until you allow it anew. Your own git settings and Git LFS's usual hooks aren't asked about.">
+          <${GitProgramList} />
+        </${Setting}>
+      </${Group}>
       <${Group} title="GitLab" lede="Open MRs and merge request badges follow these within 30 seconds.">
         <${Setting} title="GitLab instances" wide k="agent.git_proxy.gitlab_hosts"
           summary=${html`The host in a remote URL → the https base URL of the instance that serves it. Listing any

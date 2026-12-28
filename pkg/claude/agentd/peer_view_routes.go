@@ -373,6 +373,7 @@ var peerViewOwnNodeRoutes = []string{
 	"DELETE /api/spawn-queue/{id}",
 	// What a repository on this machine may run outside the sandbox.
 	"GET /api/git-programs",
+	"GET /api/git-programs/worktree",
 	"GET /api/git-programs/{id}",
 	"POST /api/git-programs/{id}/allow",
 	"DELETE /api/git-programs/{id}",

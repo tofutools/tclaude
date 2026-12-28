@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 // permission opens it, and a linked machine is refused whatever its trust.
 func registerDashboardGitProgramRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/git-programs", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramList))
+	mux.HandleFunc("GET /api/git-programs/worktree", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramsForWorktree))
 	mux.HandleFunc("GET /api/git-programs/{id}", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramGet))
 	mux.HandleFunc("POST /api/git-programs/{id}/allow", dashboardGitProgramRoute("allow a repository's hook", handleGitProgramAllow))
 	mux.HandleFunc("DELETE /api/git-programs/{id}", dashboardGitProgramRoute("take back an allowed hook", handleGitProgramDisallow))
@@ -37,6 +39,32 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 		w.Header().Set("Cache-Control", "no-store")
 		next(w, r)
 	}
+}
+
+// gitProgramsForWorktree finds what making a worktree of a repository would run.
+var gitProgramsForWorktree = func(context.Context, string) ([]gitallow.Program, error) { return nil, nil }
+
+// GET /api/git-programs/worktree?repo=<folder> says what a new worktree there would leave out.
+func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
+	repo := expandTilde(r.URL.Query().Get("repo"))
+	if !filepath.IsAbs(repo) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "repo needs the folder's whole path")
+		return
+	}
+	programs, err := gitProgramsForWorktree(r.Context(), repo)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "git", err.Error())
+		return
+	}
+	_, leftOut, err := gitallow.Check(programs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	if leftOut == nil {
+		leftOut = []gitallow.Note{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"git_left_out": leftOut})
 }
 
 type gitProgramView struct {
