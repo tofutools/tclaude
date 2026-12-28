@@ -13,7 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // Scenario: a post is told to whom it is meant for, and to nobody else. What the

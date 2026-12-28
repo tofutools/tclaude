@@ -14,8 +14,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // newSpawnThereFlow has Bob's machine fully trusted, and linked to the group web here.

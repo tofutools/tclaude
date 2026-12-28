@@ -157,9 +157,10 @@ new question is both, and counts once.
   for the mouse too. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
-- With the pointer on a post its buttons are on its bottom line, right after the replies: react,
-  *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
-  and in a narrow pane they are signs.
+- With the pointer on a post its buttons are on its bottom line, right after the replies, as signs:
+  react, a green check for *Mark done*, a blue clipboard for *Link a task*, a yellow pen for
+  *Edit*, a red bin for *Delete* and so on. Hold the pointer on one to read what it does. On a long
+  post they stay at the end of what is in view.
 - A right-click on a post, on the line of a done one, or on a row of *Threads* opens a menu with all
   that can be done with it: first what is about **this post**, then **its thread**, and at the
   end *Delete this post…*. The menu key and
@@ -249,17 +250,19 @@ look at another channel, until the page is reloaded.
 The field draws your text as the post will be, while you type. (On the phone it is a plain
 field, unless you turn on **Formatting while you type, on the phone too** in Config → Chat.) What is sent is the Markdown that you typed.
 
-- **Code**: ``` at the start of a line opens a box. Enter is a new line in it. Type ``` at the
-  end of a line, or press Enter twice on an empty last line or the arrow down, to go on below
-  it. The language is in the corner; you can also type it as the first line. Backspace in an
-  empty box takes it away, and Ctrl+Z right after it opened leaves you the plain ```. What you
-  paste into a box stays in it as it is. `code` in a line needs one ` before and after.
+- **Code**: ``` at the start of a line opens a box. Enter sends from it too,
+  without the empty lines at its end, and Shift+Enter is a new line of code. Type ``` at the
+  end of a line, or press the arrow down, to go on below it. The language is in the corner; you
+  can also type a common one as the first line, and Enter takes it. Backspace in an empty box takes it
+  away, and Ctrl+Z right after it opened leaves you the plain ```. What you paste into a box
+  stays in it as it is. On the phone Enter is a new line of code, and twice on an empty last
+  line it goes on below the box. `code` in a line needs one ` before and after.
 - **Lists**: `- `, `* ` or `1. ` at the start of a line begins one, and `[ ] ` after it a
   checkbox. Enter is the next item, and ends the list in an empty one; Shift+Enter is a new
   line in the same item. Tab and Shift+Tab go a level down and up. Backspace at the bullet
   makes the line plain text, and Ctrl+Z right after the list began leaves you the sign.
 - **Quotes**: `> ` begins one, Enter goes on in it, and ends it in an empty line.
-- **Ctrl+Enter** (⌘ Enter on a Mac) sends from anywhere, also from a list or a box.
+- **Ctrl+Enter** (⌘ Enter on a Mac) sends from anywhere, also from a list or a quote.
 - **@** offers the channel's members as you type: whose name begins with it first, then a
   later word of the name, the role and the id, and among equals who was here lately. Each
   has its status, role and what it does.
@@ -457,7 +460,7 @@ as the board does. In a channel more than two are one line, *3 tasks, 1 done*, t
 unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
 brief, and a click opens it on its board.
 
-**＋ Link a task** in the thread, or ☑ at a post in the channel, finds one by words of its title,
+**＋ Link a task** in the thread, or the blue clipboard at a post in the channel, finds one by words of its title,
 its id or its address. ✕ takes one off the thread; it stays on its board. When all of them are
 done, the thread offers to be marked done, or to be proposed as done where somebody else began
 it. On the phone *Link a task* is in the post's menu too.

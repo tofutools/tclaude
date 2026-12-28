@@ -434,7 +434,7 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   await expect(box.locator('.chat-ed-head')).toBeVisible();
   await press('Enter');
   await type('let otter;');
-  await press('Enter');
+  await press('Shift+Enter');
   await type('let heron;```');
   await expect(box.locator('.chat-ed-language')).toHaveValue('js');
   await type('**After** the box');
@@ -450,7 +450,7 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Otters:' });
   await expect(post.locator('li li')).toHaveText('under it');
   await expect(post.locator('pre')).toHaveText('let otter;\nlet heron;\n');
-  await expect(post.locator('strong')).toHaveText('After');
+  await expect(post.locator('.chat-text strong')).toHaveText('After');
   await expect(post.locator('blockquote')).toHaveText('said so');
   // Changed, it has its box again.
   await post.hover();
@@ -469,6 +469,51 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   await type('```');
   await press('Backspace');
   await written(box).toBe('');
+});
+
+test('Enter sends from a block of code, or saves a post that is changed; Shift+Enter is a line there', async ({ page }) => {
+  await open(page, 'design');
+  const box = page.locator('.chat-channel-pane .cm-content');
+  await box.click();
+  const type = (text) => page.keyboard.type(text);
+  const press = async (...keys) => { for (const key of keys) await page.keyboard.press(key); };
+  await type('A coot:');
+  await press('Shift+Enter');
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await type('let coot;');
+  await press('Shift+Enter', 'Shift+Enter');
+  await type('let rail;');
+  await press('Shift+Enter', 'Shift+Enter');
+  await written(box).toBe('A coot:\n```\nlet coot;\n\nlet rail;\n\n\n```');
+  await press('ArrowUp', 'ArrowUp', 'Enter');
+  await written(box).toBe('');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'A coot:' });
+  // toHaveText would not see an empty line too many.
+  const code = () => expect.poll(() => post.locator('pre code').textContent());
+  await code().toBe('let coot;\n\nlet rail;\n');
+  await post.hover();
+  await post.getByRole('button', { name: 'Edit' }).click();
+  const edit = page.locator('.chat-edit .cm-content');
+  await expect(edit).toBeFocused();
+  await press('Shift+Enter');
+  await type('let crake;');
+  await press('Shift+Enter', 'Enter');
+  await expect(edit).toHaveCount(0);
+  await code().toBe('let coot;\n\nlet rail;\nlet crake;\n');
+  // Nothing in it is not sent, and the name of a language isn't either.
+  await box.click();
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await press('Enter');
+  await expect(page.locator('.chat-channel-pane .chat-composer')).toContainText('Write something first');
+  await press('Control+a', 'Delete');
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await type('mermaid');
+  await press('Enter');
+  await written(box).toBe('```mermaid\n\n```');
+  await press('Control+a', 'Delete');
 });
 
 // formatting has the snapshot of a page say whether the phone's field draws what is written.
@@ -643,6 +688,18 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await written(box).toBe('Swans:\n- one\n- two');
   await phone.getByRole('button', { name: 'Send', exact: true }).tap();
   await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  // Enter is a line of code there, and goes on below the box from the second empty one.
+  await box.tap();
+  await phone.keyboard.type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await phone.keyboard.type('let teal;');
+  for (let n = 0; n < 2; n += 1) await phone.keyboard.press('Enter');
+  await written(box).toBe('```\nlet teal;\n\n\n```');
+  await phone.keyboard.press('Enter');
+  await phone.keyboard.type('below');
+  await written(box).toBe('```\nlet teal;\n```\nbelow');
+  await phone.keyboard.press('Control+a');
+  await phone.keyboard.press('Delete');
   // Switched off, the plain one is back with what is written.
   await box.tap();
   await phone.keyboard.type('Geese');

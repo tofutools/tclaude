@@ -1,4 +1,4 @@
-package testharness
+package testharness_test
 
 import (
 	"fmt"
@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/copilotfixture"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Tests for the Copilot simulator seam itself.
@@ -34,12 +35,12 @@ func copilotSimHome(t *testing.T) (home, cwd string) {
 
 // newTrustedCopilotSim builds a started pane whose folder trust is already
 // granted, so a scenario measures the gate it means to.
-func newTrustedCopilotSim(t *testing.T, cmd string) (*CopilotSim, string) {
+func newTrustedCopilotSim(t *testing.T, cmd string) (*testharness.CopilotSim, string) {
 	t.Helper()
 	home, cwd := copilotSimHome(t)
-	sim, err := NewCopilotSim(t, home, cwd, cmd)
+	sim, err := testharness.NewCopilotSim(t, home, cwd, cmd)
 	require.NoError(t, err)
-	TrustCopilotFolder(t, home, cwd)
+	testharness.TrustCopilotFolder(t, home, cwd)
 	require.NoError(t, sim.Start())
 	blocked, _ := sim.Blocked()
 	require.False(t, blocked, "trust was granted before launch")
@@ -50,14 +51,14 @@ func newTrustedCopilotSim(t *testing.T, cmd string) (*CopilotSim, string) {
 // local constant that drifted would route every Copilot spawn to the Claude
 // Code branch and quietly report it as covered.
 func TestCopilotSimHarnessNameMatchesProduction(t *testing.T) {
-	assert.Equal(t, harness.CopilotName, copilotHarnessName)
+	assert.Equal(t, harness.CopilotName, testharness.CopilotHarnessName)
 }
 
 // The launch grammar. Each row is either a spelling the production spawner
 // emits — which must parse — or one the 1.0.77 contract measured as fatal.
 func TestParseCopilotLaunchGrammar(t *testing.T) {
 	t.Run("spawner output parses", func(t *testing.T) {
-		cmd, err := copilotBuildLaunchCommand(copilotLaunchArgs{
+		cmd, err := testharness.CopilotBuildLaunchCommand(testharness.CopilotLaunchArgs{
 			SessionID:     copilotSimUUID,
 			Name:          "worker",
 			Model:         "claude-sonnet-4.5",
@@ -65,7 +66,7 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 			InitialPrompt: "hello there",
 		})
 		require.NoError(t, err)
-		launch, err := ParseCopilotLaunch(cmd)
+		launch, err := testharness.ParseCopilotLaunch(cmd)
 		require.NoError(t, err, "cmd=%s", cmd)
 		assert.Equal(t, "copilot", launch.Binary)
 		assert.Equal(t, copilotSimUUID, launch.SessionID)
@@ -84,9 +85,9 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 	})
 
 	t.Run("resume output parses", func(t *testing.T) {
-		cmd, err := copilotBuildLaunchCommand(copilotLaunchArgs{ResumeID: copilotSimUUID})
+		cmd, err := testharness.CopilotBuildLaunchCommand(testharness.CopilotLaunchArgs{ResumeID: copilotSimUUID})
 		require.NoError(t, err)
-		launch, err := ParseCopilotLaunch(cmd)
+		launch, err := testharness.ParseCopilotLaunch(cmd)
 		require.NoError(t, err, "cmd=%s", cmd)
 		assert.Equal(t, copilotSimUUID, launch.ResumeID)
 		assert.Empty(t, launch.SessionID)
@@ -112,7 +113,7 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 	}
 	for _, tc := range rejected {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseCopilotLaunch(tc.cmd)
+			_, err := testharness.ParseCopilotLaunch(tc.cmd)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.wants)
 		})
@@ -128,7 +129,7 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 	// simulator cannot reproduce (see the deny-rule subtests below).
 	for _, pattern := range []string{"url", "url(*)", "url(example.com)", "shell(*)", "write(/tmp)"} {
 		t.Run("1.0.77 accepts "+pattern, func(t *testing.T) {
-			assert.NoError(t, copilotCheckRulePattern("--deny-tool", pattern))
+			assert.NoError(t, testharness.CopilotCheckRulePattern("--deny-tool", pattern))
 		})
 	}
 
@@ -137,7 +138,7 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 	// ignored deny models as ALLOWED, and for the domain-scoped URL forms the
 	// contract's own evidence says the opposite.
 	t.Run("keeps an enforceable shell deny", func(t *testing.T) {
-		launch, err := ParseCopilotLaunch("copilot --deny-tool 'shell(echo)'")
+		launch, err := testharness.ParseCopilotLaunch("copilot --deny-tool 'shell(echo)'")
 		require.NoError(t, err)
 		assert.Equal(t, []string{"shell(echo)"}, launch.DenyTools)
 	})
@@ -147,7 +148,7 @@ func TestParseCopilotLaunchGrammar(t *testing.T) {
 	// fixture.
 	for _, pattern := range []string{"url(github.com)", "write(/tmp)"} {
 		t.Run("refuses the measured-but-unimplemented "+pattern, func(t *testing.T) {
-			_, err := ParseCopilotLaunch("copilot --deny-tool '" + pattern + "'")
+			_, err := testharness.ParseCopilotLaunch("copilot --deny-tool '" + pattern + "'")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "MEASURED BUT NOT IMPLEMENTED")
 		})
@@ -162,8 +163,8 @@ func TestParseCopilotLaunchAmbientAllowAll(t *testing.T) {
 	for value, want := range map[string]bool{
 		"true": true, "TRUE": false, "1": false, "false": false, "": false,
 	} {
-		launch, err := ParseCopilotLaunch(
-			"export " + CopilotAllowAllEnvVar + "='" + value + "'; copilot")
+		launch, err := testharness.ParseCopilotLaunch(
+			"export " + testharness.CopilotAllowAllEnvVar + "='" + value + "'; copilot")
 		require.NoError(t, err)
 		assert.Equalf(t, want, launch.AmbientAllowAll(), "COPILOT_ALLOW_ALL=%q", value)
 	}
@@ -179,30 +180,30 @@ func TestParseCopilotLaunchAmbientAllowAll(t *testing.T) {
 // its recorded posture while running under a wider one.
 func TestParseCopilotLaunchUnsetScrubsAnAmbientPromotion(t *testing.T) {
 	// The real shape: the ambient value is exported, then scrubbed.
-	launch, err := ParseCopilotLaunch(
-		"export " + CopilotAllowAllEnvVar + "=true; unset " + CopilotAllowAllEnvVar + "; copilot")
+	launch, err := testharness.ParseCopilotLaunch(
+		"export " + testharness.CopilotAllowAllEnvVar + "=true; unset " + testharness.CopilotAllowAllEnvVar + "; copilot")
 	require.NoError(t, err)
 	assert.False(t, launch.AmbientAllowAll(),
 		"the scrub must beat an ambient promotion, or the spawner's unset is decorative")
-	assert.NotContains(t, launch.Env, CopilotAllowAllEnvVar,
+	assert.NotContains(t, launch.Env, testharness.CopilotAllowAllEnvVar,
 		"the name is dropped, not blanked: absent and empty are the same to the CLI")
 
 	// Statement ORDER decides, so an export after the unset legitimately wins.
 	// A model that special-cased the name instead would hide a spawner that
 	// re-exported it.
-	launch, err = ParseCopilotLaunch(
-		"unset " + CopilotAllowAllEnvVar + "; export " + CopilotAllowAllEnvVar + "=true; copilot")
+	launch, err = testharness.ParseCopilotLaunch(
+		"unset " + testharness.CopilotAllowAllEnvVar + "; export " + testharness.CopilotAllowAllEnvVar + "=true; copilot")
 	require.NoError(t, err)
 	assert.True(t, launch.AmbientAllowAll(), "a later export must still take effect")
 
 	// Unrelated names are untouched, and one unset may carry several.
-	launch, err = ParseCopilotLaunch(
+	launch, err = testharness.ParseCopilotLaunch(
 		"export A=1; export B=2; unset A B; export C=3; copilot")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"C": "3"}, launch.Env)
 
 	// A bare `unset` names nothing and is a malformed launch, not a no-op.
-	_, err = ParseCopilotLaunch("unset; copilot")
+	_, err = testharness.ParseCopilotLaunch("unset; copilot")
 	require.Error(t, err)
 }
 
@@ -216,7 +217,7 @@ func TestCopilotSimFolderTrustBlocksEveryLaunchFlag(t *testing.T) {
 	} {
 		t.Run("flags:"+flags, func(t *testing.T) {
 			home, cwd := copilotSimHome(t)
-			sim, err := NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID+flags)
+			sim, err := testharness.NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID+flags)
 			require.NoError(t, err)
 			require.NoError(t, sim.Start())
 
@@ -234,7 +235,7 @@ func TestCopilotSimFolderTrustBlocksEveryLaunchFlag(t *testing.T) {
 
 	t.Run("add-dir does not clear it either", func(t *testing.T) {
 		home, cwd := copilotSimHome(t)
-		sim, err := NewCopilotSim(t, home, cwd,
+		sim, err := testharness.NewCopilotSim(t, home, cwd,
 			"copilot --session-id "+copilotSimUUID+" --add-dir "+cwd)
 		require.NoError(t, err)
 		require.NoError(t, sim.Start())
@@ -244,9 +245,9 @@ func TestCopilotSimFolderTrustBlocksEveryLaunchFlag(t *testing.T) {
 
 	t.Run("a pre-launch config write clears it", func(t *testing.T) {
 		home, cwd := copilotSimHome(t)
-		sim, err := NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
+		sim, err := testharness.NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
 		require.NoError(t, err)
-		TrustCopilotFolder(t, home, cwd)
+		testharness.TrustCopilotFolder(t, home, cwd)
 		require.NoError(t, sim.Start())
 		blocked, _ := sim.Blocked()
 		assert.False(t, blocked)
@@ -256,8 +257,8 @@ func TestCopilotSimFolderTrustBlocksEveryLaunchFlag(t *testing.T) {
 
 	t.Run("the ambient variable clears it, which is the hazard", func(t *testing.T) {
 		home, cwd := copilotSimHome(t)
-		sim, err := NewCopilotSim(t, home, cwd,
-			"export "+CopilotAllowAllEnvVar+"=true; copilot --session-id "+copilotSimUUID)
+		sim, err := testharness.NewCopilotSim(t, home, cwd,
+			"export "+testharness.CopilotAllowAllEnvVar+"=true; copilot --session-id "+copilotSimUUID)
 		require.NoError(t, err)
 		require.NoError(t, sim.Start())
 		blocked, _ := sim.Blocked()
@@ -275,9 +276,9 @@ func TestCopilotSimToolApprovalGate(t *testing.T) {
 	t.Run("an unsafe command blocks with no flags", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, "copilot --session-id "+copilotSimUUID)
 		sim.StartTurn("delete the file")
-		got := sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "rm -f ./victim"})
-		assert.Equal(t, CopilotToolBlocked, got)
+		got := sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "rm -f ./victim"})
+		assert.Equal(t, testharness.CopilotToolBlocked, got)
 
 		blocked, reason := sim.Blocked()
 		assert.True(t, blocked)
@@ -290,9 +291,9 @@ func TestCopilotSimToolApprovalGate(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-tools")
 		sim.StartTurn("delete the file")
-		got := sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "rm -f ./victim"})
-		assert.Equal(t, CopilotToolAllowed, got)
+		got := sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "rm -f ./victim"})
+		assert.Equal(t, testharness.CopilotToolAllowed, got)
 		blocked, _ := sim.Blocked()
 		assert.False(t, blocked)
 	})
@@ -305,9 +306,9 @@ func TestCopilotSimToolApprovalGate(t *testing.T) {
 	t.Run("a caller-asserted safe command runs with no flags", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, "copilot --session-id "+copilotSimUUID)
 		sim.StartTurn("say hi")
-		got := sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "echo hi", AutoApproved: true})
-		assert.Equal(t, CopilotToolAllowed, got)
+		got := sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "echo hi", AutoApproved: true})
+		assert.Equal(t, testharness.CopilotToolAllowed, got)
 	})
 }
 
@@ -317,7 +318,7 @@ func TestCopilotSimAskUserGate(t *testing.T) {
 	sim, _ := newTrustedCopilotSim(t,
 		"copilot --session-id "+copilotSimUUID+" --allow-all-tools")
 	sim.StartTurn("what should I do?")
-	assert.Equal(t, CopilotToolBlocked, sim.RequestTool(CopilotToolCall{Kind: CopilotToolAskUser}),
+	assert.Equal(t, testharness.CopilotToolBlocked, sim.RequestTool(testharness.CopilotToolCall{Kind: testharness.CopilotToolAskUser}),
 		"--allow-all-tools does not close the ask_user deadlock; only --no-ask-user does")
 }
 
@@ -336,16 +337,16 @@ func TestCopilotSimPathGate(t *testing.T) {
 	t.Run("inside cwd is granted", func(t *testing.T) {
 		sim, cwd := newTrustedCopilotSim(t, base)
 		sim.StartTurn("read it")
-		assert.Equal(t, CopilotToolAllowed, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "cat f", Path: filepath.Join(cwd, "f")}))
+		assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "cat f", Path: filepath.Join(cwd, "f")}))
 	})
 
 	t.Run("outside every root blocks", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, base)
 		outside := filepath.Join(t.TempDir(), "elsewhere", "secret")
 		sim.StartTurn("read it")
-		assert.Equal(t, CopilotToolBlocked, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "cat secret", Path: outside}))
+		assert.Equal(t, testharness.CopilotToolBlocked, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "cat secret", Path: outside}))
 		_, reason := sim.Blocked()
 		assert.Contains(t, reason, "Allow directory access")
 	})
@@ -354,8 +355,8 @@ func TestCopilotSimPathGate(t *testing.T) {
 		outside := t.TempDir()
 		sim, _ := newTrustedCopilotSim(t, base+" --add-dir "+outside)
 		sim.StartTurn("read it")
-		assert.Equal(t, CopilotToolAllowed, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "cat secret",
+		assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "cat secret",
 			Path: filepath.Join(outside, "secret")}))
 	})
 
@@ -367,15 +368,15 @@ func TestCopilotSimPathGate(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-tools")
 		sim.StartTurn("read it")
-		assert.Equal(t, CopilotToolAllowed, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "cat scratch", Path: tempPath}))
+		assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "cat scratch", Path: tempPath}))
 	})
 
 	t.Run("--disallow-temp-dir removes it", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, base)
 		sim.StartTurn("read it")
-		assert.Equal(t, CopilotToolBlocked, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "cat scratch", Path: tempPath}))
+		assert.Equal(t, testharness.CopilotToolBlocked, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "cat scratch", Path: tempPath}))
 	})
 }
 
@@ -386,8 +387,8 @@ func TestCopilotSimURLGateClosesWithAllowAllTools(t *testing.T) {
 	t.Run("no flags blocks", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, "copilot --session-id "+copilotSimUUID)
 		sim.StartTurn("fetch it")
-		assert.Equal(t, CopilotToolBlocked, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "curl -s https://github.com",
+		assert.Equal(t, testharness.CopilotToolBlocked, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "curl -s https://github.com",
 			URL: "https://github.com"}))
 		_, reason := sim.Blocked()
 		assert.Contains(t, reason, "attempting to access the following URL")
@@ -397,8 +398,8 @@ func TestCopilotSimURLGateClosesWithAllowAllTools(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-tools")
 		sim.StartTurn("fetch it")
-		assert.Equal(t, CopilotToolAllowed, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "curl -s https://github.com",
+		assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "curl -s https://github.com",
 			URL: "https://github.com"}))
 	})
 }
@@ -418,9 +419,9 @@ func TestCopilotSimLaunchDenySurvivesInPaneAllowAll(t *testing.T) {
 	sim.Receive("Enter")
 
 	sim.StartTurn("say hi")
-	got := sim.RequestTool(CopilotToolCall{
-		Kind: CopilotToolShell, Command: "echo hi", AutoApproved: true})
-	assert.Equal(t, CopilotToolDenied, got,
+	got := sim.RequestTool(testharness.CopilotToolCall{
+		Kind: testharness.CopilotToolShell, Command: "echo hi", AutoApproved: true})
+	assert.Equal(t, testharness.CopilotToolDenied, got,
 		"a launch-time deny survives the in-pane widening")
 	blocked, _ := sim.Blocked()
 	assert.False(t, blocked,
@@ -439,8 +440,8 @@ func TestCopilotSimURLDenyRulesPerSpelling(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-tools --deny-tool url")
 		sim.StartTurn("fetch it")
-		assert.Equal(t, CopilotToolDenied, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolWebFetch, URL: "https://probe.invalid/x"}))
+		assert.Equal(t, testharness.CopilotToolDenied, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolWebFetch, URL: "https://probe.invalid/x"}))
 		blocked, _ := sim.Blocked()
 		assert.False(t, blocked, "a denial lets the turn continue")
 	})
@@ -453,8 +454,8 @@ func TestCopilotSimURLDenyRulesPerSpelling(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-tools --deny-tool 'url(*)'")
 		sim.StartTurn("fetch it")
-		assert.Equal(t, CopilotToolAllowed, sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolWebFetch, URL: "https://probe.invalid/x"}))
+		assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolWebFetch, URL: "https://probe.invalid/x"}))
 	})
 }
 
@@ -463,12 +464,12 @@ func TestCopilotSimURLDenyRulesPerSpelling(t *testing.T) {
 // removes the tool from the catalog entirely — and replace that hermeticity
 // with an egress wall in order to ask the question at all.
 func TestCopilotSimWebFetchGate(t *testing.T) {
-	call := CopilotToolCall{Kind: CopilotToolWebFetch, URL: "https://probe.invalid/x"}
+	call := testharness.CopilotToolCall{Kind: testharness.CopilotToolWebFetch, URL: "https://probe.invalid/x"}
 
 	t.Run("blocks with no flags", func(t *testing.T) {
 		sim, _ := newTrustedCopilotSim(t, "copilot --session-id "+copilotSimUUID)
 		sim.StartTurn("fetch it")
-		assert.Equal(t, CopilotToolBlocked, sim.RequestTool(call))
+		assert.Equal(t, testharness.CopilotToolBlocked, sim.RequestTool(call))
 		_, reason := sim.Blocked()
 		assert.Contains(t, reason, "attempting to access the following URL")
 		sim.FinishTurn()
@@ -483,7 +484,7 @@ func TestCopilotSimWebFetchGate(t *testing.T) {
 			sim, _ := newTrustedCopilotSim(t,
 				"copilot --session-id "+copilotSimUUID+" "+flags)
 			sim.StartTurn("fetch it")
-			assert.Equal(t, CopilotToolAllowed, sim.RequestTool(call))
+			assert.Equal(t, testharness.CopilotToolAllowed, sim.RequestTool(call))
 		})
 	}
 
@@ -501,8 +502,8 @@ func TestCopilotSimWebFetchGate(t *testing.T) {
 		sim, rec := newRecordingCopilotSim(t,
 			"copilot --session-id "+copilotSimUUID+" --allow-all-urls")
 		sim.StartTurn("fetch it")
-		sim.RequestTool(CopilotToolCall{
-			Kind: CopilotToolShell, Command: "curl -s https://github.com",
+		sim.RequestTool(testharness.CopilotToolCall{
+			Kind: testharness.CopilotToolShell, Command: "curl -s https://github.com",
 			URL: "https://github.com", AutoApproved: true})
 
 		require.NotEmpty(t, rec.fatals,
@@ -518,10 +519,10 @@ func TestCopilotSimWebFetchGate(t *testing.T) {
 // this is the mechanism that stops the simulator from answering a question the
 // fixtures never asked, so it needs coverage of its own.
 func TestCopilotSimUnmeasuredWideningFailsLoudly(t *testing.T) {
-	risky := CopilotToolCall{Kind: CopilotToolShell, Command: "rm -f ./victim"}
+	risky := testharness.CopilotToolCall{Kind: testharness.CopilotToolShell, Command: "rm -f ./victim"}
 	for _, tc := range []struct {
 		name, flags, wants string
-		call               CopilotToolCall
+		call               testharness.CopilotToolCall
 	}{
 		{name: "--allow-all on the tool gate", flags: "--allow-all",
 			wants: "--allow-all/--yolo", call: risky},
@@ -529,13 +530,13 @@ func TestCopilotSimUnmeasuredWideningFailsLoudly(t *testing.T) {
 			wants: "--allow-all/--yolo", call: risky},
 		{name: "ambient promotion on the path gate",
 			flags: "--allow-all-tools --disallow-temp-dir", wants: "COPILOT_ALLOW_ALL",
-			call: CopilotToolCall{Kind: CopilotToolShell, Command: "cat x",
+			call: testharness.CopilotToolCall{Kind: testharness.CopilotToolShell, Command: "cat x",
 				Path: filepath.Join(os.TempDir(), "outside-every-grant")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := "copilot --session-id " + copilotSimUUID + " " + tc.flags
 			if tc.wants == "COPILOT_ALLOW_ALL" {
-				cmd = "export " + CopilotAllowAllEnvVar + "=true; " + cmd
+				cmd = "export " + testharness.CopilotAllowAllEnvVar + "=true; " + cmd
 			}
 			sim, rec := newRecordingCopilotSim(t, cmd)
 			sim.StartTurn("do it")
@@ -557,7 +558,7 @@ func TestCopilotSimURLDenyUnderInPaneWideningFailsLoudly(t *testing.T) {
 	sim.Receive("/allow-all")
 	sim.Receive("Enter")
 	sim.StartTurn("fetch it")
-	sim.RequestTool(CopilotToolCall{Kind: CopilotToolWebFetch, URL: "https://probe.invalid/x"})
+	sim.RequestTool(testharness.CopilotToolCall{Kind: testharness.CopilotToolWebFetch, URL: "https://probe.invalid/x"})
 
 	require.NotEmpty(t, rec.fatals)
 	assert.Contains(t, rec.fatals[0], "NOT measured")
@@ -580,15 +581,15 @@ func (r *recordingT) Errorf(format string, args ...any) {
 
 // newRecordingCopilotSim builds a started, trusted pane whose failures are
 // captured instead of fatal.
-func newRecordingCopilotSim(t *testing.T, cmd string) (*CopilotSim, *recordingT) {
+func newRecordingCopilotSim(t *testing.T, cmd string) (*testharness.CopilotSim, *recordingT) {
 	t.Helper()
 	home, cwd := copilotSimHome(t)
 	rec := &recordingT{T: t}
-	sim, err := newCopilotSim(rec,
+	sim, err := testharness.NewCopilotSimReporting(rec,
 		copilotfixture.LoadHookCapture(t, copilotfixture.HookScenarioClaudeDialect),
 		home, cwd, cmd)
 	require.NoError(t, err)
-	TrustCopilotFolder(t, home, cwd)
+	testharness.TrustCopilotFolder(t, home, cwd)
 	require.NoError(t, sim.Start())
 	require.Empty(t, rec.fatals, "the launch itself must not have failed")
 	return sim, rec
@@ -598,12 +599,12 @@ func newRecordingCopilotSim(t *testing.T, cmd string) (*CopilotSim, *recordingT)
 // name as an operator title, and /rename rewrites it.
 func TestCopilotSimWritesSessionState(t *testing.T) {
 	home, cwd := copilotSimHome(t)
-	cmd, err := copilotBuildLaunchCommand(copilotLaunchArgs{
+	cmd, err := testharness.CopilotBuildLaunchCommand(testharness.CopilotLaunchArgs{
 		SessionID: copilotSimUUID, Name: "worker", Model: "claude-sonnet-4.5"})
 	require.NoError(t, err)
-	sim, err := NewCopilotSim(t, home, cwd, cmd)
+	sim, err := testharness.NewCopilotSim(t, home, cwd, cmd)
 	require.NoError(t, err)
-	TrustCopilotFolder(t, home, cwd)
+	testharness.TrustCopilotFolder(t, home, cwd)
 	require.NoError(t, sim.Start())
 
 	workspace := filepath.Join(home, "session-state", copilotSimUUID, "workspace.yaml")
@@ -640,7 +641,7 @@ func readFileString(t *testing.T, path string) string {
 // while doing nothing at all.
 func TestCopilotSimParkedPaneSwallowsInPaneCommands(t *testing.T) {
 	home, cwd := copilotSimHome(t)
-	sim, err := NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
+	sim, err := testharness.NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
 	require.NoError(t, err)
 	require.NoError(t, sim.Start())
 	blocked, _ := sim.Blocked()
@@ -666,14 +667,14 @@ func TestCopilotSimParkedPaneSwallowsInPaneCommands(t *testing.T) {
 func TestCopilotSimRelaunchAfterSeedingClearsTheBlock(t *testing.T) {
 	home, cwd := copilotSimHome(t)
 	cmd := "copilot --session-id " + copilotSimUUID
-	sim, err := NewCopilotSim(t, home, cwd, cmd)
+	sim, err := testharness.NewCopilotSim(t, home, cwd, cmd)
 	require.NoError(t, err)
 	require.NoError(t, sim.Start())
 	blocked, _ := sim.Blocked()
 	require.True(t, blocked)
 
 	// Seed trust and relaunch the same pane, as the resume branch does.
-	TrustCopilotFolder(t, home, cwd)
+	testharness.TrustCopilotFolder(t, home, cwd)
 	sim.Shutdown()
 	require.NoError(t, sim.Start())
 
@@ -694,7 +695,7 @@ func TestCopilotSimRelaunchAfterSeedingClearsTheBlock(t *testing.T) {
 // flag names are exactly the kind of thing that invites an assumption.
 func TestParseCopilotLaunchBlanketAllowIsNotToolApproval(t *testing.T) {
 	for _, flag := range []string{"--allow-all", "--yolo"} {
-		launch, err := ParseCopilotLaunch("copilot " + flag)
+		launch, err := testharness.ParseCopilotLaunch("copilot " + flag)
 		require.NoError(t, err)
 		assert.True(t, launch.BlanketAllow, "%s should be recorded", flag)
 		assert.False(t, launch.AllowAllTools,
@@ -714,7 +715,7 @@ func TestParseCopilotLaunchRefusesUnmodelledPermissionFlags(t *testing.T) {
 		"--mode plan", "--plan", "--autopilot",
 	} {
 		t.Run(arg, func(t *testing.T) {
-			_, err := ParseCopilotLaunch("copilot " + arg)
+			_, err := testharness.ParseCopilotLaunch("copilot " + arg)
 			require.Error(t, err, "an unmodelled permission flag must not parse silently")
 			assert.Contains(t, err.Error(), "UNMODELLED")
 		})
@@ -725,7 +726,7 @@ func TestParseCopilotLaunchRefusesUnmodelledPermissionFlags(t *testing.T) {
 	// the code rather than to a fixture that already exists.
 	for _, arg := range []string{"--deny-url github.com", "--excluded-tools web_fetch"} {
 		t.Run(arg, func(t *testing.T) {
-			_, err := ParseCopilotLaunch("copilot " + arg)
+			_, err := testharness.ParseCopilotLaunch("copilot " + arg)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "MEASURED BUT NOT IMPLEMENTED")
 		})
@@ -743,7 +744,7 @@ func TestCopilotSimReadsAJSONCTrustStore(t *testing.T) {
 			"// Do not edit it by hand.\n"+
 			`{"trustedFolders":["`+cwd+`"],"firstLaunchAt":"2026-01-01T00:00:00Z"}`+"\n"), 0o600))
 
-	sim, err := NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
+	sim, err := testharness.NewCopilotSim(t, home, cwd, "copilot --session-id "+copilotSimUUID)
 	require.NoError(t, err)
 	require.NoError(t, sim.Start())
 	blocked, reason := sim.Blocked()
@@ -756,11 +757,11 @@ func TestCopilotSimReadsAJSONCTrustStore(t *testing.T) {
 func TestCopilotSimTrustSeedingComposes(t *testing.T) {
 	home, first := copilotSimHome(t)
 	second := t.TempDir()
-	TrustCopilotFolder(t, home, first)
-	TrustCopilotFolder(t, home, second)
+	testharness.TrustCopilotFolder(t, home, first)
+	testharness.TrustCopilotFolder(t, home, second)
 
 	for _, dir := range []string{first, second} {
-		sim, err := NewCopilotSim(t, home, dir, "copilot --session-id "+copilotSimUUID)
+		sim, err := testharness.NewCopilotSim(t, home, dir, "copilot --session-id "+copilotSimUUID)
 		require.NoError(t, err)
 		require.NoError(t, sim.Start())
 		blocked, _ := sim.Blocked()

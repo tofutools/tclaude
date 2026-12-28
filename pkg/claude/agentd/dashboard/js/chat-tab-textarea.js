@@ -48,6 +48,7 @@ function namesIn(line, people, names) {
 // third is the text to send, and the last is for a button that starts a name.
 export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true, onSpawn = null, onUp = null }) {
   const input = useRef(null);
+  const instead = useRef(null); // what is sent now, where it is not all that is written
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
   const [marked, setMarked] = useState(null); // the row the operator went to
@@ -139,7 +140,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   if (boxRef) {
     boxRef.current = {
       focus: (how) => input.current?.focus(how),
-      final: (text) => smileys.final(text),
+      final: (text) => instead.current ?? smileys.final(text),
       focusEnd: () => {
         const field = input.current;
         if (field?.toEnd) field.toEnd(); else field?.setSelectionRange?.(field.value.length, field.value.length);
@@ -273,7 +274,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const wants = useRef(null);
   // The command palette gives the focus back: the list of names stays.
   const onBlur = (event) => { if (event?.relatedTarget?.id !== 'palette-input') setQuery(null); };
-  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur, onSubmit: () => { setQuery(null); onSubmit?.(); }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
+  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur, onSubmit: (text = null) => { setQuery(null); instead.current = text; try { onSubmit?.(); } finally { instead.current = null; } }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
   useLayoutEffect(() => {
     const at = from.current;
     if (!drawn) {

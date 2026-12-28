@@ -218,6 +218,7 @@
 :root[data-layout="phone"] .phone-chat .chat-reaction-emoji { font-size: 17px; }
 :root[data-layout="phone"] .phone-chat .chat-reaction-add { opacity: 1; }
 :root[data-layout="phone"] .chat-react-icon { width: 20px; height: 20px; }
+:root[data-layout="phone"] .chat-post-sign { width: 19px; height: 19px; }
 :root[data-layout="phone"] .phone-chat-react { display: flex; justify-content: space-between; gap: 6px; margin: 4px 0 12px; }
 :root[data-layout="phone"] .phone-chat-react button { flex: 1; display: flex; align-items: center; justify-content: center; height: 48px; border: 1px solid transparent; border-radius: 24px; background: var(--phone-panel2); color: var(--ui-text); font-size: 24px; line-height: 1; }
 :root[data-layout="phone"] .phone-chat-react button[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 22%, transparent); }

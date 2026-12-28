@@ -11,7 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 const popupAsks, popupGets, popupOther = "popr-asks-aaaa-bbbb-000000000001", "popr-gets-aaaa-bbbb-000000000002", "popr-othr-aaaa-bbbb-000000000003"

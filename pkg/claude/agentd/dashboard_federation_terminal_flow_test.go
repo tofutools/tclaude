@@ -18,7 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
 	"github.com/tofutools/tclaude/pkg/federation/terminal"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 func dashboardRemoteTerminalCatalog(t *testing.T, fh *fedHarness, caps ...string) proto.CatalogSession {

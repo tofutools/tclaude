@@ -1,4 +1,4 @@
-package testharness
+package testharness_test
 
 import (
 	"os"

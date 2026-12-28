@@ -29,7 +29,7 @@ Common commands:
 go build ./...
 go test ./...
 go test ./pkg/claude/conv/...
-golangci-lint run ./...
+golangci-lint run ./... ./pkg/testdata/*/
 go install . ./cmd/...
 ```
 
@@ -37,7 +37,7 @@ The repo builds three binaries: a bare `go install .` gets you only `tclaude`,
 while `. ./cmd/...` adds the standalone `tclaude-agentd` daemon and the
 `tclaude-hub` federation relay. See `CONTRIBUTING.md` for why not `./...`.
 
-CI runs `go test ./...` and `golangci-lint run ./...`. Do make sure your changes at 
+CI runs `go test ./...` and `golangci-lint run ./... ./pkg/testdata/*/`. Do make sure your changes at 
 least build, and run focused local tests when they help your own iteration on the code 
 you are changing.
 
@@ -67,7 +67,7 @@ features around native Windows behavior unless the operator explicitly asks.
   code in `pkg/federation/` and `pkg/claude/agentd/federation*.go`.
 - Sessions, conversations, worktrees, tasks, status bar, notifications:
   corresponding files under `docs/`.
-- Flow-test helpers and simulators: `pkg/testharness/`.
+- Flow-test helpers and simulators: `pkg/testdata/testharness/` and `pkg/testdata/flowtest/` (under `testdata` so that GitHub's code scan leaves them out; `./...` does too).
 - Manual two-node + hub E2E runbook (operator-requested only):
   `docs/e2e-manual-verification.md`, tooling in `scripts/e2e/`.
 - Contributing and flow-test style: `CONTRIBUTING.md`.

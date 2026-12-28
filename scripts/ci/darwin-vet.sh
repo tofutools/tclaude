@@ -55,7 +55,8 @@ cp go.mod "$work/go.mod"
 cp go.sum "$work/go.sum"
 go mod edit -modfile="$work/go.mod" -replace="fyne.io/systray=$work/systray"
 
-pkgs="$(go list -modfile="$work/go.mod" ./...)"
+# ./... leaves out folders called testdata, so the shared test helpers are named.
+pkgs="$(go list -modfile="$work/go.mod" ./... ./pkg/testdata/*/)"
 if [ -z "$pkgs" ]; then
   echo "darwin-vet: no packages listed" >&2
   exit 1

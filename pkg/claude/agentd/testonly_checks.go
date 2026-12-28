@@ -16,7 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
-// The files testonly_*.go hold what the flow tests in packages of their own (daemon/flowtest) need of
+// The files testonly_*.go hold what the flow tests in packages of their own (testdata/flowtest) need of
 // agentd and no other code may use. Every function in them begins with onlyInTests, and
 // TestTestOnlyNames fails when one doesn't, or when code that isn't a test uses a name of theirs.
 //

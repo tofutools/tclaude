@@ -16,6 +16,7 @@ import { Owners } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { postText } from './chat-tab-drafts.js';
 import { EmojiPicker } from './chat-tab-emoji.js';
+import { PostSign } from './chat-tab-post-signs.js';
 import { ReactIcon, whoReacted } from './chat-tab-reactions.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -57,7 +58,7 @@ function PostMenu({ post, parts, reactions, close }) {
     <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${asYou(postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ')}</p>
     <${React} post=${post} reactions=${reactions} close=${close} />
     ${parts.map(({ title, items }) => html`${title && html`<h3 class="ui-eyebrow phone-chat-menu-title">${title}</h3>`}<ul class="phone-menu" aria-label=${title || null}>${items.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
-      onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>`)}
+      onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.sign ? html`<${PostSign} name=${entry.sign} />` : entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>`)}
   </div>`;
 }
 

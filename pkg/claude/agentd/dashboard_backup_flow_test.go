@@ -20,7 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
 	"github.com/tofutools/tclaude/pkg/common"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 type backupStatus struct {

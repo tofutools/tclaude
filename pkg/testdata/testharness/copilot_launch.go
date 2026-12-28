@@ -418,7 +418,7 @@ func (l *CopilotLaunch) parseArgs() error {
 // but no committed scenario establishes it, and this simulator models no write
 // tool at all, so a write rule could never match anything it produces.
 func (l *CopilotLaunch) addDenyTool(flag, value string) error {
-	if err := copilotCheckRulePattern(flag, value); err != nil {
+	if err := CopilotCheckRulePattern(flag, value); err != nil {
 		return err
 	}
 	kind, pattern, scoped := strings.Cut(strings.TrimSuffix(value, ")"), "(")
@@ -504,14 +504,14 @@ func copilotUnmodelledFlag(flag, why string) error {
 // are rejected at argument parse with exit 1 and no provider contact.
 var copilotRulePatternRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*(\([^)]+\))?$`)
 
-// copilotCheckRulePattern reproduces the measured parse acceptance.
+// CopilotCheckRulePattern reproduces the measured parse acceptance.
 //
 // Acceptance only. Whether a pattern is ENFORCED at runtime is a different
 // question, and for URL rules the contract records that the two demonstrably
 // come apart — `url(*)` parses and then matches nothing. The simulator's gate
 // model deliberately does not read those spellings as working denies; see
 // copilot_sim.go.
-func copilotCheckRulePattern(flag, value string) error {
+func CopilotCheckRulePattern(flag, value string) error {
 	if copilotRulePatternRE.MatchString(value) {
 		return nil
 	}

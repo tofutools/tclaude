@@ -280,8 +280,8 @@ function newLine(rows, row, col) {
   return done(rows, row + 1, indent.length);
 }
 
-// enter: a new line of code, a new item, more of a quote; or the end of each when there is
-// nothing in it. null: it sends.
+// enter: a new line of code (where Enter sends, codeDone comes first), a new item, more of a
+// quote; or the end of each when there is nothing in it. null: it sends.
 export const enter = withCut((text, at) => {
   const lines = readLines(text);
   const rows = lines.map(raw);
@@ -317,13 +317,26 @@ export const enter = withCut((text, at) => {
   return null;
 });
 
-// lineBreak (Shift+Enter) stays in the item.
+// codeDone is the text to send when Enter sends from a block of code: without the empty
+// lines at the block's end. null is not in a block.
+export function codeDone(text, at) {
+  const lines = readLines(text);
+  const line = lines[rowOf(lines, at)];
+  if (line.kind !== 'code') return line.kind === 'open' || line.code ? text : null;
+  const empty = (one) => !one.raw.trim();
+  let last = line.end - 1;
+  while (last > line.box + 1 && empty(lines[last])) last -= 1;
+  return [...lines.slice(0, last + 1), ...lines.slice(line.end)].map(raw).join('\n');
+}
+
+// lineBreak (Shift+Enter) stays in the item, and in the block of code.
 export const lineBreak = withCut((text, at) => {
   const lines = readLines(text);
   const row = rowOf(lines, at);
   const line = lines[row];
+  if (line.kind === 'code') return keep(lines, row, newLine(lines.map(raw), row, at - line.from));
   if (!inList(line) || line.code) {
-    if (['code', 'open', 'opening', 'quote'].includes(line.kind) || line.code) return enter(text, at);
+    if (['open', 'opening', 'quote'].includes(line.kind) || line.code) return enter(text, at);
     return { text: `${text.slice(0, at)}\n${text.slice(at)}`, at: at + 1 };
   }
   const rows = lines.map(raw);

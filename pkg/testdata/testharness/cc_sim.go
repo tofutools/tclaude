@@ -163,7 +163,7 @@ type delayEntry struct {
 // fallback) are pre-installed; tests override via OnInput.
 func NewCCSim(t *testing.T, home, cwd string) *CCSim {
 	t.Helper()
-	return NewCCSimWithID(t, home, generateConvID(), cwd)
+	return NewCCSimWithID(t, home, GenerateConvID(), cwd)
 }
 
 // NewCCSimWithID is NewCCSim with a caller-chosen conv-id. Used when
@@ -586,7 +586,7 @@ func (c *CCSim) clear() {
 	oldConv := c.ConvID
 	cwd := c.Cwd
 	sessionID := c.SessionID
-	newConv := generateConvID()
+	newConv := GenerateConvID()
 	c.ConvID = newConv
 	c.JsonlPath = filepath.Join(filepath.Dir(c.JsonlPath), newConv+".jsonl")
 	// /clear wipes the conversation; the fresh one has no custom title
@@ -663,7 +663,7 @@ func (c *CCSim) RunForeignOneShot() string {
 	sessionID := c.SessionID
 	c.mu.Unlock()
 
-	foreignConv := generateConvID()
+	foreignConv := GenerateConvID()
 	_ = session.ApplyHook(session.HookCallbackInput{
 		ConvID:        foreignConv,
 		HookEventName: "SessionEnd",
@@ -843,10 +843,10 @@ func readLatestTitle(jsonlPath string) string {
 	return title
 }
 
-// generateConvID produces a UUID-shaped 36-char string. Production
+// GenerateConvID produces a UUID-shaped 36-char string. Production
 // uses real UUIDs; we just need uniqueness + a length that
 // ScanAndUpsertFile (which gates on len==36) accepts.
-func generateConvID() string {
+func GenerateConvID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	return fmt.Sprintf("%s-%s-%s-%s-%s",
