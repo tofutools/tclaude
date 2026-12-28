@@ -19,6 +19,8 @@ type Reading struct {
 	Read []Place
 	// Write are folders in which it may read as well.
 	Write []Place
+	// Modes: files' modes, owners and times stay alone, as with Command.
+	Modes bool
 }
 
 // Place is a folder or a file.
@@ -35,6 +37,19 @@ func PlaceOf(path string, info fs.FileInfo) (Place, error) {
 		return Place{}, fmt.Errorf("can't tell which folder %s is", path)
 	}
 	return Place{Path: path, Dev: dev, Ino: ino}, nil
+}
+
+// Place is this open folder, wherever it is by now.
+func (f *Folder) Place() (Place, error) {
+	path, err := f.RealPath()
+	if err != nil {
+		return Place{}, err
+	}
+	info, err := f.file.Stat()
+	if err != nil {
+		return Place{}, err
+	}
+	return PlaceOf(path, info)
 }
 
 func (p Place) certain() bool { return p.Ino != 0 }
