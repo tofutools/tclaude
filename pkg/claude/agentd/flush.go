@@ -134,21 +134,8 @@ func flushAgent(agentID string) int {
 	}
 	return flushQueue(head, "agent:"+agentID,
 		func() ([]*db.AgentMessage, error) {
-			waiting := func() ([]*db.AgentMessage, error) {
-				msgs, err := db.ListUndeliveredForAgent(agentID)
-				return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
-			}
-			msgs, err := waiting()
-			if err != nil || len(msgs) == 0 || !core.DeliverablePane(head) {
-				return msgs, err
-			}
-			// The agent is woken now, so what was sent to it without waking comes along.
-			if released, err := db.ReleaseSilentMail(agentID); err != nil {
-				slog.Warn("flush: silent mail could not be added", "error", err, "agent", agentID)
-			} else if released {
-				return waiting()
-			}
-			return msgs, nil
+			msgs, err := db.ListUndeliveredForAgent(agentID)
+			return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
 		},
 		func() bool { return core.DeliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
@@ -348,8 +335,9 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	if commandInputConv(last.ToConv) {
 		consumed = false
 	}
-	told := func() {}
+	told, toldSilent := func() {}, func() {}
 	if !commandInputConv(last.ToConv) && !noticeInOrder(last) && !noticeStandingOrder(last) {
+		nudge, toldSilent = withSilentMail(convID, nudge)
 		nudge, told = theChat.Notices.WithNews(convID, nudge)
 	}
 	var before *db.AgentNotice
@@ -370,6 +358,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		return 0
 	}
 	told()
+	toldSilent()
 	delivered := 0
 	for _, c := range claims {
 		stamped, err := db.CompleteAgentMessageNudgeState(c.m.ID, c.token, time.Now(), consumed)

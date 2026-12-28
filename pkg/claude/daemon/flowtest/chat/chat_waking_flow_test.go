@@ -60,7 +60,7 @@ func TestChatWaking_Refused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, h.SendCode("", map[string]any{"thread": root.ID, "body": "@only @channel stop"}))
 	_, errs, rc := h.Cli(flowtest.ChatBob, "message", "--thread", root.ID, "--dry-run", "@only go on")
 	assert.NotZero(t, rc)
-	assert.Contains(t, errs, "it names nobody")
+	assert.Contains(t, errs, "names nobody")
 	_, why := h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "@only why?", "ask": "ann"})
 	assert.Equal(t, map[string]string{"ann": "asked"}, why)
 	posts, err := db.ListChatReplies(root.ID, db.ChatPostPage{Limit: 10})
@@ -68,32 +68,49 @@ func TestChatWaking_Refused(t *testing.T) {
 	assert.Len(t, posts, 1)
 }
 
-// Scenario: a direct message with @silent, from the operator and from Bob. Ann is not told of them
-// until something else wakes her, and then gets them along with it.
+// Scenario: Bob writes to Ann with @silent, in the chat and as a message. She is not told until
+// something else wakes her: that notice names them, once. They stay unread, without a reminder.
 func TestChatWaking_DirectMessage(t *testing.T) {
 	h := flowtest.NewChatFlow(t)
 	h.F.HaveAliveSession(flowtest.ChatAnn, "ann", "tclaude-spwn-ann", "/tmp")
+	flush := func() {
+		agentd.WaitForBackgroundForTest()
+		agentd.FlushUndeliveredForTest(flowtest.ChatAnn)
+		agentd.WaitForBackgroundForTest()
+	}
 	h.MustPost("", "dm:ann", "@silent for your next turn")
 	h.MustPost(flowtest.ChatBob, "dm:ann", "@silent thanks")
-	agentd.WaitForBackgroundForTest()
-	agentd.FlushUndeliveredForTest(flowtest.ChatAnn)
-	agentd.WaitForBackgroundForTest()
-	inbox := flowtest.InboxOf(t, flowtest.ChatAnn)
-	require.Len(t, inbox, 2)
-	for _, m := range inbox {
-		assert.True(t, m.DeliveredAt.IsZero())
-		assert.True(t, m.ReadAt.IsZero())
+	h.SentMail(h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "@silent and a message"}))
+	assert.Equal(t, http.StatusBadRequest, h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "@only @ann you"}).Code)
+	flush()
+	silent := flowtest.InboxOf(t, flowtest.ChatAnn)
+	require.Len(t, silent, 3)
+	for _, m := range silent {
+		assert.True(t, m.DeliveredAt.IsZero(), m.Body)
 	}
-	reminders, err := db.ListDeliveredUnreadAgentMessages()
-	require.NoError(t, err)
-	assert.Empty(t, reminders)
-	out, _, _ := h.Cli(flowtest.ChatAnn, "unread")
-	assert.Contains(t, out, "1 new")
 
 	h.MustPost(flowtest.ChatBob, "dm:ann", "now it matters")
-	agentd.WaitForBackgroundForTest()
-	h.F.AssertSentContains("tclaude-spwn-ann", "messages wait for you", 2*time.Second)
-	for _, m := range flowtest.InboxOf(t, flowtest.ChatAnn) {
-		assert.False(t, m.DeliveredAt.IsZero(), m.Body)
+	flush()
+	h.F.AssertSentContains("tclaude-spwn-ann", "now it matters", 2*time.Second)
+	h.F.AssertSentContains("tclaude-spwn-ann", "also sent to you, without waking you", 2*time.Second)
+	left, err := db.ListSilentMail(flowtest.ChatAnn, agentOfConv(t, flowtest.ChatAnn))
+	require.NoError(t, err)
+	assert.Empty(t, left, "they are named once")
+	reminders, err := db.ListDeliveredUnreadAgentMessages()
+	require.NoError(t, err)
+	for _, m := range silent {
+		now, err := db.GetAgentMessage(m.ID)
+		require.NoError(t, err)
+		assert.True(t, now.ReadAt.IsZero(), now.Body)
+		for _, r := range reminders {
+			assert.NotEqual(t, m.ID, r.ID)
+		}
 	}
+}
+
+func agentOfConv(t *testing.T, conv string) string {
+	t.Helper()
+	id, err := db.AgentIDForConv(conv)
+	require.NoError(t, err)
+	return id
 }

@@ -83,6 +83,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		ID       int64  `json:"id"`
 		Queued   bool   `json:"queued"`
 		Pending  int    `json:"pending"`
+		Waking   string `json:"waking"`
 		ViaGroup string `json:"via_group"`
 
 		FileLinks *notifyHumanFileOffer `json:"file_links"`
@@ -136,6 +137,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		via = fmt.Sprintf("via group %q", resp.ViaGroup)
 	}
 	fmt.Fprintf(stdout, "Sent reply #%d %s (%s)\n", resp.ID, via, state)
+	silentMail(resp.Waking, stdout)
 	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }

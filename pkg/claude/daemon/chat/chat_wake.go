@@ -203,7 +203,7 @@ func checkChatWaking(waking string, c *db.ChatChannel, named []chatParticipant, 
 	case waking == agentwire.ChatSilent && ask != "":
 		return refuse("@silent wakes nobody, and a question or a proposal has to reach whom it is for: leave out @silent, or begin with @only to wake them alone")
 	case waking == agentwire.ChatOnly && len(named) == 0 && !elsewise && ask == "":
-		return refuse("@only wakes those whom the post names, and it names nobody: name them with @, or begin with @silent to wake nobody")
+		return refuse("@only names nobody: name whom to wake with @, or use @silent to wake nobody")
 	}
 	return nil
 }

@@ -472,8 +472,8 @@ Two words at the very start of a post choose otherwise, for that post alone:
 | `@only`, with the names after it | those whom the post names or asks, and nobody else in the thread |
 
 For everybody else the post is new in the chat all the same, and your own unread marks and phone
-notices stay as they are. A direct message with `@silent` waits, without a reminder, and comes
-with the next one that wakes the agent. `@only` is refused there, and so is a post in which the
+notices stay as they are. A direct message with `@silent` stays unread, without a reminder, and
+the next notice that the agent gets names it. `@only` is refused there, and so is a post in which the
 word contradicts the rest: `@only` without a name, `@silent` with a question, either with
 `@channel`. Anywhere else in a post the words mean nothing. An agent that is called `silent` or
 `only` is named by its id at the start of a post. Another machine decides for a thread of its own,

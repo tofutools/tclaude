@@ -215,6 +215,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	var resp struct {
 		ID             int64  `json:"id,omitempty"`
 		Queued         bool   `json:"queued,omitempty"`
+		Waking         string `json:"waking,omitempty"`
 		Pending        int    `json:"pending,omitempty"`
 		ViaGroup       string `json:"via_group"`
 		RedirectedFrom string `json:"redirected_from,omitempty"`
@@ -365,6 +366,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 			}
 			fmt.Fprintf(stdout, "  #%-6d %s  %s  (%s)%s\n", rcp.MessageID, agentwire.ShortAgentID(rcp.AgentID, rcp.ConvID), name, state, redirect)
 		}
+		silentMail(resp.Waking, stdout)
 		offerChatFiles(resp.FileLinks, stdout, stderr)
 		if notQueued > 0 {
 			fmt.Fprintf(stderr, "Warning: %d recipient(s) were not queued; see per-recipient details above.\n", notQueued)
@@ -392,6 +394,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	} else {
 		fmt.Fprintf(stdout, "Sent message #%d %s (%s)\n", resp.ID, via, state)
 	}
+	silentMail(resp.Waking, stdout)
 	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }

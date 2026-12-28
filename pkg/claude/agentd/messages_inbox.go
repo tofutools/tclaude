@@ -422,10 +422,10 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"cannot reply: original sender has been superseded by you; the predecessor's chain points back to your own conv")
 		return
 	}
-	if !storeMessageFiles(w, myID, files, body.Attachments) {
+	inChat := messageInChat(myID, body.Subject)
+	if !requireNotOnly(w, inChat, body.Body) || !storeMessageFiles(w, myID, files, body.Attachments) {
 		return
 	}
-	inChat := messageInChat(myID, body.Subject)
 	newID, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        replyGroupID,
 		FromConv:       myID,
@@ -446,6 +446,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	}
 	writeJSON(w, http.StatusOK, sendResp{
 		ID:             newID,
+		Waking:         mailWaking(inChat, body.Body),
 		Queued:         true,
 		Pending:        pending,
 		ViaGroup:       replyViaName,

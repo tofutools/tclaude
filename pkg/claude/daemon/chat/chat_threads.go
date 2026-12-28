@@ -462,7 +462,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel, sent.done = c, body.Done
 	if mail != nil {
-		sent.post, sent.created, err = mail.send(by, in)
+		sent.post, sent.created, err = mail.send(by, in, sent.waking == agentwire.ChatSilent)
 	} else {
 		// A direct message to an agent is the message that wakes it.
 		in.Wakes, in.Notices = sent.wakes, sent.notices
@@ -556,13 +556,13 @@ func chatPostToAnswer(r *http.Request, by chatseam.Caller, id string) (*db.ChatP
 }
 
 // send puts the post in the agent's mailbox and in the chat, or in neither.
-func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost) (*db.ChatPost, bool, error) {
+func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost, silent bool) (*db.ChatPost, bool, error) {
 	var files []db.AgentMessageAttachment
 	for _, f := range in.Files {
 		files = append(files, db.AgentMessageAttachment{Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath})
 	}
 	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
-		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
+		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true, Silent: silent}}
 	_, _, err := need.Mail.QueueFiles(msg, files)
 	if errors.Is(err, db.ErrChatPostExists) {
 		// The same request twice at once: this one only gets the post.

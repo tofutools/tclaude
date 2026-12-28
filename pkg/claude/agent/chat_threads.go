@@ -178,6 +178,13 @@ func (p chatPosted) printWaking(stdout io.Writer) {
 	}
 }
 
+// silentMail says that a message wakes nobody.
+func silentMail(waking string, stdout io.Writer) {
+	if waking == agentwire.ChatSilent {
+		chatPosted{Waking: waking}.printWaking(stdout)
+	}
+}
+
 // printOffline says who is told only when they start.
 func (p chatPosted) printOffline(stdout io.Writer) {
 	names := []string{}

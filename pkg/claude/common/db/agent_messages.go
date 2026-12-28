@@ -618,24 +618,36 @@ func CancelAgentMessageNudge(id int64, targetAgentID string, now time.Time, reas
 // it: the newer notice is the one that should land.
 const NudgeCancelReasonSuperseded = "superseded by a newer notice"
 
-// NudgeCancelReasonSilent marks a message that its sender wanted to wake nobody. It is unread and
-// comes along with the next one that does wake the agent (ReleaseSilentMail).
-const NudgeCancelReasonSilent = "sent without waking"
+// NudgeCancelReasonSilent marks a message that its sender wanted to wake nobody. It is unread,
+// and the next notice that the agent gets names it (ListSilentMail). NudgeCancelReasonSilentTold
+// is the same after that.
+const (
+	NudgeCancelReasonSilent     = "sent without waking"
+	NudgeCancelReasonSilentTold = "sent without waking, named since"
+)
 
-// ReleaseSilentMail lets the agent's silent messages be told of, together with another that is.
-func ReleaseSilentMail(agentID string) (released bool, err error) {
+// ListSilentMail returns the silent messages to the conversation, or to the agent that it is
+// of, that no notice has named yet, oldest first.
+func ListSilentMail(convID, agentID string) ([]*AgentMessage, error) {
 	d, err := Open()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	res, err := d.Exec(`UPDATE agent_messages SET nudge_cancelled_at = NULL, nudge_cancel_reason = ''
-		WHERE to_agent = ? AND pin_gen = 0 AND delivered_at IS NULL AND read_at IS NULL
-		  AND nudge_cancelled_at IS NOT NULL AND nudge_cancel_reason = ?`, agentID, NudgeCancelReasonSilent)
+	return queryRows(d, scanAgentMessage, `SELECT `+agentMessageColumns+` FROM agent_messages
+		WHERE nudge_cancel_reason = ? AND read_at IS NULL AND delivered_at IS NULL
+		  AND (to_agent = ? AND to_agent <> '' AND pin_gen = 0 OR to_conv = ?)
+		ORDER BY id`, NudgeCancelReasonSilent, agentID, convID)
+}
+
+// ToldOfSilentMail: a notice has named the message.
+func ToldOfSilentMail(id int64) error {
+	d, err := Open()
 	if err != nil {
-		return false, err
+		return err
 	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	_, err = d.Exec(`UPDATE agent_messages SET nudge_cancel_reason = ? WHERE id = ? AND nudge_cancel_reason = ?`,
+		NudgeCancelReasonSilentTold, id, NudgeCancelReasonSilent)
+	return err
 }
 
 // CancelSupersededAgentNotices abandons the nudge of every older,

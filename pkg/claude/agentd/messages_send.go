@@ -132,6 +132,8 @@ type sendResp struct {
 	// Pending is the recipient's unprocessed regular-message backlog at send
 	// time, including this row. It is informational, never a failure signal.
 	Pending int `json:"pending,omitempty"`
+	// Waking is "silent" when the message begins with that word and wakes nobody.
+	Waking string `json:"waking,omitempty"`
 	// Delivered/Held are retained for response back-compat but are no longer
 	// set on the async send path (delivery + the JOH-308 human-input hold are
 	// decided later by the worker, not at send time). They stay populated
@@ -434,6 +436,10 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	// the same to_recipients / cc_recipients audience. CCs that resolve
 	// ambiguously / not at all / aren't reachable surface as a 4xx so
 	// the sender can fix the typo before any rows are written.
+	inChat := req.inChat(fromID)
+	if !requireNotOnly(w, inChat, req.Body) {
+		return
+	}
 	if len(req.Cc) > 0 {
 		handleMultiRecipient(w, r, fromID, finalConv, originalTo, groupID, viaName, req)
 		return
@@ -442,7 +448,6 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
 		return
 	}
-	inChat := req.inChat(fromID)
 	id, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        groupID,
 		FromConv:       fromID,
@@ -468,6 +473,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	// Async delivery (JOH-310): queueAgentMessage handed the recipient to the
 	// per-agent worker; the sender never blocks on the tmux nudge.
 	writeJSON(w, http.StatusOK, sendResp{
+		Waking:         mailWaking(inChat, req.Body),
 		ID:             id,
 		Queued:         true,
 		Pending:        pending,
@@ -581,7 +587,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		return
 	}
 
-	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}}
+	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}, Waking: mailWaking(inChat, req.Body)}
 	var posts []*db.ChatPost
 
 	// Insert + nudge primary first so the response order matches the

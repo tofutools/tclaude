@@ -6,7 +6,7 @@ import (
 )
 
 // NameInChatPost counts somebody as named in a post who came into the channel after it was
-// written, and wakes them as if they had been there. It reports whether that is new.
+// written, and wakes them as if they had been there, or not if wake has no Why. It reports whether that is new.
 func NameInChatPost(postID, name string, wake ChatWake) (added bool, err error) {
 	if err := chatHere(wake.AgentID); err != nil {
 		return false, err
@@ -29,6 +29,9 @@ func NameInChatPost(postID, name string, wake ChatWake) (added bool, err error) 
 		}
 		if _, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE id = ?`, version, p.ID); err != nil {
 			return err
+		}
+		if wake.Why == "" {
+			return nil
 		}
 		return addChatWakesTx(tx, p, c.GroupID, []ChatWake{wake}, now)
 	})
