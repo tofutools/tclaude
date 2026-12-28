@@ -18,7 +18,7 @@ func handleChatDirectList(w http.ResponseWriter, r *http.Request, by chatCaller)
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator has such a list")
 		return
 	}

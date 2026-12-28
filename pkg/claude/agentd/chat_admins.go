@@ -1,15 +1,14 @@
 package agentd
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 )
 
 // Admins of a channel, invitations to one, and the limit on making them (docs/chat-reference.md).
@@ -19,7 +18,7 @@ import (
 func chatIsAdmin(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) {
 	admins, err := db.ChatAdmins(c.ID)
 	if err != nil || !slices.Contains(admins[c.ID], by.ID) ||
-		chatDenied(r, by, PermChatChannelsManage, chatContext(c)) || chatDenied(r, by, PermChatPost, chatContext(c)) {
+		need.Rights.Denied(r, by, PermChatChannelsManage, chatseam.In(c)) || need.Rights.Denied(r, by, PermChatPost, chatseam.In(c)) {
 		return false, err
 	}
 	return chatHoldsItself(r, by, PermChatPost, c)
@@ -32,22 +31,22 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 		return true, nil
 	}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
-	r := httpRequestAsAgent(by.Conv)
+	r := need.Who.AskAs(by.Conv)
 	if reads, err := chatReads(r, by, c); err != nil || !reads {
 		return false, err
 	}
 	if is, err := chatIsAdmin(r, by, c); err != nil || is {
 		return is, err
 	}
-	if c.Private && !chatGrantNames(r, by, PermChatChannelsManage, c) {
+	if c.Private && !need.Rights.GrantNames(r, by, PermChatChannelsManage, c) {
 		if is, err := chatIsIn(by, c); err != nil || !is {
 			return false, err
 		}
 	}
-	return silentAgentAllows(r, by.Conv, PermChatChannelsManage, chatContext(c)), nil
+	return need.Rights.Allows(r, by.Conv, PermChatChannelsManage, chatseam.In(c)), nil
 }
 
 // chatParticipantIsIn reports whether an agent is in the channel, stored, by its group or as
@@ -63,7 +62,7 @@ func chatParticipantIsIn(id string, c *db.ChatChannel) (bool, error) {
 // as that can be added, and then stays when the seat goes to another.
 func chatParticipantIsInItself(id string, c *db.ChatChannel) (bool, error) {
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
 	if is, err := chatIsInItself(by, c); err != nil || is || c.Private {
@@ -144,10 +143,10 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if !by.agent() {
+	if !by.Agent() {
 		return "the agent is gone", nil
 	}
-	if chatDenied(httpRequestAsAgent(by.Conv), by, PermChatRead, chatContext(c)) {
+	if need.Rights.Denied(need.Who.AskAs(by.Conv), by, PermChatRead, chatseam.In(c)) {
 		return "a deny of " + PermChatRead + " covers the channel", nil
 	}
 	in, err := chatInGroup(by, c.GroupID)
@@ -177,7 +176,7 @@ func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, er
 		return true, nil
 	}
 	by, err := agentHereByID(inviter)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
 	from := by.Conv
@@ -191,7 +190,7 @@ func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, er
 	} else if via != nil {
 		return !via.IsArchived(), nil
 	}
-	return contextFreeResolution(resolvePermissionVerdictForRequest(httpRequestAsAgent(from), from, PermMessageDirect)) == permAllow, nil
+	return need.Rights.Unscoped(need.Who.AskAs(from), from, PermMessageDirect) == permAllow, nil
 }
 
 // chatPending lists who is invited to the channel and has not answered.
@@ -467,87 +466,11 @@ func chatIntro(by chatCaller, did string, c *db.ChatChannel) string {
 func chatTell(id, subject, body string) {
 	conv, err := db.CurrentConvForAgent(id)
 	if err == nil && conv != "" {
-		_, _, err = queueRegularAgentMessage(&db.AgentMessage{ToConv: conv, ToRecipients: []string{conv}, Subject: "[chat] " + subject, Body: body})
+		_, _, err = need.Mail.Queue(&db.AgentMessage{ToConv: conv, ToRecipients: []string{conv}, Subject: "[chat] " + subject, Body: body})
 	}
 	if err != nil {
 		slog.Warn("chat: could not tell an agent of a channel", "agent", id, "error", err)
 	}
-}
-
-// chatOwnLimit is how many active channels the agent may have made to make one in the
-// group, nil for no limit. The highest number of the grants that fit the group counts, and
-// one without a number sets none. Who has the right by membership or ownership has the
-// config's number, or what the group's owner scopes say; so has one that does not hold the
-// right at all, which held tells. Without a group it is about channels in none: a grant for
-// those without a number has the config's.
-func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (limit *int, held bool, err error) {
-	if by.operator() {
-		return nil, true, nil
-	}
-	slug, here := PermChatChannelsCreateUngrouped, ActionContext{}
-	if g != nil {
-		slug, here = PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}
-	}
-	// number is the scope's, 0 for none; fits is whether it covers the group.
-	number := func(scope PermissionScope) (n int, fits bool) {
-		if numbers := scope[ScopeDimMax]; len(numbers) > 0 {
-			n = permissionScopeCount(numbers[0])
-		}
-		scope = clonePermissionScope(scope)
-		delete(scope, ScopeDimMax)
-		return n, permissionScopeSatisfied(by.Conv, scope, here)
-	}
-	most, fitted := 0, false
-	for _, tier := range resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers() {
-		if tier.Resolution != permAllow {
-			continue
-		}
-		if len(tier.ScopeJSON) == 0 && g != nil {
-			return nil, true, nil
-		}
-		mine, bare := 0, len(tier.ScopeJSON) == 0
-		for _, raw := range tier.ScopeJSON {
-			scope, err := permissionScopeForEval(raw)
-			if err != nil {
-				continue // it is no grant
-			}
-			n, fits := number(scope)
-			switch {
-			case fits && n == 0 && g != nil:
-				return nil, true, nil
-			case fits && n == 0:
-				bare = true
-			case fits:
-				mine = max(mine, n)
-			}
-		}
-		if bare && (mine == 0 || !tier.Adds) {
-			mine = cfg.ChatMaxChannelsPerAgent()
-		} else if bare {
-			mine = max(mine, cfg.ChatMaxChannelsPerAgent())
-		}
-		most, fitted = max(most, mine), fitted || bare || mine > 0
-	}
-	if fitted {
-		return &most, true, nil
-	}
-	if g == nil {
-		return new(cfg.ChatMaxChannelsPerAgent()), false, nil
-	}
-	if m, err := db.FindMemberInGroup(g.ID, by.Conv); err != nil {
-		return nil, false, err
-	} else if m != nil {
-		held, most = true, cfg.ChatMaxChannelsPerAgent()
-	}
-	for _, scope := range ownerImpliedTierFor(by.Conv)[PermChatChannelsCreate].Scopes {
-		if n, fits := number(scope); fits {
-			held, most = true, max(most, cmp.Or(n, cfg.ChatMaxChannelsPerAgent()))
-		}
-	}
-	if !held {
-		most = cfg.ChatMaxChannelsPerAgent()
-	}
-	return &most, held, nil
 }
 
 // writeChatOwnLimit refuses a channel with those that the caller has made. slug is the

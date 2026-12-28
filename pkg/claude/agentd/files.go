@@ -36,7 +36,8 @@ func CheckFiles() error {
 	return errors.Join(
 		checkFile("the dashboard's page", dashboardAssetsFS, "dashboard.html"),
 		checkFile("the docs", docsFS, "index.md"),
-		checkChatSkill())
+		checkChatSkill(),
+		checkChat())
 }
 
 func checkChatSkill() error {

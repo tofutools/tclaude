@@ -26,7 +26,7 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 	}
 	var channels []*db.ChatChannel
 	var err error
-	if by.here() {
+	if by.Here() {
 		channels, err = chatSearchChannels(r, by)
 	} else if channels, err = db.ListChatGroupChannels(in.GroupID, true); err == nil {
 		// Of the group that the link leads to.
@@ -137,7 +137,7 @@ func chatLinkViews(reads func(*db.ChatChannel) (bool, error), posts []*db.ChatPo
 
 // chatReader says for chatLinkViews what the caller can read, whatever request it is.
 func chatReader(by chatCaller) func(*db.ChatChannel) (bool, error) {
-	if by.here() {
+	if by.Here() {
 		return chatReaderOf(by.ID)
 	}
 	return func(c *db.ChatChannel) (bool, error) { return chatReads(nil, by, c) }

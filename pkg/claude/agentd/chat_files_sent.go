@@ -165,7 +165,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 			writeError(w, http.StatusBadRequest, "attachments", "attachment batch is missing or expired")
 			return nil, nil, false
 		}
-		sortStagedAttachments(dir, entries)
+		need.Files.SortStaged(dir, entries)
 		for _, e := range entries {
 			size := fileSize(filepath.Join(dir, e.Name()))
 			if size < 0 {
@@ -176,7 +176,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 		}
 		return files, func(sent bool) {
 			if sent {
-				_ = removeDaemonStagedAttachmentBatch(dir)
+				_ = need.Files.RemoveStaged(dir)
 			}
 		}, true
 	}
@@ -187,7 +187,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 	}
 	done = func(bool) { _ = os.RemoveAll(dir) }
 	if len(f.payload) > 0 {
-		stored, _, err := storeMessageAttachments(filepath.Join(dir, "files"), f.payload)
+		stored, _, err := need.Files.StoreInline(filepath.Join(dir, "files"), f.payload)
 		if err != nil {
 			done(false)
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -198,7 +198,7 @@ func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, d
 		}
 		return files, done, true
 	}
-	received, err := receiveMultipartNotifyHumanAttachments(f.parts, dir)
+	received, err := need.Files.Receive(f.parts, dir)
 	if err != nil {
 		done(false)
 		core.WriteNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())

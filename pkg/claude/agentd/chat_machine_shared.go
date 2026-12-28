@@ -167,7 +167,7 @@ func forgetChatLastListsBut(groups []chatGroupThere) {
 // do sends the request.
 func (c chatMachineCall) do(ctx context.Context) (core.FedPeerViewReply, error) {
 	if c.as != nil {
-		return askChatMachine(withPeerViewPrincipal(ctx, c.as), c.peer, c.req)
+		return askChatMachine(need.Machines.As(ctx, c.as), c.peer, c.req)
 	}
 	if c.req.Method == http.MethodGet {
 		return c.askShared(ctx)

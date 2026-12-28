@@ -87,7 +87,7 @@ func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	places := db.ChatPlaces{}
-	if by.operator() {
+	if by.Operator() {
 		if places, err = db.ChatPlacesOf(by.ID); err != nil {
 			writeChatError(w, err)
 			return
@@ -95,7 +95,7 @@ func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	view := func(c *db.ChatChannel) chatChannelJSON {
 		v := chatChannelView(c, by)
-		if by.operator() {
+		if by.Operator() {
 			v.Along = chatAlongRow(v, places)
 		}
 		return v
@@ -122,7 +122,7 @@ func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 	}
 	if took := time.Since(start); took > chatSearchSlow {
-		slog.Info("chat: a slow search", "took", took, "messages", out.Messages, "filtered", filtered, "operator", by.operator(),
+		slog.Info("chat: a slow search", "took", took, "messages", out.Messages, "filtered", filtered, "operator", by.Operator(),
 			"names", len(out.Agents)+len(out.Channels)+len(out.Direct), "hits", len(out.Hits))
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -172,14 +172,14 @@ func chatSearchOf(q url.Values, messages bool) (in db.ChatSearch, err error) {
 
 func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.Values, in db.ChatSearch, out *chatSearchJSON, view func(*db.ChatChannel) chatChannelJSON) error {
 	// Why a start failed is for this machine (chatForElsewhere), and a hit would tell of it.
-	in.NoStarts = !by.here()
+	in.NoStarts = !by.Here()
 	if q.Get("in") != "" {
 		c, err := resolveChatChannel(r, by, q.Get("in"), false)
 		if err != nil {
 			return err
 		}
 		in.Channels = []string{c.ID}
-	} else if !by.operator() {
+	} else if !by.Operator() {
 		readable, err := chatSearchChannels(r, by)
 		if err != nil {
 			return err
@@ -236,7 +236,7 @@ func chatSearchAuthors(ctx context.Context, by chatCaller, ref, channel string) 
 	switch {
 	case ref == "me" || ref == ".":
 		return []string{by.ID}, nil
-	case isOperatorsName(ref):
+	case need.Who.OperatorsName(ref):
 		return []string{db.ChatOperator}, nil
 	case chatWholeAgentID.MatchString(ref):
 		return []string{ref}, nil
@@ -270,7 +270,7 @@ func chatAuthorsElsewhere(ctx context.Context, ref, channel string) ([]string, e
 		machine = peer.InstanceID
 	}
 	is := db.ChatElsewhere{Machine: machine, Agent: who}
-	if isOperatorsName(who) {
+	if need.Who.OperatorsName(who) {
 		is.Agent = ""
 	}
 	if is.Agent == "" || strings.HasPrefix(who, db.AgentIDPrefix) {
@@ -425,7 +425,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 	out.Agents = chatRanked(agents, &out.MoreNames)
 
 	var all []*db.ChatChannel
-	if by.operator() {
+	if by.Operator() {
 		all, err = db.ListAllChatGroupChannels()
 	} else {
 		all, err = chatSearchChannels(r, by)
@@ -454,7 +454,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 	if len(with) == 0 {
 		return nil
 	}
-	direct, err := db.ChatDirectChannelsWith(with, by.ID, !by.operator(), chatSearchNames+1)
+	direct, err := db.ChatDirectChannelsWith(with, by.ID, !by.Operator(), chatSearchNames+1)
 	if err != nil {
 		return err
 	}
@@ -475,14 +475,14 @@ type chatGroupsOf struct{ names, roles []string }
 // chatSeesAgent reports whether the caller is told of the agent, whose groups are those that
 // chatSearchGroups gives. Like `agent ls`: those in the caller's groups, and those in none.
 func chatSeesAgent(by chatCaller, a db.AgentName, in chatGroupsOf) bool {
-	return by.operator() || a.AgentID == by.ID || !a.Retired && (!a.Grouped || len(in.names) > 0)
+	return by.Operator() || a.AgentID == by.ID || !a.Retired && (!a.Grouped || len(in.names) > 0)
 }
 
 // chatSearchGroups gives each member's groups and roles, by its conversation, of the
 // groups whose members `agent ls` lists for the caller.
 func chatSearchGroups(r *http.Request, by chatCaller) (map[string]chatGroupsOf, error) {
 	list := db.ListAgentGroups
-	if !by.operator() && !readsWholeFleet(r, by.Conv) {
+	if !by.Operator() && !need.Boards.ReadsFleet(r, by.Conv) {
 		list = func() ([]*db.AgentGroup, error) { return db.ListGroupsForConv(by.Conv) }
 	}
 	groups, err := list()

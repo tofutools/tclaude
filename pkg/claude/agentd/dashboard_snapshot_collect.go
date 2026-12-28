@@ -38,7 +38,7 @@ type snapshotCollected struct {
 	plugins          []dashboardPlugin
 	pluginsWarn      int
 	pluginsErr       error
-	chat             *dashboardChat
+	chat             any
 	about            map[string]dashboardAbout
 	usagePhases      []perfPhase
 	openCodeActivity bool
@@ -77,7 +77,7 @@ func runSnapshotCollectors(span *perfSpan, cfg *config.Config, aliveSessions map
 		snapshotNamedLoad{"capacity_queue", func() { c.capacityQueue = collectCapacityQueueSnapshot() }},
 		snapshotNamedLoad{"messages", func() { c.messages, c.messagesUnread = buildHumanMessagesSnapshot() }},
 		snapshotNamedLoad{"plugins", func() { c.plugins, c.pluginsWarn, c.pluginsErr = collectPluginsSnapshot() }},
-		snapshotNamedLoad{"chat", func() { c.chat = collectChatSnapshot(cfg) }},
+		snapshotNamedLoad{"chat", func() { c.chat = theChat.Snapshot(cfg) }},
 		snapshotNamedLoad{"about", func() { c.about = collectAboutSnapshot() }},
 	)
 	for i := range collectorPhases {

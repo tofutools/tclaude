@@ -27,6 +27,8 @@ on:
     paths:
       - '.github/workflows/chat-browser-tests.yml'
       - 'pkg/claude/agentd/chat*.go'
+      - 'pkg/claude/agentd/for_chat*.go'
+      - 'pkg/claude/daemon/chatseam/**'
       - 'pkg/claude/agentd/dashboard_chat_*.go'
       - 'pkg/claude/daemon/core/*.go'
       - 'pkg/claude/agentd/docshots_test.go'
@@ -69,6 +71,8 @@ on:
     paths:
       - '.github/workflows/chat-browser-tests.yml'
       - 'pkg/claude/agentd/chat*.go'
+      - 'pkg/claude/agentd/for_chat*.go'
+      - 'pkg/claude/daemon/chatseam/**'
       - 'pkg/claude/agentd/dashboard_chat_*.go'
       - 'pkg/claude/daemon/core/*.go'
       - 'pkg/claude/agentd/docshots_test.go'

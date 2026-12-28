@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -289,10 +289,7 @@ func SetPushTransportForTest(client *http.Client, hosts ...string) func() {
 func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
 	onlyInTests()
 	t.Helper()
-	by := chatCaller{kind: chatOperatorElsewhere, ID: participant}
-	if strings.Contains(participant, "/agent:") {
-		by.kind = chatAgentElsewhere
-	}
+	by := chatseam.Elsewhere(participant)
 	c, err := db.GetChatChannel(channel)
 	if err != nil {
 		t.Fatal(err)

@@ -107,7 +107,7 @@ func chatThreadListChannels(r *http.Request, by chatCaller, one string, along bo
 		}
 		return []string{c.ID}, nil
 	}
-	if by.operator() {
+	if by.Operator() {
 		return db.ListChatOperatorChannels(along)
 	}
 	readable, err := chatSearchChannels(r, by)
@@ -165,7 +165,7 @@ func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedTh
 		return nil, err
 	}
 	var in db.ChatPlaces
-	if by.operator() {
+	if by.Operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {
 			return nil, err
 		}
@@ -178,7 +178,7 @@ func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedTh
 			if err != nil {
 				return nil, err
 			}
-			if channel = chatChannelView(c, by); by.operator() {
+			if channel = chatChannelView(c, by); by.Operator() {
 				channel.Along = chatAlong(c, in)
 			}
 			channels[t.ChannelID] = channel

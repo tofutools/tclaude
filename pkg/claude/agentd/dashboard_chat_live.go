@@ -47,16 +47,6 @@ func chatLiveDiff(before, now map[string]int64) (out chatLiveChanges, changed bo
 
 func init() { db.OnChatChange(core.ChatLive.Publish) }
 
-// GET /api/chat/live. The first message has every channel, so that whatever
-// happened before the socket opened is seen too. While there is no channel at
-// all, nothing is sent.
-func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
-	if !checkDashboardAuth(w, r) {
-		return
-	}
-	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
-}
-
 // serveChatLive takes no agents (only the dashboard opens it), so that it lasts at most as long as
 // the login.
 func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
@@ -89,7 +79,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 			return false
 		}
-		if login, remote := r.Context().Value(remoteAuthedCtxKey{}).(remoteAuthSession); remote && !login.ExpiresAt.IsZero() && !time.Now().Before(login.ExpiresAt) {
+		if need.Who.LoginOver(r) {
 			return false // it has to log in anew
 		}
 		// Before the versions: what comes between is found the next time.

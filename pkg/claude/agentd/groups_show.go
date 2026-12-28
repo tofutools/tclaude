@@ -154,7 +154,7 @@ func groupShowSettingsFor(r *http.Request, g *db.AgentGroup) (*groupShowSettings
 		DefaultCwd: g.DefaultCwd, DefaultProfile: g.DefaultProfile, SandboxProfile: g.SandboxProfile,
 		EnvironmentKeys: keys, MaxMembers: g.MaxMembers, NotifyEnabled: g.NotifyEnabled,
 		RemoteControlPolicy: remoteControlPolicyToWire(g.RemoteControl),
-		ChatStartChannel:    groupChatStartShown(r, g),
+		ChatStartChannel:    theChat.Groups.StartShown(r, g),
 		OwnerScopes:         ownerScopesWireOmitEmpty(g.OwnerScopesJSON),
 		DefaultSpawnGroup:   g.DefaultSpawnGroup,
 		TaskboardLocked:     lock.Locked, TaskboardWriters: slices.Clone(lock.Writers),

@@ -68,7 +68,7 @@ func (s *rightsSummary) spawn(r *http.Request, body *agentwire.SpawnRequest) err
 			break
 		}
 	}
-	chat, err := req.sayChatStart(r, identity)
+	chat, err := theChat.Starts.Say(r, req.forChat(r, identity))
 	if err != nil {
 		return errUnclearRequest{clipRunes(err.Error(), 200)}
 	}

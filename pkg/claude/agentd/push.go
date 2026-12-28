@@ -158,7 +158,7 @@ func (s *pushSender) drain(ctx context.Context) int {
 	defer s.mu.Unlock()
 	now := core.PushClock()
 	core.EndChatMutes(now)
-	chatPushes.release(now)
+	theChat.Upkeep.Push(now)
 	jobs, err := db.DuePushJobs(now, pushBatch)
 	if err != nil {
 		slog.Warn("push: reading the outbox", "err", err)

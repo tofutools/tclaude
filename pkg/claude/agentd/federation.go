@@ -800,7 +800,7 @@ func (rt *fedRuntime) handleInbound(from string, sealed *proto.Sealed) {
 	case proto.KindGroupMail:
 		rt.acceptGroupMail(peer, env)
 	case proto.KindChatNotice:
-		rt.acceptChatNotice(peer, env)
+		theChat.Upkeep.AcceptNotice(peer, env, rt.allowInbound, func(p proto.AckPayload) { rt.sendControl(env.From.Instance, proto.KindAck, env.ID, p) })
 	case proto.KindAck:
 		rt.handleAck(env)
 	case proto.KindJobFollow, proto.KindJobOutput:
@@ -1186,14 +1186,14 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 	if err := db.ExpireFederationProposals(now); err != nil {
 		slog.Warn("federation: proposal expiry failed", "error", err)
 	}
-	settleChatUntold(now)
-	passChatProposals(now)
+	theChat.Upkeep.SettleUntold(now)
+	theChat.Upkeep.PassProposals(now)
 	if rt.cl.Status().State != client.StateConnected {
 		return
 	}
 	rt.flushProposalEvents(now)
 	rt.flushHomeMail(now)
-	rt.flushChatNotices(now)
+	theChat.Upkeep.SendNotices(now)
 	rows, err := db.DueFederationOutbox(now, 50)
 	if err != nil {
 		slog.Warn("federation: outbox read failed", "error", err)
@@ -1212,7 +1212,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 			continue
 		}
 		if row.Kind == proto.KindChatNotice {
-			if current, err := chatNoticeRowCurrent(row); err != nil {
+			if current, err := theChat.Upkeep.NoticeCurrent(row); err != nil {
 				slog.Warn("chat: a notice waits, as it could not be read whom it is for", "error", err)
 				continue
 			} else if !current {

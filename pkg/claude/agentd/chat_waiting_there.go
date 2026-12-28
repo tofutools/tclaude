@@ -293,7 +293,7 @@ func (c *chatNewsJSON) addThere() {
 // dropChatPostsThere takes the notices about these posts away from the operator, of questions only
 // with asked. For a refusal it has written the answer.
 func dropChatPostsThere(w http.ResponseWriter, by chatCaller, posts []string, asked bool) (dropped int, ok bool) {
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator has such a list; an agent has its mailbox")
 		return 0, false
 	}

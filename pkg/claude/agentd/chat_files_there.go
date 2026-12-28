@@ -88,7 +88,7 @@ func (g chatGroupThere) askNow(ctx context.Context, by chatCaller, method, route
 		c.req.Body = raw
 	}
 	if c.as != nil {
-		ctx = withPeerViewPrincipal(ctx, c.as)
+		ctx = need.Machines.As(ctx, c.as)
 	}
 	reply, err := askChatMachine(ctx, c.peer, c.req)
 	return c.answer(reply, err, out)
@@ -543,7 +543,7 @@ func tidyChatFilesThere() {
 	}
 	open := map[string]bool{}
 	for _, l := range links {
-		if l.Direction == "out" && carriageOf(&l, linkReachChat).Channels {
+		if l.Direction == "out" && need.Machines.Carries(&l) {
 			open[l.Peer] = true
 		}
 	}

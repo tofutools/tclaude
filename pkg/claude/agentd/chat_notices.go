@@ -36,7 +36,7 @@ type chatToldThere struct {
 // the operator there when it opens the channels as well. nil while the chat is off, or when the
 // channel is not open to other machines.
 func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root, text string) ([]chatRosterName, error) {
-	if !by.here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
+	if !by.Here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
 	}
 	out := []chatRosterName{}
@@ -68,7 +68,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 			continue
 		}
 		// What reaches the operator there is a channel that they can open, so both sides have to.
-		if back, err := chatLinkToMachine(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID); err != nil {
+		if back, err := need.Machines.LinkTo(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID); err != nil {
 			return nil, err
 		} else if back != nil {
 			out = append(out, chatCalledElsewhere(op.String(), agentwire.ElsewhereName(op, ""))...)
@@ -80,7 +80,7 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 			continue
 		}
 		seen[l.Peer+" "+l.RemoteGroupID] = true
-		if outboundGroupLink(r, by.Conv, l.Peer, l.RemoteGroupID) == nil {
+		if need.Machines.MailLink(r, by.Conv, l.Peer, l.RemoteGroupID) == nil {
 			continue
 		}
 		cat, _, err := fedCatalogFor(l.Peer)
@@ -226,7 +226,7 @@ func chatMachineTakesNotices(machine string) bool {
 }
 
 // flushChatNotices puts what linked machines are to be told of into the outbox.
-func (rt *fedRuntime) flushChatNotices(now time.Time) {
+func flushChatNotices(now time.Time) {
 	if !chatEnabled() {
 		return
 	}
@@ -307,7 +307,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 	if row, err := db.GetFederationOutbox(id); err != nil {
 		return err
 	} else if row == nil {
-		if _, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: peer, Kind: proto.KindChatNotice, ToAgent: to.Agent, ToLabel: chatParticipantName(n.Participant),
+		if _, err := need.Machines.Queue(fedOutgoing{EnvelopeID: id, Peer: peer, Kind: proto.KindChatNotice, ToAgent: to.Agent, ToLabel: chatParticipantName(n.Participant),
 			Subject: "chat notice", Preview: n.Post, Ttl: ttl,
 			Payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Confirm: n.Confirm, Settled: n.Asking}}); err != nil {
 			return err

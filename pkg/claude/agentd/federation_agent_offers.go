@@ -14,7 +14,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -516,7 +515,7 @@ func importFederationAgentOffer(w http.ResponseWriter, r *http.Request, o *db.Fe
 		inner.ContentLength = 0
 		if !apply {
 			// The look before the import says nothing of the import's own row.
-			inner = inner.WithContext(context.WithValue(inner.Context(), core.AuditResultContextKey{}, &core.AuditResult{}))
+			inner = inner.WithContext(context.WithValue(inner.Context(), auditResultContextKey{}, &auditResult{}))
 		}
 		if identity != nil && apply {
 			inner = inner.WithContext(context.WithValue(inner.Context(), federationIdentityLaunchKey{}, federationIdentityLaunch{reserved, o.Descriptor.ID}))

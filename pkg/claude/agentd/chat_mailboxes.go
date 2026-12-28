@@ -45,7 +45,7 @@ func chatMailboxView(m db.WaitingMailbox) chatMailboxJSON {
 // handleChatMailboxes serves the agents that have something waiting, or with
 // ?agent= that one in detail.
 func handleChatMailboxes(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator sees what waits for the agents")
 		return
 	}

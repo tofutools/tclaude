@@ -59,11 +59,11 @@ func handleChatReactionRemove(w http.ResponseWriter, r *http.Request, by chatCal
 // told the caller of it.
 func chatPostRefThere(by chatCaller, ref string) string {
 	n, err := strconv.ParseInt(strings.TrimPrefix(ref, "#"), 10, 64)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return ref
 	}
 	m, err := db.GetAgentMessage(n)
-	if err != nil || m == nil || !callerIsRecipient(by.Conv, m) {
+	if err != nil || m == nil || !need.Mail.IsRecipient(by.Conv, m) {
 		return ref
 	}
 	if told := chatThereNoticeOf(m); told != nil {
@@ -87,7 +87,7 @@ func chatReactThere(w http.ResponseWriter, r *http.Request, by chatCaller, ref, 
 		writeChatError(w, err)
 		return true
 	}
-	setAuditDetail(r, "to "+there.peer.InstanceID)
+	need.Audit.Detail(r, "to "+there.peer.InstanceID)
 	done, err := admitChatMachine(by)
 	if err != nil {
 		writeChatError(w, err)
@@ -143,15 +143,15 @@ func setChatReaction(w http.ResponseWriter, r *http.Request, by chatCaller, ref,
 		return
 	}
 	// What is there they can always take back.
-	if on && !by.here() && !chatPeerReacts.allow(by) {
+	if on && !by.Here() && !chatPeerReacts.allow(by) {
 		chatPeerLimited(w, fmt.Sprintf("has reacted here %d times today", chatPeerReactsPerDay), time.Hour)
 		return
 	}
 	called := db.ChatOperator
 	switch {
-	case by.agent():
+	case by.Agent():
 		called = core.ChatAgentName(by.Conv)
-	case !by.here():
+	case !by.Here():
 		called = by.Name
 	}
 	if p, err = db.SetChatReaction(p.ID, by.ID, called, symbol, on); err != nil {
@@ -177,7 +177,7 @@ func chatPostRef(by chatCaller, ref string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if m == nil || !by.operator() && !callerIsRecipient(by.Conv, m) {
+	if m == nil || !by.Operator() && !need.Mail.IsRecipient(by.Conv, m) {
 		return "", &chatRefError{status: http.StatusNotFound, code: "not_found", message: fmt.Sprintf("no message #%d to you", n)}
 	}
 	wakes, err := db.ChatWakesOf(n)
