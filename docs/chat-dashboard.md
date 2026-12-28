@@ -229,6 +229,27 @@ new question is both, and counts once.
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**
   and **Not yet**, where you can say what is missing. Nothing confirms itself.
 
+### Go on in a new thread
+
+When a thread turns to something else, right-click the post where it does and choose **New thread
+from this post…**. That post and all after it get a checkbox, and a small panel opens beside the
+thread; you can go on scrolling and ticking while it is open.
+
+- Tick the posts that you want to take along, up to 200. Shift-click ticks all between two.
+  **All after this** ticks all that follow, also those that aren't loaded yet, and **None** none.
+- The new thread goes into the same channel unless you pick another one. A name and words of your
+  own are optional; your words become the last answer.
+- **Make the thread**, or Ctrl+Enter, makes it and opens it. Esc or **Cancel** ends it, and asks
+  first if you have written something. Leaving the thread ends the ticking too; what you wrote is there
+  when you begin again, until you reload the page.
+- The new thread says **Copied here by** and when at its top, with a link to the original. Each copy
+  has its author's name and time, and **End of the copy** stands below the last. Nobody can edit a
+  copy, and later changes of the original don't reach it.
+- The post it began with says **Continued in** in the old thread, with a link.
+
+A post of a linked machine can't be copied yet, and a new thread can't go into a direct message.
+[What a copy is](chat-reference.md#a-new-thread-from-posts-of-another-one) has the rest.
+
 ## A question with options
 
 - A question can have options: click one to pick it. Your answer stands in the thread at
@@ -503,7 +524,7 @@ channel and to the list, and the phone's Back goes where you came from.
 
 - Tap a post to open its thread. Touch and hold it for the rest: react to it and see who
   has, copy its text or
-  a link to it, mark it unread, mark its thread done, and edit or delete it. A
+  a link to it, [go on in a new thread](#go-on-in-a-new-thread) from it, mark it unread, mark its thread done, and edit or delete it. A
   post that is marked unread stays so until you open the channel again.
 - The field sits above the keyboard. Enter starts a new line, and **Send** sends.
   📷 takes a photo, and **＋ File** attaches pictures and files. What you have

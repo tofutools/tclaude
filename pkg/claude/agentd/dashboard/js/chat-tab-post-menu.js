@@ -14,6 +14,7 @@ import { ENDS } from './chat-tab-question.js';
 import { renaming } from './chat-tab-rename.js';
 import { linkingPR } from './chat-tab-prs.js';
 import { creating, linking } from './chat-tab-tasks.js';
+import { canCopy, startCopying } from './chat-tab-new-thread.js';
 import { PostSign } from './chat-tab-post-signs.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { writeClipboard } from './insecure-origin.js';
@@ -66,6 +67,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
     writing?.picks && there && post.question?.can_end && { key: 'end', icon: '⊘', label: post.author === OPERATOR ? 'Withdraw the question' : 'Dismiss the question', run: () => writing.picks.choose(post, ENDS) },
     writing?.picks && there && post.question?.can_reopen && { key: 'ask-again', icon: '↺', label: 'Ask again', run: () => writing.picks.reopen(post) },
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
+    channel && actions?.newThread && post.seq && canCopy(post) && { key: 'new-thread', icon: '⤷', label: 'New thread from this post…', run: () => { startCopying(post); onThread?.(post.id); } },
   ], [
     writing && first && there && { key: 'task', icon: '☑', sign: 'task', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
     writing && first && there && actions.linkPR && { key: 'pr', icon: '⎇', label: 'Link a pull request', run: () => { linkingPR.value = post; } },
@@ -82,7 +84,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
 
 // What is about the whole thread, in the menu's order. The rest is about the post itself.
 const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'task', 'pr', 'new-task', 'start-agent'];
-const OF_POST = ['thread', 'react', 'copy', 'link', 'unread', 'end', 'ask-again', 'edit'];
+const OF_POST = ['thread', 'react', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
 // itself at the end. A post without anything of a thread has no titles.

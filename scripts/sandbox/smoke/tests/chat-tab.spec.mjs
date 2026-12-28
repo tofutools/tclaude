@@ -2251,3 +2251,46 @@ test('channels and groups are moved by dragging and from the menu, and keep thei
   await item(back).click();
   await expect.poll(async () => (await names()).join()).toBe(was.join());
 });
+
+test('posts of a long thread are ticked and go on in a new one', async ({ page }) => {
+  await page.goto('/chat');
+  await channel(page, 'design').click();
+  const root = await page.evaluate(async () => {
+    const send = async (body) => {
+      const response = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const first = await send({ channel: 'ch:webshop/design', body: 'A thread that turns to something else' });
+    for (let n = 1; n < 130; n += 1) await send({ thread: first.id, body: `Answer number ${n}` });
+    return first;
+  });
+  const thread = page.locator('.chat-thread-pane');
+  const panel = page.locator('.chat-copy-panel');
+  await page.goto(`/chat/${root.channel_id}/${root.id}`);
+  await expect(thread.getByText('Answer number 129', { exact: true })).toBeVisible();
+  // It opens at its end: what is in between is not loaded yet.
+  await thread.locator('.chat-scroll').evaluate((box) => { box.scrollTop = 0; });
+  await thread.locator('.chat-first .chat-text').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New thread from this post…' }).click();
+  await expect(panel.getByRole('status')).toHaveText('1 post');
+  await expect(thread.locator('.chat-first .chat-copy-box input')).toBeFocused();
+  await panel.getByRole('button', { name: 'All after this' }).click();
+  await expect(panel.getByRole('status')).toHaveText('130 posts');
+  // The panel hides nothing that is ticked.
+  const [left, right] = [await panel.boundingBox(), await thread.boundingBox()];
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+  await panel.getByLabel('Name (optional)').fill('Something else');
+  await thread.locator('.chat-first .chat-copy-box input').press('Escape');
+  await expect(page.getByText('Discard input?')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel.getByLabel('Name (optional)')).toHaveValue('Something else');
+  await panel.getByRole('button', { name: 'None' }).click();
+  await thread.locator('.chat-first .chat-copy-box input').press('Space');
+  await panel.getByRole('button', { name: 'Make the thread' }).click();
+  await expect(thread.locator('.chat-copied-head')).toContainText('Copied here by you');
+  await expect(thread.locator('.chat-copied-end')).toHaveText('End of the copy');
+  await expect(panel).toHaveCount(0);
+  await thread.locator('.chat-copied-head').getByText('to the original').click();
+  await expect(thread.locator('.chat-first .chat-continued')).toContainText('Something else');
+});

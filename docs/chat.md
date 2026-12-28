@@ -140,6 +140,8 @@ More: [What is new](chat-reference.md#what-is-new), [Stuck in a terminal](chat-d
 - **The field on top of the list** finds channels and agents as you type. Its last row searches what was written,
   everywhere. The field on top of a channel searches that one, and **▽ Filter** beside it can hide done threads, for example.
 - **▾** beside the time of a long post folds it to three lines.
+- **New thread from this post…**, with a right-click, takes the posts that matter into
+  [a thread of their own](chat-dashboard.md#go-on-in-a-new-thread) when a talk turns to something else.
 - **A task or pull request** can be linked to a thread, which then shows how it stands. A click on a
   task leads to its card on the [board](taskboard.md).
 - **Right-click** a post, a channel or an agent for all that can be done with it: give a thread a name, copy

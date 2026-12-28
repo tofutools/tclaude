@@ -27,6 +27,7 @@ import { PlaceMenu, useReading } from './chat-tab-short.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
+import { copying, NewThreadPanel, stopCopying } from './chat-tab-new-thread.js';
 
 const html = htm.bind(h);
 
@@ -160,7 +161,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
 }
 
 // mute is the thread's, and onMute opens the form for it.
-export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
+export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
@@ -171,6 +172,10 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
+  // Leaving the thread ends the ticking in it.
+  const its = useRef(thread); // also when it is left before it is there
+  its.current = first?.id || its.current;
+  useEffect(() => () => { if (its.current) stopCopying(its.current); }, []);
   const picked = writing.picks?.picks.value;
   const status = withPicks(first?.state, first?.id, writing.picks);
   const sending = useMemo(() => sendingIn(writing.picks, first, posts), [picked, first, posts]);
@@ -199,6 +204,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
     </div></div>
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
+    ${ready && first && writing.actions.newThread && copying.value?.thread === first.id && html`<${NewThreadPanel} key="copying" feed=${feed} actions=${writing.actions} phone=${!!writing.phone} />`}
     ${phase === 'ready' && html`<${PostList} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
       before=${first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />

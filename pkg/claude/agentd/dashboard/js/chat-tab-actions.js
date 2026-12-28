@@ -4,7 +4,7 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
-import { directAddress, isDirect, postLine, shownLine } from './chat-tab-model.js';
+import { canWrite, directAddress, isDirect, postLine, shownLine } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { muteText, mutesThere, withOf } from './chat-tab-mute.js';
 import { threadAction } from './chat-start-model.js';
@@ -150,6 +150,16 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (!draft.thread) void state.showOwn?.(answer.id, draft.channel).catch(() => {});
       void state.refresh();
       return answer;
+    },
+    // copyTargets are the channels that a new thread can go to.
+    copyTargets: () => state.list.peek().channels.filter((channel) => canWrite(channel) && !isDirect(channel) && !channel.id.includes('@')),
+    // newThread opens the new thread while there() says that somebody still waits for it.
+    async newThread(what, there = () => true) {
+      const made = await api.newThread(what);
+      if (made.files_gone?.length) notify(`These files were removed before and are not in the copy: ${made.files_gone.join(', ')}.`, true);
+      await state.refresh();
+      if (there()) state.show({ channel: what.channel, thread: made.thread || made.id }); else notify('The new thread is made.');
+      return made;
     },
     async pick(what) {
       // A refusal means too that something changed.

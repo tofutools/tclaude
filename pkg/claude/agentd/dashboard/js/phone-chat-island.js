@@ -5,6 +5,7 @@
 
 import { h } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { cancelCopying, copying } from './chat-tab-new-thread.js';
 import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
@@ -138,7 +139,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
     },
     hideNav: true,
     routed: true,
-    actions: [
+    actions: first && copying.value?.thread === first.id ? [{ key: 'cancel', icon: 'Cancel', label: 'Cancel the new thread', onClick: cancelCopying }] : [
       ...(can && canPropose(first) ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
         : can && first && !first.deleted_at && !toConfirm(first.state) ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
       ...(first && !along && writing.actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : 'Mute this thread', onClick: () => openMuteSheet({ thread: first.id }, writing.actions) }] : []),
@@ -146,7 +147,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
         : place && first ? [{ key: 'more', icon: '⋯', label: 'More about this thread', onClick: () => openThreadSheet({ items: allItems(short, first.id, feed) }) }] : []),
     ],
   }, active);
-  return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} thread=${state.open.value.thread} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingThreadScreen({ state, writing, active }) {

@@ -360,8 +360,8 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
       above = null;
       continue;
     }
-    const follows = !!above && above.author === post.author && above.from_machine === post.from_machine && !above.source && !post.source && !above.state
-      && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
+    const follows = !!above && above.copied?.copy === post.copied?.copy && writerOf(above).author === writerOf(post).author && above.from_machine === post.from_machine && !above.source && !post.source && !above.state
+      && new Date(writerOf(post).created_at) - new Date(writerOf(above).created_at) < FOLLOWS_MS;
     // What the thread says stands on the line with the name.
     items.push({ kind: 'post', key: post.id, post, follows: follows && !isThread(post.state) });
     above = post;
@@ -461,7 +461,16 @@ export function authorLook(id, name = '') {
 
 // youOf is the operator as the word for them, with the machine when they wrote from another one.
 export const youOf = (post, you = 'You') => `${you}${post.from_machine ? `, from ${post.from_machine}` : ''}`;
-export const authorName = (post) => (post.author === OPERATOR ? youOf(post, operatorName() || 'You') : calledHere(post.author, post.author_name) || post.author);
+// writerOf is a post as its writer has it: a copy (copied) belongs to who made it, and shows whose
+// words it has and from when.
+export const writerOf = (post) => (post.copied ? { ...post, copied: null, author: post.copied.author, author_name: post.copied.author_name, created_at: post.copied.written_at } : post);
+// copiedBy is who made a copy.
+export const copiedBy = (post) => (post.author === OPERATOR ? operatorName() || 'you' : calledHere(post.author, post.copied.by) || post.author);
+// shortAuthor is who wrote a post that is only told of (is_copy, author_name): the daemon has
+// said there already that it is a copy, and whose.
+export const shortAuthor = (post, you) => (post.copied || post.is_copy ? (post.copied ? authorName(post) : post.author_name) : post.author === OPERATOR ? youOf(post, you) : authorName(post));
+// A copy says so wherever its author is named.
+export const authorName = (post) => (post.copied ? `${authorName(writerOf(post))}, copied here by ${copiedBy(post)}` : post.author === OPERATOR ? youOf(post, operatorName() || 'You') : calledHere(post.author, post.author_name) || post.author);
 
 // These stand where a channel's id would. CHAT_LIST is the list alone, which is
 // a page of its own in a narrow window; the bare tab opens a channel instead.
@@ -498,7 +507,7 @@ export const canWrite = (channel) => !!channel && !channel.read_only && !channel
 // wordsOf is what the author of a post can change: of an answer that was picked the
 // line with the pick stays, and only the words under it are theirs.
 export const wordsOf = (post) => (post.pick ? post.pick.words || '' : post.body);
-export const canEdit = (post) => post.author === OPERATOR && !post.source && !post.deleted_at;
+export const canEdit = (post) => post.author === OPERATOR && !post.source && !post.copied && !post.deleted_at;
 export const canDelete = (post) => !post.deleted_at;
 
 // peopleOf is whom a post in a channel can name: the agents of its group.

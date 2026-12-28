@@ -34,8 +34,8 @@ export function useNewest(items, first, hidden) {
   const kept = useRef(new Map());
   const now = new Map();
   if (by?.size) {
-    if (first && by.has(first.author)) now.set(first.author, first.id);
-    for (const { kind, post, follows } of items) if (kind === 'post' && !follows && by.has(post.author) && !hidden(post)) now.set(post.author, post.id);
+    if (first && !first.copied && by.has(first.author)) now.set(first.author, first.id);
+    for (const { kind, post, follows } of items) if (kind === 'post' && !follows && by.has(post.author) && !post.copied && !hidden(post)) now.set(post.author, post.id);
   }
   if (now.size !== kept.current.size || [...now].some(([author, id]) => kept.current.get(author) !== id)) kept.current = now;
   return kept.current;

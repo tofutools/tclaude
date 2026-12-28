@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -21,6 +21,8 @@ import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, 
 import { FoldArrow, flowOf, newestOf, noteReadTo, PlaceContext, ShortContext, useReading, useShort } from './chat-tab-short.js';
 import { toField } from './chat-tab-focus.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
+import { CopyBox } from './chat-tab-new-thread.js';
+import { Continued, copiedText, CopyEnd, CopyHead } from './chat-tab-copies.js';
 import { PostSign } from './chat-tab-post-signs.js';
 import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
@@ -161,7 +163,10 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const short = useShort({ post, root, shown: !folded && !settled && !(editing && writing), led: found });
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
-  const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
+  // A copy has the name and the time of whoever wrote it, with the day when it is another one.
+  const by = writerOf(post);
+  const days = post.copied && dayLabel(by.created_at) !== dayLabel(post.created_at) ? `${dayLabel(by.created_at)}, ` : '';
+  const time = html`<time class="chat-time" datetime=${by.created_at} title=${new Date(by.created_at).toLocaleString()}>${days}${clockTime(by.created_at)}</time>`;
   if (post.source === 'spawn' && !post.deleted_at) return html`<${StartFailed} post=${post} time=${time} found=${found} onAgain=${writing?.actions?.spawnAgain} />`;
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
@@ -173,11 +178,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     <span class="chat-thread-count"><${PostSign} name="thread" />${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : html`${replies || ''}<span class="chat-unseen">${replies ? '' : '0'} ${replies === 1 ? 'reply' : 'replies'}</span>`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && threadStatus(state).kind !== 'open' && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
   </button>`;
   const prs = onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`;
-  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
+  return html`${!onThread && html`<${CopyHead} post=${post} />`}<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
-    ${follows ? html`${time}<${FoldArrow} short=${short} />` : html`<${Avatar} post=${post} click /><${NewestMark} post=${post} />`}
+    ${!onThread && html`<${CopyBox} post=${post} name=${authorName(post)} />`}
+    ${follows ? html`${time}<${FoldArrow} short=${short} />` : html`<${Avatar} post=${by} click /><${NewestMark} post=${post} />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}<${FoldArrow} short=${short} />${about}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(by.author, authorName(by))}>${authorName(by)}</strong> <${OperatorMark} id=${by.author} /><${Signs} id=${by.author} /><${StatusSign} id=${by.author} /><${StatusDot} id=${by.author} /><${ModelName} id=${by.author} /> ${time}<${FoldArrow} short=${short} />${about}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
@@ -187,6 +193,8 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
+      ${post.copied && onThread && html`<small class="chat-copied">${copiedText(post)}</small>`}
+      <${Continued} post=${post} />
       ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} prs=${prs} />`}
       ${!post.state?.tasks?.length && prs}
       <${Proposed} thread=${post.state} id=${post.id} actions=${answers} />
@@ -201,7 +209,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         </div>`}
       </div>
     </div>
-  </article>`;
+  </article>${!onThread && html`<${CopyEnd} post=${post} />`}`;
 }
 
 function Notices({ posts, onThread, writing, reactions, news, found }) {
@@ -600,6 +608,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     folding.current = true;
   };
   const onScroll = () => {
+    if (!boxRef.current) return; // the event of a list that has gone since
     // What gets shorter can scroll the list by itself, before keep puts it right. So can a
     // field below that grows, at the end: nobody scrolled then.
     if (place.current.atEnd && tall.current && tall.current !== boxRef.current.clientHeight) { tall.current = boxRef.current.clientHeight; keep(); }

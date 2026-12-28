@@ -404,3 +404,25 @@ func TestChatCopies_OnALinkedMachine(t *testing.T) {
 	}
 	assert.Equal(t, 4, strings.Count(h.get(h.operator, base+"history?channel=plans").Body.String(), `"\u003e [copied: ann, 2026-01-01`))
 }
+
+// Scenario: the operator copied what Ann and Bob wrote. Where the list of threads and a search in the
+// channel only tell of a copy, they say that it is one, so that it isn't taken for the operator's.
+func TestChatCopies_SaidWhereTheyAreOnlyToldOf(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Say(flowtest.ChatAnn, "pictures load twice")
+	h.Send(flowtest.ChatBob, map[string]any{"thread": root.ID, "body": "on the telephone too"})
+	made := makeCopy(t, h, "", map[string]any{"posts": []string{root.ID}, "all_after": true})
+	for path, name := range map[string]string{
+		"/v1/chat/threads?state=open":                        "the list",
+		"/v1/chat/history?channel=ch:alpha/main&q=telephone": "the search",
+	} {
+		rec := h.Call("", http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := rec.Body.String()
+		assert.Contains(t, body, made.ID, name)
+		assert.Equal(t, 1, strings.Count(body, `"is_copy":true`), "%s: %s", name, body)
+		assert.Contains(t, body, `"author":"operator","author_name":"bob, copied here by`, name)
+	}
+	byBob := makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}})
+	assert.Contains(t, h.Call("", http.MethodGet, "/v1/chat/threads?post="+byBob.ID, nil).Body.String(), `"by":"bob"`)
+}

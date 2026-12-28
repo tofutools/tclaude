@@ -33,10 +33,12 @@ type chatFilterJSON struct {
 
 // chatFoundJSON is an answer for which a post is shown that does not fit itself.
 type chatFoundJSON struct {
-	Post        string         `json:"post"`
-	Seq         int64          `json:"seq"`
-	Author      string         `json:"author"`
-	AuthorName  string         `json:"author_name,omitempty"`
+	Post       string `json:"post"`
+	Seq        int64  `json:"seq"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name,omitempty"`
+	// IsCopy: it is a copy of somebody else's post, as AuthorName says.
+	IsCopy      bool           `json:"is_copy,omitempty"`
 	FromMachine string         `json:"from_machine,omitempty"`
 	Outside     bool           `json:"outside,omitempty"`
 	CreatedAt   string         `json:"created_at"`
@@ -169,7 +171,7 @@ func (f *chatFiltered) addFound(parent context.Context, by chatseam.Caller, post
 	for _, hit := range found {
 		p := hit.Post
 		name, machine := chatAuthorFor(by, p)
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: core.ChatFromOutside(p),
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, IsCopy: p.Copied != nil, FromMachine: machine, Outside: core.ChatFromOutside(p),
 			CreatedAt: core.Rfc3339(p.CreatedAt), Piece: chatCopyPiece(by, p, hit.Piece)}
 	}
 	return err
