@@ -14,6 +14,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(testhome.Run(m.Run)) }
 
 func TestTclaudeAgentd_HandsTheDaemonItsFiles(t *testing.T) {
+	t.Cleanup(func() { agentd.SetFiles(agentd.Files{}) })
 	require.Error(t, agentd.CheckFiles(), "agentd has the files by itself: then each edit of the page compiles all of it")
 	serve, _, err := rootCmd().Find([]string{"serve"})
 	require.NoError(t, err)

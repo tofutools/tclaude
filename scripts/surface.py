@@ -3,20 +3,18 @@
 the names of the code's files or packages. Run it before and after a change that
 only moves code; the same lists mean that nothing got lost and nothing came along.
 
-    scripts/surface.py /tmp/before --program ./tclaude --routes
-    ... move the code, build again ...
-    scripts/surface.py /tmp/after --program ./tclaude --routes
+    scripts/surface.py /tmp/before
+    ... move the code ...
+    scripts/surface.py /tmp/after
     diff -r /tmp/before /tmp/after
 
---program asks the built tclaude for every command and its help. --routes asks
-the daemon's routers for every route; it compiles agentd's tests. Without them
-the script reads the code only, and takes a second.
+Routes and commands come from the program itself, which compiles two test
+binaries; --code-only leaves them out and takes a second.
 
 It says nothing about what a function does: that stays with the tests.
 """
 
 import argparse
-import concurrent.futures
 import os
 import pathlib
 import re
@@ -43,9 +41,9 @@ def read_code():
     return {
         "tests": find(r"^func ((?:Test|Benchmark|Fuzz|Example)\w*)\(", tests),
         "page-tests": find(r"^\s*(?:test|it)\((['\"`].*)", page),
-        "routes-in-code": find(r"\.Handle(?:Func)?\(\s*(\"[^\"]+\")", code),
+        "routes-in-code": find(r"\.Handle(?:Func)?\(\s*([^,\n]+),", code),
         "permissions": find(r"\bPerm[A-Z]\w*\s*=\s*\"([a-z][\w.*-]+)\"", code),
-        "audit-verbs": find(r"\b[Vv]erb:\s*\"([^\"]+)\"", code),
+        "audit-verbs": find(r"(?:\b[Vv]erb:\s*|\bAuditVerb\w+\s*=\s*|\brecord\w*Audit\w*\(\s*)\"([^\"]+)\"", code),
         "settings": find(r"json:\"([^\",]+)", config),
         "environment": set(find(r"\bTCLAUDE_[A-Z0-9_]+", code)),
         "embedded": " ".join(find(r"^\s*//go:embed (.*)$", code)).split(),
@@ -53,52 +51,25 @@ def read_code():
     }
 
 
-def ask_program(program):
-    """Every command, found through --help, under a HOME of its own."""
-    program = os.path.abspath(program)
-    helps, level = {}, [()]
-    with tempfile.TemporaryDirectory() as home, concurrent.futures.ThreadPoolExecutor(8) as pool:
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("TCLAUDE_", "XDG_"))} | {"HOME": home, "COLUMNS": "200"}
-
-        def show(command):
-            done = subprocess.run([program, *command, "--help"], env=env, cwd=home, stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=120)
-            if done.returncode:
-                raise SystemExit(f"tclaude {' '.join(command)} --help failed: {done.stderr}")
-            return command, done.stdout.replace(home, "~")
-
-        while level:
-            below = []
-            for command, text in pool.map(show, level):
-                helps[" ".join(("tclaude", *command))] = text
-                listed = re.search(r"^Available Commands:\n((?:  .*\n)+)", text, re.M)
-                names = [line.split()[0] for line in listed[1].splitlines()] if listed else []
-                below += [(*command, n) for n in names if n not in ("help", "completion")]
-            level = below
-    return {"commands": list(helps), "help": [f"{c}: {line}" for c, text in helps.items() for line in text.splitlines()]}
-
-
-def ask_routers():
+def ask_go():
+    """What only the program itself knows: tests write down its commands and its routers' routes."""
     with tempfile.TemporaryDirectory() as folder:
-        file = pathlib.Path(folder, "routes")
-        subprocess.run(["go", "test", "./pkg/claude/agentd", "-run", "^TestWriteRoutes$", "-count=1"], check=True,
-                       env=os.environ | {"TCLAUDE_WRITE_ROUTES": str(file)})
-        return {"routes": file.read_text().splitlines()}
+        routes, commands = pathlib.Path(folder, "routes"), pathlib.Path(folder, "commands")
+        subprocess.run(["go", "test", "./pkg/claude", "./pkg/claude/agentd", "-run", "^TestWrite(Routes|Commands)$", "-count=1"], check=True,
+                       env=os.environ | {"TCLAUDE_WRITE_ROUTES": str(routes), "TCLAUDE_WRITE_COMMANDS": str(commands)})
+        return {"routes": routes.read_text().splitlines(), "commands": commands.read_text().splitlines()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=pathlib.Path, help="where the lists go")
-    parser.add_argument("--program", help="the built tclaude, for its commands and their help")
-    parser.add_argument("--routes", action="store_true", help="ask the daemon's routers too")
+    parser.add_argument("--code-only", action="store_true", help="compile nothing: leave out routes and commands")
     args = parser.parse_args()
     folder = args.folder.absolute()
     os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True, text=True).stdout.strip())
     lists = read_code()
-    if args.program:
-        lists |= ask_program(args.program)
-    if args.routes:
-        lists |= ask_routers()
+    if not args.code_only:
+        lists |= ask_go()
     folder.mkdir(parents=True, exist_ok=True)
     for name, lines in lists.items():
         (folder / f"{name}.txt").write_text("".join(f"{line}\n" for line in sorted(lines)))

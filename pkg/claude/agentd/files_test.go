@@ -11,8 +11,13 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd/dashboard"
 )
 
-// The tests of this package can't import pkg/claude/daemon, which imports agentd.
-func init() { SetFiles(Files{Page: dashboard.FS, Docs: docs.FS}) }
+// testFilesIn hands the files in for this package's tests, which can't import
+// pkg/claude/daemon: that imports agentd. A variable and not init(), because
+// dashboardAssets reads the page while the variables are set, and names this one.
+var testFilesIn = func() bool {
+	SetFiles(Files{Page: dashboard.FS, Docs: docs.FS})
+	return true
+}()
 
 func TestServe_RefusesToStartWithoutItsFiles(t *testing.T) {
 	require.NoError(t, CheckFiles())

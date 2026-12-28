@@ -13,16 +13,21 @@ import (
 )
 
 // ruleFields is what a rule says, without its functions: their addresses change.
-func ruleFields(rule any) string {
+func ruleFields(v reflect.Value) string {
 	var out strings.Builder
-	v := reflect.ValueOf(rule)
 	for i := range v.NumField() {
 		f := v.Field(i)
 		if f.IsZero() {
 			continue
 		}
 		switch f.Kind() {
-		case reflect.Func, reflect.Pointer, reflect.Interface:
+		case reflect.Pointer:
+			if f.Elem().Kind() == reflect.Struct {
+				fmt.Fprintf(&out, " %s={%s }", v.Type().Field(i).Name, ruleFields(f.Elem()))
+				continue
+			}
+			fmt.Fprintf(&out, " %s", v.Type().Field(i).Name)
+		case reflect.Func, reflect.Interface:
 			fmt.Fprintf(&out, " %s", v.Type().Field(i).Name)
 		default:
 			fmt.Fprintf(&out, " %s=%v", v.Type().Field(i).Name, f)
@@ -50,10 +55,10 @@ func TestWriteRoutes(t *testing.T) {
 	}
 	// What another machine and its agents reach here, and what they need for it.
 	for p, rule := range peerViewRules() {
-		lines = append(lines, "machine "+p+ruleFields(rule))
+		lines = append(lines, "machine "+p+ruleFields(reflect.ValueOf(rule)))
 	}
 	for p, rule := range agentPeerViewRoutes {
-		lines = append(lines, "machine's agent "+p+ruleFields(rule))
+		lines = append(lines, "machine's agent "+p+ruleFields(reflect.ValueOf(rule)))
 	}
 	slices.Sort(lines)
 	require.Greater(t, len(lines), 1000)
