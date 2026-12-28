@@ -384,7 +384,11 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   const showFolded = (id) => { const post = feed.view.peek().posts.find((one) => one.id === id); if (post?.folded) openFold([post]); };
   const reveal = (id) => { unfold(id); showFolded(id); short?.show(id); };
   // The line of a fold says itself that what is behind it is new.
-  useLayoutEffect(() => { unfold(firstId); short?.show(firstId); }, [firstId]);
+  const revealNew = (id) => { unfold(id); short?.show(id); };
+  useLayoutEffect(() => revealNew(firstId), [firstId]);
+  // A link or a hit leads to a post behind such a line.
+  const focusIsThere = !!focus && posts.some(({ id }) => id === focus.post);
+  useLayoutEffect(() => { if (focusIsThere) showFolded(focus.post); }, [focus, focusIsThere]);
   const own = useReading();
   const reading = given || own;
   noteReadTo(reading, { fresh, posts, windowed });
@@ -452,7 +456,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
     if (asking.current) return;
-    if (line) reveal(firstNew(feed.view.peek().posts, fresh)?.id);
+    if (line) revealNew(firstNew(feed.view.peek().posts, fresh)?.id);
     goingToLine.current = !line && hidden && !feed.view.peek().error;
     if (goingToLine.current) void askForLine();
     if (!line) return;

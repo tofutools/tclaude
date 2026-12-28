@@ -3,7 +3,7 @@
 // the operator opened is kept here, until the page is loaded again.
 
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { changing } from './chat-tab-folds.js';
@@ -66,7 +66,17 @@ const count = (posts) => `${posts} ${posts === 1 ? 'post' : 'posts'}`;
 
 function FoldAll({ thread, folded, actions, children }) {
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await actions.setFold(thread, folded); } finally { setBusy(false); } };
+  // The button goes when it has done its work: the list gets the focus then.
+  const list = useRef(null);
+  useEffect(() => () => queueMicrotask(() => {
+    const { activeElement, body } = globalThis.document;
+    if (list.current?.isConnected && (!activeElement || activeElement === body)) list.current.focus({ preventScroll: true });
+  }), []);
+  const run = async (event) => {
+    list.current = event.currentTarget.closest('.chat-scroll');
+    setBusy(true);
+    try { await actions.setFold(thread, folded); } finally { setBusy(false); }
+  };
   return html`<${Button} size="sm" class="chat-fold-all" disabled=${busy} busy=${busy} onClick=${run}>${children}<//>`;
 }
 

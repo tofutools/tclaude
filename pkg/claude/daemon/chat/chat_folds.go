@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"math"
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -101,18 +102,12 @@ func chatFoldViews(by chatseam.Caller, posts []*db.ChatPost, mentions map[string
 
 // chatReadUpTo is the number up to which nothing in the thread is new for the caller.
 func chatReadUpTo(by chatseam.Caller, channelID, root string) (int64, error) {
-	const all = 1<<63 - 1
 	if by.Operator() {
-		// Without a mark the operator was never in it, and the page says nothing of new posts.
-		seq, err := db.ChatThreadReadSeq(by.ID, channelID, root)
-		if seq == 0 {
-			seq = all
-		}
-		return seq, err
+		return db.ChatThreadReadSeq(by.ID, channelID, root)
 	}
 	unseen, err := db.ChatUnseenIn(by.ID, channelID, root, 0)
 	if unseen.Posts == 0 {
-		return all, err
+		return math.MaxInt64, err
 	}
 	return unseen.After, err
 }

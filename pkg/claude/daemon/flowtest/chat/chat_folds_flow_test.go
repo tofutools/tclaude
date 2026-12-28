@@ -132,6 +132,18 @@ func TestChatFolds_WhatIsNewOrWaits(t *testing.T) {
 	assert.Contains(t, foldedIn(foldRead(t, h, flowtest.ChatBob, root.ID)), "red or blue?", "it has its answer")
 }
 
+// Scenario: an agent folds a thread that the operator has never opened. What names the operator
+// stays there for them.
+func TestChatFolds_TheOperatorNamedInAThreadNeverOpened(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Say(flowtest.ChatAnn, "about everything")
+	h.Send(flowtest.ChatBob, map[string]any{"thread": root.ID, "body": "one"})
+	h.Send(flowtest.ChatBob, map[string]any{"thread": root.ID, "body": "@operator look"})
+	made := makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "all_after": true, "fold": true})
+	assert.Equal(t, map[string]string{"one": made.ID}, foldedIn(foldRead(t, h, "", root.ID)))
+	assert.Len(t, foldedIn(foldRead(t, h, flowtest.ChatAnn, root.ID)), 2)
+}
+
 // Scenario: the posts went on in a channel that Ann can't read. Nothing tells Ann of it, and Ann
 // can't unfold there.
 func TestChatFolds_NobodyLearnsOfAChannel(t *testing.T) {
