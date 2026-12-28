@@ -32,6 +32,7 @@ func dashboardJSModules() []string {
 // extracts more modules. A genuinely missing file surfaces through
 // TestDashboardEmbed_HasExpectedFiles, not a panic here.
 var dashboardAssets = func() string {
+	_ = testFilesIn // first
 	var b strings.Builder
 	names := append([]string{"dashboard.html", "dashboard.css"}, dashboardJSModules()...)
 	for _, name := range names {

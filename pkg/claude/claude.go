@@ -7,11 +7,11 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/agent"
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/ask"
 	"github.com/tofutools/tclaude/pkg/claude/backupcmd"
 	"github.com/tofutools/tclaude/pkg/claude/cli"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon"
 	"github.com/tofutools/tclaude/pkg/claude/dbcmd"
 	"github.com/tofutools/tclaude/pkg/claude/federationcmd"
 	"github.com/tofutools/tclaude/pkg/claude/host"
@@ -71,7 +71,7 @@ func Cmd() *cobra.Command {
 	agentCmd := agent.Cmd()
 	// The terminal dashboard implementation lives with agentd's TUI model,
 	// but its operator-facing command belongs beside `agent dashboard`.
-	agentCmd.AddCommand(agentd.TUIDashboardCmd())
+	agentCmd.AddCommand(daemon.TUIDashboardCmd())
 	subCmds := []*cobra.Command{
 		conv.Cmd(),
 		session.Cmd(),
@@ -104,7 +104,7 @@ func Cmd() *cobra.Command {
 		subCmds = append(subCmds, pickup.Cmd())
 	}
 	subCmds = append(subCmds,
-		agentd.Cmd(),
+		daemon.Cmd(),
 		hubcmd.Cmd(),
 		instructionscmd.Cmd("skill"), instructionscmd.Cmd("rule"),
 		memoryfiles.Cmd(),

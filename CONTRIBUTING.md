@@ -978,6 +978,16 @@ High-level:
   notify, etc.).
 - `pkg/testharness/` — flow-test DSL (CCSim + TmuxSim + Given/When/Then).
 - `pkg/common/` — generic utilities (dirs, locking, size parsing).
+- `pkg/claude/daemon/` — the thin top of the daemon. It hands `agentd` the page
+  and the docs, so that an edit of them doesn't compile `agentd` again.
+
+Go compiles a package again after each change in anything it imports, so the
+order matters: `TestImports_PackagesUseOnlyWhatIsBelowThem` in `pkg/treeguards`
+says who may import `agentd`, the page, the docs and the CLI.
+
+When a change only moves code, prove it with `scripts/surface.py`: it lists the
+tests, routes, permissions, settings, schema and commands without file names.
+Run it before and after, and put the difference in the PR.
 
 For feature-level architecture, prefer the focused docs under `docs/` and the
 package comments near the code. `CLAUDE.md` / `AGENTS.md` is intentionally only

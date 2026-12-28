@@ -3,13 +3,13 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 
-	"github.com/tofutools/tclaude/docs"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/knowledge"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
@@ -27,9 +27,12 @@ import (
 
 const PermKnowledgeRead = "knowledge.read"
 
+// docsFS is docs/ of this build, handed in (SetFiles).
+var docsFS fs.FS
+
 // knowledgeBase is the daemon's base, built on first use.
 var knowledgeBase = sync.OnceValue(func() *knowledge.Base {
-	return knowledge.New(knowledge.CurrentBuild(buildversion.AppVersion()), docs.FS, filepath.Join(config.DataDir(), "knowledge"))
+	return knowledge.New(knowledge.CurrentBuild(buildversion.AppVersion()), docsFS, filepath.Join(config.DataDir(), "knowledge"))
 })
 
 // knowledgeStartup is the store's tidying at daemon start, which goes on behind

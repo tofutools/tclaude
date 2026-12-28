@@ -354,6 +354,9 @@ func tokenBannerInTUI(p *serveParams) bool {
 }
 
 func runServe(p *serveParams) error {
+	if err := CheckFiles(); err != nil {
+		return err
+	}
 	// First, so every child (tmux, harnesses, hooks) gets it. See
 	// serve_locale.go.
 	ensureUTF8Locale(productionLocaleDeps())
