@@ -71,8 +71,8 @@ export function PostText({ post, cut = false }) {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const named = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? mentionText(part) : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
-    const mark = (text) => {
-      const waking = wakingIn(post.body, text);
+    const mark = (text, begins) => {
+      const waking = begins && wakingIn(post.body, text);
       return waking ? [html`<${WakingWord} key="waking" word=${waking[0]} post=${post} />`, ...named(waking[1])] : named(text);
     };
     return html`<${MarkdownDocument} source=${post.body} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
