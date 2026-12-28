@@ -1675,3 +1675,8 @@ func (h *ChatFlow) MayStart(conv string) {
 	h.T.Helper()
 	require.NoError(h.T, db.GrantAgentPermission(conv, agentd.PermGroupsMembersSpawn, "test"))
 }
+
+// SetChatMachine puts answer behind every linked machine. as is nil for the operator.
+func SetChatMachine(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
+	return agentd.SetChatMachineForTest(agentd.PeerViewPrincipalForTest, answer)
+}

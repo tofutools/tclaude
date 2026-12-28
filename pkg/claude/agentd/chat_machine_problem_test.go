@@ -13,7 +13,7 @@ import (
 
 // Two groups of a silent machine are one entry, with the channels of both and the older time.
 func TestChatMachineProblem_TwoGroupsAreOne(t *testing.T) {
-	setupTestDB(t)
+	newTestDB(t)
 	peer := &db.FederationPeer{InstanceID: "abc", Label: "laptop"}
 	web, ops, dev := chatGroupThere{peer: peer, id: "1", name: "web"}, chatGroupThere{peer: peer, id: "2", name: "ops"}, chatGroupThere{peer: peer, id: "3", name: "dev"}
 	silent := errors.New("silent")

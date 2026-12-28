@@ -46,7 +46,7 @@ func newChatThereFlow(t *testing.T) *chatThereFlow {
 	agentd.ResetChatTheresForTest()
 	t.Cleanup(agentd.ResetChatTheresForTest)
 	t.Cleanup(agentd.ChatReadsAtOnceForTest())
-	t.Cleanup(agentd.SetChatMachineForTest(func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
+	t.Cleanup(flowtest.SetChatMachine(func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
 		if h.silent {
 			h.asked = append(h.asked, "silence")
 			return nil

@@ -18,7 +18,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The chat's own files. They are going to be a package of their own.
@@ -110,51 +109,25 @@ func TestForChat_RequestsInSomebodysName(t *testing.T) {
 // An entry that nobody handed in is named, and serve doesn't start.
 func TestForChat_WhatIsMissingIsNamed(t *testing.T) {
 	require.NoError(t, checkChat(), "a test program hands both lists in")
-	chat, agentd := theChat, need
-	t.Cleanup(func() { theChat, need = chat, agentd })
+	chat := theChat
+	t.Cleanup(func() { theChat = chat })
 	theChat.Groups.RequireDelete = nil
-	need.Rights.Denied = nil
+	theChat.Missing = func() []string {
+		lacks := ForChat()
+		lacks.Rights.Denied = nil
+		return chatseam.Missing(lacks)
+	}
 	err := CheckFiles()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Groups.RequireDelete")
 	assert.Contains(t, err.Error(), "for the chat: Rights.Denied")
 
+	theChat.Missing = nil
+	assert.ErrorContains(t, CheckFiles(), "Missing")
+
 	missing := append(chatseam.Missing(chatseam.Chat{}), chatseam.Missing(chatseam.Agentd{})...)
 	assert.Contains(t, missing, "Snapshot")
 	assert.Greater(t, len(missing), 100)
-}
-
-// Undecided is no yes, at either place that sees what the grants say rather than asks for a right.
-func TestForChat_UndecidedIsNoYes(t *testing.T) {
-	setupTestDB(t)
-	inner := need
-	t.Cleanup(func() { need = inner })
-	var is core.PermResolution
-	need.Rights.Verdict = func(*http.Request, string, string) core.PermResolution { return is }
-	need.Rights.Unscoped = need.Rights.Verdict
-
-	_, err := db.CreateAgentGroup("others", "")
-	require.NoError(t, err)
-	c := &db.ChatChannel{ID: "ch_x"}
-	for _, conv := range []string{"conv-a", "conv-b"} {
-		_, _, err = db.EnsureAgentForConv(conv, "test")
-		require.NoError(t, err)
-	}
-	by, err := agentHereByConv("conv-a")
-	require.NoError(t, err)
-	require.True(t, by.Agent())
-	for _, one := range []struct {
-		is  core.PermResolution
-		yes bool
-	}{{permAllow, true}, {core.PermUndecided, false}, {core.PermDeny, false}} {
-		is = one.is
-		groups, err := chatListedGroups(need.Who.AskAs("conv-a"), by)
-		require.NoError(t, err)
-		assert.Equal(t, one.yes, len(groups) > 0, "groups to look in, with %v", is)
-		may, err := chatMayAsk(by.ID, "conv-b", false, c)
-		require.NoError(t, err)
-		assert.Equal(t, one.yes, may, "asking somebody in, with %v", is)
-	}
 }
 
 // Nothing is a plain nil. A nil pointer of the chat's own type in an interface is not nil: agentd

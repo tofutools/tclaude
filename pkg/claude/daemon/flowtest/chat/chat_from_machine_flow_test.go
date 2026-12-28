@@ -62,7 +62,7 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 	})
 	h.link(alpha.ID, h.laptopID, "out", h.web, "web")
 	t.Cleanup(agentd.ChatSharedUncountedForTest()) // onLaptop waits for what is in the background
-	t.Cleanup(agentd.SetChatMachineForTest(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+	t.Cleanup(flowtest.SetChatMachine(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if peer != h.laptopID {
 			return nil
 		}
@@ -396,7 +396,7 @@ func TestChatFromMachine_WhatItSendsIsNotTrusted(t *testing.T) {
 			"posts": []any{post}, "url": "https://bad.example", "outside": "trusted", "machine": "here", "read_seq": 7}
 		raw, err := json.Marshal(page)
 		require.NoError(t, err)
-		t.Cleanup(agentd.SetChatMachineForTest(func(string, *proto.PeerViewAgent, *http.Request) *httptest.ResponseRecorder {
+		t.Cleanup(flowtest.SetChatMachine(func(string, *proto.PeerViewAgent, *http.Request) *httptest.ResponseRecorder {
 			rec := httptest.NewRecorder()
 			_, _ = rec.Write(raw)
 			return rec
@@ -463,7 +463,7 @@ func TestChatFromMachine_WhatItSaysOfAPost(t *testing.T) {
 	h := newChatTwoMachines(t)
 	says := map[string]any{}
 	status := http.StatusOK
-	t.Cleanup(agentd.SetChatMachineForTest(func(string, *proto.PeerViewAgent, *http.Request) *httptest.ResponseRecorder {
+	t.Cleanup(flowtest.SetChatMachine(func(string, *proto.PeerViewAgent, *http.Request) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		rec.WriteHeader(status)
 		_ = json.NewEncoder(rec).Encode(says)

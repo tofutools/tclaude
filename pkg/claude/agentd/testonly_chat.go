@@ -1,15 +1,19 @@
 package agentd
 
 import (
+	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // PeerChatRoutePatterns are the patterns of the chat's routes for linked machines.
@@ -145,18 +149,6 @@ func CountChatUnreadForTest() (count func() int64, restore func()) {
 	return n.Load, func() { chatUnreadOfOperator = old }
 }
 
-// ChatLinkToMachineForTest reports whether a link lets an agent here, or the operator with conv
-// "", use the open channels of a group on another machine.
-func ChatLinkToMachineForTest(t *testing.T, conv, slug, peer, remoteGroupID string) bool {
-	onlyInTests()
-	t.Helper()
-	link, err := chatLinkToMachine(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, conv, slug, peer, remoteGroupID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return link != nil
-}
-
 // ChatFetchForTest is a file of another machine by its content, to open without that machine.
 type ChatFetchForTest struct {
 	Machine, Hash string
@@ -185,4 +177,143 @@ func ForgetHumanChatShownForTest() {
 	peerHumanChatShown.Lock()
 	defer peerHumanChatShown.Unlock()
 	clear(peerHumanChatShown.at)
+}
+
+// SetChatMachineForTest puts answer behind every linked machine. as is nil for the operator; it is
+// what principal, agentd's, finds in the request. Tests use flowtest.SetChatMachine.
+func SetChatMachineForTest(principal func(context.Context) *proto.PeerViewAgent, answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
+	onlyInTests()
+	was := askChatMachine
+	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
+		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
+		r.Header = req.Header
+		served, over := context.WithCancel(r.Context()) // as acceptPeerViewOpen, once the answer is sent
+		defer over()
+		r = r.WithContext(served)
+		rec := answer(peer.InstanceID, principal(ctx), r)
+		if rec == nil {
+			return core.FedPeerViewReply{}, core.ErrPeerViewOffline
+		}
+		return core.FedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
+	}
+	return func() { askChatMachine = was }
+}
+
+// ChatRightsOfElsewhereForTest is what somebody of another machine may do in a channel, asked as
+// the chat's own code asks it.
+func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (read, post bool) {
+	onlyInTests()
+	t.Helper()
+	by := chatseam.Elsewhere(participant)
+	c, err := db.GetChatChannel(channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}
+	if read, err = chatReads(r, by, c); err != nil {
+		t.Fatal(err)
+	}
+	if post, err = chatHolds(r, by, PermChatPost, c); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{PermChatChannelsManage, PermChatChannelsCreateUngrouped, "groups.members.manage", ""} {
+		if more, err := chatHolds(r, by, slug, c); err != nil || more {
+			t.Fatalf("a link gives reading and posting only, not %q (%v)", slug, err)
+		}
+	}
+	return read, post
+}
+
+// TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
+func TellOfLinkChannelsForTest() error {
+	onlyInTests()
+	return tellOfLinkChannels()
+}
+
+// RunLinkChannelsNoticeForTest runs the daemon's look at the links, which waits for gather after a
+// change. The returned function ends it.
+func RunLinkChannelsNoticeForTest(gather <-chan time.Time) (stop func()) {
+	onlyInTests()
+	prev := linkChannelsGather
+	linkChannelsGather = func() <-chan time.Time { return gather }
+	select {
+	case <-core.LinkChannelsChanged: // of an earlier test
+	default:
+	}
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() { defer close(done); runLinkChannelsNotice(quit) }()
+	return func() { close(quit); <-done; linkChannelsGather = prev }
+}
+
+// SpendChatPeerReactionsForTest counts as many reactions of the machine.
+func SpendChatPeerReactionsForTest(machine string, count int) {
+	onlyInTests()
+	for range count {
+		chatPeerReacts.allow(chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
+	}
+}
+
+// HoldChatPeerSearchForTest is a search of the machine that has not ended.
+func HoldChatPeerSearchForTest(machine string) (end func()) {
+	onlyInTests()
+	end, ok := admitChatPeerSearch(httptest.NewRecorder(), chatCaller{ID: db.ChatElsewhere{Machine: machine}.String()})
+	if !ok {
+		panic("too many searches")
+	}
+	return end
+}
+
+// SetChatPeerSearchTimeForTest is how long a search over a link may take.
+func SetChatPeerSearchTimeForTest(d time.Duration) (restore func()) {
+	onlyInTests()
+	was := chatPeerSearchTime
+	chatPeerSearchTime = d
+	return func() { chatPeerSearchTime = was }
+}
+
+// ResetChatPeerLimitsForTest forgets what linked machines asked for.
+func ResetChatPeerLimitsForTest() {
+	onlyInTests()
+	chatPeerReacts.mu.Lock()
+	clear(chatPeerReacts.days)
+	chatPeerReacts.mu.Unlock()
+	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts, chatPeerPieces, chatPeerSentPieces} {
+		l.mu.Lock()
+		clear(l.at)
+		l.mu.Unlock()
+	}
+	for _, g := range []*chatGiven{chatGivenFiles, chatTakenFiles} {
+		g.mu.Lock()
+		clear(g.hours)
+		g.mu.Unlock()
+	}
+}
+
+// SetChatFilesTakenForTest sets how much of a machine's files is kept here, and taken in a day.
+func SetChatFilesTakenForTest(kept, perDay int64) func() {
+	onlyInTests()
+	chatTakenFiles.mu.Lock()
+	defer chatTakenFiles.mu.Unlock()
+	wasKept, wasDay := chatPeerKeptMost, chatTakenFiles.perDay
+	chatPeerKeptMost, chatTakenFiles.perDay = kept, perDay
+	return func() { chatPeerKeptMost, chatTakenFiles.perDay = wasKept, wasDay }
+}
+
+// SetChatGivenPerDayForTest sets how much of the files here a machine gets in a day.
+func SetChatGivenPerDayForTest(bytes int64) func() {
+	onlyInTests()
+	chatGivenFiles.mu.Lock()
+	defer chatGivenFiles.mu.Unlock()
+	before := chatGivenFiles.perDay
+	chatGivenFiles.perDay = bytes
+	return func() { SetChatGivenPerDayForTest(before) }
+}
+
+// SetChatFilesThereForTest sets how much is kept of other machines' files, and has no pause before
+// a piece is asked for again.
+func SetChatFilesThereForTest(bytes int64) func() {
+	onlyInTests()
+	most, pause := chatFilesThereMostBytes, chatFetchPause
+	chatFilesThereMostBytes, chatFetchPause = bytes, 0
+	return func() { chatFilesThereMostBytes, chatFetchPause = most, pause }
 }

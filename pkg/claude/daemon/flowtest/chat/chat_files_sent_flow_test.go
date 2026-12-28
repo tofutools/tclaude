@@ -40,7 +40,7 @@ func newChatFilesSent(t *testing.T) *chatFilesSent {
 	agentd.ResetChatPeerLimitsForTest()
 	// In the request: the two machines take turns with HOME.
 	t.Cleanup(agentd.SetChatSendingRunForTest(func(run func()) { run() }))
-	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+	t.Cleanup(flowtest.SetChatMachine(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		size := max(0, int(r.ContentLength))
 		if h.lose != nil && h.lose(r) {
 			return nil

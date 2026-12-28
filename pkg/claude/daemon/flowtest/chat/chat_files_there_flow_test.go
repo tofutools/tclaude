@@ -44,7 +44,7 @@ func newChatFilesBetween(t *testing.T) *chatFilesBetween {
 	h.files = &flowtest.ChatFileFlow{ChatFlow: h.ChatFlow, Staging: t.TempDir(), Stored: t.TempDir()}
 	t.Cleanup(agentd.SetOperatorMessageAttachmentBasesForTest(h.files.Staging, h.files.Stored))
 	t.Cleanup(agentd.SetChatFilesThereForTest(2 << 30))
-	t.Cleanup(agentd.SetChatMachineForTest(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+	t.Cleanup(flowtest.SetChatMachine(func(_ string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if strings.HasSuffix(r.URL.Path, "/chat/files") {
 			h.asked = append(h.asked, r.URL.Query())
 		}

@@ -86,6 +86,7 @@ func ChatForAgentd() chatseam.Chat {
 			SettleUntold: settleChatUntold, PassProposals: passChatProposals, Push: chatPushes.release,
 			SendNotices: flushChatNotices, NoticeCurrent: chatNoticeRowCurrent, AcceptNotice: acceptChatNotice,
 		},
+		Missing: func() []string { return chatseam.Missing(need) },
 		Snapshot: func(cfg *config.Config) any {
 			if s := collectChatSnapshot(cfg); s != nil {
 				return s
