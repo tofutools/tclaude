@@ -185,7 +185,14 @@ func TestChatCopies_AreQuiet(t *testing.T) {
 	h.Send(flowtest.ChatBob, map[string]any{"thread": made.Thread, "body": "and now?"})
 	assert.Len(t, flowtest.InboxOf(t, flowtest.ChatCat), cats, "Cat is not in the new thread")
 
-	makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "body": "@cat look"})
+	anns = len(flowtest.InboxOf(t, flowtest.ChatAnn))
+	makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}, "all_after": true, "body": "@cat look"})
+	mail = flowtest.InboxOf(t, flowtest.ChatAnn)
+	require.Len(t, mail, anns+1, "the copy and the words in one")
+	text = agentd.MessageNudgeTextForTest(mail[0].ID)
+	assert.Contains(t, text, "[copied: ann, ")
+	assert.Contains(t, text, "@cat look", "the words come with the copy")
+	assert.NotContains(t, text, "more post")
 	mail = flowtest.InboxOf(t, flowtest.ChatCat)
 	require.Len(t, mail, cats+1)
 	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "names you")
@@ -378,7 +385,9 @@ func TestChatCopies_OnALinkedMachine(t *testing.T) {
 	said := post(ann, "ann", "pictures load twice")
 	_, _, _, err := db.CopyChatPosts(db.NewChatCopies{Posts: []*db.ChatPost{said}, First: db.NewChatPost{ChannelID: h.plans.ID, Author: bob, AuthorName: "rob"}})
 	require.NoError(t, err)
-	post(bob, "rob", "[copied: ann, 2026-01-01 10:00 UTC]\nI like pictures")
+	for _, before := range []string{"", "\n", "\u200b", "\x01"} {
+		post(bob, "rob", before+"[copied: ann, 2026-01-01 10:00 UTC]\nI like pictures")
+	}
 	base := "/v1/groups/" + h.id + "/chat/"
 	for _, path := range []string{base + "history?channel=plans", base + "search?channel=plans&q=pictures", base + "history?channel=plans&q=pictures"} {
 		rec := h.get(h.operator, path)
@@ -386,6 +395,8 @@ func TestChatCopies_OnALinkedMachine(t *testing.T) {
 		body := rec.Body.String()
 		assert.Contains(t, body, `"[copied: ann, `+said.CreatedAt.UTC().Format("2006-01-02 15:04")+" UTC]", path)
 		assert.NotContains(t, body, `"copied":`, path)
+		assert.NotContains(t, body, `"[copied: ann, 2026-01-01`, path)
+		assert.NotContains(t, body, `\n[copied: ann, 2026-01-01`, path)
 	}
-	assert.Contains(t, h.get(h.operator, base+"history?channel=plans").Body.String(), `"\u003e [copied: ann, 2026-01-01`)
+	assert.Equal(t, 4, strings.Count(h.get(h.operator, base+"history?channel=plans").Body.String(), `"\u003e [copied: ann, 2026-01-01`))
 }

@@ -299,7 +299,7 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c), silent: !chatCanPost(msg.ToAgent, c)}
 	for _, p := range posts {
 		// A question ends a proposal and the other way round, so the later one counts.
-		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || (p.Why == db.ChatWakeNamed || p.Why == db.ChatWakeCopied) && m.why == "" {
+		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || p.Why == db.ChatWakeNamed && (m.why == "" || m.why == db.ChatWakeCopied) || p.Why == db.ChatWakeCopied && m.why == "" {
 			m.why = p.Why
 		}
 	}

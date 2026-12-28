@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -278,6 +279,12 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 			writeChatError(w, err)
 			return
 		}
+		// Whoever is told of the copies gets these words with them, in one notice.
+		for _, wake := range in.First.Wakes {
+			if !slices.ContainsFunc(in.Words.Wakes, func(w db.ChatWake) bool { return w.AgentID == wake.AgentID }) {
+				in.Words.Wakes = append(in.Words.Wakes, wake)
+			}
+		}
 	}
 	// The files come before the store's transaction, so that nobody waits for them.
 	files := &chatPostFiles{}
@@ -440,8 +447,8 @@ func chatCopyText(p *db.ChatPost) string {
 		return p.Body
 	}
 	if p.Copied == nil {
-		if strings.HasPrefix(strings.TrimSpace(p.Body), chatCopyMark) {
-			return "> " + p.Body // no other text begins like a copy
+		if plain := chatPlainStart(p.Body); chatBeginsAsCopy(plain) {
+			return "> " + plain // no other text begins like a copy
 		}
 		return p.Body
 	}
@@ -450,6 +457,35 @@ func chatCopyText(p *db.ChatPost) string {
 
 const chatCopyMark = "[copied:"
 
+// chatPlainStart is the text as a reader sees it begin: without what does not show.
+func chatPlainStart(text string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, text))
+}
+
+// chatQuotedPiece begins with "> ", right before what shows first.
+func chatQuotedPiece(piece []db.ChatPiece) (out []db.ChatPiece) {
+	for _, one := range piece {
+		if len(out) == 0 {
+			one.Text = strings.TrimLeftFunc(one.Text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
+			if one.Text == "" {
+				continue
+			}
+			one.Text = "> " + one.Text
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+func chatBeginsAsCopy(plain string) bool {
+	return len(plain) >= len(chatCopyMark) && strings.EqualFold(plain[:len(chatCopyMark)], chatCopyMark)
+}
+
 func chatCopyHead(p *db.ChatPost) string {
 	origin := p.Origin()
 	return fmt.Sprintf("%s %s, %s UTC]", chatCopyMark, cmp.Or(core.ChatShownAuthor(origin), origin.Author), origin.CreatedAt.UTC().Format("2006-01-02 15:04"))
@@ -457,7 +493,17 @@ func chatCopyHead(p *db.ChatPost) string {
 
 // chatCopyPiece is a stretch of the post's text for a reader who gets no Copied with it.
 func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []db.ChatPiece {
-	if by.Here() || p.Copied == nil {
+	if by.Here() {
+		return piece
+	}
+	if p.Copied == nil {
+		var all strings.Builder
+		for _, one := range piece {
+			all.WriteString(one.Text)
+		}
+		if chatBeginsAsCopy(chatPlainStart(all.String())) {
+			return chatQuotedPiece(piece)
+		}
 		return piece
 	}
 	return append([]db.ChatPiece{{Text: chatCopyHead(p) + " "}}, piece...)
