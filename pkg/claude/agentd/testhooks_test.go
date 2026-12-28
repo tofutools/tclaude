@@ -1102,8 +1102,10 @@ func SetBgShellDescendantCommandLinesForTest(fn func(int) ([]string, bool)) func
 	bgShellDescendants = func(pid int, _ time.Time) ([]session.DescendantProcess, bool) {
 		cmdlines, ok := fn(pid)
 		var procs []session.DescendantProcess
-		for _, c := range cmdlines {
-			procs = append(procs, session.DescendantProcess{Cmdline: c})
+		for i, c := range cmdlines {
+			// A PID that no host has: when the process started is asked of the
+			// host, and 0 is macOS's kernel, as old as the last restart.
+			procs = append(procs, session.DescendantProcess{PID: -1 - i, Cmdline: c})
 		}
 		return procs, ok
 	}
