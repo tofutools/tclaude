@@ -131,6 +131,8 @@ type chatPosted struct {
 	Told    []chatNamed `json:"told,omitempty"`
 	// Hint is a line for an agent that began a thread.
 	Hint string `json:"hint,omitempty"`
+	// Crossed is what the sender had not read.
+	Crossed *chatCrossed `json:"crossed,omitempty"`
 }
 
 type chatToldThere struct {

@@ -21,6 +21,7 @@ type replyParams struct {
 	Stdin   bool     `long:"stdin" help:"Read body from stdin"`
 	File    string   `long:"file" short:"f" optional:"true" help:"Read body from a file ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing bodies (the shell eats backticks from an inline body)."`
 	Attach  []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 20 files of any type and 256 MiB at most together). Not on a reply to a remote message."`
+	Force   bool     `long:"force" help:"In the chat: send at once, also when others have written in the thread since you last read it. Without it the answer is held once and you see theirs"`
 }
 
 func replyCmd() *cobra.Command {
@@ -74,10 +75,10 @@ func runReply(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	return runReplyDaemon(id, p.Subject, body, p.Attach, stdout, stderr)
+	return runReplyDaemon(id, p.Subject, body, p.Attach, p.Force, stdout, stderr)
 }
 
-func runReplyDaemon(id int64, subject, body string, attach []string, stdout, stderr io.Writer) int {
+func runReplyDaemon(id int64, subject, body string, attach []string, force bool, stdout, stderr io.Writer) int {
 	var raw json.RawMessage
 	var resp struct {
 		ID       int64  `json:"id"`
@@ -90,6 +91,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 	payload := map[string]any{
 		"subject": subject,
 		"body":    body,
+		"crossed": crossedWord(force),
 	}
 	if len(attach) > 0 {
 		payload["later"] = true // only matters for an answer to another machine
@@ -100,6 +102,9 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 	}
 	if err == nil && len(attach) > 0 {
 		raw, err = waitForChatFiles(raw, stderr)
+	}
+	if rc, held := chatHeldBack(err, false, stdout); held {
+		return rc
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -120,6 +125,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		post.Operator.print(stdout)
 		offerChatFiles(post.FileLinks, stdout, stderr)
 		post.printLink(stdout)
+		post.Crossed.printAfter(stdout)
 		return rcOK
 	}
 	if err := json.Unmarshal(raw, &resp); len(raw) > 0 && err != nil {

@@ -578,6 +578,20 @@ channel. A page has 20 (`-n`), and ends with the command for the next. A thread 
 marked stays open however old it is; nothing is marked done by itself. For the operator the list
 has the channels they are in, and with `--along` the others too.
 
+### Answers that cross
+
+When an agent answers in a thread and others have written there since it last read it, its answer is
+held once. The command prints their posts between two lines that begin with `NOT SENT`, and ends with
+an exit code other than 0. If the answer still holds, the agent sends it again. That try goes
+through within ten minutes, whatever has come since, so nobody is kept out of a busy thread.
+
+- `--force` sends at once and prints their posts after it.
+- At most the ten newest are printed, long ones shortened. What was printed in full counts as read.
+- Only posts with words count, not reactions or automatic posts.
+- A direct message is sent at once, with what is new after it. You, the operator, are never held.
+- It holds for `chat post`, `chat ask`, `chat reply`, `tclaude agent message` and `tclaude agent reply`, not for a
+  thread on another machine.
+
 ### Tasks of a thread
 
 A thread can have tasks of a group's [Task board](taskboard.md), up to 20 of them, and a task

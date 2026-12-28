@@ -45,9 +45,10 @@ func chatThreadStart(channel, root, base string) string {
 				AND (x.participant = ?1 OR x.participant = '` + ChatEveryone + `' AND t.seq > ` + base + `))))`
 }
 
-// ?1 is the agent, ?2 the channel, ?3 the thread or ”, ?4 the seq to count up to or 0.
+// chatUnseenOwn begins a query with own, the posts since the agent ?1 last read the thread
+// ?3 in the channel ?2, or with ” the channel's own posts. Not all of them are new to it.
 // The + keeps SQLite from going through all posts of the author.
-var chatUnseenQuery = `WITH thread AS (
+var chatUnseenOwn = `WITH thread AS (
 		SELECT id, seq, author, deleted_at FROM chat_posts WHERE id = ?3 AND ?3 <> ''
 		UNION ALL SELECT id, seq, author, deleted_at FROM chat_posts WHERE root_id = ?3 AND ?3 <> ''
 	), m AS (SELECT c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base
@@ -61,7 +62,10 @@ var chatUnseenQuery = `WITH thread AS (
 		UNION ALL
 		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON p.id = ?3 AND ?3 <> '' AND p.seq > MAX(m.top, m.answers)
 		UNION ALL
-		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON p.root_id = ?3 AND ?3 <> '' AND p.seq > m.answers)
+		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON p.root_id = ?3 AND ?3 <> '' AND p.seq > m.answers)`
+
+// ?4 is the seq to count up to or 0.
+var chatUnseenQuery = chatUnseenOwn + `
 	SELECT COUNT(*), COUNT(DISTINCT p.author), MIN(p.seq),
 		COALESCE((SELECT CASE WHEN s.never AND SUM(t.seq <= s.answers AND NOT (t.id = ?3 AND t.seq <= s.opened)) > 0 THEN COUNT(*) ELSE 0 END FROM start s CROSS JOIN thread t WHERE t.deleted_at IS NULL), 0)
 	FROM start m CROSS JOIN own p WHERE p.author <> ?1 AND p.deleted_at IS NULL AND (?4 = 0 OR p.seq < ?4) AND ` + chatNotReadAsMail
