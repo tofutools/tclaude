@@ -25,7 +25,7 @@ import (
 )
 
 // Files on a task (tcl-jy91ej, docs/taskboard.md). Names and types pass the
-// same allow-list as mail attachments across nodes (fedAttachmentName): no
+// same allow-list as mail attachments across nodes (core.FedAttachmentName): no
 // HTML, SVG, archives or executables, so a file is safe to show inline. The
 // bytes live in a content-addressed store under the daemon's private data
 // directory, which no sandboxed agent reaches; a reader gets them through
