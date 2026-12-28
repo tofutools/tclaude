@@ -255,21 +255,39 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if p.DryRun {
 		return chatDryRun(p, payload, stdout, stderr)
 	}
+	if p.Thread != "" || strings.HasPrefix(p.Target, "dm:") {
+		payload["crossed"] = crossedWord(p.Force)
+	}
 	var raw json.RawMessage
 	if len(p.Attach) == 0 {
 		err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, agentwire.DaemonOpts{})
+		if crossedUnknown(err) {
+			delete(payload, "crossed")
+			err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, agentwire.DaemonOpts{})
+		}
 	} else {
 		payload["later"] = true // only matters for a post to another machine
 		upload, rc := chatPostWithFiles(payload, p.Attach, stderr)
 		if rc != rcOK {
 			return rc, true
 		}
-		if err = DaemonPostUpload("/v1/chat/posts", upload, &raw, agentwire.DaemonOpts{}); err == nil {
+		err = DaemonPostUpload("/v1/chat/posts", upload, &raw, agentwire.DaemonOpts{})
+		if crossedUnknown(err) {
+			delete(payload, "crossed")
+			if upload, rc = chatPostWithFiles(payload, p.Attach, stderr); rc != rcOK {
+				return rc, true
+			}
+			err = DaemonPostUpload("/v1/chat/posts", upload, &raw, agentwire.DaemonOpts{})
+		}
+		if err == nil {
 			raw, err = waitForChatFiles(raw, stderr)
 		}
 	}
 	if chatIsOff(err) {
 		return rcOK, false
+	}
+	if rc, held := chatHeldBack(err, p.JSON, stdout); held {
+		return rc, true
 	}
 	if err != nil {
 		return chatFail(stderr, err), true
@@ -312,6 +330,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)
 	printChatHint(stdout, post.Hint)
+	post.Crossed.printAfter(stdout)
 	return rcOK, true
 }
 

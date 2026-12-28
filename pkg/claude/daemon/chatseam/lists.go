@@ -300,7 +300,9 @@ type PostFiles interface {
 // Answer is an answer by mail to a message that the chat sent.
 type Answer struct {
 	Body, Title string
-	Files       PostFiles
+	// Crossed is as in a post's request.
+	Crossed string
+	Files   PostFiles
 }
 
 // Posts is what agentd writes in the chat.
