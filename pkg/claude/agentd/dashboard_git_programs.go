@@ -1,0 +1,183 @@
+package agentd
+
+import (
+	"encoding/json"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+)
+
+// The operator's page for the hooks and filters that repositories name: what waits, what is allowed,
+// allow and take back. Only this node's operator, in this node's dashboard: there is no /v1 route, no
+// permission opens it, and a linked machine is refused whatever its trust.
+func registerDashboardGitProgramRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/git-programs", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramList))
+	mux.HandleFunc("GET /api/git-programs/{id}", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramGet))
+	mux.HandleFunc("POST /api/git-programs/{id}/allow", dashboardGitProgramRoute("allow a repository's hook", handleGitProgramAllow))
+	mux.HandleFunc("DELETE /api/git-programs/{id}", dashboardGitProgramRoute("take back an allowed hook", handleGitProgramDisallow))
+}
+
+func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !checkDashboardAuth(w, r) {
+			return
+		}
+		if peerActionFromRequest(r) != nil || peerGrantFromRequest(r) != nil {
+			writeError(w, http.StatusForbidden, "auth", "a repository's hooks are allowed on their own machine")
+			return
+		}
+		r = asDashboardHumanPeer(r)
+		if !requireHuman(w, r, action) {
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
+}
+
+type gitProgramView struct {
+	ID        string    `json:"id"`
+	Repo      string    `json:"repo"`
+	Kind      string    `json:"kind"`
+	Name      string    `json:"name"`
+	Origin    string    `json:"origin,omitempty"`
+	File      string    `json:"file,omitempty"`
+	Refused   string    `json:"refused,omitempty"` // why it can't be allowed: too_long, binary
+	SeenAt    time.Time `json:"seen_at"`
+	AllowedAt time.Time `json:"allowed_at,omitzero"`
+}
+
+func gitProgramViewOf(p *db.GitProgram) gitProgramView {
+	return gitProgramView{ID: strconv.FormatInt(p.ID, 10), Repo: p.Repo, Kind: p.Kind, Name: p.Name, Origin: p.Origin,
+		File: p.File, Refused: p.Refused, SeenAt: p.SeenAt, AllowedAt: p.AllowedAt}
+}
+
+func gitProgramViews(list []*db.GitProgram) []gitProgramView {
+	out := make([]gitProgramView, 0, len(list))
+	for _, p := range list {
+		out = append(out, gitProgramViewOf(p))
+	}
+	return out
+}
+
+func handleGitProgramList(w http.ResponseWriter, _ *http.Request) {
+	waiting, err := db.ListGitPrograms(false)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	allowed, err := db.ListGitPrograms(true)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": gitProgramViews(waiting), "allowed": gitProgramViews(allowed)})
+}
+
+// gitProgramContent is what the operator reads before allowing. A binary's text is empty.
+type gitProgramContent struct {
+	Content     string `json:"content"`
+	File        string `json:"file,omitempty"`
+	FileContent string `json:"file_content,omitempty"`
+}
+
+func gitProgramContentOf(p *db.GitProgram) gitProgramContent {
+	if p.Refused == db.GitProgramBinary {
+		return gitProgramContent{}
+	}
+	return gitProgramContent{Content: string(p.Content), File: p.File, FileContent: string(p.FileContent)}
+}
+
+func gitProgramID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "no such entry")
+		return 0, false
+	}
+	return id, true
+}
+
+func handleGitProgramGet(w http.ResponseWriter, r *http.Request) {
+	id, ok := gitProgramID(w, r)
+	if !ok {
+		return
+	}
+	p, before, err := db.GetGitProgram(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	if p == nil {
+		writeError(w, http.StatusNotFound, "not_found", "this entry is gone; do again what left it out")
+		return
+	}
+	out := struct {
+		gitProgramView
+		Fingerprint string            `json:"fingerprint"`
+		Now         gitProgramContent `json:"now"`
+		// Before is what was allowed last for the same repository, kind and name.
+		Before *gitProgramContent `json:"before,omitempty"`
+		// CallsMore names what it seems to start besides itself.
+		CallsMore []string `json:"calls_more,omitempty"`
+	}{gitProgramView: gitProgramViewOf(p), Fingerprint: p.Fingerprint, Now: gitProgramContentOf(p),
+		CallsMore: gitallow.CallsMore(gitallow.Program{Content: p.Content, File: p.File, FileContent: p.FileContent})}
+	if before != nil {
+		c := gitProgramContentOf(before)
+		out.Before = &c
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /api/git-programs/{id}/allow takes the fingerprint of what was shown, never content.
+func handleGitProgramAllow(w http.ResponseWriter, r *http.Request) {
+	id, ok := gitProgramID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Fingerprint string `json:"fingerprint"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.Fingerprint == "" {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the fingerprint of what was shown is missing")
+		return
+	}
+	p, err := db.AllowGitProgram(id, body.Fingerprint, time.Now())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	if p == nil {
+		writeError(w, http.StatusConflict, "changed", "this isn't what was shown any more, or it can't be allowed; look again")
+		return
+	}
+	auditGitProgram(r, p)
+	writeJSON(w, http.StatusOK, gitProgramViewOf(p))
+}
+
+func handleGitProgramDisallow(w http.ResponseWriter, r *http.Request) {
+	id, ok := gitProgramID(w, r)
+	if !ok {
+		return
+	}
+	p, err := db.DisallowGitProgram(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	if p == nil {
+		writeError(w, http.StatusNotFound, "not_found", "it isn't allowed any more")
+		return
+	}
+	auditGitProgram(r, p)
+	writeJSON(w, http.StatusOK, gitProgramViewOf(p))
+}
+
+// auditGitProgram says which program it was, with the start of its fingerprint, not its content.
+func auditGitProgram(r *http.Request, p *db.GitProgram) {
+	setAuditTargetLabel(r, filepath.Base(filepath.Dir(p.Repo)))
+	setAuditDetail(r, p.Kind+" "+strconv.Quote(p.Name)+" of "+strconv.Quote(p.Repo)+" ("+p.Fingerprint[:12]+")")
+}

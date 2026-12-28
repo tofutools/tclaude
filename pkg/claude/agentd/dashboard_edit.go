@@ -140,6 +140,7 @@ func registerDashboardEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/open-prs/tracked-authors", handleDashboardTrackedPRAuthors)
 	registerDashboardCronRoutes(mux)
 	registerDashboardExternalStewardRoutes(mux)
+	registerDashboardGitProgramRoutes(mux)
 	registerDashboardStandingOrderRoutes(mux)
 	registerDashboardTriggerRoutes(mux)
 	registerDashboardMessageRoutes(mux)

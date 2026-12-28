@@ -371,6 +371,11 @@ var peerViewOwnNodeRoutes = []string{
 	// Cancelling a spawn waiting for this node's capacity (it can deny a
 	// peer's request); peers never see the queue (CapacityQueue is denied).
 	"DELETE /api/spawn-queue/{id}",
+	// What a repository on this machine may run outside the sandbox.
+	"GET /api/git-programs",
+	"GET /api/git-programs/{id}",
+	"POST /api/git-programs/{id}/allow",
+	"DELETE /api/git-programs/{id}",
 	"GET /api/external-stewards",
 	"POST /api/external-stewards",
 	"POST /api/external-stewards/{name}/renew",
