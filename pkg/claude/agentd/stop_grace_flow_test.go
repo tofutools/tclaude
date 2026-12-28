@@ -20,6 +20,7 @@ const (
 
 // A shutdown waits as long as its request says, not the standard time.
 func TestShutdown_WaitsTheGraceItWasGiven(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	t.Run("none", func(t *testing.T) {
 		f := newFlow(t)
 		mux := agentd.BuildDashboardHandlerForTest()
