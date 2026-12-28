@@ -140,7 +140,7 @@ class RunnerTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--- failed test: TestLifecycle ---", result.stdout)
         self.assertIn("assertion details", result.stdout)
-        self.assertIn("Failing tests", result.stdout)
+        self.assertRegex(result.stdout, r"Failing tests \([^)]*\): TestLifecycle\n")
 
     def test_a_hang_fails_fast_and_named_with_a_goroutine_dump(self):
         began = time.monotonic()
@@ -151,7 +151,7 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("still running when the process ended: TestFederationMail", result.stdout)
         self.assertIn("assertion before the hang", result.stdout)
         self.assertIn("fake dump", result.stdout)
-        self.assertIn("Failing tests", result.stdout)
+        self.assertRegex(result.stdout, r"Failing tests .*TestFederationMail \(stopped after \d+s, not failed by itself\)")
 
     def test_a_leaked_child_holding_the_output_cannot_hang_the_runner(self):
         began = time.monotonic()

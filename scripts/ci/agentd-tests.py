@@ -334,7 +334,11 @@ def report(part):
         print("".join(output.get("", [])), end="")
         for line in raw:
             print(line)
-        named = failed + [n for n in unfinished if n not in failed]
+        # One that was stopped has no FAIL of its own, and may only have been slow.
+        why = "still running when the process ended"
+        if part.watchdog_fired:
+            why = f"stopped after {part.watchdog_fired[1]:.0f}s, not failed by itself"
+        named = failed + [f"{n} ({why})" for n in unfinished if n not in failed]
         print(f"Failing tests ({part.name}): " + (", ".join(named) or "(see build/setup output)"))
     elif not summaries:
         # A test process returning success without a package result is suspicious.
