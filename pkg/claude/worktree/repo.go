@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // repo.go holds repo-path-aware twins of the CWD-implicit helpers in
@@ -403,23 +406,24 @@ func ListWorktreesIn(dir string) ([]WorktreeInfo, error) {
 }
 
 // IsDirtyIn reports whether the working tree at dir has uncommitted
-// changes — modified, staged, OR untracked files (`git status
-// --porcelain` lists all three; untracked show as "??"). The worktree
+// changes — modified, staged, OR untracked files. The worktree
 // janitor uses this to badge a worktree whose removal would lose work,
 // so it can leave it un-ticked by default.
 //
-// Best-effort: a git failure (dir gone, not a repo, flaky call) comes
-// back false rather than erroring — dirtiness is advisory UI, and a
-// discovery scan over many worktrees must not abort on one bad dir.
-// The actual removal still uses --force, so a stale "clean" reading
-// never blocks an explicit, human-confirmed delete.
+// When it can't be told (not a repo, a flaky call, too slow) the answer is
+// true: the janitor then leaves the worktree to the human. A directory that is
+// gone has nothing to lose. Asking starts no program, see repogit.HasChanges.
 func IsDirtyIn(dir string) bool {
-	out, err := gitIn(dir, "status", "--porcelain")
-	if err != nil {
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return false
 	}
-	return strings.TrimSpace(out) != ""
+	ctx, cancel := context.WithTimeout(context.Background(), dirtyTimeout)
+	defer cancel()
+	changed, err := repogit.HasChanges(ctx, dir)
+	return changed || err != nil
 }
+
+const dirtyTimeout = 10 * time.Second
 
 // BranchesIn returns the deduplicated short branch names (local +
 // remote, origin/ prefix stripped) of the repo containing dir. Used to

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
@@ -677,10 +678,8 @@ func gitProxyHooksDir() (string, error) {
 // gitProxyConfigPins are the `-c key=value` overrides prepended to EVERY git
 // invocation the proxy makes. `-c` has the highest precedence in git's
 // configuration order, so each of these beats the repo-local value an agent
-// could have written.
-//
-// Read this list as a catalogue of the ways repo-local config can make git run
-// a program or reach somewhere unintended.
+// could have written. What no repository may decide, for the proxy or for
+// anybody else, is in repogit.Pins; here is what the network half adds.
 func gitProxyConfigPins(hooksDir, sshCommand string, credentialHelpers []string) []string {
 	return gitProxyConfigPinsScoped(hooksDir, sshCommand, nil, credentialHelpers)
 }
@@ -692,31 +691,8 @@ func gitProxyConfigPins(hooksDir, sshCommand string, credentialHelpers []string)
 // scoped reset followed by a scoped helper therefore leaves that one origin
 // with only its scoped helper, and every other origin with the operator's.
 func gitProxyConfigPinsScoped(hooksDir, sshCommand string, scopedHelpers, credentialHelpers []string) []string {
-	pins := []string{
-		// Command execution vectors.
-		"core.hooksPath=" + hooksDir, // pre-push, reference-transaction, ...
-		"core.fsmonitor=false",
-		"core.alternateRefsCommand=",
-		"core.sshCommand=" + sshCommand,
-		// core.askPass runs a program to obtain a credential, and git consults
-		// it BEFORE the terminal — so GIT_TERMINAL_PROMPT=0 does not close it
-		// and clearing GIT_ASKPASS/SSH_ASKPASS from the environment only
-		// removes the env-var route. Without this pin, a repo-local
-		// `core.askPass = ./pwn.sh` executes on the daemon host as the
-		// operator during any authenticating fetch or push.
-		"core.askPass=",
-		"core.gitProxy=",
-		"core.editor=false",
-		"core.pager=cat",
-		"gpg.program=false",
-		"diff.external=",
-		// Submodule recursion would dial whatever host a submodule's own
-		// configuration names — a destination the allow-list never saw. The
-		// protocol pins would still apply to that transport; the allow-list
-		// would not. The verbs also pass --no-recurse-submodules.
-		"fetch.recurseSubmodules=no",
-		"push.recurseSubmodules=no",
-		"submodule.recurse=false",
+	pins := append(repogit.Pins(hooksDir),
+		"core.sshCommand="+sshCommand,
 		// Transport restriction. protocol.allow is the default for protocols
 		// without a specific setting, so denying it and re-allowing exactly
 		// https+ssh refuses ext:: (arbitrary command execution) and file://.
@@ -727,16 +703,9 @@ func gitProxyConfigPinsScoped(hooksDir, sshCommand string, scopedHelpers, creden
 		"protocol.ext.allow=never",
 		// Redirection.
 		"http.proxy=",
-		// Housekeeping: never start background maintenance inside an agent's
-		// repository as a side effect of a proxied fetch.
-		"gc.auto=0",
-		"maintenance.auto=false",
-		// Reset the credential-helper LIST, then re-add only the operator's
-		// own global/system helpers below. An empty value is git's documented
-		// way to clear previously-configured helpers, which is what drops a
-		// repo-local one — an arbitrary command.
-		"credential.helper=",
-	}
+	)
+	// repogit.Pins cleared the credential-helper LIST, which is what drops a
+	// repo-local one — an arbitrary command. Re-add only the operator's own.
 	for _, helper := range credentialHelpers {
 		pins = append(pins, "credential.helper="+helper)
 	}
@@ -780,35 +749,8 @@ func shellVarHint(configured string) string {
 		"config file; use an absolute path, or \"~/\""
 }
 
-// gitProxyEnv builds the child environment from scratch rather than filtering
-// the daemon's. Constructing it is what guarantees that every GIT_CONFIG_*,
-// GIT_SSH*, GIT_ASKPASS, GIT_EXTERNAL_DIFF, GIT_PROXY_COMMAND and GH_* value
-// the daemon happens to hold is absent — a deny-list would have to be kept in
-// sync with git forever, an allow-list does not.
-func gitProxyEnv() []string {
-	env := []string{
-		// LC_ALL=C keeps git's porcelain-adjacent output stable for parsing.
-		"LC_ALL=C",
-		// Never prompt on the daemon's terminal for a username/password.
-		"GIT_TERMINAL_PROMPT=0",
-	}
-	for _, name := range []string{
-		"PATH",   // git needs its helper binaries (git-remote-https, ssh)
-		"HOME",   // ~/.gitconfig, ~/.ssh/config — operator-owned
-		"TMPDIR", // git writes temporary pack files
-		// XDG_CONFIG_HOME must be forwarded for the same reason HOME is: an
-		// operator whose git config (and therefore credential.helper) lives
-		// under a non-default XDG root would otherwise have it silently
-		// dropped, both here and in globalCredentialHelpers.
-		"XDG_CONFIG_HOME",
-		"SSH_AUTH_SOCK", // the preferred credential path: no secret in the child
-	} {
-		if v, ok := os.LookupEnv(name); ok && v != "" {
-			env = append(env, name+"="+v)
-		}
-	}
-	return env
-}
+// gitProxyEnv is the child environment, built from scratch: repogit.Env.
+func gitProxyEnv() []string { return repogit.Env() }
 
 // gitLabCredentialHelpers answers git's credential request for every GitLab
 // instance the policy recognises with the operator's gitlab_token_file, so an

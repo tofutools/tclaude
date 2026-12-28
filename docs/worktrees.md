@@ -81,7 +81,9 @@ recorded directory history, then lists all linked worktrees in those
 repositories. This finds retired/deleted-agent leftovers and worktrees you
 created by hand, including siblings outside the selected group. Rows show
 paths, branches, agent associations, and uncommitted-change badges where
-checked for cleanup.
+checked for cleanup. When tclaude can't tell whether a
+worktree has changes, it shows the badge too. It can also do so for a file that a
+filter other than Git LFS stores in another form.
 
 Rows also show local Git signals: **merged** (the checkout commit is an
 ancestor of the base), **unpublished** commit counts, **upstream gone**, and

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
 )
@@ -99,8 +100,7 @@ func arrivalOrigin(conv, cwd, model string) *agentbundle.Origin {
 	if commit, ok := arrivalGit(ctx, cwd, "rev-parse", "HEAD"); ok {
 		o.Commit = commit
 	}
-	if status, ok := arrivalGit(ctx, cwd, "status", "--porcelain", "--untracked-files=normal"); ok {
-		dirty := status != ""
+	if dirty, err := repogit.HasChanges(ctx, cwd); err == nil {
 		o.Dirty = &dirty
 	}
 	return o
@@ -228,9 +228,9 @@ func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string
 			}
 		}
 		dirty := "unknown"
-		if status, ok := arrivalGit(ctx, cwd, "status", "--porcelain", "--untracked-files=normal"); ok {
+		if changed, err := repogit.HasChanges(ctx, cwd); err == nil {
 			dirty = "clean"
-			if status != "" {
+			if changed {
 				dirty = "dirty"
 			}
 		}
