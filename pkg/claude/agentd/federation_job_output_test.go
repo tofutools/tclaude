@@ -133,7 +133,7 @@ func TestTailJobFrames_LastOutputBeforeTheEnd(t *testing.T) {
 	for _, state := range []string{"completed", "failed", "canceled", "timeout", "unknown"} {
 		t.Run(state, func(t *testing.T) {
 			setupTestDB(t)
-			require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: "peer", Label: "peer"}))
+			require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: "peer", PubKey: []byte("key"), Label: "peer"}))
 			j := &db.FederationJob{ID: "job", Direction: "in", Peer: "peer", State: "running", Request: json.RawMessage(`{}`), ExpiresAt: time.Now().Add(time.Hour)}
 			require.NoError(t, db.InsertFederationJob(j))
 			path := filepath.Join(testutil.CanonicalTempDir(t), "live.frames")
