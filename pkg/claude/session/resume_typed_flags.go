@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // typedResumeField is one launch flag whose value, typed at a resume, becomes
@@ -58,13 +59,16 @@ func recordTypedResumeFlags(in launchSettleInput) {
 	if strings.TrimSpace(in.params.Resume) == "" || in.params.ManagedLaunch {
 		return
 	}
-	convID := in.state.ConvID
 	values := map[string]db.ExplicitLaunchValue{}
 	for _, f := range typedResumeFields {
 		if !in.params.typedLaunchFlags.has(f.flag) {
 			continue
 		}
-		raw, err := json.Marshal(f.value(in))
+		resolved := f.value(in)
+		if resolved == "" && (f.key == "model" || f.key == "effort") {
+			continue // no override: the conversation stays on what it has
+		}
+		raw, err := json.Marshal(resolved)
 		if err != nil {
 			slog.Warn("resume: failed to record a typed launch flag", "flag", f.flag, "error", err)
 			continue
@@ -79,16 +83,47 @@ func recordTypedResumeFlags(in launchSettleInput) {
 	if len(values) == 0 {
 		return
 	}
-	recorded, err := db.RecordAgentExplicitAtResume(convID, values, time.Now())
-	if err != nil {
-		slog.Warn("resume: failed to record the typed launch flags as explicit", "conv_id", convID, "error", err)
+	storeTypedModelAndEffort(in)
+	if err := db.RecordAgentExplicitAtResume(in.state.ConvID, values, time.Now(), func(p *db.AgentRelaunchProfile) {
+		storeTypedPosture(in, p)
+	}); err != nil {
+		slog.Warn("resume: failed to record the typed launch flags as explicit", "conv_id", in.state.ConvID, "error", err)
+	}
+}
+
+// storeTypedModelAndEffort keeps a typed model and effort for the next
+// relaunch on a harness that does not report them. Claude Code does, on every
+// status line render, and in its own spelling.
+func storeTypedModelAndEffort(in launchSettleInput) {
+	if in.h == nil || in.h.Name == harness.DefaultName {
 		return
 	}
-	// No session column holds the tools, so a typed value is stored here for
-	// the next relaunch.
-	if recorded && in.params.typedLaunchFlags.has("tools") {
-		if err := db.SetAgentToolGovernanceForConv(convID, in.params.ToolGovernance); err != nil {
-			slog.Warn("resume: failed to store the typed tools", "conv_id", convID, "error", err)
+	if in.params.typedLaunchFlags.has("model") {
+		if err := db.UpdateSessionModelID(in.sessionID, in.model); err != nil {
+			slog.Warn("resume: failed to store the typed model", "session_id", in.sessionID, "error", err)
 		}
+	}
+	if in.params.typedLaunchFlags.has("effort") {
+		if err := db.UpdateSessionEffort(in.sessionID, in.effort); err != nil {
+			slog.Warn("resume: failed to store the typed effort", "session_id", in.sessionID, "error", err)
+		}
+	}
+}
+
+// storeTypedPosture writes the typed choices no session column holds into the
+// agent's own record, which a relaunch reads before the conversation's.
+func storeTypedPosture(in launchSettleInput, p *db.AgentRelaunchProfile) {
+	typed, params, source := in.params.typedLaunchFlags, in.params, "explicit"
+	if typed.has("tools") {
+		p.ToolGovernance = &params.ToolGovernance
+	}
+	if typed.has("context-window-max") {
+		p.ConfiguredContextWindowMax = &params.ContextWindowMax
+	}
+	if typed.has("copilot-api") {
+		p.CopilotAPI, p.CopilotAPISource = &params.CopilotAPI, &source
+	}
+	if typed.has("codex-app-server") {
+		p.CodexAppServer, p.CodexAppServerSource = &params.CodexAppServer, &source
 	}
 }

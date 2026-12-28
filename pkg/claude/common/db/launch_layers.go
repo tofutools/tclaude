@@ -338,37 +338,62 @@ func mergedExplicitFields(layers *AgentLaunchLayers, key string, fields map[stri
 
 // RecordAgentExplicitAtResume records launch values given explicitly on a
 // resume of convID in its agent's explicit layer, keyed by launchspec field
-// key, and reports whether convID has an agent. Provenance and time are set
-// here. An agent without layers is left without them, as a morph leaves it
-// (applyMorphExplicitTx).
-func RecordAgentExplicitAtResume(convID string, values map[string]ExplicitLaunchValue, at time.Time) (bool, error) {
+// key; provenance and time are set here. store, in the same transaction,
+// writes those of the values into the agent's relaunch profile that no
+// session column carries there.
+//
+// Only the agent's current conversation speaks for it: resuming an older
+// generation by its own id changes nothing here, as it changes nothing in the
+// session projection. An agent without layers is left without them, as a morph
+// leaves it (applyMorphExplicitTx).
+func RecordAgentExplicitAtResume(convID string, values map[string]ExplicitLaunchValue, at time.Time, store func(*AgentRelaunchProfile)) error {
 	d, err := Open()
 	if err != nil {
-		return false, err
+		return err
 	}
 	tx, err := d.Begin()
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var agentID, raw string
+	var agentID, layersRaw, profileRaw string
 	err = tx.QueryRow(`
-		SELECT a.agent_id, a.launch_layers
+		SELECT a.agent_id, a.launch_layers, a.relaunch_profile
 		FROM agent_conversations ac
-		JOIN agents a ON a.agent_id = ac.agent_id
-		WHERE ac.conv_id = ?`, strings.TrimSpace(convID)).Scan(&agentID, &raw)
+		JOIN agents a ON a.agent_id = ac.agent_id AND a.current_conv_id = ac.conv_id
+		WHERE ac.conv_id = ?`, strings.TrimSpace(convID)).Scan(&agentID, &layersRaw, &profileRaw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
+	profile, err := decodeAgentRelaunchProfile(profileRaw)
+	if err != nil {
+		return err
+	}
+	if profile == nil {
+		profile = &AgentRelaunchProfile{Version: RelaunchProfileVersion}
+	}
+	store(profile)
+	if profileRaw, err = encodeRelaunchProfile(*profile); err != nil {
+		return err
+	}
+	if layersRaw, err = explicitAtResume(layersRaw, values, at); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE agents SET relaunch_profile = ?, launch_layers = ? WHERE agent_id = ?`,
+		profileRaw, layersRaw, agentID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// explicitAtResume is raw launch layers with values made explicit.
+func explicitAtResume(raw string, values map[string]ExplicitLaunchValue, at time.Time) (string, error) {
 	layers, err := decodeAgentLaunchLayers(raw)
-	if err != nil {
-		return false, err
-	}
-	if layers == nil || len(values) == 0 {
-		return true, nil
+	if err != nil || layers == nil {
+		return raw, err
 	}
 	if layers.Explicit == nil {
 		layers.Explicit = map[string]ExplicitLaunchValue{}
@@ -380,14 +405,7 @@ func RecordAgentExplicitAtResume(convID string, values map[string]ExplicitLaunch
 			SetAt:      at,
 		}
 	}
-	encoded, err := encodeAgentLaunchLayers(layers)
-	if err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(`UPDATE agents SET launch_layers = ? WHERE agent_id = ?`, encoded, agentID); err != nil {
-		return false, err
-	}
-	return true, tx.Commit()
+	return encodeAgentLaunchLayers(layers)
 }
 
 // applyMorphExplicitTx records a morph in an agent's explicit layer. A
