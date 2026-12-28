@@ -68,6 +68,7 @@ type chatNewThreadParams struct {
 	Text        string   `pos:"true" optional:"true" help:"Your own words, as an answer below the copies"`
 	With        []string `long:"with" optional:"true" help:"One more post of the same thread to copy (po_…); can be given several times"`
 	AllAfter    bool     `long:"all-after" help:"Copy every post that follows in the thread too"`
+	Fold        bool     `long:"fold" help:"Make the posts one line in the old thread, for everybody, that leads to the new one"`
 	Name        string   `long:"name" optional:"true" help:"What the new thread is called, up to 120 characters"`
 	FromPrivate bool     `long:"from-private" help:"The posts are from a private channel or a direct message, and those in the other channel may see them"`
 	Key         string   `long:"key" optional:"true" help:"Your own key for this. A second time with it makes nothing more"`
@@ -83,7 +84,7 @@ func chatNewThreadCmd() *cobra.Command {
 			"  tclaude agent chat new-thread po_… --all-after --name \"Slow pictures\"\n" +
 			"  tclaude agent chat new-thread po_… ch:design \"Can we talk about this here?\" --with po_…\n\n" +
 			"Those who wrote the posts are told once. Whoever the copied text names is not told again; a name in your own words works as always. " +
-			"Tasks and pull requests of the old thread stay there. The old thread says where it was continued.",
+			"Tasks and pull requests of the old thread stay there. The old thread says where it was continued. With --fold the posts are one line there; 'chat unfold' undoes that.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatNewThreadParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatNewThread(p, cliStdout, cliStderr))
@@ -106,7 +107,7 @@ func runChatNewThread(p *chatNewThreadParams, stdout, stderr io.Writer) int {
 		p.Key = uuid.NewString()
 	}
 	body := map[string]any{"posts": append([]string{p.Post}, p.With...), "all_after": p.AllAfter, "channel": p.Channel, "name": p.Name,
-		"body": p.Text, "key": p.Key, "from_private": p.FromPrivate}
+		"fold": p.Fold, "body": p.Text, "key": p.Key, "from_private": p.FromPrivate}
 	var out struct {
 		chatPosted
 		Copied    int      `json:"copied"`

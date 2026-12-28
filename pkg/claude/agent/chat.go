@@ -58,7 +58,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatNewThreadCmd(), chatTaskCmd(), chatPRCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatNewThreadCmd(), chatFoldCmd(true), chatFoldCmd(false), chatTaskCmd(), chatPRCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -183,6 +183,8 @@ type chatPost struct {
 	WillExplain bool `json:"will_explain,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
+	// foldAway: print only the line of its fold.
+	foldAway bool
 	// inThread: say which thread it is in.
 	inThread bool
 	// Found is the answer that fits the filter, when the post itself does not.
@@ -190,6 +192,8 @@ type chatPost struct {
 	// Copied is on a copy, Continued on a post that new threads started with.
 	Copied    *chatCopied     `json:"copied,omitempty"`
 	Continued []chatContinued `json:"continued,omitempty"`
+	// Folded is on an answer that went on in another thread and is folded in this one.
+	Folded *chatFolded `json:"folded,omitempty"`
 }
 
 // chatArg is an address as it is typed in a shell.

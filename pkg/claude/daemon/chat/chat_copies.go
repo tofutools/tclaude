@@ -31,6 +31,8 @@ type chatCopyBody struct {
 	// Channel is where the new thread goes, "" for the same channel.
 	Channel string `json:"channel"`
 	Name    string `json:"name"`
+	// Fold folds the originals in their thread, for everybody.
+	Fold bool `json:"fold,omitempty"`
 	// Body are the caller's own words, an answer below the copies.
 	Body string `json:"body"`
 	Key  string `json:"key"`
@@ -61,6 +63,8 @@ type chatContinuedJSON struct {
 	Channel string `json:"channel_id"`
 	Address string `json:"address"`
 	Posts   int    `json:"posts"`
+	// Folded: the posts are folded here (chat_folds.go).
+	Folded bool `json:"folded,omitempty"`
 }
 
 // request is what a retry with the same key has to repeat.
@@ -265,10 +269,10 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 	}
 	auditChat(r, c)
 	need.Audit.Detail(r, fmt.Sprintf("copied %d posts of %s", len(posts), chatAddress(from)))
-	if !requireChatPost(w, r, by, c) {
+	if !requireChatPost(w, r, by, c) || body.Fold && !chatMayFold(w, r, by, from) {
 		return
 	}
-	in := db.NewChatCopies{Posts: posts, Name: body.Name, Request: body.request(), First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
+	in := db.NewChatCopies{Posts: posts, Name: body.Name, Fold: body.Fold, Request: body.request(), First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
 	var told []chatParticipant
 	if told, in.First.Wakes, err = chatCopiedAuthors(by, c, posts); err != nil {
 		writeChatError(w, err)
@@ -380,25 +384,7 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 	if !by.Here() {
 		return nil, nil, nil
 	}
-	reads, channels := chatReader(by), map[string]*db.ChatChannel{}
-	readable := func(id string) (*db.ChatChannel, error) {
-		c, asked := channels[id]
-		if asked {
-			return c, nil
-		}
-		c, err := db.GetChatChannel(id)
-		if errors.Is(err, db.ErrChatChannelNotFound) {
-			c, err = nil, nil
-		}
-		if err == nil && c != nil {
-			var can bool
-			if can, err = reads(c); !can {
-				c = nil
-			}
-		}
-		channels[id] = c
-		return c, err
-	}
+	readable := chatReadableByID(by)
 	var sources []string
 	for _, p := range posts {
 		if p.Copied != nil {
@@ -444,7 +430,7 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 				return nil, nil, err
 			}
 			if c != nil {
-				continued[id] = append(continued[id], chatContinuedJSON{Thread: t.Thread, Name: t.Name, Channel: c.ID, Address: chatAddress(c), Posts: t.Posts})
+				continued[id] = append(continued[id], chatContinuedJSON{Thread: t.Thread, Name: t.Name, Channel: c.ID, Address: chatAddress(c), Posts: t.Posts, Folded: t.Folded})
 			}
 		}
 	}

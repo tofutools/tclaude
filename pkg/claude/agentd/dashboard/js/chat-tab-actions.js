@@ -161,6 +161,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (there()) state.show({ channel: what.channel, thread: made.thread || made.id }); else notify('The new thread is made.');
       return made;
     },
+    // setFold is for everybody.
+    setFold: (thread, folded) => orToast(() => api.fold(thread, folded)),
     async pick(what) {
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }

@@ -303,6 +303,7 @@ var auditRoutes = []auditRoute{
 	// (chat/read) is left out, like all reading.
 	{method: http.MethodPost, segs: []string{"chat", "posts"}, verb: "chat.post"},
 	{method: http.MethodPost, segs: []string{"chat", "copies"}, verb: "chat.copy"},
+	{method: http.MethodPost, segs: []string{"chat", "folds"}, verb: "chat.fold"},
 	{method: http.MethodPost, segs: []string{"chat", "skill"}, verb: "chat.skill.install"},
 	{method: http.MethodPatch, segs: []string{"chat", "posts"}, verb: "chat.post.edit"},
 	{method: http.MethodDelete, segs: []string{"chat", "posts"}, verb: "chat.post.delete"},

@@ -5,7 +5,7 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { useForm } from './chat-tab-manage.js';
 import { randomUUID } from './insecure-origin.js';
 import { NAME_MAX } from './chat-tab-rename.js';
@@ -22,9 +22,11 @@ export const COPIES_MAX = 200;
 // the thread is shown at another place and it isn't loaded any more. last is the one that was
 // clicked last. fresh: it has just begun, and run is another one each time that it begins.
 export const copying = signal(null);
+// copyingIn is the thread whose posts are being ticked. It doesn't change with each tick.
+export const copyingIn = computed(() => copying.value?.thread || '');
 
 export const canCopy = (post) => !post.deleted_at && !post.sending && (!post.source || post.source === 'copy');
-// kept is what was written for a thread and not used yet, { name, words, channel }: leaving the
+// kept is what was chosen for a thread and not used yet, { name, words, channel, fold }: leaving the
 // thread loses none of it. Cancel asks, and drops it.
 const kept = new Map();
 // asked is the last request of a thread and its key: the same one again is a retry, also after
@@ -100,13 +102,15 @@ async function between(feed, from, to) {
 }
 
 // NewThreadPanel is there while posts of the thread are ticked.
-export function NewThreadPanel({ feed, actions, phone = false }) {
+// canFold: the operator can fold the posts in this thread.
+export function NewThreadPanel({ feed, actions, canFold = false, phone = false }) {
   const now = copying.value;
   const channels = actions.copyTargets();
   const { thread } = now;
   const [channel, setChannel] = useState(() => [kept.get(thread)?.channel, now.channel].find((id) => channels.some((one) => one.id === id)) || '');
   const [name, setName] = useState(() => kept.get(now.thread)?.name || '');
   const [words, setWords] = useState(() => kept.get(now.thread)?.words || '');
+  const [fold, setFold] = useState(() => kept.get(now.thread)?.fold ?? true);
   const root = useRef(null);
   const [open, setOpen] = useState(!phone);
   const [loading, setLoading] = useState(false);
@@ -127,7 +131,7 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
     row?.querySelector('.chat-copy-box input')?.focus({ preventScroll: true });
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [now.fresh]);
-  useEffect(() => { kept.set(thread, { name, words, channel }); }, [name, words, channel]);
+  useEffect(() => { kept.set(thread, { name, words, channel, fold }); }, [name, words, channel, fold]);
   // One that was deleted meanwhile cannot be copied any more.
   const view = feed.view.value;
   useEffect(() => {
@@ -140,7 +144,7 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
   const counted = `${count} ${count === 1 ? 'post' : 'posts'}`;
   const long = [...name.trim()].length > NAME_MAX;
   const form = useForm(() => {
-    const what = { posts: inOrder(copying.peek()), channel, name: name.trim(), body: words.trim() };
+    const what = { posts: inOrder(copying.peek()), channel, name: name.trim(), body: words.trim(), ...(canFold && fold ? { fold } : {}) };
     const same = JSON.stringify(what);
     if (asked.get(thread)?.same !== same) asked.set(thread, { same, key: randomUUID() });
     return actions.newThread({ ...what, key: asked.get(thread).key }, () => !!root.current).catch((error) => {
@@ -203,7 +207,8 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
         ${!channel && html`<option value="">Pick a channel</option>`}
         ${channels.map((one) => html`<option key=${one.id} value=${one.id}>${placeName(one)}${one.group && one.kind !== 'main' ? ` · ${one.group}` : ''}${one.id === now.channel ? ' · the same one' : ''}</option>`)}<//></label>
       <label>Name (optional)<${Input} name="chat-copy-name" value=${name} disabled=${form.busy} autocomplete="off" onInput=${(event) => setName(event.currentTarget.value)} /></label>
-      <label>Your words (optional)<${Textarea} name="chat-copy-words" rows="2" value=${words} disabled=${form.busy} placeholder="They become the last answer" onInput=${(event) => setWords(event.currentTarget.value)} /></label>`}
+      <label>Your words (optional)<${Textarea} name="chat-copy-words" rows="2" value=${words} disabled=${form.busy} placeholder="They become the last answer" onInput=${(event) => setWords(event.currentTarget.value)} /></label>
+      ${canFold && html`<label class="chat-copy-folds"><input type="checkbox" name="chat-copy-fold" checked=${fold} disabled=${form.busy} onChange=${(event) => setFold(event.currentTarget.checked)} />Fold these posts in the old thread</label>`}`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     <div class="chat-copy-foot"><${Button} variant="primary" disabled=${form.busy || (!ready && !(phone && count && !channel))} busy=${form.busy} onClick=${make}>${form.busy ? 'Making it…' : 'Make the thread'}<//></div>
   </section>`;
