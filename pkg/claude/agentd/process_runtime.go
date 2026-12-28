@@ -14,11 +14,11 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -35,7 +35,7 @@ const (
 	processRunEventListMax     = 16
 	processRunEventListDefault = processRunEventListMax
 	processRunMaxClaims        = db.MaxProcessRunReadPage
-	maxProcessRunRequestBytes  = db.MaxProcessRunParamsBytes + db.MaxProcessRunAuthorizationsBytes + 16<<10
+	maxProcessRunRequestBytes  = processseam.MaxRequestBytes
 	// processRunConcurrency is the fixed number of external programs one run
 	// may have in flight. Ready branches past it simply stay ready: there is no
 	// durable queue, and the next completion plans the next one.
@@ -460,33 +460,7 @@ type processRunEventView struct {
 	Actor      string          `json:"actor,omitempty"`
 }
 
-type processRunCreateRequest struct {
-	ID                       string            `json:"id,omitempty"`
-	TemplateID               string            `json:"templateId"`
-	Params                   map[string]string `json:"params,omitempty"`
-	AuthorizeProgramProfiles []string          `json:"authorizeProgramProfiles"`
-	// Group or Agent (at most one) binds the run's scope; neither leaves it
-	// unscoped. Both accept the selectors the agent CLI uses elsewhere.
-	Group string `json:"group,omitempty"`
-	Agent string `json:"agent,omitempty"`
-	// ExpectedRef and TemplateRef (at most one) pin a start to the version the
-	// caller reviewed. With neither the run takes the template's head.
-	// ExpectedRef refuses the start with process_run_template_moved when the
-	// head is no longer that version; TemplateRef runs that stored version of
-	// templateId even though a newer one exists, and only the operator may ask
-	// for that.
-	ExpectedRef string `json:"expectedRef,omitempty"`
-	TemplateRef string `json:"templateRef,omitempty"`
-	// Task runs the process for a board task (its id): the run is scoped to
-	// the task's group unless an agent is named, the task's text and id are
-	// its task and task_ref params, the task card shows its progress, and its
-	// end settles the task (process_run_task.go).
-	Task string `json:"task,omitempty"`
-	// Overseer sets the run's overseer at start (an agent selector, or
-	// "operator"); empty takes the default: the group's lead, else whoever
-	// started the run.
-	Overseer string `json:"overseer,omitempty"`
-}
+type processRunCreateRequest = processseam.RunRequest
 
 type processRunOutcomeRequest struct {
 	NodeID   string                `json:"nodeId,omitempty"`
@@ -1132,7 +1106,7 @@ func handleProcessRunList(w http.ResponseWriter, r *http.Request) {
 			group = g.Name
 		}
 	}
-	if _, ok := requireGroupResourceAccess(w, r, PermProcessRunsRead, group, "", false); !ok {
+	if _, ok := need.Rights.RequireGroupRuns(w, r, group); !ok {
 		return
 	}
 	filter, ok := processRunListFilter(w, r)
@@ -1210,7 +1184,7 @@ func handleProcessRunCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "process_run_version", "only the operator can start an older version of a template")
 		return
 	}
-	setAuditDetail(r, processRunCreateAuditDetail(request))
+	need.Audit.Detail(r, processRunCreateAuditDetail(request))
 	actor, err := processTemplateAuthor(caller)
 	if err != nil {
 		writeError(w, http.StatusForbidden, "process_run_actor", err.Error())
@@ -1224,7 +1198,7 @@ func handleProcessRunCreate(w http.ResponseWriter, r *http.Request) {
 	// Overseeing a run lets an agent read, pause, resume and reassign it, so
 	// naming anyone but yourself is process.runs.manage, as it is later.
 	if caller != "" && overseer != "" && overseer != processAgentRef(peerAgentID(caller)) {
-		if _, ok := requirePermission(w, r, PermProcessRunsManage); !ok {
+		if _, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{}); !ok {
 			return
 		}
 	}
@@ -1235,16 +1209,16 @@ func handleProcessRunCreate(w http.ResponseWriter, r *http.Request) {
 // writes the created run's view.
 func startProcessRunAs(w http.ResponseWriter, r *http.Request, request processRunCreateRequest, actor string, scope db.ProcessRunScope) {
 	scope.Owner = actor
-	run, warnings, err := createProcessRun(r.Context(), request, actor, scope, changeByOf(r),
-		savesUnstartable(r) || !strings.HasPrefix(actor, "agent:"))
+	run, warnings, err := createProcessRun(r.Context(), request, actor, scope, need.Who.ChangeBy(r),
+		need.Workers.SavesAnyway(r) || !strings.HasPrefix(actor, "agent:"))
 	var stuck *core.ProcessUnstartableError
 	if errors.As(err, &stuck) {
 		// Nothing is created yet: once more, when the operator says so.
-		if _, ok := asksToSaveUnstartable(w, r, stuck.Unstartable,
-			"A run of the process "+strconv.Quote(strings.TrimSpace(request.TemplateID))+" in the group "+core.GroupNameByID(scope.GroupID)+"."); !ok {
+		if !need.Workers.AskToSave(w, r, stuck.Unstartable,
+			"A run of the process "+strconv.Quote(strings.TrimSpace(request.TemplateID))+" in the group "+core.GroupNameByID(scope.GroupID)+".") {
 			return
 		}
-		run, warnings, err = createProcessRun(r.Context(), request, actor, scope, changeByOf(r), true)
+		run, warnings, err = createProcessRun(r.Context(), request, actor, scope, need.Who.ChangeBy(r), true)
 	}
 	if err != nil {
 		writeProcessRuntimeError(w, err)
@@ -1277,22 +1251,22 @@ func processRunCreateAuditDetail(request processRunCreateRequest) string {
 	profiles, _ := json.Marshal(request.AuthorizeProgramProfiles)
 	detail := "template: " + strings.TrimSpace(request.TemplateID) + ", authorized profiles: " + string(profiles)
 	if group := strings.TrimSpace(request.Group); group != "" {
-		detail += ", group: " + stripControl(group)
+		detail += ", group: " + core.StripControl(group)
 	}
 	if bound := strings.TrimSpace(request.Agent); bound != "" {
-		detail += ", agent: " + stripControl(bound)
+		detail += ", agent: " + core.StripControl(bound)
 	}
 	if pinned := strings.TrimSpace(request.TemplateRef); pinned != "" {
-		detail += ", version: " + stripControl(pinned)
+		detail += ", version: " + core.StripControl(pinned)
 	}
 	if overseer := strings.TrimSpace(request.Overseer); overseer != "" {
-		detail += ", overseer: " + stripControl(overseer)
+		detail += ", overseer: " + core.StripControl(overseer)
 	}
 	return detail
 }
 
 func handleProcessRun(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireProcessRunRead(w, r, r.PathValue("id")); !ok {
+	if _, ok := need.Rights.RequireRunRead(w, r, r.PathValue("id")); !ok {
 		return
 	}
 	view, err := loadProcessRunView(r.PathValue("id"))
@@ -1304,7 +1278,7 @@ func handleProcessRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleProcessRunEvents(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireProcessRunRead(w, r, r.PathValue("id")); !ok {
+	if _, ok := need.Rights.RequireRunRead(w, r, r.PathValue("id")); !ok {
 		return
 	}
 	after := int64(0)
@@ -1377,8 +1351,8 @@ func handleProcessRunResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := r.PathValue("id")
-	setAuditDetail(r, "run: "+runID)
-	unpaused, err := releaseProcessRunPause(strings.TrimSpace(runID), string(actor), changeByOf(r))
+	need.Audit.Detail(r, "run: "+runID)
+	unpaused, err := releaseProcessRunPause(strings.TrimSpace(runID), string(actor), need.Who.ChangeBy(r))
 	if err != nil {
 		writeProcessRuntimeError(w, err)
 		return
@@ -1397,7 +1371,7 @@ func handleProcessRunResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleProcessRunReissue(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -1413,7 +1387,7 @@ func handleProcessRunReissue(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := r.PathValue("id")
 	selector := strings.TrimSpace(request.NodeID)
-	setAuditDetail(r, "run: "+runID+", command node: "+stripControl(selector))
+	need.Audit.Detail(r, "run: "+runID+", command node: "+core.StripControl(selector))
 	started, err := processRuns.begin(runID, processRunStart{
 		mode: processRunReissue, actor: string(actor), selector: selector,
 	})
@@ -1430,7 +1404,7 @@ func handleProcessRunReissue(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleProcessRunRecordOutcome(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -1454,8 +1428,8 @@ func handleProcessRunRecordOutcome(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := r.PathValue("id")
 	selector := strings.TrimSpace(request.NodeID)
-	setAuditDetail(r, "run: "+runID+", command node: "+stripControl(selector)+
-		", outcome: "+stripControl(string(request.Outcome)))
+	need.Audit.Detail(r, "run: "+runID+", command node: "+core.StripControl(selector)+
+		", outcome: "+core.StripControl(string(request.Outcome)))
 	outcome := executor.RecordedOutcome{Outcome: request.Outcome, ExitCode: request.ExitCode, Error: request.Error, Note: request.Note}
 	started, err := processRuns.begin(runID, processRunStart{
 		mode: processRunRecordOutcome, actor: string(actor), selector: selector, outcome: outcome,
@@ -1493,7 +1467,7 @@ func handleProcessRunRecordOutcome(w http.ResponseWriter, r *http.Request) {
 // It succeeds while sibling branches are mid-program: the verdict is routed to
 // the run's live owner instead of being refused because the run is claimed.
 func handleProcessRunDecide(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -1514,8 +1488,8 @@ func handleProcessRunDecide(w http.ResponseWriter, r *http.Request) {
 	if request.Attempt != nil {
 		attempt, attemptDetail = *request.Attempt, strconv.Itoa(*request.Attempt)
 	}
-	setAuditDetail(r, "run: "+runID+", decision node: "+stripControl(request.NodeID)+
-		", verdict: "+stripControl(request.Verdict)+
+	need.Audit.Detail(r, "run: "+runID+", decision node: "+core.StripControl(request.NodeID)+
+		", verdict: "+core.StripControl(request.Verdict)+
 		", attempt: "+attemptDetail)
 	started, err := processRuns.submit(runID, string(actor), processRunInput{
 		decision: &executor.DecisionInput{
@@ -1545,7 +1519,7 @@ func handleProcessRunDecide(w http.ResponseWriter, r *http.Request) {
 // Like a decision it succeeds while sibling branches are mid-program, because
 // it is routed to the run's live owner rather than refused as claimed.
 func handleProcessRunResolveBlocked(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -1562,8 +1536,8 @@ func handleProcessRunResolveBlocked(w http.ResponseWriter, r *http.Request) {
 	runID := r.PathValue("id")
 	// The detail records the attempt, including refused input, so the raw
 	// request fields are neutralized before they reach the audit row.
-	setAuditDetail(r, "run: "+runID+", blocked node: "+stripControl(request.NodeID)+
-		", attempt: "+strconv.Itoa(request.Attempt)+", action: "+stripControl(request.Action))
+	need.Audit.Detail(r, "run: "+runID+", blocked node: "+core.StripControl(request.NodeID)+
+		", attempt: "+strconv.Itoa(request.Attempt)+", action: "+core.StripControl(request.Action))
 	started, err := processRuns.submit(runID, string(actor), processRunInput{
 		resolution: &executor.ResolutionInput{
 			NodeID: request.NodeID, Attempt: request.Attempt,
@@ -1579,17 +1553,6 @@ func handleProcessRunResolveBlocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeProcessJSON(w, http.StatusAccepted, map[string]any{"started": started, "run": view})
-}
-
-// stripControl drops control characters from untrusted request text before it
-// is embedded in a human-facing audit detail line.
-func stripControl(value string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, value)
 }
 
 // errProcessRunTemplateMoved refuses a start pinned with expectedRef once the
@@ -2144,7 +2107,7 @@ func decodeEmptyProcessRuntimeRequest(w http.ResponseWriter, r *http.Request) er
 func writeProcessRuntimeError(w http.ResponseWriter, err error) {
 	var authorizationErr *processProgramAuthorizationError
 	var eligibilityErr *engine.EligibilityError
-	if writePeerTrustError(w, err) {
+	if need.Rights.TrustEnded(w, err) {
 		return
 	}
 	switch {

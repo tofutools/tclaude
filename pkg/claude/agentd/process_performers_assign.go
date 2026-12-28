@@ -63,8 +63,8 @@ func handleProcessRunAssign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID, nodeID := r.PathValue("id"), r.PathValue("node")
-	setAuditDetail(r, "run: "+stripControl(runID)+", node: "+stripControl(nodeID)+
-		", agent: "+stripControl(request.Agent))
+	need.Audit.Detail(r, "run: "+core.StripControl(runID)+", node: "+core.StripControl(nodeID)+
+		", agent: "+core.StripControl(request.Agent))
 
 	row, err := assignProcessNodePerformer(runID, nodeID, request.Agent, string(actor))
 	if err != nil {
@@ -76,7 +76,7 @@ func handleProcessRunAssign(w http.ResponseWriter, r *http.Request) {
 		writeProcessRuntimeError(w, err)
 		return
 	}
-	if err := db.MarkProcessRunChanged(runID, changeByOf(r)); err != nil {
+	if err := db.MarkProcessRunChanged(runID, need.Who.ChangeBy(r)); err != nil {
 		slog.Warn("process assign: keep who changed the run", "run", runID, "error", err)
 	}
 	view, err := loadProcessRunView(runID)
@@ -160,7 +160,7 @@ func assignProcessNodePerformer(runID, nodeID, selector, actor string) (*db.Proc
 		notifyProcessPerformerReleased(*row, "This process node attempt was reassigned to another performer. Stop working on it; your report is no longer needed.")
 		fromState = db.ProcessDispatchPending
 	}
-	messageID, err := queueAgentMessage(&db.AgentMessage{
+	messageID, err := need.Mail.Queue(&db.AgentMessage{
 		GroupID: scope.GroupID, ToConv: candidate.ConvID,
 		Subject: processDispatchSubject(runID, *command),
 		Body: processDispatchMessage(runID, *command, processAssignFeedback(*row, *command),

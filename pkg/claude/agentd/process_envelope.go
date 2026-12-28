@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -34,29 +35,15 @@ import (
 // both at once. A workflow goes through the workflow review, an agent through
 // the agent import, so neither review is weakened by the file holding the other.
 
-// carriedWorkflow names what an export should carry.
-type carriedWorkflows struct {
-	IDs []string
-	// Own adds the workflows the exported thing has: a group's saved
-	// processes, or the templates of an agent's active runs.
-	Own bool
-}
-
-func carriedWorkflowsFromQuery(q url.Values) carriedWorkflows {
-	return carriedWorkflows{IDs: q["workflow"], Own: q.Get("workflows") == "own"}
-}
-
-func (c carriedWorkflows) any() bool { return c.Own || len(c.IDs) > 0 }
-
 // loadCarriedWorkflows answers an export's request to carry workflows: the
 // caller must be allowed to export them, whatever it holds
 // on the agent or group. own lists the exported thing's own template ids. It
 // writes the error itself.
-func loadCarriedWorkflows(w http.ResponseWriter, r *http.Request, c carriedWorkflows, own func() ([]string, error)) ([]pwf.Bundle, bool) {
-	if !c.any() {
+func loadCarriedWorkflows(w http.ResponseWriter, r *http.Request, c processseam.Carried, own func() ([]string, error)) ([]pwf.Bundle, bool) {
+	if !c.Any() {
 		return nil, true
 	}
-	if _, ok := requirePermission(w, r, PermProcessTemplatesRead); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessTemplatesRead, processseam.About{}); !ok {
 		return nil, false
 	}
 	ids := slices.Clone(c.IDs)
@@ -234,19 +221,19 @@ func serveWorkflowWithPerformers(w http.ResponseWriter, r *http.Request, bundle 
 	workflowFindings := scanWorkflowBundles([]pwf.Bundle{bundle})
 	findings := slices.Clone(workflowFindings)
 	for _, p := range performers {
-		if _, ok := requireCrossAgentPermission(w, r, PermAgentBundleExport, p.ConvID); !ok {
+		if _, ok := need.Rights.RequireOver(w, r, PermAgentBundleExport, p.ConvID, processseam.About{}); !ok {
 			return
 		}
 		if byConv[p.ConvID] != nil {
 			continue
 		}
-		b, err := collectAgentBundle(p.ConvID, withHistory)
+		b, err := need.Bundle(p.ConvID, withHistory)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "bundle_export", err.Error())
 			return
 		}
 		byConv[p.ConvID] = b
-		if caller, human, ok := authedCaller(w, r); ok && b.Manifest.Agent.Origin != nil {
+		if caller, human, ok := need.Who.Authed(w, r); ok && b.Manifest.Agent.Origin != nil {
 			b.Manifest.Agent.Origin.Trigger = core.ArrivalTrigger(caller, p.ConvID, human)
 		}
 		for _, f := range b.Manifest.Findings {
@@ -266,7 +253,7 @@ func serveWorkflowWithPerformers(w http.ResponseWriter, r *http.Request, bundle 
 	opts := legacy.WriteOptions{
 		Producer:        paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()},
 		MaxRecordBytes:  core.PafContextRecordLimit(),
-		AllowedFindings: classify(peerFromContext(r.Context())) == classHuman && privacy.Blocking(findings),
+		AllowedFindings: need.Who.Of(r).Kind == processseam.Operator && privacy.Blocking(findings),
 		ContentFindings: core.BundleFindings(workflowFindings),
 		AddContent: func(pw *paf.Writer, keys []string) error {
 			key := envelopeWorkflowKey(bundle.Root, map[string]bool{})

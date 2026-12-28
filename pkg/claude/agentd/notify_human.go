@@ -1548,19 +1548,19 @@ func replyHumanMessage(ctx context.Context, body core.HumanMessageReply) (map[st
 	if concern, ok, err := db.GetProcessRunConcernForHumanMessage(orig.ID); err != nil {
 		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load concern: "+err.Error())
 	} else if ok {
-		return answerProcessConcernCard(orig, concern, decision, body)
+		return theProcesses.Cards.Concern(orig, concern, decision, body)
 	}
 	// So is a proposed run amendment's.
 	if amendment, ok, err := db.GetProcessRunAmendmentForHumanMessage(orig.ID); err != nil {
 		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load amendment: "+err.Error())
 	} else if ok {
-		return answerProcessAmendmentCard(orig, amendment, decision, body)
+		return theProcesses.Cards.Amendment(orig, amendment, decision, body)
 	}
 	// So is a card for what a run waits on the operator for.
 	if card, ok, err := db.GetProcessWaitingCardForHumanMessage(orig.ID); err != nil {
 		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load process card: "+err.Error())
 	} else if ok {
-		return answerProcessWaitingCard(orig, card, decision, body)
+		return theProcesses.Cards.Waiting(orig, card, decision, body)
 	}
 	if orig.ProcessCommandID != "" {
 		if body.AttachmentToken != "" {

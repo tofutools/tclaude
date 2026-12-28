@@ -148,8 +148,8 @@ func postProcessConcernCard(c db.ProcessRunConcern, why string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	dispatchHumanFor("", m.Options)("", m.FromTitle, group, m.Subject, m.Body)
-	mirrorHumanMessage(id)
+	need.Mail.Offer(m, group)
+	need.Mail.Mirror(id)
 	return id, nil
 }
 
@@ -187,7 +187,7 @@ func answerProcessConcernCard(orig *db.HumanMessage, c db.ProcessRunConcern, dec
 	if _, err := db.MarkHumanMessageRead(orig.ID); err != nil {
 		slog.Warn("process oversight: mark card read", "id", orig.ID, "error", err)
 	}
-	humanMessageAnswered(orig, body.Choice, body.Body)
+	need.Mail.Answered(orig, body.Choice, body.Body)
 	tellProcessOverseerOfAnswer(resolved, core.ProcessOwnerOperator)
 	return map[string]any{"resolved": true, "run_id": c.RunID, "concern": c.ID, "decision": decision}, nil
 }

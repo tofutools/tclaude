@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
 
@@ -59,10 +60,10 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 	if r.PathValue("node") != "" {
 		verb = "assign"
 	}
-	v.auditDetail = "run: " + stripControl(runID)
+	v.auditDetail = "run: " + core.StripControl(runID)
 	run, err := db.GetProcessRun(runID)
 	if err != nil {
-		writeProcessRuntimeError(w, err)
+		theProcesses.Runs.Refuse(w, err)
 		return
 	}
 	if verb != "pause" {
@@ -74,7 +75,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 		// A run owned by this node whose agent steps may fall back to a
 		// spawn would spawn under this node's authority at the peer's word.
 		// A peer-owned run never spawns (planProcessPerformerSpawn).
-		if !core.ProcessOwnerIsPeer(run.Scope.Owner) && processRunCanSpawn(run) {
+		if !core.ProcessOwnerIsPeer(run.Scope.Owner) && theProcesses.Machine.CanSpawn(run) {
 			writeError(w, http.StatusConflict, "process_run_spawns", "this run may spawn performers on this node's authority; only this node's operator manages it")
 			return
 		}
@@ -89,7 +90,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 		writeError(w, http.StatusForbidden, "process_run_human_gate", "a decision is a human gate: only the linked node's operator decides it, not its agents")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProcessRunRequestBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, processseam.MaxRequestBytes))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "process_run_request", err.Error())
 		return
@@ -117,7 +118,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 			return
 		}
 	}
-	ctx := context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), processActorKey{}, processPeerOwner(v.peer.InstanceID, v.agent))
+	ctx := processseam.WithActor(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), processPeerOwner(v.peer.InstanceID, v.agent))
 	req := r.Clone(ctx)
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	req.ContentLength = int64(len(body))
@@ -125,7 +126,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 	peerDashboardMux().ServeHTTP(rec, req)
 	core.WriteRedacted(w, rec, func(doc map[string]any) {
 		if view, ok := doc["run"].(map[string]any); ok {
-			redactPeerRunView(view)
+			theProcesses.Machine.Redact(view)
 		}
 	})
 }

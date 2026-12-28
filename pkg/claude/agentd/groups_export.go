@@ -24,6 +24,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -97,12 +98,12 @@ func handleGroupExport(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		writeError(w, http.StatusBadRequest, "invalid_arg", "format must be paf (the default) or zip")
 		return
 	}
-	carried := carriedWorkflowsFromQuery(r.URL.Query())
-	if carried.any() && format != groupArchivePAF {
+	carried := processseam.CarriedFromQuery(r.URL.Query())
+	if carried.Any() && format != groupArchivePAF {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "only a PAF can carry workflows: drop --format zip")
 		return
 	}
-	workflows, ok := loadCarriedWorkflows(w, r, carried, groupOwnWorkflows(g.ID))
+	workflows, ok := theProcesses.Carried.Load(w, r, carried, theProcesses.Carried.OfGroup(g.ID))
 	if !ok {
 		return
 	}
@@ -225,7 +226,7 @@ func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, wo
 		if scanErr != nil {
 			return nil, scanErr
 		}
-		findings = append(findings, scanWorkflowBundles(workflows)...)
+		findings = append(findings, theProcesses.Carried.Scan(workflows)...)
 		if privacy.Blocking(findings) && !allowFlagged {
 			return nil, &flaggedGroupExportError{findings: findings}
 		}
@@ -266,7 +267,7 @@ func groupExportPAF(exp *groupexport.Export, findings []paf.Finding, allowed boo
 	}
 	if len(workflows) > 0 {
 		opts.AddContent = func(w *paf.Writer, agents []string) error {
-			return writeCarriedWorkflows(w, workflows, agents, false)
+			return theProcesses.Carried.Write(w, workflows, agents, false)
 		}
 	}
 	opts.EarlierLosses = map[string]*paf.Losses{}

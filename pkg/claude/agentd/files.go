@@ -37,7 +37,8 @@ func CheckFiles() error {
 		checkFile("the dashboard's page", dashboardAssetsFS, "dashboard.html"),
 		checkFile("the docs", docsFS, "index.md"),
 		checkChatSkill(),
-		checkChat())
+		checkChat(),
+		checkProcesses())
 }
 
 func checkChatSkill() error {

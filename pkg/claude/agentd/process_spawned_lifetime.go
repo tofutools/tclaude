@@ -28,9 +28,6 @@ import (
 // looked at again on the next sweep. Its worktree and branch are kept, the
 // Retire dialog's default.
 
-// processSpawnedRetireActor is who the retire is recorded as.
-const processSpawnedRetireActor = "system:process-runtime"
-
 // processSpawnedReaperMu keeps two sweeps (the tick and a run's end) from
 // retiring one agent twice.
 var processSpawnedReaperMu sync.Mutex
@@ -103,7 +100,7 @@ func reapProcessSpawnedPerformers() {
 	// reaper's lock.
 	for _, convID := range retired {
 		processSpawnedTeardowns.Go(func() {
-			finishRetiredConv(convID, true /* shutdown */, false /* keep the worktree */, agentWorktreeView{}, "")
+			need.Workers.Finish(convID)
 		})
 	}
 }
@@ -213,7 +210,7 @@ func retireProcessSpawnedPerformer(row db.ProcessAgentDispatch, why string, runs
 	}
 	convID := a.CurrentConvID
 	reason := fmt.Sprintf("process run %s spawned it for step %s (lifetime %s): %s", row.RunID, row.NodeID, row.SpawnLifetime, why)
-	if _, _, err := retireAgentConvCascading(convID, processSpawnedRetireActor, reason, false, guard, false); err != nil {
+	if err := need.Workers.Retire(convID, reason, guard); err != nil {
 		if !errors.Is(err, errProcessSpawnedBusy) {
 			slog.Warn("process performers: could not retire a spawned performer",
 				"run", row.RunID, "node", row.NodeID, "agent_id", agentID, "error", err)

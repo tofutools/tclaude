@@ -70,17 +70,17 @@ func agentProgramBounds(agentID string) *executor.ProgramBounds {
 		bounds.Error = "the bound agent is retired"
 		return bounds
 	}
-	recorded, err := recordedSeanceLaunchForConv(bound.CurrentConvID)
+	recorded, err := need.Workers.Launched(bound.CurrentConvID)
 	if err != nil {
 		bounds.Error = "load the agent's launch record: " + err.Error()
 		return bounds
 	}
-	bounds.Cwd = recorded.cwd
+	bounds.Cwd = recorded.Dir
 	if bounds.Cwd == "" {
 		bounds.Error = "the agent's working directory is unknown"
 		return bounds
 	}
-	row := recorded.row
+	row := recorded.Row
 	if row == nil {
 		bounds.Error = "the agent's launch record is missing"
 		return bounds
@@ -90,7 +90,7 @@ func agentProgramBounds(agentID string) *executor.ProgramBounds {
 		bounds.Error = err.Error()
 		return bounds
 	}
-	if reason := agentProgramUnconfinedReason(implementation, recorded.harness, recorded.sandbox, row.OSSandboxState); reason != "" {
+	if reason := agentProgramUnconfinedReason(implementation, recorded.Harness, recorded.Sandbox, row.OSSandboxState); reason != "" {
 		bounds.Sandbox, bounds.Reason = executor.ProgramUnconfined, reason
 		return bounds
 	}

@@ -225,14 +225,14 @@ func deliverProcessMessage(runID string, command engine.Command, groupName, from
 		if err != nil {
 			return err
 		}
-		dispatchHumanMessageNotification("", m.FromTitle, m.GroupName, m.Subject, m.Body)
-		mirrorHumanMessage(id)
+		need.Mail.Tell(m)
+		need.Mail.Mirror(id)
 		return nil
 	}
 	if target.Conv == "" {
 		return fmt.Errorf("%s has no conversation to deliver to", target.Name)
 	}
-	_, err := queueAgentMessage(&db.AgentMessage{
+	_, err := need.Mail.Queue(&db.AgentMessage{
 		ToConv: target.Conv, ToRecipients: []string{target.Conv},
 		Subject: "[" + from + "] " + subject, Body: text + footer,
 	})

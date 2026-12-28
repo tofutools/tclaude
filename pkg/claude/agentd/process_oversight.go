@@ -136,7 +136,7 @@ func processEscalationAgentOf(runID string) string {
 		if !strings.EqualFold(member.Role, processEscalationRole) {
 			continue
 		}
-		if resolvePermission(member.ConvID, PermProcessRunsManage) == permAllow {
+		if need.Rights.Holds(member.ConvID, PermProcessRunsManage) {
 			return member.AgentID
 		}
 	}
@@ -281,7 +281,7 @@ func deliverProcessConcern(c db.ProcessRunConcern, why string) db.ProcessRunConc
 	if conv == "" {
 		return c
 	}
-	if _, err := queueAgentMessage(&db.AgentMessage{
+	if _, err := need.Mail.Queue(&db.AgentMessage{
 		ToConv: conv, ToRecipients: []string{conv},
 		Subject: fmt.Sprintf("[process] concern #%d on %s: %s", c.ID, c.RunID, processConcernHeadline(c.Reason)),
 		Body:    processConcernMail(c, why),

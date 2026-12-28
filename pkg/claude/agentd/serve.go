@@ -425,7 +425,7 @@ func runServe(p *serveParams) error {
 	// P0 intentionally wipes only obsolete process run data. The process root
 	// also holds template versions, heads, layout-bearing sources, and
 	// authorship; those authoring paths must survive the engine replacement.
-	if err := removeLegacyProcessRuntimeData(); err != nil {
+	if err := theProcesses.Upkeep.RemoveLegacy(); err != nil {
 		return err
 	}
 
@@ -459,7 +459,7 @@ func runServe(p *serveParams) error {
 	// The Take2 runtime keeps one checkpoint schema and no migrators: a schema
 	// change before graduation wipes incompatible run rows (and their cascading
 	// evidence) while template authoring and every other table stay untouched.
-	if err := wipeIncompatibleProcessRuns(); err != nil {
+	if err := theProcesses.Upkeep.WipeIncompatible(); err != nil {
 		return err
 	}
 	if err := restoreDashboardGraceSessions(); err != nil {
@@ -751,7 +751,7 @@ func runServe(p *serveParams) error {
 		// Processes runtime: one bounded startup page plus a coarse fallback sweep.
 		// Each actively advancing run is claimed by exactly one daemon-owned drive;
 		// SQLite remains the only authoritative checkpoint writer.
-		startProcessRunRuntime(cronStop)
+		theProcesses.Upkeep.Run(cronStop)
 
 		// Staged-spawn wave runner (JOH-244). Advances any in-flight deploy
 		// choreography: spawns each deferred wave once the prior wave's agents are
@@ -1138,7 +1138,7 @@ func runServe(p *serveParams) error {
 		slog.Warn("dashboard session: could not preserve restart grace cookie", "error", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	if err := processRuns.shutdown(ctx); err != nil {
+	if err := theProcesses.Upkeep.Shutdown(ctx); err != nil {
 		slog.Warn("process runtime: shutdown did not drain", "error", err)
 	}
 	shutdownHostRoutes()
@@ -1781,54 +1781,7 @@ func newV1Mux() *http.ServeMux {
 	mux.HandleFunc("POST /v1/awb/attach/show", handleAWBProxyAttachShow)
 	mux.HandleFunc("POST /v1/awb/attach/get", handleAWBProxyAttachGet)
 	mux.HandleFunc("POST /v1/awb/attach/delete", handleAWBProxyAttachDelete)
-	mux.HandleFunc("GET /v1/process/templates", handleProcessTemplates)
-	mux.HandleFunc("GET /v1/process/template-heads", handleProcessTemplateHeads)
-	mux.HandleFunc("POST /v1/process/templates", handleProcessTemplateCreate)
-	mux.HandleFunc("GET /v1/process/templates/{id}", handleProcessTemplate)
-	mux.HandleFunc("POST /v1/process/templates/{id}", handleProcessTemplate)
-	mux.HandleFunc("DELETE /v1/process/templates/{id}", handleProcessTemplate)
-	mux.HandleFunc("POST /v1/process/templates/{id}/listing", handleProcessTemplateListing)
-	mux.HandleFunc("POST /v1/process/groups/{group}/processes", handleProcessGroupPin)
-	// Built-in ways of working: read from the binary, copied into a group on use.
-	mux.HandleFunc("GET /v1/process/builtins", handleProcessBuiltins)
-	mux.HandleFunc("GET /v1/process/builtins/{id}", handleProcessBuiltin)
-	mux.HandleFunc("POST /v1/process/builtins/{id}/use", handleProcessBuiltinUse)
-	mux.HandleFunc("DELETE /v1/process/groups/{group}/processes/{templateId}", handleProcessGroupUnpin)
-	mux.HandleFunc("POST /v1/process/validate", handleProcessValidate)
-	mux.HandleFunc("POST /v1/process/resolve-preview", handleProcessResolvePreview)
-	// Workflow sharing (.pwf): export a template with its references; preview
-	// or apply an import. Neither starts a run.
-	mux.HandleFunc("GET /v1/process/templates/{id}/export", handleProcessTemplateExport)
-	mux.HandleFunc("POST /v1/process/import", handleProcessImport)
-	// Runtime mutations stay behind the same hot-reloaded feature flag, but are
-	// daemon-owned and SQLite-backed rather than part of filesystem authoring.
-	mux.HandleFunc("GET /v1/process/runs", handleProcessRuns)
-	mux.HandleFunc("POST /v1/process/runs", handleProcessRuns)
-	mux.HandleFunc("GET /v1/process/runs/{id}", handleProcessRun)
-	mux.HandleFunc("GET /v1/process/runs/{id}/events", handleProcessRunEvents)
-	mux.HandleFunc("POST /v1/process/runs/{id}/resume", handleProcessRunResume)
-	mux.HandleFunc("POST /v1/process/runs/{id}/pause", handleProcessRunPause)
-	mux.HandleFunc("POST /v1/process/runs/{id}/reissue", handleProcessRunReissue)
-	mux.HandleFunc("POST /v1/process/runs/{id}/record-outcome", handleProcessRunRecordOutcome)
-	mux.HandleFunc("POST /v1/process/runs/{id}/decide", handleProcessRunDecide)
-	mux.HandleFunc("POST /v1/process/runs/{id}/resolve-blocked", handleProcessRunResolveBlocked)
-	mux.HandleFunc("POST /v1/process/runs/{id}/skip-wait", handleProcessRunSkipWait)
-	mux.HandleFunc("POST /v1/process/runs/{id}/check-now", handleProcessRunCheckNow)
-	mux.HandleFunc("POST /v1/process/runs/{id}/cancel", handleProcessRunCancel)
-	mux.HandleFunc("POST /v1/process/runs/{id}/block", handleProcessRunMarkBlocked)
-	mux.HandleFunc("POST /v1/process/runs/{id}/send-back", handleProcessRunSendBack)
-	mux.HandleFunc("POST /v1/process/runs/{id}/amendments", handleProcessRunAmend)
-	mux.HandleFunc("GET /v1/process/runs/{id}/amendments", handleProcessRunAmendments)
-	mux.HandleFunc("GET /v1/process/runs/{id}/template", handleProcessRunTemplate)
-	mux.HandleFunc("POST /v1/process/runs/{id}/amendments/{amendment}/save-back", handleProcessRunAmendmentSaveBack)
-	mux.HandleFunc("GET /v1/process/runs/{id}/amendments/{amendment}", handleProcessRunAmendmentTemplate)
-	mux.HandleFunc("POST /v1/process/runs/{id}/concerns", handleProcessRunConcernRaise)
-	mux.HandleFunc("POST /v1/process/runs/{id}/concerns/{concern}/answer", handleProcessRunConcernAnswer)
-	mux.HandleFunc("POST /v1/process/runs/{id}/overseer", handleProcessRunOverseer)
-	mux.HandleFunc("POST /v1/process/runs/{id}/nodes/{node}/assign", handleProcessRunAssign)
-	mux.HandleFunc("POST /v1/process/report", handleProcessReport)
-	mux.HandleFunc("POST /v1/process/runs/{id}/rescope", handleProcessRunRescope)
-	mux.HandleFunc("GET /v1/process/context", handleProcessContext)
+	theProcesses.Routes.Register(mux)
 	return mux
 }
 

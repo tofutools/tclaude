@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -290,7 +292,7 @@ type processRunSkipWaitRequest struct {
 // wait for a criterion waiting for its next check makes it now. Its count and
 // limits are untouched; only the wait between checks is cut short.
 func handleProcessRunCheckNow(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requirePermission(w, r, PermProcessRunsManage); !ok {
+	if _, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{}); !ok {
 		return
 	}
 	var request processRunSkipWaitRequest
@@ -299,7 +301,7 @@ func handleProcessRunCheckNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := r.PathValue("id")
-	setAuditDetail(r, "run: "+runID+", check now: "+stripControl(request.NodeID))
+	need.Audit.Detail(r, "run: "+runID+", check now: "+core.StripControl(request.NodeID))
 	view, err := loadProcessRunView(runID)
 	if err != nil {
 		writeProcessRuntimeError(w, err)
@@ -343,7 +345,7 @@ func handleProcessRunCheckNow(w http.ResponseWriter, r *http.Request) {
 // handleProcessRunSkipWait ends a waiting wait step now, as skipped by the
 // caller: the run goes on along the step's route. process.runs.manage only.
 func handleProcessRunSkipWait(w http.ResponseWriter, r *http.Request) {
-	caller, ok := requirePermission(w, r, PermProcessRunsManage)
+	caller, ok := need.Rights.Require(w, r, PermProcessRunsManage, processseam.About{})
 	if !ok {
 		return
 	}
@@ -358,7 +360,7 @@ func handleProcessRunSkipWait(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := r.PathValue("id")
-	setAuditDetail(r, "run: "+runID+", skip wait: "+stripControl(request.NodeID))
+	need.Audit.Detail(r, "run: "+runID+", skip wait: "+core.StripControl(request.NodeID))
 	view, err := loadProcessRunView(runID)
 	if err != nil {
 		writeProcessRuntimeError(w, err)
