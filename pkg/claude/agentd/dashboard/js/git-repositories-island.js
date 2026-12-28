@@ -108,7 +108,7 @@ export function GitRepositoriesDialog({ current, state, actions }) {
           </label>
           ${repo.error || outcome?.detail ? html`<div class="git-repo-detail" role=${outcome?.status === 'failed' ? 'alert' : undefined}>${outcome?.detail || repo.error}</div>` : null}
           ${outcome?.git_left_out_count ? html`<div class="git-repo-detail">Hooks or filters of this repository were left out. Its own machine's operator can allow them.</div>` : outcome?.git_left_out?.length ? html`<div class="git-repo-detail"><${GitLeftOut} notes=${outcome.git_left_out} done /></div>` : null}
-          ${outcome?.git_failed?.length ? html`<div class="git-repo-detail"><${GitFailed} failed=${outcome.git_failed} /></div>` : null}
+          ${outcome?.git_failed?.length ? html`<div class="git-repo-detail"><${GitFailed} failed=${outcome.git_failed} done=${outcome.status === 'updated'} /></div>` : null}
           ${outcome?.git_lfs_missing ? html`<div class="git-repo-detail">Git LFS files couldn't be fetched. The checkout has placeholders in their place.${outcome.git_lfs_missing_why ? ` ${visibleText(outcome.git_lfs_missing_why).slice(0, 300)}` : ''}</div>` : null}
         </div>`;
       })}

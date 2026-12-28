@@ -95,7 +95,9 @@ export function oneEach(programs) {
     const filter = program.kind === 'filter' && String(program.name).match(/^(.*)\.(?:smudge|clean)$/s)?.[1];
     const key = filter ? JSON.stringify([program.repo, filter]) : i;
     const one = found.get(key);
-    if (one) { one.programs.push(program); one.name = filter; } else found.set(key, { ...program, programs: [program] });
+    // The newest comes first. Earlier content of a line that is there already stands alone.
+    if (one?.programs.some((other) => other.name === program.name)) found.set(i, { ...program, programs: [program] });
+    else if (one) { one.programs.push(program); one.name = filter; } else found.set(key, { ...program, programs: [program] });
   }
   return [...found.values()].map((one) => ({
     ...one,
@@ -135,11 +137,11 @@ export function GitLeftOut({ notes: all, allowed = [], where = '', done = false,
   </div>`;
 }
 
-// GitFailed says which allowed ones ran and failed. What they were run for is done all the same.
+// GitFailed says which allowed ones ran and failed. done: what they were run for is done all the same.
 // output is there only for this machine's operator.
-export function GitFailed({ failed }) {
+export function GitFailed({ failed, done = true }) {
   if (!failed?.length) return null;
-  const line = (one) => html`The ${kindOf(one.kind)} <code><${Visible} value=${shortName(one.name)} /></code> ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}. The rest is done.`;
+  const line = (one) => html`The ${kindOf(one.kind)} <code><${Visible} value=${shortName(one.name)} /></code> ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}.${done ? ' The rest is done.' : ''}`;
   return html`<div class="git-left-out" role="alert" onKeyDown=${ownEnter}>${failed.map((one, i) => (one.output
     ? html`<details key=${i}><summary>${line(one)}</summary><pre class="git-program-content"><${Visible} value=${one.output} /></pre></details>`
     : html`<div key=${i}>${line(one)}</div>`))}</div>`;

@@ -78,6 +78,7 @@ test('one that failed is named with what it printed, as text', async (t) => {
   const { show } = await setup(t);
   const failed = await show('GitFailed', { failed: [{ kind: 'hook', name: 'post-checkout', exit_code: 3, output: '<b>no</b>\u001b[2J' }, { kind: 'filter', name: 'f', exit_code: -1 }] });
   assert.match(failed.text(), /The hook post-checkout failed with exit code 3\. The rest is done\..*The filter f did not run to its end\./);
+  assert.doesNotMatch((await show('GitFailed', { failed: [{ kind: 'ssh_command', name: 'core.sshCommand', exit_code: 255 }], done: false })).text(), /The rest is done/);
   assert.match(failed.text(), /<b>no<\/b>U\+001B\[2J/);
   assert.equal(failed.root.querySelector('b'), null);
   assert.equal(failed.root.querySelectorAll('details').length, 1, 'no place for output where there is none');
@@ -304,6 +305,8 @@ test('a filter with a line that can never be allowed is not offered', async (t) 
   assert.equal(dialog.button('Allow this content'), undefined);
   assert.deepEqual(page.oneEach([line('1', 'smudge'), line('2', 'clean', { repo: '/other/.git' }), line('3', 'process')]).map((one) => one.name),
     ['filter.notes.smudge', 'filter.notes.clean', 'filter.notes.process'], 'another repository, and a line that stands alone');
+  const versions = page.oneEach([line('4', 'smudge'), line('3', 'smudge', { refused: 'binary' }), line('2', 'clean')]);
+  assert.deepEqual(versions.map((one) => [one.name, one.ids, one.refused]), [['filter.notes', ['4', '2'], ''], ['filter.notes.smudge', ['3'], 'binary']], 'earlier content is a row of its own');
 });
 
 test('Config: a filter that waits is one row, and what is allowed says that it needs both', async (t) => {
