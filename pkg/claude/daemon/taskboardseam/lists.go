@@ -185,12 +185,14 @@ type Audit struct {
 	Target func(r *http.Request, conv string)
 }
 
-// Routes are the wrappers of agentd's routes.
+// Routes are the wrappers of agentd's routes, and where the dashboard is.
 type Routes struct {
 	// Group finds the group that a route names.
 	Group func(fn func(http.ResponseWriter, *http.Request, *db.AgentGroup)) http.HandlerFunc
 	// Dashboard is around a route of the dashboard.
 	Dashboard func(next http.HandlerFunc) http.HandlerFunc
+	// DashboardURL is where the dashboard is, "" while it is off.
+	DashboardURL func() string
 }
 
 // Chat is what the board has from the chat. agentd only passes it on.

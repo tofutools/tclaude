@@ -346,9 +346,6 @@ func registerDashboardTaskboardRoutes(mux *http.ServeMux) {
 		mux.HandleFunc(route.pattern, need.Routes.Dashboard(route.handler))
 	}
 	// A drawing board's File › Export › Attach to a task… (tk_413bdf5d).
-	// Registered here, not in the table: rendering reaches the peer-view
-	// proxy, whose mux is this one, so a package-level entry would be an
-	// initialization cycle.
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/drawings", need.Routes.Dashboard(handleTaskboardTask(taskboardOwnGate, handleTaskboardDrawing)))
 }
 

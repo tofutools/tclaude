@@ -8,8 +8,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/daemon/taskboardseam"
 )
 
-// need is what the task board has from agentd. Its files use nothing else of it, and none of it
-// before a request or a sweep comes: it is handed in after the package's variables are set.
+// need is what the task board has from agentd. Its files use nothing else of it. It is handed in
+// after the package's variables are set, so none of those may use it.
 var need taskboardseam.Agentd
 
 // SetTaskboardNeeds hands it in. Call it before anything is served.

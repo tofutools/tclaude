@@ -23,8 +23,9 @@ var trackerLookups = sync.OnceValue(func() http.Handler {
 	return auditRequests(countSudoUses(mux))
 })
 
-// importFromTracker reads an issue or a pull request for a task: one proxy read as the caller of r and returns its
-// status, body, and the error message of a refusal.
+// importFromTracker reads an issue or a pull request for a task. It runs one
+// proxy read as the caller of r and returns its status, body, and the error
+// message of a refusal.
 func importFromTracker(r *http.Request, path string, body any) (int, []byte, string) {
 	raw, err := json.Marshal(body)
 	if err != nil {

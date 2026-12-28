@@ -124,7 +124,7 @@ func ForTaskboard() taskboardseam.Agentd {
 			PNG: drawingBoardPNG, MachinePNG: peerDrawingBoardPNG,
 		},
 		Audit:  taskboardseam.Audit{Detail: setAuditDetail, Group: setAuditGroup, Target: setAuditTargetConv},
-		Routes: taskboardseam.Routes{Group: v1GroupRoute, Dashboard: dashboardProcessRoute},
+		Routes: taskboardseam.Routes{Group: v1GroupRoute, Dashboard: dashboardProcessRoute, DashboardURL: func() string { return popupBaseURL }},
 		Chat: taskboardseam.Chat{
 			StampTasks: func(r *http.Request, views []core.TaskboardTaskView) { theChat.Reads.StampTasks(r, views) },
 			TaskThread: func(w http.ResponseWriter, r *http.Request, thread string) (string, *db.ChatPost, bool) {
