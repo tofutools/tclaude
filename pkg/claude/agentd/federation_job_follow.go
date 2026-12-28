@@ -119,9 +119,15 @@ func (rt *fedRuntime) serveJobFollow(peer *db.FederationPeer, env *proto.Envelop
 
 // A reader can observe EOF halfway through a frame while the broker appends.
 // Copy bytes unchanged; only the receiver decodes complete bounded frames.
-func tailJobFrames(ctx context.Context, f *os.File, j *db.FederationJob, out io.Writer) error {
+//
+// The last output may be written, and the job end, between reading to the end
+// of the file and asking for the job's state. The file is complete before the
+// state says so (jobLiveOutput.finish), so once it does, read to the end again.
+func tailJobFrames(ctx context.Context, f io.Reader, j *db.FederationJob, out io.Writer) error {
 	buf := make([]byte, 32<<10)
 	total := 0
+	over := false
+	var outcome error
 	for {
 		n, e := f.Read(buf)
 		if n > 0 {
@@ -139,6 +145,9 @@ func tailJobFrames(ctx context.Context, f *os.File, j *db.FederationJob, out io.
 		if n > 0 {
 			continue
 		}
+		if over {
+			return outcome
+		}
 		p, err := db.GetFederationPeer(j.Peer)
 		if err != nil || p == nil {
 			return errors.New("peer untrusted")
@@ -148,10 +157,12 @@ func tailJobFrames(ctx context.Context, f *os.File, j *db.FederationJob, out io.
 			return err
 		}
 		if jobTerminal(current.State) {
-			return nil
+			over = true
+			continue
 		}
 		if current.State == "unknown" {
-			return errors.New("job execution uncertain")
+			over, outcome = true, errors.New("job execution uncertain")
+			continue
 		}
 		select {
 		case <-ctx.Done():
