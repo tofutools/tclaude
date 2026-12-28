@@ -308,7 +308,7 @@ func sweepMirroredApprovals() {
 // another place: through its source, which records the answer on the board
 // as it takes it. Only the operator answers it here, as there; a linked node
 // answers the original in this node's human inbox, under its rules.
-func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *db.GroupTaskQuestion, picked []string, text string) {
+func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *db.GroupTaskQuestion, picked []string, text string, dismiss bool) {
 	if taskboardActor(r) != mirrorActorOperator || taskboardPeerAuthor(r) != "" {
 		writeError(w, http.StatusForbidden, "operator_only",
 			fmt.Sprintf("Q%d mirrors %s: only the operator answers it, here or where it was asked", q.N, q.Source))
@@ -316,6 +316,10 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	}
 	if !q.Open() {
 		writeError(w, http.StatusConflict, "answered", fmt.Sprintf("Q%d of task %s is %s", q.N, t.ID, q.State))
+		return
+	}
+	if dismiss {
+		dismissMirroredQuestion(w, r, g, t, q, text)
 		return
 	}
 	key := ""
@@ -385,6 +389,35 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		return
 	}
 	setAuditDetail(r, fmt.Sprintf("answered Q%d on %s via %s", q.N, t.ID, q.Source))
+	out, err := db.GetGroupTask(t.ID)
+	if err != nil {
+		writeTaskboardError(w, err)
+		return
+	}
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
+}
+
+// dismissMirroredQuestion dismisses the decision in Messages that q mirrors,
+// which closes q. An access request is denied, not dismissed.
+func dismissMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *db.GroupTaskQuestion, why string) {
+	id, err := strconv.ParseInt(strings.TrimPrefix(q.Source, db.GroupTaskQuestionSourceNotify), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "an access request is allowed or denied, not dismissed")
+		return
+	}
+	why = strings.TrimSpace(why)
+	if len(why) > maxDismissReasonLen {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the reason is too long")
+		return
+	}
+	results, dismissed := dismissDecisions([]int64{id}, db.HumanDismissedByOperator, why, nil)
+	if len(dismissed) == 0 {
+		syncMirroredHumanMessage(id)
+		writeError(w, http.StatusConflict, results[0].Code, results[0].Error)
+		return
+	}
+	nudgeDismissedDecisions(dismissed, why)
+	setAuditDetail(r, fmt.Sprintf("dismissed Q%d on %s via %s", q.N, t.ID, q.Source))
 	out, err := db.GetGroupTask(t.ID)
 	if err != nil {
 		writeTaskboardError(w, err)

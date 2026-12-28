@@ -95,7 +95,10 @@ export function QuestionTag({ task, askedBy = '' }) {
   const open = openQuestions(task);
   const waiting = task.waiting ? html`<span class="ui-tag ui-tag-warn tb-question-waiting" title="Its agent is waiting for the answer (ask-operator --wait)">⏳ ${askedBy || 'its agent'} is waiting</span>` : null;
   if (task.question && !(task.questions?.length > 1)) {
-    if (!open.length) return html`<span class="ui-tag tb-question-tag tb-question-answered" title="Answered">❓ answered</span>`;
+    if (!open.length) {
+      return task.question.state === 'dismissed' ? html`<span class="ui-tag tb-question-tag tb-question-answered" title="Dismissed: nothing was chosen">❓ dismissed</span>`
+        : html`<span class="ui-tag tb-question-tag tb-question-answered" title="Answered">❓ answered</span>`;
+    }
     return html`<span class="ui-tag ui-tag-accent tb-question-tag" title="A question for the operator (taskboard ask-operator)">❓ ${questionKind(open[0])}</span>${waiting}`;
   }
   if (!open.length) return null;
@@ -123,11 +126,18 @@ export function QuestionCard({ task, question, askedBy = '', onAnswer = null, on
   </div>`;
 }
 
+const dismissedWords = (question) => (question.options?.length ? 'No option was chosen' : 'Without an answer');
+
+// canDismiss: an access request is denied instead, and a message that has no
+// options is replied to.
+export const canDismiss = (question) => questionSource(question) === '' || (questionSource(question) === 'notify' && !!question.options?.length);
+
 // answerWords is an answer as the activity and the edit form show it: the
 // picked labels, then the words.
 export function answerWords(question) {
   const a = question?.answer;
   if (!a) return '';
+  if (a.dismissed) return [dismissedWords(question), a.text ? `“${a.text}”` : ''].filter(Boolean).join(' — ');
   const labels = (a.picked || []).map((key) => (question.options || []).find((o) => o.key === key)?.label || key);
   return [labels.length ? `Picked ${labels.join(', ')}` : '', a.text ? `“${a.text}”` : ''].filter(Boolean).join(' — ');
 }
@@ -165,7 +175,7 @@ function useQuestionTask(api, task, own) {
 // there, with a pick or instead of one. api (the board's) reads a question
 // task's brief and its files; without it the dialog shows what the row
 // carries. onSubmit({ picked, text }) runs the write and resolves true when
-// it landed.
+// it landed; with dismiss the question is put away, and text says why.
 export function AnswerDialog({ task, question = null, askedBy = '', busy = false, api = null, onSubmit, onClose }) {
   const q = question || questionOf(task) || {};
   const own = ownQuestion(task, q);
@@ -197,11 +207,11 @@ export function AnswerDialog({ task, question = null, askedBy = '', busy = false
     if (!q.multi) return setPicked([key]);
     setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
   };
-  const submit = async () => {
-    if (empty || busy || sending.current) return;
+  const submit = async (dismiss = false) => {
+    if ((empty && !dismiss) || busy || sending.current) return;
     sending.current = true;
     try {
-      if (await onSubmit({ picked, text: text.trim() })) onClose();
+      if (await onSubmit(dismiss ? { picked: [], text: text.trim(), dismiss } : { picked, text: text.trim() })) onClose();
     } finally {
       sending.current = false;
     }
@@ -209,6 +219,8 @@ export function AnswerDialog({ task, question = null, askedBy = '', busy = false
   return html`<${Dialog} id="taskboard-answer-modal" dialogClass="cron-create-modal taskboard-answer-modal"
     title=${q.title || task.title || task.id} onClose=${onClose} onSubmitHotkey=${() => void submit()}
     busy=${busy} initialFocusRef=${options.length ? optionRef : words ? textRef : null} cancel="Cancel" resizeKey="tclaude.dash.modalSize.taskboard-answer"
+    footerStart=${canDismiss(q) && html`<${Button} id="taskboard-answer-dismiss" disabled=${busy} title=${`No answer: ${askedBy || 'the agent that asked'} is told that nothing was chosen. Your words go along, if you write any.`}
+      onClick=${() => { void submit(true); }}>Dismiss question<//>`}
     footer=${html`<${Button} variant="primary" id="taskboard-answer-submit" busy=${busy}
       disabled=${busy || empty} onClick=${() => { void submit(); }}>${busy ? 'Sending…' : 'Send answer'}<//>`}>
     <div class="modal-meta tb-answer-meta">${task.id}${q.n ? ` · Q${q.n}` : ''}${!own ? ` on “${task.title}”` : ''}${askedBy ? ` · asked by ${askedBy}` : ''}${(q.waiting ?? task.waiting) ? ' · waiting for the answer' : ''}</div>
@@ -275,7 +287,8 @@ export function AnswerFor({ task, n = 0, actions, askedBy = '', onClose }) {
   // answered through the question task's own route.
   const which = q.n || 0;
   return html`<${AnswerDialog} key=${`${task.id}#${q.n || 0}`} task=${task} question=${q} askedBy=${askedBy} busy=${actions.busy === busyKey} api=${actions.api} onClose=${onClose}
-    onSubmit=${({ picked, text }) => actions.run(busyKey, 'Answer', (api) => api.answer(task.id, picked, text, which))} />`;
+    onSubmit=${({ picked, text, dismiss }) => (dismiss ? actions.run(busyKey, 'Dismiss', (api) => api.dismissQuestion(task.id, text, which))
+      : actions.run(busyKey, 'Answer', (api) => api.answer(task.id, picked, text, which)))} />`;
 }
 
 // AnswerWith is the AnswerDialog on the board's api alone, where the edit
@@ -287,15 +300,16 @@ export function AnswerWith({ task, n = 0, api, askedBy = '', onClose, onAnswered
   const q = questionOf(task, n);
   if (!q) return null;
   const which = q.n || 0;
-  const submit = async ({ picked, text }) => {
+  const submit = async ({ picked, text, dismiss }) => {
     setBusy(true);
     try {
-      await api.answer(task.id, picked, text, which);
-      shellToast(`Answered ${task.id}${which ? ` Q${which}` : ''}`);
+      if (dismiss) await api.dismissQuestion(task.id, text, which);
+      else await api.answer(task.id, picked, text, which);
+      shellToast(`${dismiss ? 'Dismissed' : 'Answered'} ${task.id}${which ? ` Q${which}` : ''}`);
       onAnswered();
       return true;
     } catch (cause) {
-      shellToast(`Answer failed: ${cause?.message || cause}`, true);
+      shellToast(`${dismiss ? 'Dismissal' : 'Answer'} failed: ${cause?.message || cause}`, true);
       return false;
     } finally {
       setBusy(false);
@@ -326,7 +340,7 @@ export function TaskQuestions({ task, nameOf = null, onAnswer = null }) {
           <span class="tb-question-title">${mark.icon} ${q.n ? `Q${q.n} · ` : ''}${q.title || task.title}</span>
           <span class="tb-edit-question-meta">${questionKind(q)}${asker ? ` · asked by ${asker}` : ''}${
             open && q.waiting ? ' · ⏳ waiting' : ''}${
-            !open ? ` · ${q.answer ? (q.state === 'closed' ? 'closed' : 'answered') : q.state && q.state !== 'open' ? q.state : 'closed with the task'}` : ''}</span>
+            !open ? ` · ${q.answer ? (['closed', 'dismissed'].includes(q.state) ? q.state : 'answered') : q.state && q.state !== 'open' ? q.state : 'closed with the task'}` : ''}</span>
           ${!open && said && html`<span class="tb-edit-question-answer">${said}</span>`}
         </span>
         ${open && onAnswer && html`<${Button} size="sm" variant="primary" class="tb-answer-open" onClick=${() => onAnswer(q.n || 0)}>Answer…<//>`}

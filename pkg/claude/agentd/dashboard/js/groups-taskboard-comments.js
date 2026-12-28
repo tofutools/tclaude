@@ -187,7 +187,7 @@ function CommentEntry({ api, taskId, entry, me, nameOf, onChanged, onEditing = (
 }
 
 // QUESTION_STATE says what became of a question that is not open.
-const QUESTION_STATE = { answered: 'answered', withdrawn: 'withdrawn by its asker', closed: 'closed with the task' };
+const QUESTION_STATE = { answered: 'answered', withdrawn: 'withdrawn by its asker', closed: 'closed with the task', dismissed: 'dismissed' };
 
 // The words of a mirrored question's entry, by where it was asked
 // (questionSource).
@@ -244,7 +244,7 @@ function QuestionEntry({ api, task, entry, me, nameOf, onAnswer, onChanged }) {
     </ul>`}
     ${q.answer && html`<div class="tb-question-answer" data-answer-of=${q.n}>
       <div class="tb-comment-head"><span class="tb-comment-author">${nameOf ? nameOf(q.answer.answered_by) : q.answer.answered_by}</span>
-        <span class="tb-comment-kind">${ended ? 'closed' : 'answered'} Q${q.n}</span>
+        <span class="tb-comment-kind">${ended ? 'closed' : q.state === 'dismissed' ? 'dismissed' : 'answered'} Q${q.n}</span>
         <span class="tb-activity-at" title=${q.answer.answered_at}>${relTime(q.answer.answered_at)}</span></div>
       <div class="tb-comment-body">${ended ? q.answer.text : answerWords(q)}</div>
     </div>`}

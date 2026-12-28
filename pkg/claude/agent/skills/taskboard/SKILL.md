@@ -124,7 +124,10 @@ comments on it come to you as mail too.
   blocks your task until the answer. The answer is recorded under the
   question and comes as `[taskboard] answered Q1: …` mail (picks, words,
   JSON); `--wait` prints it, or exits 6 when it does not come in time.
-  Without options the operator answers in words. Withdraw an open question
+  Without options the operator answers in words. A question can also be
+  dismissed (`[taskboard] dismissed Q1: …`): nothing was chosen, so take no
+  option as decided. Your task is open again; go on without it, or ask
+  something else. Withdraw an open question
   by deleting its entry (`comment rm tk_mine <#id>`). `ask-operator <group>
   "question?" [--blocks tk_mine]` makes a new task for the question instead.
 - To show the operator an image (a screenshot, a mock) with a question,

@@ -158,7 +158,8 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 
 // POST /v1/taskboard/tasks/{id}/questions/{n}/answer (or …/answer for the
 // task's only open question) {"picked": ["key"|"label"…], "text": "…"} —
-// `taskboard answer`. The operator answers, or a taskboard.assign holder;
+// `taskboard answer`. {"dismiss": true, "text": "…"} puts the question away
+// without an answer. The operator answers, or a taskboard.assign holder;
 // never the agent that asked (it may withdraw its question instead).
 func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTask, g *db.AgentGroup) {
 	n, ok := taskboardQuestionN(w, r)
@@ -166,10 +167,15 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	var body struct {
-		Picked []string `json:"picked"`
-		Text   string   `json:"text"`
+		Picked  []string `json:"picked"`
+		Text    string   `json:"text"`
+		Dismiss bool     `json:"dismiss"`
 	}
 	if !decodeTaskboardBody(w, r, &body) {
+		return
+	}
+	if body.Dismiss && len(body.Picked) > 0 {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "a question is dismissed without a pick")
 		return
 	}
 	if _, ok := requireGroupPermission(w, r, PermTaskboardAssign, g, ActionContext{Group: g.Name}); !ok {
@@ -181,7 +187,7 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	if pending.Source != "" {
-		answerMirroredQuestion(w, r, g, t, pending, body.Picked, body.Text)
+		answerMirroredQuestion(w, r, g, t, pending, body.Picked, body.Text, body.Dismiss)
 		return
 	}
 	if taskboardActor(r) == pending.AskedBy {
@@ -189,13 +195,21 @@ func handleTaskboardAnswer(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	waiters := taskboardWaitersBefore(t)
-	out, q, err := db.AnswerGroupTaskQuestion(t.ID, pending.N, body.Picked, body.Text, taskboardActor(r))
+	var out *db.GroupTask
+	var q *db.GroupTaskQuestion
+	how := "answered"
+	if body.Dismiss {
+		how = "dismissed"
+		out, q, err = db.DismissGroupTaskQuestion(t.ID, pending.N, body.Text, taskboardActor(r))
+	} else {
+		out, q, err = db.AnswerGroupTaskQuestion(t.ID, pending.N, body.Picked, body.Text, taskboardActor(r))
+	}
 	if err != nil {
 		writeTaskboardError(w, err)
 		return
 	}
 	taskboardWaiting.Delete(taskboardWaitKey(t.ID, q.N))
-	setAuditDetail(r, fmt.Sprintf("answered Q%d on %s", q.N, t.ID))
+	setAuditDetail(r, fmt.Sprintf("%s Q%d on %s", how, q.N, t.ID))
 	mailTaskboardAnswer(r, g, out, q)
 	if !out.Live() {
 		mailTaskboardWaiters(r, g, out, db.GroupTaskDone, q.AnswerText(), waiters, true)
@@ -255,13 +269,20 @@ func mailTaskboardAnswer(r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *
 		return
 	}
 	raw, _ := json.Marshal(q.Answer)
+	how := "answered"
+	if q.Answer.Dismissed {
+		how = "dismissed"
+	}
 	var b strings.Builder
 	// A question task's own question reads as the task.
 	own := t.IsQuestionTask() && q.N == 1
 	if own {
-		fmt.Fprintf(&b, "%s answered your question %s %q in %s.\n\n", taskboardCallerName(r), t.ID, t.Title, g.Name)
+		fmt.Fprintf(&b, "%s %s your question %s %q in %s.\n\n", taskboardCallerName(r), how, t.ID, t.Title, g.Name)
 	} else {
-		fmt.Fprintf(&b, "%s answered your question Q%d %q on %s %q in %s.\n\n", taskboardCallerName(r), q.N, q.Title, t.ID, t.Title, g.Name)
+		fmt.Fprintf(&b, "%s %s your question Q%d %q on %s %q in %s.\n\n", taskboardCallerName(r), how, q.N, q.Title, t.ID, t.Title, g.Name)
+	}
+	if q.Answer.Dismissed {
+		b.WriteString(q.DismissedText() + ". Nothing was decided.\n")
 	}
 	for _, k := range q.Answer.Picked {
 		for _, o := range q.Options {
@@ -274,9 +295,9 @@ func mailTaskboardAnswer(r *http.Request, g *db.AgentGroup, t *db.GroupTask, q *
 		fmt.Fprintf(&b, "Said: %s\n", q.Answer.Text)
 	}
 	fmt.Fprintf(&b, "\n%s\n", raw)
-	subject := taskboardSubject(g, t, "answered")
+	subject := taskboardSubject(g, t, how)
 	if !own {
-		subject = taskboardSubject(g, t, fmt.Sprintf("answered Q%d", q.N))
+		subject = taskboardSubject(g, t, fmt.Sprintf("%s Q%d", how, q.N))
 	}
 	if !local {
 		// A linked node's agent asked: the answer goes back over the
@@ -354,7 +375,7 @@ func handleTaskboardAnswerGet(w http.ResponseWriter, r *http.Request, t *db.Grou
 		taskboardWaiting.Delete(key)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"task": cur.ID, "n": q.N, "status": cur.Status, "state": q.State,
-		"answered": q.Answer != nil, "question": q})
+		"answered": q.Answer != nil && !q.Answer.Dismissed, "question": q})
 }
 
 // operatorQuestionNotify pushes an ask-operator question; flow tests swap it.

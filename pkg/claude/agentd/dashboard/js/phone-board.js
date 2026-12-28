@@ -181,7 +181,7 @@ function GroupSheet({ groups, value, onPick, close }) {
 
 // TaskCard is one task on the board. `run` is the task's process run
 // (tk_8aa88514), `follows` the board's default way of working.
-export function TaskCard({ task, view, onOpen, onMove, onComment, onAnswer, run = null, follows = '', nameOf = () => '' }) {
+export function TaskCard({ task, view, onOpen, onMove, onComment, onAnswer, onDismiss = null, run = null, follows = '', nameOf = () => '' }) {
   const q = view.question;
   return html`<${Card} accent=${view.accent} class="phone-board-card" data-task-id=${task.id}>
     <button data-ui-exempt type="button" class="phone-board-open" onClick=${onOpen}>
@@ -195,10 +195,10 @@ export function TaskCard({ task, view, onOpen, onMove, onComment, onAnswer, run 
       ${view.tags.map((tag) => html`<span key=${tag.key} class=${`phone-board-tag${tag.tone ? ` phone-board-tag-${tag.tone}` : ''}`}>${tag.text}</span>`)}
     </div>`}
     ${q?.inline
-      ? html`<${ButtonRow} class="phone-board-options" label=${`Answer: ${q.title}`} buttons=${q.options.map((option) => ({
+      ? html`<${ButtonRow} class="phone-board-options" label=${`Answer: ${q.title}`} buttons=${[...q.options.map((option) => ({
           key: option.key, grow: false, title: option.recommended ? 'Recommended' : undefined, onClick: () => onAnswer(q, option),
           label: html`${option.recommended && html`<span class="phone-board-star" aria-label="recommended">★ </span>`}${option.label}`,
-        }))} />`
+        })), ...(onDismiss && q.dismiss ? [{ key: ' dismiss', grow: false, class: 'phone-task-dismiss', title: 'No answer: whoever asked is told that nothing was chosen', onClick: () => onDismiss(q), label: 'Dismiss' }] : [])]} />`
       : !view.done && html`<${ButtonRow} buttons=${[
           ...(q ? [{ key: 'answer', label: 'Answer…', tone: 'pri', grow: false, onClick: onOpen }] : []),
           { key: 'move', label: 'Move ▸', grow: false, attrs: { 'aria-haspopup': 'dialog' }, onClick: onMove },
@@ -279,15 +279,17 @@ export function BoardView({ source, state, actions, fetchImpl = globalThis.fetch
 
   const names = companionAgents(state.snapshot.value);
   // One answer at a time: a double tap must not send a second one.
-  const answer = (task) => async (q, option) => {
+  const once = async (run, failText) => {
     if (answering.current) return false;
     answering.current = true;
     try {
-      return await boardWrite(source, () => api.answer(task.id, [option.key], '', q.n), 'Could not answer');
+      return await boardWrite(source, run, failText);
     } finally {
       answering.current = false;
     }
   };
+  const answer = (task) => (q, option) => once(() => api.answer(task.id, [option.key], '', q.n), 'Could not answer');
+  const dismiss = (task) => (q) => once(() => api.dismissQuestion(task.id, '', q.n), 'Could not dismiss');
   const sections = columnSections(entry, column);
   // The tasks' process runs (tk_8aa88514): none where processes are off.
   const runs = processContext.context.value;
@@ -300,7 +302,7 @@ export function BoardView({ source, state, actions, fetchImpl = globalThis.fetch
         : section.tasks.map((task) => html`<${TaskCard} key=${task.id} task=${task} view=${cardView(task, names)}
             run=${taskRunOf(runs, task.id)} follows=${entry?.process || ''} nameOf=${(id) => names.get?.(id)?.name || ''}
             onOpen=${() => openBoardTask(task.id, group)}
-            onAnswer=${answer(task)}
+            onAnswer=${answer(task)} onDismiss=${dismiss(task)}
             onMove=${() => openSheet('Move', MoveSheet, { task, entry, peers: section.tasks })}
             onComment=${() => openSheet('Comment', TextSheet, {
               title: task.title, label: 'Comment', placeholder: 'Write a comment', send: 'Comment', what: 'this comment',

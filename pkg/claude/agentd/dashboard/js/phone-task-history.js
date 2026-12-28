@@ -91,7 +91,7 @@ export function ChangeItem({ entry, nameOf, who = null }) {
 }
 
 // QUESTION_STATE says what became of a question that is not open.
-const QUESTION_STATE = { answered: 'answered', withdrawn: 'withdrawn', closed: 'closed with the task' };
+const QUESTION_STATE = { answered: 'answered', withdrawn: 'withdrawn', closed: 'closed with the task', dismissed: 'dismissed' };
 const SOURCE_KIND = { '': 'asked you', approval: 'asked you for access', notify: 'asked you in Messages' };
 
 // QuestionItem is a question in the history (the desktop's QuestionEntry,
@@ -115,7 +115,7 @@ export function QuestionItem({ entry, nameOf }) {
     </ul>`}
     ${q.answer && html`<div class="phone-task-q-answer" data-answer-of=${q.n}>
       <span class="phone-task-who">${whoIs(q.answer.answered_by, '', nameOf)}</span>
-      <span class="phone-task-when">${ended ? 'closed' : 'answered'} ${relTime(q.answer.answered_at)}</span>
+      <span class="phone-task-when">${ended ? 'closed' : q.state === 'dismissed' ? 'dismissed' : 'answered'} ${relTime(q.answer.answered_at)}</span>
       <p>${ended ? q.answer.text : answerWords(q)}</p>
     </div>`}
   </li>`;

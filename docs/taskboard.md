@@ -203,6 +203,7 @@ tclaude agent taskboard add <group> "title" --process review   # add it and run 
 tclaude agent taskboard add <group> "title" --assignee operator --blocks tk_mine   # ask the operator; tk_mine waits
 tclaude agent taskboard ask-operator <task|group> "question?" [--option "A: why"]… [--block|--blocks tk_mine] [--wait 10m]
 tclaude agent taskboard answer <task> [--question n] --pick <key|label|n>[,…] [--text "…"]
+tclaude agent taskboard answer <task> [--question n] --dismiss [--text "…"]
 tclaude agent taskboard ask <group> --to <agent> "what you want" [--attach f]…   # or --prompt-file f
 tclaude agent taskboard attach <task> <file>…
 tclaude agent taskboard detach <task> <name|#id>…
@@ -740,7 +741,7 @@ it shows.
   *You* row (In progress),
   until it is answered, and the task's card says `❓ n asked you`.
   `--block` blocks the task (`waiting on operator: Q2 …`) until the
-  question is answered or withdrawn; the history then records `unblocked:
+  question is answered, dismissed or withdrawn; the history then records `unblocked:
   Q2 answered`. Asking is gated as commenting is (`taskboard.own` on your
   own group's board, or `taskboard.write`); `--block` as a change of the
   task.
@@ -766,7 +767,16 @@ it shows.
   with the picks, the words and the answer as JSON. A question is answered
   once. The asker is fixed when it is asked, so the answer goes back to it
   whoever holds the task by then.
-- Answering is the operator's, or a `taskboard.assign` holder's, never the
+- A question can also be put away without an answer: *Dismiss question* in the
+  Answer dialog, *Dismiss* on the phone, or `answer <task> --dismiss`. Words
+  may go along. The agent that asked gets `[taskboard] dismissed Q2: …`, which
+  says that nothing was chosen; `--wait` ends and prints the same
+  (`"answered": false, "state": "dismissed"` with `--json`). All that waited for the
+  question goes on as with an answer: a task it blocked is open again
+  (`unblocked: Q2 dismissed`), and a question task closes as done. Such a task
+  can be reopened, and then asks again. An access request is not
+  dismissed but denied.
+- Answering and dismissing are the operator's, or a `taskboard.assign` holder's, never the
   asking agent's. The asker withdraws an open question by deleting its
   entry (`comment rm <task> <#id>`); an answered question and its answer
   stay. A task that closes (done, dropped, reported, moved away) closes its
@@ -806,7 +816,8 @@ either place.
   A decision takes a pick (a note may go with it); a question in words is
   replied to, and only while the agent is online, as in Messages. Answered
   in Messages, the board's question is answered; dismissed, withdrawn or
-  deleted there, it closes.
+  deleted there, it closes. A decision that is dismissed on the board is
+  dismissed in Messages.
 - An agent's pending **`--ask-human` prompt** is a 🔐 question, *`<agent>`
   asks for `<slug>`*, with Allow, Always allow (where the prompt offers it,
   scoped too) and Deny. Picking one decides the prompt as Messages →
@@ -2160,6 +2171,7 @@ those drags aren't accepted in the lanes.
 | `ask-operator <group>` | `POST /v1/groups/{name}/taskboard/tasks {…,"to":"operator","question":{"options":[…],"multi"?,"recommend"?}}` |
 | `answer --question n` | `POST /v1/taskboard/tasks/{id}/questions/{n}/answer {"picked":["key"\|"label"…],"text"?}` |
 | `answer` | `POST /v1/taskboard/tasks/{id}/answer {…}` (the task's only open question) |
+| `answer --dismiss` | the same two with `{"dismiss":true,"text"?}` |
 | `ask-operator --wait` | `GET /v1/taskboard/tasks/{id}/questions/{n}?wait=30s` (or `…/answer` for a question task; long poll, at most 30s per request: `{"task","n","status","state","answered","question"}`) |
 | (dashboard: *From a tracker…*; no CLI verb) | `POST /v1/groups/{name}/taskboard/ref-lookup {"ref"}`: what the ref would be (`{"kind","url","label","title","status","resolved","note"}`; it also keeps the title and status for the board to show on that ref), titled through the tracker proxy as an import is; adds nothing, needs board read |
 | `start` / `hold` | `POST /v1/taskboard/tasks/{id}/start {"start":true}` / `{"start":false,"stage"?:"idea"\|"next"}` |

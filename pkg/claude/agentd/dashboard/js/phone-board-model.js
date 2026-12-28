@@ -11,7 +11,7 @@
 // stage rather than In progress: Started is the agents' work.
 
 import { COLUMN_STATE } from './taskboard-context.js';
-import { openQuestions } from './groups-taskboard-answer.js';
+import { canDismiss, openQuestions } from './groups-taskboard-answer.js';
 import { readiness } from './groups-taskboard-readiness.js';
 
 export const DONE = 'done';
@@ -159,6 +159,7 @@ export function cardQuestion(task, names = new Map()) {
     // A question with no options, or one asking for several picks, is
     // answered on the task page.
     inline: options.length > 0 && !q.multi,
+    dismiss: canDismiss(q),
   };
 }
 

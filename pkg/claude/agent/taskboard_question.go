@@ -48,6 +48,7 @@ type taskboardQuestion struct {
 	AttachmentIDs []int64 `json:"attachment_ids,omitempty"`
 	Answer        *struct {
 		Picked     []string `json:"picked"`
+		Dismissed  bool     `json:"dismissed,omitempty"`
 		Text       string   `json:"text,omitempty"`
 		AnsweredBy string   `json:"answered_by"`
 		AnsweredAt string   `json:"answered_at"`
@@ -69,6 +70,9 @@ func (q *taskboardQuestion) answerLines() []string {
 		return nil
 	}
 	var out []string
+	if q.Answer.Dismissed {
+		out = append(out, "dismissed: nothing was chosen")
+	}
 	for _, k := range q.Answer.Picked {
 		for _, o := range q.Options {
 			if o.Key == k {
@@ -129,7 +133,11 @@ func printTaskboardQuestion(stdout io.Writer, t taskboardTask) {
 		}
 		printQuestionOptions(stdout, q, "    ")
 		if lines := q.answerLines(); len(lines) > 0 {
-			fmt.Fprintf(stdout, "    answered by %s at %s\n", q.Answer.AnsweredBy, q.Answer.AnsweredAt)
+			how := "answered"
+			if q.Answer.Dismissed {
+				how = "dismissed"
+			}
+			fmt.Fprintf(stdout, "    %s by %s at %s\n", how, q.Answer.AnsweredBy, q.Answer.AnsweredAt)
 			for _, l := range lines {
 				fmt.Fprintf(stdout, "      %s\n", l)
 			}
@@ -489,6 +497,11 @@ func waitTaskboardAnswer(peer, id string, n int, wait time.Duration, asJSON bool
 					what = st.Status
 				}
 				fmt.Fprintf(stdout, "the question on %s was %s without an answer\n", id, what)
+				if st.State == "dismissed" {
+					for _, l := range st.Question.answerLines() {
+						fmt.Fprintln(stdout, l)
+					}
+				}
 				return rcOK
 			}
 			for _, l := range st.Question.answerLines() {
@@ -506,6 +519,7 @@ type taskboardAnswerParams struct {
 	Question string `long:"question" short:"q" optional:"true" help:"Which question (Q2 or 2); needed only when the task has several open"`
 	Pick     string `long:"pick" optional:"true" help:"The option(s) picked: key, label or number (from 1), comma-separated for a multi-select question"`
 	Text     string `long:"text" optional:"true" help:"An answer in words, with the pick or instead of one"`
+	Dismiss  bool   `long:"dismiss" optional:"true" help:"Put the question away without an answer: the agent that asked is told that nothing was chosen; --text may say why"`
 	Peer     string `long:"peer" optional:"true" help:"Answer on a linked node's board, under the grants it gave this node (taskboard.assign)"`
 	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 	JSON     bool   `long:"json" help:"Output JSON"`
@@ -519,7 +533,7 @@ func taskboardAnswerCmd() *cobra.Command {
 			"pick or instead of one, and --question names the question when the task has several open. The answer is " +
 			"recorded under the question in the task's activity and goes to the agent that asked by mail; a task the " +
 			"question blocked is unblocked, and a task made for the question closes as done (the tasks waiting on it " +
-			"reopen). Answering is the operator's, or a taskboard.assign holder's; never the asking agent's.",
+			"reopen). --dismiss puts the question away without an answer, and all that waited for it goes on. Answering is the operator's, or a taskboard.assign holder's; never the asking agent's.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *taskboardAnswerParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
@@ -546,8 +560,12 @@ func parseQuestionN(s string) (int, error) {
 
 func runTaskboardAnswer(p *taskboardAnswerParams, stdout, stderr io.Writer) int {
 	picks := splitTaskIDs(p.Pick)
-	if len(picks) == 0 && strings.TrimSpace(p.Text) == "" {
-		fmt.Fprintln(stderr, "Error: give --pick, --text, or both")
+	if p.Dismiss && len(picks) > 0 {
+		fmt.Fprintln(stderr, "Error: --dismiss goes without --pick")
+		return rcInvalidArg
+	}
+	if !p.Dismiss && len(picks) == 0 && strings.TrimSpace(p.Text) == "" {
+		fmt.Fprintln(stderr, "Error: give --pick, --text, or both, or --dismiss")
 		return rcInvalidArg
 	}
 	n, err := parseQuestionN(p.Question)
@@ -587,11 +605,15 @@ func runTaskboardAnswer(p *taskboardAnswerParams, stdout, stderr io.Writer) int 
 		}
 	}
 	req := map[string]any{"picked": picks, "text": strings.TrimSpace(p.Text)}
+	done := "answered"
+	if p.Dismiss {
+		req, done = map[string]any{"dismiss": true, "text": strings.TrimSpace(p.Text)}, "dismissed"
+	}
 	path := taskboardPath(p.Task, "/answer")
 	if n > 0 {
 		path = questionPath(p.Task, n) + "/answer"
 	}
-	return taskboardWrite(p.Peer, http.MethodPost, path, req, p.AskHuman, p.JSON, "answered", stdout, stderr)
+	return taskboardWrite(p.Peer, http.MethodPost, path, req, p.AskHuman, p.JSON, done, stdout, stderr)
 }
 
 // pickQuestion is the question an answer names: n, or with n 0 the task's

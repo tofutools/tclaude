@@ -31,7 +31,7 @@ function board(group) {
 function fakeApi() {
   const calls = [];
   const record = (verb) => async (...args) => { calls.push([verb, ...args]); return {}; };
-  return { calls, answer: record('answer'), status: record('status'), stage: record('stage'), assign: record('assign'), unassign: record('unassign') };
+  return { calls, answer: record('answer'), dismissQuestion: record('dismissQuestion'), status: record('status'), stage: record('stage'), assign: record('assign'), unassign: record('unassign') };
 }
 
 async function mount(t, name, view, api = fakeApi()) {
@@ -181,4 +181,20 @@ test('a question\'s own files come first, large, before the task\'s other files'
   const rest = dialog.querySelector('[data-answer-files]');
   assert.match(rest.textContent, /Other files on the task · 1/);
   assert.deepEqual([...rest.querySelectorAll('[data-file]')].map((el) => el.getAttribute('data-file')), ['7']);
+});
+
+test('a question is dismissed from its dialog, with a word or without, and reads as dismissed', async (t) => {
+  const { harness, c, api, click, doc } = await mount(t, 'tbq-dismiss', 'lanes');
+  await click(c.querySelector('.tb-card[data-task-id="tk_0000000a"] .tb-answer-open'));
+  const dialog = doc.querySelector('#taskboard-answer-modal');
+  assert.equal(dialog.querySelector('#taskboard-answer-submit').disabled, true);
+  await harness.input(dialog.querySelector('.tb-answer-text'), 'the lanes go away');
+  await click(dialog.querySelector('#taskboard-answer-dismiss'));
+  assert.deepEqual(api.calls, [['dismissQuestion', 'tk_0000000a', 'the lanes go away', 0]]);
+  assert.equal(doc.querySelector('#taskboard-answer-modal'), null);
+
+  const { answerWords, canDismiss } = await harness.importDashboardModule('js/groups-taskboard-answer.js');
+  assert.equal(answerWords({ ...question(), state: 'dismissed', answer: { picked: [], dismissed: true, text: 'not now' } }), 'No option was chosen — “not now”');
+  assert.equal(canDismiss({ ...question(), source: 'approval:x' }), false, 'an access request is denied instead');
+  assert.equal(canDismiss({ source: 'notify:1' }), false, 'a message without options is no decision');
 });

@@ -249,3 +249,71 @@ func TestTaskboardQuestionTaskReopenWithdrawText(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
 }
+
+// A question is put away without an answer: nothing is chosen, the task that it
+// blocked goes on, and its asker reads what became of it, waiting or by mail.
+func TestTaskboardQuestionDismissed(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Lane tint"})
+	mine := h.task(rec, http.StatusCreated)
+	code, body := h.askOn(h.worker, mine.ID, map[string]any{"title": "Lane colour?",
+		"options": []map[string]any{{"label": "Amber"}, {"label": "Teal"}}, "block": true})
+	require.Equal(t, http.StatusCreated, code, body)
+
+	code, body = h.post(h.worker, mine.ID, "questions/1/answer", map[string]any{"dismiss": true})
+	assert.Equal(t, http.StatusForbidden, code, "its asker withdraws it instead: %s", body)
+	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true, "picked": []string{"teal"}})
+	assert.Equal(t, http.StatusBadRequest, code, body)
+	assert.Equal(t, "open", h.showQ(t, mine.ID).Questions[0].State)
+
+	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"dismiss": true, "text": "the lanes go away"})
+	require.Equal(t, http.StatusOK, code, body)
+	got := h.showQ(t, mine.ID)
+	assert.Equal(t, "open", got.Status, "the task it blocked goes on")
+	assert.Equal(t, 0, got.OpenQuestions)
+	assert.Equal(t, "dismissed", got.Questions[0].State)
+	assert.Empty(t, got.Questions[0].Answer.Picked)
+	assert.Contains(t, strings.Join(tbInboxSubjects(t, h.worker), "\n"), "[taskboard] dismissed Q1: crew · "+mine.ID)
+	var said []string
+	for _, e := range h.activityRaw(t, mine.ID) {
+		if c, _ := e["comment"].(map[string]any); c != nil && c["answers"] != nil {
+			said = append(said, c["body"].(string))
+		}
+		if e["kind"] == "unblocked" {
+			said = append(said, e["detail"].(string))
+		}
+	}
+	assert.Equal(t, []string{"Dismissed: no option was chosen; the lanes go away", "Q1 dismissed"}, said)
+
+	rec = h.call(h.worker, http.MethodGet, "/v1/taskboard/tasks/"+mine.ID+"/questions/1?wait=5s", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"answered":false`)
+	assert.Contains(t, rec.Body.String(), `"state":"dismissed"`)
+	code, body = h.post("", mine.ID, "questions/1/answer", map[string]any{"picked": []string{"teal"}})
+	assert.Equal(t, http.StatusConflict, code, body)
+}
+
+// A task made for a question closes when the question is dismissed, and frees
+// what waits on it; reopened, it asks again.
+func TestTaskboardQuestionTaskDismissedAndReopened(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	rec := h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Release"})
+	work := h.task(rec, http.StatusCreated)
+	rec = h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Ship it?", "blocks": work.ID,
+		"question": map[string]any{"options": []map[string]any{{"label": "Yes"}, {"label": "No"}}}})
+	asked := h.task(rec, http.StatusCreated)
+	require.Equal(t, "blocked", h.showQ(t, work.ID).Status)
+
+	code, body := h.post("", asked.ID, "answer", map[string]any{"dismiss": true})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, "done", h.showQ(t, asked.ID).Status)
+	assert.Equal(t, "open", h.showQ(t, work.ID).Status, "what waited on the question goes on")
+
+	code, body = h.post("", asked.ID, "reopen", map[string]any{})
+	require.Equal(t, http.StatusOK, code, body)
+	got := h.showQ(t, asked.ID)
+	assert.Equal(t, "open", got.Question.State)
+	assert.Nil(t, got.Question.Answer)
+	code, body = h.post("", asked.ID, "answer", map[string]any{"picked": []string{"Yes"}})
+	require.Equal(t, http.StatusOK, code, body)
+}
