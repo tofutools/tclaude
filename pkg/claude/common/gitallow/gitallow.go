@@ -145,3 +145,7 @@ func Check(programs []Program) (ok []bool, leftOut []Note, err error) {
 	}
 	return ok, leftOut, nil
 }
+
+// WithoutAsking is the operator's switch: run whatever repositories name, and ask nothing. Ask it before
+// Check, and with it on leave git as it is. With an error it counts as off.
+func WithoutAsking() (bool, error) { return db.GitProgramsWithoutAsking() }

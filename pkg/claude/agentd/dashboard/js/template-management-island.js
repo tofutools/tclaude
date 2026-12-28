@@ -10,6 +10,7 @@ import { GroupCombobox } from './group-picker.js';
 import { ProfileCombobox } from './profile-picker.js';
 import { RoleCombobox, TemplateCombobox } from './registry-picker.js';
 import { BranchCombobox, WorktreeCombobox } from './git-picker.js';
+import { NewWorktreeLeftOut } from './git-programs.js';
 import { wizWord } from './slop.js';
 import { ProfileChips, useUsageProfileLink } from './usage-rules.js';
 import { usageRulesApi } from './usage-rules-actions.js';
@@ -1877,7 +1878,7 @@ export function TemplateDeployDialog({
       html`<p class="wt-orphan-warn" id="template-deploy-wt-orphan-hint">
         ⚠ This repo has no commits yet, so the worktree will be cut as an
         <strong>orphan branch</strong>.
-      </p>`}<label
+      </p>`}<${NewWorktreeLeftOut} repo=${showNew ? wtData?.repo_root || '' : ''} /><label
         class="cron-create-row"
         id="template-deploy-context-row"
         hidden=${!copying && !mirror}

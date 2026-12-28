@@ -1,5 +1,7 @@
 package agentwire
 
+import "github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+
 // WorktreePrepareRequest asks agentd for the worktree on Branch in the
 // repo containing Repo, creating it when no worktree is checked out on
 // that branch yet. Base names the branch a NEW branch is cut from
@@ -34,6 +36,16 @@ type WorktreePrepareResponse struct {
 	// would land, so the caller can tell an in-place worktree from a
 	// monorepo sub-repo without reading the group's default directory.
 	LaunchDir string `json:"launch_dir,omitempty"`
+	GitLeftOut
+}
+
+// GitLeftOut says which hooks and filters of a repository did not run, because the operator hasn't
+// allowed them, and where the operator can.
+type GitLeftOut struct {
+	Programs []gitallow.Note `json:"git_left_out,omitempty"`
+	AllowURL string          `json:"git_left_out_url,omitempty"`
+	// Count stands alone in an answer to a linked machine: how many, without paths and names.
+	Count int `json:"git_left_out_count,omitempty"`
 }
 
 // WorktreeDiscardRequest takes back a worktree prepared earlier in this

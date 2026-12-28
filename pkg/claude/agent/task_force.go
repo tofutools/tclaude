@@ -145,6 +145,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 			fmt.Fprintf(stderr, "Error: %v\n", wtErr)
 			return MapDaemonErrorToRC(wtErr)
 		}
+		defer printGitLeftOut(stdout, prepared.LeftOut)
 		if prepared.Created {
 			createdWorktree, discardWorktree = prepared.Path, prepared.DiscardToken
 		}

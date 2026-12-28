@@ -298,6 +298,11 @@ with no restart. Open MRs and merge request badges follow within 30 seconds.
 | GitLab | GitLab instances | `gitlab_hosts` | none: `gitlab.com` only |
 | GitLab | GitLab token file | `gitlab_token_file` | none: the GitLab proxy refuses |
 
+**Hooks and filters of repositories** isn't a setting in the file: it lists what
+waits for you, with **Look and allow**, and what you
+[allowed to run](worktrees.md#hooks-and-filters-of-the-repository), with **Take back**. Its switch, **Run
+repositories' hooks and filters without asking**, holds at once, without Save.
+
 - **Protected branches** has three choices because the file has three meanings:
   **Default** leaves the key out, **None** saves `[]` (protection off), and
   **Custom** saves the list. A Custom list left empty is refused, so it never

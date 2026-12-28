@@ -19,6 +19,7 @@ import { useGuardedOverlayClose } from './management-overlay.js';
 import { Dialog } from './ui-dialog.js';
 import { relTime } from './helpers.js';
 import { BranchCombobox, WorktreeCombobox } from './git-picker.js';
+import { NewWorktreeLeftOut } from './git-programs.js';
 import { ModelCombobox, RoleCombobox } from './registry-picker.js';
 import { ProfileCombobox, profileItems } from './profile-picker.js';
 import {
@@ -1864,6 +1865,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       ⚠ This repo has no commits yet, so the worktree will be cut as an
       <strong>orphan branch</strong> (no base to branch off). That's fine for bootstrapping a fresh repo.
     </p>
+    <${NewWorktreeLeftOut} repo=${!away && worktreeUsable && draft.worktree === WT_NEW ? worktrees.repoRoot : ''} />
     <div class="cron-create-sep" aria-hidden="true"></div>
     <label class="cron-create-enabled" id="agent-spawn-focus-row"
       title="After the agent spawns, open a terminal window attached to its tclaude session.">

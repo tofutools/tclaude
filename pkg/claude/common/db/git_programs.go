@@ -155,7 +155,7 @@ func ListGitPrograms(allowed bool) ([]*GitProgram, error) {
 		where = `allowed_at <> 0 ORDER BY allowed_at DESC, id DESC`
 	}
 	rows, err := d.Query(`SELECT id, repo, kind, name, fingerprint, origin, x'', file, x'', refused, found_at, seen_at, allowed_at
-		FROM git_programs WHERE ` + where)
+		FROM git_programs WHERE repo <> '' AND ` + where)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func GetGitProgram(id int64) (p, before *GitProgram, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err = scanGitProgram(d.QueryRow(`SELECT `+gitProgramColumns+` FROM git_programs WHERE id = ?`, id))
+	p, err = scanGitProgram(d.QueryRow(`SELECT `+gitProgramColumns+` FROM git_programs WHERE id = ? AND repo <> ''`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	} else if err != nil {
@@ -201,7 +201,7 @@ func AllowGitProgram(id int64, fingerprint string, now time.Time) (*GitProgram, 
 		return nil, err
 	}
 	p, err := scanGitProgram(d.QueryRow(`UPDATE git_programs SET allowed_at = CASE allowed_at WHEN 0 THEN ? ELSE allowed_at END
-		WHERE id = ? AND fingerprint = ? AND refused = '' RETURNING `+gitProgramColumns, now.Unix(), id, fingerprint))
+		WHERE id = ? AND repo <> '' AND fingerprint = ? AND refused = '' RETURNING `+gitProgramColumns, now.Unix(), id, fingerprint))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -215,9 +215,39 @@ func DisallowGitProgram(id int64) (*GitProgram, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := scanGitProgram(d.QueryRow(`DELETE FROM git_programs WHERE id = ? AND allowed_at <> 0 RETURNING `+gitProgramColumns, id))
+	p, err := scanGitProgram(d.QueryRow(`DELETE FROM git_programs WHERE id = ? AND repo <> '' AND allowed_at <> 0 RETURNING `+gitProgramColumns, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	return p, err
+}
+
+// The operator's switch for running all of them without asking is an approval of its own: a row that names
+// no repository, there while it is on. So it is off on a new machine, also after a restore.
+const gitProgramsWithoutAsking = "without_asking"
+
+// GitProgramsWithoutAsking says whether the switch is on.
+func GitProgramsWithoutAsking() (on bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	err = d.QueryRow(`SELECT EXISTS (SELECT 1 FROM git_programs WHERE repo = '' AND kind = ? AND name = '' AND fingerprint = '' AND allowed_at <> 0)`,
+		gitProgramsWithoutAsking).Scan(&on)
+	return on, err
+}
+
+// SetGitProgramsWithoutAsking turns the switch on or off.
+func SetGitProgramsWithoutAsking(on bool, now time.Time) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	if !on {
+		_, err = d.Exec(`DELETE FROM git_programs WHERE repo = '' AND kind = ?`, gitProgramsWithoutAsking)
+		return err
+	}
+	_, err = d.Exec(`INSERT INTO git_programs (repo, kind, name, fingerprint, origin, content, file, file_content, refused, found_at, seen_at, allowed_at)
+		VALUES ('', ?1, '', '', '', x'', '', x'', '', ?2, ?2, ?2) ON CONFLICT DO NOTHING`, gitProgramsWithoutAsking, now.Unix())
+	return err
 }

@@ -50,6 +50,32 @@ has to name its work tree once, or tclaude makes no worktree of it:
 `git config core.worktree <path of the work tree>`. Linked worktrees and
 submodules say so by themselves.
 
+### Hooks and filters of the repository
+
+When tclaude itself runs git (a worktree for an agent, a pull or sync from the
+dashboard), that happens outside the sandbox, with your rights. A hook, or a
+filter, SSH command or LFS setting from the repository's own config, runs there
+only once you allow it:
+
+- What was left out is named where it happens, with **Look and allow**: in the
+  form for a new agent before you start it, in the git dialog, and in the answer
+  of `tclaude agent spawn` (`git_left_out` with `--json`). Nothing waits for it.
+- The dialog shows the whole content, what changed since you last allowed it, and
+  what it seems to call besides itself, which your approval doesn't cover.
+- An approval is for that repository, with all its worktrees, and exactly that
+  content. Changed content is off again. What is longer than 64 KiB or isn't
+  text can't be allowed.
+- Only you can allow it, in the dashboard of the machine that has the repository:
+  no agent and no linked machine can.
+- **Config → Git & forges** lists what waits for you, and what is allowed, with **Take back**.
+- If your agents run without a sandbox anyway, **Run repositories' hooks and
+  filters without asking** in the same place turns the question off for all repositories.
+  It is off by default; whoever can write in a repository then decides what runs
+  there with your rights.
+
+Your own git settings (`~/.gitconfig`, `/etc/gitconfig`) count as before, and
+Git LFS's usual setup isn't asked about.
+
 Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
 `tclaude worktree add` on your command line, not for worktrees that the daemon
 makes. A filter of your own `~/.gitconfig` runs in an empty folder, not in the new

@@ -367,6 +367,9 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"steward", "handover"}, verb: "steward.handover", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "step-down"}, verb: "steward.step-down", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "roster", "remove"}, verb: "steward.roster-remove", describe: describeStewardHandover},
+	{method: http.MethodPut, segs: []string{"git-programs", "without-asking"}, verb: "git-program.without-asking"},
+	{method: http.MethodPost, segs: []string{"git-programs", "{id}", "allow"}, verb: "git-program.allow"},
+	{method: http.MethodDelete, segs: []string{"git-programs", "{id}"}, verb: "git-program.take-back"},
 	// The create and renew responses hold a credential, so neither side of
 	// these is ever buffered.
 	{method: http.MethodPost, segs: []string{"external-stewards"}, verb: "external-steward.create", pathOnly: true},
