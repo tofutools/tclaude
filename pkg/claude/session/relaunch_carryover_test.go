@@ -521,3 +521,43 @@ func TestLaunchCarryoverFlagsExist(t *testing.T) {
 		assert.NotNil(t, flags.Lookup(field.flag), "session new has no --%s flag", field.flag)
 	}
 }
+
+// A resume replays the approval posture it was launched with, which is why the
+// confinement check lets it through. Naming another posture is a new decision
+// and gets no such pass: `-r ID --ask-for-approval auto-approve` on a Vibe
+// conversation recorded under smart-approve must meet the sandbox rule.
+func TestApplyRecordedLaunchPosture_FlagsAChangedApprovalPosture(t *testing.T) {
+	cwd := carryoverTestHome(t)
+	seedResumableConv(t, cwd, fullClaudePosture()) // recorded: plan
+
+	for _, tc := range []struct {
+		name     string
+		approval string
+		explicit explicitLaunchFields
+		changed  bool
+	}{
+		{name: "omitted, carried from the record", changed: false},
+		{name: "the recorded posture named again", approval: "plan", explicit: explicitLaunchFields{"ask-for-approval": true}, changed: false},
+		{name: "another posture", approval: "bypassPermissions", explicit: explicitLaunchFields{"ask-for-approval": true}, changed: true},
+		{name: "another posture from a programmatic caller", approval: "acceptEdits", changed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := &NewParams{Resume: carryoverConvID, Dir: cwd, Approval: tc.approval}
+			require.NoError(t, applyRecordedLaunchPosture(params, tc.explicit))
+			assert.Equal(t, tc.changed, params.approvalChangedOnResume)
+		})
+	}
+}
+
+func TestApplyRecordedLaunchPosture_ApprovalOnAnUnrecordedResumeIsANewDecision(t *testing.T) {
+	cwd := carryoverTestHome(t)
+	seedResumableConv(t, cwd, nil)
+
+	params := &NewParams{Resume: carryoverConvID, Dir: cwd}
+	require.NoError(t, applyRecordedLaunchPosture(params, explicitLaunchFields{}))
+	assert.False(t, params.approvalChangedOnResume, "a bare resume of a legacy row stays a continuation")
+
+	params = &NewParams{Resume: carryoverConvID, Dir: cwd, Approval: "auto"}
+	require.NoError(t, applyRecordedLaunchPosture(params, explicitLaunchFields{"ask-for-approval": true}))
+	assert.True(t, params.approvalChangedOnResume, "nothing recorded to replay")
+}

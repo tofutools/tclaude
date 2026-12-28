@@ -144,6 +144,11 @@ type NewParams struct {
 	// profile only fills what the conversation never recorded. Internal state,
 	// not a CLI parameter.
 	recordedLaunchFlags map[string]bool
+	// approvalChangedOnResume is set when a resume names an approval posture
+	// other than the one the conversation recorded (or one it never recorded).
+	// That is a new decision, not a replay, so it gets no continuation pass
+	// from the confinement check. Internal state, not a CLI parameter.
+	approvalChangedOnResume bool
 	// typedLaunchFlags are the flags the caller typed, so a resume can record
 	// them as the agent's explicit values. Internal state, not a CLI parameter.
 	typedLaunchFlags explicitLaunchFields
