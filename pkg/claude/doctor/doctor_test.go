@@ -23,6 +23,8 @@ func fakeProbes(onPath map[string]bool, sandboxDefault string, decided bool) Pro
 		TclaudeLayerAvailability: func() error { return nil },
 		CopilotPosture:           func(*harness.Harness) error { return nil },
 		StatusBarInstalled:       func() bool { return true },
+		GitConfinement:           func() error { return nil },
+		GitAttributes:            func() error { return nil },
 		OSRelease:                func() map[string]string { return map[string]string{"ID": "ubuntu"} },
 	}
 }
@@ -60,6 +62,19 @@ func TestMissingBwrapBlocksOnlyWhenTheLayerIsTheDefault(t *testing.T) {
 
 	optional := byID(Run(fakeProbes(map[string]bool{"tmux": true}, "harness", true)))["bwrap"]
 	assert.Equal(t, SeverityInfo, optional.Severity, "a backend nobody chose is not a fault")
+}
+
+func TestGitNotConfinedIsForInformation(t *testing.T) {
+	p := fakeProbes(map[string]bool{"tmux": true, "bwrap": true}, "harness", true)
+	assert.Equal(t, SeverityOK, byID(Run(p))["git-confined"].Severity)
+	p.GitAttributes = func() error { return errors.New("no filters") }
+	half := byID(Run(p))["git-confined"]
+	assert.Equal(t, SeverityInfo, half.Severity)
+	assert.Contains(t, half.Detail, "no filters")
+	p.GitConfinement = func() error { return errors.New("too old") }
+	check := byID(Run(p))["git-confined"]
+	assert.Equal(t, SeverityInfo, check.Severity, "git runs all the same")
+	assert.Contains(t, check.Detail, "too old")
 }
 
 func TestNoHarnessInstalledIsBlocking(t *testing.T) {

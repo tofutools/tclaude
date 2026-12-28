@@ -1,0 +1,30 @@
+//go:build !linux && !darwin
+
+package confine
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+// Available says whether Command can work here.
+func Available() error { return ErrUnavailable }
+
+// AttributesAvailable says whether files' modes, owners and times stay alone.
+func AttributesAvailable() error { return ErrUnavailable }
+
+func openFolder(path string) (*os.File, error) { return os.Open(path) }
+
+func pathOf(folder *os.File) (string, error) { return filepath.EvalSymlinks(folder.Name()) }
+
+func mkdirIn(folder *os.File, name string) error {
+	return os.Mkdir(filepath.Join(folder.Name(), name), 0o777)
+}
+
+func openBelow(*os.File, []string) (*os.File, error) { return nil, ErrUnavailable }
+
+func command(*exec.Cmd, []*Folder) error { return ErrUnavailable }
+
+// RunHelper is for Linux only.
+func RunHelper([]string) error { return ErrUnavailable }
