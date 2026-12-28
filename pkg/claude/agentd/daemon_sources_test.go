@@ -13,7 +13,7 @@ import (
 func daemonSourceFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	for _, dir := range []string{".", "../daemon/core", "../daemon/chat", "../daemon/processes", "../daemon/processseam"} {
+	for _, dir := range []string{".", "../daemon/core", "../daemon/chat", "../daemon/processes", "../daemon/processseam", "../daemon/taskboard", "../daemon/taskboardseam"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		require.NoError(t, err)
 		before := len(out)
