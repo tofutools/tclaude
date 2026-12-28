@@ -522,7 +522,8 @@ last edited by, assigned to, and the comment count.
 - **Mail.** A comment by someone else mails the task's assignee. It also
   mails the agent that created the task, when an agent did. A board may change
   who is mailed, or turn comment mail off ([the board's
-  messages](#the-boards-messages)).
+  messages](#the-boards-messages)). `comment add` names those who got it, so
+  that nobody sends them the same news a second time.
 - Commenting needs `taskboard.write`, or `taskboard.own` on your own group's
   board. Reading the stream needs `taskboard.read`.
 

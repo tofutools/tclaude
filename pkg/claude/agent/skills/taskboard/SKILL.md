@@ -69,6 +69,9 @@ tclaude agent taskboard release tk_1a2b3c4d   # give it back without a report
   oldest first. A `[taskboard] … comment by …` mail means someone commented on a task you hold
   or created; answer with `comment add`. You can edit or remove only your own comments
   (`comment edit|rm tk_… #id`).
+- A comment goes as a message to the agent that has the task and the one that made it, and a report to
+  whoever assigned it, by itself. So don't send them the same again with `agent message`: it wakes them
+  twice. `comment add` names who got it. Anybody else you want to tell you can still write to.
 - You can take any open, unassigned task, an idea included. A task assigned to
   someone else is theirs: ask whoever leads the group to reassign it.
 - A task can be given to you without being started: `[taskboard] an idea for
