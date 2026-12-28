@@ -1112,7 +1112,10 @@ in a tmux pane. Support started at the minimum bar from
   the window it measures against only after the first. Vibe's hooks leave
   some gaps: an approved tool shows the approval wait until it finishes, a
   failed turn settles idle, and an interrupted turn keeps its last status
-  until the next prompt. Exit is still detected by the reaper's tmux/PID
+  until the next prompt. Vibe sends approval and question notices in the
+  background, so in rare cases one lands after a quickly answered dialog has
+  closed; the agent then shows as waiting, and tclaude holds messages to it,
+  until Vibe's next hook. Exit is still detected by the reaper's tmux/PID
   liveness, since a killed Vibe reports no session end.
 - **Process name.** `vibe` is a launcher that execs a bundled native
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets

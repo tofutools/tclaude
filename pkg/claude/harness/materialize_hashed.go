@@ -90,7 +90,11 @@ func pruneHashedDir(dir string, names []string) error {
 	return nil
 }
 
-var hashedTempFileRe = regexp.MustCompile(`^\.tclaude-[0-9]+\.tmp$`)
+// hashedTempFileRe matches an in-flight write that another launch is still
+// to rename into place: this writer's, and the `.tclaude-pi-<n>.ts` of the
+// pi writer before it, which may still run beside this one during an
+// upgrade and shares the pi cache directory.
+var hashedTempFileRe = regexp.MustCompile(`^\.tclaude-(?:[0-9]+\.tmp|pi-[0-9]+\.ts)$`)
 
 func materializeHashedFile(dir, name string, source []byte) error {
 	// The hash directory and every directory below it must be real

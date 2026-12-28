@@ -133,7 +133,8 @@ func TestVibeStatus_TurnLifecycleModelAndContext(t *testing.T) {
 // /clear does.
 func TestVibeStatus_ClearMovesTheAgentToTheNewSession(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	t.Setenv("VIBE_HOME", testutil.CanonicalTempDir(t))
+	vibeHome := testutil.CanonicalTempDir(t)
+	t.Setenv("VIBE_HOME", vibeHome)
 	f := newFlow(t)
 	f.HaveGroup("crew")
 	resp := f.AsHuman().SpawnWith("crew", map[string]any{"name": "mistral", "harness": "vibe"})
@@ -148,6 +149,18 @@ func TestVibeStatus_ClearMovesTheAgentToTheNewSession(t *testing.T) {
 		return m
 	}
 	vibeHook(t, resp.Label, event("session_start", old, "source", "startup", "model", "mistral-large-4-0"))
+	dir := filepath.Join(vibeHome, "logs", "session", "unified", old)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "generations", "0000000000000003"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "CURRENT"),
+		[]byte(`{"generation":"0000000000000003","session_id":"`+old+`"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "generations", "0000000000000003", "runtime-state.json"),
+		[]byte(`{"core_settings":{"context":{"model_facts":{"compaction_threshold":400000,"context_window":1048576}}}}`), 0o600))
+	vibeHook(t, resp.Label, event("post_llm", old, "agent_name", "default", "usage", map[string]any{"total_tokens": 300_000}))
+	mux := agentd.BuildDashboardHandlerForTest()
+	a := findDashAgent(fetchDashSnapshot(t, mux), old)
+	require.NotNil(t, a)
+	assert.InDelta(t, 75.0, a.State.ContextPct, 1e-9)
+
 	vibeHook(t, resp.Label, event("session_end", old, "reason", "clear"))
 	vibeHook(t, resp.Label, event("session_start", fresh, "source", "clear", "model", "mistral-large-4-0"))
 
@@ -156,4 +169,9 @@ func TestVibeStatus_ClearMovesTheAgentToTheNewSession(t *testing.T) {
 	require.NotNil(t, m, "the cleared agent is a member under its new session id; got %+v", members)
 	assert.True(t, m.Online)
 	assert.Nil(t, findMember(members, old), "the old session id leaves the roster")
+
+	a = findDashAgent(fetchDashSnapshot(t, mux), fresh)
+	require.NotNil(t, a)
+	assert.Zero(t, a.State.ContextPct, "the cleared conversation's meter does not carry over")
+	assert.Zero(t, a.State.TokensInput)
 }

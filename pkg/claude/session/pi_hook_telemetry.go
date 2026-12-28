@@ -42,6 +42,16 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 		state.ID == "" || input.AgentID != "" {
 		return
 	}
+	// A /clear starts a new conversation in the same pane, under the same
+	// session row: the previous conversation's meter and nudge ladder must
+	// not carry over. The new one reports its own on its first response.
+	// This runs before the conversation check below: the session row moves
+	// to the new conversation only after this hook is applied.
+	if input.HookEventName == "SessionStart" && input.Source == "clear" {
+		if err := db.ResetCompact(state.ID); err != nil {
+			slog.Warn("hook telemetry: failed to reset context after /clear", "session_id", state.ID, "error", err, "module", "hooks")
+		}
+	}
 	if state.ConvID != "" && input.ConvID != "" && input.ConvID != state.ConvID {
 		return
 	}

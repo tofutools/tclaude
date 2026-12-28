@@ -181,3 +181,32 @@ func TestPiSpawnerAskLoadsThePermissionExtension(t *testing.T) {
 		t.Fatalf("auto loads the permission extension: %s", cmd)
 	}
 }
+
+// The pi writer before the shared materializer named its in-flight file
+// .tclaude-pi-<n>.ts. During an upgrade both can run against the same cache,
+// so pruning must leave the older writer's file for it to rename.
+func TestMaterializePiExtensionKeepsTheOlderWritersInFlightFile(t *testing.T) {
+	withPiExtensionCache(t)
+	path, err := MaterializePiExtension()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(path)
+	legacy := filepath.Join(dir, ".tclaude-pi-4242.ts")
+	stray := filepath.Join(dir, "stray.ts")
+	for _, p := range []string{legacy, stray} {
+		if err := os.WriteFile(p, []byte("partial"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := MaterializePiExtension(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("the older writer's in-flight file is its own to finish: %v", err)
+	}
+	if _, err := os.Lstat(stray); !os.IsNotExist(err) {
+		t.Fatalf("anything else is pruned, got %v", err)
+	}
+}

@@ -21,8 +21,12 @@ import (
 // hooks run the hook callback named by VibeHookBinEnvVar.
 //
 // Not under the private data directory: tclaude's sandbox hides that from the
-// pane, and the pane is where Vibe loads the plugin. tclaude's sandbox mounts
-// the hash directory read-only.
+// pane, and the pane is where Vibe loads the plugin. Vibe does not run under
+// tclaude's sandbox yet, so the read-only files guard against accidents, not
+// against a process running as the same user: such a process can replace the
+// directory, but it can also write ~/.vibe/hooks.toml, which every Vibe
+// session loads. When Vibe joins the sandbox, the hash directory must be
+// mounted read-only into the pane, as pi's is.
 
 //go:embed vibeplugin/plugin.json
 var vibePluginManifest []byte
@@ -55,8 +59,7 @@ var vibePluginCacheDir = func() (string, error) {
 
 // MaterializeVibeStatusPlugin writes the embedded status plugin and returns
 // the .vibe directory that holds it. Its parent is the directory a launch
-// adds with `--add-dir` (VibeStatusAddDir), and the directory tclaude's
-// sandbox mounts read-only.
+// adds with `--add-dir` (VibeStatusAddDir).
 func MaterializeVibeStatusPlugin() (string, error) {
 	root, err := vibePluginCacheDir()
 	if err != nil {
