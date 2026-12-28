@@ -6,6 +6,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 )
 
 // Who is let into a channel as it is made (docs/chat-reference.md "Who is in it from the start"). The
@@ -173,7 +174,7 @@ func chatAddOneFirst(by chatCaller, c *db.ChatChannel, id string) (added bool, r
 		return false, ""
 	}
 	who := agentHere(conv, id)
-	if chatDenied(httpRequestAsAgent(conv), who, PermChatRead, chatContext(c)) {
+	if need.Rights.Denied(need.Who.AskAs(conv), who, PermChatRead, chatseam.In(c)) {
 		return false, "a deny of " + PermChatRead + " covers the channel"
 	}
 	inGroup, err := chatInGroup(who, c.GroupID)

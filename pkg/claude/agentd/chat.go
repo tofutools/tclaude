@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -75,9 +76,9 @@ func registerChatRoutes(mux *http.ServeMux) {
 	}
 }
 
-func registerDashboardChatRoutes(mux *http.ServeMux) {
+func registerDashboardChatRoutes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	for _, route := range chatRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(chatRoute(route.handler)))
+		mux.HandleFunc(route.pattern, wrap(chatRoute(route.handler)))
 	}
 }
 
@@ -673,7 +674,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 			return
 		}
 		if !by.Operator() {
-			if _, ok := requirePermission(w, r, PermChatChannelsCreateUngrouped, ActionContext{Count: 1}); !ok {
+			if _, ok := need.Rights.Require(w, r, PermChatChannelsCreateUngrouped, chatseam.About{Making: true}); !ok {
 				return
 			}
 		}
@@ -711,11 +712,11 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	core.SetAuditGroup(r, g.Name)
 	if !by.Operator() {
 		// Count 1 asks for the right; how many are allowed is asked with the channel.
-		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g, ActionContext{Count: 1}); !ok {
+		if _, ok := need.Rights.RequireGroup(w, r, PermChatChannelsCreate, g, chatseam.About{Making: true}); !ok {
 			return
 		}
 	}
-	if !requireGroupActive(w, g) {
+	if !need.Rights.GroupActive(w, g) {
 		return
 	}
 	in := by.Operator()
@@ -737,7 +738,7 @@ func chatMakeChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *d
 	if g != nil {
 		slug = PermChatChannelsCreate
 	}
-	ownLimit, held, err := chatOwnLimit(r, by, g, cfg)
+	ownLimit, held, err := need.Rights.OwnLimit(r, by, g, cfg)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -815,7 +816,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 				g, groupErr = db.GetAgentGroupByID(c.GroupID)
 			}
 			if groupErr == nil && (g != nil || c.Ungrouped) {
-				ownLimit, _, groupErr = chatOwnLimit(r, by, g, cfg)
+				ownLimit, _, groupErr = need.Rights.OwnLimit(r, by, g, cfg)
 			}
 			if groupErr != nil {
 				writeChatError(w, groupErr)

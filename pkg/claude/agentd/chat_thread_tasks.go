@@ -63,7 +63,7 @@ func chatRequestOf(by chatCaller) *http.Request {
 	if !by.Agent() {
 		return nil
 	}
-	return httpRequestAsAgent(by.Conv)
+	return need.Who.AskAs(by.Conv)
 }
 
 // changeChatThreadTask links a board task to a thread, or takes it off. The caller can post
@@ -164,7 +164,7 @@ func taskboardChatCaller(r *http.Request) (chatCaller, bool) {
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return chatCaller{}, false
 	}
-	by, err := chatCallerOf(r)
+	by, err := need.Who.CallerOf(r)
 	return by, err == nil && by.Here()
 }
 

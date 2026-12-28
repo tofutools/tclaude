@@ -288,7 +288,7 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 		if g == nil || !chatReadsBoard(r, by, g) {
 			continue
 		}
-		views, err := taskboardViews(r, g.Name, its)
+		views, err := need.Boards.Tasks(r, g.Name, its)
 		if err != nil {
 			return nil, err
 		}
@@ -306,9 +306,9 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 func chatReadsBoard(r *http.Request, by chatCaller, g *db.AgentGroup) bool {
 	if from, ok := db.ParseChatElsewhere(by.ID); ok && by.OperatorElsewhere() {
 		// Not for its agents: whether one may read a board, their machine asks at the board's routes.
-		return peerTaskboardReads(from.Machine, g.ID)
+		return need.Boards.MachineSees(from.Machine, g.ID)
 	}
-	return by.Operator() || by.Agent() && agentReadsTaskboard(r, by.Conv, g)
+	return by.Operator() || by.Agent() && need.Boards.Reads(r, by.Conv, g)
 }
 
 func chatTaskView(v core.TaskboardTaskView, columns []core.TaskboardColumnView) chatTaskJSON {

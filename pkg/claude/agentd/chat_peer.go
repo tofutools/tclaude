@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -38,7 +40,7 @@ var chatPeerSearchTime = 2 * time.Second
 
 // peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
 // is the group's identity (grp_…), and so is what stands for it among the agent's groups.
-var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
+var peerChatRoutes = map[string]chatseam.PeerRoute{
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
 	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
@@ -50,6 +52,28 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"POST /v1/groups/{name}/chat/files/piece": handlePeerChatFilePiece,
 	"POST /v1/groups/{name}/chat/reactions":   handlePeerChatReaction,
 	"POST /v1/groups/{name}/chat/threads":     handlePeerChatThreadState,
+}
+
+// chatPeerAdmits counts what a machine asks for, and refuses what is over a limit.
+func chatPeerAdmits(w http.ResponseWriter, r *http.Request, machine string) bool {
+	if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
+		if !chatPeerSentPieces.allow(machine) {
+			chatPeerLimited(w, fmt.Sprintf("has sent pieces of files here %d times in the last minute", chatPeerSentPiecesPerMinute), time.Minute)
+			return false
+		}
+	} else if strings.HasSuffix(r.URL.Path, "/chat/files") {
+		if !chatPeerPieces.allow(machine) {
+			chatPeerLimited(w, fmt.Sprintf("has asked for files here %d times in the last minute", chatPeerPiecesPerMinute), time.Minute)
+			return false
+		}
+	} else if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
+		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
+		return false
+	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
+		chatPeerLimited(w, fmt.Sprintf("has tried to post or react here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
+		return false
+	}
+	return true
 }
 
 // chatPeerQuery refuses what a route doesn't know, rather than answer something else than was
@@ -394,7 +418,7 @@ func chatPeerMayWake(w http.ResponseWriter, machine string, wakes int) bool {
 		writeError(w, http.StatusConflict, "too_many_wakes", fmt.Sprintf("a post from another machine reaches %d agents at most, and this one would reach more; nothing is stored, name fewer", core.FedInboundMailPerMinute))
 		return false
 	}
-	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(machine, wakes) {
+	if wakes > 0 && !need.Machines.Take(machine, wakes) {
 		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", core.FedInboundMailPerMinute), time.Minute)
 		return false
 	}

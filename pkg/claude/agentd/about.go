@@ -65,7 +65,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 			return
 		}
 		if !by.Here() {
-			refuseChatCaller(w, r, by, PermSelfAbout)
+			theChat.Reads.Refuse(w, r, by, PermSelfAbout)
 			return
 		}
 		of := aboutOf{by: by}
@@ -92,7 +92,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 			}
 			shown := of.participant != "" && (of.by.Operator() || of.participant == of.by.ID)
 			if of.participant != "" && !shown {
-				shows, err := peersShownTo(r, of.by)
+				shows, err := theChat.Reads.ShownTo(r, of.by)
 				if err != nil {
 					writeError(w, http.StatusInternalServerError, "io", err.Error())
 					return
@@ -324,5 +324,5 @@ func handleAboutPicture(w http.ResponseWriter, r *http.Request, of aboutOf) {
 // isOperatorsName: the word means the operator, by the name that they gave themselves too,
 // or as they are shown.
 func isOperatorsName(word string) bool {
-	return slices.Contains(chatOperatorNames(), chatFold(strings.TrimSpace(word)))
+	return slices.Contains(theChat.Reads.Operators(), agentwire.ChatFold(strings.TrimSpace(word)))
 }

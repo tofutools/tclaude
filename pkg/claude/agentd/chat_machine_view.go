@@ -29,8 +29,8 @@ type chatMachineView struct {
 
 func newChatMachineView(g chatGroupThere, by chatCaller) *chatMachineView {
 	v := &chatMachineView{machine: g.peer.InstanceID, ref: core.ChatMachineRef(g.peer), group: g, by: by}
-	if id, err := federationIdentity(); err == nil {
-		v.ours = id.ID()
+	if id, err := need.Machines.OwnID(); err == nil {
+		v.ours = id
 	}
 	return v
 }

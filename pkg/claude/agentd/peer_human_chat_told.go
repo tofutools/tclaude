@@ -51,14 +51,14 @@ func tellOfPeerHumanChat() error {
 	if err != nil || !told {
 		return err // told is false when one was changed meanwhile: the next time
 	}
-	dispatchHumanMessageNotification("", from, "", subject, body)
+	need.Mail.TellOperator("", from, "", subject, body)
 	return nil
 }
 
 // handleFederationPeerHumanChat reads (GET ?peer=) or sets (POST {instance, off}) whether a linked
 // machine may see what waits for the operator in the chat, beside its rights.
 func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
-	if !requireHuman(w, r, "manage what a peer sees of the chat that waits for you") {
+	if !need.Rights.RequireHuman(w, r, "manage what a peer sees of the chat that waits for you") {
 		return
 	}
 	ref := r.URL.Query().Get("peer")
@@ -90,7 +90,7 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "io", "could not read it")
 		return
 	}
-	reads, answers := fedPeerHoldsSomewhere(peer.InstanceID, PermHumanChatRead), fedPeerHoldsSomewhere(peer.InstanceID, PermHumanChatAnswer)
+	reads, answers := need.Machines.HoldsSomewhere(peer.InstanceID, PermHumanChatRead), need.Machines.HoldsSomewhere(peer.InstanceID, PermHumanChatAnswer)
 	why := ""
 	switch {
 	case is.Off:

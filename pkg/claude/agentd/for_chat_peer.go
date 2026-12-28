@@ -2,15 +2,12 @@ package agentd
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -18,7 +15,7 @@ import (
 // requests are.
 
 func addPeerChatRules(rules map[string]peerViewRule) {
-	for pattern, handler := range peerChatRoutes {
+	for pattern, handler := range theChat.Routes.Peer() {
 		rule := peerViewRule{feature: "groups.chat", requires: PermChatRead, group: true, byLink: true}
 		serve := func(w http.ResponseWriter, r *http.Request, v *peerView, _ peerViewRule) {
 			servePeerChat(w, r, v, handler)
@@ -34,28 +31,14 @@ func addPeerChatRules(rules map[string]peerViewRule) {
 
 // servePeerChat finds out who asks and for which group. Without a link that opens the group's
 // channels nothing is there, whatever the reason.
-func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup)) {
+func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler chatseam.PeerRoute) {
 	nothing := func() { writeError(w, http.StatusNotFound, "not_found", "object not found") }
 	if !chatMachinesOn() {
 		nothing()
 		return
 	}
 	machine := v.peer.InstanceID
-	if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
-		if !chatPeerSentPieces.allow(machine) {
-			chatPeerLimited(w, fmt.Sprintf("has sent pieces of files here %d times in the last minute", chatPeerSentPiecesPerMinute), time.Minute)
-			return
-		}
-	} else if strings.HasSuffix(r.URL.Path, "/chat/files") {
-		if !chatPeerPieces.allow(machine) {
-			chatPeerLimited(w, fmt.Sprintf("has asked for files here %d times in the last minute", chatPeerPiecesPerMinute), time.Minute)
-			return
-		}
-	} else if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
-		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
-		return
-	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
-		chatPeerLimited(w, fmt.Sprintf("has tried to post or react here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
+	if !theChat.Routes.PeerAdmits(w, r, machine) {
 		return
 	}
 	// The authority holds no gate: what asks for a right on the way is refused.
@@ -63,15 +46,15 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	r = withPeerChatAuthority(r, a)
 	by, err := chatCallerOf(r)
 	if err != nil {
-		writeChatError(w, err)
+		theChat.Routes.Error(w, err)
 		return
 	}
 	if v.agent != nil {
 		by.Name = v.agent.Name
 	}
-	g, err := chatGroupForMachine(by, r.PathValue("name"))
+	g, err := theChat.Routes.PeerGroup(by, r.PathValue("name"))
 	if err != nil {
-		writeChatError(w, err)
+		theChat.Routes.Error(w, err)
 		return
 	}
 	if g == nil {
@@ -109,9 +92,15 @@ func startsForOperatorElsewhere(r *http.Request) bool {
 }
 
 func addPeerHumanChatRules(rules map[string]peerViewRule) {
-	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, summary: true, serve: servePeerHumanChat(peerHumanChatList)}
-	rules["GET /api/human-chat/thread"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatThread)}
-	rules["POST "+core.PeerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
+	for pattern, route := range theChat.Routes.PeerHuman() {
+		rule := peerViewRule{feature: "human.chat", requires: route.Holds, group: true, humanChat: true, summary: route.Summary}
+		if route.Write {
+			rule.feature, rule.write = "human.chat.answer", servePeerHumanChat(route)
+		} else {
+			rule.serve = servePeerHumanChat(route)
+		}
+		rules[pattern] = rule
+	}
 }
 
 // peerHumanChatHolds reports whether the machine's operator holds the right for the channel.
@@ -122,22 +111,26 @@ func peerHumanChatHolds(peer, slug string, c *db.ChatChannel) bool {
 	return fedPeerAllows(peer, c.GroupID, slug)
 }
 
-func servePeerHumanChat(handler func(http.ResponseWriter, *http.Request, *peerView, chatCaller)) func(http.ResponseWriter, *http.Request, *peerView, peerViewRule) {
+func servePeerHumanChat(route chatseam.PeerHumanRoute) func(http.ResponseWriter, *http.Request, *peerView, peerViewRule) {
 	return func(w http.ResponseWriter, r *http.Request, v *peerView, rule peerViewRule) {
 		peer := v.peer.InstanceID
-		if v.agent != nil || !peerHumanChatOpen(peer) || !fedPeerHoldsSomewhere(peer, rule.requires) {
+		if v.agent != nil || !theChat.Routes.PeerHumanOpen(peer) || !fedPeerHoldsSomewhere(peer, rule.requires) {
 			writeError(w, http.StatusForbidden, "permission", "requires "+rule.requires)
 			return
 		}
-		limit, did := chatPeerReads, "read"
-		if r.Method != http.MethodGet {
-			limit, did = chatPeerPosts, "tried to answer"
-		}
-		if !limit.allow(peer) {
-			chatPeerLimited(w, "has "+did+" too often in the last minute", time.Minute)
+		if !theChat.Routes.PeerHumanAdmits(w, r, peer) {
 			return
 		}
-		handler(w, r, v, theOperatorAt(peer, proto.SafeName(peerDisplay(v.peer), false)))
+		var audit chatseam.PeerAudit
+		defer func() {
+			if audit.Group != "" {
+				v.groupName = audit.Group
+			}
+			if audit.Detail != "" {
+				v.auditDetail = audit.Detail
+			}
+		}()
+		route.Serve(w, r, v.peer, &audit, theOperatorAt(peer, proto.SafeName(peerDisplay(v.peer), false)))
 	}
 }
 

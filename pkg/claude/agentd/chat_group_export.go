@@ -17,13 +17,13 @@ import (
 // groupChatForExport returns what the export takes of the group's chat, nil for nothing,
 // and what to say about it. Without the chat, and for another machine, it says nothing.
 func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, string, error) {
-	if !chatEnabled() || requestFromPeerNode(r) {
+	if !chatEnabled() || need.Who.FromPeerNode(r) {
 		return nil, "", nil
 	}
 	if core.QueryFalse(r.URL.Query().Get("chat")) {
 		return nil, "left out", nil
 	}
-	by, err := chatCallerOf(r)
+	by, err := need.Who.CallerOf(r)
 	if err != nil || !by.Here() {
 		return nil, "", err
 	}
@@ -63,16 +63,16 @@ func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, s
 }
 
 // settleImportChat checks the chat that a file brings, or takes it out and says why.
-func settleImportChat(exp *groupexport.Export, keep importKeep) (warnings []string, err error) {
+func settleImportChat(exp *groupexport.Export, without, fromPeer bool) (warnings []string, err error) {
 	if exp.Chat == nil {
 		return nil, nil
 	}
 	why := ""
 	switch {
-	case keep.noChat:
+	case without:
 		exp.Chat = nil
 		return nil, nil
-	case keep.fromPeer:
+	case fromPeer:
 		why = "the chat cannot be reached from another machine"
 	case !chatEnabled():
 		why = "the chat is off here (features.chat)"
@@ -116,11 +116,11 @@ func dropOperatorNames(chat *groupexport.Chat) {
 // requireChatDelete lets only this machine's operator delete a group's chat: it has
 // posts of the operator and of agents outside the group.
 func requireChatDelete(w http.ResponseWriter, r *http.Request) bool {
-	if requestFromPeerNode(r) {
+	if need.Who.FromPeerNode(r) {
 		writeError(w, http.StatusForbidden, "chat_local", "the chat cannot be reached from another machine")
 		return false
 	}
-	return requireHuman(w, r, "delete a group's chat")
+	return need.Rights.RequireHuman(w, r, "delete a group's chat")
 }
 
 // handleGroupChatCounts serves how much deleting the group's chat would delete.

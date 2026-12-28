@@ -524,7 +524,7 @@ func servePeerSpawnOptions(w http.ResponseWriter, r *http.Request, v *peerView, 
 		}
 	}
 	if v.agent == nil {
-		out.Chat = chatPlacesFor(v.peer.InstanceID, g)
+		out.Chat = theChat.Reads.Places(operatorElsewhere(v.peer.InstanceID), g)
 	}
 	v.groupName = g.Name
 	writeJSON(w, 200, out)

@@ -15,8 +15,10 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // A new agent's task as a thread in the chat. The post is the request's initial_message, by
@@ -103,7 +105,7 @@ func chatStartMay(r *http.Request, by chatCaller, at core.ChatStartPlace) (bool,
 	if by.Operator() {
 		return true, nil
 	}
-	if chatDenied(r, by, PermChatPost, chatContext(at.Channel)) {
+	if need.Rights.Denied(r, by, PermChatPost, chatseam.In(at.Channel)) {
 		return false, nil
 	}
 	may, err := chatHolds(r, by, PermChatPost, at.Channel)
@@ -126,7 +128,7 @@ type chatStart struct {
 	// profile is the spawn profile that the request names.
 	profile string
 	// asked is the stored request of a linked machine that the agent is started for, nil for none.
-	asked *chatStartAsked
+	asked *chatseam.StartAsked
 
 	mu     sync.Mutex
 	begun  bool
@@ -138,48 +140,46 @@ type chatStart struct {
 // that the request names and that cannot be had is refused. The group's default never is, nor
 // is a channel when the spawn waited in the queue: the agent then gets the text directly, and
 // the answer says why.
-func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request) *spawnFailure {
-	if asked, ok := r.Context().Value(chatStartAskedKey{}).(*chatStartAsked); ok {
+func resolveChatStart(w http.ResponseWriter, r *http.Request, s chatseam.Spawn) (*chatStart, *spawnFailure) {
+	if asked := s.Asked; asked != nil {
 		// Whoever approves it lends no right: r is theirs.
-		return req.resolveChatStartThere(chatStartRequest(asked.by), asked.by, asked)
+		return resolveChatStartThere(need.Who.StartAs(asked.By), asked.By, s, asked)
 	}
-	body := &req.body
+	body := s.Body
 	thread := strings.TrimSpace(body.ChatThread) != ""
 	explicit := thread || strings.TrimSpace(body.ChatChannel) != ""
-	origin, _ := r.Context().Value(spawnQueueOriginKey{}).(string)
-	replay := spawnQueueReplayFrom(r) != nil
-	refuse := func(status int, code, why string) *spawnFailure {
-		return &spawnFailure{Status: status, Kind: code, Msg: why}
+	refuse := func(status int, code, why string) (*chatStart, *spawnFailure) {
+		return nil, &spawnFailure{Status: status, Kind: code, Msg: why}
 	}
-	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
-		if chatMachinesOn() && startsForOperatorElsewhere(r) && (origin != "" || replay) && !req.externalSpawn {
-			return req.resolveChatStartThere(r, operatorElsewhere(peerNodeOf(r)), nil)
+	if need.Who.FromPeerNode(r) || need.Who.FromPeerGrant(r) {
+		if chatMachinesOn() && !s.Elsewhere.Nobody() && (s.Queued || s.Replay) && !s.External {
+			return resolveChatStartThere(r, s.Elsewhere, s, nil)
 		}
 		if !explicit {
-			return nil
+			return nil, nil
 		}
 		return refuse(http.StatusBadRequest, "chat_local", "a spawn from another machine cannot say where its thread goes yet")
 	}
 	// Only a request that somebody made is posted: what tclaude starts by itself has no author,
 	// and it would stand there in the operator's name.
-	if origin == "" && !replay || req.externalSpawn {
-		return nil
+	if !s.Queued && !s.Replay || s.External {
+		return nil, nil
 	}
 	// Without a task there is nothing to post. The operator's files are a task too.
-	text := req.requestedTask
-	files := req.spawnerConvID == "" && daemonStaged(req.attachments)
+	text := s.Task
+	files := s.SpawnerConv == "" && daemonStaged(s.Attachments)
 	if text == "" && !files && !thread {
-		return nil
+		return nil, nil
 	}
-	direct := func(why string) {
-		req.chat = &chatStart{begun: true, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: why}}
+	direct := func(why string) (*chatStart, *spawnFailure) {
+		return &chatStart{begun: true, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: why}}, nil
 	}
-	unable := req.chatUnable(req.identity)
+	unable := chatUnable(s)
 	if unable == core.ChatIsOff && !explicit {
-		return nil
+		return nil, nil
 	}
 	if unable == "" {
-		switch runs := req.runsTclaude(); {
+		switch runs := s.Runs(); {
 		case runs == harness.RunsNot:
 			unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
 		case runs == harness.RunsIfAllowed && !explicit:
@@ -190,28 +190,28 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	if unable != "" && thread {
 		return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
 	}
-	by, err := agentHereByConv(req.spawnerConvID)
+	by, err := agentHereByConv(s.SpawnerConv)
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "io", err.Error())
 	}
-	if req.spawnerConvID == "" && callerIsHuman(r) {
+	if s.SpawnerConv == "" && need.Who.IsOperator(r) {
 		by = theOperator()
 	}
 	if !by.Here() {
 		if !explicit {
-			return nil
+			return nil, nil
 		}
 		return refuse(http.StatusForbidden, "auth", "tclaude cannot tell who asks for the agent, so its task cannot be posted in anybody's name")
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body, true)
+	at, err := chatStartPlaceOf(r, by, s.Group, body, true)
 	if unable != "" {
 		// Where no thread was wanted there is nothing to say.
 		if err != nil || at.Channel != nil {
-			direct(unable)
+			return direct(unable)
 		}
-		return nil
+		return nil, nil
 	}
-	soft := at.Default || replay && text != ""
+	soft := at.Default || s.Replay && text != ""
 	// Its name may be news to whoever spawns.
 	place := "the group's channel for tasks"
 	if explicit {
@@ -220,28 +220,25 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	switch {
 	case err != nil && !soft:
 		writeChatError(w, err)
-		return core.ErrSpawnResponseWritten
+		return nil, core.ErrSpawnResponseWritten
 	case err != nil:
-		direct("no thread can be started in " + place)
-		return nil
+		return direct("no thread can be started in " + place)
 	case at.Channel == nil:
-		return nil
+		return nil, nil
 	case soft:
 		may, err := chatStartMay(r, by, at)
 		if err != nil || !may {
-			direct("whoever started it may not post in " + place)
-			return nil
+			return direct("whoever started it may not post in " + place)
 		}
 	default:
 		if !requireChatPost(w, r, by, at.Channel) || at.LetIn && !requireChatManage(w, r, by, at.Channel) {
-			return core.ErrSpawnResponseWritten
+			return nil, core.ErrSpawnResponseWritten
 		}
 	}
 	if err := db.CheckChatBody(text, files || thread); err != nil {
 		return refuse(http.StatusBadRequest, "invalid_initial_message", err.Error())
 	}
-	req.chat = &chatStart{at: at, by: by, text: text, files: files, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
-	return nil
+	return &chatStart{at: at, by: by, text: text, files: files, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}, nil
 }
 
 // Why there is no thread for whoever is on another machine. Without the right to post it is the
@@ -256,26 +253,26 @@ const (
 // Where they cannot, the agent is started all the same, and gets the task itself. Only one whose
 // task is a thread that is there, and nothing else, is refused. asked is the stored request that
 // the agent is started for, nil for one that they start themselves.
-func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, asked *chatStartAsked) *spawnFailure {
-	body := &req.body
+func resolveChatStartThere(r *http.Request, by chatCaller, s chatseam.Spawn, asked *chatseam.StartAsked) (*chatStart, *spawnFailure) {
+	body := s.Body
 	ref, thread := strings.TrimSpace(body.ChatChannel), strings.TrimSpace(body.ChatThread)
 	if ref != "" && thread != "" {
-		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "chat_channel or chat_thread, not both: a thread is in its channel"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "chat_channel or chat_thread, not both: a thread is in its channel"}
 	}
 	// Files cannot be posted over a link. They stay with the agent.
-	text, profile := req.requestedTask, strings.TrimSpace(body.Profile)
+	text, profile := s.Task, strings.TrimSpace(body.Profile)
 	if asked != nil {
-		text, profile = asked.text, asked.profile
+		text, profile = asked.Text, asked.Profile
 	}
 	if ref == db.ChatStartNone || text == "" && thread == "" {
-		return nil
+		return nil, nil
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body, false)
+	at, err := chatStartPlaceOf(r, by, s.Group, body, false)
 	if err == nil && at.Channel == nil && asked == nil {
-		return nil
+		return nil, nil
 	}
-	unable := req.chatUnable(req.identity)
-	if runs := req.runsTclaude(); unable == "" && runs == harness.RunsNot {
+	unable := chatUnable(s)
+	if runs := s.Runs(); unable == "" && runs == harness.RunsNot {
 		unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
 	} else if unable == "" && runs == harness.RunsIfAllowed && ref == "" && thread == "" {
 		unable = "in its approval mode the agent runs tclaude only if its settings allow that; name a channel or a thread if they do"
@@ -296,23 +293,22 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, a
 		}
 	}
 	if unable != "" && text == "" && asked == nil {
-		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "the agent would have no task: " + unable}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "the agent would have no task: " + unable}
 	} else if unable != "" {
-		req.chat = &chatStart{begun: true, asked: asked, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: unable}}
-		req.chat.keepAsked()
-		return nil
+		direct := &chatStart{begun: true, asked: asked, result: agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: unable}}
+		direct.keepAsked()
+		return direct, nil
 	}
-	req.chat = &chatStart{at: at, by: by, text: text, profile: profile, asked: asked}
-	return nil
+	return &chatStart{at: at, by: by, text: text, profile: profile, asked: asked}, nil
 }
 
 // chatStartMayThere is chatStartMay for by, who is on another machine.
-func chatStartMayThere(r *http.Request, by chatCaller, at core.ChatStartPlace, asked *chatStartAsked) (bool, error) {
+func chatStartMayThere(r *http.Request, by chatCaller, at core.ChatStartPlace, asked *chatseam.StartAsked) (bool, error) {
 	if at.Channel == nil || at.LetIn {
 		return false, nil // nobody lets an agent into a channel from another machine
 	}
-	if asked != nil && asked.groups != nil {
-		if group, err := db.FederationGroupIdentity(at.Channel.GroupID); err != nil || !slices.Contains(asked.groups, group) {
+	if asked != nil && asked.Groups != nil {
+		if group, err := db.FederationGroupIdentity(at.Channel.GroupID); err != nil || !slices.Contains(asked.Groups, group) {
 			return false, err
 		}
 	}
@@ -321,16 +317,16 @@ func chatStartMayThere(r *http.Request, by chatCaller, at core.ChatStartPlace, a
 
 // chatUnable is why the new agent can have no thread, "" when it can. Whether its sandbox and
 // approval mode let it run tclaude is not in it: a popup is written before those are settled.
-func (req *spawnRequest) chatUnable(identity core.LaunchIdentity) string {
+func chatUnable(s chatseam.Spawn) string {
 	switch {
-	case req.h != nil && req.h.Name == harness.ShellName:
+	case s.Harness != nil && s.Harness.Name == harness.ShellName:
 		return "a shell cannot read the chat"
-	case req.body.NonInteractive:
+	case s.Body.NonInteractive:
 		return "a one-shot run cannot read the chat"
 	case !chatEnabled():
 		return core.ChatIsOff
 	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
-		o, is := identity.Overrides[slug]
+		o, is := s.Identity.Overrides[slug]
 		return is && o.Effect == db.PermEffectDeny
 	}):
 		return "the agent may not use the chat"
@@ -341,17 +337,17 @@ func (req *spawnRequest) chatUnable(identity core.LaunchIdentity) string {
 // sayChatStart is where the thread with the task goes, for the popup of the spawn, "" when there
 // is none. It posts nothing: resolveChatStart decides again, and gives the agent the task directly
 // when its sandbox or approval mode, not known here yet, keeps it from the chat.
-func (req *spawnRequest) sayChatStart(r *http.Request, identity core.LaunchIdentity) (string, error) {
-	body := &req.body
-	if origin, _ := r.Context().Value(spawnQueueOriginKey{}).(string); origin == "" || req.chatUnable(identity) != "" ||
-		req.requestedTask == "" && strings.TrimSpace(body.ChatThread) == "" {
+func sayChatStart(r *http.Request, s chatseam.Spawn) (string, error) {
+	body := s.Body
+	if !s.Queued || chatUnable(s) != "" ||
+		s.Task == "" && strings.TrimSpace(body.ChatThread) == "" {
 		return "", nil
 	}
-	by, err := agentHereByConv(req.spawnerConvID)
+	by, err := agentHereByConv(s.SpawnerConv)
 	if err != nil || !by.Agent() {
 		return "", err
 	}
-	at, err := chatStartPlaceOf(r, by, req.g, body, true)
+	at, err := chatStartPlaceOf(r, by, s.Group, body, true)
 	if at.Default {
 		// The group's default is never a reason to refuse a spawn.
 		if err != nil || at.Channel == nil {
@@ -374,14 +370,6 @@ func (req *spawnRequest) sayChatStart(r *http.Request, identity core.LaunchIdent
 	return says, nil
 }
 
-// runsTclaude reports whether the agent can run tclaude, and so read the chat.
-func (req *spawnRequest) runsTclaude() harness.Runs {
-	if req.h == nil {
-		return harness.RunsYes
-	}
-	return launchRunsTclaude(req.h, req.harnessBuiltinMode, req.body.SandboxImplementation, req.approvalPolicy, req.toolGovernance)
-}
-
 // boardTaskOfLink is the task on a board of this machine that a task link leads to, "" for none.
 func boardTaskOfLink(link string) string {
 	u, err := url.Parse(strings.TrimSpace(link))
@@ -398,9 +386,9 @@ func boardTaskOfLink(link string) string {
 // startingChat holds the ids of the agents that this daemon is starting, for settleChatStarts.
 var startingChat sync.Map
 
-// begin writes the thread as the start begins, and puts the pointer to it in the text's place.
+// Begin writes the thread as the start begins, and puts the pointer to it in the text's place.
 // When it cannot be written, the agent gets the text.
-func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
+func (s *chatStart) Begin(g *db.AgentGroup, p *chatseam.Agent) {
 	if s == nil {
 		return
 	}
@@ -411,18 +399,18 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 	}
 	s.begun = true
 	defer s.keepAsked()
-	if p.AgentID == "" {
-		p.AgentID = db.NewAgentID()
+	if p.ID == "" {
+		p.ID = db.NewAgentID()
 	}
 	by, c := s.by, s.at.Channel
 	if by.Agent() {
 		by.Conv = core.LiveConvForActor(by.Conv, by.ID)
 	}
-	r := chatStartRequest(by)
-	startingChat.Store(p.AgentID, struct{}{})
+	r := need.Who.StartAs(by)
+	startingChat.Store(p.ID, struct{}{})
 	fail := func(why string) {
-		startingChat.Delete(p.AgentID)
-		slog.Warn("spawn: no thread for the agent's task", "agent", p.AgentID, "channel", c.ID, "why", why)
+		startingChat.Delete(p.ID)
+		slog.Warn("spawn: no thread for the agent's task", "agent", p.ID, "channel", c.ID, "why", why)
 		s.result = agentwire.SpawnChat{State: agentwire.SpawnChatDirect, Reason: "its thread could not be written: " + why}
 		if s.text == "" && s.at.Thread != "" {
 			switch why {
@@ -431,7 +419,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 			case chatStartLimited:
 				why = "the machine of whoever started you has posted here as often as it may for now"
 			}
-			p.InitialMessage = joinBrief(p.InitialMessage, "You were started for the thread "+s.at.Thread+" in "+chatAddress(c)+
+			p.Message = joinBrief(p.Message, "You were started for the thread "+s.at.Thread+" in "+chatAddress(c)+
 				", but you could not be brought into it: "+why+". Try `tclaude agent chat thread "+s.at.Thread+"`, else ask whoever started you.")
 		}
 	}
@@ -440,12 +428,12 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		return
 	}
 	if s.at.LetIn {
-		if _, err := db.SetChatMember(c.ID, p.AgentID, by.ID, true, c.GroupID == 0 || c.GroupID != core.SpawnGroupID(g)); err != nil {
+		if _, err := db.SetChatMember(c.ID, p.ID, by.ID, true, c.GroupID == 0 || c.GroupID != core.SpawnGroupID(g)); err != nil {
 			fail(err.Error())
 			return
 		}
 	}
-	post := chatPostBody{Channel: c.ID, Body: s.text, Key: "spawn:" + p.AgentID, start: &db.ChatStart{Agent: p.AgentID, Name: p.Name, Profile: s.profile}}
+	post := chatPostBody{Channel: c.ID, Body: s.text, Key: "spawn:" + p.ID, start: &db.ChatStart{Agent: p.ID, Name: p.Name, Profile: s.profile}}
 	if s.at.Thread != "" {
 		post.Channel, post.Thread = "", s.at.Thread
 	}
@@ -496,7 +484,22 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		}
 	}
 	// The text is last in the message, after an arrival's briefing and the saved prompts.
-	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, s.asked != nil, confirmed, c.GroupID == core.SpawnGroupID(g)))
+	p.Message = joinBrief(strings.TrimSuffix(p.Message, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored), by, s.asked != nil, confirmed, c.GroupID == core.SpawnGroupID(g)))
+}
+
+// keepAsked keeps what became of the thread for the answer to the request.
+func (s *chatStart) keepAsked() {
+	if s.asked == nil {
+		return
+	}
+	result := proto.SpawnChatResult{Thread: s.result.Thread, Channel: s.result.Channel, Reason: s.result.Reason}
+	if earlier := s.asked.Earlier; earlier != nil && result.Thread == "" {
+		// The brief stands there still, though this agent is not in it.
+		result.Thread, result.Channel = earlier.Thread, earlier.Channel
+	}
+	if err := db.SetFederationSpawnChatResult(s.asked.Request, result); err != nil {
+		slog.Warn("federation: the thread of a spawn request could not be kept", "request", s.asked.Request, "error", err)
+	}
 }
 
 func joinBrief(before, hint string) string {
@@ -542,8 +545,8 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int, by 
 		done
 }
 
-// view is what the answer to the spawn says of the thread, nil for nothing.
-func (s *chatStart) view() *agentwire.SpawnChat {
+// View is what the answer to the spawn says of the thread, nil for nothing.
+func (s *chatStart) View() *agentwire.SpawnChat {
 	if s == nil {
 		return nil
 	}
@@ -555,8 +558,8 @@ func (s *chatStart) view() *agentwire.SpawnChat {
 	return new(s.result)
 }
 
-// settle writes how the start went, once it is known.
-func (s *chatStart) settle(agentID string, outcome *core.SpawnOutcome, failure *spawnFailure) {
+// Settle writes how the start went, once it is known.
+func (s *chatStart) Settle(agentID string, outcome *core.SpawnOutcome, failure *spawnFailure) {
 	if s == nil {
 		return
 	}
@@ -599,14 +602,14 @@ func chatStartWhy(kind string) string {
 	return "the launch was refused (" + guideText(strings.ReplaceAll(kind, "_", " "), 60) + ")"
 }
 
-// deferredDone is for a launch that went on in the background, when that is over. One that is
+// DeferredDone is for a launch that went on in the background, when that is over. One that is
 // still pending is left to settleChatStarts.
-func (s *chatStart) deferredDone(agentID string, failure *spawnFailure) {
+func (s *chatStart) DeferredDone(agentID string, failure *spawnFailure) {
 	if s == nil {
 		return
 	}
 	if failure != nil {
-		s.settle(agentID, nil, failure)
+		s.Settle(agentID, nil, failure)
 	}
 	startingChat.Delete(agentID)
 }
@@ -686,10 +689,10 @@ func chatStartFailed(postID, why string) {
 		return
 	}
 	for _, wake := range entry.Wakes {
-		enqueueDeliveryForConv(wake.Conv)
+		need.Mail.Deliver(wake.Conv)
 	}
-	if rt := currentFederation(); rt != nil && len(entry.Notices) > 0 {
-		rt.kickOutbox()
+	if len(entry.Notices) > 0 {
+		need.Machines.Kick()
 	}
 	chatPushes.add(added)
 }
@@ -764,7 +767,7 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if ref = strings.TrimSpace(ref); ref == "" || ref == db.ChatStartNone {
 		return ref, true
 	}
-	if !chatEnabled() || requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
+	if !chatEnabled() || need.Who.FromPeerNode(r) || need.Who.FromPeerGrant(r) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a channel can be chosen on this machine only, with the chat on")
 		return "", false
 	}
@@ -785,7 +788,7 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 }
 
 func groupSettingCaller(r *http.Request) (chatCaller, bool) {
-	by, err := chatCallerOf(r)
+	by, err := need.Who.CallerOf(r)
 	return by, err == nil && by.Here()
 }
 
@@ -802,7 +805,7 @@ func groupChatStartShown(r *http.Request, g *db.AgentGroup) string {
 		return db.ChatStartNone
 	}
 	c, err := db.GetChatChannel(g.ChatStartChannel)
-	if err == nil && !requestFromPeerNode(r) && peerGrantFromRequest(r) == nil {
+	if err == nil && !need.Who.FromPeerNode(r) && !need.Who.FromPeerGrant(r) {
 		if by, known := groupSettingCaller(r); known {
 			if reads, err := chatReads(r, by, c); err == nil && reads {
 				return chatAddress(c)

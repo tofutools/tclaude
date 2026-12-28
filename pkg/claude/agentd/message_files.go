@@ -103,14 +103,14 @@ func checkStoredFiles(sent []db.SentFile, paths []string, announced int64, files
 		})
 }
 
-// forMessage gives one message its own names of the stored files, in a new folder. The caller
+// filesForMessage gives one message its own names of the stored files, in a new folder. The caller
 // removes that when there is no message.
-func (f *chatPostFiles) forMessage() (out []db.AgentMessageAttachment, dir string, err error) {
+func filesForMessage(files []db.ChatFile) (out []db.AgentMessageAttachment, dir string, err error) {
 	dir = filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, "", err
 	}
-	for _, s := range f.stored {
+	for _, s := range files {
 		path := filepath.Join(dir, filepath.Base(s.StoragePath))
 		if err = os.Link(s.StoragePath, path); err != nil {
 			err = copyStoredFile(s.StoragePath, path)

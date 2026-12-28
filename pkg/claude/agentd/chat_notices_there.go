@@ -33,8 +33,7 @@ const (
 )
 
 // acceptChatNotice takes a notice in.
-func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envelope) {
-	ack := func(p proto.AckPayload) { rt.sendControl(env.From.Instance, proto.KindAck, env.ID, p) }
+func acceptChatNotice(peer *db.FederationPeer, env *proto.Envelope, allow func(peer string) bool, ack func(proto.AckPayload)) {
 	refuse := func(code, reason string) {
 		slog.Info("federation: refused a chat notice", "from", env.From.Instance, "to_agent", env.To.Agent, "code", code)
 		ack(proto.AckPayload{Status: proto.AckRefused, Code: code, Reason: reason})
@@ -61,7 +60,7 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		ack(proto.AckPayload{Status: proto.AckAccepted})
 		return
 	}
-	if !rt.allowInbound(peer.InstanceID) {
+	if !allow(peer.InstanceID) {
 		refuse(core.FedCodeRateLimited, "peer exceeded inbound mail rate")
 		return
 	}
@@ -103,7 +102,7 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 	}
 	ack(proto.AckPayload{Status: proto.AckAccepted})
 	if conv != "" {
-		enqueueDeliveryForConv(conv)
+		need.Mail.Deliver(conv)
 	}
 }
 
@@ -123,7 +122,7 @@ func chatNoticeOpen(n db.ChatNoticeThere, conv, slug string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	link, err := chatLinkToMachine(r, conv, slug, n.Peer, n.Group)
+	link, err := need.Machines.LinkTo(r, conv, slug, n.Peer, n.Group)
 	return link != nil, err
 }
 
@@ -137,7 +136,7 @@ func chatNoticeAnswerable(n db.ChatNoticeThere) bool {
 	if err != nil {
 		return true
 	}
-	link, err := chatLinkToMachine(r, conv, PermChatPost, n.Peer, n.Group)
+	link, err := need.Machines.LinkTo(r, conv, PermChatPost, n.Peer, n.Group)
 	return err != nil || link != nil
 }
 
@@ -234,9 +233,9 @@ func withoutChatUnread(agentID string, msgs []*db.AgentMessage, mayGive func() b
 	if len(due) > 0 {
 		chatReadLater(func() {
 			if readChatNoticesThere(due) {
-				enqueueAgentNudge(agentID)
+				need.Mail.Nudge(agentID)
 			} else {
-				core.NoticeAfter(chatThereRetry, func() { enqueueAgentNudge(agentID) })
+				core.NoticeAfter(chatThereRetry, func() { need.Mail.Nudge(agentID) })
 			}
 		})
 	}
@@ -255,9 +254,9 @@ func chatNoticeMayGoTo(agentID, conv string) bool {
 		return false
 	}
 	starting := core.HarnessStarting(sess, core.NoticeNow())
-	anything, taken := noticeWaits(conv, sess, core.NoticeNow())
+	anything, taken := need.Mail.NoticeWaits(conv, sess, core.NoticeNow())
 	if starting || anything || taken {
-		wakeQueueLater(conv, "agent:"+agentID, core.NoticeGap(), starting)
+		need.Mail.WakeLater(conv, "agent:"+agentID, core.NoticeGap(), starting)
 		return false
 	}
 	return true
@@ -510,7 +509,7 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 		head += "; names you"
 	}
 	conv, _ := db.CurrentConvForAgent(n.Participant)
-	runs := convRunsTclaude(conv)
+	runs := need.Mail.RunsTclaude(conv)
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
 	if n.Confirm && !n.Settled && !n.text.Ended {
 		answer = "; confirm " + core.ChatConfirmWith(n.thread()) + "]"

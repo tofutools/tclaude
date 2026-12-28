@@ -32,7 +32,7 @@ func (m *chatWakeMessage) runsTclaude() harness.Runs {
 	if err != nil || conv == "" {
 		return harness.RunsYes
 	}
-	return convRunsTclaude(conv)
+	return need.Mail.RunsTclaude(conv)
 }
 
 // chatPastesWhole says whether what a post says can be given to such an agent.

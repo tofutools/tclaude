@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -117,11 +118,11 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 // queueAgentMail queues one recipient's copy of an agent's mail, with the stored files
 // under names of its own, so that each goes with its message. The daemon stores only
 // bytes that the sender's command read and never opens a sender's path.
-func queueAgentMail(m *db.AgentMessage, files *chatPostFiles) (id int64, pending int, err error) {
-	if len(files.stored) == 0 {
+func queueAgentMail(m *db.AgentMessage, files chatseam.PostFiles) (id int64, pending int, err error) {
+	if len(files.Stored()) == 0 {
 		return queueRegularAgentMessage(m)
 	}
-	attachments, dir, err := files.forMessage()
+	attachments, dir, err := filesForMessage(files.Stored())
 	if err != nil {
 		return 0, 0, err
 	}

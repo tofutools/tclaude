@@ -576,7 +576,7 @@ func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int
 		views[0].ProcessStart = started[0]
 	}
 	views[0].ResolveNotes = refResolveNotes(r)
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -857,7 +857,7 @@ func handleTaskboardList(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	lock, err := db.GetTaskboardLock(g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -1196,7 +1196,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	var thread *db.ChatPost
 	var linker chatCaller
 	if body.Thread != "" {
-		if linker, thread, ok = taskboardNewTaskThread(w, r, body.Thread); !ok {
+		if linker, thread, ok = theChat.Reads.TaskThread(w, r, body.Thread); !ok {
 			return
 		}
 	}
@@ -1327,7 +1327,7 @@ func handleTaskboardShow(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}

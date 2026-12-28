@@ -28,7 +28,7 @@ func tellOfLinkChannels() error {
 	if err != nil {
 		return err
 	}
-	subject, body, opens, err := machineLinksNotice(links)
+	subject, body, opens, err := need.Machines.Opened(links)
 	if err != nil || len(opens) == 0 {
 		return err
 	}
@@ -38,8 +38,8 @@ func tellOfLinkChannels() error {
 		return err // told is false when one was changed meanwhile: the next time
 	}
 	// The other machines are told that this one takes notices of the chat now.
-	broadcastFederationCatalogs()
-	dispatchHumanMessageNotification("", from, "", subject, body)
+	need.Machines.Announce()
+	need.Mail.TellOperator("", from, "", subject, body)
 	return nil
 }
 
@@ -102,7 +102,7 @@ func chatLinkOfElsewhere(id string, c *db.ChatChannel) (*db.FederationGroupLink,
 // chatLinkIntoGroup is the link that opens the channels of an active group here to somebody of
 // another machine.
 func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGroupLink, error) {
-	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !fedPeerGroupVisible(from.Machine, groupID) {
+	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !need.Machines.SeesGroup(from.Machine, groupID) {
 		return nil, err
 	}
 	if from.Agent != "" {
@@ -122,12 +122,9 @@ func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGrou
 	return nil, nil
 }
 
-// linkReachChat is for whoever has asked for the rest of what a link needs itself.
-var linkReachChat = core.LinkReach{Trusted: true, Group: true, Shared: true, Chat: true}
-
 // chatLinkOpens: the link's half here opens channels to the machine.
 func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
-	return l.Peer == machine && l.Direction == "in" && carriageOf(&l, linkReachChat).Channels
+	return l.Peer == machine && l.Direction == "in" && need.Machines.Carries(&l)
 }
 
 // chatGroupForMachine finds a group by its identity (grp_…) among those whose channels are open to

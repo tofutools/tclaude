@@ -432,7 +432,7 @@ func registerV1GroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/groups/{name}/clone", v1GroupRoute(handleGroupClone))
 	mux.HandleFunc("GET /v1/groups/{name}/export", v1GroupRoute(handleGroupExport))
 
-	mux.HandleFunc("GET /v1/groups/{name}/chat", v1GroupRoute(handleGroupChatCounts))
+	mux.HandleFunc("GET /v1/groups/{name}/chat", v1GroupRoute(theChat.Routes.GroupCounts))
 	mux.HandleFunc("GET /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersList))
 	mux.HandleFunc("POST /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersAdd))
 	mux.HandleFunc("DELETE /v1/groups/{name}/owners/{conv}", v1GroupRoute(func(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
@@ -527,7 +527,7 @@ func handleGroupDelete(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		writeError(w, http.StatusBadRequest, "invalid_arg", "chat must be delete, or not given")
 		return
 	}
-	if chat != "" && !requireChatDelete(w, r) {
+	if chat != "" && !theChat.Groups.RequireDelete(w, r) {
 		return
 	}
 	if _, ok := requirePermission(w, r, PermGroupsDelete); !ok {
@@ -925,7 +925,7 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 	}
 	if u.body.ChatStartChannel != nil {
 		var ok bool
-		if u.chatStart, ok = groupChatStartChannel(w, u.r, u.g, *u.body.ChatStartChannel); !ok {
+		if u.chatStart, ok = theChat.Groups.StartChannel(w, u.r, u.g, *u.body.ChatStartChannel); !ok {
 			return false
 		}
 	}

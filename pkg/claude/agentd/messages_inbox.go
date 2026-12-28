@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -95,11 +96,11 @@ func messageOperatorAt(id int64) string {
 // changes while tmux is settling.
 func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	if m.Body == "" {
-		if wake, err := chatWakeOf(m); err == nil && wake != nil {
-			return wake.nudge(m.ID)
+		if wake, err := theChat.Notices.Of(m); err == nil && wake != nil {
+			return wake.Nudge(m.ID)
 		}
-		if there := chatThereNoticeOf(m); there != nil {
-			return there.nudge(m.ID)
+		if there := theChat.Notices.OfThere(m); there != nil {
+			return there.Nudge(m.ID)
 		}
 	}
 	if older, ok := core.DirectAfterUnread(m); ok && recipientReadsInbox(m) {
@@ -322,7 +323,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if !ok {
 		return
 	}
-	defer files.finish()
+	defer files.Finish()
 	if strings.TrimSpace(body.Body) == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "body is empty")
 		return
@@ -331,16 +332,16 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	files.payload = body.Attachments
+	files.SetInline(body.Attachments)
 	if db.ImportedSender(orig.FromConv) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf(
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
-	if answerChatThere(w, r, myID, orig, body.Body, body.Later, files) {
+	if theChat.Posts.AnswerThere(w, r, myID, orig, body.Body, body.Later, files) {
 		return
 	}
-	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
+	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Files: files}) {
 		return
 	}
 	subject := body.Subject
@@ -353,7 +354,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	} else if in != nil {
-		if files.any() {
+		if files.Any() {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "attachments are not supported on a reply to a remote message; send it with `tclaude agent message` instead")
 			return
 		}
@@ -449,7 +450,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Pending:        pending,
 		ViaGroup:       replyViaName,
 		RedirectedFrom: replyOriginalTo,
-		FileLinks:      offerChatFileLinks(myID, inChat.TakePosted()),
+		FileLinks:      theChat.Posts.OfferLinks(myID, inChat.TakePosted()),
 	})
 }
 
@@ -493,7 +494,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	waits := false
 	if !isOperator {
 		var gone bool
-		if textThere, gone, waits = readChatThereFor(m); gone {
+		if textThere, gone, waits = theChat.Notices.ReadThere(m); gone {
 			writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
 			return
 		}
@@ -511,9 +512,9 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.Body += core.MailOptionLines(m)
-	there := fillChatThere(m, textThere)
+	there := theChat.Notices.FillThere(m, textThere)
 	core.ForgetChatThereText(m.ID)
-	fillChatWake(m)
+	theChat.Notices.Fill(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {
 		groupName = g.Name
@@ -545,7 +546,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	}
 	if there != nil {
 		replyable = true
-		resp["remote"], resp["reply_to"] = true, there.thread()
+		resp["remote"], resp["reply_to"] = true, there.ThreadThere()
 		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 	}
 	if operatorAuthored && core.ChatAnswerable(m.ID) {
@@ -560,7 +561,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
-	if !chatAnswerOpen(m, there) {
+	if !theChat.Notices.CanAnswer(m, there) {
 		replyable = false
 		delete(resp, "reply_to")
 		delete(resp, "reply_cmd")
@@ -569,7 +570,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	if operatorAuthored {
 		resp["from_title"] = "human operator" + messageOperatorAt(m.ID)
 	} else if there != nil {
-		resp["from_title"] = there.from()
+		resp["from_title"] = there.FromName()
 	} else if m.FromConv == "" && remoteLabel == "" {
 		// Senderless mail the operator did not write is tclaude's own (a
 		// startup context, a task board notice). Without a title the CLI
@@ -701,8 +702,8 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
-		there := fillChatThere(m, nil)
-		fillChatWake(m)
+		there := theChat.Notices.FillThere(m, nil)
+		theChat.Notices.Fill(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
 		}
@@ -729,7 +730,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			if db.IsOperatorAgentMessage(m.ID) {
 				item.FromShort = "human"
 			} else if there != nil {
-				item.FromShort = there.from()
+				item.FromShort = there.FromName()
 			} else if m.FromConv == "" {
 				if label, _ := remoteSenderLabel(m.ID); label == "" {
 					item.FromShort = "tclaude" // tclaude's own mail

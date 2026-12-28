@@ -86,26 +86,26 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, string, error) {
 	item := &waitingItem{Kind: "message", Messages: []int64{m.ID}, At: m.CreatedAt, Newest: m.CreatedAt, Group: groups[m.GroupID],
 		Read: fmt.Sprintf("tclaude agent inbox read %d", m.ID)}
-	if n := chatThereNoticeOf(m); n != nil {
-		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.address(), n.thread(), n.author(), n.author()
+	if n := theChat.Notices.OfThere(m); n != nil {
+		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.Address(), n.ThreadThere(), n.AuthorName(), n.AuthorName()
 		item.Outside, item.there, item.Posts = true, true, 1
-		open := n.Why == db.ChatWakeAsked && !n.Settled && !n.text.Ended
-		item.AsksYou, item.Confirm, item.NamesYou, item.Read = open && !n.Confirm, open && n.Confirm, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
-		return item, n.Peer + " " + n.Thread, nil
+		open := n.Row().Why == db.ChatWakeAsked && !n.Row().Settled && !n.Ended()
+		item.AsksYou, item.Confirm, item.NamesYou, item.Read = open && !n.Row().Confirm, open && n.Row().Confirm, n.Row().Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.ThreadThere()
+		return item, n.Row().Peer + " " + n.Row().Thread, nil
 	}
 	var post *db.ChatPost
 	closed := false
 	if m.Body == "" {
-		wake, err := chatWakeOf(m)
+		wake, err := theChat.Notices.Of(m)
 		if err != nil {
 			return nil, "", err
 		}
 		if wake != nil {
-			post, closed = wake.posts[len(wake.posts)-1].Post, wake.closed
-			for _, p := range wake.posts {
+			post, closed = wake.Posts()[len(wake.Posts())-1].Post, wake.Closed()
+			for _, p := range wake.Posts() {
 				item.NamesYou = item.NamesYou || p.Why == db.ChatWakeNamed
 			}
-			item.AsksYou, item.Confirm = wake.why == db.ChatWakeAsked, wake.why == db.ChatWakeProposed
+			item.AsksYou, item.Confirm = wake.Why() == db.ChatWakeAsked, wake.Why() == db.ChatWakeProposed
 		}
 	} else if chatEnabled() {
 		var err error
@@ -132,7 +132,7 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	if err != nil {
 		return nil, "", err
 	}
-	item.Group, item.Channel = c.GroupName, chatAddress(c)
+	item.Group, item.Channel = c.GroupName, theChat.Reads.Address(c)
 	item.FromID, item.From, item.fromNotice = post.Author, post.AuthorName, core.ChatAuthorLabel(post)
 	if core.ChatFromOutside(post) {
 		item.From, item.Outside = core.ChatShownAuthor(post), true

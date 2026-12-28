@@ -184,7 +184,7 @@ func chatReadableIDs(id string) ([]string, error) {
 	if err != nil || !by.Agent() {
 		return out, err
 	}
-	r := httpRequestAsAgent(by.Conv)
+	r := need.Who.AskAs(by.Conv)
 	groups, err := chatListedGroups(r, by)
 	if err != nil {
 		return nil, err

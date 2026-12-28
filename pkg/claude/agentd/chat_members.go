@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 )
 
 // Private channels, guests and direct messages (docs/chat-reference.md).
@@ -43,7 +44,7 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 			return c, err
 		}
 	}
-	if !isOperatorsName(name) {
+	if !need.Who.OperatorsName(name) {
 		found, matches, err := agentwire.ResolveSelectorCached(name)
 		if err != nil {
 			e := &chatRefError{status: http.StatusNotFound, code: "not_found", message: err.Error()}
@@ -115,7 +116,7 @@ func requireChatMail(w http.ResponseWriter, r *http.Request, by chatCaller, to, 
 		}
 	}
 	if !by.Operator() {
-		mail.groupID, _, ok = resolveMessageRouting(w, r, by.Conv, mail.conv)
+		mail.groupID, _, ok = need.Mail.Route(w, r, by.Conv, mail.conv)
 	}
 	return mail, ok
 }
@@ -141,7 +142,7 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 	if by.Operator() {
 		return true
 	}
-	if other == db.ChatOperator && chatDenied(r, by, PermHumanNotify, ActionContext{}) {
+	if other == db.ChatOperator && need.Rights.Denied(r, by, PermHumanNotify, chatseam.About{}) {
 		writeError(w, http.StatusForbidden, "auth", "a deny of "+PermHumanNotify+" also covers direct messages to the operator")
 		return false
 	}
@@ -164,7 +165,7 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 				return true
 			}
 		}
-		_, ok := requirePermission(w, r, PermHumanNotify)
+		_, ok := need.Rights.Require(w, r, PermHumanNotify, chatseam.About{})
 		return ok
 	}
 	return chatMayMessage(w, r, by, other)
@@ -175,7 +176,7 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 func chatMayMessage(w http.ResponseWriter, r *http.Request, by chatCaller, agentID string) bool {
 	conv, ok := chatAgentConv(w, agentID)
 	if ok {
-		_, _, ok = resolveMessageRouting(w, r, by.Conv, conv)
+		_, _, ok = need.Mail.Route(w, r, by.Conv, conv)
 	}
 	return ok
 }

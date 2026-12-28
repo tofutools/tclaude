@@ -43,5 +43,5 @@ func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
 	if !checkDashboardAuth(w, r) {
 		return
 	}
-	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
+	theChat.Routes.Live(w, asDashboardHumanPeer(r))
 }

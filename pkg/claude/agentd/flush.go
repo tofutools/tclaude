@@ -135,7 +135,7 @@ func flushAgent(agentID string) int {
 	return flushQueue(head, "agent:"+agentID,
 		func() ([]*db.AgentMessage, error) {
 			msgs, err := db.ListUndeliveredForAgent(agentID)
-			return withoutChatUnread(agentID, msgs, func() bool { return chatNoticeMayGoTo(agentID, head) }), err
+			return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
 		},
 		func() bool { return core.DeliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
@@ -337,7 +337,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	}
 	told := func() {}
 	if !commandInputConv(last.ToConv) && !noticeInOrder(last) && !noticeStandingOrder(last) {
-		nudge, told = withReactionNews(convID, nudge)
+		nudge, told = theChat.Notices.WithNews(convID, nudge)
 	}
 	var before *db.AgentNotice
 	if gap {
@@ -371,7 +371,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 			continue
 		}
 		if consumed {
-			chatToldWhole(c.m)
+			theChat.Notices.ToldWhole(c.m)
 		}
 		core.ForgetChatThereText(c.m.ID)
 		delivered++

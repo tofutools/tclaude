@@ -57,7 +57,7 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 		var prs []chatThreadPRJSON
 		for _, pr := range linked[root] {
 			at[pr.Key] = len(prs)
-			prs = append(prs, chatThreadPRJSON{URL: pr.URL, Number: deriveForgePRNumber(pr.URL), Summary: pr.Summary, By: &chatParticipant{ID: pr.By, Name: chatParticipantName(pr.By)}})
+			prs = append(prs, chatThreadPRJSON{URL: pr.URL, Number: need.PRs.Number(pr.URL), Summary: pr.Summary, By: &chatParticipant{ID: pr.By, Name: chatParticipantName(pr.By)}})
 		}
 		for _, one := range tasks[root] {
 			task, ok := one.(chatTaskJSON)
@@ -65,7 +65,7 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 				continue
 			}
 			for _, url := range task.prs {
-				key := prStateKey(url)
+				key := need.PRs.Key(url)
 				if i, has := at[key]; has {
 					if prs[i].Task == "" {
 						prs[i].Task = task.ID
@@ -73,7 +73,7 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 					continue
 				}
 				at[key] = len(prs)
-				prs = append(prs, chatThreadPRJSON{URL: url, Number: deriveForgePRNumber(url), Task: task.ID})
+				prs = append(prs, chatThreadPRJSON{URL: url, Number: need.PRs.Number(url), Task: task.ID})
 			}
 		}
 		for _, pr := range prs {
@@ -86,12 +86,12 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 	if len(urls) == 0 {
 		return out, nil
 	}
-	states, titles := cachedPresentedPRMetadata(urls)
-	checks, reviews := prChecksIndexFor(urls), prReviewsIndexFor(urls)
+	states, titles := need.PRs.Known(urls)
+	checks, reviews := need.PRs.Checks(urls), need.PRs.Reviews(urls)
 	for _, prs := range out {
 		for i := range prs {
-			key := prStateKey(prs[i].URL)
-			prs[i].State, prs[i].Checks = states[key].state, checks[key]
+			key := need.PRs.Key(prs[i].URL)
+			prs[i].State, prs[i].Checks = states[key], checks[key]
 			if by.Operator() {
 				prs[i].Title, prs[i].Reviews = titles[key], reviews[key]
 			} else {
@@ -142,7 +142,7 @@ func askForThreadPRs(prs []chatThreadPRJSON) (asked bool, err error) {
 	if len(prs) == 0 {
 		return false, nil
 	}
-	proxied, err := gitProxyActivated()
+	proxied, err := need.PRs.Proxied()
 	if err != nil {
 		return false, err
 	}
@@ -151,12 +151,12 @@ func askForThreadPRs(prs []chatThreadPRJSON) (asked bool, err error) {
 			// Whoever put it on the task was not asked for its repository.
 			continue
 		}
-		if _, busy := core.PresentedPRInflight.Load(presentedPRCacheKey(pr.URL)); busy {
+		if _, busy := core.PresentedPRInflight.Load(need.PRs.CacheKey(pr.URL)); busy {
 			asked = true
 			continue
 		}
-		if now := time.Now(); isForgePresentedPRURL(pr.URL) && !pr.over() && !presentedPRCacheFresh(pr.URL, now) && chatPRsAsked.may(prStateKey(pr.URL), now) {
-			schedulePresentedPRRefresh("", pr.URL)
+		if now := time.Now(); need.PRs.OnForge(pr.URL) && !pr.over() && !need.PRs.Fresh(pr.URL, now) && chatPRsAsked.may(need.PRs.Key(pr.URL), now) {
+			need.PRs.Refresh("", pr.URL)
 			asked = true
 		}
 	}
@@ -262,7 +262,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 	}
 	root := p.Thread()
 	if url := strings.TrimSpace(change.Unlink); url != "" {
-		changed, err := db.UnlinkChatThreadPR(p.ID, prStateKey(url), by.ID)
+		changed, err := db.UnlinkChatThreadPR(p.ID, need.PRs.Key(url), by.ID)
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -272,7 +272,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 			writeChatError(w, err)
 			return
 		}
-		at := slices.IndexFunc(view.PRs, func(pr chatThreadPRJSON) bool { return samePRURL(pr.URL, url) })
+		at := slices.IndexFunc(view.PRs, func(pr chatThreadPRJSON) bool { return need.PRs.Same(pr.URL, url) })
 		if !changed && at < 0 {
 			writeError(w, http.StatusNotFound, "not_found", "that pull request is not on the thread "+root)
 			return
@@ -285,12 +285,12 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 		return
 	}
 	url, summary := strings.TrimSpace(change.Link), strings.TrimSpace(change.Summary)
-	proxied, err := gitProxyActivated()
+	proxied, err := need.PRs.Proxied()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "config", "could not determine Git proxy mode: "+err.Error())
 		return
 	}
-	if err := validateAgentPRURL(url, proxied); err != nil {
+	if err := need.PRs.Valid(url, proxied); err != nil {
 		refuse("invalid_pr_url", err.Error())
 		return
 	}
@@ -298,15 +298,15 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 		refuse("invalid_pr_summary", err.Error())
 		return
 	}
-	if summary == "" && deriveForgePRNumber(url) == 0 {
+	if summary == "" && need.PRs.Number(url) == 0 {
 		refuse("invalid_pr_url", core.UnrecognisedPRURLMessage)
 		return
 	}
 	if proxied {
 		if by.Agent() {
-			_, err = presentedPRAccessValidator(r.Context(), by.Conv, change.RepoDir, url)
+			_, err = need.PRs.MayLink(r.Context(), by.Conv, change.RepoDir, url)
 		} else {
-			err = presentedPRRemotePolicyCheck(url)
+			err = need.PRs.Policy(url)
 		}
 		if err != nil {
 			writeError(w, http.StatusForbidden, "pr_repo_refused", err.Error())
@@ -315,7 +315,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 	}
 	whose := by.ID
 	if change.Of != "" {
-		if _, ok := requireCrossAgentPermission(w, r, PermAgentPR, change.Of); !ok {
+		if _, ok := need.Rights.RequireOver(w, r, PermAgentPR, change.Of); !ok {
 			return
 		}
 		if agent, err := db.AgentIDForConv(change.Of); err == nil && agent != "" {
@@ -325,7 +325,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 		}
 	}
 	setAuditDetail(r, "linked "+url)
-	if _, err := db.LinkChatThreadPR(p.ID, db.ChatThreadPR{Key: prStateKey(url), URL: url, Summary: summary, By: whose}); err != nil {
+	if _, err := db.LinkChatThreadPR(p.ID, db.ChatThreadPR{Key: need.PRs.Key(url), URL: url, Summary: summary, By: whose}); err != nil {
 		writeChatError(w, err)
 		return
 	}
@@ -350,7 +350,7 @@ func chatPRsOnThreads(keys []string) (map[string]bool, error) {
 	}
 	refs, err := db.ChatThreadTaskRefURLs()
 	for _, url := range refs {
-		on[prStateKey(url)] = true
+		on[need.PRs.Key(url)] = true
 	}
 	return on, err
 }
@@ -371,13 +371,13 @@ func chatUnlinkedPRHint(by chatCaller, view *chatThreadJSON) string {
 	}
 	var keys []string
 	for _, url := range urls {
-		keys = append(keys, prStateKey(url))
+		keys = append(keys, need.PRs.Key(url))
 	}
 	on, err := chatPRsOnThreads(keys)
 	if err != nil {
 		return ""
 	}
-	urls = slices.DeleteFunc(urls, func(url string) bool { return on[prStateKey(url)] })
+	urls = slices.DeleteFunc(urls, func(url string) bool { return on[need.PRs.Key(url)] })
 	if len(urls) == 0 {
 		return ""
 	}
@@ -397,11 +397,11 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 	if !chatEnabled() {
 		return ""
 	}
-	by, err := chatCallerOf(r)
+	by, err := need.Who.CallerOf(r)
 	if err != nil || !by.Agent() || by.Conv != conv {
 		return ""
 	}
-	key := prStateKey(url)
+	key := need.PRs.Key(url)
 	if on, err := chatPRsOnThreads([]string{key}); err != nil || on[key] {
 		return ""
 	}

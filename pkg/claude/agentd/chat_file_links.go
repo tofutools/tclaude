@@ -22,7 +22,7 @@ func offerChatFileLinks(sender string, posts ...*db.ChatPost) *core.FileLinkOffe
 	if sender == "" || len(of) == 0 {
 		return nil
 	}
-	offer := offerFileLinks(of[0].ID, sender, of[0].Body, func(links []db.HumanFileLink) error {
+	offer := need.Files.OfferLinks(of[0].ID, sender, of[0].Body, func(links []db.HumanFileLink) error {
 		for _, p := range of {
 			if err := db.SetChatPostFileLinks(p.ID, of[0].Body, links); err != nil {
 				return err
@@ -45,7 +45,7 @@ func offerChatFileLinks(sender string, posts ...*db.ChatPost) *core.FileLinkOffe
 // handleChatFileLink serves the operator's click on the nth file link of a post, on this
 // node's own dashboard only (human_file_links.go).
 func handleChatFileLink(w http.ResponseWriter, r *http.Request) {
-	if !checkDashboardAuth(w, r) || !fileLinksHere(w, r) {
+	if !need.Who.DashboardLogin(w, r) || !need.Files.LinksHere(w, r) {
 		return
 	}
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
@@ -62,5 +62,5 @@ func handleChatFileLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such file link")
 		return
 	}
-	serveFileLink(w, r, p.FileLinks[n])
+	need.Files.ServeLink(w, r, p.FileLinks[n])
 }

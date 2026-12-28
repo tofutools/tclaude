@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -111,7 +112,7 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 		return chatNamed{}, err
 	}
 	out, err := resolveChatMentions(body, c, before, linked, there, func() bool {
-		return by.Operator() || by.Agent() && silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
+		return by.Operator() || by.Agent() && need.Rights.Allows(r, by.Conv, PermChatMentionAll, chatseam.In(c))
 	}, outside)
 	if err != nil || files {
 		return out, err
@@ -458,10 +459,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		sent.wakes, sent.notices = nil, nil
 	} else if mail == nil {
 		for _, wake := range sent.wakes {
-			enqueueDeliveryForConv(wake.Conv)
+			need.Mail.Deliver(wake.Conv)
 		}
-		if rt := currentFederation(); rt != nil && len(sent.notices) > 0 {
-			rt.kickOutbox()
+		if len(sent.notices) > 0 {
+			need.Machines.Kick()
 		}
 	}
 	files.kept = err == nil && sent.created
@@ -549,7 +550,7 @@ func (m *chatMail) send(by chatCaller, in db.NewChatPost) (*db.ChatPost, bool, e
 	}
 	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
 		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
-	_, _, err := queueRegularAgentMessageWithAttachments(msg, files)
+	_, _, err := need.Mail.QueueFiles(msg, files)
 	if errors.Is(err, db.ErrChatPostExists) {
 		// The same request twice at once: this one only gets the post.
 		return db.AddChatPost(in)
@@ -1045,7 +1046,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 	}
 	on := chatFold(q.Get("on"))
-	if isOperatorsName(on) {
+	if need.Who.OperatorsName(on) {
 		on = db.ChatOperator
 	}
 	var in db.ChatPlaces

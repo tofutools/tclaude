@@ -140,7 +140,7 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 	dispatchPresentedPRNotification(target, view.URL, body.Summary)
 	hint := ""
 	if caller == target {
-		hint = chatThreadForPRHint(r, caller, view.URL)
+		hint = theChat.Reads.PRHint(r, caller, view.URL)
 	}
 	writePRUpdateResponse(w, target, caller, view, false, hint)
 }

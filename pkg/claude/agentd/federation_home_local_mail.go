@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -66,8 +67,8 @@ func awayFiles(attachments []db.AgentMessageAttachment) ([]proto.AttachmentPaylo
 
 // checkAwayFiles refuses files that one of several recipients cannot get, before any is sent
 // the message.
-func checkAwayFiles(files *chatPostFiles, convs []string) error {
-	if len(files.stored) == 0 {
+func checkAwayFiles(files chatseam.PostFiles, convs []string) error {
+	if len(files.Stored()) == 0 {
 		return nil
 	}
 	for _, conv := range convs {
@@ -77,7 +78,7 @@ func checkAwayFiles(files *chatPostFiles, convs []string) error {
 			continue
 		}
 		var attachments []db.AgentMessageAttachment
-		for _, f := range files.stored {
+		for _, f := range files.Stored() {
 			attachments = append(attachments, db.AgentMessageAttachment{Filename: f.Filename, StoragePath: f.StoragePath})
 		}
 		_, err := awayFiles(attachments)

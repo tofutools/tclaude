@@ -79,7 +79,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 			return false
 		}
-		if login, remote := r.Context().Value(remoteAuthedCtxKey{}).(remoteAuthSession); remote && !login.ExpiresAt.IsZero() && !time.Now().Before(login.ExpiresAt) {
+		if need.Who.LoginOver(r) {
 			return false // it has to log in anew
 		}
 		// Before the versions: what comes between is found the next time.

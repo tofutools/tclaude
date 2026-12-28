@@ -123,7 +123,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return false
 	}
 	if f.token != "" {
-		stored, dir, err := consumeOperatorAttachmentBatch(f.token)
+		stored, dir, err := need.Files.Consume(f.token)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "attachments", err.Error())
 			return false
@@ -145,7 +145,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return true
 	}
 	if len(f.payload) > 0 {
-		stored, dir, err := storeMessageAttachments(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
+		stored, dir, err := need.Files.StoreInline(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
@@ -169,7 +169,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
-	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
+	received, err := need.Files.Receive(f.parts, f.dir)
 	if err != nil {
 		core.WriteNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return false
@@ -204,7 +204,7 @@ func (f *chatPostFiles) countStored(w http.ResponseWriter, by chatCaller) bool {
 // reads no others: whoever starts an agent can name any path.
 func daemonStaged(paths []string) bool {
 	for _, path := range paths {
-		if _, issued := daemonStagedAttachmentIdentity(path); !issued {
+		if _, issued := need.Files.Staged(path); !issued {
 			return false
 		}
 	}
@@ -240,7 +240,7 @@ func (f *chatPostFiles) storeStaged() error {
 }
 
 func copyStagedFile(base, path, to string) (int64, error) {
-	in, err := openDaemonStagedAttachment(base, path)
+	in, err := need.Files.OpenStaged(base, path)
 	if err != nil {
 		return 0, err
 	}
@@ -269,7 +269,7 @@ func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files
 	if err != nil {
 		return fmt.Errorf("check attachment quota: %w", err)
 	}
-	err = checkStoredFiles(sent, paths, announced, files)
+	err = need.Files.CheckRoom(sent, paths, announced, files)
 	var quota *core.AttachmentQuotaError
 	if errors.As(err, &quota) {
 		return &core.AttachmentQuotaError{Msg: quota.Msg + " These are the files in messages and in the chat; the operator sees whose they are with `tclaude agent files ls`, and removes one with `tclaude agent files rm`."}
@@ -287,7 +287,7 @@ func (f *chatPostFiles) finish() {
 	if !f.kept && f.dir != "" {
 		_ = os.RemoveAll(f.dir)
 	} else if f.kept && f.token != "" {
-		_ = removeDaemonStagedAttachmentBatch(filepath.Join(spawnAttachmentsBaseDir(), f.token))
+		_ = need.Files.RemoveStaged(filepath.Join(spawnAttachmentsBaseDir(), f.token))
 	}
 	if f.kept {
 		for _, path := range f.used {
@@ -310,7 +310,7 @@ func chatFileAsAttachment(f db.ChatFile) *db.HumanMessageAttachment {
 func chatFileViews(files []db.ChatFile) []*core.DashboardHumanMessageAttachment {
 	var out []*core.DashboardHumanMessageAttachment
 	for _, f := range files {
-		view := dashboardHumanMessageAttachmentView(0, chatFileAsAttachment(f))
+		view := need.Files.View(0, chatFileAsAttachment(f))
 		view.URL = fmt.Sprintf("/v1/chat/posts/%s/files/%d", f.PostID, f.ID)
 		if view.Previewable {
 			size := storedPictureSize(f.StoragePath)

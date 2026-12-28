@@ -47,7 +47,7 @@ func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 	out := []chatWakeJSON{}
 	for _, w := range wakes {
 		view := chatWakeJSON{chatParticipant: chatParticipant{ID: w.AgentID, Name: chatParticipantName(w.AgentID)}, Why: w.Why, Online: isConvOnline(w.Conv)}
-		if convRunsTclaude(w.Conv) == harness.RunsNot {
+		if need.Mail.RunsTclaude(w.Conv) == harness.RunsNot {
 			view.Mute = chatMute
 			text := post.Body
 			if post.ID != "" {

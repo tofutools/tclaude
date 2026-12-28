@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -61,12 +62,12 @@ type sendReq struct {
 	// dashboard. The chat has only what an agent wrote itself.
 	byHuman bool
 	// files are Attachments, or what came with a multipart request.
-	files *chatPostFiles
+	files chatseam.PostFiles
 }
 
 // readMessageRequest reads a message: JSON, or for one with larger files multipart, with
 // the JSON as its first part.
-func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (*chatPostFiles, bool) {
+func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (chatseam.PostFiles, bool) {
 	decode := func(body io.Reader) bool {
 		err := json.NewDecoder(body).Decode(into)
 		if err != nil {
@@ -75,7 +76,7 @@ func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (*chat
 		return err == nil
 	}
 	if core.IsMultipart(r) {
-		return readWithFiles(w, r, "message", func(first io.Reader) bool {
+		return theChat.Posts.ReadFiles(w, r, "message", func(first io.Reader) bool {
 			body, err := io.ReadAll(first)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
@@ -85,12 +86,12 @@ func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (*chat
 			return decode(bytes.NewReader(body))
 		})
 	}
-	return &chatPostFiles{}, decode(r.Body)
+	return theChat.Posts.NoFiles(), decode(r.Body)
 }
 
 // refuseFilesAway refuses files behind the message for a recipient on another machine.
-func refuseFilesAway(w http.ResponseWriter, files *chatPostFiles) bool {
-	if files.parts == nil {
+func refuseFilesAway(w http.ResponseWriter, files chatseam.PostFiles) bool {
+	if !files.Multipart() {
 		return false
 	}
 	writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("a message to another machine takes at most %d files and %d KiB together", proto.MaxAttachments, proto.MaxAttachmentBytes/1024))
@@ -98,8 +99,8 @@ func refuseFilesAway(w http.ResponseWriter, files *chatPostFiles) bool {
 }
 
 // storeMessageFiles puts a message's files into the store, or answers with a refusal.
-func storeMessageFiles(w http.ResponseWriter, fromConv string, files *chatPostFiles, inline []proto.AttachmentPayload) bool {
-	if files.payload = inline; !files.any() {
+func storeMessageFiles(w http.ResponseWriter, fromConv string, files chatseam.PostFiles, inline []proto.AttachmentPayload) bool {
+	if files.SetInline(inline); !files.Any() {
 		return true
 	}
 	by, err := agentHereByConv(fromConv)
@@ -107,7 +108,7 @@ func storeMessageFiles(w http.ResponseWriter, fromConv string, files *chatPostFi
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return false
 	}
-	return files.store(w, by)
+	return files.Store(w, by)
 }
 
 func (req *sendReq) inChat(fromConv string) *db.AgentMessageChat {
@@ -270,7 +271,7 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	defer files.finish()
+	defer files.Finish()
 	req.files = files
 	if !resolveStewardAddresses(w, &req, fromID) {
 		return
@@ -320,11 +321,11 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		return
 	}
 	if req.files == nil {
-		req.files = &chatPostFiles{}
-		defer req.files.finish()
+		req.files = theChat.Posts.NoFiles()
+		defer req.files.Finish()
 	}
 	// Group mail is text only, here as over federation.
-	if (len(req.Attachments) > 0 || req.files.any()) && strings.HasPrefix(req.To, multicastPrefix) {
+	if (len(req.Attachments) > 0 || req.files.Any()) && strings.HasPrefix(req.To, multicastPrefix) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "attachments are not supported on group messages; message the agents directly")
 		return
 	}
@@ -472,7 +473,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		Pending:        pending,
 		ViaGroup:       viaName,
 		RedirectedFrom: originalTo,
-		FileLinks:      offerChatFileLinks(fromID, inChat.TakePosted()),
+		FileLinks:      theChat.Posts.OfferLinks(fromID, inChat.TakePosted()),
 	})
 }
 
@@ -565,7 +566,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		resolved = append(resolved, resolvedCC{ConvID: ccConv, OriginalToConv: ccOriginal, Title: title, GroupID: ccGroupID})
 	}
 
-	req.files.copies = len(resolved)
+	req.files.SetCopies(len(resolved))
 	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
 		return
 	}
@@ -670,7 +671,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			RedirectedFrom: r.OriginalToConv,
 		})
 	}
-	out.FileLinks = offerChatFileLinks(fromID, posts...)
+	out.FileLinks = theChat.Posts.OfferLinks(fromID, posts...)
 	writeJSON(w, http.StatusOK, out)
 }
 

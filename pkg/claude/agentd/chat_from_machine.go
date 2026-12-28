@@ -116,7 +116,7 @@ func chatGroupsThere(r *http.Request, by chatCaller, slug string, only *db.Feder
 			continue
 		}
 		seen[key] = true
-		link, err := chatLinkToMachine(r, by.Conv, slug, l.Peer, l.RemoteGroupID)
+		link, err := need.Machines.LinkTo(r, by.Conv, slug, l.Peer, l.RemoteGroupID)
 		if err != nil {
 			return nil, err
 		}
@@ -201,11 +201,7 @@ func (g chatGroupThere) path(route string, q url.Values) string {
 
 // askChatMachine sends one request to a linked machine. Tests put another daemon behind it.
 var askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
-	rt := currentFederation()
-	if rt == nil {
-		return core.FedPeerViewReply{}, core.ErrPeerViewOffline
-	}
-	return exchangePeerView(ctx, rt, peer, req)
+	return need.Machines.Ask(ctx, peer, req)
 }
 
 // chatMachineCall is a request that is ready to be sent, and needs nothing of this machine's data.
@@ -301,13 +297,23 @@ func chatIsNotFound(err error) bool {
 	return errors.As(err, &ref) && ref.code == "not_found"
 }
 
+// chatGroupIDsThere are the identities of the groups that chatGroupsThere gives.
+func chatGroupIDsThere(r *http.Request, by chatCaller, slug string, only *db.FederationPeer) ([]string, error) {
+	groups, err := chatGroupsThere(r, by, slug, only)
+	var ids []string
+	for _, g := range groups {
+		ids = append(ids, g.id)
+	}
+	return ids, err
+}
+
 // admitChatMachine counts what an agent asks of other machines, so that one doesn't use up what
 // all of this machine may ask for there.
 func admitChatMachine(by chatCaller) (done func(), err error) {
 	if !by.Agent() {
 		return func() {}, nil
 	}
-	done, refused, _ := agentPeerViewLimits.admit(by.ID)
+	done, refused, _ := need.Machines.Admit(by.ID)
 	if refused != "" {
 		return nil, &chatRefError{status: http.StatusTooManyRequests, code: "agent_rate_limited", message: "you have asked other machines too often in the last minute; wait and try again"}
 	}
@@ -411,7 +417,7 @@ func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string
 	if called := "@" + chatMachineCalled(peer.InstanceID); len(who) > len(called) && strings.EqualFold(who[len(who)-len(called):], called) {
 		return who[:len(who)-len(called)], nil
 	}
-	if isOperatorsName(who) {
+	if need.Who.OperatorsName(who) {
 		if by.Operator() {
 			return "me", nil
 		}
@@ -769,7 +775,7 @@ func chatAskedThere(peer *db.FederationPeer, ref, ask string) (string, error) {
 			return who[:at], nil
 		}
 	}
-	if strings.EqualFold(who, db.ChatOperator) || isOperatorsName(who) {
+	if strings.EqualFold(who, db.ChatOperator) || need.Who.OperatorsName(who) {
 		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
 			message: "your operator can't be asked on another machine: ask them here, or the one there with --ask operator@" + ref}
 	}

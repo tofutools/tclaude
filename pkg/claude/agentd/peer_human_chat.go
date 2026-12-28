@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -30,6 +31,28 @@ func peerHumanChatOpen(peer string) bool {
 	}
 	is, err := db.GetPeerHumanChat(peer)
 	return err == nil && !is.Off && (is.Told || !db.FederationPeerUnrestricted(peer))
+}
+
+// peerHumanChatRoutes are for the operator of a linked machine that holds the right.
+func peerHumanChatRoutes() map[string]chatseam.PeerHumanRoute {
+	return map[string]chatseam.PeerHumanRoute{
+		"GET /api/human-chat":                  {Holds: PermHumanChatRead, Summary: true, Serve: peerHumanChatList},
+		"GET /api/human-chat/thread":           {Holds: PermHumanChatRead, Serve: peerHumanChatThread},
+		"POST " + core.PeerHumanChatAnswerPath: {Holds: PermHumanChatAnswer, Write: true, Serve: peerHumanChatAnswer},
+	}
+}
+
+// peerHumanChatAdmits counts what a machine asks for, and refuses what is over the limit.
+func peerHumanChatAdmits(w http.ResponseWriter, r *http.Request, peer string) bool {
+	limit, did := chatPeerReads, "read"
+	if r.Method != http.MethodGet {
+		limit, did = chatPeerPosts, "tried to answer"
+	}
+	if !limit.allow(peer) {
+		chatPeerLimited(w, "has "+did+" too often in the last minute", time.Minute)
+		return false
+	}
+	return true
 }
 
 // peerHumanChatShown remembers when a machine was last shown a thread in its list.
@@ -72,7 +95,7 @@ type peerHumanChatRow struct {
 // peerHumanChatList serves the questions and the proposals that wait for the operator, the
 // longest waiting first, or with ?count=1 only how many. ?part=questions or confirm with ?after=, the part's _next, for the next
 // ones.
-func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by chatCaller) {
+func peerHumanChatList(w http.ResponseWriter, r *http.Request, from *db.FederationPeer, _ *chatseam.PeerAudit, by chatCaller) {
 	if !chatPeerQuery(w, r, "part", "after", "count") {
 		return
 	}
@@ -85,7 +108,7 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 		writeError(w, http.StatusBadRequest, "invalid_arg", "part is questions or confirm, and after goes with one")
 		return
 	}
-	peer, out, shown := v.peer.InstanceID, map[string]any{}, []string{}
+	peer, out, shown := from.InstanceID, map[string]any{}, []string{}
 	for _, one := range []struct {
 		name string
 		list func() ([]db.ChatThread, error)
@@ -137,7 +160,7 @@ func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, conf
 			if c, err = db.GetChatChannel(t.ChannelID); err != nil {
 				return nil, 0, "", err
 			}
-			if c.ReadOnly() || !peerHumanChatHolds(peer, PermHumanChatRead, c) {
+			if c.ReadOnly() || !need.Machines.HumanChat(peer, PermHumanChatRead, c) {
 				c = nil
 			}
 			channels[t.ChannelID] = c
@@ -203,7 +226,7 @@ func peerHumanChatRowOf(peer string, by chatCaller, t db.ChatThread, c *db.ChatC
 		views[i] = chatShorten(views[i], peerHumanChatLine)
 	}
 	row = peerHumanChatRow{chatThreadJSON: chatThreadView(t), Channel: peerHumanChatChannel(c, by), First: views[0],
-		Answerable: peerHumanChatHolds(peer, PermHumanChatAnswer, c)}
+		Answerable: need.Machines.HumanChat(peer, PermHumanChatAnswer, c)}
 	row.stripForPeerHuman()
 	if len(views) > 1 && confirm {
 		row.Proposal = &views[1]
@@ -289,7 +312,7 @@ func peerHumanChatRoot(peer, id string) (*db.ChatPost, *db.ChatChannel, error) {
 	} else if err != nil {
 		return nil, nil, err
 	}
-	if p.RootID != "" || !peerHumanChatHolds(peer, PermHumanChatRead, c) {
+	if p.RootID != "" || !need.Machines.HumanChat(peer, PermHumanChatRead, c) {
 		return nil, nil, none
 	}
 	return p, c, nil
@@ -297,11 +320,11 @@ func peerHumanChatRoot(peer, id string) (*db.ChatPost, *db.ChatChannel, error) {
 
 // peerHumanChatThread serves the thread ?post= with a page of its answers. It marks nothing as
 // read here.
-func peerHumanChatThread(w http.ResponseWriter, r *http.Request, v *peerView, by chatCaller) {
+func peerHumanChatThread(w http.ResponseWriter, r *http.Request, from *db.FederationPeer, _ *chatseam.PeerAudit, by chatCaller) {
 	if !chatPeerQuery(w, r, "post", "limit", "before", "after") {
 		return
 	}
-	p, c, _, err := peerHumanChatFind(v.peer.InstanceID, r.URL.Query().Get("post"), "")
+	p, c, _, err := peerHumanChatFind(from.InstanceID, r.URL.Query().Get("post"), "")
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -326,12 +349,12 @@ func peerHumanChatThread(w http.ResponseWriter, r *http.Request, v *peerView, by
 		peerHumanChatStrip(&found.posts[i])
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"first": first[0], "replies": found.posts, "older": found.older, "newer": found.newer,
-		"channel": peerHumanChatChannel(c, by), "answerable": !c.ReadOnly() && peerHumanChatHolds(v.peer.InstanceID, PermHumanChatAnswer, c)})
+		"channel": peerHumanChatChannel(c, by), "answerable": !c.ReadOnly() && need.Machines.HumanChat(from.InstanceID, PermHumanChatAnswer, c)})
 }
 
 // peerHumanChatAnswer answers in a thread as this node's operator, by the code that their own
 // answers go through. The post says from which machine it came.
-func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by chatCaller) {
+func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, from *db.FederationPeer, audit *chatseam.PeerAudit, by chatCaller) {
 	var body struct {
 		Thread string `json:"thread"`
 		// Body is the answer, or goes with one of the others.
@@ -353,14 +376,14 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 	if !core.DecodePeerActionLimit(w, r, &body, core.ChatPeerPostBodyLimit) {
 		return
 	}
-	peer := v.peer.InstanceID
+	peer := from.InstanceID
 	p, c, state, err := peerHumanChatFind(peer, body.Thread, body.Key)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	v.groupName = c.GroupName
-	if !peerHumanChatHolds(peer, PermHumanChatAnswer, c) {
+	audit.Group = c.GroupName
+	if !need.Machines.HumanChat(peer, PermHumanChatAnswer, c) {
 		writeError(w, http.StatusForbidden, "permission", "requires "+PermHumanChatAnswer)
 		return
 	}
@@ -389,20 +412,20 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 	if picks {
 		post.Question = body.Question
 	}
-	v.auditDetail = "answer thread=" + p.ID
+	audit.Detail = "answer thread=" + p.ID
 	switch {
 	case body.Confirm:
 		// Always a post, as nothing else in the thread says from where it was done.
-		v.auditDetail = "confirm thread=" + p.ID
+		audit.Detail = "confirm thread=" + p.ID
 		post.Body, post.Done, post.confirm, post.seen = cmp.Or(words, "Confirmed."), true, true, body.Seen
 	case body.NotYet:
-		v.auditDetail = "not yet thread=" + p.ID
+		audit.Detail = "not yet thread=" + p.ID
 		post.Body, post.reopen = cmp.Or(words, "Not done yet."), true
 	}
 	var sent chatSent
 	var ok bool
 	if body.Dismiss {
-		v.auditDetail = "dismiss question thread=" + p.ID
+		audit.Detail = "dismiss question thread=" + p.ID
 		asked, err := db.GetChatPost(body.Question)
 		if err == nil && asked.Thread() != p.ID {
 			err = db.ErrChatPostNotFound

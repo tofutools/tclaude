@@ -217,8 +217,8 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *core.SpawnOutcome, 
 	// The start begins here: its thread is written first, so that everybody sees whose task it
 	// is, and stays whatever comes of the start.
 	if p.chat != nil {
-		p.chat.begin(g, &p)
-		defer func() { p.chat.settle(p.AgentID, outcome, failure) }()
+		p.beginChat(g)
+		defer func() { p.chat.Settle(p.AgentID, outcome, failure) }()
 	}
 	// Files alone are a task too. Without a word an agent that gets them itself would wait for one.
 	if p.InitialMessage == "" && len(p.Attachments) > 0 && p.Harness != harness.ShellName && p.BundleHistory == nil {
@@ -1474,7 +1474,9 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 					"label", label, "error", err)
 			}
 		}
-		p.chat.deferredDone(p.AgentID, fail)
+		if p.chat != nil {
+			p.chat.DeferredDone(p.AgentID, fail)
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if !responded {

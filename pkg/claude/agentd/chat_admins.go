@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 )
 
 // Admins of a channel, invitations to one, and the limit on making them (docs/chat-reference.md).
@@ -17,7 +18,7 @@ import (
 func chatIsAdmin(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) {
 	admins, err := db.ChatAdmins(c.ID)
 	if err != nil || !slices.Contains(admins[c.ID], by.ID) ||
-		chatDenied(r, by, PermChatChannelsManage, chatContext(c)) || chatDenied(r, by, PermChatPost, chatContext(c)) {
+		need.Rights.Denied(r, by, PermChatChannelsManage, chatseam.In(c)) || need.Rights.Denied(r, by, PermChatPost, chatseam.In(c)) {
 		return false, err
 	}
 	return chatHoldsItself(r, by, PermChatPost, c)
@@ -33,19 +34,19 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 	if err != nil || !by.Agent() {
 		return false, err
 	}
-	r := httpRequestAsAgent(by.Conv)
+	r := need.Who.AskAs(by.Conv)
 	if reads, err := chatReads(r, by, c); err != nil || !reads {
 		return false, err
 	}
 	if is, err := chatIsAdmin(r, by, c); err != nil || is {
 		return is, err
 	}
-	if c.Private && !chatGrantNames(r, by, PermChatChannelsManage, c) {
+	if c.Private && !need.Rights.GrantNames(r, by, PermChatChannelsManage, c) {
 		if is, err := chatIsIn(by, c); err != nil || !is {
 			return false, err
 		}
 	}
-	return silentAgentAllows(r, by.Conv, PermChatChannelsManage, chatContext(c)), nil
+	return need.Rights.Allows(r, by.Conv, PermChatChannelsManage, chatseam.In(c)), nil
 }
 
 // chatParticipantIsIn reports whether an agent is in the channel, stored, by its group or as
@@ -145,7 +146,7 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	if !by.Agent() {
 		return "the agent is gone", nil
 	}
-	if chatDenied(httpRequestAsAgent(by.Conv), by, PermChatRead, chatContext(c)) {
+	if need.Rights.Denied(need.Who.AskAs(by.Conv), by, PermChatRead, chatseam.In(c)) {
 		return "a deny of " + PermChatRead + " covers the channel", nil
 	}
 	in, err := chatInGroup(by, c.GroupID)
@@ -189,7 +190,7 @@ func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, er
 	} else if via != nil {
 		return !via.IsArchived(), nil
 	}
-	return contextFreeResolution(resolvePermissionVerdictForRequest(httpRequestAsAgent(from), from, PermMessageDirect)) == permAllow, nil
+	return need.Rights.Unscoped(need.Who.AskAs(from), from, PermMessageDirect) == permAllow, nil
 }
 
 // chatPending lists who is invited to the channel and has not answered.
@@ -465,7 +466,7 @@ func chatIntro(by chatCaller, did string, c *db.ChatChannel) string {
 func chatTell(id, subject, body string) {
 	conv, err := db.CurrentConvForAgent(id)
 	if err == nil && conv != "" {
-		_, _, err = queueRegularAgentMessage(&db.AgentMessage{ToConv: conv, ToRecipients: []string{conv}, Subject: "[chat] " + subject, Body: body})
+		_, _, err = need.Mail.Queue(&db.AgentMessage{ToConv: conv, ToRecipients: []string{conv}, Subject: "[chat] " + subject, Body: body})
 	}
 	if err != nil {
 		slog.Warn("chat: could not tell an agent of a channel", "agent", id, "error", err)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -19,25 +20,11 @@ import (
 // says in which groups they have it by a link, and the other one asks its own half of the link, when
 // the agent is started. Without the right the worker starts all the same and gets the brief itself.
 
-// chatStartAsked is the stored request that an agent is started for.
-type chatStartAsked struct {
-	request int64
-	by      chatCaller
-	// text is the brief, "" once it stands in the thread.
-	text string
-	// profile is the one that was asked for: what is chosen here is not told.
-	profile string
-	// groups are those in which the asker's machine lets them post, nil when they are its operator
-	// in a view of this machine.
-	groups []string
-	// earlier is the thread of a launch that failed, which has the brief.
-	earlier *proto.SpawnChatResult
-}
-
+// chatStartAskedKey is for the stored request that an agent is started for, a *chatseam.StartAsked.
 type chatStartAskedKey struct{}
 
 // fedSpawnChatAsked is the thread that a request asks for, and the place as a spawn has it, nil for none.
-func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agentwire.SpawnRequest) {
+func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatseam.StartAsked, *agentwire.SpawnRequest) {
 	if req.Chat == nil {
 		return nil, nil
 	}
@@ -45,28 +32,13 @@ func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agentw
 	if req.FromAgent != "" {
 		by = agentElsewhere(req.FromInstance, req.FromAgent, req.FromName)
 	}
-	asked := &chatStartAsked{request: req.ID, by: by, text: strings.TrimSpace(req.Brief), profile: req.Profile, groups: req.Chat.Groups}
+	asked := &chatseam.StartAsked{Request: req.ID, By: by, Text: strings.TrimSpace(req.Brief), Profile: req.Profile, Groups: req.Chat.Groups}
 	place := &agentwire.SpawnRequest{ChatChannel: req.Chat.Channel, ChatThread: req.Chat.Thread}
 	if req.ChatResult != nil && req.ChatResult.Thread != "" {
-		asked.earlier = req.ChatResult
-		asked.text, place.ChatChannel, place.ChatThread = "", "", req.ChatResult.Thread
+		asked.Earlier = req.ChatResult
+		asked.Text, place.ChatChannel, place.ChatThread = "", "", req.ChatResult.Thread
 	}
 	return asked, place
-}
-
-// keepAsked keeps what became of the thread for the answer to the request.
-func (s *chatStart) keepAsked() {
-	if s.asked == nil {
-		return
-	}
-	result := proto.SpawnChatResult{Thread: s.result.Thread, Channel: s.result.Channel, Reason: s.result.Reason}
-	if earlier := s.asked.earlier; earlier != nil && result.Thread == "" {
-		// The brief stands there still, though this agent is not in it.
-		result.Thread, result.Channel = earlier.Thread, earlier.Channel
-	}
-	if err := db.SetFederationSpawnChatResult(s.asked.request, result); err != nil {
-		slog.Warn("federation: the thread of a spawn request could not be kept", "request", s.asked.request, "error", err)
-	}
 }
 
 // fedSpawnChatPlaceIn takes the place of a request that came, or says that it is none.
@@ -101,8 +73,8 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 	if asked == nil {
 		return nil
 	}
-	from, _ := db.ParseChatElsewhere(asked.by.ID)
-	by := agentwire.ElsewhereName(from, asked.by.Name)
+	from, _ := db.ParseChatElsewhere(asked.By.ID)
+	by := agentwire.ElsewhereName(from, asked.By.Name)
 	without := func(why string) *fedSpawnChatJSON { return &fedSpawnChatJSON{Reason: why, By: by} }
 	if req.Status != db.FedSpawnPending && req.Status != db.FedSpawnQueued && req.Status != "" {
 		if done := req.ChatResult; done != nil {
@@ -115,12 +87,12 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 	}
 	g, err := db.GetAgentGroupByID(req.GroupID)
 	if err == nil && g != nil {
-		r := chatStartRequest(asked.by)
+		r := chatStartRequest(asked.By)
 		var at core.ChatStartPlace
-		if at, err = chatStartPlaceOf(r, asked.by, g, place, false); err == nil {
+		if at, err = theChat.Starts.PlaceOf(r, asked.By, g, place, false); err == nil {
 			var may bool
-			if may, err = chatStartMayThere(r, asked.by, at, asked); err == nil && may {
-				return &fedSpawnChatJSON{Channel: chatAddress(at.Channel), Thread: at.Thread, By: by}
+			if may, err = theChat.Starts.MayThere(r, asked.By, at, asked); err == nil && may {
+				return &fedSpawnChatJSON{Channel: theChat.Reads.Address(at.Channel), Thread: at.Thread, By: by}
 			}
 		}
 	}
@@ -201,12 +173,12 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 			return nil, nil, err
 		}
 	}
-	groups, err := chatGroupsThere(r, by, PermChatPost, peer)
+	groups, err := theChat.Reads.GroupsThere(r, by, PermChatPost, peer)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, g := range groups {
-		place.Groups = append(place.Groups, g.id)
+		place.Groups = append(place.Groups, g)
 	}
 	if len(place.Groups) == 0 {
 		return direct("no link lets you post in a channel on " + ref)

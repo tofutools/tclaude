@@ -236,7 +236,7 @@ func chatSearchAuthors(ctx context.Context, by chatCaller, ref, channel string) 
 	switch {
 	case ref == "me" || ref == ".":
 		return []string{by.ID}, nil
-	case isOperatorsName(ref):
+	case need.Who.OperatorsName(ref):
 		return []string{db.ChatOperator}, nil
 	case chatWholeAgentID.MatchString(ref):
 		return []string{ref}, nil
@@ -270,7 +270,7 @@ func chatAuthorsElsewhere(ctx context.Context, ref, channel string) ([]string, e
 		machine = peer.InstanceID
 	}
 	is := db.ChatElsewhere{Machine: machine, Agent: who}
-	if isOperatorsName(who) {
+	if need.Who.OperatorsName(who) {
 		is.Agent = ""
 	}
 	if is.Agent == "" || strings.HasPrefix(who, db.AgentIDPrefix) {
@@ -482,7 +482,7 @@ func chatSeesAgent(by chatCaller, a db.AgentName, in chatGroupsOf) bool {
 // groups whose members `agent ls` lists for the caller.
 func chatSearchGroups(r *http.Request, by chatCaller) (map[string]chatGroupsOf, error) {
 	list := db.ListAgentGroups
-	if !by.Operator() && !readsWholeFleet(r, by.Conv) {
+	if !by.Operator() && !need.Boards.ReadsFleet(r, by.Conv) {
 		list = func() ([]*db.AgentGroup, error) { return db.ListGroupsForConv(by.Conv) }
 	}
 	groups, err := list()

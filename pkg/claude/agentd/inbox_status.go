@@ -94,7 +94,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	channels := []inboxStatusChannel{}
 	if agentID != "" && chatEnabled() {
 		var unread map[string]*db.ChatUnread
-		readable, err := chatReadableIDs(agentID)
+		readable, err := theChat.Reads.ReadableIDs(agentID)
 		if err == nil {
 			unread, err = db.ChatUnreadOf(agentID, readable)
 		}
@@ -119,11 +119,11 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			c, err := db.GetChatChannel(id)
-			if err != nil || (c.Kind == db.ChatDirect && listed[chatAddress(c)]) {
+			if err != nil || (c.Kind == db.ChatDirect && listed[theChat.Reads.Address(c)]) {
 				continue
 			}
 			if by.ID != agentID {
-				reads, err := chatReads(r, by, c)
+				reads, err := theChat.Reads.May(r, by, c)
 				if err != nil {
 					writeError(w, http.StatusInternalServerError, "io", err.Error())
 					return
@@ -132,8 +132,8 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 			}
-			one := inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts, Threads: []inboxStatusThread{},
-				Read: fmt.Sprintf("tclaude agent chat history %s --unread", core.ChatShellArg(chatAddress(c)))}
+			one := inboxStatusChannel{Channel: theChat.Reads.Address(c), Posts: unread[id].Posts, Threads: []inboxStatusThread{},
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", core.ChatShellArg(theChat.Reads.Address(c)))}
 			for _, t := range threads[id] {
 				one.Threads = append(one.Threads, inboxStatusThreadOf(t, one.Read))
 				one.ThreadCount, one.ThreadsWithYou = t.Threads, t.Yours
@@ -144,13 +144,13 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax}
 	if caller := confirmedAgentConv(r); caller != "" && sameActor(caller, conv) {
 		// Told once, here or with a notice, and only to the agent itself.
-		line, told := reactionNews(agentID)
+		line, told := theChat.Notices.Reactions(agentID)
 		if line != "" {
 			out["reactions"] = line
 		}
 		told()
 		if by, err := chatCallerOf(r); err == nil && by.Agent() && chatEnabled() {
-			if over := chatOverPRLines(r, by); len(over) > 0 {
+			if over := theChat.Reads.OverPRs(r, by); len(over) > 0 {
 				out["prs_over"] = over
 			}
 		}

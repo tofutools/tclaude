@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -234,7 +235,7 @@ func chatReadsOnlyByLink(id string, c *db.ChatChannel) bool {
 	if err != nil || !by.Agent() {
 		return false
 	}
-	via, err := chatOnlyByLink(httpRequestAsAgent(by.Conv), by, c)
+	via, err := chatOnlyByLink(need.Who.AskAs(by.Conv), by, c)
 	return err != nil || via != nil
 }
 
@@ -339,7 +340,7 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 	if err != nil || !by.Agent() {
 		return false
 	}
-	ok, err := chatReads(httpRequestAsAgent(by.Conv), by, c)
+	ok, err := chatReads(need.Who.AskAs(by.Conv), by, c)
 	return err == nil && ok
 }
 
@@ -354,8 +355,8 @@ func chatCanPost(id string, c *db.ChatChannel) bool {
 	if err != nil || !by.Agent() {
 		return true
 	}
-	r := httpRequestAsAgent(by.Conv)
-	if chatDenied(r, by, PermChatPost, chatContext(c)) {
+	r := need.Who.AskAs(by.Conv)
+	if need.Rights.Denied(r, by, PermChatPost, chatseam.In(c)) {
 		return false
 	}
 	ok, err := chatHolds(r, by, PermChatPost, c)
@@ -567,7 +568,7 @@ func resolveChatParticipant(r *http.Request, by chatCaller, ref string, c *db.Ch
 		return chatParticipant{}, &chatRefError{status: http.StatusNotFound, code: "not_found",
 			message: ref + " is nobody that you can ask here: somebody on another machine has to be in the thread, or their group and this one be linked in both directions; for its operator, both links have to open the chat channels. Ask them in a channel of theirs that you can read, or with a message"}
 	}
-	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !isOperatorsName(name) {
+	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") && !need.Who.OperatorsName(name) {
 		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",
 			message: "several agents here are called " + ref + ", or it cannot read the channel; use its agent id"}
 	}

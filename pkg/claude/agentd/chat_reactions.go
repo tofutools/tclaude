@@ -63,7 +63,7 @@ func chatPostRefThere(by chatCaller, ref string) string {
 		return ref
 	}
 	m, err := db.GetAgentMessage(n)
-	if err != nil || m == nil || !callerIsRecipient(by.Conv, m) {
+	if err != nil || m == nil || !need.Mail.IsRecipient(by.Conv, m) {
 		return ref
 	}
 	if told := chatThereNoticeOf(m); told != nil {
@@ -177,7 +177,7 @@ func chatPostRef(by chatCaller, ref string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if m == nil || !by.Operator() && !callerIsRecipient(by.Conv, m) {
+	if m == nil || !by.Operator() && !need.Mail.IsRecipient(by.Conv, m) {
 		return "", &chatRefError{status: http.StatusNotFound, code: "not_found", message: fmt.Sprintf("no message #%d to you", n)}
 	}
 	wakes, err := db.ChatWakesOf(n)

@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/managedinstructions"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
@@ -139,7 +140,7 @@ type spawnRequest struct {
 	// saved prompts. Set by normalizeInitialMessage.
 	requestedTask string
 	// chat is the thread that it goes to. Set by resolveChatStart.
-	chat *chatStart
+	chat chatseam.Thread
 }
 
 // decodeSpawnRequest reads the request body and refuses a non-interactive
@@ -1989,7 +1990,7 @@ func (req *spawnRequest) serveOneShot(w http.ResponseWriter, r *http.Request, p 
 		writeSpawnFailure(w, runErr)
 		return
 	}
-	if chat := req.chat.view(); chat != nil && strings.TrimSpace(body.ChatChannel) != "" {
+	if chat := spawnChatView(req.chat); chat != nil && strings.TrimSpace(body.ChatChannel) != "" {
 		result.Notes = append(result.Notes, "no thread in the chat: "+chat.Reason)
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -2115,7 +2116,7 @@ func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *core.SpawnOutcom
 		resp["task_ref_url"] = p.TaskURL
 		resp["task_ref_state"] = taskRefBindState(outcome.ConvID, p.TaskURL)
 	}
-	if chat := req.chat.view(); chat != nil {
+	if chat := spawnChatView(req.chat); chat != nil {
 		resp["chat"] = chat
 	}
 	if outcome.BriefNote != "" {
