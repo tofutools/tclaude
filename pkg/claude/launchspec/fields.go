@@ -99,11 +99,11 @@ var Fields = []Field{
 	{Key: "model", Label: "Model", Layer: LayerFixed,
 		ProfileFields: []string{"Model"}, RequestFields: []string{"Model"},
 		Why: "Kept as launched; a morph or an explicit resume flag changes it.",
-		Gap: "No resume path takes a model flag yet; only a morph changes it."},
+		Gap: "Of the resume paths only `tclaude session new --resume` takes a model flag; `agent resume` and `conv resume` do not."},
 	{Key: "effort", Label: "Reasoning effort", Layer: LayerFixed,
 		ProfileFields: []string{"Effort"}, RequestFields: []string{"Effort"},
 		Why: "Kept as launched; a morph or an explicit resume flag changes it.",
-		Gap: "No resume path takes an effort flag yet; only a morph changes it."},
+		Gap: "Of the resume paths only `tclaude session new --resume` takes an effort flag; `agent resume` and `conv resume` do not."},
 	{Key: "directory", Label: "Directory and worktree", Layer: LayerFixed,
 		GroupFields:   []string{"DefaultCwd"},
 		RequestFields: []string{"Cwd", "CallerCwd", "WorktreePath", "WorktreeBranch"},
@@ -229,7 +229,7 @@ var Fields = []Field{
 		Gap:         "With agentd down, watch mode and conv resume reuse the stored group environment, and say so. A clone that joins another group takes that group's environment, unless it keeps its source's."},
 	{Key: "group_remote_control", Label: "Group remote-control policy", Layer: LayerGroup, Configurable: true,
 		GroupFields: []string{"RemoteControl"},
-		Why: "Group settings are kept current: a policy the group sets applies on relaunch, unless the spawn set remote control explicitly " +
+		Why: "Group settings are kept current: a policy the group sets applies on relaunch, unless the spawn or a later resume set remote control explicitly " +
 			"(a flag, or a dashboard checkbox the operator changed); with no group policy the agent keeps its last state, " +
 			"live toggles included. Still clamped to what the harness supports.",
 		Gap: "Watch mode and conv resume keep the remote-control state stored at the last launch while agentd is not running, and so does a clone that joins another group for its sandbox."},

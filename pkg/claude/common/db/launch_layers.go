@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -325,6 +326,70 @@ func morphUndoKeysTx(tx *sql.Tx, agentID string) (map[string]bool, error) {
 	return keys, nil
 }
 
+// mergedExplicitFields is the request fields recorded for key with fields
+// over them, so one set earlier alongside (context_window's ContextWindowMax)
+// stays recorded.
+func mergedExplicitFields(layers *AgentLaunchLayers, key string, fields map[string]json.RawMessage) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	maps.Copy(out, layers.Explicit[key].Fields)
+	maps.Copy(out, fields)
+	return out
+}
+
+// RecordAgentExplicitAtResume records launch values given explicitly on a
+// resume of convID in its agent's explicit layer, keyed by launchspec field
+// key, and reports whether convID has an agent. Provenance and time are set
+// here. An agent without layers is left without them, as a morph leaves it
+// (applyMorphExplicitTx).
+func RecordAgentExplicitAtResume(convID string, values map[string]ExplicitLaunchValue, at time.Time) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var agentID, raw string
+	err = tx.QueryRow(`
+		SELECT a.agent_id, a.launch_layers
+		FROM agent_conversations ac
+		JOIN agents a ON a.agent_id = ac.agent_id
+		WHERE ac.conv_id = ?`, strings.TrimSpace(convID)).Scan(&agentID, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	layers, err := decodeAgentLaunchLayers(raw)
+	if err != nil {
+		return false, err
+	}
+	if layers == nil || len(values) == 0 {
+		return true, nil
+	}
+	if layers.Explicit == nil {
+		layers.Explicit = map[string]ExplicitLaunchValue{}
+	}
+	for key, value := range values {
+		layers.Explicit[key] = ExplicitLaunchValue{
+			Fields:     mergedExplicitFields(layers, key, value.Fields),
+			Provenance: ExplicitAtResume(at),
+			SetAt:      at,
+		}
+	}
+	encoded, err := encodeAgentLaunchLayers(layers)
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`UPDATE agents SET launch_layers = ? WHERE agent_id = ?`, encoded, agentID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
 // applyMorphExplicitTx records a morph in an agent's explicit layer. A
 // morph writes values: each one's request fields are merged into the
 // field's existing entry, so a field set alongside it earlier
@@ -355,14 +420,7 @@ func applyMorphExplicitTx(tx *sql.Tx, agentID string, values map[string]Explicit
 		next = layers.MorphUndo
 	} else {
 		for key, value := range values {
-			fields := map[string]json.RawMessage{}
-			for name, v := range layers.Explicit[key].Fields {
-				fields[name] = v
-			}
-			for name, v := range value.Fields {
-				fields[name] = v
-			}
-			value.Fields = fields
+			value.Fields = mergedExplicitFields(layers, key, value.Fields)
 			next[key] = &value
 		}
 	}

@@ -99,6 +99,7 @@ func RunNewFromCommand(params *NewParams, cmd *cobra.Command) error {
 }
 
 func recordLaunchFlagPresence(params *NewParams, explicit explicitLaunchFields) {
+	params.typedLaunchFlags = explicit
 	params.sandboxImplExplicit = explicit.has("sandbox-impl")
 	params.CodexAppServerSpecified = explicit.has("codex-app-server")
 }

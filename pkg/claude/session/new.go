@@ -144,6 +144,9 @@ type NewParams struct {
 	// profile only fills what the conversation never recorded. Internal state,
 	// not a CLI parameter.
 	recordedLaunchFlags map[string]bool
+	// typedLaunchFlags are the flags the caller typed, so a resume can record
+	// them as the agent's explicit values. Internal state, not a CLI parameter.
+	typedLaunchFlags explicitLaunchFields
 	// copilotAPIDriveDropped marks a launch that resolved the drive and then could
 	// not honour it, so the posture write asserts nil instead of false and the
 	// conversation's recorded choice survives. Internal state, not a CLI parameter.
