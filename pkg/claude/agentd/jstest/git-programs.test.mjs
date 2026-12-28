@@ -104,7 +104,7 @@ test('a changed one shows what changed, and what it calls besides itself', async
   const dialog = await show('GitProgramDialog', { ids: ['1'], onClose() {} });
   assert.deepEqual([...dialog.root.querySelectorAll('.dl.del, .dl.add')].map((line) => line.textContent), ['- echo zero', '+ echo one']);
   assert.match(dialog.text(), /Repository\/work\/appYou allowed it before, and it has changed since/);
-  assert.match(dialog.text(), /which this doesn't cover.*\.\/tools\/x/);
+  assert.match(dialog.text(), /which can change without a new question.*\.\/tools\/x/);
   await dialog.click('Show only the new text');
   assert.equal(dialog.root.querySelectorAll('.dl').length, 0);
 });

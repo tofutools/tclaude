@@ -94,6 +94,7 @@ test('a hook and a filter run once they are allowed', async ({ page }) => {
   let { dialog, line } = await form(page, 'hooks', 'one');
   await expect(line).toContainText('post-checkout');
   await expect(line).not.toContainText('post-merge');
+  await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await shot(page, 'line');
   await start(page, dialog, 'hooks', 'one');
   expect(ran('hooks')).toBe(0);

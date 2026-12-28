@@ -205,7 +205,7 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
       ${program.refused ? html`<p class="git-program-warn" role="note">${REFUSED[program.refused] || "It can't be allowed."}</p>`
         : html`${(hidden || program.calls_more?.length > 0) && html`<div class="git-program-warn" role="note">
             <p>${hidden ? "It may run files of this repository that aren't shown here. They can change without a new question."
-              : "It seems to use something else, which this doesn't cover: that can change without asking you. It runs from a copy in another folder, so it may not find files beside it."}</p>
+              : "It seems to use something else, which can change without a new question. It runs from a copy in another folder, so it may not find files beside it."}</p>
             ${program.calls_more?.length > 0 && html`<ul>${program.calls_more.map((name) => html`<li key=${name}><code><${Visible} value=${name} /></code></li>`)}</ul>`}</div>`}
           <${Content} key=${`${id}-c`} label=${command ? 'Setting' : 'Content'} now=${program.now.content} before=${program.before?.content} />
           ${program.now.file && html`<${Content} key=${`${id}-f`} label=${html`Script <${Visible} value=${program.now.file} />`} now=${program.now.file_content || ''} before=${program.before && (program.before.file_content || '')} />`}`}
