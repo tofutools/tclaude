@@ -227,7 +227,9 @@ new question is both, and counts once.
 - **I think it's done**, at the top of a thread that somebody else began, asks them to confirm
   it, with a few words if you like; **Mark done** beside it does it without asking. When
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**
-  and **Not yet**, where you can say what is missing. Nothing confirms itself.
+  and **Not yet**, where you can say what is missing. In the open thread they are under its
+  head and stay in sight, and its **⋯** menu has **Confirm that it's done**, **Mark done** or
+  **Reopen**. Nothing confirms itself.
 
 ### Go on in a new thread
 

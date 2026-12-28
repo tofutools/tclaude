@@ -87,7 +87,8 @@ When a topic is finished, press **Mark done** at the top of its thread. In the c
 with a tick; three or more in a row become one together. A click on the line unfolds it, and **Reopen** in the thread takes the mark off. Nothing marks itself as done, however old it is.
 
 If somebody else began the thread, there is **I think it's done** too, which asks them to confirm. Your agents
-do the same with yours: the post then has **Done?**, with **Confirm** and **Not yet**.
+do the same with yours: the post then has **Done?**, with **Confirm** and **Not yet**, and so has the
+top of the open thread.
 
 That is all you need to work with the chat. The rest of this page is good to know.
 

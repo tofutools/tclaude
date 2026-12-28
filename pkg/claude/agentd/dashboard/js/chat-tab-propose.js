@@ -80,8 +80,19 @@ function Answers({ onConfirm, onMissing }) {
 // Without words nobody would be told.
 const NOT_YET = 'Not done yet.';
 
-// Proposed is on the post, in its channel and in its thread. In Waiting for you it is bare:
-// the row says the rest.
+// ToConfirm is it at the top of the open thread, where it stays in sight: a thread opens at
+// its end. actions are there for whoever can answer it.
+export const ToConfirm = ({ first, actions }) => toConfirm(first?.state) && html`<div class="chat-to-confirm"><${Proposed} thread=${first.state} id=${first.id} actions=${actions} /></div>`;
+
+// doneItems are for the thread's ⋯ menu.
+export const doneItems = (first, actions) => (!first || first.deleted_at || !actions ? [] : [
+  canPropose(first) && { key: 'propose', label: 'I think it’s done', run: () => { proposing.value = first.id; } },
+  toConfirm(first.state) ? { key: 'confirm', label: 'Confirm that it’s done', run: () => actions.confirm(first.id) }
+    : { key: 'done', label: first.state?.done ? 'Reopen' : 'Mark done', run: () => actions.setDone(first.id, !first.state?.done) },
+].filter(Boolean));
+
+// Proposed is on the post in its channel, and at the top of its thread. In Waiting for you it is
+// bare: the row says the rest.
 export function Proposed({ thread, id, actions = null, bare = false }) {
   const [missing, setMissing] = useState(false);
   if (!toConfirm(thread)) return null;

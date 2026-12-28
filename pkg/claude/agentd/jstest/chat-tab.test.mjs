@@ -1740,6 +1740,32 @@ test('a thread that somebody thinks is done: the operator confirms, or says what
   await mounted.unmount();
 });
 
+test('the open thread says under its head that somebody thinks it is done, and its menu has what fits', async (t) => {
+  const did = [];
+  const actions = { ...noActions, setDone: async (...what) => { did.push(what); return true; }, confirm: async (id) => { did.push(['confirm', id]); return true; } };
+  const proposed = { by: { id: 'agt_a', name: 'ann' }, to: { id: 'operator', name: 'operator' }, at: at(30) };
+  const { doneItems } = await (await createPreactHarness(t)).importDashboardModule('js/chat-tab-propose.js');
+  for (const [state, want] of [[{ proposed }, ['confirm']], [{}, ['done']], [{ done: true }, ['done']]]) {
+    const items = doneItems(post(2, { author: 'operator', state: { thread: 'po_2', ...state } }), actions);
+    assert.deepEqual(items.map(({ key }) => key), want);
+    items.at(-1).run();
+  }
+  assert.deepEqual(did.splice(0), [['confirm', 'po_2'], ['po_2', true], ['po_2', false]]);
+  assert.deepEqual(doneItems(post(2), null), [], 'who only reads has none');
+
+  const { harness, settle, state, root, mounted } = await setup(t, { actions, first: { state: { thread: 'po_2', replies: 1, version: 3, proposed }, author: 'operator' } });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const pane = root.querySelector('.chat-thread-pane');
+  assert.equal(pane.querySelectorAll('.chat-proposed').length, 1);
+  assert.equal(pane.querySelector('.chat-scroll .chat-proposed'), null, 'it does not scroll away');
+  assert.doesNotMatch(pane.querySelector('.chat-head').textContent, /done\?/, 'said once');
+  await harness.act(() => getByRole(pane.querySelector('.chat-to-confirm'), 'button', { name: '✓ Confirm' }).click());
+  await settle();
+  assert.deepEqual(did, [['confirm', 'po_2']]);
+  await mounted.unmount();
+});
+
 test('in a thread that somebody else began one can say that it is done; marking it done at once is there too', async (t) => {
   const did = [];
   let answer = false;
