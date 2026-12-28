@@ -20,7 +20,7 @@ export const COPIES_MAX = 200;
 // copying is what is being ticked: { thread, channel, from, ticked, last }. from is the number of
 // the post that it began at. ticked are the posts' numbers by their ids: a post stays ticked when
 // the thread is shown at another place and it isn't loaded any more. last is the one that was
-// clicked last. fresh: it has just begun.
+// clicked last. fresh: it has just begun, and run is another one each time that it begins.
 export const copying = signal(null);
 
 export const canCopy = (post) => !post.deleted_at && !post.sending && (!post.source || post.source === 'copy');
@@ -39,7 +39,7 @@ export const cancelCopying = () => cancelNow?.();
 export function startCopying(post) {
   const thread = post.thread || post.id;
   const now = copying.peek()?.thread === thread ? copying.peek() : null;
-  copying.value = { thread, channel: post.channel_id, from: Math.min(post.seq, now?.from ?? post.seq), ticked: new Map([...(now?.ticked || []), [post.id, post.seq]]), last: { id: post.id, seq: post.seq }, fresh: true };
+  copying.value = { thread, channel: post.channel_id, from: Math.min(post.seq, now?.from ?? post.seq), ticked: new Map([...(now?.ticked || []), [post.id, post.seq]]), last: { id: post.id, seq: post.seq }, fresh: true, run: now?.run || {} };
 }
 export const stopCopying = (thread = copying.peek()?.thread) => { if (copying.peek()?.thread === thread) copying.value = null; };
 
@@ -127,7 +127,7 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
     row?.querySelector('.chat-copy-box input')?.focus({ preventScroll: true });
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [now.fresh]);
-  useEffect(() => { if (name || words) kept.set(thread, { name, words, channel }); else kept.delete(thread); }, [name, words, channel]);
+  useEffect(() => { kept.set(thread, { name, words, channel }); }, [name, words, channel]);
   // One that was deleted meanwhile cannot be copied any more.
   const view = feed.view.value;
   useEffect(() => {
@@ -143,19 +143,28 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
     const what = { posts: inOrder(copying.peek()), channel, name: name.trim(), body: words.trim() };
     const same = JSON.stringify(what);
     if (asked.get(thread)?.same !== same) asked.set(thread, { same, key: randomUUID() });
-    return actions.newThread({ ...what, key: asked.get(thread).key }, () => !!root.current);
+    return actions.newThread({ ...what, key: asked.get(thread).key }, () => !!root.current).catch((error) => {
+      // It was deleted while it wasn't loaded: the page had no word of that.
+      const [, dead] = /^(po_\w+) cannot be copied/.exec(error.message) || [];
+      const later = copying.peek();
+      if (!dead || !later?.ticked.has(dead)) throw error;
+      copying.value = tick(later, [{ id: dead }], false, later.last);
+      throw new Error('A post that you had ticked was deleted. Its tick is gone now: try again.');
+    });
   }, () => { kept.delete(thread); asked.delete(thread); stopCopying(thread); });
   // fill ticks what between has, and what none is for says why nothing was ticked.
   const fill = async (from, to, on, last, none) => {
+    const { run, ticked } = copying.peek();
     setLoading(true);
     setTrouble('');
     try {
       const posts = await between(feed, from, to);
       const later = copying.peek();
-      if (later?.thread !== thread) return;
-      if (posts) copying.value = tick(last ? later : { ...later, ticked: new Map() }, posts, on, last || later.last); else setTrouble(none);
-    } catch (error) { setTrouble(error.message); }
-    setLoading(false);
+      // Cancelled meanwhile, and perhaps begun again.
+      if (later?.run !== run) return;
+      // What was clicked while it was loading stays as it was clicked.
+      if (posts) copying.value = tick(later, posts.filter(({ id }) => ticked.has(id) === later.ticked.has(id)), on, last || later.last); else setTrouble(none);
+    } catch (error) { setTrouble(error.message); } finally { setLoading(false); }
   };
   const all = () => fill(now.from, Infinity, true, null, `More than ${COPIES_MAX} posts follow. Tick those that you want.`);
   rangeNow = (one, other, on) => fill(Math.min(one.seq, other.seq), Math.max(one.seq, other.seq), on, other, `More than ${COPIES_MAX} posts are between the two. Only the one you clicked was changed.`);
@@ -189,7 +198,7 @@ export function NewThreadPanel({ feed, actions, phone = false }) {
       ${!phone && html`<${Button} size="sm" disabled=${form.busy} onClick=${cancel}>Cancel<//>`}</div>
     <div class="chat-copy-count">${phone ? html`<${Button} size="sm" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? 'Less' : 'Channel, name…'}<//>` : html`<strong role="status">${counted}</strong>`}
       <${Button} size="sm" disabled=${form.busy || loading} busy=${loading} onClick=${all}>${loading ? 'Loading…' : 'All after this'}<//>
-      <${Button} size="sm" disabled=${form.busy || !count} onClick=${() => { copying.value = { ...now, ticked: new Map() }; }}>None<//></div>
+      <${Button} size="sm" disabled=${form.busy || loading || !count} onClick=${() => { copying.value = { ...now, ticked: new Map() }; }}>None<//></div>
     ${open && html`<label>Channel<${Select} name="chat-copy-channel" value=${channel} disabled=${form.busy} onChange=${(event) => setChannel(event.currentTarget.value)}>
         ${!channel && html`<option value="">Pick a channel</option>`}
         ${channels.map((one) => html`<option key=${one.id} value=${one.id}>${placeName(one)}${one.group && one.kind !== 'main' ? ` · ${one.group}` : ''}${one.id === now.channel ? ' · the same one' : ''}</option>`)}<//></label>

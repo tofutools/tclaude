@@ -43,6 +43,8 @@ type chatCopiedJSON struct {
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
 	WrittenAt  string `json:"written_at"`
+	// By is what whoever made the copy is called; the post's own author_name says both.
+	By string `json:"by,omitempty"`
 	// Copy is the same for all that were copied at once. The post is number N Of them.
 	Copy int64 `json:"copy"`
 	N    int   `json:"n"`
@@ -420,7 +422,7 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 			continue
 		}
 		origin := p.Origin()
-		view := &chatCopiedJSON{Author: origin.Author, AuthorName: core.ChatShownAuthor(origin), WrittenAt: core.Rfc3339(origin.CreatedAt),
+		view := &chatCopiedJSON{Author: origin.Author, AuthorName: core.ChatShownAuthor(origin), WrittenAt: core.Rfc3339(origin.CreatedAt), By: core.ChatShownAuthor(core.ChatMadeBy(p)),
 			Copy: from.Copy, N: from.Ordinal, Of: from.Of}
 		if c, err := readable(from.Channel); err != nil {
 			return nil, nil, err

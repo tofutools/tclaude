@@ -147,7 +147,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
         : place && first ? [{ key: 'more', icon: '⋯', label: 'More about this thread', onClick: () => openThreadSheet({ items: allItems(short, first.id, feed) }) }] : []),
     ],
   }, active);
-  return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} thread=${state.open.value.thread} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingThreadScreen({ state, writing, active }) {

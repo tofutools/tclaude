@@ -161,7 +161,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
 }
 
 // mute is the thread's, and onMute opens the form for it.
-export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
+export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
@@ -173,7 +173,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
   // Leaving the thread ends the ticking in it.
-  const its = useRef('');
+  const its = useRef(thread); // also when it is left before it is there
   its.current = first?.id || its.current;
   useEffect(() => () => { if (its.current) stopCopying(its.current); }, []);
   const picked = writing.picks?.picks.value;

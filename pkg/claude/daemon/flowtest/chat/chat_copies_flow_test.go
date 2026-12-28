@@ -423,4 +423,6 @@ func TestChatCopies_SaidWhereTheyAreOnlyToldOf(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(body, `"is_copy":true`), "%s: %s", name, body)
 		assert.Contains(t, body, `"author":"operator","author_name":"bob, copied here by`, name)
 	}
+	byBob := makeCopy(t, h, flowtest.ChatBob, map[string]any{"posts": []string{root.ID}})
+	assert.Contains(t, h.Call("", http.MethodGet, "/v1/chat/threads?post="+byBob.ID, nil).Body.String(), `"by":"bob"`)
 }

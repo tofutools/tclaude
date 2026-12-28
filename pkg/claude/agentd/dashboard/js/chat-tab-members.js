@@ -29,7 +29,7 @@ export function writersOf(posts) {
   const by = new Map();
   const add = (id, name) => { if (isAgent(id) && !by.has(id)) by.set(id, { id, name: name || id }); };
   for (const post of posts.filter(Boolean)) {
-    add(post.author, post.author_name);
+    add(post.author, post.copied ? post.copied.by : post.author_name);
     add(post.state?.waits_for?.id, post.state?.waits_for?.name);
     for (const { id, name } of post.mentions || []) add(id, name);
   }

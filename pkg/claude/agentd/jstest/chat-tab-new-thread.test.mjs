@@ -96,6 +96,25 @@ test('a tick stays when the thread is shown at another place, and one that is de
   assert.match(it.page.container.textContent, /was deleted/);
 });
 
+test('what is loaded late does not tick in a selection that began later', async (t) => {
+  const it = await open(t, 180, { from: 150, loadingOlder: true });
+  await it.click('All after this');
+  await it.harness.act(() => { it.stopCopying(); it.startCopying(post(150)); });
+  await it.harness.act(async () => { it.feed.view.value = { ...it.feed.view.peek(), loadingOlder: false }; await settle(); });
+  assert.deepEqual(it.ids(), ['po_150']);
+});
+
+test('one that was deleted unseen loses its tick when the daemon says so', async (t) => {
+  const it = await open(t, 5, { from: 2 });
+  await it.tickBox(2);
+  const { harness, NewThreadPanel } = it;
+  const actions = { copyTargets: () => channels, newThread: async () => { throw new Error('po_2 cannot be copied: it is deleted, or an automatic notice'); } };
+  await it.page.rerender(harness.html`<section class="chat-thread-pane"><${NewThreadPanel} feed=${it.feed} actions=${actions} /></section>`);
+  await it.click('Make the thread');
+  assert.deepEqual(it.ids(), ['po_1']);
+  assert.match(it.page.container.textContent, /try again/);
+});
+
 test('a retry has the same key, also after the thread was left; another request has its own', async (t) => {
   const it = await open(t, 5, { from: 2 });
   await it.click('Make the thread');
@@ -122,6 +141,9 @@ test('a copy never looks like a post of whoever made it', async (t) => {
   assert.equal(authorName(writerOf(one)), 'ann');
   assert.match(copiedText(one), /^Copied here by you, /);
   assert.equal(canEdit(one), false);
+  const agents = post(1, { author: 'agt_2', author_name: 'ann, copied here by bob', copied: { ...one.copied, by: 'bob' } });
+  assert.equal(authorName(agents), 'ann, copied here by bob');
+  assert.match(copiedText(agents), /^Copied here by bob, /);
   const own = post(4, { author: 'operator' });
   assert.deepEqual(timeline([one, two, three, own]).filter(({ kind }) => kind === 'post').map(({ follows }) => follows), [false, false, true, false]);
 });

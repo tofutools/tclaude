@@ -465,7 +465,7 @@ export const youOf = (post, you = 'You') => `${you}${post.from_machine ? `, from
 // words it has and from when.
 export const writerOf = (post) => (post.copied ? { ...post, copied: null, author: post.copied.author, author_name: post.copied.author_name, created_at: post.copied.written_at } : post);
 // copiedBy is who made a copy.
-export const copiedBy = (post) => (post.author === OPERATOR ? operatorName() || 'you' : calledHere(post.author, post.author_name) || post.author);
+export const copiedBy = (post) => (post.author === OPERATOR ? operatorName() || 'you' : calledHere(post.author, post.copied.by) || post.author);
 // shortAuthor is who wrote a post that is only told of (is_copy, author_name): the daemon has
 // said there already that it is a copy, and whose.
 export const shortAuthor = (post, you) => (post.copied || post.is_copy ? (post.copied ? authorName(post) : post.author_name) : post.author === OPERATOR ? youOf(post, you) : authorName(post));
