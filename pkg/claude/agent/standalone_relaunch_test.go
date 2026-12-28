@@ -1,4 +1,4 @@
-package agentwire
+package agent
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
 )
 
@@ -15,21 +16,21 @@ import (
 // unable to prepare it (down, not confirming the operator, too old for the
 // route) lets it go ahead under the stored policy, with its own warning.
 func TestStandaloneRelaunchPrepare_ClassifiesTheDaemonsAnswer(t *testing.T) {
-	old := DaemonRequestImpl
-	t.Cleanup(func() { DaemonRequestImpl = old })
+	old := agentwire.DaemonRequestImpl
+	t.Cleanup(func() { agentwire.DaemonRequestImpl = old })
 	for _, tc := range []struct {
 		name    string
 		err     error
 		warning string
 	}{
 		{"unreachable", errors.New("dial unix: connection refused"), conv.AgentdNotRunning},
-		{"unconfirmed", &DaemonError{Status: http.StatusForbidden, Code: "unconfirmed"}, conv.AgentdNotOperator},
-		{"unidentified", &DaemonError{Status: http.StatusUnauthorized, Code: "auth"}, conv.AgentdNotOperator},
-		{"older daemon", &DaemonError{Status: http.StatusNotFound}, conv.AgentdTooOld},
-		{"refused", &DaemonError{Status: http.StatusConflict, Code: "sandbox_profile_changed", Msg: "gone"}, ""},
+		{"unconfirmed", &agentwire.DaemonError{Status: http.StatusForbidden, Code: "unconfirmed"}, conv.AgentdNotOperator},
+		{"unidentified", &agentwire.DaemonError{Status: http.StatusUnauthorized, Code: "auth"}, conv.AgentdNotOperator},
+		{"older daemon", &agentwire.DaemonError{Status: http.StatusNotFound}, conv.AgentdTooOld},
+		{"refused", &agentwire.DaemonError{Status: http.StatusConflict, Code: "sandbox_profile_changed", Msg: "gone"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			DaemonRequestImpl = func(string, string, any, any, DaemonOpts) error { return tc.err }
+			agentwire.DaemonRequestImpl = func(string, string, any, any, agentwire.DaemonOpts) error { return tc.err }
 			_, err := conv.StandaloneRelaunchPrepare("c")
 			require.Error(t, err)
 			var unavailable *conv.StandaloneRelaunchUnavailable

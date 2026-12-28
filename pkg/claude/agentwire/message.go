@@ -175,7 +175,7 @@ func SenderTitle(convID string) string {
 // sanitizeNudgeTitle strips control characters from a title before it is
 // interpolated into a send-keys nudge. send-keys is an injection sink:
 // CustomTitle is charset-gated at the /rename boundary, but the Summary /
-// FirstPrompt fallbacks displayTitle can return are NOT — a freshly spawned
+// FirstPrompt fallbacks DisplayTitle can return are NOT — a freshly spawned
 // agent that messages before its /rename lands carries a (often multi-line)
 // spawn brief as its title, and a raw newline would submit a premature Enter
 // in the recipient's pane. Control runes collapse to a space; surrounding

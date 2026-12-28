@@ -106,12 +106,6 @@ func FreshBranch(convID string) string {
 	return agentwire.ResolveLocation(convID).CurrentBranch
 }
 
-// displayTitle returns the title we treat as the agent's name: custom title
-// if set, else summary, else first prompt.
-func displayTitle(r *db.ConvIndexRow) string {
-	return db.AgentDisplayTitle(r, "")
-}
-
 // printAmbiguous writes the matching candidates so the user can disambiguate.
 func printAmbiguous(out io.Writer, selector string, matches []*agentwire.Resolved) {
 	fmt.Fprintf(out, "Error: selector %q matches %d conversations:\n", selector, len(matches))
@@ -221,7 +215,7 @@ func runWhoamiDirect(stdout, stderr io.Writer) int {
 	row := agentwire.FreshConvRow(id)
 	title := "(unnamed)"
 	if row != nil {
-		if t := displayTitle(row); t != "" {
+		if t := agentwire.DisplayTitle(row); t != "" {
 			title = t
 		}
 	}

@@ -360,8 +360,8 @@ func soleLiveAgent(matches []*Resolved) *Resolved {
 	return &Resolved{ConvID: live, Row: row}
 }
 
-// DisplayTitle is the exported alias of displayTitle so other packages
-// can render an agent's bare *name* consistently (custom title, else
+// DisplayTitle lets every package
+// render an agent's bare *name* consistently (custom title, else
 // summary, else first prompt). This is the agent-name concept — used
 // for identity, group rosters and reincarnate/clone name prefixes. For
 // the "[title]: prompt" rendering that conversation-listing surfaces

@@ -48,7 +48,7 @@ import (
 // what makes a profile harness-correct and fixes CodeRabbit #343.
 
 // spawnProfileJSON is the wire shape for a spawn profile; the one definition
-// lives in the agent package so the CLI and the daemon cannot drift.
+// lives in agentwire so the CLI and the daemon cannot drift.
 type spawnProfileJSON = agentwire.SpawnProfileJSON
 
 // profileToJSON projects a db.SpawnProfile onto the wire shape.

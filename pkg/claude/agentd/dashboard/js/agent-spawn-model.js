@@ -12,7 +12,7 @@ export const WT_NEW = '__new__';
 // sandbox_profile: the request builder translates it to the explicit
 // omit_sandbox_profiles wire flag.
 export const SANDBOX_PROFILE_NONE = '/omit-all-tclaude-sandbox-profiles';
-// Mirrors Go's agent.IsValidSpawnName / agent.NormalizeSpawnName; the
+// Mirrors Go's agentwire.IsValidSpawnName / agentwire.NormalizeSpawnName; the
 // browser cannot call them, so jstest/spawn-name-fixture pins this copy to
 // the same fixture (pkg/claude/agentd/jstest/spawn-name-fixture.json).
 export const MAX_SPAWN_NAME_LEN = 64;

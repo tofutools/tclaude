@@ -863,7 +863,7 @@ export function buildCommands(snapshot) {
     if (!a.online) continue;
     const label = a.title || (a.conv_id || '').slice(0, 8);
     // Route by the rotation-immune stable agent_id (conv-id fallback for a
-    // pre-identity row); the server resolves it via agent.ResolveSelector.
+    // pre-identity row); the server resolves it via agentwire.ResolveSelector.
     const sel = a.agent_id || a.conv_id;
     const page = globalThis.__tclaudeRemoteNode;
     if (page?.id) {
