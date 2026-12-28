@@ -57,7 +57,7 @@ func settleChatAskedThere(q db.ChatAskedThere) error {
 	if err != nil || !changed || why == "" || q.Untold != "" {
 		return err // told of it before
 	}
-	if by, err := agentHereByID(q.Asker); err != nil || !by.agent() || !chatCanRead(q.Asker, c) {
+	if by, err := agentHereByID(q.Asker); err != nil || !by.Agent() || !chatCanRead(q.Asker, c) {
 		return err
 	}
 	who, what := core.NoticeName(chatParticipantName(q.Participant), 2*core.NoticeNameMax), " was not told of your question "

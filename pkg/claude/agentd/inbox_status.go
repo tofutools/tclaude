@@ -149,7 +149,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 			out["reactions"] = line
 		}
 		told()
-		if by, err := chatCallerOf(r); err == nil && by.agent() && chatEnabled() {
+		if by, err := chatCallerOf(r); err == nil && by.Agent() && chatEnabled() {
 			if over := chatOverPRLines(r, by); len(over) > 0 {
 				out["prs_over"] = over
 			}

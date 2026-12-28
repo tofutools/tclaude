@@ -381,7 +381,7 @@ func ChatOwnLimitForTest(conv string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, _, err := chatOwnLimit(httptest.NewRequest(http.MethodGet, "/", nil), chatCaller{kind: chatAgentHere, Conv: conv}, nil, cfg)
+	n, _, err := chatOwnLimit(httptest.NewRequest(http.MethodGet, "/", nil), agentHere(conv, "agt_a"), nil, cfg)
 	if err != nil {
 		return 0, err
 	}

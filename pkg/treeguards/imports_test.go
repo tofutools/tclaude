@@ -46,6 +46,11 @@ var importRules = []importRule{
 		why:   "it's the top of the daemon: only the programs stand above it",
 	},
 	{
+		pkg:   "pkg/claude/daemon/chatseam",
+		users: []string{"pkg/claude/agentd", "pkg/claude/daemon", "pkg/claude/daemon/chat"},
+		why:   "who a chat request comes from is between the chat and agentd",
+	},
+	{
 		pkg:   "pkg/claude/daemon/core",
 		users: []string{"pkg/claude/agentd", "pkg/claude/daemon/..."},
 		why:   "it's what the daemon's parts share among themselves",

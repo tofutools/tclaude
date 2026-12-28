@@ -100,7 +100,7 @@ func resolveChatStartChannel(r *http.Request, by chatCaller, g *db.AgentGroup, r
 // chatStartMay reports whether the caller may post there, and let the agent in where that takes
 // it. It asks nobody and uses up nothing.
 func chatStartMay(r *http.Request, by chatCaller, at core.ChatStartPlace) (bool, error) {
-	if by.operator() {
+	if by.Operator() {
 		return true, nil
 	}
 	if chatDenied(r, by, PermChatPost, chatContext(at.Channel)) {
@@ -197,7 +197,7 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	if req.spawnerConvID == "" && callerIsHuman(r) {
 		by = theOperator()
 	}
-	if !by.here() {
+	if !by.Here() {
 		if !explicit {
 			return nil
 		}
@@ -348,7 +348,7 @@ func (req *spawnRequest) sayChatStart(r *http.Request, identity core.LaunchIdent
 		return "", nil
 	}
 	by, err := agentHereByConv(req.spawnerConvID)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return "", err
 	}
 	at, err := chatStartPlaceOf(r, by, req.g, body, true)
@@ -415,7 +415,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		p.AgentID = db.NewAgentID()
 	}
 	by, c := s.by, s.at.Channel
-	if by.agent() {
+	if by.Agent() {
 		by.Conv = core.LiveConvForActor(by.Conv, by.ID)
 	}
 	r := chatStartRequest(by)
@@ -458,7 +458,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 	files.finish()
 	if !ok {
 		code, why := core.RecordedSpawnResult(rec).Refusal()
-		if !by.here() {
+		if !by.Here() {
 			slog.Info("spawn: a post from another machine was refused", "by", by.ID, "code", code, "why", why)
 			why = map[bool]string{true: chatStartLimited, false: chatStartNotThere}[code == chatMachineLimited]
 		}
@@ -470,7 +470,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 	}
 	s.postID = sent.post.ID
 	s.result = agentwire.SpawnChat{State: agentwire.SpawnChatPosted, Thread: sent.post.Thread(), Post: sent.post.ID, Channel: chatAddress(c)}
-	if by.here() {
+	if by.Here() {
 		s.result.URL = chatPostURL(sent.post)
 	}
 	if s.task != "" {
@@ -480,7 +480,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		}
 	}
 	// Whoever began the thread confirms that it is done, if they can from their machine.
-	confirmed, began := by.here(), by.ID
+	confirmed, began := by.Here(), by.ID
 	if !confirmed {
 		if s.at.Thread != "" {
 			if first, err := db.GetChatPost(s.at.Thread); err == nil {
@@ -786,7 +786,7 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 
 func groupSettingCaller(r *http.Request) (chatCaller, bool) {
 	by, err := chatCallerOf(r)
-	return by, err == nil && by.here()
+	return by, err == nil && by.Here()
 }
 
 // groupChatStartShown is the setting for a reader: "main", "none", or the channel's address;

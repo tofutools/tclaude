@@ -137,7 +137,7 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 		members, _ = db.ListChatMembers(c.ID)
 	}
 	out := chatChannelViewWith(c, by, members, chatParticipantName)
-	if c.Kind == db.ChatTopic && by.here() {
+	if c.Kind == db.ChatTopic && by.Here() {
 		// A failed read leaves them out, as with the names.
 		admins, _ := db.ChatAdmins(c.ID)
 		out.Admins = admins[c.ID]
@@ -264,7 +264,7 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 // chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
 // post. What a machine is called here is nothing for another one.
 func chatAuthorFor(by chatCaller, p *db.ChatPost) (name, machine string) {
-	if !by.here() && p.Author == db.ChatOperator {
+	if !by.Here() && p.Author == db.ChatOperator {
 		return core.OperatorCalled(), ""
 	}
 	return core.ChatShownAuthor(p), core.ChatOperatorMachine(p)
@@ -343,12 +343,12 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
 		view.TaskFor = chatStartView(starts[p.ID])
-		view.Outside = by.here() && core.ChatFromOutside(p)
+		view.Outside = by.Here() && core.ChatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
 		}
-		if by.operator() && p.Source == db.ChatSourceStart {
+		if by.Operator() && p.Source == db.ChatSourceStart {
 			s, err := db.NewestChatStart(p.RootID)
 			if err != nil {
 				return nil, err
@@ -357,7 +357,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 				view.Retry = &chatRetryJSON{Name: s.Name, Profile: s.Profile}
 			}
 		}
-		if by.operator() {
+		if by.Operator() {
 			view.FileLinks = core.FileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
 		}
 		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
@@ -372,7 +372,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			view.State.Tasks = tasks[p.ID]
 			view.State.PRs, view.State.MorePRs = chatFirstPRs(prs[p.ID])
 		}
-		if !by.here() {
+		if !by.Here() {
 			chatForElsewhere(&view)
 		}
 		out = append(out, view)
@@ -447,7 +447,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	onlyArchived := r.URL.Query().Get("archived") == "only"
 	archived := onlyArchived || r.URL.Query().Get("archived") == "1"
 	// What the operator is not in is left out unless they ask for it.
-	along := by.operator() && r.URL.Query().Get("along") == "1"
+	along := by.Operator() && r.URL.Query().Get("along") == "1"
 	asked, err := chatListAskedFor(r)
 	if err != nil {
 		writeChatError(w, err)
@@ -524,7 +524,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 		}
 	}
-	if name != "" && len(out) == 0 && (!by.operator() || len(groups) == 0) {
+	if name != "" && len(out) == 0 && (!by.Operator() || len(groups) == 0) {
 		writeError(w, http.StatusNotFound, "not_found", "no group "+name+" with a channel that you can read")
 		return
 	}
@@ -571,7 +571,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 			return names[id]
 		}
-		if by.operator() {
+		if by.Operator() {
 			if direct, err = asked.direct(direct, members, totals); err != nil {
 				writeChatError(w, err)
 				return
@@ -586,7 +586,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 		}
 	}
-	if archived && by.operator() && name == "" {
+	if archived && by.Operator() && name == "" {
 		kept, err := db.ListChatDeletedGroupChannels()
 		if err != nil {
 			writeChatError(w, err)
@@ -621,7 +621,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 	}
-	if by.operator() {
+	if by.Operator() {
 		if err := addChatMutes(answer); err != nil {
 			writeChatError(w, err)
 			return
@@ -636,7 +636,7 @@ func addChatChannelsThere(r *http.Request, by chatCaller, channels []chatChannel
 	if err != nil {
 		return err
 	}
-	if by.operator() {
+	if by.Operator() {
 		mutes, err := readChatMutesThere()
 		if err != nil {
 			return err
@@ -672,7 +672,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 			writeError(w, http.StatusBadRequest, "invalid_arg", "a channel is in a group or in none, not both")
 			return
 		}
-		if !by.operator() {
+		if !by.Operator() {
 			if _, ok := requirePermission(w, r, PermChatChannelsCreateUngrouped, ActionContext{Count: 1}); !ok {
 				return
 			}
@@ -709,7 +709,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		return
 	}
 	core.SetAuditGroup(r, g.Name)
-	if !by.operator() {
+	if !by.Operator() {
 		// Count 1 asks for the right; how many are allowed is asked with the channel.
 		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g, ActionContext{Count: 1}); !ok {
 			return
@@ -718,7 +718,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	if !requireGroupActive(w, g) {
 		return
 	}
-	in := by.operator()
+	in := by.Operator()
 	if !in {
 		var err error
 		if in, err = chatInGroup(by, g.ID); err != nil {

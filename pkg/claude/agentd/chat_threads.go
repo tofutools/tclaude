@@ -103,7 +103,7 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 		return chatNamed{}, err
 	}
 	var outside func(text string) (*chatNames, error)
-	if by.here() {
+	if by.Here() {
 		outside = func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) }
 	}
 	there, err := chatNamesElsewhere(r, by, c, root, body)
@@ -111,7 +111,7 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 		return chatNamed{}, err
 	}
 	out, err := resolveChatMentions(body, c, before, linked, there, func() bool {
-		return by.operator() || by.agent() && silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
+		return by.Operator() || by.Agent() && silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
 	}, outside)
 	if err != nil || files {
 		return out, err
@@ -228,7 +228,7 @@ type chatSent struct {
 
 // answer is what the sender learns beside the post.
 func (s chatSent) answer(by chatCaller) map[string]any {
-	if !by.here() {
+	if !by.Here() {
 		// Whom it reaches, and not whether they are there.
 		told := []map[string]string{}
 		for _, w := range s.wakes {
@@ -255,12 +255,12 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 	if len(s.notices) > 0 {
 		out["told_there"] = chatToldThereViews(s.notices)
 	}
-	if !by.operator() && (s.toOperator || s.post.Asks == db.ChatOperator) {
+	if !by.Operator() && (s.toOperator || s.post.Asks == db.ChatOperator) {
 		if status := core.OperatorStatus(); status != nil {
 			out["operator"] = map[string]any{"name": core.OperatorCalled(), "status": status}
 		}
 	}
-	if s.created && by.agent() && s.post.RootID == "" && s.post.Source == "" && s.channel.Kind != db.ChatDirect && !s.done {
+	if s.created && by.Agent() && s.post.RootID == "" && s.post.Source == "" && s.channel.Kind != db.ChatDirect && !s.done {
 		out["hint"] = chatNewThreadHint(s.post.ID)
 	}
 	if s.created {
@@ -394,9 +394,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
 	name := db.ChatOperator
-	if by.agent() {
+	if by.Agent() {
 		name = core.ChatAgentName(by.Conv)
-	} else if !by.here() {
+	} else if !by.Here() {
 		name = by.Name
 	} else if by.At != "" {
 		name = core.ChatOperatorFrom + by.At
@@ -427,10 +427,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if !retry && !files.store(w, by) {
 		return sent, false
 	}
-	if !retry && !by.here() && !chatPeerMayStore(w, r, by, c, len(sent.wakes), len(text)) {
+	if !retry && !by.Here() && !chatPeerMayStore(w, r, by, c, len(sent.wakes), len(text)) {
 		return sent, false
 	}
-	if !retry && by.atMachine != "" {
+	if !retry && by.AtMachine() != "" {
 		wakes := len(sent.wakes)
 		for _, n := range sent.notices {
 			// Those who are in the thread only have a limit that a large thread goes on with.
@@ -438,7 +438,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 				wakes++
 			}
 		}
-		if !chatPeerMayWake(w, by.atMachine, wakes) {
+		if !chatPeerMayWake(w, by.AtMachine(), wakes) {
 			return sent, false
 		}
 	}
@@ -484,7 +484,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		}
 	}
 	// Writing in a channel puts the operator in it, so that they see what follows.
-	if sent.created && by.operator() && c.Kind != db.ChatDirect {
+	if sent.created && by.Operator() && c.Kind != db.ChatDirect {
 		if _, err := db.SetChatOperatorIn(c.ID, by.ID, true); err != nil {
 			writeChatError(w, err)
 			return sent, false
@@ -527,7 +527,7 @@ func chatPostToAnswer(r *http.Request, by chatCaller, id string) (*db.ChatPost, 
 		return nil, nil, err
 	}
 	reads := false
-	if c.Kind == db.ChatDirect && by.here() {
+	if c.Kind == db.ChatDirect && by.Here() {
 		reads, err = db.IsChatMember(c.ID, by.ID)
 	}
 	if err == nil && !reads {
@@ -548,7 +548,7 @@ func (m *chatMail) send(by chatCaller, in db.NewChatPost) (*db.ChatPost, bool, e
 		files = append(files, db.AgentMessageAttachment{Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath})
 	}
 	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
-		ToRecipients: []string{m.conv}, OperatorAuthored: by.operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
+		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
 	_, _, err := queueRegularAgentMessageWithAttachments(msg, files)
 	if errors.Is(err, db.ErrChatPostExists) {
 		// The same request twice at once: this one only gets the post.
@@ -571,7 +571,7 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 		return false
 	}
 	by, err := agentHereByConv(conv)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false
 	}
 	body.Thread = p.Thread()
@@ -611,7 +611,7 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	if len(links) > 0 {
 		out["channels"] = links[p.ID]
 	}
-	if link := chatPostURL(p); link != "" && by.here() {
+	if link := chatPostURL(p); link != "" && by.Here() {
 		out["url"] = link
 	}
 	if len(unresolved) > 0 {
@@ -711,7 +711,7 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 		return
 	}
 	auditChat(r, c)
-	if !by.operator() {
+	if !by.Operator() {
 		if p.Author != by.ID {
 			writeError(w, http.StatusForbidden, "auth", "only its author and the operator can delete a post")
 			return
@@ -774,13 +774,13 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	out := map[string]any{"first": first[0]}
-	if link := chatPostURL(p); link != "" && by.here() {
+	if link := chatPostURL(p); link != "" && by.Here() {
 		out["url"] = link
 	}
-	if !by.here() {
+	if !by.Here() {
 		out["can"] = []string{chatCanReact, chatCanDone}
 	}
-	if by.operator() {
+	if by.Operator() {
 		// Where the page draws its line "New", also in a muted thread, which counts nothing.
 		if out["read_seq"], err = db.ChatThreadReadSeq(by.ID, c.ID, p.ID); err != nil {
 			writeChatError(w, err)
@@ -937,7 +937,7 @@ func requireChatThreadChange(w http.ResponseWriter, r *http.Request, by chatCall
 // change the thread, else "". Whoever is of another machine never has more than a link.
 func chatThreadChangeRefused(r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost) (string, error) {
 	via := "a link"
-	if by.here() {
+	if by.Here() {
 		from, err := chatOnlyByLink(r, by, c)
 		if err != nil || from == nil {
 			return "", err
@@ -961,7 +961,7 @@ func requireChatAskInside(w http.ResponseWriter, r *http.Request, by chatCaller,
 	if root == "" || asked == "" || asked == db.ChatOperator {
 		return true
 	}
-	if !by.here() {
+	if !by.Here() {
 		// Whoever is of a linked machine has the channel by a link alone.
 		first, err := db.GetChatPost(root)
 		if err != nil {
@@ -999,7 +999,7 @@ func renameChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 			return
 		}
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		if first.Author != by.ID || first.Source != "" {
 			writeError(w, http.StatusForbidden, "auth", "only who began a thread names it, and the operator")
 			return
@@ -1027,7 +1027,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	machines := q.Get("machines")
 	if machines == "only" {
 		answer := map[string]any{"there": []chatWaitingThereJSON{}, "there_more": 0}
-		if by.operator() {
+		if by.Operator() {
 			if err := addChatWaitingThere(r, answer, true); err != nil {
 				writeChatError(w, err)
 				return
@@ -1049,7 +1049,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		on = db.ChatOperator
 	}
 	var in db.ChatPlaces
-	if by.operator() {
+	if by.Operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {
 			writeChatError(w, err)
 			return
@@ -1135,7 +1135,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				return nil, false, err
 			}
 			view := chatChannelView(c, by)
-			if by.operator() {
+			if by.Operator() {
 				view.Along = chatAlong(c, in)
 			}
 			row := waiting{chatThreadJSON: chatThreadView(t), Channel: view, First: views[0]}
@@ -1174,7 +1174,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	answer := map[string]any{"waiting": out, "more": more, "confirm": confirm, "confirm_more": moreConfirm}
-	if by.operator() && only == nil && (on == "" || on == "me" || on == db.ChatOperator) && chatMachinesOn() {
+	if by.Operator() && only == nil && (on == "" || on == "me" || on == db.ChatOperator) && chatMachinesOn() {
 		if err := addChatWaitingThere(r, answer, machines == "1"); err != nil {
 			writeChatError(w, err)
 			return

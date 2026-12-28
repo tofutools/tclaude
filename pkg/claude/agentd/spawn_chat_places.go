@@ -25,7 +25,7 @@ func handleChatPlaces(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 	}
-	if g == nil || len(out.Places) == 0 && !by.operator() {
+	if g == nil || len(out.Places) == 0 && !by.Operator() {
 		writeError(w, http.StatusNotFound, "not_found", "no channel of group "+name+" that you can start a thread in")
 		return
 	}

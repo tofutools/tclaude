@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -93,7 +94,7 @@ func chatStartRequest(by chatCaller) *http.Request {
 		r, _ := http.NewRequest(http.MethodPost, "http://tclaude/internal/chat", nil)
 		return withPeerChatAuthority(r, &peerGrantAuthority{peer: from.Machine, author: peerFollowUpAuthor(nil, from.Machine), principal: by.ID, operator: from.Agent == ""})
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		return httpRequestAsAgent(by.Conv)
 	}
 	r, _ := http.NewRequest(http.MethodPost, "http://tclaude/internal/chat", nil)
@@ -143,4 +144,9 @@ func servePeerHumanChat(handler func(http.ResponseWriter, *http.Request, *peerVi
 // fedPeerHoldsSomewhere reports whether the peer holds the right for the whole node or in a group.
 func fedPeerHoldsSomewhere(peer, slug string) bool {
 	return fedPeerHoldsUnscoped(peer, slug) || peerOperatorHoldsInSomeGroup(&peerView{peer: &db.FederationPeer{InstanceID: peer}}, slug)
+}
+
+// operatorElsewhere is the operator of the linked machine with this instance id.
+func operatorElsewhere(machine string) chatCaller {
+	return chatseam.Elsewhere(peerPrincipal(nil, machine))
 }

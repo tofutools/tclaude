@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 )
 
 // What the chat asks of agentd's rights: whose a request is, and what a grant, a deny or a link says
@@ -16,13 +16,10 @@ import (
 // chatCallerOf finds out whose the request is.
 func chatCallerOf(r *http.Request) (chatCaller, error) {
 	if requestFromPeerNode(r) || taskboardPeerAuthor(r) != "" {
-		c := chatCaller{kind: chatOperatorElsewhere}
 		if a := peerGrantFromRequest(r); a != nil {
-			if c.ID = a.principal; strings.Contains(c.ID, "/agent:") {
-				c.kind = chatAgentElsewhere
-			}
+			return chatseam.Elsewhere(a.principal), nil
 		}
-		return c, nil
+		return chatseam.Elsewhere(""), nil
 	}
 	if callerIsHuman(r) {
 		return theOperator(), nil
@@ -30,10 +27,14 @@ func chatCallerOf(r *http.Request) (chatCaller, error) {
 	return agentHereByConv(confirmedAgentConv(r))
 }
 
+func chatContext(c *db.ChatChannel) ActionContext {
+	return ActionContext{Group: c.GroupName, structuralGroup: c.GroupName, Channel: c.ID}
+}
+
 // chatDenied reports whether an explicit deny of slug is in force for the
 // action.
 func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	return !by.here() || resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
+	return !by.Here() || resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
 }
 
 // chatGrantNames reports whether the agent holds slug through a grant whose
@@ -54,7 +55,7 @@ func chatGrantNames(r *http.Request, by chatCaller, slug string, c *db.ChatChann
 // right at all, which held tells. Without a group it is about channels in none: a grant for
 // those without a number has the config's.
 func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (limit *int, held bool, err error) {
-	if by.operator() {
+	if by.Operator() {
 		return nil, true, nil
 	}
 	slug, here := PermChatChannelsCreateUngrouped, ActionContext{}

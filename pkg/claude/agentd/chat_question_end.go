@@ -70,7 +70,7 @@ func chatEndText(by chatCaller, p *db.ChatPost, explains bool, why string) strin
 		return "I don't need an answer any more: " + why
 	}
 	name := cmp.Or(db.OperatorName(), "The operator")
-	if !by.operator() {
+	if !by.Operator() {
 		name = chatParticipantName(by.ID)
 	}
 	// A name wakes nobody.

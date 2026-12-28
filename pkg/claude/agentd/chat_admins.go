@@ -30,7 +30,7 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 		return true, nil
 	}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
 	r := httpRequestAsAgent(by.Conv)
@@ -61,7 +61,7 @@ func chatParticipantIsIn(id string, c *db.ChatChannel) (bool, error) {
 // as that can be added, and then stays when the seat goes to another.
 func chatParticipantIsInItself(id string, c *db.ChatChannel) (bool, error) {
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
 	if is, err := chatIsInItself(by, c); err != nil || is || c.Private {
@@ -142,7 +142,7 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if !by.agent() {
+	if !by.Agent() {
 		return "the agent is gone", nil
 	}
 	if chatDenied(httpRequestAsAgent(by.Conv), by, PermChatRead, chatContext(c)) {
@@ -175,7 +175,7 @@ func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, er
 		return true, nil
 	}
 	by, err := agentHereByID(inviter)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false, err
 	}
 	from := by.Conv

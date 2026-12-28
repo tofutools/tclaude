@@ -17,7 +17,7 @@ import (
 // middle marks only its posts. What it was not shown is still sent to it.
 func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatPageFound) error {
 	posts := found.posts
-	if by.operator() || !by.here() {
+	if by.Operator() || !by.Here() {
 		return nil
 	}
 	shown := []string{}
@@ -85,9 +85,9 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	}
 	var unread map[string]*db.ChatUnread
 	var err error
-	if by.operator() {
+	if by.Operator() {
 		unread, err = chatNews.channels()
-	} else if by.here() {
+	} else if by.Here() {
 		unread, err = db.ChatUnreadOf(by.ID, only)
 	}
 	if err != nil {
@@ -100,7 +100,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	var in db.ChatPlaces
 	var muted map[string]db.ChatMute
 	var direct map[string]db.ChatDirectRow
-	if by.operator() {
+	if by.Operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	for i := range rows {
 		rows[i].OpenThreads = threads[rows[i].ID]
 		// An agent's list has only what it can read.
-		if by.operator() {
+		if by.Operator() {
 			rows[i].Along = chatAlongRow(rows[i], in)
 			if m, ok := muted[rows[i].ID]; ok {
 				rows[i].Mute = new(chatMuteView(m))
@@ -123,7 +123,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 				rows[i].Closed, rows[i].RecentAt, rows[i].Waits = d.Closed, rfc3339(d.RecentAt), d.Waits
 			}
 		}
-		if rows[i].Along != "" || !by.here() {
+		if rows[i].Along != "" || !by.Here() {
 			continue
 		}
 		u := unread[rows[i].ID]
@@ -181,7 +181,7 @@ func chatReadableIDs(id string) ([]string, error) {
 	}
 	out := []string{}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return out, err
 	}
 	r := httpRequestAsAgent(by.Conv)
@@ -259,7 +259,7 @@ func handleChatRead(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 		return
 	}
-	if body.Everything || body.Thread != "" || !by.operator() {
+	if body.Everything || body.Thread != "" || !by.Operator() {
 		one := 0
 		for _, given := range []bool{body.Everything, body.Thread != "", body.Channel != ""} {
 			if given {

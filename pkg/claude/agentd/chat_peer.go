@@ -163,7 +163,7 @@ var chatPeerSearchParams = []string{"q", "from", "since", "until", "before", "li
 
 // chatSearchTime is how long a search of the caller's may take.
 func chatSearchTime(by chatCaller) time.Duration {
-	if by.here() {
+	if by.Here() {
 		return chatSearchTimeout
 	}
 	return chatPeerSearchTime

@@ -64,7 +64,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
-		if !by.here() {
+		if !by.Here() {
 			refuseChatCaller(w, r, by, PermSelfAbout)
 			return
 		}
@@ -78,7 +78,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 		default:
 			found, matches, err := agentwire.ResolveSelectorCached(who)
 			if err != nil {
-				if len(matches) > 0 && of.by.operator() {
+				if len(matches) > 0 && of.by.Operator() {
 					writeError(w, http.StatusConflict, "ambiguous", err.Error())
 					return
 				}
@@ -90,7 +90,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 				writeError(w, http.StatusInternalServerError, "io", err.Error())
 				return
 			}
-			shown := of.participant != "" && (of.by.operator() || of.participant == of.by.ID)
+			shown := of.participant != "" && (of.by.Operator() || of.participant == of.by.ID)
 			if of.participant != "" && !shown {
 				shows, err := peersShownTo(r, of.by)
 				if err != nil {
@@ -121,7 +121,7 @@ func writeAboutNotFound(w http.ResponseWriter, who string) {
 func (of aboutOf) mayChange(w http.ResponseWriter, r *http.Request) bool {
 	ok := true
 	switch {
-	case of.by.operator():
+	case of.by.Operator():
 	case of.participant == db.ChatOperator:
 		// No permission reaches this, so that none has to be named here.
 		writeError(w, http.StatusForbidden, "operator_only", "only the operator changes what is said of the operator")

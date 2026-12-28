@@ -43,7 +43,7 @@ func (pr chatThreadPRJSON) over() bool { return core.IsTerminalPresentedPRState(
 // chatThreadPRViews shows the pull requests of the threads that begin at the posts, by post.
 // tasks are the threads' tasks as the caller sees them. Nobody on another machine sees any.
 func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (map[string][]chatThreadPRJSON, error) {
-	if !by.here() {
+	if !by.Here() {
 		return nil, nil
 	}
 	linked, err := db.ChatThreadPRs(roots)
@@ -92,7 +92,7 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 		for i := range prs {
 			key := prStateKey(prs[i].URL)
 			prs[i].State, prs[i].Checks = states[key].state, checks[key]
-			if by.operator() {
+			if by.Operator() {
 				prs[i].Title, prs[i].Reviews = titles[key], reviews[key]
 			} else {
 				// Who reviewed it is no more for an agent than the title is.
@@ -171,7 +171,7 @@ const chatThreadPRsAtOnce = 100
 // asked: more is known in a moment.
 func handleChatThreadPRs(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	ids := strings.Split(r.URL.Query().Get("prs"), ",")
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "that is for the operator's page: read the thread")
 		return
 	} else if len(ids) > chatThreadPRsAtOnce {
@@ -256,7 +256,7 @@ type chatPRChange struct {
 // post in the channel. An agent needs no self.pr for it: that right is for its row.
 func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p *db.ChatPost, change chatPRChange) {
 	refuse := func(code, message string) { writeError(w, http.StatusBadRequest, code, message) }
-	if !by.here() {
+	if !by.Here() {
 		refuse("invalid_arg", "pull requests can't be linked from another machine")
 		return
 	}
@@ -303,7 +303,7 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 		return
 	}
 	if proxied {
-		if by.agent() {
+		if by.Agent() {
 			_, err = presentedPRAccessValidator(r.Context(), by.Conv, change.RepoDir, url)
 		} else {
 			err = presentedPRRemotePolicyCheck(url)
@@ -358,7 +358,7 @@ func chatPRsOnThreads(keys []string) (map[string]bool, error) {
 // chatUnlinkedPRHint names a pull request that the agent presented since the thread began and
 // that is on no thread. "" for none.
 func chatUnlinkedPRHint(by chatCaller, view *chatThreadJSON) string {
-	if !by.agent() {
+	if !by.Agent() {
 		return ""
 	}
 	first, err := db.GetChatPost(view.Thread)
@@ -398,7 +398,7 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 		return ""
 	}
 	by, err := chatCallerOf(r)
-	if err != nil || !by.agent() || by.Conv != conv {
+	if err != nil || !by.Agent() || by.Conv != conv {
 		return ""
 	}
 	key := prStateKey(url)

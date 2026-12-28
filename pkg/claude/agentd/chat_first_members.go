@@ -55,7 +55,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 			out.Added = append(out.Added, chatWho(id))
 		case reason != "":
 			not := chatNotAdded{Agent: asked, Reason: reason}
-			if by.operator() {
+			if by.Operator() {
 				not.Agent, not.Name = id, chatParticipantName(id)
 			}
 			out.NotAdded = append(out.NotAdded, not)
@@ -63,7 +63,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 	}
 	for _, who := range first.Members {
 		who = strings.TrimPrefix(strings.TrimSpace(who), "@")
-		if fold := chatFold(who); fold == "me" || fold == db.ChatOperator && by.operator() {
+		if fold := chatFold(who); fold == "me" || fold == db.ChatOperator && by.Operator() {
 			continue
 		} else if fold == db.ChatOperator {
 			add(db.ChatOperator, who)
@@ -100,7 +100,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 // chatFirstGroup lists who is in a group now. An agent names only groups that it is in.
 func chatFirstGroup(by chatCaller, name string) ([]string, error) {
 	no := errors.New("no such group")
-	if !by.operator() {
+	if !by.Operator() {
 		no = errors.New("you are in no such group")
 	}
 	g, err := db.GetAgentGroupByName(strings.TrimSpace(name))
@@ -110,7 +110,7 @@ func chatFirstGroup(by chatCaller, name string) ([]string, error) {
 	if g == nil {
 		return nil, no
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		if in, err := chatInGroup(by, g.ID); err != nil {
 			return nil, err
 		} else if !in {
@@ -135,7 +135,7 @@ func chatAddOneFirst(by chatCaller, c *db.ChatChannel, id string) (added bool, r
 		return added, ""
 	}
 	if id == db.ChatSteward {
-		if !by.operator() {
+		if !by.Operator() {
 			// As in chatMayLetStewardIn.
 			seated, err := db.ActiveStewardAgent()
 			if err != nil {

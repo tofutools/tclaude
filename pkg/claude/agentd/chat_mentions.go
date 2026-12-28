@@ -231,7 +231,7 @@ func chatReadsOnlyByLink(id string, c *db.ChatChannel) bool {
 		return true
 	}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false
 	}
 	via, err := chatOnlyByLink(httpRequestAsAgent(by.Conv), by, c)
@@ -336,7 +336,7 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 		return true
 	}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return false
 	}
 	ok, err := chatReads(httpRequestAsAgent(by.Conv), by, c)
@@ -351,7 +351,7 @@ func chatCanPost(id string, c *db.ChatChannel) bool {
 		return true
 	}
 	by, err := agentHereByID(id)
-	if err != nil || !by.agent() {
+	if err != nil || !by.Agent() {
 		return true
 	}
 	r := httpRequestAsAgent(by.Conv)

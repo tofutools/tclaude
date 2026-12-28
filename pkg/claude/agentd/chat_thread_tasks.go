@@ -60,7 +60,7 @@ func chatThreadTaskViews(by chatCaller, posts []*db.ChatPost) (map[string][]any,
 
 // chatRequestOf is a request of the caller's own, for what it may read.
 func chatRequestOf(by chatCaller) *http.Request {
-	if !by.agent() {
+	if !by.Agent() {
 		return nil
 	}
 	return httpRequestAsAgent(by.Conv)
@@ -152,7 +152,7 @@ func chatThreadState(by chatCaller, root string) (*chatThreadJSON, error) {
 	view.Tasks = tasks[root]
 	prs, err := chatThreadPRViews(by, []string{root}, tasks)
 	view.PRs = prs[root]
-	if !by.here() {
+	if !by.Here() {
 		view.forElsewhere()
 	}
 	return &view, err
@@ -165,7 +165,7 @@ func taskboardChatCaller(r *http.Request) (chatCaller, bool) {
 		return chatCaller{}, false
 	}
 	by, err := chatCallerOf(r)
-	return by, err == nil && by.here()
+	return by, err == nil && by.Here()
 }
 
 // stampTaskThreads adds the threads that each task is on, those that the caller can read. A

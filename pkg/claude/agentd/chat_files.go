@@ -104,7 +104,7 @@ func (f *chatPostFiles) any() bool {
 func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
 	refuse := ""
 	switch {
-	case f.token != "" && !by.operator():
+	case f.token != "" && !by.Operator():
 		refuse = "only the dashboard sends an attachment_token"
 	case f.token != "" && f.parts != nil:
 		refuse = "send files or an attachment_token, not both"
@@ -262,7 +262,7 @@ func copyStagedFile(base, path, to string) (int64, error) {
 // notify-human's files, counted apart, so that neither fills up the other. The operator's own
 // files do not count. What is there already stays, also when it is more than the limit.
 func checkMessageFileQuota(by chatCaller, paths []string, announced int64, files int) error {
-	if by.operator() {
+	if by.Operator() {
 		return nil
 	}
 	sent, err := db.MessageFilesOfAgents(by.ID)

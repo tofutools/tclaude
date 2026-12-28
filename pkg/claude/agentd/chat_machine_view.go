@@ -352,7 +352,7 @@ func (v *chatMachineView) task(one any) any {
 		return nil
 	}
 	id := v.at(word("id"))
-	if !v.by.operator() || in["hidden"] == true || word("title") == "" {
+	if !v.by.Operator() || in["hidden"] == true || word("title") == "" {
 		return map[string]any{"id": id, "hidden": true}
 	}
 	return chatTaskJSON{ID: id, Group: core.ChatOutsideLine(word("group"), 200), Title: core.ChatOutsideLine(word("title"), 500), Stage: chatOutsideWord(word("stage")),
@@ -404,7 +404,7 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	switch {
 	case !ok:
 		return somebody
-	case e.Machine == v.ours && (e.Agent != "" && e.Agent == v.by.ID || e.Agent == "" && v.by.operator()):
+	case e.Machine == v.ours && (e.Agent != "" && e.Agent == v.by.ID || e.Agent == "" && v.by.Operator()):
 		return chatParticipant{ID: id, Name: "you, says " + v.ref}
 	case e.Machine == v.ours && e.Agent != "":
 		return chatParticipant{ID: id, Name: chatParticipantName(e.Agent) + ", says " + v.ref}

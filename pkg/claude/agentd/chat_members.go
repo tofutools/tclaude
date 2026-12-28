@@ -114,7 +114,7 @@ func requireChatMail(w http.ResponseWriter, r *http.Request, by chatCaller, to, 
 			return mail, true
 		}
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		mail.groupID, _, ok = resolveMessageRouting(w, r, by.Conv, mail.conv)
 	}
 	return mail, ok
@@ -138,7 +138,7 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 			return false
 		}
 	}
-	if by.operator() {
+	if by.Operator() {
 		return true
 	}
 	if other == db.ChatOperator && chatDenied(r, by, PermHumanNotify, ActionContext{}) {
@@ -242,7 +242,7 @@ type chatMemberJSON struct {
 // handleChatMembers lists who can read a channel, the operator of the machine
 // aside unless it is in a direct one. With ?state=1 also what they do.
 func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	if by.operator() {
+	if by.Operator() {
 		if there, err := chatIsThere(by, r.URL.Query().Get("channel")); err != nil {
 			writeChatError(w, err)
 			return
@@ -347,7 +347,7 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		return
 	}
 	if id == db.ChatOperator {
-		if by.operator() || requireChatPost(w, r, by, c) {
+		if by.Operator() || requireChatPost(w, r, by, c) {
 			chatSetOperatorIn(w, by, c, true)
 		}
 		return
@@ -395,7 +395,7 @@ func chatMayLetStewardIn(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	if !requireChatManage(w, r, by, c) {
 		return false
 	}
-	if by.operator() {
+	if by.Operator() {
 		return true
 	}
 	id, err := db.ActiveStewardAgent()
@@ -496,7 +496,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 	} else if is {
 		// Before the gates, which can use up a permission. So only the author and the
 		// operator have the post count.
-		if named != nil && named.Author != by.ID && !by.operator() {
+		if named != nil && named.Author != by.ID && !by.Operator() {
 			body.Post = ""
 		}
 		return c, id, body.Post, !inGroup, true
@@ -504,7 +504,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 	if !requireChatManage(w, r, by, c) {
 		return nil, "", "", false, false
 	}
-	if !by.operator() {
+	if !by.Operator() {
 		together := false
 		if inGroup {
 			if together, err = chatInGroup(by, c.GroupID); err != nil {
@@ -527,7 +527,7 @@ func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCalle
 		return
 	}
 	if id == db.ChatOperator {
-		if !by.operator() {
+		if !by.Operator() {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "only the operator can take themselves out")
 			return
 		}
@@ -579,7 +579,7 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	case c.Kind == db.ChatDirect:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message stays between those it was started with; make a private channel for more")
 		return nil, "", false
-	case chatFold(who) == db.ChatOperator && !by.operator():
+	case chatFold(who) == db.ChatOperator && !by.Operator():
 		if !c.Private {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "the operator is in an open channel unless they leave it")
 			return nil, "", false
@@ -588,7 +588,7 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	case chatFold(who) == db.ChatSteward:
 		// Reserved: an agent with that name has its id.
 		return c, db.ChatSteward, true
-	case chatFold(who) == "me" || by.operator() && chatFold(who) == db.ChatOperator:
+	case chatFold(who) == "me" || by.Operator() && chatFold(who) == db.ChatOperator:
 		return c, by.ID, true
 	}
 	found, _, err := agentwire.ResolveSelectorCached(who)

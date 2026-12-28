@@ -81,7 +81,7 @@ func tellOfLinkChannelsNow() {
 // chatLinkFromMachine is the link by which somebody of another machine uses a channel here, nil
 // for none. Which of its agents the link is for is for that machine to say, as with its mail.
 func chatLinkFromMachine(by chatCaller, c *db.ChatChannel) (*db.FederationGroupLink, error) {
-	if by.here() {
+	if by.Here() {
 		return nil, nil
 	}
 	return chatLinkOfElsewhere(by.ID, c)
@@ -136,7 +136,7 @@ func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
 // and one that is only not open take the same way, and nothing is stored for either.
 func chatGroupForMachine(by chatCaller, identity string) (*db.AgentGroup, error) {
 	from, ok := db.ParseChatElsewhere(by.ID)
-	if !ok || by.here() || !chatMachinesOn() {
+	if !ok || by.Here() || !chatMachinesOn() {
 		return nil, nil
 	}
 	links, err := db.ListFederationGroupLinks(0)

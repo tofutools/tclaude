@@ -62,7 +62,7 @@ func addChatMemberStates(w http.ResponseWriter, r *http.Request, by chatCaller, 
 // peersShownTo says which conversations handlePeers shows to the caller: those of
 // their groups, or of all when they may see the whole fleet, and agents without a group.
 func peersShownTo(r *http.Request, by chatCaller) (func(conv string) bool, error) {
-	groups, err := peerGroups(r, by.Conv, by.operator())
+	groups, err := peerGroups(r, by.Conv, by.Operator())
 	if err != nil {
 		return nil, err
 	}

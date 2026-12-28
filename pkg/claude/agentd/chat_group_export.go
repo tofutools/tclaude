@@ -24,7 +24,7 @@ func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, s
 		return nil, "left out", nil
 	}
 	by, err := chatCallerOf(r)
-	if err != nil || !by.here() {
+	if err != nil || !by.Here() {
 		return nil, "", err
 	}
 	all, err := db.ListChatGroupChannels(g.ID, true)
@@ -50,7 +50,7 @@ func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, s
 	if err != nil {
 		return nil, "", err
 	}
-	if by.operator() {
+	if by.Operator() {
 		chat.LeftOut.PrivateChannels = private
 	} else {
 		chat.LeftOut.Unreadable = true

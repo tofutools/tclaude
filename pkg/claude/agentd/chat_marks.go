@@ -152,7 +152,7 @@ type chatReadToJSON struct {
 // with something new and the number to mark it read up to; `main` is the
 // group's main channel.
 func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator has read marks, for now")
 		return
 	}

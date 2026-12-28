@@ -36,7 +36,7 @@ type chatToldThere struct {
 // the operator there when it opens the channels as well. nil while the chat is off, or when the
 // channel is not open to other machines.
 func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root, text string) ([]chatRosterName, error) {
-	if !by.here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
+	if !by.Here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
 	}
 	out := []chatRosterName{}
