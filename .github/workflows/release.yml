@@ -263,12 +263,25 @@ jobs:
             fi
           done
 
+      # The tag is there already when the job is run again, after an upload to
+      # GitHub failed. It has to be this commit's then.
       - name: Push Tag
+        env:
+          VERSION: ${{ needs.version.outputs.new_version }}
         run: |
+          tagged=$(git rev-parse --verify --quiet "refs/tags/${VERSION}^{commit}" || true)
+          if [ -n "$tagged" ]; then
+            if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::${VERSION} is another commit's tag: ${tagged}"
+              exit 1
+            fi
+            echo "${VERSION} is this commit's tag already"
+            exit 0
+          fi
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
-          git tag -a ${{ needs.version.outputs.new_version }} -m "Release ${{ needs.version.outputs.new_version }}"
-          git push origin ${{ needs.version.outputs.new_version }}
+          git tag -a "$VERSION" -m "Release ${VERSION}"
+          git push origin "$VERSION"
 
       - name: Download the build artifacts
         uses: actions/download-artifact@v8
