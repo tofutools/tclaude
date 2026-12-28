@@ -16,6 +16,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // isolateSpawnAttachmentsBase repoints the per-batch upload base at a fresh
@@ -25,9 +26,9 @@ import (
 // that would trip the "no litter left behind" assertions.
 func isolateSpawnAttachmentsBase(t *testing.T) {
 	t.Helper()
-	prev := spawnAttachmentsBase
-	spawnAttachmentsBase = t.TempDir()
-	t.Cleanup(func() { spawnAttachmentsBase = prev })
+	prev := core.SpawnAttachmentsBase
+	core.SpawnAttachmentsBase = t.TempDir()
+	t.Cleanup(func() { core.SpawnAttachmentsBase = prev })
 }
 
 // uploadPart is one file in a synthetic multipart spawn-attachment upload.
@@ -157,7 +158,7 @@ func TestSpawnAttachments_RejectsTooManyFiles(t *testing.T) {
 	withDashboardAuth(t)
 	isolateSpawnAttachmentsBase(t)
 
-	parts := make([]uploadPart, spawnAttachmentMaxFiles+1)
+	parts := make([]uploadPart, core.SpawnAttachmentMaxFiles+1)
 	for i := range parts {
 		parts[i] = uploadPart{filename: "f.txt", data: []byte("x")}
 	}
@@ -220,19 +221,19 @@ func TestSanitizeAttachmentFilename(t *testing.T) {
 		"  spaced.txt  ":       "spaced.txt",
 	}
 	for in, want := range cases {
-		assert.Equal(t, want, sanitizeAttachmentFilename(in), "sanitize %q", in)
+		assert.Equal(t, want, core.SanitizeAttachmentFilename(in), "sanitize %q", in)
 	}
 	// Long names are bounded but keep the extension.
 	long := strings.Repeat("a", 300) + ".png"
-	got := sanitizeAttachmentFilename(long)
+	got := core.SanitizeAttachmentFilename(long)
 	assert.LessOrEqual(t, len(got), 128)
 	assert.True(t, strings.HasSuffix(got, ".png"), "extension preserved: %q", got)
 }
 
 func TestUniqueAttachmentName(t *testing.T) {
 	used := map[string]bool{"shot.png": true, "shot-1.png": true}
-	assert.Equal(t, "shot-2.png", uniqueAttachmentName("shot.png", used))
-	assert.Equal(t, "fresh.txt", uniqueAttachmentName("fresh.txt", used))
+	assert.Equal(t, "shot-2.png", core.UniqueAttachmentName("shot.png", used))
+	assert.Equal(t, "fresh.txt", core.UniqueAttachmentName("fresh.txt", used))
 }
 
 func TestSanitizeSpawnAttachments(t *testing.T) {
@@ -243,7 +244,7 @@ func TestSanitizeSpawnAttachments(t *testing.T) {
 	_, errMsg = sanitizeSpawnAttachments([]string{"/tmp/with\nnewline"})
 	assert.NotEmpty(t, errMsg, "a control char (newline) in a path is rejected")
 
-	too := make([]string, maxSpawnAttachments+1)
+	too := make([]string, core.MaxSpawnAttachments+1)
 	for i := range too {
 		too[i] = "/tmp/x"
 	}

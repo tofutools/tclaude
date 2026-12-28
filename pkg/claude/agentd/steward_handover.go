@@ -518,14 +518,14 @@ func handOverSteward(cfg *config.Config, res *agentwire.Resolved, then, by, audi
 func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (*stewardHandoverOutcome, string, *spawnFailure) {
 	conv, agentID := res.ConvID, res.AgentID
 	if refusal := stewardRefusal(conv, agentID, harnessForConv(conv)); refusal != "" {
-		return nil, "", &spawnFailure{http.StatusConflict, "conflict", refusal}
+		return nil, "", &spawnFailure{Status: http.StatusConflict, Kind: "conflict", Msg: refusal}
 	}
 	seat, err := db.ActiveStewardAgent()
 	if err != nil {
-		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if seat == agentID && slices.Contains(stewardConvs(), conv) {
-		return nil, "", &spawnFailure{http.StatusConflict, "conflict", "this agent is already the active Steward"}
+		return nil, "", &spawnFailure{Status: http.StatusConflict, Kind: "conflict", Msg: "this agent is already the active Steward"}
 	}
 	g, fail := ensureScribeGroup(stewardGroupName)
 	if fail != nil {
@@ -534,7 +534,7 @@ func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (
 	previous := activeStewardConv()
 	wasSteward := slices.Contains(stewardConvs(), conv)
 	if err := grantStewardRole(cfg, g, conv, agentID); err != nil {
-		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", "give the Steward role: " + err.Error()}
+		return nil, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "give the Steward role: " + err.Error()}
 	}
 	if err := db.SetActiveSteward(agentID, by); err != nil {
 		if !wasSteward {
@@ -542,7 +542,7 @@ func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (
 				slog.Warn("steward: undo the role failed", "conv", short8(conv), "error", undo)
 			}
 		}
-		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", "take the seat: " + err.Error()}
+		return nil, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "take the seat: " + err.Error()}
 	}
 	resumed := resumeStandbyJobs(agentID)
 	name := shownTitle(conv, agentwire.FreshTitle(conv))

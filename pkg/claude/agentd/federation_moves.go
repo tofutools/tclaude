@@ -128,7 +128,7 @@ func confirmIncomingAgentMove(m db.FederationAgentMove) {
 	if row, e := db.GetFederationOutbox(id); e != nil {
 		return
 	} else if row == nil {
-		if _, e = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: p, kind: proto.KindAgentMoveConfirm, toLabel: peerDisplay(p), inReplyTo: m.ID, subject: "agent move running", preview: m.ID, ttl: time.Until(m.ExpiresAt), payload: confirm}); e != nil {
+		if _, e = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: p, Kind: proto.KindAgentMoveConfirm, ToLabel: peerDisplay(p), InReplyTo: m.ID, Subject: "agent move running", Preview: m.ID, Ttl: time.Until(m.ExpiresAt), Payload: confirm}); e != nil {
 			return
 		}
 	}

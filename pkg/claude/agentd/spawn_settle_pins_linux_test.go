@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -35,7 +36,7 @@ func TestRouteHelperUnconfirmedLaunchKeepsCredential(t *testing.T) {
 		EffectiveSandbox:      &snapshot,
 	})
 	require.NotNil(t, failure)
-	require.Equal(t, spawnUnconfirmedKind, failure.Kind, failure.Msg)
+	require.Equal(t, core.SpawnUnconfirmedKind, failure.Kind, failure.Msg)
 	require.NotEmpty(t, spawner.args.RouteHelperCredential, "the enrolled launch carries a route helper")
 	req := httptest.NewRequest(http.MethodGet, "/v1/routes/helper-identity", nil)
 	req.Header.Set(routeHelperCredentialHeader, spawner.args.RouteHelperCredential)

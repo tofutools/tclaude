@@ -9,7 +9,6 @@ import (
 	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Whatever else a request carries, a verified external steward is an agent.
@@ -64,14 +64,8 @@ func TestExternalSteward_OnlyClassifyReadsHumanFields(t *testing.T) {
 
 func parseAgentdSources(t *testing.T, fset *token.FileSet) map[string]*ast.File {
 	t.Helper()
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
 	out := map[string]*ast.File{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
+	for _, name := range daemonSourceFiles(t) {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		require.NoError(t, err)
 		out[name] = file
@@ -206,7 +200,7 @@ func TestExternalNoTmuxPanes(t *testing.T) {
 	assert.True(t, externalNoTmuxPanes(errors.New("exit status 1: no current target")), "an idle server")
 	assert.False(t, externalNoTmuxPanes(errors.New("exit status 1: protocol version mismatch (client 8, server 7)")),
 		"a live server this client cannot read")
-	assert.False(t, externalNoTmuxPanes(errTmuxCommandTimeout), "a wedged tmux proves nothing")
+	assert.False(t, externalNoTmuxPanes(core.ErrTmuxCommandTimeout), "a wedged tmux proves nothing")
 }
 
 // A popup opened anywhere else would be a way past the ceiling. These gates either

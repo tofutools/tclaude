@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestDashboardCookieNameIsolatesLoopbackDashboards(t *testing.T) {
@@ -95,7 +96,7 @@ func TestDashboardGraceCookieRotatesOnWebSocketUpgrade(t *testing.T) {
 		if !checkDashboardAuth(w, r) {
 			return
 		}
-		conn, err := upgradeTerminalWebSocket(w, r)
+		conn, err := core.UpgradeTerminalWebSocket(w, r)
 		if err == nil {
 			_ = conn.Close()
 		}

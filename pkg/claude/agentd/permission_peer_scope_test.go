@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestPeerScopeSeparatesLocalAndFederatedActions(t *testing.T) {
@@ -49,12 +50,12 @@ func TestRemotePermissionIgnoresLocalSourcesAndStructuralAuthority(t *testing.T)
 	require.Equal(t, permDeny, v.Resolution)
 	allowed, _ = permissionVerdictAllowsAction(v, "caller", slug, ActionContext{RemotePeer: "inst_peer", RemoteGroup: "builders", structuralGroup: "builders"})
 	require.False(t, allowed)
-	allowed, _ = permissionVerdictAllowsAction(permVerdict{Resolution: permUndecided}, "caller", slug, ActionContext{RemotePeer: "inst_peer", structuralGroup: "builders"})
+	allowed, _ = permissionVerdictAllowsAction(permVerdict{Resolution: core.PermUndecided}, "caller", slug, ActionContext{RemotePeer: "inst_peer", structuralGroup: "builders"})
 	require.False(t, allowed)
 }
 
 func TestRemotePermissionUnresolvableFailsClosed(t *testing.T) {
-	require.Equal(t, permUndecided, resolveRemotePermissionVerdictFrom(permSources{}, PermMessageDirect).Resolution)
+	require.Equal(t, core.PermUndecided, resolveRemotePermissionVerdictFrom(permSources{}, PermMessageDirect).Resolution)
 }
 
 func TestPeerScopeAttenuation(t *testing.T) {

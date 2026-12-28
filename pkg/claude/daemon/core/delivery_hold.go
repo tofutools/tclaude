@@ -1,8 +1,10 @@
-package agentd
+package core
 
-import "github.com/tofutools/tclaude/pkg/claude/common/paneinput"
+import (
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
+)
 
-// isAwaitingHumanInput reports whether a session status means the pane is
+// IsAwaitingHumanInput reports whether a session status means the pane is
 // blocked on a human decision: an elicitation dialog (awaiting_input) or a
 // permission prompt (awaiting_permission). These are exactly the "red,
 // needs you" states the dashboard surfaces. In both the pane is reading
@@ -14,11 +16,11 @@ import "github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 // failure with the pane back at an ordinary prompt, where a nudge behaves
 // like the idle case. StatusExited is irrelevant here — a dead session has
 // no alive pane for the async flush to find in the first place.
-func isAwaitingHumanInput(status string) bool {
+func IsAwaitingHumanInput(status string) bool {
 	return paneinput.IsAwaitingHumanInput(status)
 }
 
-// deliverablePane reports whether convID has an alive pane we may nudge into
+// DeliverablePane reports whether convID has an alive pane we may nudge into
 // RIGHT NOW: it exists AND is not blocked on a human. It is the gate the async
 // drains (flushAgent / flush) check before claiming a message. The durable
 // claim is retryable now, but acquiring it while the pane is known unsafe
@@ -36,7 +38,7 @@ func isAwaitingHumanInput(status string) bool {
 // It reuses pickNudgeSession (the same most-recent-alive, timeout-bounded
 // selector sendNudgeBracket uses), so the status it reads belongs to the pane
 // a nudge would actually land in.
-func deliverablePane(convID string) bool {
-	sess := pickNudgeSession(convID)
-	return sess != nil && !isAwaitingHumanInput(sess.Status)
+func DeliverablePane(convID string) bool {
+	sess := PickNudgeSession(convID)
+	return sess != nil && !IsAwaitingHumanInput(sess.Status)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // openmrs_backoff_test.go: the Open MRs poller's two GraphQL side reads (the
@@ -136,7 +137,7 @@ func TestOpenMRs_AFailedReviewerReadKeepsTheApprovals(t *testing.T) {
 	_, err := pollAuthoredOpenMRs(context.Background())
 	require.NoError(t, err)
 
-	row := func() *prReviewSummary {
+	row := func() *core.PrReviewSummary {
 		view := authoredOpenMRsSnapshot(loadCfg(t), nil)
 		require.NotNil(t, view)
 		require.Len(t, view.Items, 1)

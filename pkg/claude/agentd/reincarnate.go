@@ -225,8 +225,8 @@ func writeReincarnateOfflineError(w http.ResponseWriter, target string) {
 
 // reincarnateOfflineFailure is the refusal for a target with no live session.
 func reincarnateOfflineFailure(target string) *spawnFailure {
-	return &spawnFailure{http.StatusServiceUnavailable, "no_tmux",
-		"cannot reincarnate " + short8(target) + ": the agent is offline. " +
+	return &spawnFailure{Status: http.StatusServiceUnavailable, Kind: "no_tmux",
+		Msg: "cannot reincarnate " + short8(target) + ": the agent is offline. " +
 			"Reincarnation can only run on a live agent; resume it first with " +
 			"`tclaude agent resume " + short8(target) + "`."}
 }
@@ -501,8 +501,8 @@ func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm s
 		if startErr != nil {
 			stopOpenCodeServer()
 			rollbackSandbox(true)
-			writeSpawnFailure(w, &spawnFailure{http.StatusInternalServerError, "spawn",
-				"failed to start managed OpenCode server: " + startErr.Error()})
+			writeSpawnFailure(w, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "failed to start managed OpenCode server: " + startErr.Error()})
 			return
 		}
 		presetConvID = openCodeLaunch.ConvID
@@ -533,8 +533,8 @@ func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm s
 		if err := sendOpenCodePromptForSpawn(openCodeLaunch, spawnArgs.Cwd,
 			spawnArgs.InitialPrompt, spawnArgs.Model, spawnArgs.Effort); err != nil {
 			stopReincarnationSuccessor(newTmux, label)
-			fail = &spawnFailure{http.StatusInternalServerError, "spawn",
-				"the successor started but its handoff could not be sent through OpenCode: " + err.Error() +
+			fail = &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "the successor started but its handoff could not be sent through OpenCode: " + err.Error() +
 					"; the successor was stopped and the target policy was restored"}
 		}
 	}
@@ -695,11 +695,11 @@ type reincarnationManaged struct {
 func prepareReincarnationManaged(target, harnessName string) (reincarnationManaged, *spawnFailure) {
 	managedID, managedErr := db.AgentIDForConv(target)
 	if managedErr != nil {
-		return reincarnationManaged{}, &spawnFailure{500, "managed_instructions", managedErr.Error()}
+		return reincarnationManaged{}, &spawnFailure{Status: 500, Kind: "managed_instructions", Msg: managedErr.Error()}
 	}
 	previousManaged, managedErr := db.GetManagedInstructionLaunch(managedID)
 	if managedErr != nil {
-		return reincarnationManaged{}, &spawnFailure{500, "managed_instructions", managedErr.Error()}
+		return reincarnationManaged{}, &spawnFailure{Status: 500, Kind: "managed_instructions", Msg: managedErr.Error()}
 	}
 	managedParams := spawnParams{AgentID: managedID, Harness: harnessName, ManagedPreviousConv: target}
 	cleanupManaged, managedFailure := prepareManagedInstructions(nil, &managedParams)
@@ -884,14 +884,14 @@ func launchReincarnationSuccessor(label string, spawnArgs clcommon.SpawnArgs, la
 		if launchEnroll {
 			missing = "a live pane"
 		}
-		return "", "", &spawnFailure{http.StatusGatewayTimeout, "timeout",
-			"spawned session " + label + " but " + missing + " never materialised within " +
+		return "", "", &spawnFailure{Status: http.StatusGatewayTimeout, Kind: "timeout",
+			Msg: "spawned session " + label + " but " + missing + " never materialised within " +
 				reincarnateSpawnTimeout.String() + "; the timed-out successor was stopped and the target policy was restored"}
 	}
 	if codexAppServer && !awaitCodexAppServerLaunchReady(newConv, label) {
 		stopFailedCodexAppServerLaunch(newConv, label, newTmux)
-		return "", "", &spawnFailure{http.StatusServiceUnavailable, "codex_app_server_unavailable",
-			"the successor's explicitly selected Codex app-server did not become ready; " +
+		return "", "", &spawnFailure{Status: http.StatusServiceUnavailable, Kind: "codex_app_server_unavailable",
+			Msg: "the successor's explicitly selected Codex app-server did not become ready; " +
 				"the failed successor was stopped and the predecessor remains active"}
 	}
 	return newConv, newTmux, nil
@@ -901,10 +901,10 @@ func launchReincarnationSuccessor(label string, spawnArgs clcommon.SpawnArgs, la
 // at the fork or when its wrapper died after it.
 func reincarnateLaunchFailure(err error) *spawnFailure {
 	if isClaudeSubscriptionLost(err) {
-		return &spawnFailure{http.StatusConflict, claudeSubscriptionLostCode, err.Error()}
+		return &spawnFailure{Status: http.StatusConflict, Kind: claudeSubscriptionLostCode, Msg: err.Error()}
 	}
-	return &spawnFailure{http.StatusInternalServerError, "spawn",
-		"failed to launch tclaude session new: " + err.Error()}
+	return &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+		Msg: "failed to launch tclaude session new: " + err.Error()}
 }
 
 // settleReincarnationHandoff settles the handoff once the successor holds the
@@ -1105,11 +1105,11 @@ type reincarnationSource struct {
 func resolveReincarnationSource(target string) (reincarnationSource, *spawnFailure) {
 	actor, actorErr := db.GetAgentByConv(target)
 	if actorErr != nil {
-		return reincarnationSource{}, &spawnFailure{http.StatusInternalServerError, "io", "resolve target agent: " + actorErr.Error()}
+		return reincarnationSource{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "resolve target agent: " + actorErr.Error()}
 	}
 	if actor != nil && actor.CurrentConvID != target {
-		return reincarnationSource{}, &spawnFailure{http.StatusConflict, "stale_generation",
-			"target conversation is no longer the agent's current generation"}
+		return reincarnationSource{}, &spawnFailure{Status: http.StatusConflict, Kind: "stale_generation",
+			Msg: "target conversation is no longer the agent's current generation"}
 	}
 	// 1. Snapshot target conv state. We require an alive tmux session
 	// for the target — that's the cwd source and the target of the
@@ -1120,15 +1120,15 @@ func resolveReincarnationSource(target string) (reincarnationSource, *spawnFailu
 	}
 	relaunch, relaunchErr := durableRelaunchConfigForConv(target)
 	if relaunchErr != nil {
-		return reincarnationSource{}, &spawnFailure{http.StatusConflict, "relaunch_profile", relaunchErr.Error()}
+		return reincarnationSource{}, &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile", Msg: relaunchErr.Error()}
 	}
 	if relaunchHarness, err := harness.Resolve(relaunch.Harness); err == nil && relaunchHarness.UsesCommandInput() {
-		return reincarnationSource{}, &spawnFailure{http.StatusUnprocessableEntity, "unsupported_harness",
-			"shell agents cannot be reincarnated; start a new shell agent with the desired command"}
+		return reincarnationSource{}, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_harness",
+			Msg: "shell agents cannot be reincarnated; start a new shell agent with the desired command"}
 	}
 	cwd, cwdErr := livePaneCwd(oldSess.TmuxSession)
 	if cwdErr != nil {
-		return reincarnationSource{}, &spawnFailure{http.StatusInternalServerError, "io", cwdErr.Error()}
+		return reincarnationSource{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: cwdErr.Error()}
 	}
 	return reincarnationSource{oldSess: oldSess, relaunch: relaunch, cwd: cwd}, nil
 }
@@ -1217,11 +1217,11 @@ func prepareReincarnationLaunch(target, label string, src reincarnationSource) (
 	if l.effectiveSandbox != nil && !relaunch.TemporaryHarnessBuiltinMode {
 		agentID, err := db.AgentIDForConv(target)
 		if err != nil {
-			return reincarnationLaunch{}, &spawnFailure{http.StatusInternalServerError, "io", "resolve target agent identity: " + err.Error()}
+			return reincarnationLaunch{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "resolve target agent identity: " + err.Error()}
 		}
 		if agentID != "" {
 			if err := db.SetAgentEffectiveSandboxConfig(agentID, l.effectiveSandbox); err != nil {
-				return reincarnationLaunch{}, &spawnFailure{http.StatusInternalServerError, "io", "record refreshed sandbox snapshot: " + err.Error()}
+				return reincarnationLaunch{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "record refreshed sandbox snapshot: " + err.Error()}
 			}
 			l.persistedAgentID = agentID
 		}

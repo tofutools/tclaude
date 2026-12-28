@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -45,7 +46,7 @@ func processStepAuthor(runID, nodeID, owner string) (string, error) {
 func amendedWorkers(caller, runID string, definition *engine.Definition, summary engine.AmendSummary) (says string, refusal, fail *spawnFailure) {
 	scope, err := processRunScopeOf(runID)
 	if err != nil {
-		return "", nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return "", nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if processOwnerIsPeer(scope.Owner) {
 		return "", nil, nil // no worker is ever spawned
@@ -53,7 +54,7 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 	var g *db.AgentGroup
 	if scope.Kind == processScopeGroup {
 		if g, err = db.GetAgentGroupByID(scope.GroupID); err != nil {
-			return "", nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return "", nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 	}
 	steps := definition.SpawnProfiles()
@@ -71,7 +72,7 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 		who += " in the group " + g.Name + ", by the profile " + strconv.Quote(name)
 		profile, err := db.ResolveSpawnProfile(name)
 		if err != nil {
-			return "", nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return "", nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if profile == nil {
 			lines = append(lines, who+": there is no such profile now. With one of that name, it gets what that one gives")
@@ -85,7 +86,7 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 			lines = append(lines, who+": it cannot be used now ("+unusable.Msg+"). Once it can, the worker gets what it gives then")
 			continue
 		}
-		lines = append(lines, sayBirth(who, identity.isOwner, identity.overrides))
+		lines = append(lines, sayBirth(who, identity.IsOwner, identity.Overrides))
 		if refusal != nil || caller == "" {
 			continue
 		}
@@ -93,7 +94,7 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 			if why.Status >= http.StatusInternalServerError {
 				return "", nil, why
 			}
-			refusal = &spawnFailure{http.StatusForbidden, why.Kind, fmt.Sprintf("the step %s can have a worker spawned with the profile %s: %s",
+			refusal = &spawnFailure{Status: http.StatusForbidden, Kind: why.Kind, Msg: fmt.Sprintf("the step %s can have a worker spawned with the profile %s: %s",
 				strconv.Quote(id), strconv.Quote(profile.Name), strings.Replace(why.Msg, "owner lacks", "you lack", 1))}
 		}
 	}
@@ -102,12 +103,12 @@ func amendedWorkers(caller, runID string, definition *engine.Definition, summary
 
 // workerIdentity is what a worker with profile gets in g when it is spawned for owner ("" for
 // the operator), or why it is not.
-func workerIdentity(g *db.AgentGroup, profile *db.SpawnProfile, owner string) (launchIdentity, *spawnFailure) {
+func workerIdentity(g *db.AgentGroup, profile *db.SpawnProfile, owner string) (core.LaunchIdentity, *spawnFailure) {
 	if fail := managedProfileRefusal(g, profile, owner, true); fail != nil {
-		return launchIdentity{}, fail
+		return core.LaunchIdentity{}, fail
 	}
 	if _, _, fail := managedSpawnAuthority(g, profile, owner); fail != nil {
-		return launchIdentity{}, fail
+		return core.LaunchIdentity{}, fail
 	}
 	return resolveLaunchIdentity(launchIdentityRequest{group: g, harness: harnessOrDefault(profile.Harness), spawner: owner,
 		tiers: defaultLaunchTiers(g, profile, profileSource(profile, agentwire.ProvCLIProfileSource))})

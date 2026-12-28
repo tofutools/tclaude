@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Posting, threads, and changes to a post (docs/chat-reference.md). A thread is
@@ -138,7 +139,7 @@ func chatNamesOf(who []chatParticipant) (ids []string, names map[string]string) 
 }
 
 func auditChat(r *http.Request, c *db.ChatChannel) {
-	setAuditGroup(r, c.GroupName)
+	core.SetAuditGroup(r, c.GroupName)
 	setAuditTargetLabel(r, chatAddress(c))
 }
 
@@ -243,7 +244,7 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 			why = "asked"
 		}
 		if why != "" {
-			told = append(told, map[string]string{"id": db.ChatOperator, "name": operatorCalled(), "why": why})
+			told = append(told, map[string]string{"id": db.ChatOperator, "name": core.OperatorCalled(), "why": why})
 		}
 		return map[string]any{"created": s.created, "told": told}
 	}
@@ -255,8 +256,8 @@ func (s chatSent) answer(by chatCaller) map[string]any {
 		out["told_there"] = chatToldThereViews(s.notices)
 	}
 	if !by.operator() && (s.toOperator || s.post.Asks == db.ChatOperator) {
-		if status := operatorStatus(); status != nil {
-			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
+		if status := core.OperatorStatus(); status != nil {
+			out["operator"] = map[string]any{"name": core.OperatorCalled(), "status": status}
 		}
 	}
 	if s.created && by.agent() && s.post.RootID == "" && s.post.Source == "" && s.channel.Kind != db.ChatDirect && !s.done {
@@ -394,11 +395,11 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	name := db.ChatOperator
 	if by.agent() {
-		name = chatAgentName(by.Conv)
+		name = core.ChatAgentName(by.Conv)
 	} else if !by.here() {
 		name = by.Name
 	} else if by.At != "" {
-		name = chatOperatorFrom + by.At
+		name = core.ChatOperatorFrom + by.At
 	}
 	ids, names := chatNamesOf(named)
 	if ask.ID != "" && names[ask.ID] == "" {
@@ -465,7 +466,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	files.kept = err == nil && sent.created
 	if full, is := agentMessageQueueFull(err); is {
-		writeQueueFull(w, mail.conv, full)
+		core.WriteQueueFull(w, mail.conv, full)
 		return sent, false
 	} else if err != nil {
 		writeChatError(w, err)
@@ -556,16 +557,6 @@ func (m *chatMail) send(by chatCaller, in db.NewChatPost) (*db.ChatPost, bool, e
 		return nil, false, err
 	}
 	return msg.Chat.Posted, true, nil
-}
-
-// chatAnswerable: the message is a post in the chat, so that a reply to it is an
-// answer in the thread, also to the operator.
-func chatAnswerable(messageID int64) bool {
-	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
-		return false
-	}
-	p, err := db.ChatPostOfMessage(messageID)
-	return err == nil && p != nil
 }
 
 // answerChatMessage is a reply to a message that is a post in the chat and has
@@ -737,7 +728,7 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 		writeChatError(w, err)
 		return
 	}
-	removeChatFiles(files[p.ID])
+	core.RemoveChatFiles(files[p.ID])
 	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "seq": p.Seq, "deleted_at": rfc3339(p.DeletedAt)})
 }
 

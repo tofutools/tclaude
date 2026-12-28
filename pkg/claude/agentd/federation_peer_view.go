@@ -15,18 +15,17 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
 )
 
 const (
-	fedPeerViewTimeout = 15 * time.Second
 	// fedPeerViewRequestLimit fits the largest request body, an upload chunk
 	// (peerViewBodyLimit), base64-encoded in its JSON frame.
-	fedPeerViewRequestLimit      = 768 << 10
-	fedPeerViewBodyLimit         = 32 << 10
-	fedPeerViewResponseLimit     = 12 << 20
-	fedPeerViewResponseBodyLimit = 8 << 20
+	fedPeerViewRequestLimit  = 768 << 10
+	fedPeerViewBodyLimit     = 32 << 10
+	fedPeerViewResponseLimit = 12 << 20
 	// The active limits stay within the hub's default per-instance stream
 	// cap (tclaude-hub serve --max-streams).
 	fedPeerViewActiveLimit  = 64
@@ -42,30 +41,9 @@ const (
 	fedPeerViewBusyBackoffMax = 800 * time.Millisecond
 )
 
-var (
-	errPeerViewOffline = errors.New("peer is offline")
-	errPeerViewBusy    = errors.New("peer view is busy")
-	// errPeerViewNoAgents: the peer answered an agent's open without
-	// confirming the agent principal, so no request is sent.
-	errPeerViewNoAgents = errors.New("peer does not serve agent peer views")
-)
-
 // fedPeerViewServing is the time that one request of a peer has here. A test can hold it.
 var fedPeerViewServing = func(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, fedPeerViewTimeout)
-}
-
-type fedPeerViewRequest struct {
-	Method string      `json:"method"`
-	URI    string      `json:"uri"`
-	Header http.Header `json:"header"`
-	Body   []byte      `json:"body,omitempty"`
-}
-
-type fedPeerViewReply struct {
-	Status int         `json:"status"`
-	Header http.Header `json:"header"`
-	Body   []byte      `json:"body,omitempty"`
+	return context.WithTimeout(ctx, core.FedPeerViewTimeout)
 }
 
 type fedPeerViewState struct {
@@ -165,7 +143,7 @@ func (rt *fedRuntime) openPeerView(ctx context.Context, peer *db.FederationPeer)
 	backoff := fedPeerViewBusyBackoff
 	for {
 		conn, err := rt.openPeerViewOnce(ctx, peer, deadline)
-		if !errors.Is(err, errPeerViewBusy) || !time.Now().Add(backoff).Before(deadline) {
+		if !errors.Is(err, core.ErrPeerViewBusy) || !time.Now().Add(backoff).Before(deadline) {
 			return conn, err
 		}
 		timer := time.NewTimer(backoff)
@@ -185,7 +163,7 @@ func (rt *fedRuntime) openPeerViewOnce(ctx context.Context, peer *db.FederationP
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, errPeerViewBusy
+		return nil, core.ErrPeerViewBusy
 	}
 	// The caller releases admission when the returned stream is closed.
 	success := false
@@ -198,7 +176,7 @@ func (rt *fedRuntime) openPeerViewOnce(ctx context.Context, peer *db.FederationP
 	if err != nil {
 		return nil, err
 	}
-	env, err := proto.NewEnvelope(rt.id, proto.KindPeerViewOpen, proto.Endpoint{Name: rt.name}, proto.Endpoint{Instance: peer.InstanceID}, fedPeerViewTimeout+time.Minute, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub, Agent: peerViewPrincipalFrom(ctx)})
+	env, err := proto.NewEnvelope(rt.id, proto.KindPeerViewOpen, proto.Endpoint{Name: rt.name}, proto.Endpoint{Instance: peer.InstanceID}, core.FedPeerViewTimeout+time.Minute, proto.PeerViewOpenPayload{Stream: sid, Key: kp.Pub, Agent: peerViewPrincipalFrom(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -216,18 +194,18 @@ func (rt *fedRuntime) openPeerViewOnce(ctx context.Context, peer *db.FederationP
 		return nil, err
 	}
 	if sent.Status != proto.SendDelivered {
-		return nil, errPeerViewOffline
+		return nil, core.ErrPeerViewOffline
 	}
 	select {
 	case a := <-w.answer:
 		if !a.OK {
 			if a.Reason == "busy" {
-				return nil, errPeerViewBusy
+				return nil, core.ErrPeerViewBusy
 			}
 			return nil, fmt.Errorf("peer refused view: %s", proto.StripControls(a.Reason))
 		}
 		if peerViewPrincipalFrom(ctx) != nil && !a.AgentPrincipal {
-			return nil, errPeerViewNoAgents
+			return nil, core.ErrPeerViewNoAgents
 		}
 		conn, err := rt.joinStream(ctx, peer.InstanceID, sid, kp, a.Key, true)
 		if err != nil {
@@ -304,11 +282,11 @@ func (rt *fedRuntime) acceptPeerViewOpen(peer *db.FederationPeer, env *proto.Env
 		req.Header = peerViewRequestHeaders(wire.Header)
 		out := &peerViewResponse{header: make(http.Header)}
 		peerViewHandlerFor(peer.InstanceID, p.Agent).ServeHTTP(out, req)
-		if out.body.Len() > fedPeerViewResponseBodyLimit {
+		if out.body.Len() > core.FedPeerViewResponseBodyLimit {
 			out = &peerViewResponse{header: make(http.Header)}
 			writeError(out, 502, "peer_response_too_large", "peer response exceeds limit")
 		}
-		reply := fedPeerViewReply{Status: out.statusCode(), Header: peerViewReplyHeaders(out.Header()), Body: out.body.Bytes()}
+		reply := core.FedPeerViewReply{Status: out.statusCode(), Header: peerViewReplyHeaders(out.Header()), Body: out.body.Bytes()}
 		if acceptsGzip(wire.Header.Get("Accept-Encoding")) {
 			reply = gzipPeerViewReply(reply)
 		}
@@ -322,7 +300,7 @@ const fedPeerViewGzipMin = 1 << 10
 // gzipPeerViewReply compresses a reply body for a requester that asked for
 // gzip. The hub relays the stream encrypted end to end, so only the two nodes
 // can compress it, and only before sealing.
-func gzipPeerViewReply(reply fedPeerViewReply) fedPeerViewReply {
+func gzipPeerViewReply(reply core.FedPeerViewReply) core.FedPeerViewReply {
 	if len(reply.Body) < fedPeerViewGzipMin {
 		return reply
 	}
@@ -340,20 +318,20 @@ func gzipPeerViewReply(reply fedPeerViewReply) fedPeerViewReply {
 // gunzipPeerViewReply restores a body the peer sent gzipped, holding it to
 // the same limit as an uncompressed one. A peer sends gzip only when asked
 // (exchangePeerView asks), and an older peer never does.
-func gunzipPeerViewReply(reply fedPeerViewReply) (fedPeerViewReply, error) {
+func gunzipPeerViewReply(reply core.FedPeerViewReply) (core.FedPeerViewReply, error) {
 	if !strings.EqualFold(reply.Header.Get("Content-Encoding"), "gzip") {
 		return reply, nil
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(reply.Body))
 	if err != nil {
-		return fedPeerViewReply{}, fmt.Errorf("peer reply: %w", err)
+		return core.FedPeerViewReply{}, fmt.Errorf("peer reply: %w", err)
 	}
-	body, err := io.ReadAll(io.LimitReader(zr, fedPeerViewResponseBodyLimit+1))
+	body, err := io.ReadAll(io.LimitReader(zr, core.FedPeerViewResponseBodyLimit+1))
 	if err != nil {
-		return fedPeerViewReply{}, fmt.Errorf("peer reply: %w", err)
+		return core.FedPeerViewReply{}, fmt.Errorf("peer reply: %w", err)
 	}
-	if len(body) > fedPeerViewResponseBodyLimit {
-		return fedPeerViewReply{}, errors.New("peer reply exceeds limit")
+	if len(body) > core.FedPeerViewResponseBodyLimit {
+		return core.FedPeerViewReply{}, errors.New("peer reply exceeds limit")
 	}
 	reply.Header = reply.Header.Clone()
 	reply.Header.Del("Content-Encoding")

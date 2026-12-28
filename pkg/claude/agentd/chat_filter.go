@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The filter at the top of a channel (docs/chat-reference.md "Filter", db/chat_filter.go).
@@ -167,7 +168,7 @@ func (f *chatFiltered) addFound(parent context.Context, by chatCaller, posts []c
 	for _, hit := range found {
 		p := hit.Post
 		name, machine := chatAuthorFor(by, p)
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: chatFromOutside(p),
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: name, FromMachine: machine, Outside: core.ChatFromOutside(p),
 			CreatedAt: rfc3339(p.CreatedAt), Piece: hit.Piece}
 	}
 	return err

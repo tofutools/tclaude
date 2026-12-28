@@ -150,27 +150,27 @@ func collectProfilesSnapshot() []spawnProfileJSON {
 func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailure) {
 	name := strings.TrimSpace(body.Name)
 	if err := validateGroupName(name); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "profile name: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "profile name: " + err.Error()}
 	}
 	aliases := make([]string, 0, len(body.Aliases))
 	seenAliases := map[string]bool{}
 	for _, raw := range body.Aliases {
 		alias := strings.TrimSpace(raw)
 		if err := validateGroupName(alias); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "profile alias: " + err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "profile alias: " + err.Error()}
 		}
 		if alias == name {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile alias %q duplicates the primary name", alias)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile alias %q duplicates the primary name", alias)}
 		}
 		if seenAliases[alias] {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile alias %q appears more than once", alias)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile alias %q appears more than once", alias)}
 		}
 		seenAliases[alias] = true
 		aliases = append(aliases, alias)
 	}
 	disabledReason := normalizeProfileDisabledReason(body.DisabledReason)
 	if len(disabledReason) > maxProfileDisabledReasonBytes {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf(
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf(
 			"disabled_reason must be at most %d bytes", maxProfileDisabledReasonBytes)}
 	}
 	disabled := disabledReason != "" // compatibility for pre-v122 clients/files
@@ -178,8 +178,8 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 		disabled = *body.Disabled
 	}
 	if disabled && disabledReason == "" {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			"disabled_reason is required when disabled is true"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: "disabled_reason is required when disabled is true"}
 	}
 
 	// Resolve the profile's harness — empty means Claude (the default), an
@@ -189,30 +189,30 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	hName := strings.TrimSpace(body.Harness)
 	h, err := harness.ResolveSpawnable(hName)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_harness", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_harness", Msg: err.Error()}
 	}
 
 	if body.ModelProxy != "" && body.ModelProxy != "off" {
 		if !h.SupportsModelProxy() {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_model_proxy", h.ModelProxyRefusal()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model_proxy", Msg: h.ModelProxyRefusal()}
 		}
 		if _, _, err := resolveModelProxyReference(body.ModelProxy); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_model_proxy", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model_proxy", Msg: err.Error()}
 		}
 	}
 	model, err := h.Models.ValidateModel(strings.TrimSpace(body.Model))
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_model", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model", Msg: err.Error()}
 	}
 	effort, err := h.Models.ValidateEffort(strings.TrimSpace(body.Effort))
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_effort", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_effort", Msg: err.Error()}
 	}
 	// Validate (don't default) the sandbox/approval: a blank profile field
 	// stays blank so the launch boundary applies its own default at spawn time.
 	sandbox, err := harness.ValidateHarnessBuiltinMode(h, body.Sandbox)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_sandbox", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox", Msg: err.Error()}
 	}
 	// Validate (+ harness-gate) the sandbox IMPLEMENTATION the same way, but
 	// note what is deliberately absent: no host-capability probe. A profile
@@ -222,60 +222,60 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	sandboxImplementation, err := session.ValidateSandboxImplementation(h, body.SandboxImplementation)
 	if err != nil {
 		return nil, &spawnFailure{
-			sandboxImplementationValidationStatus(err),
-			"invalid_" + sandboxImplementationField,
-			err.Error(),
+			Status: sandboxImplementationValidationStatus(err),
+			Kind:   "invalid_" + sandboxImplementationField,
+			Msg:    err.Error(),
 		}
 	}
 	approval, err := harness.ValidateApprovalPolicy(h, body.Approval)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_approval", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_approval", Msg: err.Error()}
 	}
 	toolGovernance, err := harness.ValidateToolGovernance(h, body.ToolGovernance)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_tools", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_tools", Msg: err.Error()}
 	}
 	// Validate (+ harness-gate) the AskUserQuestion timeout: a value on a
 	// non-Claude profile is a 400, and a bad enum is rejected; inherit/blank
 	// stays "" so the launch boundary adds no override at spawn time.
 	askTimeout, err := harness.ResolveAskTimeoutMode(h, body.AskUserQuestionTimeout)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_ask_user_question_timeout", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_ask_user_question_timeout", Msg: err.Error()}
 	}
 	// Validate (+ harness-gate + normalize) the auto-compaction window: a value on
 	// a non-Claude profile is a 400, an unparseable or out-of-range token count is
 	// rejected, and "450k" is stored as "450000" so every reader sees one form.
 	autoCompactWindow, err := harness.ResolveAutoCompactWindow(h, body.AutoCompactWindow)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_auto_compact_window", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_compact_window", Msg: err.Error()}
 	}
 	contextWindowMax, err := harness.ResolveCopilotContextWindow(h, body.ContextWindowMax)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_context_window_max", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_context_window_max", Msg: err.Error()}
 	}
 	if body.CopilotAPI != nil {
 		if _, err := harness.ResolveCopilotAPI(h, body.CopilotAPI); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_copilot_api", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_copilot_api", Msg: err.Error()}
 		}
 	}
 	if body.CodexAppServer != nil {
 		if _, err := harness.ResolveCodexAppServer(h, body.CodexAppServer); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_codex_app_server", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_codex_app_server", Msg: err.Error()}
 		}
 	}
 	if body.FastMode != nil {
 		if _, err := harness.ResolveFastMode(h, body.FastMode); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_fast_mode", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_fast_mode", Msg: err.Error()}
 		}
 	}
 	if body.AutoReview != nil {
 		if _, err := harness.ResolveAutoReview(h, *body.AutoReview); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_auto_review", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_review", Msg: err.Error()}
 		}
 	}
 	if body.TrustDir != nil {
 		if _, err := harness.ResolveTrustDir(h, *body.TrustDir); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_trust_dir", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_trust_dir", Msg: err.Error()}
 		}
 	}
 	// A profile may default Remote Access on only for a harness that has it: a
@@ -283,7 +283,7 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// path applies (JOH-258/JOH-262). false / unset is always fine.
 	if body.RemoteControl != nil {
 		if _, err := harness.ResolveRemoteControl(h, *body.RemoteControl); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_remote_control", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_remote_control", Msg: err.Error()}
 		}
 	}
 	// Likewise a profile may keep Claude Code's own cross-session messaging on
@@ -292,7 +292,7 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// the native mesh".
 	if body.PeerMessaging != nil {
 		if _, err := harness.ResolvePeerMessaging(h, body.PeerMessaging); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_peer_messaging", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_peer_messaging", Msg: err.Error()}
 		}
 	}
 	// Likewise a profile may keep auto memory on only for a harness that has an
@@ -300,14 +300,14 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// unset is always fine, and both resolve to "tclaude disables memory".
 	if body.AutoMemory != nil {
 		if _, err := harness.ResolveAutoMemory(h, body.AutoMemory); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_auto_memory", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_memory", Msg: err.Error()}
 		}
 	}
 	sshWorkaround := body.SSHWorkaround
 	if sshWorkaround != nil {
 		resolved, err := harness.ResolveSSHWorkaround(h, sshWorkaround)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_ssh_workaround", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_ssh_workaround", Msg: err.Error()}
 		}
 		sshWorkaround = &resolved
 	}
@@ -316,25 +316,25 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	agentName := strings.TrimSpace(body.AgentName)
 	if agentName != "" {
 		if strings.ContainsAny(agentName, "/\\") {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "agent_name must not contain slashes"}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "agent_name must not contain slashes"}
 		}
 		for _, r := range agentName {
 			if r < 0x20 || r == 0x7f {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "agent_name must not contain control characters"}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "agent_name must not contain control characters"}
 			}
 		}
 	}
 
 	im := strings.TrimSpace(body.InitialMessage)
 	if !isValidInitialMessage(im) {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
 				"are allowed but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 	startupContext := strings.TrimSpace(body.StartupContext)
 	if !isValidInitialMessage(startupContext) {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("startup_context must be at most %d characters; newlines and tabs "+
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("startup_context must be at most %d characters; newlines and tabs "+
 				"are allowed but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 
@@ -344,7 +344,7 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// overrides.
 	permOverrides, povErr := normalizeSpawnPermissionOverrides(body.PermissionOverrides)
 	if povErr != "" {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_permission_overrides", povErr}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_permission_overrides", Msg: povErr}
 	}
 
 	// Startup-context trims: same catalog + harness validation the spawn boundary
@@ -353,12 +353,12 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// saved map holds only real overrides.
 	contextFeatures, err := harness.ResolveContextFeatures(h, body.ContextFeatures)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_context_features", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_context_features", Msg: err.Error()}
 	}
 	// Per-agent relaunch rows: registry fields and modes only ("inherit" is a
 	// spawn's word for leaving a profile's row out; a profile just omits it).
 	if err := launchspec.ValidateOverrides(body.RelaunchPolicy, false); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_relaunch_policy", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_relaunch_policy", Msg: err.Error()}
 	}
 	relaunchPolicy := maps.Clone(body.RelaunchPolicy)
 	if len(relaunchPolicy) == 0 {
@@ -366,7 +366,7 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	}
 	environment, err := sandboxpolicy.NormalizeEnvironment(body.Environment)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_environment", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: err.Error()}
 	}
 	roleRefs := body.RoleRefs
 	if len(roleRefs) == 0 && strings.TrimSpace(body.RoleRef) != "" {
@@ -381,11 +381,11 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 		}
 		role, err := db.GetRole(roleRef)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if role == nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_role",
-				fmt.Sprintf("no role named %q", roleRef)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_role",
+				Msg: fmt.Sprintf("no role named %q", roleRef)}
 		}
 		seenRoleRefs[role.Name] = true
 		resolvedRoleRefs = append(resolvedRoleRefs, role.Name)
@@ -455,19 +455,19 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 // value can never be stored and then silently ignored.
 func buildInlineProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailure) {
 	reject := func(field string) *spawnFailure {
-		return &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf(
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf(
 			"profile_inline: %q is not supported on a template-local profile — identity fields "+
 				"(agent_name/role/descr/initial_message) belong on the template agent itself, and the "+
 				"spawn-dialog toggles (sync_worktree/fetch_latest_worktree/auto_focus) do not apply to a template "+
 				"deploy; include_group_default_context is honoured from a referenced or default profile only", field)}
 	}
 	if strings.TrimSpace(body.Name) != "" {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			"profile_inline: a template-local profile has no name — use spawn_profile to reference a registry profile by name"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: "profile_inline: a template-local profile has no name — use spawn_profile to reference a registry profile by name"}
 	}
 	if body.Disabled != nil || strings.TrimSpace(body.DisabledReason) != "" || body.OperatorOnly {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			"profile_inline: disabled and operator-only state are only valid on a saved spawn profile"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: "profile_inline: disabled and operator-only state are only valid on a saved spawn profile"}
 	}
 	switch {
 	case strings.TrimSpace(body.AgentName) != "":
@@ -495,8 +495,8 @@ func buildInlineProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawn
 	case len(body.RelaunchPolicy) != 0:
 		// Honoured from a saved spawn profile only (launch slice 11); a
 		// template-local profile is not one of the spawn's profile tiers.
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			"profile_inline: relaunch_policy is only valid on a saved spawn profile"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: "profile_inline: relaunch_policy is only valid on a saved spawn profile"}
 	}
 	// A placeholder name satisfies buildProfileFromJSON's name rule; the stored
 	// inline profile is name-less by definition.
@@ -856,7 +856,7 @@ func normalizeLegacyProfileDisabledState(profiles []spawnProfileJSON, formatVers
 func validateExplicitProfileDisabledState(profiles []spawnProfileJSON) *spawnFailure {
 	for _, profile := range profiles {
 		if profile.Disabled == nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_format", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_format", Msg: fmt.Sprintf(
 				"profile %q is missing disabled — current-format exports must carry the explicit disabled state",
 				profile.Name)}
 		}
@@ -866,15 +866,15 @@ func validateExplicitProfileDisabledState(profiles []spawnProfileJSON) *spawnFai
 
 func validateProfileEnvelope(env profileExportEnvelope) *spawnFailure {
 	if strings.TrimSpace(env.Format) != profileExportFormat {
-		return &spawnFailure{http.StatusBadRequest, "invalid_format", fmt.Sprintf(
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_format", Msg: fmt.Sprintf(
 			"not a tclaude spawn-profile export (format=%q, expected %q)", env.Format, profileExportFormat)}
 	}
 	if env.FormatVersion < 1 {
-		return &spawnFailure{http.StatusBadRequest, "invalid_format",
-			"missing or invalid format_version — not a valid spawn-profile export"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_format",
+			Msg: "missing or invalid format_version — not a valid spawn-profile export"}
 	}
 	if env.FormatVersion > profileExportVersion {
-		return &spawnFailure{http.StatusBadRequest, "version_too_new", fmt.Sprintf(
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "version_too_new", Msg: fmt.Sprintf(
 			"this export is format_version %d, but this tclaude supports up to %d — upgrade tclaude to import it",
 			env.FormatVersion, profileExportVersion)}
 	}
@@ -882,16 +882,16 @@ func validateProfileEnvelope(env profileExportEnvelope) *spawnFailure {
 	for i, p := range env.Profiles {
 		name := strings.TrimSpace(p.Name)
 		if name == "" {
-			return &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile #%d has no name", i+1)}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile #%d has no name", i+1)}
 		}
 		if owner := seen[name]; owner != "" {
-			return &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile %q appears more than once in the export", name)}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile %q appears more than once in the export", name)}
 		}
 		seen[name] = name
 		for _, rawAlias := range p.Aliases {
 			alias := strings.TrimSpace(rawAlias)
 			if owner := seen[alias]; owner != "" {
-				return &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile handle %q is used by both %q and %q in the export", alias, owner, name)}
+				return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile handle %q is used by both %q and %q in the export", alias, owner, name)}
 			}
 			seen[alias] = name
 		}
@@ -1010,7 +1010,7 @@ func inspectProfileEnvelope(env profileExportEnvelope) (profileImportInspectResu
 		name := strings.TrimSpace(pj.Name)
 		existing, err := db.GetSpawnProfile(name)
 		if err != nil {
-			return profileImportInspectResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return profileImportInspectResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		prev := profileImportPreview{
 			Name:        name,
@@ -1034,7 +1034,7 @@ func inspectProfileEnvelope(env profileExportEnvelope) (profileImportInspectResu
 		}
 		if fail == nil {
 			if conflict, conflictErr := profileHandleConflict(built, allowedID); conflictErr != nil {
-				return profileImportInspectResult{}, &spawnFailure{http.StatusInternalServerError, "io", conflictErr.Error()}
+				return profileImportInspectResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: conflictErr.Error()}
 			} else if conflict != "" {
 				prev.Valid = false
 				prev.Error = conflict
@@ -1135,11 +1135,11 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 	for _, d := range decisions {
 		source := strings.TrimSpace(d.Name)
 		if source == "" {
-			return profileImportResult{}, &spawnFailure{http.StatusBadRequest, "invalid_arg", "import decision is missing name"}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "import decision is missing name"}
 		}
 		pj, ok := byName[source]
 		if !ok {
-			return profileImportResult{}, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("import decision references unknown profile %q", source)}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("import decision references unknown profile %q", source)}
 		}
 		action := strings.ToLower(strings.TrimSpace(d.Action))
 		if action == "" {
@@ -1155,10 +1155,10 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 		case "rename":
 			target = strings.TrimSpace(d.As)
 			if target == "" {
-				return profileImportResult{}, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile %q: rename requires as", source)}
+				return profileImportResult{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile %q: rename requires as", source)}
 			}
 		default:
-			return profileImportResult{}, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profile %q: unsupported import action %q", source, action)}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profile %q: unsupported import action %q", source, action)}
 		}
 		pj = stripProfileExportLocalFields(pj)
 		pj.Name = target
@@ -1175,7 +1175,7 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 		}
 		for _, handle := range append([]string{built.Name}, built.Aliases...) {
 			if prior := plannedHandles[handle]; prior != "" {
-				return profileImportResult{}, &spawnFailure{http.StatusBadRequest, "invalid_arg", fmt.Sprintf("profiles %q and %q both import handle %q", prior, source, handle)}
+				return profileImportResult{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: fmt.Sprintf("profiles %q and %q both import handle %q", prior, source, handle)}
 			}
 			plannedHandles[handle] = source
 		}
@@ -1185,18 +1185,18 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 	for _, plan := range plans {
 		existing, err := db.GetSpawnProfile(plan.target)
 		if err != nil {
-			return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if existing != nil && (plan.action == "create" || plan.action == "rename") {
-			return profileImportResult{}, &spawnFailure{http.StatusConflict, "exists", fmt.Sprintf(
+			return profileImportResult{}, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: fmt.Sprintf(
 				"a spawn profile named %q already exists — choose overwrite or rename", plan.target)}
 		}
 		resolved, err := db.ResolveSpawnProfile(plan.target)
 		if err != nil {
-			return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if resolved != nil && existing == nil {
-			return profileImportResult{}, &spawnFailure{http.StatusConflict, "exists", fmt.Sprintf(
+			return profileImportResult{}, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: fmt.Sprintf(
 				"profile name %q is already an alias of %q — choose another name", plan.target, resolved.Name)}
 		}
 		built, fail := buildProfileFromJSON(withoutEmbeddedPrompts(plan.profile, embedded))
@@ -1208,9 +1208,9 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 			allowedID = existing.ID
 		}
 		if conflict, conflictErr := profileHandleConflict(built, allowedID); conflictErr != nil {
-			return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", conflictErr.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: conflictErr.Error()}
 		} else if conflict != "" {
-			return profileImportResult{}, &spawnFailure{http.StatusConflict, "exists", conflict}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: conflict}
 		}
 		// An overwrite is judged against the profile it replaces.
 		var before *db.SpawnProfile
@@ -1254,25 +1254,25 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 		}
 		existing, err := db.GetSpawnProfile(plan.target)
 		if err != nil {
-			return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		switch plan.action {
 		case "overwrite":
 			if existing != nil {
 				p.ID = existing.ID
 				if err := db.UpdateSpawnProfile(p); errors.Is(err, db.ErrSpawnProfileNameTaken) {
-					return profileImportResult{}, &spawnFailure{http.StatusConflict, "exists", err.Error()}
+					return profileImportResult{}, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 				} else if err != nil {
-					return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+					return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 				}
 				result.Imported = append(result.Imported, profileImportApplied{Source: plan.source, Name: plan.target, Updated: true})
 				continue
 			}
 		}
 		if _, err := db.CreateSpawnProfile(p); errors.Is(err, db.ErrSpawnProfileNameTaken) {
-			return profileImportResult{}, &spawnFailure{http.StatusConflict, "exists", err.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 		} else if err != nil {
-			return profileImportResult{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return profileImportResult{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		result.Imported = append(result.Imported, profileImportApplied{Source: plan.source, Name: plan.target})
 	}

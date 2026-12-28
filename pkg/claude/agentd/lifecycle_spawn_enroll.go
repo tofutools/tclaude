@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/startupctx"
@@ -316,8 +317,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		// A reserved id may already have been returned to the caller. Never
 		// continue by minting/substituting another actor through group-add.
 		if p.AgentID != "" {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "identity",
-				"failed to bind reserved agent " + p.AgentID + " to spawned conv " + convID + ": " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "identity",
+				Msg: "failed to bind reserved agent " + p.AgentID + " to spawned conv " + convID + ": " + err.Error()}
 		}
 		slog.Warn("spawn: failed to ensure agent identity", "conv", convID, "error", err)
 	}
@@ -368,8 +369,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		return nil
 	}
 	if err := bindRelaunchProfile(); err != nil {
-		return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-			"failed to record durable relaunch profile: " + err.Error()}
+		return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "failed to record durable relaunch profile: " + err.Error()}
 	}
 
 	// Record the per-agent task-reference link (dashboard Task column) when
@@ -388,15 +389,15 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	taskRefBound := false
 	if agentID != "" && p.TaskURL != "" {
 		if _, err := setTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to record task-reference link: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to record task-reference link: " + err.Error()}
 		}
 		taskRefBound = true
 	}
 
 	returnHome := false
 	if presence, err := db.GetAgentFederationPresence(agentID); err != nil {
-		return 0, actorCreated, &spawnFailure{500, "identity", err.Error()}
+		return 0, actorCreated, &spawnFailure{Status: 500, Kind: "identity", Msg: err.Error()}
 	} else if presence != nil {
 		returnHome = presence.State == "here" && presence.HomeInstance == presence.CurrentInstance && presence.ArrivalOffer != ""
 	}
@@ -414,8 +415,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 			Role:    p.Role,
 			Descr:   p.Descr,
 		}); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"spawned conv " + convID + " but failed to add to group: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "spawned conv " + convID + " but failed to add to group: " + err.Error()}
 		}
 	}
 
@@ -431,8 +432,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	}
 	if !relaunchProfileBound {
 		if err := bindRelaunchProfile(); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to record durable relaunch profile: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to record durable relaunch profile: " + err.Error()}
 		}
 	}
 
@@ -462,20 +463,20 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	if p.wasMember {
 		known, err := db.AgentEffectiveSandboxConfigForConv(convID)
 		if err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to read effective sandbox snapshot: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to read effective sandbox snapshot: " + err.Error()}
 		}
 		sandboxKnown = known != nil
 	}
 	if agentID != "" && p.EffectiveSandbox != nil && !sandboxKnown {
 		if err := db.SetAgentEffectiveSandboxConfig(agentID, p.EffectiveSandbox); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to record effective sandbox snapshot: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to record effective sandbox snapshot: " + err.Error()}
 		}
 	}
 	if agentID != "" && p.ProcessCommandID != "" {
 		if err := db.SetAgentProcessCommand(agentID, p.ProcessCommandID); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusConflict, "process_command", "failed to bind spawned agent to process command: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusConflict, Kind: "process_command", Msg: "failed to bind spawned agent to process command: " + err.Error()}
 		}
 	}
 
@@ -484,8 +485,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// (agentID was "" at the pre-membership write). Same fatal contract.
 	if !taskRefBound && agentID != "" && p.TaskURL != "" {
 		if _, err := setTaskRef(agentID, p.TaskURL, p.TaskLabel); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to record task-reference link: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to record task-reference link: " + err.Error()}
 		}
 	}
 
@@ -498,8 +499,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// Human-initiated spawns have no parent and therefore write no row. Clone is
 	// a separate lifecycle path and deliberately never calls this writer.
 	if err := recordSpawnLineage(agentID, p.SpawnedByAgent, p.SpawnedByConv); err != nil {
-		return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "identity",
-			"failed to record spawning agent lineage: " + err.Error()}
+		return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "identity",
+			Msg: "failed to record spawning agent lineage: " + err.Error()}
 	}
 
 	// Birth-time access controls: make the new agent a group owner
@@ -531,8 +532,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	var overridden map[string]string
 	if p.wasMember && len(p.PermissionOverrides) > 0 {
 		if overridden, err = db.ListAgentPermissionOverridesForConv(convID); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to read permission overrides: " + err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to read permission overrides: " + err.Error()}
 		}
 	}
 	for _, slug := range db.SortedOverrideSlugs(p.PermissionOverrides) {
@@ -552,7 +553,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 
 	if db.IsExternalStewardConv(p.SpawnedByConv) {
 		if err := writeExternalStewardChildDenies(convID, p.SpawnedByConv); err != nil {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "external_steward", err.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "external_steward", Msg: err.Error()}
 		}
 	}
 
@@ -560,14 +561,14 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// overrides. Persist them before the launch path can start the first turn.
 	workerDefaults, workerErr := db.GetFederationWorkerDefaults(agentID)
 	if workerErr != nil {
-		return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "worker_defaults", workerErr.Error()}
+		return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "worker_defaults", Msg: workerErr.Error()}
 	}
 	if !returnHome && workerDefaults != nil && len(workerDefaults.Permissions) > 0 {
 		provenance := fmt.Sprintf("peer:%s node-profile:%s id:%s revision:%d", workerDefaults.Peer, workerDefaults.ProfileName, workerDefaults.ProfileID, workerDefaults.Revision)
 		for _, slug := range db.SortedOverrideSlugs(workerDefaults.Permissions) {
 			override := workerDefaults.Permissions[slug]
 			if err := db.SetAgentPermission(convID, slug, override, provenance); err != nil {
-				return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "worker_defaults", err.Error()}
+				return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "worker_defaults", Msg: err.Error()}
 			}
 		}
 	}
@@ -614,9 +615,9 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		// rotated; liveConvForActor re-resolves it from the durable ReplyToAgent
 		// companion (JOH-321 F2) so a reply routes to the current generation,
 		// falling back to the recorded conv when the companion is empty.
-		replyToConv := liveConvForActor(p.ReplyToConv, p.ReplyToAgent)
+		replyToConv := core.LiveConvForActor(p.ReplyToConv, p.ReplyToAgent)
 		briefing := &db.AgentMessage{
-			GroupID:      spawnGroupID(g),
+			GroupID:      core.SpawnGroupID(g),
 			FromConv:     replyToConv,
 			ToConv:       convID,
 			Subject:      db.StartupContextSubject,
@@ -635,8 +636,8 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		}
 		mid, msgErr := db.InsertAgentMessage(briefing)
 		if msgErr != nil && p.fromPending {
-			return 0, actorCreated, &spawnFailure{http.StatusInternalServerError, "io",
-				"failed to write the startup briefing: " + msgErr.Error()}
+			return 0, actorCreated, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "failed to write the startup briefing: " + msgErr.Error()}
 		}
 		if msgErr != nil {
 			// Best-effort: the agent has already spawned and joined the
@@ -1052,7 +1053,7 @@ func recordStartupSnapshot(agentID string, g *db.AgentGroup, p spawnParams, brie
 	includeGroupContext := standing == "" || strings.HasPrefix(strings.TrimSpace(p.GroupContext), standing)
 	if err := db.UpsertAgentStartupSnapshot(db.AgentStartupSnapshot{
 		AgentID:             agentID,
-		SpawnGroupID:        spawnGroupID(g),
+		SpawnGroupID:        core.SpawnGroupID(g),
 		SpawnedByAgent:      spawnedByAgent,
 		IncludeGroupContext: includeGroupContext,
 		ProfileContext:      strings.TrimSpace(p.ProfileContext),
@@ -1262,7 +1263,7 @@ func buildSpawnStandbySeed(name, role, descr, groupName, worktreePath, worktreeB
 // "(unknown)" is rejected explicitly because it happens to satisfy
 // isValidRenameTitle.
 func resolveSpawnerTitle(spawnedByConv, spawnedByAgent string) string {
-	spawnedByConv = liveConvForActor(spawnedByConv, spawnedByAgent)
+	spawnedByConv = core.LiveConvForActor(spawnedByConv, spawnedByAgent)
 	if spawnedByConv == "" {
 		return ""
 	}
@@ -1271,21 +1272,6 @@ func resolveSpawnerTitle(spawnedByConv, spawnedByAgent string) string {
 		return "another agent"
 	}
 	return title
-}
-
-// liveConvForActor returns the actor's current live generation when the stable
-// agent_id companion is known (JOH-321 F2) — so routing/attribution survives a
-// rotation that happened while a spawn sat pending — falling back to the
-// recorded conv snapshot when the companion is empty (synchronous path / old
-// rows / a non-actor conv) or the agent has since vanished.
-func liveConvForActor(convSnapshot, agentID string) string {
-	if agentID == "" {
-		return convSnapshot
-	}
-	if cur, err := db.CurrentConvForAgent(agentID); err == nil && cur != "" {
-		return cur
-	}
-	return convSnapshot
 }
 
 // generateSpawnLabel produces a "spwn-XXXXXX" identifier. 6 hex

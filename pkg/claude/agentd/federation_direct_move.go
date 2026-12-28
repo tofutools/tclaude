@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -206,7 +207,7 @@ func queueDirectMovePending(o *db.FederationBundleOffer) {
 	if row, err := db.GetFederationOutbox(id); err != nil || row != nil {
 		return
 	}
-	_, _ = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: p, kind: proto.KindBundleResult, inReplyTo: o.Descriptor.ID, toLabel: peerDisplay(p), subject: "move pending acceptance", preview: o.Descriptor.ID, ttl: time.Until(o.Descriptor.ExpiresAt), payload: bundletransfer.Result{Offer: o.Descriptor.ID, State: "pending", Disposition: "pending_acceptance"}})
+	_, _ = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: p, Kind: proto.KindBundleResult, InReplyTo: o.Descriptor.ID, ToLabel: peerDisplay(p), Subject: "move pending acceptance", Preview: o.Descriptor.ID, Ttl: time.Until(o.Descriptor.ExpiresAt), Payload: bundletransfer.Result{Offer: o.Descriptor.ID, State: "pending", Disposition: "pending_acceptance"}})
 }
 
 func directMoveCapacity(o *db.FederationBundleOffer, limit int) error {
@@ -254,7 +255,7 @@ func directMoveCapacity(o *db.FederationBundleOffer, limit int) error {
 		if err != nil {
 			return err
 		}
-		if isConvOnlineInSessions(sessions, alive) {
+		if core.IsConvOnlineInSessions(sessions, alive) {
 			used++
 		}
 	}

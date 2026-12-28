@@ -4,18 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testhome"
 )
@@ -24,12 +23,6 @@ const (
 	operatorMessageMaxBody    = 16 << 10
 	operatorMessageMaxSubject = 256
 )
-
-// operatorMessageAttachmentsBase holds every stored message attachment. It sits
-// under the data root, which no sandboxed agent can reach, so a file goes only
-// to whoever may read its message, through GET
-// /v1/messages/{id}/attachments/{attachment}.
-var operatorMessageAttachmentsBase = filepath.Join(testhome.AtLoad(config.DataDir), "message-files")
 
 // legacyMessageAttachmentsBase is where they lived in the agent-visible API
 // tree, readable by every local agent. The daemon moves them out at startup.
@@ -121,7 +114,7 @@ func handleDashboardOperatorMessage(w http.ResponseWriter, r *http.Request) {
 			_ = os.RemoveAll(durableDir)
 		}
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, target.ConvID, full)
+			core.WriteQueueFull(w, target.ConvID, full)
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -185,7 +178,7 @@ func handleDashboardLiveAnnouncement(w http.ResponseWriter, r *http.Request, sub
 				row.Pending = full.Pending
 				row.QueueFull = true
 				row.Limit = full.Limit
-				row.Error = queueFullHint(full.Pending, full.Limit)
+				row.Error = core.QueueFullHint(full.Pending, full.Limit)
 			} else {
 				row.Error = "failed to queue message: " + queueErr.Error()
 			}
@@ -203,18 +196,6 @@ func handleDashboardLiveAnnouncement(w http.ResponseWriter, r *http.Request, sub
 	})
 }
 
-func validAttachmentToken(token string) bool {
-	if token == "" || len(token) > 80 || filepath.Base(token) != token {
-		return false
-	}
-	for _, r := range token {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
-			return false
-		}
-	}
-	return true
-}
-
 // consumeOperatorAttachmentBatch copies browser staging files into durable,
 // daemon-private storage. Only an opaque daemon-issued batch token is trusted;
 // paths supplied by the browser never cross this boundary.
@@ -223,7 +204,7 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 		return nil, "", nil
 	}
 	// The second check is in the first already, for CodeQL to see.
-	if !validAttachmentToken(token) || strings.Contains(token, "..") {
+	if !core.ValidAttachmentToken(token) || strings.Contains(token, "..") {
 		return nil, "", fmt.Errorf("invalid attachment token")
 	}
 	sourceDir := filepath.Join(spawnAttachmentsBaseDir(), token)
@@ -231,11 +212,11 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 	if err != nil {
 		return nil, "", fmt.Errorf("attachment batch is missing or expired")
 	}
-	if len(entries) == 0 || len(entries) > spawnAttachmentMaxFiles {
+	if len(entries) == 0 || len(entries) > core.SpawnAttachmentMaxFiles {
 		return nil, "", fmt.Errorf("attachment batch has an invalid file count")
 	}
 	sortStagedAttachments(sourceDir, entries)
-	destDir := filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	destDir := filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return nil, "", fmt.Errorf("create durable attachment directory: %w", err)
 	}
@@ -247,20 +228,20 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 	out := make([]db.AgentMessageAttachment, 0, len(entries))
 	for _, entry := range entries {
 		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > spawnAttachmentMaxFileBytes {
+		if err != nil || !info.Mode().IsRegular() || info.Size() > core.SpawnAttachmentMaxFileBytes {
 			return cleanup(fmt.Errorf("attachment %q is not a valid regular file", entry.Name()))
 		}
 		total += info.Size()
-		if total > spawnAttachmentMaxTotalBytes {
+		if total > core.SpawnAttachmentMaxTotalBytes {
 			return cleanup(fmt.Errorf("attachment batch exceeds size limit"))
 		}
-		name := sanitizeAttachmentFilename(entry.Name())
+		name := core.SanitizeAttachmentFilename(entry.Name())
 		src := filepath.Join(sourceDir, entry.Name())
 		dst := filepath.Join(destDir, name)
-		if err := copyOperatorAttachment(src, dst); err != nil {
+		if err := core.CopyOperatorAttachment(src, dst); err != nil {
 			return cleanup(err)
 		}
-		shareStoredFile(dst, info.Size())
+		core.ShareStoredFile(dst, info.Size())
 		ct := mime.TypeByExtension(filepath.Ext(name))
 		if ct == "" {
 			ct = "application/octet-stream"
@@ -270,25 +251,4 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 		})
 	}
 	return out, destDir, nil
-}
-
-func copyOperatorAttachment(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return fmt.Errorf("open attachment: %w", err)
-	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return fmt.Errorf("create attachment: %w", err)
-	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil {
-		return fmt.Errorf("copy attachment: %w", copyErr)
-	}
-	if closeErr != nil {
-		return fmt.Errorf("close attachment: %w", closeErr)
-	}
-	return nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -326,18 +327,7 @@ func servePeerAgentAction(w http.ResponseWriter, r *http.Request, v *peerView, r
 	}
 }
 func decodePeerAction(w http.ResponseWriter, r *http.Request, out any) bool {
-	return decodePeerActionLimit(w, r, out, 16<<10)
-}
-
-func decodePeerActionLimit(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
-		writeError(w, 400, "invalid_arg", "invalid remote action body")
-		return false
-	}
-	return true
+	return core.DecodePeerActionLimit(w, r, out, 16<<10)
 }
 
 // servePeerSpawn takes a peer operator's spawn request into a visible group.
@@ -392,7 +382,7 @@ func servePeerSpawn(w http.ResponseWriter, r *http.Request, v *peerView, rule pe
 			Thread  string `json:"thread,omitempty"`
 		} `json:"chat,omitempty"`
 	}
-	if !decodePeerActionLimit(w, r, &body, 64<<10) {
+	if !core.DecodePeerActionLimit(w, r, &body, 64<<10) {
 		return
 	}
 	if body.ClaudeSubscriptionToken != "" && !validClaudeSubscriptionToken(body.ClaudeSubscriptionToken) {
@@ -452,7 +442,7 @@ func servePeerSpawn(w http.ResponseWriter, r *http.Request, v *peerView, rule pe
 	// cannot hold for later (as for local spawns on behalf of a peer).
 	id, _, err := insertFederationSpawnWithCapacity(req, false)
 	if errors.Is(err, errNodeBusy) {
-		writeError(w, 409, fedCodeNodeBusy, err.Error())
+		writeError(w, 409, core.FedCodeNodeBusy, err.Error())
 		return
 	}
 	if err != nil {
@@ -496,7 +486,7 @@ type peerSpawnOptions struct {
 	DefaultPrompts []string `json:"default_prompts,omitempty"`
 	// Chat is where in the chat here the brief can be a thread, for the operator there. Without it
 	// the dialog has no such choice.
-	Chat *chatPlacesJSON `json:"chat,omitempty"`
+	Chat *core.ChatPlacesJSON `json:"chat,omitempty"`
 }
 
 func servePeerSpawnOptions(w http.ResponseWriter, r *http.Request, v *peerView, rule peerViewRule) {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The files of a post on another machine, asked from here (chat_peer_files.go is its side).
@@ -31,7 +32,7 @@ import (
 // from the same machine is found, never another file that is stored here.
 
 const (
-	chatFileThereMost = maxNotifyHumanAttachmentBytes
+	chatFileThereMost = core.MaxNotifyHumanAttachmentBytes
 	// chatFilesThereAtOnce is below what the other machine gives at once.
 	chatFilesThereAtOnce = 3
 	chatFilesThereDays   = 7 * 24 * time.Hour
@@ -97,8 +98,8 @@ func (g chatGroupThere) askNow(ctx context.Context, by chatCaller, method, route
 func chatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, there *chatThere) {
 	err := there.askGroups(r, by, func(ctx context.Context, g chatGroupThere) error {
 		var in struct {
-			Files []*dashboardHumanMessageAttachment `json:"files"`
-			Can   *chatFilesCanJSON                  `json:"can"`
+			Files []*core.DashboardHumanMessageAttachment `json:"files"`
+			Can   *chatFilesCanJSON                       `json:"can"`
 		}
 		if err := g.askFiles(ctx, by, url.Values{"post": {there.thing}}, &in); err != nil {
 			return err
@@ -107,7 +108,7 @@ func chatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, there
 		v.files = in.Can
 		files := v.filesOf(there.thing, in.Files)
 		if files == nil {
-			files = []*dashboardHumanMessageAttachment{}
+			files = []*core.DashboardHumanMessageAttachment{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"files": files, "machine": v.ref, "outside": chatOutsideNote(v.ref)})
 		return nil
@@ -119,16 +120,16 @@ func chatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, there
 
 // filesOf are a post's files as the machine tells of them. With an address here if they can be
 // opened: an older machine only names them.
-func (v *chatMachineView) filesOf(post string, in []*dashboardHumanMessageAttachment) (out []*dashboardHumanMessageAttachment) {
+func (v *chatMachineView) filesOf(post string, in []*core.DashboardHumanMessageAttachment) (out []*core.DashboardHumanMessageAttachment) {
 	for _, f := range in {
 		if f == nil {
 			continue
 		}
-		one := &dashboardHumanMessageAttachment{Filename: chatOutsideLine(f.Filename, 255), ContentType: chatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)}
+		one := &core.DashboardHumanMessageAttachment{Filename: core.ChatOutsideLine(f.Filename, 255), ContentType: core.ChatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)}
 		if f.ID > 0 && v.files != nil && v.files.Open {
 			one.ID, one.URL = f.ID, "/v1/chat/posts/"+url.PathEscape(v.at(post))+"/files/"+strconv.FormatInt(f.ID, 10)
-			media, _, _ := mime.ParseMediaType(peerAttachmentType(f.ContentType))
-			_, picture := previewableHumanImageTypes[media]
+			media, _, _ := mime.ParseMediaType(core.PeerAttachmentType(f.ContentType))
+			_, picture := core.PreviewableHumanImageTypes[media]
 			one.Previewable, one.Markdown = f.Previewable && picture, f.Markdown
 			one.Video, one.Audio = f.Video, f.Audio
 			if picture && f.Width > 0 && f.Height > 0 && f.Width <= 1<<16 && f.Height <= 1<<16 {
@@ -184,8 +185,8 @@ func chatFileThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 	h.Set("ETag", etag)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
-	h.Set("Content-Type", peerAttachmentType(is.ContentType))
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(chatOutsideLine(is.Filename, 255))}))
+	h.Set("Content-Type", core.PeerAttachmentType(is.ContentType))
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(core.ChatOutsideLine(is.Filename, 255))}))
 	if r.Method == http.MethodHead || r.Header.Get("If-None-Match") == etag {
 		http.ServeContent(w, r, "", time.Time{}, &chatFetchReader{ctx: r.Context(), key: want})
 		return
@@ -375,7 +376,7 @@ func (f *chatFetch) run(path string, slots chan struct{}, piece chatPieceFrom) {
 		f.tell(0, false, err)
 		return
 	}
-	shareStoredFile(path, f.key.size)
+	core.ShareStoredFile(path, f.key.size)
 	tidyChatFilesThere()
 	f.tell(have, true, nil)
 }
@@ -396,7 +397,7 @@ func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64, siz
 	defer func() { <-slots }()
 	for try := 1; ; try++ {
 		length := min(*size, f.key.size-at)
-		ctx, cancel := context.WithTimeout(context.Background(), fedPeerViewTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), core.FedPeerViewTimeout)
 		began := chatLineNow()
 		got, err := piece(ctx, at, length)
 		cancel()

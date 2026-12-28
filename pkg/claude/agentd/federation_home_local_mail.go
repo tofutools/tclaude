@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -107,8 +108,8 @@ func queueLocalHomeMail(m *db.AgentMessage, attachments []db.AgentMessageAttachm
 	if m.OperatorAuthored {
 		name = "human operator"
 	}
-	expiry := time.Now().Add(fedMailTTL)
-	limit, cron := regularAgentMessageQueueLimit, int64(0)
+	expiry := time.Now().Add(core.FedMailTTL)
+	limit, cron := core.RegularAgentMessageQueueLimit, int64(0)
 	if len(policy) > 0 {
 		limit = 0
 		cron = policy[0]

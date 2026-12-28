@@ -118,12 +118,12 @@ func checkSpawnGuardrails(g *db.AgentGroup, spawnerConvID string, allowAnyGroup 
 	if g.MaxMembers > 0 {
 		members, err := db.ListAgentGroupMembers(g.ID)
 		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io",
-				"spawn guardrail: count members: " + err.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+				Msg: "spawn guardrail: count members: " + err.Error()}
 		}
 		if len(members) >= g.MaxMembers {
-			return &spawnFailure{http.StatusConflict, "group_full",
-				fmt.Sprintf("group %q is at its member cap (%d/%d); a human must raise "+
+			return &spawnFailure{Status: http.StatusConflict, Kind: "group_full",
+				Msg: fmt.Sprintf("group %q is at its member cap (%d/%d); a human must raise "+
 					"max_members (`tclaude agent groups set-max-members %s <n>`) before "+
 					"more agents can be spawned in", g.Name, len(members), g.MaxMembers, g.Name)}
 		}
@@ -154,13 +154,13 @@ func claimSpawnRateSlot(spawnerConvID string) *spawnFailure {
 	}
 	if err := db.ClaimSpawnSlot(spawnerConvID, SpawnMaxPerWindow, SpawnRateWindow, time.Now().UTC()); err != nil {
 		if errors.Is(err, db.ErrSpawnRateLimited) {
-			return &spawnFailure{http.StatusTooManyRequests, "rate_limited",
-				fmt.Sprintf("spawn rate limit reached for agent %s: at most %d spawns per %s. "+
+			return &spawnFailure{Status: http.StatusTooManyRequests, Kind: "rate_limited",
+				Msg: fmt.Sprintf("spawn rate limit reached for agent %s: at most %d spawns per %s. "+
 					"A human can raise it via agent.spawn_max_per_hour in ~/.tclaude/data/config.json.",
 					short8(spawnerConvID), SpawnMaxPerWindow, SpawnRateWindow)}
 		}
-		return &spawnFailure{http.StatusInternalServerError, "io",
-			"spawn rate-limit check: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "spawn rate-limit check: " + err.Error()}
 	}
 	return nil
 }
@@ -168,11 +168,11 @@ func claimSpawnRateSlot(spawnerConvID string) *spawnFailure {
 func claimDaemonSpawnRateSlot(principal string) *spawnFailure {
 	if err := db.ClaimDaemonSpawnSlot(principal, SpawnMaxPerWindow, SpawnRateWindow, time.Now().UTC()); err != nil {
 		if errors.Is(err, db.ErrSpawnRateLimited) {
-			return &spawnFailure{http.StatusTooManyRequests, "rate_limited",
-				fmt.Sprintf("spawn rate limit reached for daemon principal %s: at most %d spawns per %s",
+			return &spawnFailure{Status: http.StatusTooManyRequests, Kind: "rate_limited",
+				Msg: fmt.Sprintf("spawn rate limit reached for daemon principal %s: at most %d spawns per %s",
 					principal, SpawnMaxPerWindow, SpawnRateWindow)}
 		}
-		return &spawnFailure{http.StatusInternalServerError, "io", "spawn rate-limit check: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "spawn rate-limit check: " + err.Error()}
 	}
 	return nil
 }
@@ -195,22 +195,22 @@ func checkSpawnGroupRestriction(g *db.AgentGroup, spawnerConvID string) *spawnFa
 	}
 	member, err := db.FindMemberInGroup(g.ID, spawnerConvID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io",
-			"spawn guardrail: membership check: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "spawn guardrail: membership check: " + err.Error()}
 	}
 	if member != nil {
 		return nil
 	}
 	owner, err := db.IsAgentGroupOwner(g.ID, spawnerConvID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io",
-			"spawn guardrail: ownership check: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "spawn guardrail: ownership check: " + err.Error()}
 	}
 	if owner {
 		return nil
 	}
-	return &spawnFailure{http.StatusForbidden, "group_restricted",
-		fmt.Sprintf("agent %s may only spawn into a group it is a member or owner of, "+
+	return &spawnFailure{Status: http.StatusForbidden, Kind: "group_restricted",
+		Msg: fmt.Sprintf("agent %s may only spawn into a group it is a member or owner of, "+
 			"and it is neither for group %q. A human can widen this with "+
 			"agent.spawn_allowed_groups, or disable it with "+
 			"agent.spawn_group_restriction, in ~/.tclaude/data/config.json.",
@@ -240,7 +240,7 @@ func spawnHarnessPolicyFailure(g *db.AgentGroup, spawnerConvID, targetHarness st
 	}
 	rule, scope, _, err := db.ResolveSpawnHarnessRule(groupID, sourceHarness, targetHarness)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "spawn harness policy: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "spawn harness policy: " + err.Error()}
 	}
 	if rule.Decision != db.SpawnHarnessDeny {
 		return nil
@@ -250,9 +250,9 @@ func spawnHarnessPolicyFailure(g *db.AgentGroup, spawnerConvID, targetHarness st
 		policy = fmt.Sprintf("group %q", g.Name)
 	}
 	return &spawnFailure{
-		http.StatusForbidden,
-		"cross_harness_spawn_denied",
-		fmt.Sprintf("cross-harness spawn denied by %s policy: %s → %s. Reason: %s",
+		Status: http.StatusForbidden,
+		Kind:   "cross_harness_spawn_denied",
+		Msg: fmt.Sprintf("cross-harness spawn denied by %s policy: %s → %s. Reason: %s",
 			policy, sourceHarness, targetHarness, rule.Reason),
 	}
 }

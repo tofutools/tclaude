@@ -23,6 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -38,17 +39,6 @@ import (
 // Ported from the former standalone `tclaude web` handleWS implementation,
 // generalised to run an arbitrary `sh -c` command instead of a hardcoded tmux
 // attach — see runPTYOverWS.
-
-// termWSUpgrader upgrades the dashboard's terminal WebSocket requests.
-// CheckOrigin always passes: checkDashboardAuth has already pinned the
-// cookie + Origin (or accepted a pre-authed remote-mTLS request)
-// before either WS handler reaches the upgrade, so a second Origin
-// check here would only duplicate that logic — mirrors the equally
-// permissive CheckOrigin in the former standalone `tclaude web` server.
-var termWSUpgrader = websocket.Upgrader{
-	CheckOrigin:       func(r *http.Request) bool { return true },
-	EnableCompression: true,
-}
 
 // termSessionName builds the tmux session name backing an ad hoc
 // browser terminal for (convID, which). Distinct prefix from real
@@ -873,7 +863,7 @@ func runPTYOverWS(w http.ResponseWriter, r *http.Request, shellCommand, detachSe
 	if logSession == "" {
 		logSession = detachSession
 	}
-	conn, err := upgradeTerminalWebSocket(w, r)
+	conn, err := core.UpgradeTerminalWebSocket(w, r)
 	if err != nil {
 		return
 	}
@@ -1238,12 +1228,4 @@ func terminalExitClose(hook *termWSHook, tmuxSession string, target config.Termi
 		return termCloseSessionEndedClose, "session ended", true
 	}
 	return termCloseSessionEndedKeep, "session ended", true
-}
-
-// upgradeTerminalWebSocket carries response headers already written by the
-// dashboard auth gate into Gorilla's hijacked 101 response. This is
-// load-bearing for restart grace: Set-Cookie rotates an old session to the new
-// process token during the WebSocket handshake.
-func upgradeTerminalWebSocket(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
-	return termWSUpgrader.Upgrade(w, r, w.Header().Clone())
 }

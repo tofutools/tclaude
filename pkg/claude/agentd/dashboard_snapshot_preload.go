@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The snapshot's load steps: each runs its reads under the request span's
@@ -241,7 +242,7 @@ type snapshotPRIndex struct {
 	localPRs         []locallyKnownPR
 	freshPRStates    prStateIndex
 	prChecks         map[string]*prChecksSummary
-	prReviews        map[string]*prReviewSummary
+	prReviews        map[string]*core.PrReviewSummary
 }
 
 func (x snapshotPRIndex) taskRefFor(agentID string) taskRefView {

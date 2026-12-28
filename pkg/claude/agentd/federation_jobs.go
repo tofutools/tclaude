@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -313,7 +314,7 @@ func (rt *fedRuntime) acceptJobRequest(peer *db.FederationPeer, env *proto.Envel
 		if reason, e := remoteJobCapacityFullLocked(g); e != nil {
 			state, code = "refused", "node_capacity_unknown"
 		} else if reason != "" {
-			state, code = "refused", fedCodeNodeBusy
+			state, code = "refused", core.FedCodeNodeBusy
 		}
 	}
 	if state == "pending" {

@@ -207,7 +207,7 @@ func peerProfileEditFailure(r *http.Request, before, after *db.SpawnProfile) *sp
 		return nil
 	}
 	if before != nil && after != nil && before.OperatorOnly && !after.OperatorOnly {
-		return &spawnFailure{http.StatusForbidden, "permission", "making a profile selectable by agents takes unrestricted trust"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: "making a profile selectable by agents takes unrestricted trust"}
 	}
 	whole := before == nil || after == nil || before.Disabled != after.Disabled || peerProfileRenamed(before, after)
 	return peerLaunchChangeFailure(a.peer, wireKeys(profileJSONOf(before)), wireKeys(profileJSONOf(after)), whole,
@@ -250,10 +250,10 @@ func peerLaunchChangeFailure(peer string, was, now map[string]json.RawMessage, w
 		}
 		field, ok := fields[key]
 		if !ok {
-			return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf("%s %s takes unrestricted trust", what, key)}
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf("%s %s takes unrestricted trust", what, key)}
 		}
 		if !peerFieldGrantedEverywhere(peer, field) {
-			return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf(
 				"%s %s is a launch setting the spawns it backs use: it takes %s and %s for every group",
 				what, key, PermGroupsMembersSpawn, fedSpawnFieldSlugs[field])}
 		}
@@ -391,11 +391,11 @@ func peerTemplateLaunchFailure(peer string, before *templateJSON, after template
 			return fail
 		}
 		if ag.SpawnProfile != "" && (!existed || prev.SpawnProfile != ag.SpawnProfile) && !peerProfileSelectableEverywhere(peer, ag.SpawnProfile) {
-			return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf(
 				"template agent %q names a spawn profile it could not pick for a spawn into every group", ag.Name)}
 		}
 		if !sameJSONValue(prevKeys["permissions"], wireKeys(ag)["permissions"]) && !peerGrantsOnlyDropped(prev.Permissions, ag.Permissions) {
-			return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf(
 				"template agent %q would be spawned with permission grants, which takes %s", ag.Name, PermPermissionsGrant)}
 		}
 		var prevInline any

@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/webpush"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Web Push to the operator's devices (tk_2c9055c6). notify queues a push in
@@ -81,9 +82,6 @@ func noRedirects(c *http.Client) *http.Client {
 // it will never take a push again.
 const pushPruneRejections = 5
 
-// pushClock is the sender's clock; tests pin it.
-var pushClock = time.Now
-
 // pushEndpointAllowed reports whether endpoint is an https URL on a known
 // push service.
 func pushEndpointAllowed(endpoint string) error {
@@ -108,7 +106,7 @@ func pushVAPID() (*webpush.VAPID, error) {
 			return nil, err
 		}
 		return v.MarshalPrivate()
-	}, pushClock())
+	}, core.PushClock())
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +156,8 @@ func startPushSender(stop <-chan struct{}) {
 func (s *pushSender) drain(ctx context.Context) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := pushClock()
-	endChatMutes(now)
+	now := core.PushClock()
+	core.EndChatMutes(now)
 	chatPushes.release(now)
 	jobs, err := db.DuePushJobs(now, pushBatch)
 	if err != nil {
@@ -477,7 +475,7 @@ func handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 		label = label[:200]
 	}
 	if replaces != "" {
-		dev, err := db.ReplacePushEndpoint(replaces, sub.Endpoint, sub.P256DH, sub.Auth, pushClock())
+		dev, err := db.ReplacePushEndpoint(replaces, sub.Endpoint, sub.P256DH, sub.Auth, core.PushClock())
 		if err != nil {
 			http.Error(w, "store push subscription: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -485,7 +483,7 @@ func handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 		writePushState(w, http.StatusOK, map[string]any{"device": dev, "new": false})
 		return
 	}
-	dev, isNew, err := db.UpsertPushSubscription(sub.Endpoint, sub.P256DH, sub.Auth, label, pushClock())
+	dev, isNew, err := db.UpsertPushSubscription(sub.Endpoint, sub.P256DH, sub.Auth, label, core.PushClock())
 	if err != nil {
 		http.Error(w, "store push subscription: "+err.Error(), http.StatusInternalServerError)
 		return

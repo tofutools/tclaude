@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The operator's own mutes in the chat (db/chat_mutes.go).
@@ -140,7 +140,7 @@ func chatMuteHere(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 			writeError(w, http.StatusNotFound, "not_found", "no group "+group)
 			return m, false
 		}
-		setAuditGroup(r, g.Name)
+		core.SetAuditGroup(r, g.Name)
 		return db.ChatMute{GroupID: g.ID, GroupName: g.Name}, true
 	}
 	var c *db.ChatChannel
@@ -167,7 +167,7 @@ var chatMuteFor = regexp.MustCompile(`^([1-9][0-9]{0,3})([mhdw])$`)
 // chatMuteUntil is when a mute ends: at a time, or after a while such as 30m, 4h, 2d or 1w.
 // Zero is for good.
 func chatMuteUntil(until, length string) (at time.Time, wrong string) {
-	now := pushClock()
+	now := core.PushClock()
 	switch {
 	case until != "" && length != "":
 		return at, "send until or for, not both"
@@ -304,12 +304,4 @@ func handleChatMutes(w http.ResponseWriter, _ *http.Request, by chatCaller) {
 		out = append(out, there.row(m))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"mutes": out})
-}
-
-// endChatMutes ends the mutes whose time is up. The push sender's loop calls it, before the
-// pushes of posts, which a mute holds back.
-func endChatMutes(now time.Time) {
-	if err := db.EndChatMutes(now); err != nil {
-		slog.Warn("chat: ending the mutes whose time is up", "err", err)
-	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -27,7 +28,7 @@ type chatMachineView struct {
 }
 
 func newChatMachineView(g chatGroupThere, by chatCaller) *chatMachineView {
-	v := &chatMachineView{machine: g.peer.InstanceID, ref: chatMachineRef(g.peer), group: g, by: by}
+	v := &chatMachineView{machine: g.peer.InstanceID, ref: core.ChatMachineRef(g.peer), group: g, by: by}
 	if id, err := federationIdentity(); err == nil {
 		v.ours = id.ID()
 	}
@@ -56,18 +57,18 @@ type chatPageFromThere struct {
 }
 
 type chatPostedFromThere struct {
-	ID         string                             `json:"id"`
-	Seq        int64                              `json:"seq"`
-	Thread     string                             `json:"thread"`
-	ChannelID  string                             `json:"channel_id"`
-	Name       string                             `json:"channel_name"`
-	Kind       string                             `json:"kind"`
-	Created    bool                               `json:"created"`
-	DeletedAt  string                             `json:"deleted_at"`
-	Mentioned  []chatParticipant                  `json:"mentioned"`
-	Unresolved []string                           `json:"unresolved"`
-	Channels   []agentwire.ChatLink               `json:"channels"`
-	Files      []*dashboardHumanMessageAttachment `json:"files"`
+	ID         string                                  `json:"id"`
+	Seq        int64                                   `json:"seq"`
+	Thread     string                                  `json:"thread"`
+	ChannelID  string                                  `json:"channel_id"`
+	Name       string                                  `json:"channel_name"`
+	Kind       string                                  `json:"kind"`
+	Created    bool                                    `json:"created"`
+	DeletedAt  string                                  `json:"deleted_at"`
+	Mentioned  []chatParticipant                       `json:"mentioned"`
+	Unresolved []string                                `json:"unresolved"`
+	Channels   []agentwire.ChatLink                    `json:"channels"`
+	Files      []*core.DashboardHumanMessageAttachment `json:"files"`
 	Told       []struct {
 		chatParticipant
 		Why string `json:"why"`
@@ -148,7 +149,7 @@ func chatOutsidePieces(in []db.ChatPiece) []db.ChatPiece {
 		if left -= len(p.Text); left < 0 {
 			break
 		}
-		out = append(out, db.ChatPiece{Text: chatOutsideText(p.Text), Match: p.Match})
+		out = append(out, db.ChatPiece{Text: core.ChatOutsideText(p.Text), Match: p.Match})
 	}
 	return out
 }
@@ -168,7 +169,7 @@ func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error)
 	if len(in.Unresolved) > 0 {
 		words := []string{}
 		for _, word := range in.Unresolved {
-			words = append(words, chatOutsideLine(word, 100))
+			words = append(words, core.ChatOutsideLine(word, 100))
 		}
 		out["unresolved"] = words
 	}
@@ -212,7 +213,7 @@ func (v *chatMachineView) address(id, kind, group, name string) string {
 	} else if fine, err := db.NormalizeChatChannelName(name); err != nil || fine != name {
 		return v.at(id)
 	}
-	if group == "" || group != chatOutsideLine(group, 200) || strings.Contains(group, "/") {
+	if group == "" || group != core.ChatOutsideLine(group, 200) || strings.Contains(group, "/") {
 		return v.at(id)
 	}
 	return v.at("ch:" + group + "/" + name)
@@ -238,8 +239,8 @@ func (v *chatMachineView) channel(c chatChannelJSON) (out chatChannelJSON, ok bo
 	if c.ArchivedAt != "" {
 		address = v.at(c.ID) // its name may be another channel's by now
 	}
-	return chatChannelJSON{ID: v.at(c.ID), Address: address, Kind: c.Kind, Group: chatOutsideLine(group, 200),
-		Name: v.channelName(c.Name), Descr: chatOutsideLine(c.Descr, 1000), Private: c.Private, ReadOnly: c.ReadOnly, ArchivedAt: chatOutsideTime(c.ArchivedAt),
+	return chatChannelJSON{ID: v.at(c.ID), Address: address, Kind: c.Kind, Group: core.ChatOutsideLine(group, 200),
+		Name: v.channelName(c.Name), Descr: core.ChatOutsideLine(c.Descr, 1000), Private: c.Private, ReadOnly: c.ReadOnly, ArchivedAt: chatOutsideTime(c.ArchivedAt),
 		CreatedBy: v.who(c.CreatedBy, "").ID, CreatedAt: chatOutsideTime(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version, MembersVersion: c.MembersVersion,
 		OpenThreads: max(0, c.OpenThreads), ByLink: v.group.via, Machine: v.ref}, true
 }
@@ -262,7 +263,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 	}
 	author := v.who(p.Author, p.AuthorName)
 	out = chatPostJSON{ID: v.at(p.ID), ChannelID: v.at(p.ChannelID), Seq: p.Seq, Thread: v.postAt(p.Thread), Author: author.ID, AuthorName: author.Name,
-		Body: chatOutsideText(p.Body), LeftOut: max(0, p.LeftOut), Source: chatOutsideWord(p.Source), CreatedAt: chatOutsideTime(p.CreatedAt),
+		Body: core.ChatOutsideText(p.Body), LeftOut: max(0, p.LeftOut), Source: chatOutsideWord(p.Source), CreatedAt: chatOutsideTime(p.CreatedAt),
 		EditedAt: chatOutsideTime(p.EditedAt), DeletedAt: chatOutsideTime(p.DeletedAt), Version: p.Version, Mentions: v.people(p.Mentions),
 		Channels: v.links(p.Channels), TaskFor: v.start(p.TaskFor)}
 	out.Files = v.filesOf(p.ID, p.Files)
@@ -272,18 +273,18 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 			one.PickedBy = v.who(c.PickedBy, "").ID
 		}
 		for _, o := range c.Options {
-			one.Options = append(one.Options, db.ChatOption{Label: chatOutsideLine(o.Label, 500), Descr: chatOutsideLine(o.Descr, 2000)})
+			one.Options = append(one.Options, db.ChatOption{Label: core.ChatOutsideLine(o.Label, 500), Descr: core.ChatOutsideLine(o.Descr, 2000)})
 		}
 		out.Choices = one
 	}
 	if k := p.Pick; k != nil {
-		one := &chatPickJSON{Words: chatOutsideText(k.Words)}
+		one := &chatPickJSON{Words: core.ChatOutsideText(k.Words)}
 		one.Question, one.Options = v.postAt(k.Question), k.Options
 		for _, label := range k.Labels {
-			one.Labels = append(one.Labels, chatOutsideLine(label, 500))
+			one.Labels = append(one.Labels, core.ChatOutsideLine(label, 500))
 		}
 		for _, label := range k.Was {
-			one.Was = append(one.Was, chatOutsideLine(label, 500))
+			one.Was = append(one.Was, core.ChatOutsideLine(label, 500))
 		}
 		out.Pick = one
 	}
@@ -291,7 +292,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 	if a := p.Asked; a != nil {
 		one := &chatAskedJSON{To: v.who(a.To.ID, a.To.Name), Words: a.Words}
 		if e := a.Ended; e != nil {
-			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), How: chatOutsideWord(e.How), Why: chatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
+			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), How: chatOutsideWord(e.How), Why: core.ChatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
 		}
 		out.Asked = one
 	}
@@ -300,7 +301,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 		out.Found = &chatFoundJSON{Post: v.at(f.Post), Seq: f.Seq, Author: who.ID, AuthorName: who.Name, CreatedAt: chatOutsideTime(f.CreatedAt), Piece: chatOutsidePieces(f.Piece)}
 	}
 	for _, r := range p.Reactions {
-		out.Reactions = append(out.Reactions, chatReactionJSON{Emoji: chatOutsideLine(r.Emoji, 20), Count: max(0, r.Count), Who: v.people(r.Who)})
+		out.Reactions = append(out.Reactions, chatReactionJSON{Emoji: core.ChatOutsideLine(r.Emoji, 20), Count: max(0, r.Count), Who: v.people(r.Who)})
 	}
 	if p.State != nil {
 		if out.State, ok = v.thread(*p.State); !ok {
@@ -314,7 +315,7 @@ func (v *chatMachineView) thread(t chatThreadJSON) (*chatThreadJSON, bool) {
 	if !db.IsChatPostID(t.Thread) {
 		return nil, false
 	}
-	out := &chatThreadJSON{Thread: v.at(t.Thread), Name: chatOutsideLine(t.Name, 300), Replies: max(0, t.Replies), LastSeq: t.LastSeq, LastAt: chatOutsideTime(t.LastAt),
+	out := &chatThreadJSON{Thread: v.at(t.Thread), Name: core.ChatOutsideLine(t.Name, 300), Replies: max(0, t.Replies), LastSeq: t.LastSeq, LastAt: chatOutsideTime(t.LastAt),
 		Done: t.Done, UpdatedAt: chatOutsideTime(t.UpdatedAt), Version: t.Version, Start: v.start(t.Start)}
 	if t.UpdatedBy != "" {
 		out.UpdatedBy = v.who(t.UpdatedBy, "").ID
@@ -354,8 +355,8 @@ func (v *chatMachineView) task(one any) any {
 	if !v.by.operator() || in["hidden"] == true || word("title") == "" {
 		return map[string]any{"id": id, "hidden": true}
 	}
-	return chatTaskJSON{ID: id, Group: chatOutsideLine(word("group"), 200), Title: chatOutsideLine(word("title"), 500), Stage: chatOutsideWord(word("stage")),
-		StageName: chatOutsideLine(word("stage_name"), 100), Status: chatOutsideWord(word("status"))}
+	return chatTaskJSON{ID: id, Group: core.ChatOutsideLine(word("group"), 200), Title: core.ChatOutsideLine(word("title"), 500), Stage: chatOutsideWord(word("stage")),
+		StageName: core.ChatOutsideLine(word("stage_name"), 100), Status: chatOutsideWord(word("status"))}
 }
 
 // links are the channels that a post names with "#". Their address is the id: the machine calls
@@ -366,8 +367,8 @@ func (v *chatMachineView) links(in []agentwire.ChatLink) []agentwire.ChatLink {
 		if !db.IsChatChannelID(l.ID) || l.Kind != db.ChatMain && l.Kind != db.ChatTopic {
 			continue
 		}
-		out = append(out, agentwire.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.at(l.ID),
-			Name: v.channelName(l.Name), Group: chatOutsideLine(l.Group, 200), Kind: l.Kind})
+		out = append(out, agentwire.ChatLink{Text: core.ChatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.at(l.ID),
+			Name: v.channelName(l.Name), Group: core.ChatOutsideLine(l.Group, 200), Kind: l.Kind})
 	}
 	return out
 }
@@ -415,19 +416,6 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	// One of a third machine comes with the name that this one has for it.
 	name, _, _ = strings.Cut(name, "@")
 	return chatParticipant{ID: e.Agent + "@" + e.Machine, Name: agentwire.ElsewhereName(e, name)}
-}
-
-// chatOutsideText is a text from another machine without what moves a cursor or turns the reading
-// direction around.
-func chatOutsideText(s string) string { return proto.StripControls(strings.ToValidUTF8(s, "")) }
-
-// chatOutsideLine is chatOutsideText on one line, of limit characters at most.
-func chatOutsideLine(s string, limit int) string {
-	s = strings.Join(strings.Fields(chatOutsideText(s)), " ")
-	if runes := []rune(s); len(runes) > limit {
-		return string(runes[:limit])
-	}
-	return s
 }
 
 // chatOutsideWord is a word of tclaude's own, such as a state.

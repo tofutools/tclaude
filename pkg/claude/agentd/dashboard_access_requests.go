@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Access requests — the in-dashboard home of the human-approval flow.
@@ -369,7 +370,7 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 		setAuditDetail(r, decision+": "+req.perm)
 		setAuditTargetConv(r, req.convID)
 		setAuditTargetLabel(r, req.convTitle)
-		setAuditGroup(r, req.targetGroup)
+		core.SetAuditGroup(r, req.targetGroup)
 	}
 	if req.peerAccess != nil && decision != "extend" {
 		servePeerAccessDecision(w, r, req, decision, body.GrantTTLSeconds, body.GroupID, body.HTTPProxy, body.MaxUSD)

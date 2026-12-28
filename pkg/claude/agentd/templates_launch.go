@@ -209,11 +209,11 @@ func validateTemplateAgentLaunch(agentName string, a templateAgentJSON, inline *
 	if profRef != "" {
 		p, err := db.ResolveSpawnProfile(profRef)
 		if err != nil {
-			return templateAgentLaunch{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return templateAgentLaunch{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if p == nil {
-			return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_profile",
-				fmt.Sprintf("agent %q: spawn_profile %q does not name a spawn profile — %s. "+
+			return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_profile",
+				Msg: fmt.Sprintf("agent %q: spawn_profile %q does not name a spawn profile — %s. "+
 					"Create it first (`tclaude agent profiles create`, needs profiles.manage) or clear spawn_profile.",
 					agentName, profRef, availableHint("spawn profiles", knownProfileNames()))}
 		}
@@ -230,28 +230,28 @@ func validateTemplateAgentLaunch(agentName string, a templateAgentJSON, inline *
 	}
 	h, err := harness.ResolveSpawnable(valHarness)
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_harness",
-			fmt.Sprintf("agent %q: %s", agentName, err.Error())}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_harness",
+			Msg: fmt.Sprintf("agent %q: %s", agentName, err.Error())}
 	}
 	model, err := h.Models.ValidateModel(strings.TrimSpace(a.Model))
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_model",
-			fmt.Sprintf("agent %q: %s", agentName, err.Error())}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model",
+			Msg: fmt.Sprintf("agent %q: %s", agentName, err.Error())}
 	}
 	effort, err := h.Models.ValidateEffort(strings.TrimSpace(a.Effort))
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_effort",
-			fmt.Sprintf("agent %q: %s", agentName, err.Error())}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_effort",
+			Msg: fmt.Sprintf("agent %q: %s", agentName, err.Error())}
 	}
 	sandbox, err := harness.ValidateHarnessBuiltinMode(h, a.Sandbox)
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_sandbox",
-			fmt.Sprintf("agent %q: %s", agentName, err.Error())}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox",
+			Msg: fmt.Sprintf("agent %q: %s", agentName, err.Error())}
 	}
 	approval, err := harness.ValidateApprovalPolicy(h, a.Approval)
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_approval",
-			fmt.Sprintf("agent %q: %s", agentName, err.Error())}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_approval",
+			Msg: fmt.Sprintf("agent %q: %s", agentName, err.Error())}
 	}
 	// The template-local profile's fields were validated against its OWN
 	// harness by buildInlineProfileFromJSON (blank = the Claude default). When
@@ -290,7 +290,7 @@ func validateTemplateAgentLaunch(agentName string, a templateAgentJSON, inline *
 // per-field checks mirror buildProfileFromJSON's; blank fields stay no-ops.
 func validateInlineProfileForHarness(agentName string, h *harness.Harness, p *db.SpawnProfile) *spawnFailure {
 	wrap := func(status int, kind, msg string) *spawnFailure {
-		return &spawnFailure{status, kind, fmt.Sprintf(
+		return &spawnFailure{Status: status, Kind: kind, Msg: fmt.Sprintf(
 			"agent %q: profile_inline: %s — the custom config has no harness of its own, so its fields "+
 				"apply on the %q launch this agent resolves to; align them with that harness or set "+
 				"profile_inline.harness explicitly", agentName, msg, h.Name)}
@@ -415,11 +415,11 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 			prof, err = db.ResolveSpawnProfile(ref)
 		}
 		if err != nil {
-			return templateAgentLaunch{}, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return templateAgentLaunch{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if prof == nil {
-			return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_profile",
-				fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
+			return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_profile",
+				Msg: fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
 		}
 		if fail := profileSpawnFailure(prof, caller); fail != nil {
 			return templateAgentLaunch{}, fail
@@ -514,7 +514,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 
 	h, err := resolveSpawnHarness(harnessName)
 	if err != nil {
-		return templateAgentLaunch{}, &spawnFailure{http.StatusBadRequest, "invalid_harness", err.Error()}
+		return templateAgentLaunch{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	var fail *spawnFailure
 	var notes []string
@@ -575,13 +575,13 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 	}
 
 	if sandbox, err = harness.ResolveHarnessBuiltinMode(h, sandbox); err != nil {
-		return failed(&spawnFailure{http.StatusBadRequest, "invalid_sandbox", err.Error()})
+		return failed(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox", Msg: err.Error()})
 	}
 	if approval, err = harness.ResolveApprovalPolicy(h, approval); err != nil {
-		return failed(&spawnFailure{http.StatusBadRequest, "invalid_approval", err.Error()})
+		return failed(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_approval", Msg: err.Error()})
 	}
 	if toolGovernance, err = harness.ResolveToolGovernance(h, toolGovernance); err != nil {
-		return failed(&spawnFailure{http.StatusBadRequest, "invalid_tools", err.Error()})
+		return failed(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_tools", Msg: err.Error()})
 	}
 	// Preserve the semantic difference between an omitted approval and a posture
 	// chosen by the template/profile chain. Before TCL-585 this resolver applied
@@ -716,13 +716,13 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 	}
 	environment, environmentOverrides, envErr := resolveCommonLaunchEnvironmentParts(g, allTiers, nil)
 	if envErr != nil {
-		return failed(&spawnFailure{http.StatusBadRequest, "invalid_environment", envErr.Error()})
+		return failed(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: envErr.Error()})
 	}
 	// Codex sandbox cwd-safety: a writable Codex sandbox confines writes to the
 	// cwd subtree, so a cwd at/above $HOME would expose ~/.tclaude / ~/.codex /
 	// ~/.claude. Refuse per-agent here, mirroring handleGroupSpawn's guard.
 	if home, herr := os.UserHomeDir(); herr == nil && harness.CodexSandboxCwdConflict(sandbox, cwd, home) {
-		return failed(&spawnFailure{http.StatusBadRequest, "invalid_cwd", fmt.Sprintf(
+		return failed(&spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_cwd", Msg: fmt.Sprintf(
 			"refusing to spawn a %s agent in %q under sandbox %q: it would expose "+
 				"~/.tclaude / ~/.codex / ~/.claude to the agent's writes", h.Name, cwd, sandbox)})
 	}

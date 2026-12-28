@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // callerSentMessage reports whether callerConv, in any generation, sent m.
@@ -147,7 +148,7 @@ func migrateLegacyMessageAttachments() {
 }
 
 func migrateMessageAttachment(a db.AgentMessageAttachment, rel string) error {
-	dst := filepath.Join(operatorMessageAttachmentsBase, rel)
+	dst := filepath.Join(core.OperatorMessageAttachmentsBase, rel)
 	info, err := os.Lstat(a.StoragePath)
 	if errors.Is(err, fs.ErrNotExist) {
 		// A move that crashed before its row caught up is finished here.

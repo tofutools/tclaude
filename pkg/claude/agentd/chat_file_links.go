@@ -7,11 +7,12 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // offerChatFileLinks is offerFileLinks for a post, or for the posts that a message to several
 // is. Only an agent's: what the operator writes has no sandbox to prove anything from.
-func offerChatFileLinks(sender string, posts ...*db.ChatPost) *fileLinkOffer {
+func offerChatFileLinks(sender string, posts ...*db.ChatPost) *core.FileLinkOffer {
 	var of []*db.ChatPost
 	for _, p := range posts {
 		if p != nil && p.DeletedAt.IsZero() {

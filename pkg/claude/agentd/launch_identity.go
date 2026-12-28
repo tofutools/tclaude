@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -43,35 +44,6 @@ type launchIdentityRequest struct {
 	approved bool
 }
 
-type launchIdentity struct {
-	roles      []*db.Role
-	roleRefs   []string
-	role       string
-	descr      string
-	promptRefs []string
-	// startupContext is the profile guidance with each role's brief appended.
-	startupContext     string
-	startupContextNote string
-	isOwner            bool
-	overrides          map[string]db.PermissionOverride
-	// overrideSources names, per slug of overrides, the spawn profile (and
-	// role) it came from, when a profile tier won it. A slug the request,
-	// a role the request named, an inline profile or worker defaults set has
-	// no entry. enrollSpawnedConv records it as the row's birth_source.
-	overrideSources map[string]db.PermissionBirthSource
-	// notes disclose every access decision a tier other than the request made,
-	// including a default-tier value the spawner could not confer.
-	notes []string
-}
-
-// launchNotes is every disclosure the resolution made, for a launch echo.
-func (id launchIdentity) launchNotes() []string {
-	if id.startupContextNote == "" {
-		return id.notes
-	}
-	return append([]string{id.startupContextNote}, id.notes...)
-}
-
 // resolveLaunchIdentity is the one resolution of a spawn's identity and
 // birth-time access. Each field takes the highest tier that speaks: the
 // request, the named profile, the group's default profile, the global
@@ -91,8 +63,8 @@ func (id launchIdentity) launchNotes() []string {
 // typed at this launch, so a value from it the spawner cannot confer is
 // skipped and disclosed: an operator's house default must not start refusing
 // every spawn its own agents and automations make.
-func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFailure) {
-	var out launchIdentity
+func resolveLaunchIdentity(in launchIdentityRequest) (core.LaunchIdentity, *spawnFailure) {
+	var out core.LaunchIdentity
 	tiers := in.tiers
 	roleRefs, roleRefsSource := resolveRoleRefsLaunchField(in.body, tiers)
 	if in.oneShot {
@@ -101,23 +73,23 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	for _, ref := range roleRefs {
 		role, err := db.GetRole(ref)
 		if err != nil {
-			return out, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return out, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if role == nil {
-			return out, &spawnFailure{http.StatusBadRequest, "invalid_role",
-				fmt.Sprintf("role %q does not name a role in the role library", ref)}
+			return out, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_role",
+				Msg: fmt.Sprintf("role %q does not name a role in the role library", ref)}
 		}
-		out.roles = append(out.roles, role)
-		out.roleRefs = append(out.roleRefs, role.Name)
+		out.Roles = append(out.Roles, role)
+		out.RoleRefs = append(out.RoleRefs, role.Name)
 	}
 	var roleSource string
-	out.role, roleSource, _ = resolveIdentityLaunchField(
+	out.Role, roleSource, _ = resolveIdentityLaunchField(
 		roleField, in.body.Role, in.body.RoleSpecified(), tiers,
 		func(p *db.SpawnProfile) string { return p.Role }, nil)
-	if out.role == "" && roleSource == "" && len(out.roles) > 0 {
-		out.role = out.roles[0].Name
+	if out.Role == "" && roleSource == "" && len(out.Roles) > 0 {
+		out.Role = out.Roles[0].Name
 	}
-	out.descr, _, _ = resolveIdentityLaunchField(
+	out.Descr, _, _ = resolveIdentityLaunchField(
 		descrField, in.body.Descr, in.body.DescrSpecified(), tiers,
 		func(p *db.SpawnProfile) string { return p.Descr }, nil)
 
@@ -125,19 +97,19 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	// prompts its caller named: an ambient profile/group default must never
 	// rewrite a non-interactive prompt or shell command. An interactive shell
 	// takes no brief at all, so a group or profile's prompts must not refuse it.
-	out.promptRefs = resolvePromptRefsLaunchField(in.body, in.group, tiers)
+	out.PromptRefs = resolvePromptRefsLaunchField(in.body, in.group, tiers)
 	if in.nonInteractive && !in.body.PromptRefsSpecified() {
-		out.promptRefs = nil
+		out.PromptRefs = nil
 	}
 	if in.harness == harness.ShellName && !in.nonInteractive {
-		out.promptRefs = nil
+		out.PromptRefs = nil
 	}
 
 	// Profile guidance resolves as one whole text block from the highest
 	// compatible tier; each role's brief follows it.
-	out.startupContext, out.startupContextNote = resolveProfileStartupContext(in.harness, tiers)
-	for _, role := range out.roles {
-		out.startupContext = appendRoleBlock(out.startupContext, role.Brief)
+	out.StartupContext, out.StartupContextNote = resolveProfileStartupContext(in.harness, tiers)
+	for _, role := range out.Roles {
+		out.StartupContext = appendRoleBlock(out.StartupContext, role.Brief)
 	}
 
 	isOwner, _, isOwnerSource, _, fail := resolveBoolLaunchField(
@@ -156,7 +128,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 		// failing a spawn over a profile field nobody typed here.
 		normalized, novErr := normalizeSpawnPermissionOverrides(overrides)
 		if novErr != "" {
-			out.notes = append(out.notes, fmt.Sprintf(
+			out.Notes = append(out.Notes, fmt.Sprintf(
 				"%s %s ignored (%s)", overridesSource, permissionOverridesField, novErr))
 			overrides, overridesSource = nil, ""
 		} else {
@@ -168,7 +140,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	// federation worker defaults sit on top.
 	roleGrants := map[string]db.PermissionOverride{}
 	roleOf := map[string]string{}
-	for _, role := range out.roles {
+	for _, role := range out.Roles {
 		for _, grant := range role.Permissions {
 			if _, seen := roleOf[grant.Slug]; !seen {
 				roleOf[grant.Slug] = role.Name
@@ -198,21 +170,21 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 		if isOwner {
 			mayMint, err := spawnerGrantCoversGroup(in.request, in.spawner, PermGroupsOwnersManage, groupName(in.group))
 			if err != nil {
-				return out, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+				return out, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 			}
 			var refusal *spawnFailure
 			reason := ""
 			if !mayMint {
-				refusal = &spawnFailure{http.StatusForbidden, "forbidden",
-					"making the spawned agent a group owner requires the " + PermGroupsOwnersManage + " permission"}
+				refusal = &spawnFailure{Status: http.StatusForbidden, Kind: "forbidden",
+					Msg: "making the spawned agent a group owner requires the " + PermGroupsOwnersManage + " permission"}
 				reason = "caller lacks " + PermGroupsOwnersManage
 			} else if err := checkOwnership(in.spawner, birthConferee, in.group); err != nil {
-				refusal, reason = &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}, err.Error()
+				refusal, reason = &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()}, err.Error()
 			}
 			switch {
 			case refusal == nil:
 			case launchTierIsDefault(tiers, isOwnerSource):
-				out.notes = append(out.notes, fmt.Sprintf("%s is_owner ignored (%s)", isOwnerSource, reason))
+				out.Notes = append(out.Notes, fmt.Sprintf("%s is_owner ignored (%s)", isOwnerSource, reason))
 				isOwner, isOwnerSource = false, ""
 			case !in.approved:
 				return out, refusal
@@ -225,7 +197,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 			dropped := false
 			for i := range parts {
 				if parts[i].ambient && len(conferredGrantsFromOverrides(parts[i].grants)) > 0 {
-					out.notes = append(out.notes, fmt.Sprintf(
+					out.Notes = append(out.Notes, fmt.Sprintf(
 						"%s %s ignored (%s)", parts[i].source, parts[i].field, reason))
 					parts[i].grants = deniesOf(parts[i].grants)
 					dropped = true
@@ -240,7 +212,7 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 		}
 	}
 	overrides = mergeOverrideContributions(parts)
-	out.overrideSources = birthSourcesOf(parts, tiers)
+	out.OverrideSources = birthSourcesOf(parts, tiers)
 	overridesSource = ""
 	for i := len(parts) - 1; i >= 0 && overridesSource == ""; i-- {
 		if len(parts[i].grants) > 0 {
@@ -251,13 +223,13 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 	// nobody asked for at this launch, is exactly the action-at-a-distance the
 	// launch echo exists to surface.
 	if isOwnerSource != "" && isOwnerSource != agentwire.ProvExplicit && isOwner {
-		out.notes = append(out.notes, fmt.Sprintf("%s is_owner = true", isOwnerSource))
+		out.Notes = append(out.Notes, fmt.Sprintf("%s is_owner = true", isOwnerSource))
 	}
 	if overridesSource != "" && overridesSource != agentwire.ProvExplicit && len(overrides) > 0 {
-		out.notes = append(out.notes, fmt.Sprintf(
+		out.Notes = append(out.Notes, fmt.Sprintf(
 			"%s %s (%d)", overridesSource, permissionOverridesField, len(overrides)))
 	}
-	out.isOwner, out.overrides = isOwner, overrides
+	out.IsOwner, out.Overrides = isOwner, overrides
 	return out, nil
 }
 
@@ -348,12 +320,12 @@ func spawnerMayConfer(spawner string, conferee grantConferee, parts []overrideCo
 		}
 	}
 	if needsGrant && resolvePermission(spawner, PermPermissionsGrant) != permAllow {
-		return &spawnFailure{http.StatusForbidden, "forbidden",
-				"setting the spawned agent's permission overrides requires the " + PermPermissionsGrant + " permission"},
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "forbidden",
+				Msg: "setting the spawned agent's permission overrides requires the " + PermPermissionsGrant + " permission"},
 			"caller lacks " + PermPermissionsGrant
 	}
 	if err := checkGrantAttenuation(spawner, conferee, conferred); err != nil {
-		return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}, err.Error()
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()}, err.Error()
 	}
 	return nil, ""
 }
@@ -439,17 +411,17 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 			ok, err = spawnerGrantCoversGroup(r, caller, PermGroupsOwnersManage, group)
 		}
 		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if !ok {
-			return &spawnFailure{http.StatusForbidden, "forbidden", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "forbidden", Msg: fmt.Sprintf(
 				"profile %q makes its spawns group owners, which requires %s for %s (%s)",
 				after.Name, PermGroupsOwnersManage, where, why)}
 		}
 		var g *db.AgentGroup
 		if group != "" {
 			if g, err = db.GetAgentGroupByName(group); err != nil {
-				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+				return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 			}
 		}
 		if group != "" && g == nil {
@@ -459,26 +431,26 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 			err = checkOwnership(caller, grantConferee{}, g)
 		}
 		if err != nil {
-			return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: fmt.Sprintf(
 				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
 		}
 	}
 	conflict, err := profileRoleConflict(after)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if conflict != nil {
 		return conflict
 	}
 	roleGrants, err := profileRoleGrants(after)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	overrides := after.PermissionOverrides
 	if before != nil {
 		had, err := profileRoleGrants(before)
 		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		for slug, override := range before.PermissionOverrides {
 			had[slug] = override
@@ -489,15 +461,15 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 	// only narrow, so they need no authority (ambient).
 	if fail, _ := spawnerMayConfer(caller, grantConferee{}, []overrideContribution{
 		{grants: roleGrants, ambient: true}, {grants: overrides, ambient: true}}); fail != nil {
-		return &spawnFailure{fail.Status, fail.Kind, fmt.Sprintf(
+		return &spawnFailure{Status: fail.Status, Kind: fail.Kind, Msg: fmt.Sprintf(
 			"profile %q confers permissions on its spawns: %s (%s)", after.Name, fail.Msg, why)}
 	}
 	return nil
 }
 
 func roleScopeConflict(slug string) *spawnFailure {
-	return &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
-		fmt.Sprintf("roles grant %s with incompatible scopes; make the scopes identical or keep that grant on one role", slug)}
+	return &spawnFailure{Status: http.StatusBadRequest, Kind: "role_scope_conflict",
+		Msg: fmt.Sprintf("roles grant %s with incompatible scopes; make the scopes identical or keep that grant on one role", slug)}
 }
 
 // profileRoleConflict refuses a profile whose roles grant one permission with different scopes,

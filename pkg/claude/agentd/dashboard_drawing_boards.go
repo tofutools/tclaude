@@ -22,6 +22,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -1214,7 +1215,7 @@ func handleDashboardDrawingBoardEvent(w http.ResponseWriter, r *http.Request) {
 		})
 		if err != nil {
 			if full, ok := agentMessageQueueFull(err); ok {
-				row.Error = queueFullHint(full.Pending, full.Limit)
+				row.Error = core.QueueFullHint(full.Pending, full.Limit)
 			} else {
 				row.Error = "failed to queue message: " + err.Error()
 			}

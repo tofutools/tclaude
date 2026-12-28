@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -58,7 +59,7 @@ type chatRefPost struct {
 	Replies int    `json:"replies"`
 	Done    bool   `json:"done,omitempty"`
 	// File is its first picture.
-	File *dashboardHumanMessageAttachment `json:"file,omitempty"`
+	File *core.DashboardHumanMessageAttachment `json:"file,omitempty"`
 }
 
 // chatTaskJSON is a board task as the chat shows it.
@@ -291,7 +292,7 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 		if err != nil {
 			return nil, err
 		}
-		columns, err := taskboardColumnViews(g)
+		columns, err := core.TaskboardColumnViews(g)
 		if err != nil {
 			return nil, err
 		}
@@ -310,7 +311,7 @@ func chatReadsBoard(r *http.Request, by chatCaller, g *db.AgentGroup) bool {
 	return by.operator() || by.agent() && agentReadsTaskboard(r, by.Conv, g)
 }
 
-func chatTaskView(v taskboardTaskView, columns []taskboardColumnView) chatTaskJSON {
+func chatTaskView(v core.TaskboardTaskView, columns []core.TaskboardColumnView) chatTaskJSON {
 	t := chatTaskJSON{ID: v.ID, Group: v.Group, Title: v.Title, Stage: v.Stage, Status: v.Status, Archived: v.ArchivedAt != ""}
 	switch {
 	case v.Status == db.GroupTaskDone:

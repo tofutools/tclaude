@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	triggerlogic "github.com/tofutools/tclaude/pkg/claude/triggers"
@@ -213,7 +214,7 @@ func pollTriggerCITransitions(now time.Time) {
 				}
 			}
 		}
-		if isTerminalPresentedPRState(state) {
+		if core.IsTerminalPresentedPRState(state) {
 			for _, presented := range watch.presentations {
 				_ = db.MarkTriggerCIPollAttempt(presented.ID, now)
 			}
@@ -690,14 +691,14 @@ func managedSpawnAuthority(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv
 		SandboxProfile: ambientSandboxProfileName(g), structuralGroup: g.Name}
 	allowed, slug, _, err := spawnPermissionAllowsAction(req, ownerConv, ctx)
 	if err != nil {
-		return false, false, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if allowed && spawnAuthorityIsCounted(req, ownerConv, slug, ctx) {
-		return false, false, &spawnFailure{http.StatusForbidden, "permission_denied", "a spawn by the daemon cannot spend a use-limited sudo grant"}
+		return false, false, &spawnFailure{Status: http.StatusForbidden, Kind: "permission_denied", Msg: "a spawn by the daemon cannot spend a use-limited sudo grant"}
 	}
 	if !allowed {
-		return false, false, &spawnFailure{http.StatusForbidden, "permission_denied",
-			fmt.Sprintf("owner lacks %s or %s for group %s and spawn profile %s", PermAgentSpawn, PermGroupsMembersSpawn, g.Name, profile.Name)}
+		return false, false, &spawnFailure{Status: http.StatusForbidden, Kind: "permission_denied",
+			Msg: fmt.Sprintf("owner lacks %s or %s for group %s and spawn profile %s", PermAgentSpawn, PermGroupsMembersSpawn, g.Name, profile.Name)}
 	}
 	return slug == PermAgentSpawn, scopePinsDimension(req, ownerConv, slug, ctx, ScopeDimSandboxProfile), nil
 }
@@ -794,7 +795,7 @@ func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, 
 	if fail != nil {
 		return nil, managedIdentityFailureKind(fail.Kind), fail.Msg
 	}
-	promptRefs := identity.promptRefs
+	promptRefs := identity.PromptRefs
 	if len(promptRefs) > 0 {
 		composed, fail := composeSavedPrompts(promptRefs, initialMessage)
 		if fail != nil {
@@ -815,10 +816,10 @@ func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, 
 		return nil, "invalid_cwd", fmt.Sprintf("launch directory %q is unavailable", cwd)
 	}
 
-	p := spawnParams{UsageSpawnProfile: profile, managedProfile: profile, spawnCopyCallerTiers: spawnCopyTiers(spawnCopyTier(db.SpawnCopyTierNamed, profile)), Name: name, Role: identity.role, Descr: identity.descr, InitialMessage: initialMessage,
-		ProfileContext: identity.startupContext, Cwd: cwd, ReplyToConv: ownerConv, SpawnedByConv: ownerConv,
-		IsOwner: identity.isOwner, PermissionOverrides: identity.overrides, PermissionSources: identity.overrideSources, Async: true,
-		LaunchNotes: identity.launchNotes(),
+	p := spawnParams{UsageSpawnProfile: profile, managedProfile: profile, spawnCopyCallerTiers: spawnCopyTiers(spawnCopyTier(db.SpawnCopyTierNamed, profile)), Name: name, Role: identity.Role, Descr: identity.Descr, InitialMessage: initialMessage,
+		ProfileContext: identity.StartupContext, Cwd: cwd, ReplyToConv: ownerConv, SpawnedByConv: ownerConv,
+		IsOwner: identity.IsOwner, PermissionOverrides: identity.Overrides, PermissionSources: identity.OverrideSources, Async: true,
+		LaunchNotes: identity.LaunchNotes(),
 		// The worker's profile is the named tier, above the group's and the
 		// global default profile, for every launch field: identity above, the
 		// rest in applyDefaultProfile. With no tier speaking, the group context
@@ -857,7 +858,7 @@ func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, 
 	if fail != nil {
 		return nil, managedLaunchFailureKind(fail), fail.Msg
 	}
-	return &managedSpawn{group: g, params: p, promptRefs: promptRefs, notes: identity.notes, proofDirs: proofDirs}, "", ""
+	return &managedSpawn{group: g, params: p, promptRefs: promptRefs, notes: identity.Notes, proofDirs: proofDirs}, "", ""
 }
 
 // checkLaunchPosture asks the launch's own first checks whether it would take

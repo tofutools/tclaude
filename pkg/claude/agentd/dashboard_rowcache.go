@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -236,7 +237,7 @@ func (rc *snapshotRowCache) viewFor(convID string) *convRowBundle {
 		Created:          rc.createdFor(convID),
 		Loc:              loc,
 		Links:            branchLinksForRow(convID, loc, rc.workspaces[convID], rc.gitCache),
-		Online:           isConvOnlineInSessions(rc.sessions[convID], rc.alive),
+		Online:           core.IsConvOnlineInSessions(rc.sessions[convID], rc.alive),
 		LaunchGeneration: currentLaunchGeneration(rc.sessions[convID]),
 		State:            rc.status.states[convID],
 	}

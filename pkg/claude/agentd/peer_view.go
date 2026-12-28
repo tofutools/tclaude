@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -694,10 +695,10 @@ func servePeerMessage(w http.ResponseWriter, r *http.Request, v *peerView, rule 
 		v.groupName = g.Name
 	}
 	name := "operator"
-	id, err := db.InsertFederationInboundMessage(&db.AgentMessage{GroupID: gid, ToConv: target.CurrentConvID, Subject: in.Subject, Body: fedRemoteBanner("operator", peerDisplay(v.peer), v.peer.InstanceID) + in.Body, ToRecipients: []string{target.CurrentConvID}}, db.FederationInbound{EnvelopeID: uuid.NewString(), FromInstance: v.peer.InstanceID, FromName: name}, time.Now().Add(24*time.Hour), regularAgentMessageQueueLimit, nil)
+	id, err := db.InsertFederationInboundMessage(&db.AgentMessage{GroupID: gid, ToConv: target.CurrentConvID, Subject: in.Subject, Body: fedRemoteBanner("operator", peerDisplay(v.peer), v.peer.InstanceID) + in.Body, ToRecipients: []string{target.CurrentConvID}}, db.FederationInbound{EnvelopeID: uuid.NewString(), FromInstance: v.peer.InstanceID, FromName: name}, time.Now().Add(24*time.Hour), core.RegularAgentMessageQueueLimit, nil)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, target.CurrentConvID, full)
+			core.WriteQueueFull(w, target.CurrentConvID, full)
 			return
 		}
 		writeError(w, 500, "io", "could not queue message")

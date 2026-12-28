@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Pull requests on threads (db/chat_thread_prs.go). A thread shows those that were linked to it,
@@ -27,17 +28,17 @@ type chatThreadPRJSON struct {
 	// pull request to read it.
 	Title string `json:"title,omitempty"`
 	// Summary is what whoever linked it says of it.
-	Summary string           `json:"summary,omitempty"`
-	State   string           `json:"state,omitempty"`
-	Checks  *prChecksSummary `json:"checks,omitempty"`
-	Reviews *prReviewSummary `json:"reviews,omitempty"`
+	Summary string                `json:"summary,omitempty"`
+	State   string                `json:"state,omitempty"`
+	Checks  *prChecksSummary      `json:"checks,omitempty"`
+	Reviews *core.PrReviewSummary `json:"reviews,omitempty"`
 	// By presented it, or linked it. Without them it is there by a task alone.
 	By *chatParticipant `json:"by,omitempty"`
 	// Task is the thread's task that names it.
 	Task string `json:"task,omitempty"`
 }
 
-func (pr chatThreadPRJSON) over() bool { return isTerminalPresentedPRState(pr.State) }
+func (pr chatThreadPRJSON) over() bool { return core.IsTerminalPresentedPRState(pr.State) }
 
 // chatThreadPRViews shows the pull requests of the threads that begin at the posts, by post.
 // tasks are the threads' tasks as the caller sees them. Nobody on another machine sees any.
@@ -95,7 +96,7 @@ func chatThreadPRViews(by chatCaller, roots []string, tasks map[string][]any) (m
 				prs[i].Title, prs[i].Reviews = titles[key], reviews[key]
 			} else {
 				// Who reviewed it is no more for an agent than the title is.
-				prs[i].Reviews = reviews[key].counts()
+				prs[i].Reviews = reviews[key].Counts()
 			}
 		}
 	}
@@ -150,7 +151,7 @@ func askForThreadPRs(prs []chatThreadPRJSON) (asked bool, err error) {
 			// Whoever put it on the task was not asked for its repository.
 			continue
 		}
-		if _, busy := presentedPRInflight.Load(presentedPRCacheKey(pr.URL)); busy {
+		if _, busy := core.PresentedPRInflight.Load(presentedPRCacheKey(pr.URL)); busy {
 			asked = true
 			continue
 		}
@@ -230,7 +231,7 @@ var chatPRsAsked chatPRAsks
 func (a *chatPRAsks) may(key string, now time.Time) bool {
 	a.Lock()
 	defer a.Unlock()
-	maps.DeleteFunc(a.at, func(_ string, at time.Time) bool { return now.Sub(at) >= branchLinkTTL })
+	maps.DeleteFunc(a.at, func(_ string, at time.Time) bool { return now.Sub(at) >= core.BranchLinkTTL })
 	if _, lately := a.at[key]; lately {
 		return false
 	}
@@ -293,12 +294,12 @@ func changeChatThreadPR(w http.ResponseWriter, r *http.Request, by chatCaller, p
 		refuse("invalid_pr_url", err.Error())
 		return
 	}
-	if err := validateAgentPRSummary(summary); err != nil {
+	if err := core.ValidateAgentPRSummary(summary); err != nil {
 		refuse("invalid_pr_summary", err.Error())
 		return
 	}
 	if summary == "" && deriveForgePRNumber(url) == 0 {
-		refuse("invalid_pr_url", unrecognisedPRURLMessage)
+		refuse("invalid_pr_url", core.UnrecognisedPRURLMessage)
 		return
 	}
 	if proxied {
@@ -384,7 +385,7 @@ func chatUnlinkedPRHint(by chatCaller, view *chatThreadJSON) string {
 	if len(urls) > 1 {
 		more = fmt.Sprintf(" (and %d more)", len(urls)-1)
 	}
-	return fmt.Sprintf("Your pull request %s%s is on no thread. If it belongs here: "+presentPRCommand, urls[0], more, chatShellArg(urls[0]), view.Thread)
+	return fmt.Sprintf("Your pull request %s%s is on no thread. If it belongs here: "+presentPRCommand, urls[0], more, core.ChatShellArg(urls[0]), view.Thread)
 }
 
 // chatLately is how long ago an agent can have written in a thread that a reminder names.
@@ -415,14 +416,14 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 	if via, err := chatThreadChangeRefused(r, by, c, p); err != nil || via != "" {
 		return ""
 	}
-	return fmt.Sprintf("You wrote in the thread %s%s lately. If it belongs there: "+presentPRCommand, root, chatThreadCalled(p), chatShellArg(url), root)
+	return fmt.Sprintf("You wrote in the thread %s%s lately. If it belongs there: "+presentPRCommand, root, chatThreadCalled(p), core.ChatShellArg(url), root)
 }
 
 // chatThreadCalled is the beginning of a thread's first line in quotes, "" for one from outside.
 func chatThreadCalled(p *db.ChatPost) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n")
 	line = strings.TrimSpace(line)
-	if line == "" || chatFromOutside(p) || !p.DeletedAt.IsZero() {
+	if line == "" || core.ChatFromOutside(p) || !p.DeletedAt.IsZero() {
 		return ""
 	}
 	if text := []rune(line); len(text) > 60 {

@@ -74,11 +74,11 @@ func roleToJSON(rl *db.Role) roleJSON {
 func buildRoleFromJSON(body roleJSON) (*db.Role, *spawnFailure) {
 	name := strings.TrimSpace(body.Name)
 	if err := validateGroupName(name); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "role name: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "role name: " + err.Error()}
 	}
 	if db.ReservedRoleNames[strings.ToLower(name)] {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("role name %q is reserved (it is a routing target elsewhere) — pick another name", name)}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("role name %q is reserved (it is a routing target elsewhere) — pick another name", name)}
 	}
 
 	// The brief becomes a "## Role" block in the referencing agent's startup
@@ -86,7 +86,7 @@ func buildRoleFromJSON(body roleJSON) (*db.Role, *spawnFailure) {
 	// context gets.
 	brief, err := normalizeGroupContext(body.Brief)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "brief: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "brief: " + err.Error()}
 	}
 
 	perms, permFail := normalizeBlueprintGrants(body.Permissions)
@@ -139,7 +139,7 @@ func roleConferralFailure(caller string, before, after *db.Role) *spawnFailure {
 	}
 	if fail, _ := spawnerMayConfer(caller, grantConferee{}, []overrideContribution{
 		{grants: grants, ambient: true}}); fail != nil {
-		return &spawnFailure{fail.Status, fail.Kind, fmt.Sprintf(
+		return &spawnFailure{Status: fail.Status, Kind: fail.Kind, Msg: fmt.Sprintf(
 			"role %q confers permissions on every spawn that names it: %s (default profiles reach unattended workers too)",
 			after.Name, fail.Msg)}
 	}
@@ -159,7 +159,7 @@ func roleConferralFailureFor(r *http.Request, caller string, before, after *db.R
 		return fail
 	}
 	if len(grants) > 0 {
-		return &spawnFailure{http.StatusForbidden, "permission", fmt.Sprintf(
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "permission", Msg: fmt.Sprintf(
 			"role %q would confer permissions on every spawn that names it, which takes %s", after.Name, PermPermissionsGrant)}
 	}
 	return nil
@@ -179,7 +179,7 @@ func roleNewGrants(before, after *db.Role) (map[string]db.PermissionOverride, *s
 		// Those profiles gain all of the role's grants, so judge them all.
 		named, err := db.SpawnProfilesReferencingRole(after.Name)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if len(named) > 0 {
 			before = nil

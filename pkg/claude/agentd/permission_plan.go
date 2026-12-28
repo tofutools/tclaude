@@ -31,8 +31,8 @@ func (p *handOutPlan) collect(refusal *spawnFailure, says string) *spawnFailure 
 	case refusal == nil || p != nil && slices.Contains(p.approved, says):
 		return nil
 	case p != nil && len(p.approved) > 0 && refusal.Status == http.StatusForbidden:
-		return &spawnFailure{http.StatusConflict, "changed",
-			"what this gives was changed after it was approved, ask again: " + refusal.Msg}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "changed",
+			Msg: "what this gives was changed after it was approved, ask again: " + refusal.Msg}
 	case p == nil || p.approved != nil || refusal.Status != http.StatusForbidden:
 		return refusal
 	}
@@ -61,7 +61,7 @@ func (p *handOutPlan) profile(refusal *spawnFailure, caller string, before, afte
 	}
 	says, err := sayProfile(before, after, reach)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	return p.collect(refusal, says)
 }

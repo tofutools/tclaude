@@ -269,13 +269,13 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 		resolution, sudoID := resolvePermissionWithSudoGrantID(spawnerConvID, PermPermissionsGrant)
 		var refusal *spawnFailure
 		if resolution != permAllow {
-			refusal = &spawnFailure{http.StatusForbidden, "permission",
-				"granting a scribe birth-time permissions requires the " + PermPermissionsGrant + " permission"}
+			refusal = &spawnFailure{Status: http.StatusForbidden, Kind: "permission",
+				Msg: "granting a scribe birth-time permissions requires the " + PermPermissionsGrant + " permission"}
 		} else if err := checkGrantAttenuation(spawnerConvID, grantConferee{descendantByConstruction: true}, conferredGrantsFromOverrides(overrides)); err != nil {
 			// A summon's grants are unscoped by construction, so a caller whose
 			// own hold on one of these slugs is scoped is refused here rather than
 			// laundering it wide through a scribe.
-			refusal = &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
+			refusal = &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()}
 		}
 		permissionGrantSudoID = sudoID
 		if refusal != nil && !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal,
@@ -458,7 +458,7 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	// nothing behind.
 	cwd, ok := scribeWorkdir()
 	if !ok {
-		return nil, false, &spawnFailure{http.StatusInternalServerError, "home", "resolve home directory for scribe workdir"}
+		return nil, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "home", Msg: "resolve home directory for scribe workdir"}
 	}
 	// A Steward starts in the operator's steward.dir when one is set. It is
 	// the operator's own directory, so it must already exist: the daemon
@@ -505,7 +505,7 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 		return nil, false, fail
 	}
 	if denial := fixedWorkdirDenial(p.EffectiveSandbox, cwd); denial != "" {
-		return nil, false, &spawnFailure{http.StatusUnprocessableEntity, "sandbox_denies_workdir", fmt.Sprintf(
+		return nil, false, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "sandbox_denies_workdir", Msg: fmt.Sprintf(
 			"cannot summon into group %q: %s, and this scribe works in %s. "+
 				"Remove the deny, or change the sandbox profile assigned to the group or the workspace",
 			g.Name, denial, cwd)}
@@ -529,8 +529,8 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	if exclusive {
 		if err := enforceExclusiveScribeOverrides(outcome.ConvID, overrides, granter); err != nil {
 			killScribeSession(outcome.ConvID)
-			return nil, false, &spawnFailure{http.StatusInternalServerError, "permission",
-				"capability-reducing scribe stopped after permission override failure: " + err.Error()}
+			return nil, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "permission",
+				Msg: "capability-reducing scribe stopped after permission override failure: " + err.Error()}
 		}
 	}
 	if scopeKey == stewardScopeKind+"/" {
@@ -594,7 +594,7 @@ func storedMemberDescr(g *db.AgentGroup, descr string) string {
 func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]db.PermissionOverride, brief, taskURL, taskLabel string, focus scribeFocus) (*scribeOutcome, *spawnFailure) {
 	members, err := db.ListAgentGroupMembers(g.ID)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "group", "list reusable scribes: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "list reusable scribes: " + err.Error()}
 	}
 	wantDescr := scribeScopeDescr(scopeKey)
 	for _, member := range members {
@@ -623,10 +623,10 @@ func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]d
 		if taskURL != "" {
 			agentID, err := db.AgentIDForConv(member.ConvID)
 			if err != nil || agentID == "" {
-				return nil, &spawnFailure{http.StatusInternalServerError, "task_ref", "resolve reusable scribe task reference"}
+				return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "task_ref", Msg: "resolve reusable scribe task reference"}
 			}
 			if _, err := db.SetAgentTaskRef(agentID, taskURL, taskLabel); err != nil {
-				return nil, &spawnFailure{http.StatusInternalServerError, "task_ref", "refresh reusable scribe task reference: " + err.Error()}
+				return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "task_ref", Msg: "refresh reusable scribe task reference: " + err.Error()}
 			}
 		}
 		subject := "Scribe scope refreshed"
@@ -642,7 +642,7 @@ func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]d
 			ToRecipients: []string{member.ConvID},
 		})
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "brief", "refresh reusable scribe context: " + err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "brief", Msg: "refresh reusable scribe context: " + err.Error()}
 		}
 		out := &scribeOutcome{Name: agentwire.FreshTitle(member.ConvID), ConvID: member.ConvID}
 		focusScribe(member.ConvID, out, focus)
@@ -675,7 +675,7 @@ func scribeWorkdir() (string, bool) {
 func configuredStewardDir() (string, *spawnFailure) {
 	cfg, err := config.LoadShared()
 	if err != nil {
-		return "", &spawnFailure{http.StatusInternalServerError, "config", err.Error()}
+		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "config", Msg: err.Error()}
 	}
 	dir := cfg.StewardDir()
 	if dir == "" {
@@ -683,8 +683,8 @@ func configuredStewardDir() (string, *spawnFailure) {
 	}
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
-		return "", &spawnFailure{http.StatusUnprocessableEntity, "steward_dir",
-			fmt.Sprintf("the Steward's start directory %s is not a directory on this machine: change it in Config > Steward", dir)}
+		return "", &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "steward_dir",
+			Msg: fmt.Sprintf("the Steward's start directory %s is not a directory on this machine: change it in Config > Steward", dir)}
 	}
 	// The harness sees the resolved cwd, so the trust seed and the sandbox
 	// check key on it too.
@@ -716,10 +716,10 @@ func trustsTooWide(dir string) bool {
 func ensureScribeWorkdir() (string, *spawnFailure) {
 	dir, ok := scribeWorkdir()
 	if !ok {
-		return "", &spawnFailure{http.StatusInternalServerError, "home", "resolve home directory for scribe workdir"}
+		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "home", Msg: "resolve home directory for scribe workdir"}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", &spawnFailure{http.StatusInternalServerError, "workdir", "create scribe workdir: " + err.Error()}
+		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "workdir", Msg: "create scribe workdir: " + err.Error()}
 	}
 	return dir, nil
 }
@@ -838,25 +838,25 @@ func seedScribeDirTrust(harnessName, dir string) {
 func ensureScribeGroup(name string) (*db.AgentGroup, *spawnFailure) {
 	g, err := db.GetAgentGroupByName(name)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "group", "look up scribe group: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "look up scribe group: " + err.Error()}
 	}
 	if g != nil {
 		if !isScribeGroup(g) {
-			return nil, &spawnFailure{http.StatusConflict, "group",
-				fmt.Sprintf("a non-scribe group named %q already exists — rename or remove it to summon a scribe by that name", name)}
+			return nil, &spawnFailure{Status: http.StatusConflict, Kind: "group",
+				Msg: fmt.Sprintf("a non-scribe group named %q already exists — rename or remove it to summon a scribe by that name", name)}
 		}
 		return g, nil
 	}
 	id, err := db.CreateAgentGroup(name, scribeGroupDescr)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "group", "create scribe group: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "create scribe group: " + err.Error()}
 	}
 	g, err = db.GetAgentGroupByID(id)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "group", "reload scribe group: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "reload scribe group: " + err.Error()}
 	}
 	if g == nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "group", "scribe group vanished after create"}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "scribe group vanished after create"}
 	}
 	return g, nil
 }

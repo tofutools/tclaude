@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // chatKeptJSON is what stays unread when all is marked: posts that name the caller.
@@ -38,7 +39,7 @@ func markChatRead(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 		left := []chatKeptJSON{}
 		if slices.ContainsFunc(unread, func(u *db.ChatPost) bool { return u.ID == p.Thread() }) {
 			address := chatChannelView(c, by).Address
-			left = append(left, chatKeptJSON{Channel: address, Posts: 1, Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(address))})
+			left = append(left, chatKeptJSON{Channel: address, Posts: 1, Read: fmt.Sprintf("tclaude agent chat history %s --unread", core.ChatShellArg(address))})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"thread": p.Thread(), "left": left})
 		return
@@ -60,7 +61,7 @@ func markChatRead(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 			return
 		}
 		address := chatChannelView(c, by).Address
-		row := chatKeptJSON{Channel: address, Thread: k.RootID, Posts: k.Posts, Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(address))}
+		row := chatKeptJSON{Channel: address, Thread: k.RootID, Posts: k.Posts, Read: fmt.Sprintf("tclaude agent chat history %s --unread", core.ChatShellArg(address))}
 		if k.RootID != "" {
 			row.Read = fmt.Sprintf("tclaude agent chat thread %s --unread", k.RootID)
 		}

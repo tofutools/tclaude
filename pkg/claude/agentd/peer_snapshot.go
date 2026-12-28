@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -324,7 +325,7 @@ func servePeerSummary(w http.ResponseWriter, _ *http.Request, v *peerView, _ pee
 			}
 			agents = append(agents, dashboardAgent{AgentID: a.AgentID})
 			st := shared.states[a.CurrentConvID]
-			live := isConvOnlineInSessions(shared.sessions[a.CurrentConvID], shared.alive)
+			live := core.IsConvOnlineInSessions(shared.sessions[a.CurrentConvID], shared.alive)
 			if live {
 				online++
 			}

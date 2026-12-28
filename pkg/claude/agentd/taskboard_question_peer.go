@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -68,9 +69,9 @@ func mailTaskboardAnswerToPeer(t *db.GroupTask, q *db.GroupTaskQuestion, subject
 		return
 	}
 	if _, err := queueFederatedEnvelope(fedOutgoing{
-		peer: peer, kind: proto.KindMail, toAgent: agentID, toLabel: agentID + "@" + peerDisplay(peer),
-		subject: subject, preview: body, ttl: fedMailTTL,
-		payload: proto.MailPayload{Subject: subject, Body: body, TaskboardAnswer: taskboardQuestionMailKey(t.ID, q.N)},
+		Peer: peer, Kind: proto.KindMail, ToAgent: agentID, ToLabel: agentID + "@" + peerDisplay(peer),
+		Subject: subject, Preview: body, Ttl: core.FedMailTTL,
+		Payload: proto.MailPayload{Subject: subject, Body: body, TaskboardAnswer: taskboardQuestionMailKey(t.ID, q.N)},
 	}); err != nil {
 		slog.Warn("taskboard: could not queue the answer for a peer's agent", "task", t.ID, "peer", instance, "error", err)
 	}

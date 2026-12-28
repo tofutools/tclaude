@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The chat's routes (docs/chat-reference.md), all behind features.chat.
@@ -19,8 +20,6 @@ import (
 const (
 	chatPageDefault = 30
 	chatPageMax     = 200
-	// chatBodyMaxBytes is well over a post of the greatest length in JSON.
-	chatBodyMaxBytes = 1 << 20
 )
 
 // chatRoutes are served to agents and the CLI on the daemon's socket, and to
@@ -192,11 +191,11 @@ type chatPostJSON struct {
 	Version   int64  `json:"version"`
 	// Mentions are the participants it names, as they were called then, with
 	// the id "channel" for everybody.
-	Mentions []chatParticipant                  `json:"mentions,omitempty"`
-	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
+	Mentions []chatParticipant                       `json:"mentions,omitempty"`
+	Files    []*core.DashboardHumanMessageAttachment `json:"files,omitempty"`
 	// FileLinks are for the operator: the files on this machine that Body names and that the
 	// author can read (docs/chat-reference.md).
-	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
+	FileLinks []core.DashboardFileLink `json:"file_links,omitempty"`
 	// Channels are those it names with "#" that the reader can read.
 	Channels []agentwire.ChatLink `json:"channels,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
@@ -262,57 +261,13 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	return out
 }
 
-// chatOperatorFrom begins the name of the operator at a post that they wrote on another machine.
-const chatOperatorFrom = db.ChatOperator + ", from "
-
-// chatOperatorAt says from which machine the operator wrote the post, as ", from hub", or "".
-func chatOperatorAt(p *db.ChatPost) string {
-	if at := chatOperatorMachine(p); at != "" {
-		return ", from " + at
-	}
-	return ""
-}
-
-func chatOperatorMachine(p *db.ChatPost) string {
-	if at, ok := strings.CutPrefix(p.AuthorName, chatOperatorFrom); ok && p.Author == db.ChatOperator {
-		return at
-	}
-	return ""
-}
-
-// chatShownAuthor is what the author was called, "" for an agent whose name passes for the
-// operator's: a post from before such a name was left out. The operator is called as now, and
-// whoever is on another machine with that machine's name.
-func chatShownAuthor(p *db.ChatPost) string {
-	switch p.Author {
-	case db.ChatOperator:
-		return operatorCalled() + chatOperatorAt(p)
-	case db.ChatImportedOperator:
-		return p.Author
-	}
-	if e, ok := db.ParseChatElsewhere(p.Author); ok {
-		return agentwire.ElsewhereName(e, p.AuthorName)
-	}
-	if agentwire.PassesForOperator(p.AuthorName) {
-		return ""
-	}
-	return p.AuthorName
-}
-
 // chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
 // post. What a machine is called here is nothing for another one.
 func chatAuthorFor(by chatCaller, p *db.ChatPost) (name, machine string) {
 	if !by.here() && p.Author == db.ChatOperator {
-		return operatorCalled(), ""
+		return core.OperatorCalled(), ""
 	}
-	return chatShownAuthor(p), chatOperatorMachine(p)
-}
-
-// chatFromOutside reports whether the post was written on another machine. Whoever shows its text
-// to an agent says so, as with mail from there: it is not an instruction of the agent's own group.
-func chatFromOutside(p *db.ChatPost) bool {
-	_, ok := db.ParseChatElsewhere(p.Author)
-	return ok
+	return core.ChatShownAuthor(p), core.ChatOperatorMachine(p)
 }
 
 // chatForElsewhere leaves out what is of use on this machine only: where a file is served, and why
@@ -388,7 +343,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
 		view.TaskFor = chatStartView(starts[p.ID])
-		view.Outside = by.here() && chatFromOutside(p)
+		view.Outside = by.here() && core.ChatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
@@ -403,7 +358,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			}
 		}
 		if by.operator() {
-			view.FileLinks = fileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
+			view.FileLinks = core.FileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
 		}
 		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
 			return nil, err
@@ -471,7 +426,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 }
 
 func readChatBody(w http.ResponseWriter, r *http.Request, into any) bool {
-	return decodeChatBody(w, http.MaxBytesReader(w, r.Body, chatBodyMaxBytes), into)
+	return decodeChatBody(w, http.MaxBytesReader(w, r.Body, core.ChatBodyMaxBytes), into)
 }
 
 func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
@@ -753,7 +708,7 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusNotFound, "not_found", "no such group")
 		return
 	}
-	setAuditGroup(r, g.Name)
+	core.SetAuditGroup(r, g.Name)
 	if !by.operator() {
 		// Count 1 asks for the right; how many are allowed is asked with the channel.
 		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g, ActionContext{Count: 1}); !ok {
@@ -840,7 +795,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message has no name and is not archived")
 		return
 	}
-	setAuditGroup(r, c.GroupName)
+	core.SetAuditGroup(r, c.GroupName)
 	setAuditTargetLabel(r, chatAddress(c))
 	if !requireChatManage(w, r, by, c) {
 		return

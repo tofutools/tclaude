@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A peer's file downloads (a snapshot's or an agent's .paf, a template) in
@@ -245,7 +246,7 @@ func servePeerDownloadChunkFor(w http.ResponseWriter, r *http.Request, owner str
 		writeError(w, http.StatusBadRequest, "invalid_arg", "offset is required")
 		return
 	}
-	length := int64(peerAttachmentChunk)
+	length := int64(core.PeerAttachmentChunk)
 	if v := r.URL.Query().Get("length"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n < 0 {
@@ -322,7 +323,7 @@ func (e *peerDownloadRefused) Error() string {
 var stagePeerDownload = func(ctx context.Context, peer *db.FederationPeer, target string) (peerDownloadStaged, int, error) {
 	rt := currentFederation()
 	if rt == nil {
-		return peerDownloadStaged{}, http.StatusBadGateway, errPeerViewOffline
+		return peerDownloadStaged{}, http.StatusBadGateway, core.ErrPeerViewOffline
 	}
 	raw, _ := json.Marshal(map[string]string{"path": target})
 	req := fedPeerViewRequest{Method: http.MethodPost, URI: "/api/peer-downloads", Header: http.Header{"Content-Type": {"application/json"}}, Body: raw}
@@ -331,7 +332,7 @@ var stagePeerDownload = func(ctx context.Context, peer *db.FederationPeer, targe
 		reply, _, err = awaitPeerViewJob(ctx, rt, peer, "/api/peer-downloads", reply)
 	}
 	if err != nil {
-		if errors.Is(err, errPeerViewBusy) {
+		if errors.Is(err, core.ErrPeerViewBusy) {
 			return peerDownloadStaged{}, http.StatusServiceUnavailable, err
 		}
 		if errors.Is(err, errPeerViewTimeout) {
@@ -339,7 +340,7 @@ var stagePeerDownload = func(ctx context.Context, peer *db.FederationPeer, targe
 		}
 		return peerDownloadStaged{}, http.StatusBadGateway, err
 	}
-	if !validPeerViewReply(reply) {
+	if !core.ValidPeerViewReply(reply) {
 		return peerDownloadStaged{}, http.StatusBadGateway, errors.New("peer returned an invalid response")
 	}
 	if reply.Status != http.StatusOK {
@@ -354,7 +355,7 @@ var stagePeerDownload = func(ctx context.Context, peer *db.FederationPeer, targe
 
 // fetchPeerDownloadChunk reads one chunk of a download the peer staged.
 var fetchPeerDownloadChunk = func(ctx context.Context, peer *db.FederationPeer, id string, offset int64) (humanAttachmentChunk, int, error) {
-	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "length": {strconv.Itoa(peerAttachmentChunk)}}
+	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "length": {strconv.Itoa(core.PeerAttachmentChunk)}}
 	var c humanAttachmentChunk
 	if status, err := peerViewGetJSON(ctx, peer, "/api/peer-downloads/"+url.PathEscape(id)+"?"+q.Encode(), &c); err != nil {
 		return humanAttachmentChunk{}, status, err
@@ -408,7 +409,7 @@ func handleDashboardPeerDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	reader := &peerAttachmentReader{first: humanAttachmentChunk{Size: staged.Size}, fetch: func(offset int64) (humanAttachmentChunk, error) {
-		ctx, cancel := context.WithTimeout(r.Context(), fedPeerViewTimeout)
+		ctx, cancel := context.WithTimeout(r.Context(), core.FedPeerViewTimeout)
 		defer cancel()
 		c, _, err := fetchPeerDownloadChunk(ctx, peer, staged.ID, offset)
 		return c, err

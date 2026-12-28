@@ -766,7 +766,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			}
 		}
 		if added, err := checkDefaultPermissions(caller, perms); err != nil {
-			if fail := plan.collect(&spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()},
+			if fail := plan.collect(&spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()},
 				"Every agent, by the default list\n"+sayGrants(added)); fail != nil {
 				return nil, bundleFailure(fail)
 			}

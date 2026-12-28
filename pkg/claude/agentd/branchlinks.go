@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // branchlinks.go enriches the dashboard's Branch column with clickable
@@ -33,14 +34,6 @@ import (
 // `gitInfoResolver` is the subprocess seam, mirroring the
 // clcommon.Default / agentd.Spawn / openTerminal boundary handles:
 // production shells out to git + gh, flow tests swap in a fake.
-
-// branchLinkTTL bounds how stale a cached branch-link entry may get
-// before lookupBranchLink schedules a background refresh. The
-// dashboard polls /api/snapshot every 2s; refreshing PR state on every
-// poll would hammer `gh`, so the cache absorbs the gap. PR state
-// changes rarely — 90s is fresh enough that a newly-opened PR appears
-// within a poll or two, infrequent enough to stay cheap.
-const branchLinkTTL = 90 * time.Second
 
 // branchLinkCmdTimeout caps each git/gh subprocess. `gh pr view` hits
 // the network, so a hung call would otherwise leak the refresh
@@ -73,8 +66,8 @@ type repoLinksView struct {
 	BranchChecks  *prChecksSummary `json:"branch_checks,omitempty"`
 	StartupChecks *prChecksSummary `json:"startup_checks,omitempty"`
 	// Review status for the same badges; see prreviews.go. nil when unknown.
-	BranchReviews    *prReviewSummary `json:"branch_reviews,omitempty"`
-	StartupReviews   *prReviewSummary `json:"startup_reviews,omitempty"`
+	BranchReviews    *core.PrReviewSummary `json:"branch_reviews,omitempty"`
+	StartupReviews   *core.PrReviewSummary `json:"startup_reviews,omitempty"`
 	branchPRUpdated  time.Time
 	startupPRUpdated time.Time
 	// statuslinePR is the statusbar's live PR (agent_workspace) when it could
@@ -427,7 +420,7 @@ func lookupBranchLinkFromCache(repoDir, branch, key string, row *db.GitCacheRow)
 	fresh := false
 	if row != nil {
 		if json.Unmarshal(row.Data, &info) == nil {
-			fresh = time.Since(info.FetchedAt) < branchLinkTTL
+			fresh = time.Since(info.FetchedAt) < core.BranchLinkTTL
 		}
 	}
 	if !fresh {

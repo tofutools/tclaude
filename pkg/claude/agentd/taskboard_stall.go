@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -60,7 +61,7 @@ func probeTaskboardIdle(agentID string) taskboardIdle {
 		return taskboardIdle{}
 	}
 	alive, _ := liveTmuxCache.get()
-	if !isConvOnlineInSessions(rows, alive) {
+	if !core.IsConvOnlineInSessions(rows, alive) {
 		return taskboardIdle{}
 	}
 	state := stateForConvInSessions(rows, alive)

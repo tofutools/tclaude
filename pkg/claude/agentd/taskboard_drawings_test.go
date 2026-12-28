@@ -31,15 +31,15 @@ func TestTaskboardDrawingRefCapsTheIDsItLists(t *testing.T) {
 	for i, id := range many {
 		reversed[len(many)-1-i] = id
 	}
-	assert.True(t, big.sameSelection(newTaskboardDrawingRef("arch", 4, reversed, nil, crop)), "the same pick, in any order, is the same part")
-	assert.False(t, big.sameSelection(newTaskboardDrawingRef("arch", 4, many[1:], nil, crop)))
+	assert.True(t, big.SameSelection(newTaskboardDrawingRef("arch", 4, reversed, nil, crop)), "the same pick, in any order, is the same part")
+	assert.False(t, big.SameSelection(newTaskboardDrawingRef("arch", 4, many[1:], nil, crop)))
 
 	small := newTaskboardDrawingRef("arch", 3, []string{"b", "a"}, nil, crop)
 	assert.Equal(t, []string{"b", "a"}, small.Elements)
-	assert.True(t, small.sameSelection(newTaskboardDrawingRef("arch", 5, []string{"a", "b"}, nil, crop)))
-	assert.False(t, small.sameSelection(newTaskboardDrawingRef("arch", 5, nil, nil, crop)), "a part is not the whole board")
+	assert.True(t, small.SameSelection(newTaskboardDrawingRef("arch", 5, []string{"a", "b"}, nil, crop)))
+	assert.False(t, small.SameSelection(newTaskboardDrawingRef("arch", 5, nil, nil, crop)), "a part is not the whole board")
 	region := &drawingboard.Box{X: 1, Width: 5, Height: 5}
-	assert.False(t, newTaskboardDrawingRef("arch", 1, nil, region, crop).sameSelection(newTaskboardDrawingRef("arch", 1, nil, nil, crop)))
+	assert.False(t, newTaskboardDrawingRef("arch", 1, nil, region, crop).SameSelection(newTaskboardDrawingRef("arch", 1, nil, nil, crop)))
 }
 
 // An export whose context ends while every render slot is taken (a peer's,

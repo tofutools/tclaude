@@ -7,16 +7,9 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
-
-// linkReach is what a link needs beside its own settings to carry something.
-type linkReach struct {
-	trusted bool // the other machine is
-	group   bool // the group here is there, and not archived
-	shared  bool // that group is visible to the machine; only a link into it needs that
-	chat    bool // the chat is used across machines
-}
 
 // linkCarriage is what this machine's half of a link carries, and if nothing, why: one of the
 // words below.
@@ -38,18 +31,18 @@ const (
 // carriageOf decides what a link carries. Those who let mail and chat through ask it
 // (groupLinkSenderAllowed, inboundGroupLink, chatLinkOpens, chatLinkToMachine), and so do all who
 // tell the operator of a link.
-func carriageOf(l *db.FederationGroupLink, r linkReach) linkCarriage {
+func carriageOf(l *db.FederationGroupLink, r core.LinkReach) linkCarriage {
 	why := ""
 	switch {
 	case l.LocalState != "active":
 		why = linkNotActive
 	case l.RemoteState == "revoked":
 		why = linkNotActive
-	case !r.trusted:
+	case !r.Trusted:
 		why = linkUntrusted
-	case !r.group:
+	case !r.Group:
 		why = linkNoGroup
-	case l.Direction == "in" && !r.shared:
+	case l.Direction == "in" && !r.Shared:
 		why = linkUnshared
 	case l.RemoteState != "active":
 		why = linkUnconfirmed
@@ -59,7 +52,7 @@ func carriageOf(l *db.FederationGroupLink, r linkReach) linkCarriage {
 	if why != "" {
 		return linkCarriage{Why: why}
 	}
-	return linkCarriage{Messages: true, Channels: r.chat && !l.ChannelsOff && l.ChannelsTold}
+	return linkCarriage{Messages: true, Channels: r.Chat && !l.ChannelsOff && l.ChannelsTold}
 }
 
 // linkCarries is what a link carries now.
@@ -72,7 +65,7 @@ func linkCarries(l *db.FederationGroupLink) (linkCarriage, error) {
 	if err != nil {
 		return linkCarriage{}, err
 	}
-	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chatMachinesOn()}), nil
+	return carriageOf(l, core.LinkReach{Trusted: peer != nil, Group: g != nil && !g.IsArchived(), Shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), Chat: chatMachinesOn()}), nil
 }
 
 // linkOnceTold is the link as it is once the operator was told of it, which is what they are told.
@@ -95,7 +88,7 @@ func linkRests(l *db.FederationGroupLink, peer *db.FederationPeer, group string,
 	}
 	shared := grants.allows(l.Peer, l.LocalGroupID, "") // reads the group too
 	g := grants.groups[l.LocalGroupID]
-	switch carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: shared}).Why {
+	switch carriageOf(l, core.LinkReach{Trusted: peer != nil, Group: g != nil && !g.IsArchived(), Shared: shared}).Why {
 	case linkUntrusted:
 		return machine + " isn't trusted"
 	case linkNoGroup:
@@ -143,12 +136,12 @@ func linksStanding(peer string, plan *db.FederationNodeProfilePlan) ([]linkStand
 		if g == nil || g.IsArchived() {
 			continue
 		}
-		reach := linkReach{trusted: true, group: true, shared: true, chat: chat}
+		reach := core.LinkReach{Trusted: true, Group: true, Shared: true, Chat: chat}
 		unrestricted := carriageOf(l, reach)
 		if unrestricted.Why == linkNotActive {
 			continue
 		}
-		reach.shared = fedExplicitGroupGrant(grants, g.ID, "") != nil
+		reach.Shared = fedExplicitGroupGrant(grants, g.ID, "") != nil
 		out = append(out, linkStanding{ID: l.ID, Group: g.Name, RemoteGroup: proto.SafeName(l.RemoteGroupName, false), Direction: l.Direction,
 			Restricted: carriageOf(l, reach), Unrestricted: unrestricted})
 	}

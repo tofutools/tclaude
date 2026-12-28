@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Moving or cloning a task to another group of this node (tcl-0r0obl,
@@ -26,15 +27,15 @@ import (
 
 // taskboardTransferResult is the route's answer.
 type taskboardTransferResult struct {
-	Task              taskboardTaskView `json:"task"`
-	Group             string            `json:"group"`
-	From              string            `json:"from"`
-	Clone             bool              `json:"clone"`
-	DroppedDeps       []string          `json:"dropped_deps,omitempty"`
-	DroppedDependents []string          `json:"dropped_dependents,omitempty"`
-	Unassigned        string            `json:"unassigned,omitempty"`
+	Task              core.TaskboardTaskView `json:"task"`
+	Group             string                 `json:"group"`
+	From              string                 `json:"from"`
+	Clone             bool                   `json:"clone"`
+	DroppedDeps       []string               `json:"dropped_deps,omitempty"`
+	DroppedDependents []string               `json:"dropped_dependents,omitempty"`
+	Unassigned        string                 `json:"unassigned,omitempty"`
 	// Limit is the target board's full lane the move met.
-	Limit *taskboardLimitNote `json:"limit,omitempty"`
+	Limit *core.TaskboardLimitNote `json:"limit,omitempty"`
 }
 
 // POST /v1/taskboard/tasks/{id}/move-to-group {"group": "<name>", "clone":
@@ -87,7 +88,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	if !requireGroupActive(w, target) || !requireTaskboardTransfer(w, r, t, g, target, body.Clone) {
 		return
 	}
-	setAuditGroup(r, target.Name)
+	core.SetAuditGroup(r, target.Name)
 	actor := taskboardActor(r)
 	if body.Clone {
 		// The clone shares the original's files: the rows are copied, the
@@ -323,7 +324,7 @@ func handleTaskboardTransferIn(w http.ResponseWriter, r *http.Request, g *db.Age
 		writeTaskboardError(w, err)
 		return
 	}
-	setAuditGroup(r, g.Name)
+	core.SetAuditGroup(r, g.Name)
 	setAuditDetail(r, fmt.Sprintf("%s%s as %s", verb, body.Origin.String(), out.ID))
 	writeTaskboardTask(w, r, http.StatusCreated, g, out)
 }

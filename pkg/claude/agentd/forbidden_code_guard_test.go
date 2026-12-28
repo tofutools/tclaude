@@ -2,9 +2,7 @@ package agentd
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,9 +24,10 @@ import (
 //     run records (managedIdentityFailureKind).
 //
 // The guard matches the one-line form a handler writes a 403 in
-// (writeError(w, http.StatusForbidden, "code", ...)). A 403 built another way
-// (a keyed spawnFailure literal, a code in a variable, a split argument list)
-// is not seen; it is a drift tripwire, not a proof.
+// (writeError(w, http.StatusForbidden, "code", ...)) and that of a spawnFailure
+// (Status: http.StatusForbidden, Kind: "code"). A 403 built another way (a code
+// in a variable, a split argument list) is not seen; it is a drift tripwire,
+// not a proof.
 var forbiddenGenericCodeSites = map[string]int{
 	// The peer Config tab (config_remote.go) answers peers, like the node
 	// update and service routes.
@@ -54,14 +53,9 @@ var forbiddenGenericCodeSites = map[string]int{
 }
 
 func TestForbiddenResponsesDoNotUseAGenericCode(t *testing.T) {
-	generic := regexp.MustCompile(`(http\.StatusForbidden|\b403), "(forbidden|denied|permission_denied)"`)
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
+	generic := regexp.MustCompile(`(http\.StatusForbidden|\b403), (?:Kind: )?"(forbidden|denied|permission_denied)"`)
 	got := map[string]int{}
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
+	for _, file := range daemonSourceFiles(t) {
 		data, err := os.ReadFile(file)
 		require.NoError(t, err)
 		if n := len(generic.FindAllIndex(data, -1)); n > 0 {

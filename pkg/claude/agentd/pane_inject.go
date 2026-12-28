@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -301,7 +302,7 @@ func injectOpenCodeSlashCommand(sess *db.SessionRow, line, followUp, reason stri
 func openCodeControlInputBlocked(status string) bool {
 	return status == session.StatusWorking ||
 		status == session.StatusRunning ||
-		isAwaitingHumanInput(status)
+		core.IsAwaitingHumanInput(status)
 }
 
 // paneInjectMu guards paneInjectLocks. paneInjectLocks holds one mutex
@@ -486,7 +487,7 @@ func injectSignalExitSerializedBy(lockTarget, tmuxTarget string, keys []string) 
 	}
 	defer mu.Unlock()
 	return paneinput.WithLock(tmuxTarget, paneinput.Options{
-		Run:         runTmuxCommand,
+		Run:         core.RunTmuxCommand,
 		CapturePane: captureInputPane,
 		LockTimeout: paneInjectLockTimeout,
 		LockID:      lockTarget,
@@ -513,7 +514,7 @@ func injectTextAndSubmitWithOptions(lockTarget, tmuxTarget, text string, forceBr
 	}
 	defer mu.Unlock()
 	return paneinput.InjectTextAndSubmit(tmuxTarget, text, paneinput.Options{
-		Run:                 runTmuxCommand,
+		Run:                 core.RunTmuxCommand,
 		CapturePane:         captureInputPane,
 		SettleDelay:         injectSettleDelay,
 		SettleDelaySet:      true,
@@ -564,7 +565,7 @@ func injectMenuToggle(tmuxTarget, toggle string, menuKeys []string, confirmDelay
 	}
 	defer mu.Unlock()
 	return paneinput.WithLock(tmuxTarget, paneinput.Options{
-		Run:         runTmuxCommand,
+		Run:         core.RunTmuxCommand,
 		CapturePane: captureInputPane,
 		LockTimeout: paneInjectLockTimeout,
 	}, func(run paneinput.Runner, target string) error {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A peer's human-notification attachments in this node's dashboard (the fused
@@ -50,10 +51,6 @@ import (
 //	GET /api/peer-message-export/{node}/{message}[?attachments=1]
 //	    local-only: a peer's notification as this node's export route serves
 //	    its own, the zip assembled here from the peer's parts and chunks.
-
-// peerAttachmentChunk is the most a chunk carries: base64 and the JSON
-// envelope must stay under fedPeerViewResponseBodyLimit.
-const peerAttachmentChunk = 4 << 20
 
 type humanAttachmentChunk struct {
 	Filename    string `json:"filename"`
@@ -158,7 +155,7 @@ func serveAttachmentChunk(w http.ResponseWriter, r *http.Request, negativeIDs bo
 		writeError(w, http.StatusBadRequest, "invalid_arg", "message, attachment and offset are required")
 		return
 	}
-	length := int64(peerAttachmentChunk)
+	length := int64(core.PeerAttachmentChunk)
 	if v := q.Get("length"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n < 0 {
@@ -189,29 +186,10 @@ func serveAttachmentChunk(w http.ResponseWriter, r *http.Request, negativeIDs bo
 		return
 	}
 	contentType := a.ContentType
-	if mediaType := humanMessageAttachmentMediaType(a); mediaType != "" {
+	if mediaType := core.HumanMessageAttachmentMediaType(a); mediaType != "" {
 		contentType = mediaType
 	}
 	writeJSON(w, http.StatusOK, humanAttachmentChunk{Filename: a.Filename, ContentType: contentType, Size: size, Offset: offset, Data: data})
-}
-
-// peerAttachmentType narrows a peer-declared type to what the dashboard can
-// show inline without running it: raster images, video, audio and plain text.
-// Anything else is served as an opaque download.
-func peerAttachmentType(declared string) string {
-	media, _, err := mime.ParseMediaType(declared)
-	if err != nil {
-		return "application/octet-stream"
-	}
-	switch {
-	case media == "image/svg+xml":
-		return "application/octet-stream"
-	case strings.HasPrefix(media, "image/"), strings.HasPrefix(media, "video/"), strings.HasPrefix(media, "audio/"):
-		return media
-	case strings.HasPrefix(media, "text/"):
-		return "text/plain; charset=utf-8"
-	}
-	return "application/octet-stream"
 }
 
 // peerAttachmentReader reads a peer's attachment through chunk requests. It
@@ -298,11 +276,11 @@ var fetchPeerMessageExportParts = func(ctx context.Context, peer *db.FederationP
 func peerViewGetJSON(ctx context.Context, peer *db.FederationPeer, uri string, out any) (int, error) {
 	rt := currentFederation()
 	if rt == nil {
-		return http.StatusBadGateway, errPeerViewOffline
+		return http.StatusBadGateway, core.ErrPeerViewOffline
 	}
 	reply, err := exchangePeerView(ctx, rt, peer, fedPeerViewRequest{Method: http.MethodGet, URI: uri, Header: http.Header{}})
 	if err != nil {
-		if errors.Is(err, errPeerViewBusy) {
+		if errors.Is(err, core.ErrPeerViewBusy) {
 			return http.StatusServiceUnavailable, err
 		}
 		if errors.Is(err, errPeerViewTimeout) {
@@ -310,7 +288,7 @@ func peerViewGetJSON(ctx context.Context, peer *db.FederationPeer, uri string, o
 		}
 		return http.StatusBadGateway, err
 	}
-	if !validPeerViewReply(reply) {
+	if !core.ValidPeerViewReply(reply) {
 		return http.StatusBadGateway, errors.New("peer returned an invalid response")
 	}
 	if reply.Status != http.StatusOK {
@@ -358,7 +336,7 @@ func handleDashboardPeerMessageExport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), fedPeerViewTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), core.FedPeerViewTimeout)
 	parts, status, err := fetchPeerMessageExportParts(ctx, peer, messageID)
 	cancel()
 	if err != nil {
@@ -376,7 +354,7 @@ func handleDashboardPeerMessageExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fetch := func(attachmentID, offset, length int64) (humanAttachmentChunk, error) {
-		ctx, cancel := context.WithTimeout(r.Context(), fedPeerViewTimeout)
+		ctx, cancel := context.WithTimeout(r.Context(), core.FedPeerViewTimeout)
 		defer cancel()
 		c, _, err := fetchPeerAttachmentChunk(ctx, peer, messageID, attachmentID, offset, length)
 		return c, err
@@ -391,7 +369,7 @@ func handleDashboardPeerMessageExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		readers[i] = &peerAttachmentReader{first: first, fetch: func(offset int64) (humanAttachmentChunk, error) {
-			return fetch(f.AttachmentID, offset, peerAttachmentChunk)
+			return fetch(f.AttachmentID, offset, core.PeerAttachmentChunk)
 		}}
 	}
 	w.Header().Set("Content-Type", "application/zip")
@@ -460,7 +438,7 @@ func servePeerAttachment(w http.ResponseWriter, r *http.Request, negativeIDs boo
 	// Each chunk gets the peer view's own timeout; a whole large file may take
 	// longer than one exchange.
 	fetch := func(offset, length int64) (humanAttachmentChunk, int, error) {
-		ctx, cancel := context.WithTimeout(r.Context(), fedPeerViewTimeout)
+		ctx, cancel := context.WithTimeout(r.Context(), core.FedPeerViewTimeout)
 		defer cancel()
 		return fetchChunk(ctx, peer, messageID, attachmentID, offset, length)
 	}
@@ -472,10 +450,10 @@ func servePeerAttachment(w http.ResponseWriter, r *http.Request, negativeIDs boo
 		return
 	}
 	reader := &peerAttachmentReader{first: first, fetch: func(offset int64) (humanAttachmentChunk, error) {
-		c, _, err := fetch(offset, peerAttachmentChunk)
+		c, _, err := fetch(offset, core.PeerAttachmentChunk)
 		return c, err
 	}}
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": first.Filename}))
-	w.Header().Set("Content-Type", peerAttachmentType(first.ContentType))
+	w.Header().Set("Content-Type", core.PeerAttachmentType(first.ContentType))
 	http.ServeContent(w, r, "", time.Time{}, reader)
 }

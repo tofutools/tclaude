@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // inboxStatusMax bounds what one answer lists.
@@ -86,7 +86,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	lines := []string{}
 	listed := map[string]bool{}
 	for _, i := range items {
-		lines = append(lines, i.line(noticeNow()))
+		lines = append(lines, i.line(core.NoticeNow()))
 		listed[i.Channel] = true
 	}
 	// What is new in channels and not meant for the agent. It is told of the rest.
@@ -133,7 +133,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			one := inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts, Threads: []inboxStatusThread{},
-				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))}
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", core.ChatShellArg(chatAddress(c)))}
 			for _, t := range threads[id] {
 				one.Threads = append(one.Threads, inboxStatusThreadOf(t, one.Read))
 				one.ThreadCount, one.ThreadsWithYou = t.Threads, t.Yours
@@ -154,21 +154,9 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				out["prs_over"] = over
 			}
 		}
-		if status := operatorStatus(); status != nil {
-			out["operator"] = map[string]any{"name": operatorCalled(), "status": status}
+		if status := core.OperatorStatus(); status != nil {
+			out["operator"] = map[string]any{"name": core.OperatorCalled(), "status": status}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// chatShellArg quotes an address for a command line, when a group's name needs it.
-func chatShellArg(s string) string {
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune(":/-_.", r):
-		default:
-			return clcommon.ShellQuoteArg(s)
-		}
-	}
-	return s
 }

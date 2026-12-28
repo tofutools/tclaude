@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -18,7 +19,7 @@ func groupLinkSenderAllowed(r *http.Request, conv string, l db.FederationGroupLi
 	g, err := db.GetAgentGroupByID(l.LocalGroupID)
 	// A link that carries no messages authorizes no send. Explicit grants are checked elsewhere,
 	// and the trust in the machine by whoever sends.
-	if err != nil || !carriageOf(&l, linkReach{trusted: true, group: g != nil && !g.IsArchived()}).Messages {
+	if err != nil || !carriageOf(&l, core.LinkReach{Trusted: true, Group: g != nil && !g.IsArchived()}).Messages {
 		return false
 	}
 	if conv == "" {
@@ -123,7 +124,7 @@ func remoteLinkJSON(groupID int64, dir string, names map[int64]string) []linkJSO
 			from, to = to, from
 		}
 		visible, messaging := !l.MembersHidden, !l.MessagingOff
-		out = append(out, linkJSON{Messaging: &messaging, ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible, Channels: remoteLinkChannelsShown(&l), Rests: linkRests(&l, peer, names[l.LocalGroupID], grants)})
+		out = append(out, linkJSON{Messaging: &messaging, ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible, Channels: core.RemoteLinkChannelsShown(&l), Rests: linkRests(&l, peer, names[l.LocalGroupID], grants)})
 	}
 	return out
 }

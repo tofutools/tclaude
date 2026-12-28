@@ -106,7 +106,7 @@ func handleFederationOfferConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "spool", err.Error())
 		return
 	}
-	row, err := queueFederatedEnvelope(fedOutgoing{envelopeID: d.ID, peer: peer, kind: proto.KindBundleOffer, toLabel: peerDisplay(peer), subject: "config offer " + d.ID, preview: d.Summary, ttl: time.Until(d.ExpiresAt), payload: d})
+	row, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: d.ID, Peer: peer, Kind: proto.KindBundleOffer, ToLabel: peerDisplay(peer), Subject: "config offer " + d.ID, Preview: d.Summary, Ttl: time.Until(d.ExpiresAt), Payload: d})
 	if err != nil {
 		cleanup()
 		writeFedErr(w, err)
@@ -309,7 +309,7 @@ func queueBundleResult(o *db.FederationBundleOffer, state string) {
 		_ = db.MarkFederationBundleResultQueued(o.Peer, o.Descriptor.ID)
 		return
 	}
-	_, err = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: peer, kind: proto.KindBundleResult, toLabel: peerDisplay(peer), inReplyTo: o.Descriptor.ID, subject: o.Descriptor.Type + " offer " + state, preview: o.Descriptor.ID, ttl: bundletransfer.DefaultTTL, payload: bundletransfer.Result{Offer: o.Descriptor.ID, State: state}})
+	_, err = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: peer, Kind: proto.KindBundleResult, ToLabel: peerDisplay(peer), InReplyTo: o.Descriptor.ID, Subject: o.Descriptor.Type + " offer " + state, Preview: o.Descriptor.ID, Ttl: bundletransfer.DefaultTTL, Payload: bundletransfer.Result{Offer: o.Descriptor.ID, State: state}})
 	if err == nil {
 		_ = db.MarkFederationBundleResultQueued(o.Peer, o.Descriptor.ID)
 	}

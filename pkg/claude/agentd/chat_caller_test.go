@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,11 +14,9 @@ import (
 
 func daemonSources(t *testing.T) map[string]string {
 	t.Helper()
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
 	out := map[string]string{}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || strings.HasPrefix(f, "testonly_") {
+	for _, f := range daemonSourceFiles(t) {
+		if strings.HasPrefix(f, "testonly_") {
 			continue
 		}
 		raw, err := os.ReadFile(f)

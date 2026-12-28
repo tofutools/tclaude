@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -28,9 +29,7 @@ const (
 	chatPeerPostsPerMinute = 20
 	chatPeerPostsPerDay    = 1000
 	chatPeerBytesPerDay    = 16 << 20
-	// chatPeerPostBodyLimit holds a post of 64 KiB with JSON's escapes.
-	chatPeerPostBodyLimit = 400 << 10
-	chatPeerReactsPerDay  = 1000
+	chatPeerReactsPerDay   = 1000
 	// A search, or a page with a filter, costs more than a page: so many at once, and so long each.
 	chatPeerSearchesAtOnce = 2
 )
@@ -425,7 +424,7 @@ func (l *chatPeerDays) allow(by chatCaller) bool {
 	from, _ := db.ParseChatElsewhere(by.ID)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	day, now := l.days[from.Machine], perMinuteNow()
+	day, now := l.days[from.Machine], core.PerMinuteNow()
 	if now.Sub(day.since) >= 24*time.Hour {
 		day = chatPeerDay{since: now}
 	}
@@ -462,12 +461,12 @@ func chatPeerMayStore(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 
 // chatPeerMayWake holds what a post from another machine wakes to the limits of mail from there.
 func chatPeerMayWake(w http.ResponseWriter, machine string, wakes int) bool {
-	if wakes > fedInboundMailPerMinute {
-		writeError(w, http.StatusConflict, "too_many_wakes", fmt.Sprintf("a post from another machine reaches %d agents at most, and this one would reach more; nothing is stored, name fewer", fedInboundMailPerMinute))
+	if wakes > core.FedInboundMailPerMinute {
+		writeError(w, http.StatusConflict, "too_many_wakes", fmt.Sprintf("a post from another machine reaches %d agents at most, and this one would reach more; nothing is stored, name fewer", core.FedInboundMailPerMinute))
 		return false
 	}
 	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(machine, wakes) {
-		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", fedInboundMailPerMinute), time.Minute)
+		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", core.FedInboundMailPerMinute), time.Minute)
 		return false
 	}
 	return true
@@ -480,30 +479,6 @@ const chatMachineLimited = "machine_limited"
 func chatPeerLimited(w http.ResponseWriter, what string, wait time.Duration) {
 	writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": chatMachineLimited, "retry_after_seconds": int(wait / time.Second),
 		"error": "your machine " + what + ", all its agents and its operator together; nothing is stored, try again in " + map[bool]string{true: "a minute", false: "an hour"}[wait <= time.Minute]})
-}
-
-// peerChatPostPath reports whether path is a route that can post: also what becomes of a thread comes
-// with words.
-func peerChatPostPath(path string) bool {
-	group, ok := strings.CutPrefix(path, "/v1/groups/")
-	if ok {
-		posts, isPosts := strings.CutSuffix(group, "/chat/posts")
-		threads, isThreads := strings.CutSuffix(group, "/chat/threads")
-		group, ok = posts, isPosts || isThreads
-		if isThreads {
-			group = threads
-		}
-	}
-	return ok && group != "" && !strings.Contains(group, "/")
-}
-
-// peerChatPiecePath reports whether path is the route that takes a piece of a file.
-func peerChatPiecePath(path string) bool {
-	group, ok := strings.CutPrefix(path, "/v1/groups/")
-	if ok {
-		group, ok = strings.CutSuffix(group, "/chat/files/piece")
-	}
-	return ok && group != "" && !strings.Contains(group, "/")
 }
 
 // chatPeerLimiter counts what each machine asks for in a minute.
@@ -521,5 +496,5 @@ var (
 func (l *chatPeerLimiter) allow(machine string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return allowPerMinute(l.at, machine, l.limit)
+	return core.AllowPerMinute(l.at, machine, l.limit)
 }

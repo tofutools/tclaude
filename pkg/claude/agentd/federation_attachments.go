@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -98,7 +99,7 @@ func fedAttachmentsAllowed(peer, conv string) bool {
 }
 
 func fedAttachmentPeerDir(instance string) string {
-	return filepath.Join(operatorMessageAttachmentsBase, "federation", instance)
+	return filepath.Join(core.OperatorMessageAttachmentsBase, "federation", instance)
 }
 
 // fedAttachmentUsage sums the bytes stored for one peer, each file on disk once.
@@ -147,7 +148,7 @@ func storeMessageAttachments(dir string, atts []proto.AttachmentPayload) ([]db.A
 			_ = os.RemoveAll(dir)
 			return nil, "", err
 		}
-		shareStoredFile(path, int64(len(a.Data)))
+		core.ShareStoredFile(path, int64(len(a.Data)))
 		rows = append(rows, db.AgentMessageAttachment{Filename: name, ContentType: ct, SizeBytes: int64(len(a.Data)), StoragePath: path})
 	}
 	return rows, dir, nil

@@ -14,10 +14,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/filelink"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // File links: a notification can name a file on this machine by its path, and
@@ -50,17 +50,6 @@ const (
 
 	maxFileLinkProofRequestBytes = filelink.MaxPaths*2*6*(1024+256) + 4096
 )
-
-// fileLinkOffer is the challenge in a send's answer. It depends on the text
-// alone.
-type fileLinkOffer struct {
-	// Post is the post in the chat that the proof is for, "" for a notification.
-	Post  string   `json:"post,omitempty"`
-	Nonce string   `json:"nonce"`
-	Paths []string `json:"paths"`
-	// Over are the paths past the limit, which stay plain text.
-	Over []string `json:"over,omitempty"`
-}
 
 type pendingFileLinks struct {
 	sender  string
@@ -95,7 +84,7 @@ var openFileLink = openPinnedPath
 
 // offerFileLinks starts the check of the files body names, or returns nil when
 // it names none. store gets those that passed.
-func offerFileLinks(key, sender, body string, store func([]db.HumanFileLink) error, show func()) *fileLinkOffer {
+func offerFileLinks(key, sender, body string, store func([]db.HumanFileLink) error, show func()) *core.FileLinkOffer {
 	links := filelink.Find(body)
 	paths, over := filelink.Paths(links, filelink.MaxPaths)
 	if len(paths) == 0 {
@@ -132,7 +121,7 @@ func offerFileLinks(key, sender, body string, store func([]db.HumanFileLink) err
 	fileLinks.pending[key] = pendingFileLinks{
 		sender: sender, nonce: nonce, links: links, paths: paths, expires: now.Add(fileLinkNonceTTL), store: store, show: show,
 	}
-	return &fileLinkOffer{Nonce: base64.StdEncoding.EncodeToString(nonce), Paths: paths, Over: over}
+	return &core.FileLinkOffer{Nonce: base64.StdEncoding.EncodeToString(nonce), Paths: paths, Over: over}
 }
 
 func notificationLinksKey(id int64) string { return strconv.FormatInt(id, 10) }
@@ -278,11 +267,11 @@ func pinFileLink(nonce []byte, proof filelink.Proof) (db.HumanFileLink, bool) {
 func fileLinkMediaType(path string, f io.ReaderAt) string {
 	header := make([]byte, 16)
 	n, _ := f.ReadAt(header, 0)
-	switch declaredMediaKind(&db.HumanMessageAttachment{Filename: filepath.Base(path)}) {
+	switch core.DeclaredMediaKind(&db.HumanMessageAttachment{Filename: filepath.Base(path)}) {
 	case "video":
-		return sniffVideoContainer(header[:n])
+		return core.SniffVideoContainer(header[:n])
 	case "audio":
-		return sniffAudioContainer(header[:n])
+		return core.SniffAudioContainer(header[:n])
 	}
 	return ""
 }
@@ -340,7 +329,7 @@ func serveFileLink(w http.ResponseWriter, r *http.Request, link db.HumanFileLink
 	h := w.Header()
 	h.Set("Content-Type", contentType)
 	h.Set("Content-Disposition", mime.FormatMediaType("attachment",
-		map[string]string{"filename": sanitizeAttachmentFilename(filepath.Base(link.Path))}))
+		map[string]string{"filename": core.SanitizeAttachmentFilename(filepath.Base(link.Path))}))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
 	// The pinned size bounds the read, so what is appended meanwhile is not
@@ -361,48 +350,6 @@ func parseHumanFileLinkPath(path string) (messageID int64, index int, ok bool) {
 	return messageID, index, err == nil && index >= 0
 }
 
-// dashboardFileLink is one file link as the dashboard draws it. Start and End
-// count UTF-16 units, as a JavaScript string does.
-type dashboardFileLink struct {
-	Start       int    `json:"start"`
-	End         int    `json:"end"`
-	Label       string `json:"label,omitempty"`
-	Path        string `json:"path"`
-	Filename    string `json:"filename"`
-	SizeBytes   int64  `json:"size_bytes"`
-	URL         string `json:"url"`
-	ContentType string `json:"content_type,omitempty"`
-	Video       bool   `json:"video,omitempty"`
-	Audio       bool   `json:"audio,omitempty"`
-}
-
-func humanFileLinkViews(m *db.HumanMessage) []dashboardFileLink {
-	return fileLinkViews(m.Body, m.FileLinks, "/api/human-messages/"+strconv.FormatInt(m.ID, 10)+"/file-links/")
-}
-
-// fileLinkViews are the links of the text body; url is each one's, without its number.
-func fileLinkViews(body string, links []db.HumanFileLink, url string) []dashboardFileLink {
-	var out []dashboardFileLink
-	units, at := 0, 0
-	advance := func(to int) int {
-		for _, r := range body[at:to] {
-			units += utf16.RuneLen(r)
-		}
-		at = to
-		return units
-	}
-	for i, l := range links {
-		if l.Start < at || l.End < l.Start || l.End > len(body) {
-			break
-		}
-		out = append(out, dashboardFileLink{
-			Start: advance(l.Start), End: advance(l.End), Label: l.Label,
-			Path: l.Path, Filename: filepath.Base(l.Path), SizeBytes: l.Size,
-			URL:         url + strconv.Itoa(i),
-			ContentType: l.MediaType,
-			Video:       strings.HasPrefix(l.MediaType, "video/"),
-			Audio:       strings.HasPrefix(l.MediaType, "audio/"),
-		})
-	}
-	return out
+func humanFileLinkViews(m *db.HumanMessage) []core.DashboardFileLink {
+	return core.FileLinkViews(m.Body, m.FileLinks, "/api/human-messages/"+strconv.FormatInt(m.ID, 10)+"/file-links/")
 }

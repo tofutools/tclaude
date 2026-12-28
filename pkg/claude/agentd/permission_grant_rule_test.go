@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // resolveBeforeRules and resolveEffectiveBeforeRules are the resolver from before
@@ -19,7 +20,7 @@ import (
 // without a rule answers.
 func resolveBeforeRules(src permSources, slug string, defaultAllowed bool) permVerdict {
 	if !src.resolvable {
-		return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+		return permVerdict{Resolution: core.PermUndecided, Source: permSourceNone}
 	}
 	if src.externalSteward {
 		if externalStewardRefuses(slug) {
@@ -45,7 +46,7 @@ func resolveBeforeRules(src permSources, slug string, defaultAllowed bool) permV
 	if defaultAllowed {
 		return permVerdict{Resolution: permAllow, Source: permSourceDefault}
 	}
-	return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+	return permVerdict{Resolution: core.PermUndecided, Source: permSourceNone}
 }
 
 func resolveEffectiveBeforeRules(src permSources, slug string, defaultAllowed, umbrellaDefaultAllowed bool) permVerdict {
@@ -66,10 +67,10 @@ func resolveEffectiveBeforeRules(src permSources, slug string, defaultAllowed, u
 	if admin.Source == permSourceSudo && contextFreeResolution(exact) != permAllow {
 		return overSudo(admin)
 	}
-	if exact.Resolution == permUndecided && admin.Resolution == permAllow {
+	if exact.Resolution == core.PermUndecided && admin.Resolution == permAllow {
 		return admin
 	}
-	if exact.Resolution == permAllow && contextFreeResolution(exact) == permUndecided &&
+	if exact.Resolution == permAllow && contextFreeResolution(exact) == core.PermUndecided &&
 		admin.Resolution == permAllow && contextFreeResolution(admin) == permAllow {
 		return admin
 	}

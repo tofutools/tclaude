@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -63,8 +64,8 @@ type chatWaitingThereJSON struct {
 // chatOperatorTexts are the posts that were read for the operator, by the notice's id.
 var chatOperatorTexts = struct {
 	sync.Mutex
-	texts map[int64]*chatThereText
-}{texts: map[int64]*chatThereText{}}
+	texts map[int64]*core.ChatThereText
+}{texts: map[int64]*core.ChatThereText{}}
 
 // chatNoticesForOperator are the notices whose post the operator may read now, questions first and
 // then the newest first. It asks no other machine.
@@ -90,20 +91,20 @@ func chatNoticesForOperator() ([]db.ChatNoticeThere, error) {
 
 // chatOperatorNotice is a notice with what was read of its post within the last minute.
 func chatOperatorNotice(n db.ChatNoticeThere) *chatThereNotice {
-	out := &chatThereNotice{ChatNoticeThere: n, ref: n.Peer, text: &chatThereText{}}
+	out := &chatThereNotice{ChatNoticeThere: n, ref: n.Peer, text: &core.ChatThereText{}}
 	if peer, err := db.GetFederationPeer(n.Peer); err == nil && peer != nil {
-		out.ref = chatMachineRef(peer)
+		out.ref = core.ChatMachineRef(peer)
 	}
 	chatOperatorTexts.Lock()
 	defer chatOperatorTexts.Unlock()
-	if text := chatOperatorTexts.texts[n.ID]; text != nil && noticeNow().Sub(text.at) < chatThereFresh {
+	if text := chatOperatorTexts.texts[n.ID]; text != nil && core.NoticeNow().Sub(text.At) < chatThereFresh {
 		out.text = text
 	}
 	return out
 }
 
 // known: the machine gave the post.
-func (n *chatThereNotice) known() bool { return n.text.address != "" }
+func (n *chatThereNotice) known() bool { return n.text.Address != "" }
 
 func (n *chatThereNotice) link() string {
 	return "/chat/elsewhere/" + url.PathEscape(n.Thread+"~"+n.Channel+"@"+n.ref)
@@ -114,11 +115,11 @@ func (n *chatThereNotice) waiting() chatWaitingThereJSON {
 		Link: n.link(), CreatedAt: rfc3339(n.CreatedAt)}
 	switch {
 	case n.known():
-		out.Group, out.AuthorName, out.Body, out.LeftOut = n.text.group, n.author(), n.text.begin, n.text.leftOut
-	case n.text.silent:
+		out.Group, out.AuthorName, out.Body, out.LeftOut = n.text.Group, n.author(), n.text.Begin, n.text.LeftOut
+	case n.text.Silent:
 		out.Problem, out.Code = n.ref+" doesn't answer", "peer_unreachable"
-	case n.text.refused:
-		out.Problem, out.Code = cmp.Or(n.text.problem, n.ref+" doesn't give the post"), cmp.Or(n.text.code, "not_found")
+	case n.text.Refused:
+		out.Problem, out.Code = cmp.Or(n.text.Problem, n.ref+" doesn't give the post"), cmp.Or(n.text.Code, "not_found")
 	}
 	return out
 }
@@ -132,7 +133,7 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 	byPeer := map[string][]db.ChatNoticeThere{}
 	for _, n := range notices {
 		text := chatOperatorNotice(n).text
-		if len(byPeer[n.Peer]) < chatWaitingThereReads && (text.at.IsZero() || text.silent) {
+		if len(byPeer[n.Peer]) < chatWaitingThereReads && (text.At.IsZero() || text.Silent) {
 			byPeer[n.Peer] = append(byPeer[n.Peer], n)
 		}
 	}
@@ -141,7 +142,7 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 		wg.Go(func() {
 			silent := false
 			for _, n := range mine {
-				text := &chatThereText{silent: true}
+				text := &core.ChatThereText{Silent: true}
 				if !silent {
 					var gone bool
 					var err error
@@ -151,9 +152,9 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 					} else if gone {
 						continue
 					}
-					silent = text.silent
+					silent = text.Silent
 				}
-				if text.ended || text.deleted {
+				if text.Ended || text.Deleted {
 					if _, err := db.DropOperatorChatNotices(n.Peer, []string{n.Post}, true); err != nil {
 						slog.Warn("chat: a notice for the operator could not be dropped", "error", err)
 					}
@@ -162,11 +163,11 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 				if caller.Err() != nil {
 					return // whoever asked is gone, and the machine may be fine
 				}
-				if body := []rune(text.begin); len(body) > chatWaitingThereBody {
-					text.begin = string(body[:chatWaitingThereBody])
-					text.leftOut += len(body) - chatWaitingThereBody
+				if body := []rune(text.Begin); len(body) > chatWaitingThereBody {
+					text.Begin = string(body[:chatWaitingThereBody])
+					text.LeftOut += len(body) - chatWaitingThereBody
 				}
-				text.body, text.at = "", noticeNow()
+				text.Body, text.At = "", core.NoticeNow()
 				chatOperatorTexts.Lock()
 				chatOperatorTexts.texts[n.ID] = text
 				chatOperatorTexts.Unlock()
@@ -176,7 +177,7 @@ func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeT
 	wg.Wait()
 	if len(byPeer) > 0 {
 		// Also when nobody asks for the list again.
-		noticeAfter(chatThereFresh, func() { forgetChatOperatorTextsBut(func(int64) bool { return true }) })
+		core.NoticeAfter(chatThereFresh, func() { forgetChatOperatorTextsBut(func(int64) bool { return true }) })
 	}
 }
 
@@ -192,7 +193,7 @@ func forgetChatOperatorTextsBut(keep func(id int64) bool) {
 	chatOperatorTexts.Lock()
 	defer chatOperatorTexts.Unlock()
 	for id, text := range chatOperatorTexts.texts {
-		if noticeNow().Sub(text.at) >= chatThereFresh || !keep(id) {
+		if core.NoticeNow().Sub(text.At) >= chatThereFresh || !keep(id) {
 			delete(chatOperatorTexts.texts, id)
 		}
 	}

@@ -1,0 +1,101 @@
+package agentd
+
+import (
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"net/http"
+	"time"
+)
+
+// Short names for what agentd uses most of the core.
+
+const PermAgentPR = core.PermAgentPR
+
+const PermChatChannelsCreate = core.PermChatChannelsCreate
+
+const PermChatChannelsCreateUngrouped = core.PermChatChannelsCreateUngrouped
+
+const PermChatChannelsManage = core.PermChatChannelsManage
+
+const PermChatMentionAll = core.PermChatMentionAll
+
+const PermChatPost = core.PermChatPost
+
+const PermChatRead = core.PermChatRead
+
+const PermHumanChatAnswer = core.PermHumanChatAnswer
+
+const PermHumanChatRead = core.PermHumanChatRead
+
+const PermHumanNotify = core.PermHumanNotify
+
+const PermMessageDirect = core.PermMessageDirect
+
+const ScopeDimChannel = core.ScopeDimChannel
+
+const ScopeDimMax = core.ScopeDimMax
+
+const permAllow = core.PermAllow
+
+const permDeny = core.PermDeny
+
+func agentMessageQueueFull(err error) (*db.AgentMessageQueueFullError, bool) {
+	return core.AgentMessageQueueFull(err)
+}
+
+func auditClip(s string, max int) string { return core.AuditClip(s, max) }
+
+func chatEnabled() bool { return core.ChatEnabled() }
+
+func chatMachinesOn() bool { return core.ChatMachinesOn() }
+
+func chatParticipantName(id string) string { return core.ChatParticipantName(id) }
+
+func fedCatalogFor(peer string) (*proto.CatalogPayload, time.Time, error) {
+	return core.FedCatalogFor(peer)
+}
+
+func goBackground(f func()) { core.GoBackground(f) }
+
+func guideText(s string, max int) string { return core.GuideText(s, max) }
+
+func isConvOnline(convID string) bool { return core.IsConvOnline(convID) }
+
+func isConvOnlineIn(convID string, alive map[string]struct{}) bool {
+	return core.IsConvOnlineIn(convID, alive)
+}
+
+func peerDisplay(p *db.FederationPeer) string { return core.PeerDisplay(p) }
+
+func resolveFederationPeerOpt(ref string, allowName bool) (*db.FederationPeer, error) {
+	return core.ResolveFederationPeerOpt(ref, allowName)
+}
+
+func rfc3339(t time.Time) string { return core.Rfc3339(t) }
+
+func setAuditDetail(r *http.Request, detail string) { core.SetAuditDetail(r, detail) }
+
+func setAuditTargetLabel(r *http.Request, label string) { core.SetAuditTargetLabel(r, label) }
+
+func spawnAttachmentsBaseDir() string { return core.SpawnAttachmentsBaseDir() }
+
+func writeError(w http.ResponseWriter, status int, code string, msg string) {
+	core.WriteError(w, status, code, msg)
+}
+
+func writeFedErr(w http.ResponseWriter, err error) { core.WriteFedErr(w, err) }
+
+func writeJSON(w http.ResponseWriter, status int, v any) { core.WriteJSON(w, status, v) }
+
+type PermissionScope = core.PermissionScope
+
+type ScopeDim = core.ScopeDim
+
+type fedOutgoing = core.FedOutgoing
+
+type fedPeerViewRequest = core.FedPeerViewRequest
+
+type prChecksSummary = core.PrChecksSummary
+
+type spawnFailure = core.SpawnFailure

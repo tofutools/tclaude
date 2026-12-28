@@ -80,11 +80,11 @@ func resolveChildSandbox(in childSandboxInput) (sandboxpolicy.Snapshot, *spawnFa
 			var policyErr error
 			effectiveSandbox, policyErr = db.ResolveEffectiveSandboxSnapshot(in.group.ID, in.sandboxProfile)
 			if errors.Is(policyErr, db.ErrSandboxProfileNotFound) {
-				return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile",
-					fmt.Sprintf("sandbox profile %q does not exist", in.sandboxProfile)}
+				return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile",
+					Msg: fmt.Sprintf("sandbox profile %q does not exist", in.sandboxProfile)}
 			}
 			if policyErr != nil {
-				return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile", policyErr.Error()}
+				return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile", Msg: policyErr.Error()}
 			}
 		}
 	}
@@ -108,7 +108,7 @@ type childSandboxParent struct {
 func loadChildSandboxParent(conv string) (*childSandboxParent, *spawnFailure) {
 	stored, err := db.AgentEffectiveSandboxConfigForConv(conv)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", "load parent sandbox snapshot: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load parent sandbox snapshot: " + err.Error()}
 	}
 	return &childSandboxParent{conv: conv, stored: stored}, nil
 }
@@ -135,17 +135,17 @@ func (p *childSandboxParent) contain(launch sandboxpolicy.Snapshot, denies []str
 	overlaid, err := sandboxpolicy.ApplyDenyOverlay(launch, denies)
 	if err != nil {
 		if errors.Is(err, sandboxpolicy.ErrDenyOverlayUnenforced) {
-			return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted", err.Error()}
+			return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted", Msg: err.Error()}
 		}
-		return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusBadRequest, "invalid_sandbox_deny", err.Error()}
+		return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_deny", Msg: err.Error()}
 	}
 	if p == nil {
 		return overlaid, nil
 	}
 	if p.stored == nil {
 		if sandboxpolicy.HasCapabilities(overlaid) {
-			return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-				"this parent predates effective sandbox snapshots and may not inherit custom capabilities; relaunch it under current policy or ask the human to " + humanAsk}
+			return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+				Msg: "this parent predates effective sandbox snapshots and may not inherit custom capabilities; relaunch it under current policy or ask the human to " + humanAsk}
 		}
 		return overlaid, nil
 	}
@@ -154,7 +154,7 @@ func (p *childSandboxParent) contain(launch sandboxpolicy.Snapshot, denies []str
 		return sandboxpolicy.Snapshot{}, fail
 	}
 	if err := sandboxpolicy.RequireContained(bound, overlaid); err != nil {
-		return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted", err.Error()}
+		return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted", Msg: err.Error()}
 	}
 	return overlaid, nil
 }
@@ -222,7 +222,7 @@ func parentSandboxBound(conv string, stored *sandboxpolicy.Snapshot) (sandboxpol
 		return now, nil
 	}
 	if !isRelaunchChainUnusable(err) {
-		return sandboxpolicy.Snapshot{}, &spawnFailure{http.StatusInternalServerError, "io", "resolve the parent's sandbox: " + err.Error()}
+		return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "resolve the parent's sandbox: " + err.Error()}
 	}
 	return unmaterializedAgentDirectories(*stored), nil
 }

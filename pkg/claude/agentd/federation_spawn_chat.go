@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -110,12 +111,12 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 		return nil
 	}
 	if !chatEnabled() {
-		return without(chatIsOff)
+		return without(core.ChatIsOff)
 	}
 	g, err := db.GetAgentGroupByID(req.GroupID)
 	if err == nil && g != nil {
 		r := chatStartRequest(asked.by)
-		var at chatStartPlace
+		var at core.ChatStartPlace
 		if at, err = chatStartPlaceOf(r, asked.by, g, place, false); err == nil {
 			var may bool
 			if may, err = chatStartMayThere(r, asked.by, at, asked); err == nil && may {
@@ -154,7 +155,7 @@ type fedSpawnChatSent struct {
 func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, req fedSpawnSendReq) (*proto.SpawnChatPlace, *fedSpawnChatSent, error) {
 	channel, thread := strings.TrimSpace(req.ChatChannel), strings.TrimSpace(req.ChatThread)
 	if channel != "" && thread != "" {
-		return nil, nil, newFedErr(http.StatusBadRequest, "invalid_arg", "chat_channel or chat_thread, not both: a thread is in its channel")
+		return nil, nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "chat_channel or chat_thread, not both: a thread is in its channel")
 	}
 	if channel == db.ChatStartNone {
 		return nil, nil, nil
@@ -168,10 +169,10 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 		return nil, nil, err
 	}
 	if place.Thread != "" && !db.IsChatPostID(place.Thread) {
-		return nil, nil, newFedErr(http.StatusBadRequest, "invalid_arg", "%s is no thread; use the id of one there, as po_…", proto.SafeName(thread, false))
+		return nil, nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%s is no thread; use the id of one there, as po_…", proto.SafeName(thread, false))
 	}
 	if _, err := fedSpawnChatPlaceIn(place); err != nil {
-		return nil, nil, newFedErr(http.StatusBadRequest, "invalid_arg", "%s", err.Error())
+		return nil, nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%s", err.Error())
 	}
 	direct := func(why string) (*proto.SpawnChatPlace, *fedSpawnChatSent, error) {
 		return nil, &fedSpawnChatSent{Reason: why}, nil
@@ -180,7 +181,7 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 		if channel == "" && thread == "" {
 			return nil, nil, nil
 		}
-		return direct(chatIsOff + " here")
+		return direct(core.ChatIsOff + " here")
 	}
 	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
 		// No route lets another machine ask through this one (peerViewOwnNodeRoute). This holds should one do.
@@ -190,7 +191,7 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 	if err != nil {
 		return nil, nil, err
 	}
-	ref := chatMachineRef(peer)
+	ref := core.ChatMachineRef(peer)
 	if cat == nil || !cat.SpawnThreads {
 		return direct(ref + " takes no threads with a request: its tclaude is too old, or its chat is off")
 	}
@@ -218,13 +219,13 @@ func chatPlaceOnPeer(peer *db.FederationPeer, ref string) (string, error) {
 	if !strings.Contains(ref, "@") {
 		return ref, nil
 	}
-	group, thing, machine, ok := splitChatThere(ref)
+	group, thing, machine, ok := core.SplitChatThere(ref)
 	if ok {
 		is, err := resolveFederationPeerOpt(machine, false)
 		ok = err == nil && is.InstanceID == peer.InstanceID
 	}
 	if !ok {
-		return "", newFedErr(http.StatusBadRequest, "invalid_arg", "%s is not on %s, where the worker is to start; a channel there is plans or ch:group/plans@%s", proto.StripControls(ref), peerDisplay(peer), chatMachineRef(peer))
+		return "", core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%s is not on %s, where the worker is to start; a channel there is plans or ch:group/plans@%s", proto.StripControls(ref), peerDisplay(peer), core.ChatMachineRef(peer))
 	}
 	if group != "" {
 		return "ch:" + group + "/" + thing, nil
@@ -239,7 +240,7 @@ func spawnThreadThere(peer *db.FederationPeer, row *db.FederationOutboxRow, chat
 		return ""
 	}
 	if !db.IsChatPostID(chat.Thread) {
-		return "\n\nIt got the brief directly, without a chat thread. The reason (remote, untrusted): " + cmp.Or(chatOutsideLine(chat.Reason, 300), "none given")
+		return "\n\nIt got the brief directly, without a chat thread. The reason (remote, untrusted): " + cmp.Or(core.ChatOutsideLine(chat.Reason, 300), "none given")
 	}
 	who := db.ChatOperator
 	if row.FromConv != "" {
@@ -250,13 +251,13 @@ func spawnThreadThere(peer *db.FederationPeer, row *db.FederationOutboxRow, chat
 			slog.Warn("federation: that a brief is a thread on another machine could not be kept", "error", err)
 		}
 	}
-	address, where := chat.Thread+"@"+chatMachineRef(peer), ""
-	if channel := chatOutsideLine(chat.Channel, 200); channel != "" {
+	address, where := chat.Thread+"@"+core.ChatMachineRef(peer), ""
+	if channel := core.ChatOutsideLine(chat.Channel, 200); channel != "" {
 		where = " in " + channel + " there"
 	}
 	apart := ""
 	if chat.Reason != "" {
-		apart = " The worker is not in it and got the brief directly. The reason (remote, untrusted): " + chatOutsideLine(chat.Reason, 300)
+		apart = " The worker is not in it and got the brief directly. The reason (remote, untrusted): " + core.ChatOutsideLine(chat.Reason, 300)
 	}
 	return "\n\nThe brief is a chat thread" + where + ", in your name. Read it with `tclaude agent chat thread " + address + "`, and write in it with `tclaude agent message --thread " + address + " \"text\"`." + apart
 }

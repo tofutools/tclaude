@@ -59,7 +59,7 @@ const sandboxImplementationUnavailableKind = "sandbox_implementation_unavailable
 func sandboxImplementationUnavailable(msg string) *spawnFailure {
 	invalidateSandboxToolingPresence()
 	return &spawnFailure{
-		http.StatusUnprocessableEntity, sandboxImplementationUnavailableKind, msg}
+		Status: http.StatusUnprocessableEntity, Kind: sandboxImplementationUnavailableKind, Msg: msg}
 }
 
 // The host-capability predicates are indirected so flow tests can drive both
@@ -155,11 +155,11 @@ func resolveHarnessBuiltinModeFor(
 ) (string, *spawnFailure) {
 	implementation, err := sandboxpolicy.NormalizeImplementation(rawImplementation)
 	if err != nil {
-		return "", &spawnFailure{http.StatusBadRequest, "invalid_sandbox_implementation", err.Error()}
+		return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_implementation", Msg: err.Error()}
 	}
 	mode, err = resolve(h, mode, implementation)
 	if err != nil {
-		return "", &spawnFailure{http.StatusBadRequest, "invalid_sandbox", err.Error()}
+		return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox", Msg: err.Error()}
 	}
 	return mode, nil
 }
@@ -198,8 +198,8 @@ func sandboxImplementationPostureFailure(
 	}
 	h, err := harness.Resolve(harnessOrDefault(harnessName))
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity,
-			"unsupported_sandbox_profile_access", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity,
+			Kind: "unsupported_sandbox_profile_access", Msg: err.Error()}
 	}
 	if err := session.ValidateTclaudeLayerHarnessPosture(h, nil, nil); err != nil {
 		return sandboxCapabilitySpawnFailure(

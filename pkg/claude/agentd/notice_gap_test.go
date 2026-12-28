@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A notice that could not be sent does not end the wait for the one before it, and
@@ -56,7 +57,7 @@ func TestHarnessStarting(t *testing.T) {
 		if x.hook != 0 {
 			sess.LastHook = started.Add(x.hook)
 		}
-		if got := harnessStarting(sess, started.Add(x.now)); got != x.want {
+		if got := core.HarnessStarting(sess, started.Add(x.now)); got != x.want {
 			t.Errorf("%s: %t, want %t", name, got, x.want)
 		}
 	}

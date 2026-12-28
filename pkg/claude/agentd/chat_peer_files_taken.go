@@ -13,12 +13,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Files that a linked machine sends for a post here (chat_files_sent.go is its side). It first
@@ -29,14 +28,11 @@ import (
 // it learns nothing: it sends its own, which is then stored once with the other.
 
 const (
-	// chatTakenPiece is what one request may carry, as an upload between machines.
-	chatTakenPiece      = peerUploadChunk
 	chatPeerTakenPerDay = 1 << 30
 	// chatPeerSentPiecesPerMinute is more than a fast line does.
 	chatPeerSentPiecesPerMinute = 3000
 	// chatPeerKeptBytes is how much of a machine's files is kept on posts here.
 	chatPeerKeptBytes = 512 << 20
-	chatStagedFor     = time.Hour
 	// chatFileMissing is the code when a post names a file that did not come, or went meanwhile.
 	chatFileMissing = "file_missing"
 	// chatStagedMost is how many files of a machine wait for their post.
@@ -59,22 +55,14 @@ func (o chatFileOffer) valid() bool {
 		(o.Size == 0) == (o.SHA256 == chatEmptyHash)
 }
 
-// chatFilesOnTheWayDir has what is being sent: from machines in "in", to them in "out".
-func chatFilesOnTheWayDir(way string) string {
-	return filepath.Join(config.DataDir(), "chat-files-on-the-way", way)
-}
-
 // staged is where a valid offer's file waits for its post.
 func (o chatFileOffer) staged(machine string) string {
 	// Neither has any, being a hash and an id that were checked. This is for CodeQL to see.
 	if strings.Contains(o.SHA256, "..") || strings.Contains(machine, "..") {
 		return ""
 	}
-	return filepath.Join(chatFilesOnTheWayDir("in"), machine, o.SHA256+"-"+strconv.FormatInt(o.Size, 10))
+	return filepath.Join(core.ChatFilesOnTheWayDir("in"), machine, o.SHA256+"-"+strconv.FormatInt(o.Size, 10))
 }
-
-// chatStagedMu is held while a piece is added.
-var chatStagedMu sync.Mutex
 
 func fileSize(path string) int64 {
 	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
@@ -125,13 +113,13 @@ func linkOrCopy(from, to string) error {
 		now := time.Now()
 		return os.Chtimes(to, now, now)
 	}
-	return copyOperatorAttachment(from, to)
+	return core.CopyOperatorAttachment(from, to)
 }
 
 // chatOffersFit refuses files that are none, or too many or too large for a post.
 func chatOffersFit(files []chatFileOffer) error {
-	if len(files) > maxNotifyHumanAttachmentsPerMessage {
-		return fmt.Errorf("a post takes at most %d files", maxNotifyHumanAttachmentsPerMessage)
+	if len(files) > core.MaxNotifyHumanAttachmentsPerMessage {
+		return fmt.Errorf("a post takes at most %d files", core.MaxNotifyHumanAttachmentsPerMessage)
 	}
 	all := int64(0)
 	for _, f := range files {
@@ -171,9 +159,9 @@ func handlePeerChatFileOffer(w http.ResponseWriter, r *http.Request, by chatCall
 	}
 	from, _ := db.ParseChatElsewhere(by.ID)
 	have, missing := []int64{}, int64(0)
-	chatStagedMu.Lock()
-	defer chatStagedMu.Unlock()
-	if staged, _ := os.ReadDir(filepath.Join(chatFilesOnTheWayDir("in"), from.Machine)); len(staged)+len(body.Files) > chatStagedMost {
+	core.ChatStagedMu.Lock()
+	defer core.ChatStagedMu.Unlock()
+	if staged, _ := os.ReadDir(filepath.Join(core.ChatFilesOnTheWayDir("in"), from.Machine)); len(staged)+len(body.Files) > chatStagedMost {
 		chatPeerLimited(w, fmt.Sprintf("has %d files here that wait for their post", len(staged)), time.Hour)
 		return
 	}
@@ -219,7 +207,7 @@ func checkChatFilesFrom(machine string, paths []string, announced int64) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusTooManyRequests, code: chatMachineLimited, message: fmt.Sprintf(
-		"your machine has %s of files on posts here, all its agents and its operator together, of at most %s; delete posts with files that nobody needs", formatAttachmentBytes(used.mine), formatAttachmentBytes(chatPeerKeptMost))}
+		"your machine has %s of files on posts here, all its agents and its operator together, of at most %s; delete posts with files that nobody needs", core.FormatAttachmentBytes(used.mine), core.FormatAttachmentBytes(chatPeerKeptMost))}
 }
 
 // chatPeerKeptMost is chatPeerKeptBytes but in tests.
@@ -239,15 +227,15 @@ func handlePeerChatFilePiece(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusBadRequest, "invalid_arg", "sha256, size and offset are of an offered file")
 		return
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, chatTakenPiece))
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, core.ChatTakenPiece))
 	if err != nil || len(data) == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a piece has 512 KiB at most")
 		return
 	}
 	from, _ := db.ParseChatElsewhere(by.ID)
 	path := file.staged(from.Machine)
-	chatStagedMu.Lock()
-	defer chatStagedMu.Unlock()
+	core.ChatStagedMu.Lock()
+	defer core.ChatStagedMu.Unlock()
 	have := fileSize(path + ".partial")
 	if fileSize(path) == size {
 		have = size
@@ -306,12 +294,12 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 		writeError(w, http.StatusBadRequest, "invalid_arg", cmp.Or(err, errors.New("only another machine sends files so")).Error())
 		return false
 	}
-	f.dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	f.dir = filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
-	chatFilesMu.Lock()
+	core.ChatFilesMu.Lock()
 	f.locked = true
 	used, paths := map[string]bool{}, []string{}
 	for i, o := range f.sent {
@@ -320,7 +308,7 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 			writeError(w, http.StatusConflict, chatFileMissing, "a file of the post is not here, or not any more")
 			return false
 		}
-		name := uniqueAttachmentName(sanitizeExportFilename(o.Name), used)
+		name := core.UniqueAttachmentName(core.SanitizeExportFilename(o.Name), used)
 		used[name] = true
 		path := filepath.Join(f.dir, "file-"+strconv.Itoa(i+1))
 		if err := linkOrCopy(staged, path); err != nil {
@@ -328,7 +316,7 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 			writeError(w, http.StatusInternalServerError, "io", "the files can't be stored")
 			return false
 		}
-		shareStoredFile(path, o.Size)
+		core.ShareStoredFile(path, o.Size)
 		paths = append(paths, path)
 		f.stored = append(f.stored, db.ChatFile{Filename: name, SizeBytes: o.Size, StoragePath: path,
 			ContentType: cmp.Or(mime.TypeByExtension(filepath.Ext(name)), "application/octet-stream")})
@@ -339,28 +327,4 @@ func (f *chatPostFiles) storeSent(w http.ResponseWriter, by chatCaller) bool {
 		return false
 	}
 	return true
-}
-
-// tidyChatFilesOnTheWay removes what was sent for posts that did not come.
-func tidyChatFilesOnTheWay() {
-	for way, after := range map[string]time.Duration{"in": chatStagedFor, "out": 24 * time.Hour} {
-		folders, _ := filepath.Glob(filepath.Join(chatFilesOnTheWayDir(way), "*"))
-		for _, folder := range folders {
-			files, _ := filepath.Glob(filepath.Join(folder, "*"))
-			for _, file := range files {
-				if info, err := os.Lstat(file); err == nil && time.Since(info.ModTime()) > after {
-					_ = os.Remove(file)
-				}
-			}
-			if way == "in" {
-				chatStagedMu.Lock()
-			}
-			if info, err := os.Lstat(folder); err == nil && time.Since(info.ModTime()) > after {
-				_ = os.Remove(folder) // only when empty
-			}
-			if way == "in" {
-				chatStagedMu.Unlock()
-			}
-		}
-	}
 }

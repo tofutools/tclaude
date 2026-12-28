@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A post that is meant for the operator goes to their devices (push.go): a direct
@@ -52,7 +53,7 @@ func (q *chatPushQueue) wait(p chatPush) {
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	p.due = pushClock().Add(chatPushDelay)
+	p.due = core.PushClock().Add(chatPushDelay)
 	q.posts = append(q.posts, p)
 }
 
@@ -113,7 +114,7 @@ func pushChatPost(id string) error {
 	if err != nil {
 		return err
 	}
-	who := strings.TrimSpace(chatShownAuthor(p))
+	who := strings.TrimSpace(core.ChatShownAuthor(p))
 	if who == "" {
 		who = chatParticipantName(p.Author)
 	}

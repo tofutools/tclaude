@@ -20,6 +20,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -28,7 +29,7 @@ import (
 
 const (
 	// chatFilePiece is the most that one answer carries, as peerAttachmentChunk.
-	chatFilePiece = peerAttachmentChunk
+	chatFilePiece = core.PeerAttachmentChunk
 	// chatPeerPiecesPerMinute counts apart from what is read of the posts.
 	chatPeerPiecesPerMinute = 600
 	chatPeerPiecesAtOnce    = 4
@@ -61,7 +62,7 @@ type chatFilesCanJSON struct {
 	MaxFiles    int64 `json:"max_files,omitempty"`
 }
 
-var chatFilesCan = chatFilesCanJSON{Open: true, MaxBytes: chatFileThereMost, MaxAllBytes: chatFileThereMost, MaxFiles: maxNotifyHumanAttachmentsPerMessage}
+var chatFilesCan = chatFilesCanJSON{Open: true, MaxBytes: chatFileThereMost, MaxAllBytes: chatFileThereMost, MaxFiles: core.MaxNotifyHumanAttachmentsPerMessage}
 
 // handlePeerChatFiles lists the files of ?post=, or serves a piece of its ?file=.
 func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
@@ -100,7 +101,7 @@ func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	}
 	a := chatFileAsAttachment(*file)
 	out := chatFilePieceJSON{Filename: a.Filename, ContentType: a.ContentType, Size: info.Size(), Offset: offset}
-	if media := humanMessageAttachmentMediaType(a); media != "" {
+	if media := core.HumanMessageAttachmentMediaType(a); media != "" {
 		out.ContentType = media
 	}
 	if length == 0 {

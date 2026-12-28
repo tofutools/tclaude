@@ -7,14 +7,12 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The chat in a group's export, and deleting it with the group. A group's file takes
 // its open channels as far as the caller can read them, and none of its private
 // channels, direct messages or files.
-
-// exportChatHeader says in the answer to an export what it took of the chat.
-const exportChatHeader = "X-Tclaude-Export-Chat"
 
 // groupChatForExport returns what the export takes of the group's chat, nil for nothing,
 // and what to say about it. Without the chat, and for another machine, it says nothing.
@@ -22,7 +20,7 @@ func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, s
 	if !chatEnabled() || requestFromPeerNode(r) {
 		return nil, "", nil
 	}
-	if queryFalse(r.URL.Query().Get("chat")) {
+	if core.QueryFalse(r.URL.Query().Get("chat")) {
 		return nil, "left out", nil
 	}
 	by, err := chatCallerOf(r)
@@ -113,14 +111,6 @@ func dropOperatorNames(chat *groupexport.Chat) {
 			}
 		}
 	}
-}
-
-// importedChatText is what an import says of the chat it brings, "" for none.
-func importedChatText(exp *groupexport.Export) string {
-	if exp.Chat == nil {
-		return ""
-	}
-	return exp.Chat.Summary()
 }
 
 // requireChatDelete lets only this machine's operator delete a group's chat: it has

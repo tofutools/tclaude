@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -111,7 +112,7 @@ func queueSpawnIfFull(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 		}
 	}
 	if why := spawnNotQueueable(r, c); why != "" {
-		writeError(w, http.StatusConflict, fedCodeNodeBusy, reason+"; this spawn cannot be queued: "+why)
+		writeError(w, http.StatusConflict, core.FedCodeNodeBusy, reason+"; this spawn cannot be queued: "+why)
 		return true
 	}
 	entry := &db.SpawnQueueEntry{GroupID: g.ID, Name: strings.TrimSpace(c.body.Name), ProofDirs: c.proofDirs}
@@ -120,7 +121,7 @@ func queueSpawnIfFull(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, 
 		entry.RequesterKind = db.SpawnRequesterAgent
 		a, err := db.GetAgentByConv(c.spawnerConv)
 		if err != nil || a == nil {
-			writeError(w, http.StatusConflict, fedCodeNodeBusy, reason+"; this spawn cannot be queued: the requesting agent has no stable identity")
+			writeError(w, http.StatusConflict, core.FedCodeNodeBusy, reason+"; this spawn cannot be queued: the requesting agent has no stable identity")
 			return true
 		}
 		entry.RequesterAgent = a.AgentID
@@ -491,7 +492,7 @@ func launchSpawnQueueHead(e *db.SpawnQueueEntry) bool {
 	req = req.WithContext(context.WithValue(req.Context(), reservedAgentIDContextKey{}, reserved))
 	res := serveInternalGroupSpawn(req, g)
 	proof, minted := takeSpawnQueueProof(e.ID)
-	if minted && res.Status >= 300 && !strings.Contains(string(res.Body), spawnUnconfirmedKind) {
+	if minted && res.Status >= 300 && !strings.Contains(string(res.Body), core.SpawnUnconfirmedKind) {
 		// Refused before or by the spawn core, nothing will run there: drop the
 		// markers. A launched or possibly-running child keeps them until
 		// executeSpawn's own cleanup.
@@ -507,7 +508,7 @@ func launchSpawnQueueHead(e *db.SpawnQueueEntry) bool {
 		return true
 	}
 	code, refusal := res.Refusal()
-	if code == fedCodeNodeBusy || code == "node_capacity_unknown" {
+	if code == core.FedCodeNodeBusy || code == "node_capacity_unknown" {
 		// Capacity went between the check and the gate: keep its place, but
 		// only while the queue's own check agrees there is no room. A gate
 		// refusal the head check cannot see would otherwise hold the head of
@@ -526,7 +527,7 @@ func launchSpawnQueueHead(e *db.SpawnQueueEntry) bool {
 	if msg == "" {
 		msg = "HTTP " + strconv.Itoa(res.Status)
 	}
-	if code == spawnUnconfirmedKind {
+	if code == core.SpawnUnconfirmedKind {
 		// The child may still come up; the pending spawn row now tracks it.
 		finishSpawnQueueEntry(e, db.SpawnQueueLaunched, "launch unconfirmed, tracked as a pending spawn: "+msg, reserved)
 		return true

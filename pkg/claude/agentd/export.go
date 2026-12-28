@@ -12,12 +12,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // export.go is the daemon half of the per-agent "📋 summary…" export
@@ -575,7 +575,7 @@ func handleExportSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := sanitizeExportFilename(r.URL.Query().Get("name"))
+	name := core.SanitizeExportFilename(r.URL.Query().Get("name"))
 	contentType := strings.TrimSpace(r.Header.Get("Content-Type"))
 	if contentType == "" {
 		contentType = "application/octet-stream"
@@ -802,35 +802,6 @@ func requireExportJobAccess(w http.ResponseWriter, r *http.Request, job *db.Expo
 		writeUnconfirmed(w, r)
 		return false
 	}
-}
-
-// sanitizeExportFilename reduces a caller-supplied name to a safe base
-// filename: path separators stripped, control characters dropped, length
-// bounded, with a sensible default. The result is only ever joined under the
-// per-job directory, so this is defence-in-depth against traversal.
-func sanitizeExportFilename(name string) string {
-	name = strings.TrimSpace(name)
-	// Take the base only — kill any directory components (incl. Windows "\").
-	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	// Drop path separators, NUL, control chars, and the quote/semicolon that
-	// would break the Content-Disposition header this name is interpolated into.
-	name = strings.Map(func(r rune) rune {
-		if r == '/' || r == 0 || r == '"' || r == ';' || unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, name)
-	name = strings.TrimSpace(name)
-	// Reject the path-y leftovers Base can return for degenerate input.
-	if name == "" || name == "." || name == ".." {
-		return "export.zip"
-	}
-	// Bound the length on rune boundaries so truncation never splits a
-	// multi-byte character into invalid UTF-8.
-	if r := []rune(name); len(r) > 200 {
-		name = string(r[:200])
-	}
-	return name
 }
 
 // --- cleanup sweep ---

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
@@ -191,7 +192,7 @@ func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedTh
 			row.UpdatedByName = names[t.UpdatedBy]
 		}
 		if p := t.Last; p != nil {
-			row.Last = &chatLastAnswerJSON{ID: p.ID, Author: p.Author, AuthorName: chatShownAuthor(p), FromMachine: chatOperatorMachine(p), Outside: chatFromOutside(p), Body: p.Body,
+			row.Last = &chatLastAnswerJSON{ID: p.ID, Author: p.Author, AuthorName: core.ChatShownAuthor(p), FromMachine: core.ChatOperatorMachine(p), Outside: core.ChatFromOutside(p), Body: p.Body,
 				CreatedAt: rfc3339(p.CreatedAt), DeletedAt: rfc3339(p.DeletedAt)}
 			if text := []rune(p.Body); len(text) > chatThreadListLast {
 				row.Last.Body = string(text[:chatThreadListLast]) + "…"

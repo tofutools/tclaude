@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -16,7 +17,7 @@ import (
 
 const (
 	// wholePostMaxChars leaves room for the line at the top.
-	wholePostMaxChars = wholeMailMaxChars - 1024
+	wholePostMaxChars = core.WholeMailMaxChars - 1024
 	// wholeThreadPosts is how many answers of a thread are looked at, at most.
 	wholeThreadPosts = 200
 )
@@ -36,7 +37,7 @@ func (m *chatWakeMessage) runsTclaude() harness.Runs {
 
 // chatPastesWhole says whether what a post says can be given to such an agent.
 func chatPastesWhole(text string) bool {
-	return pasteSafe(text) && utf8.RuneCountInString(text) <= wholePostMaxChars
+	return core.PasteSafe(text) && utf8.RuneCountInString(text) <= wholePostMaxChars
 }
 
 // chatWhole is what such an agent gets of the posts and of the thread before them.
@@ -58,7 +59,7 @@ func (m *chatWakeMessage) wholeNudge(messageID int64, head string, runs harness.
 	case m.silent:
 		head += chatCannotAnswerThere
 	case m.why == db.ChatWakeProposed:
-		head += "; confirm " + chatConfirmWith(m.thread)
+		head += "; confirm " + core.ChatConfirmWith(m.thread)
 	default:
 		head += fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"", messageID)
 	}
@@ -97,7 +98,7 @@ func (m *chatWakeMessage) whole() (w chatWhole, err error) {
 	for i := len(all) - 1; i >= 0; i-- {
 		text := strings.TrimSpace(unixLines(texts[i]))
 		size := utf8.RuneCountInString(text) + 2
-		if !pasteSafe(text) || size-2 > room {
+		if !core.PasteSafe(text) || size-2 > room {
 			left++
 			continue
 		}
@@ -169,7 +170,7 @@ func (m *chatWakeMessage) addEarlier(w *chatWhole, room int) error {
 	add := func(i int) bool {
 		// Indented, so that no text can pass for another author's post.
 		text := chatPasteAuthor(posts[i]) + ":\n  " + strings.ReplaceAll(unixLines(texts[i]), "\n", "\n  ")
-		if !pasteSafe(text) {
+		if !core.PasteSafe(text) {
 			return true
 		}
 		if size := utf8.RuneCountInString(text) + 2; size <= room {

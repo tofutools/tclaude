@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/drawingboard"
 )
 
@@ -40,28 +41,6 @@ import (
 
 const taskboardDrawingBodyLimit = drawingBoardExportBodyLimit + 64<<10
 
-// taskboardDrawingRef is a drawing file's reference back to its board, as
-// stored (db GroupTaskAttachment.Drawing) and on the wire.
-type taskboardDrawingRef struct {
-	Board string `json:"board"`
-	// Node is the linked node the board is on (its instance ID), empty for
-	// this node's own.
-	Node    string `json:"node,omitempty"`
-	Version int64  `json:"version"`
-	// Elements is the ids the export picked, when there are at most
-	// taskboardDrawingRefMaxElements of them; a bigger pick keeps only its
-	// count and digest, since the reference rides on every board view.
-	Elements     []string `json:"elements,omitempty"`
-	ElementCount int      `json:"element_count,omitempty"`
-	// Selection is a digest of the picked ids, sorted: what tells two
-	// exports of the same part apart from others.
-	Selection string            `json:"selection,omitempty"`
-	Region    *drawingboard.Box `json:"region,omitempty"`
-	// Crop is the part of the board the image shows, for opening the board
-	// there.
-	Crop drawingboard.Box `json:"crop"`
-}
-
 // taskboardDrawingRefMaxElements bounds the ids a stored reference lists.
 const taskboardDrawingRefMaxElements = 200
 
@@ -79,8 +58,8 @@ func selectionDigest(ids []string) string {
 
 // newTaskboardDrawingRef is the reference stored for an export of elements
 // (or region) of board at version, showing crop.
-func newTaskboardDrawingRef(board string, version int64, elements []string, region *drawingboard.Box, crop drawingboard.Box) taskboardDrawingRef {
-	d := taskboardDrawingRef{Board: board, Version: version, Region: region, Crop: crop,
+func newTaskboardDrawingRef(board string, version int64, elements []string, region *drawingboard.Box, crop drawingboard.Box) core.TaskboardDrawingRef {
+	d := core.TaskboardDrawingRef{Board: board, Version: version, Region: region, Crop: crop,
 		ElementCount: len(elements), Selection: selectionDigest(elements)}
 	if len(elements) <= taskboardDrawingRefMaxElements {
 		d.Elements = elements
@@ -88,23 +67,10 @@ func newTaskboardDrawingRef(board string, version int64, elements []string, regi
 	return d
 }
 
-// sameSelection says two references export the same part of the same board.
-func (d taskboardDrawingRef) sameSelection(o taskboardDrawingRef) bool {
-	if d.Board != o.Board || d.Node != o.Node || d.Selection != o.Selection {
-		return false
-	}
-	switch {
-	case d.Region == nil || o.Region == nil:
-		return d.Region == nil && o.Region == nil
-	default:
-		return *d.Region == *o.Region
-	}
-}
-
-func drawingRefOf(a db.GroupTaskAttachment) (taskboardDrawingRef, bool) {
-	var d taskboardDrawingRef
+func drawingRefOf(a db.GroupTaskAttachment) (core.TaskboardDrawingRef, bool) {
+	var d core.TaskboardDrawingRef
 	if a.Drawing == "" || json.Unmarshal([]byte(a.Drawing), &d) != nil || d.Board == "" {
-		return taskboardDrawingRef{}, false
+		return core.TaskboardDrawingRef{}, false
 	}
 	return d, true
 }
@@ -281,7 +247,7 @@ func handleTaskboardDrawing(w http.ResponseWriter, r *http.Request, t *db.GroupT
 			return
 		}
 		for _, a := range own {
-			if d, ok := drawingRefOf(a); ok && d.sameSelection(ref) {
+			if d, ok := drawingRefOf(a); ok && d.SameSelection(ref) {
 				target = a.ID
 				break
 			}

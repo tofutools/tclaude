@@ -18,6 +18,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -43,30 +44,12 @@ type chatThere struct {
 	thing string
 }
 
-// splitChatThere takes "ch:group/name@machine", "#group/name@machine", "ch_…@machine" and
-// "po_…@machine" apart. No name of a channel has an "@", one of a group may.
-func splitChatThere(ref string) (group, thing, machine string, ok bool) {
-	ref = strings.TrimSpace(ref)
-	if strings.HasPrefix(ref, "dm:") {
-		return "", "", "", false
-	}
-	ref = strings.TrimPrefix(strings.TrimPrefix(ref, "ch:"), "#")
-	if g, rest, full := strings.Cut(ref, "/"); full {
-		if thing, machine, ok = strings.Cut(rest, "@"); ok {
-			group = g
-		}
-	} else if thing, machine, ok = strings.Cut(ref, "@"); ok && !db.IsChatChannelID(thing) && !db.IsChatPostID(thing) {
-		return "", "", "", false
-	}
-	return group, thing, machine, ok && thing != "" && machine != ""
-}
-
 // chatIsThere finds out whether ref is on another machine, for a caller of this one.
 func chatIsThere(by chatCaller, ref string) (*chatThere, error) {
 	if !by.here() || !strings.Contains(ref, "@") || !chatMachinesOn() {
 		return nil, nil
 	}
-	group, thing, machine, ok := splitChatThere(ref)
+	group, thing, machine, ok := core.SplitChatThere(ref)
 	if !ok {
 		return nil, nil
 	}
@@ -74,7 +57,7 @@ func chatIsThere(by chatCaller, ref string) (*chatThere, error) {
 	// Only what the operator called it, or its id, says which machine: it can change its own name.
 	peer, err := resolveFederationPeerOpt(machine, false)
 	if err != nil {
-		var known *fedErr
+		var known *core.FedErr
 		if errors.As(err, &known) {
 			return nil, there.none()
 		}
@@ -92,26 +75,11 @@ func (t *chatThere) none() error {
 
 // chatOnlyThere refuses what doesn't work with something on another machine.
 func chatOnlyThere(ref string) error {
-	if _, _, _, ok := splitChatThere(ref); !ok || !chatMachinesOn() {
+	if _, _, _, ok := core.SplitChatThere(ref); !ok || !chatMachinesOn() {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
 		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in, answered and reacted to, its threads marked as done, its files saved with `chat files`, and nothing else yet"}
-}
-
-// chatMachineRef is what stands behind the "@" in an address: the operator's label for the
-// machine, or the start of its id.
-func chatMachineRef(p *db.FederationPeer) string {
-	short := p.InstanceID[:min(len(p.InstanceID), len(proto.InstanceIDPrefix)+8)]
-	for _, ref := range []string{p.Label, short} {
-		if ref == "" || ref != strings.TrimSpace(proto.StripControls(ref)) {
-			continue
-		}
-		if is, err := resolveFederationPeerOpt(ref, false); err == nil && is.InstanceID == p.InstanceID {
-			return ref
-		}
-	}
-	return p.InstanceID
 }
 
 // chatGroupThere is a group on another machine whose open channels a link gives to the caller.
@@ -214,7 +182,7 @@ func (t *chatThere) groupsWith(r *http.Request, by chatCaller, slug string) ([]c
 		groups = slices.DeleteFunc(groups, func(g chatGroupThere) bool { return g.name != t.group && (now || g.linked != t.group) })
 		if len(groups) > 1 {
 			return nil, &chatRefError{status: http.StatusConflict, code: "ambiguous",
-				message: "there are several groups " + proto.StripControls(t.group) + " on " + chatMachineRef(t.peer) + ": use the channel's id, as `tclaude agent chat channels` shows it"}
+				message: "there are several groups " + proto.StripControls(t.group) + " on " + core.ChatMachineRef(t.peer) + ": use the channel's id, as `tclaude agent chat channels` shows it"}
 		}
 	}
 	if len(groups) == 0 {
@@ -232,10 +200,10 @@ func (g chatGroupThere) path(route string, q url.Values) string {
 }
 
 // askChatMachine sends one request to a linked machine. Tests put another daemon behind it.
-var askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
+var askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
 	rt := currentFederation()
 	if rt == nil {
-		return fedPeerViewReply{}, errPeerViewOffline
+		return core.FedPeerViewReply{}, core.ErrPeerViewOffline
 	}
 	return exchangePeerView(ctx, rt, peer, req)
 }
@@ -250,7 +218,7 @@ type chatMachineCall struct {
 
 // call makes the request for an agent with the group that was checked for it, or for the operator.
 func (g chatGroupThere) call(by chatCaller, method, route string, q url.Values, body any) (chatMachineCall, error) {
-	c := chatMachineCall{peer: g.peer, ref: chatMachineRef(g.peer), req: fedPeerViewRequest{Method: method, URI: g.path(route, q), Header: http.Header{}}}
+	c := chatMachineCall{peer: g.peer, ref: core.ChatMachineRef(g.peer), req: fedPeerViewRequest{Method: method, URI: g.path(route, q), Header: http.Header{}}}
 	if by.agent() {
 		c.as = &proto.PeerViewAgent{ID: by.ID, Name: proto.SafeName(agentwire.TitleFor(by.Conv), false), Groups: []string{g.id}}
 	}
@@ -277,18 +245,18 @@ var chatMachineCodes = map[string]int{
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
-func (c chatMachineCall) answer(reply fedPeerViewReply, err error, out any) error {
+func (c chatMachineCall) answer(reply core.FedPeerViewReply, err error, out any) error {
 	fail := func(status int, code, message string) error {
 		return &chatRefError{status: status, code: code, message: message}
 	}
 	switch {
-	case errors.Is(err, errPeerViewNoAgents):
+	case errors.Is(err, core.ErrPeerViewNoAgents):
 		return fail(http.StatusConflict, "peer_lacks_agent_views", c.ref+"'s tclaude is too old for this; its operator has to update it")
-	case errors.Is(err, errPeerViewBusy):
+	case errors.Is(err, core.ErrPeerViewBusy):
 		return fail(http.StatusConflict, "peer_busy", "there are too many requests to "+c.ref+" just now, try again in a moment")
 	case err != nil:
 		return fail(chatMachineFailed, "peer_unreachable", c.ref+" doesn't answer")
-	case !validPeerViewReply(reply):
+	case !core.ValidPeerViewReply(reply):
 		return fail(chatMachineFailed, "peer_invalid_response", c.ref+" sent an answer that is none")
 	}
 	if reply.Status == http.StatusOK {
@@ -302,7 +270,7 @@ func (c chatMachineCall) answer(reply fedPeerViewReply, err error, out any) erro
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(reply.Body, &refusal)
-	words := chatOutsideLine(refusal.Error, 400)
+	words := core.ChatOutsideLine(refusal.Error, 400)
 	if reply.Status == http.StatusNotFound && words == "object not found" || reply.Status == http.StatusForbidden && refusal.Code != "auth" {
 		return fail(http.StatusNotFound, "not_found", "nothing is open to you there: the chat of "+c.ref+" is off, its side of the link is closed, or its tclaude is too old for this")
 	}
@@ -447,7 +415,7 @@ func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string
 		if by.operator() {
 			return "me", nil
 		}
-		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "whose posts? operator@" + chatMachineRef(peer) + " is the operator there; your own operator's can't be searched for there"}
+		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "whose posts? operator@" + core.ChatMachineRef(peer) + " is the operator there; your own operator's can't be searched for there"}
 	}
 	return who, nil
 }
@@ -545,7 +513,7 @@ func chatMembersThere(w http.ResponseWriter, r *http.Request, by chatCaller, the
 				if shared.ID != g.id {
 					continue
 				}
-				for _, m := range fedAddressableMembers(shared) {
+				for _, m := range core.FedAddressableMembers(shared) {
 					if strings.HasPrefix(m.Agent, db.AgentIDPrefix) {
 						add(m.Agent, m.Name)
 					}
@@ -554,7 +522,7 @@ func chatMembersThere(w http.ResponseWriter, r *http.Request, by chatCaller, the
 		}
 		add(db.ChatOperator, "")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"members": out, "machine": chatMachineRef(there.peer)})
+	writeJSON(w, http.StatusOK, map[string]any{"members": out, "machine": core.ChatMachineRef(there.peer)})
 }
 
 // chatPostUnfit is what a post on another machine can't have yet, "" when there is nothing.
@@ -605,7 +573,7 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			send["thread"] = body.Thread
 		}
 	}
-	ref := chatMachineRef(there.peer)
+	ref := core.ChatMachineRef(there.peer)
 	ask, err := chatAskedThere(there.peer, ref, body.Ask)
 	if err != nil {
 		writeChatError(w, err)
@@ -691,7 +659,7 @@ func postChatThere(ctx context.Context, by chatCaller, g chatGroupThere, body ch
 func sayChatUnsure(err error, key string) {
 	var refused *chatRefError
 	if key != "" && errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) {
-		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(key, 200) + ", and it is there once"
+		refused.message += "; the post may have arrived or not. Send it again with --key " + core.ChatOutsideLine(key, 200) + ", and it is there once"
 	}
 }
 
@@ -725,7 +693,7 @@ func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatCaller, body c
 	}
 	var groups []chatGroupThere
 	if err == nil {
-		ref := chatMachineRef(there.peer)
+		ref := core.ChatMachineRef(there.peer)
 		body.Thread, body.Body = there.thing, chatNamesThere(body.Body, ref)
 		if body.Ask != "" {
 			body.Ask, err = chatAskedThere(there.peer, ref, body.Ask)
@@ -846,7 +814,7 @@ type chatMachineProblem struct {
 
 // addChatMachineProblem notes why a group there gave no channels, once for each machine and reason.
 func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err error, last []chatChannelJSON, at time.Time) []chatMachineProblem {
-	one := chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error(), Groups: []string{chatOutsideLine(g.name, 200)}, Channels: last, AsOf: rfc3339(at)}
+	one := chatMachineProblem{Machine: core.ChatMachineRef(g.peer), Problem: err.Error(), Groups: []string{core.ChatOutsideLine(g.name, 200)}, Channels: last, AsOf: rfc3339(at)}
 	var refused *chatRefError
 	if errors.As(err, &refused) {
 		one.Code = refused.code
@@ -882,7 +850,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 	}
 	defer done()
 	calls := make([]chatMachineCall, len(groups))
-	replies, errs := make([]fedPeerViewReply, len(groups)), make([]error, len(groups))
+	replies, errs := make([]core.FedPeerViewReply, len(groups)), make([]error, len(groups))
 	ctx, cancel := context.WithTimeout(r.Context(), chatMachineListWait)
 	defer cancel()
 	byMachine := map[string][]int{}

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -23,18 +23,6 @@ const (
 	// noticeUnmarkedMax is the same for one that has not.
 	noticeUnmarkedMax = time.Minute
 )
-
-// noticeNow and noticeAfter are the clock, which tests move.
-var (
-	noticeNow   = time.Now
-	noticeAfter = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
-)
-
-// noticeGap is the least time between two notices to one agent, 0 for none.
-var noticeGap = func() time.Duration {
-	cfg, _ := config.Load()
-	return cfg.NoticeGap()
-}
 
 var (
 	noticeWakesMu sync.Mutex
@@ -55,7 +43,7 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 		return
 	}
 	noticeWakes[label] = urgent
-	noticeAfter(d, func() {
+	core.NoticeAfter(d, func() {
 		noticeWakesMu.Lock()
 		urgent := noticeWakes[label]
 		delete(noticeWakes, label)
@@ -68,7 +56,7 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 				conv = head
 			}
 		}
-		if gap := noticeGap(); gap > 0 && !urgent {
+		if gap := core.NoticeGap(); gap > 0 && !urgent {
 			var sess *db.SessionRow
 			if rows, err := db.FindSessionsByConvID(conv); err == nil && len(rows) > 0 {
 				sess = rows[0]
@@ -76,7 +64,7 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 			if sess != nil && sess.Status == session.StatusExited {
 				return // the reaper sees when it is back
 			}
-			if _, taken := noticeWaits(conv, sess, noticeNow()); taken {
+			if _, taken := noticeWaits(conv, sess, core.NoticeNow()); taken {
 				wakeQueueLater(conv, label, gap, false)
 				return
 			}
@@ -128,7 +116,7 @@ func lockNotices(convID string) (unlock func()) {
 // noticeWaits says whether the next notice has to wait: anything at all, and one that
 // also waits until the last was taken. The caller holds lockNotices.
 func noticeWaits(convID string, sess *db.SessionRow, now time.Time) (any, taken bool) {
-	gap := noticeGap()
+	gap := core.NoticeGap()
 	if gap == 0 {
 		return false, false
 	}
@@ -161,16 +149,6 @@ func noticeWaits(convID string, sess *db.SessionRow, now time.Time) (any, taken 
 		limit = noticeTakenMax
 	}
 	return false, since < limit
-}
-
-// noticeStartMax is how long mail waits for a harness that was just started to report
-// anything at all.
-var noticeStartMax = 30 * time.Second
-
-// harnessStarting: the pane is there, but what is typed into it may be lost. Each launch
-// stamps CreatedAt anew, so a LastHook from before it does not count.
-func harnessStarting(sess *db.SessionRow, now time.Time) bool {
-	return noticeGap() > 0 && !sess.LastHook.After(sess.CreatedAt) && now.Sub(sess.CreatedAt).Abs() < noticeStartMax
 }
 
 // noticeAtRest: the agent does nothing, so whatever was sent to it is taken or lost.

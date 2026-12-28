@@ -46,7 +46,7 @@ func TestResolveSpawnLaunchSeamRefusesARouteLaunchWithoutEnrollment(t *testing.T
 func TestResolveSpawnLaunchSeamStopsOnAHistoryFailure(t *testing.T) {
 	resetTestDB(t)
 	imported := ""
-	want := &spawnFailure{http.StatusBadRequest, "history", "boom"}
+	want := &spawnFailure{Status: http.StatusBadRequest, Kind: "history", Msg: "boom"}
 	_, _, fail := resolveSpawnLaunchSeam(nil, &spawnParams{}, harness.MustGet(harness.DefaultName), false, "",
 		func(*harness.Harness) *spawnFailure { return want }, &imported)
 	assert.Same(t, want, fail)

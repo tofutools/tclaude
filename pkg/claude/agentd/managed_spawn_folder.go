@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -40,7 +41,7 @@ const (
 )
 
 func launchDirRestricted(format string, args ...any) *spawnFailure {
-	return &spawnFailure{http.StatusForbidden, launchDirRestrictedKind, fmt.Sprintf(format, args...)}
+	return &spawnFailure{Status: http.StatusForbidden, Kind: launchDirRestrictedKind, Msg: fmt.Sprintf(format, args...)}
 }
 
 // howToFixLaunchDir is what can be done about a folder that the owner may not start agents in.
@@ -55,7 +56,7 @@ func ownerProvesLaunchDirs(ownerConv string, p *spawnParams) ([]string, *spawnFa
 		return nil, nil
 	}
 	ioFailure := func(err error) *spawnFailure {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	dirs, gitCommonDir := []string{p.Cwd}, ""
 	if spawnUsesPinnedGitCommonDir(p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation) {
@@ -71,7 +72,7 @@ func ownerProvesLaunchDirs(ownerConv string, p *spawnParams) ([]string, *spawnFa
 	}
 	trusts := p.TrustDir && !sibling
 	if trusts && !callerOwnedDirTrust(ownerConv, p.Cwd) {
-		return nil, &spawnFailure{http.StatusForbidden, trustDirRestrictedKind, fmt.Sprintf(
+		return nil, &spawnFailure{Status: http.StatusForbidden, Kind: trustDirRestrictedKind, Msg: fmt.Sprintf(
 			"the worker's spawn profile asks to trust the folder %s (trust_dir), which an agent may only for the folder "+
 				"that it was launched in and those below%s. Turn trust_dir off in the profile, change the folder of the group "+
 				"(its default directory), or let the operator own this", p.Cwd, ownerRunsIn(ownerConv))}
@@ -88,7 +89,7 @@ func ownerProvesLaunchDirs(ownerConv string, p *spawnParams) ([]string, *spawnFa
 	}
 	resolved, mapping, err := resolveDirWriteProofDirs(dirs)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_cwd", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_cwd", Msg: err.Error()}
 	}
 	writes, fail := loadOwnerWrites(ownerConv)
 	if fail != nil {
@@ -139,7 +140,7 @@ type ownerWrites struct {
 
 func loadOwnerWrites(ownerConv string) (*ownerWrites, *spawnFailure) {
 	ioFailure := func(err error) *spawnFailure {
-		return &spawnFailure{http.StatusInternalServerError, "io", "read the owner's sandbox: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "read the owner's sandbox: " + err.Error()}
 	}
 	sess, err := db.FindSessionByConvID(ownerConv)
 	if err != nil {
@@ -320,12 +321,12 @@ func mintDirWriteProof(dirs []string) (string, error) {
 
 // launch starts the planned worker, with the write proof that its owner's
 // sandbox stood for.
-func (m *managedSpawn) launch() (*spawnOutcome, *spawnFailure) {
+func (m *managedSpawn) launch() (*core.SpawnOutcome, *spawnFailure) {
 	p := m.params
 	if len(m.proofDirs) > 0 {
 		token, err := mintDirWriteProof(m.proofDirs)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", "write the proof for the worker's folder: " + err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "write the proof for the worker's folder: " + err.Error()}
 		}
 		p.DirWriteProofToken, p.CwdWriteProofToken = token, token
 		p.DirWriteProofDirs, p.CleanupDirWriteProof = m.proofDirs, true

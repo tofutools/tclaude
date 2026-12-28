@@ -3,6 +3,7 @@ package agentd
 import (
 	"testing"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -16,7 +17,7 @@ func TestIsAwaitingHumanInput(t *testing.T) {
 		session.StatusAwaitingPermission,
 	}
 	for _, s := range held {
-		if !isAwaitingHumanInput(s) {
+		if !core.IsAwaitingHumanInput(s) {
 			t.Errorf("status %q must hold mail delivery", s)
 		}
 	}
@@ -31,7 +32,7 @@ func TestIsAwaitingHumanInput(t *testing.T) {
 		"something-unknown",
 	}
 	for _, s := range notHeld {
-		if isAwaitingHumanInput(s) {
+		if core.IsAwaitingHumanInput(s) {
 			t.Errorf("status %q must NOT hold mail delivery", s)
 		}
 	}

@@ -68,8 +68,8 @@ func breakGlassFieldsPresent(rules json.RawMessage, acknowledged *bool) bool {
 // ("save", "import", "assign globally", …) so the message reads as an
 // instruction rather than a bare refusal.
 func breakGlassRemovedFailure(what string) *spawnFailure {
-	return &spawnFailure{http.StatusUnprocessableEntity, breakGlassRemovedErrorKind,
-		"refusing to " + what + " a sandbox profile carrying break_glass_filesystem: it is no longer accepted. " +
+	return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: breakGlassRemovedErrorKind,
+		Msg: "refusing to " + what + " a sandbox profile carrying break_glass_filesystem: it is no longer accepted. " +
 			breakGlassRemovedReason + " Remove the field and retry."}
 }
 
@@ -87,8 +87,8 @@ func rejectBreakGlassPayload(what string, body sandboxProfileJSON) *spawnFailure
 // import once per profile.
 func rejectBreakGlassEnvelope(env sandboxProfileExportEnvelope) *spawnFailure {
 	if env.BreakGlassAcknowledged != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, breakGlassRemovedErrorKind,
-			"refusing to import a bundle carrying break_glass_acknowledged: there is nothing left to acknowledge. " +
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: breakGlassRemovedErrorKind,
+			Msg: "refusing to import a bundle carrying break_glass_acknowledged: there is nothing left to acknowledge. " +
 				breakGlassRemovedReason + " Remove the field and retry."}
 	}
 	carriers := []string{}
@@ -101,8 +101,8 @@ func rejectBreakGlassEnvelope(env sandboxProfileExportEnvelope) *spawnFailure {
 		return nil
 	}
 	sort.Strings(carriers)
-	return &spawnFailure{http.StatusUnprocessableEntity, breakGlassRemovedErrorKind,
-		"refusing to import: sandbox profile(s) " + strings.Join(carriers, ", ") +
+	return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: breakGlassRemovedErrorKind,
+		Msg: "refusing to import: sandbox profile(s) " + strings.Join(carriers, ", ") +
 			" in this bundle carry break_glass_filesystem, which is no longer accepted. " +
 			breakGlassRemovedReason + " Remove the field from those profiles and retry."}
 }
@@ -121,8 +121,8 @@ func rejectBreakGlassSpawn(acknowledged *bool) *spawnFailure {
 	if acknowledged == nil {
 		return nil
 	}
-	return &spawnFailure{http.StatusUnprocessableEntity, breakGlassRemovedErrorKind,
-		"refusing to spawn with break_glass_acknowledged: there is nothing left to acknowledge. " +
+	return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: breakGlassRemovedErrorKind,
+		Msg: "refusing to spawn with break_glass_acknowledged: there is nothing left to acknowledge. " +
 			breakGlassRemovedReason + " Remove the field and retry."}
 }
 
@@ -131,7 +131,7 @@ func rejectBreakGlassAssignment(scope string, acknowledged *bool) *spawnFailure 
 	if acknowledged == nil {
 		return nil
 	}
-	return &spawnFailure{http.StatusUnprocessableEntity, breakGlassRemovedErrorKind,
-		"refusing to set the " + scope + " sandbox profile with break_glass_acknowledged: there is nothing left to " +
+	return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: breakGlassRemovedErrorKind,
+		Msg: "refusing to set the " + scope + " sandbox profile with break_glass_acknowledged: there is nothing left to " +
 			"acknowledge. " + breakGlassRemovedReason + " Remove the field and retry."}
 }

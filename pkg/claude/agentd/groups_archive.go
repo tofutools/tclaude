@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // handleGroupArchive marks a group as archived (soft-deleted).
@@ -49,7 +50,7 @@ func handleGroupUnarchive(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	tellOfLinkChannelsSoon() // its links with other machines carry again
+	core.TellOfLinkChannelsSoon() // its links with other machines carry again
 	writeJSON(w, http.StatusOK, map[string]any{
 		"group":  g.Name,
 		"action": "unarchived",

@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,13 +20,7 @@ import (
 // catalog entry fails without anyone updating a second hand-maintained list.
 func TestPermissionRegistryContainsEveryPermissionConstant(t *testing.T) {
 	fset := token.NewFileSet()
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
-	for _, entry := range entries {
-		filename := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(filename, ".go") || strings.HasSuffix(filename, "_test.go") {
-			continue
-		}
+	for _, filename := range daemonSourceFiles(t) {
 		file, err := parser.ParseFile(fset, filename, nil, 0)
 		require.NoError(t, err, filename)
 		ast.Inspect(file, func(node ast.Node) bool {

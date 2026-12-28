@@ -70,8 +70,8 @@ func resolveLaunchDefaults(
 		}
 		if resolved == nil {
 			return launchDefaults{}, &spawnFailure{
-				http.StatusBadRequest, "not_found",
-				fmt.Sprintf("no such spawn profile %q", handle),
+				Status: http.StatusBadRequest, Kind: "not_found",
+				Msg: fmt.Sprintf("no such spawn profile %q", handle),
 			}, nil
 		}
 		namedProfile = resolved
@@ -126,7 +126,7 @@ func resolveLaunchDefaults(
 		// harness came out of harnessOrDefault and is always known.
 		if strings.TrimSpace(requestedHarness) != "" {
 			return launchDefaults{}, &spawnFailure{
-				http.StatusBadRequest, "invalid_harness", err.Error(),
+				Status: http.StatusBadRequest, Kind: "invalid_harness", Msg: err.Error(),
 			}, nil
 		}
 		return launchDefaults{}, nil, err

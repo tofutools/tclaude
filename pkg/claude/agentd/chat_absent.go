@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // An agent that a post names and that is not in the channel (docs/chat-reference.md): the author is
@@ -43,7 +44,7 @@ func chatOutside(r *http.Request, by chatCaller, c *db.ChatChannel, text string)
 		if id == by.ID || conv == "" {
 			continue
 		}
-		name := chatAgentName(conv)
+		name := core.ChatAgentName(conv)
 		folded := chatFold(name)
 		if (name == "" || !strings.Contains(text, "@"+folded)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
 			continue

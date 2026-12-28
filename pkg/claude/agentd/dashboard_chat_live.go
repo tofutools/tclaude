@@ -3,21 +3,19 @@ package agentd
 import (
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The Chat tab's live updates: a socket per open tab that says which channels
 // have a new version, so that the tab reads them right away. It never carries
 // a post, a name or an address. A tab without a socket compares the versions
 // in the channel list instead.
-
-const chatLiveMaxSubscribers = 256
 
 // chatLiveChanges is one message: the changed channels' versions by id, and
 // the channels that are gone. With nothing in it a read mark changed.
@@ -47,44 +45,7 @@ func chatLiveDiff(before, now map[string]int64) (out chatLiveChanges, changed bo
 	return out, len(out.Channels)+len(out.Gone) > 0
 }
 
-// chatLiveHub wakes the open sockets. A socket that is still busy gets one
-// wake for everything that happened meanwhile.
-type chatLiveHub struct {
-	sync.Mutex
-	subs map[chan struct{}]struct{}
-}
-
-var chatLive = &chatLiveHub{subs: map[chan struct{}]struct{}{}}
-
-func init() { db.OnChatChange(chatLive.publish) }
-
-func (h *chatLiveHub) subscribe() (wake chan struct{}, ok bool) {
-	h.Lock()
-	defer h.Unlock()
-	if len(h.subs) >= chatLiveMaxSubscribers {
-		return nil, false
-	}
-	wake = make(chan struct{}, 1)
-	h.subs[wake] = struct{}{}
-	return wake, true
-}
-
-func (h *chatLiveHub) unsubscribe(wake chan struct{}) {
-	h.Lock()
-	defer h.Unlock()
-	delete(h.subs, wake)
-}
-
-func (h *chatLiveHub) publish() {
-	h.Lock()
-	defer h.Unlock()
-	for wake := range h.subs {
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
-	}
-}
+func init() { db.OnChatChange(core.ChatLive.Publish) }
 
 // GET /api/chat/live. The first message has every channel, so that whatever
 // happened before the socket opened is seen too. While there is no channel at
@@ -99,20 +60,20 @@ func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
 // serveChatLive takes no agents (only the dashboard opens it), so that it lasts at most as long as
 // the login.
 func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
-	wake, ok := chatLive.subscribe()
+	wake, ok := core.ChatLive.Subscribe()
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "busy", "too many live chat connections")
 		return
 	}
-	defer chatLive.unsubscribe(wake)
-	ws, err := upgradeTerminalWebSocket(w, r)
+	defer core.ChatLive.Unsubscribe(wake)
+	ws, err := core.UpgradeTerminalWebSocket(w, r)
 	if err != nil {
 		return
 	}
 	defer func() { _ = ws.Close() }()
 	ws.SetReadLimit(512)
-	gone := liveSocketGone(ws)
-	ping := time.NewTicker(drawingBoardLivePingEvery)
+	gone := core.LiveSocketGone(ws)
+	ping := time.NewTicker(core.DrawingBoardLivePingEvery)
 	defer ping.Stop()
 
 	readMarks := func() int64 { return db.ChatReadChanges() + db.OperatorNoticeChanges() }
@@ -146,7 +107,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 			return true
 		}
 		changes.Tasks, changes.AllTasks = tasks, first
-		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
+		_ = ws.SetWriteDeadline(time.Now().Add(core.DrawingBoardLiveWriteWait))
 		if err := ws.WriteJSON(changes); err != nil {
 			return false
 		}
@@ -161,7 +122,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 			ok = send()
 		case <-ping.C:
 			// Not every change wakes the sockets (OnChatChange).
-			ok = send() && ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(drawingBoardLiveWriteWait)) == nil
+			ok = send() && ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(core.DrawingBoardLiveWriteWait)) == nil
 		}
 	}
 }

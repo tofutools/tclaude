@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Attenuation-only delegation (§7 of the scoped-permissions design).
@@ -139,7 +140,7 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		// A granter DENIED a slug may confer nothing through it.
 		return []PermissionScope{}, true
 	}
-	if v.Resolution == permUndecided {
+	if v.Resolution == core.PermUndecided {
 		// Nothing explicit speaks for the granter. Its structural owner
 		// bypass may — and if every owned group narrows the slug, that
 		// narrowing is the whole of the granter's authority for it.
@@ -496,19 +497,19 @@ func normalizeBlueprintGrants(in []db.PermissionGrant) ([]db.PermissionGrant, *s
 			continue
 		}
 		if !IsKnownPermSlug(slug) {
-			return nil, &spawnFailure{http.StatusBadRequest, "unknown_slug",
-				fmt.Sprintf("unknown permission slug %q. Known slugs: %s.", slug, strings.Join(knownSlugs(), ", "))}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "unknown_slug",
+				Msg: fmt.Sprintf("unknown permission slug %q. Known slugs: %s.", slug, strings.Join(knownSlugs(), ", "))}
 		}
 		if seen[slug] {
-			return nil, &spawnFailure{http.StatusBadRequest, "duplicate_slug",
-				fmt.Sprintf("permission %q is listed more than once; list it exactly once, "+
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "duplicate_slug",
+				Msg: fmt.Sprintf("permission %q is listed more than once; list it exactly once, "+
 					"with the scope you want", slug)}
 		}
 		seen[slug] = true
 		canonical, err := canonicalPermissionScopeForSlug(slug, strings.TrimSpace(grant.Scope))
 		if err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_scope",
-				fmt.Sprintf("permission %q: %v", slug, err)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_scope",
+				Msg: fmt.Sprintf("permission %q: %v", slug, err)}
 		}
 		out = append(out, db.PermissionGrant{
 			Slug: slug, Scope: canonical, Rule: ruleBeside(canonical, grant.Rule), ScopeSpecified: grant.ScopeSpecified,

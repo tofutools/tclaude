@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"cmp"
-	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Names in a post (docs/chat-reference.md): @name of an agent in the channel's group,
@@ -27,46 +27,6 @@ type chatParticipant struct {
 	Name string `json:"name"`
 	// Written is how a post has the operator's name, when that is not Name.
 	Written string `json:"written,omitempty"`
-}
-
-// chatAgentName is the name that an agent has everywhere in tclaude, "" for
-// none and for one that would pass for the operator.
-func chatAgentName(conv string) string {
-	if name := agentwire.CachedTitle(conv); name != agentwire.UnknownTitle && !agentwire.PassesForOperator(name) {
-		return name
-	}
-	return ""
-}
-
-// chatParticipantName is what a participant is called now, its id when it has
-// no name.
-func chatParticipantName(id string) string {
-	switch id {
-	case db.ChatSteward:
-		return "Steward"
-	case db.ChatOperator:
-		return operatorCalled()
-	}
-	if e, ok := db.ParseChatElsewhere(id); ok {
-		name, err := db.ChatNameElsewhere(id)
-		if err != nil {
-			slog.Warn("chat: the name of an agent on another machine could not be read", "participant", id, "error", err)
-		}
-		if name == "" {
-			// Named here, and never wrote.
-			name = chatNameInCatalog(e)
-		}
-		return agentwire.ElsewhereName(e, name)
-	}
-	if !strings.HasPrefix(id, "agt_") {
-		return id
-	}
-	if conv, err := db.CurrentConvForAgent(id); err == nil && conv != "" {
-		if name := chatAgentName(conv); name != "" {
-			return name
-		}
-	}
-	return id
 }
 
 // chatNames resolves names in one channel, for one post: who can read the
@@ -172,7 +132,7 @@ func chatStewardShort(text string) (chatRosterName, error) {
 	if err != nil || conv == "" {
 		return chatRosterName{}, err
 	}
-	whole := chatAgentName(conv)
+	whole := core.ChatAgentName(conv)
 	short := chatStewardSuffix.ReplaceAllString(whole, "")
 	if short == "" || short == whole || agentwire.PassesForOperator(short) {
 		return chatRosterName{}, nil
@@ -189,7 +149,7 @@ func chatStewardShort(text string) (chatRosterName, error) {
 		if a.AgentID == id || a.CurrentConvID == "" {
 			continue
 		}
-		if rest, is := strings.CutPrefix(chatFold(chatAgentName(a.CurrentConvID)), steward.folded); is && agentwire.ChatNameEnds(rest) {
+		if rest, is := strings.CutPrefix(chatFold(core.ChatAgentName(a.CurrentConvID)), steward.folded); is && agentwire.ChatNameEnds(rest) {
 			return chatRosterName{}, nil
 		}
 	}
@@ -256,7 +216,7 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 			continue
 		}
 		if id != "" {
-			out = append(out, chatParticipant{ID: id, Name: cmp.Or(chatAgentName(conv), id)})
+			out = append(out, chatParticipant{ID: id, Name: cmp.Or(core.ChatAgentName(conv), id)})
 		}
 	}
 	return out, nil
@@ -315,7 +275,7 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 			if err != nil {
 				return nil, err
 			}
-			name := cmp.Or(chatAgentName(conv), id)
+			name := cmp.Or(core.ChatAgentName(conv), id)
 			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
 				continue
 			}

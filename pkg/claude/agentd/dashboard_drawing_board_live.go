@@ -8,6 +8,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Drawing board live updates: a socket per open editor that says a drawing board changed, so
@@ -17,9 +18,6 @@ import (
 
 const (
 	drawingBoardLiveMaxSubscribers = 256
-	drawingBoardLivePingEvery      = 30 * time.Second
-	drawingBoardLiveReadWait       = 2 * drawingBoardLivePingEvery
-	drawingBoardLiveWriteWait      = 10 * time.Second
 	drawingBoardClientHeader       = "X-Drawing-board-Client"
 )
 
@@ -122,22 +120,22 @@ func handleDashboardDrawingBoardLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer drawingBoardLive.unsubscribe(id, sub)
-	ws, err := upgradeTerminalWebSocket(w, r)
+	ws, err := core.UpgradeTerminalWebSocket(w, r)
 	if err != nil {
 		return
 	}
 	defer func() { _ = ws.Close() }()
 	ws.SetReadLimit(512)
 
-	gone := liveSocketGone(ws)
-	ping := time.NewTicker(drawingBoardLivePingEvery)
+	gone := core.LiveSocketGone(ws)
+	ping := time.NewTicker(core.DrawingBoardLivePingEvery)
 	defer ping.Stop()
 	for {
 		select {
 		case <-gone:
 			return
 		case <-ping.C:
-			if err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(drawingBoardLiveWriteWait)); err != nil {
+			if err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(core.DrawingBoardLiveWriteWait)); err != nil {
 				return
 			}
 		case <-sub.wake:
@@ -152,27 +150,10 @@ func handleDashboardDrawingBoardLive(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
-			_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
+			_ = ws.SetWriteDeadline(time.Now().Add(core.DrawingBoardLiveWriteWait))
 			if err := ws.WriteMessage(websocket.TextMessage, message); err != nil {
 				return
 			}
 		}
 	}
-}
-
-// liveSocketGone reads a socket that expects nothing from the browser but
-// pongs, which is what notices that it has gone.
-func liveSocketGone(ws *websocket.Conn) <-chan struct{} {
-	gone := make(chan struct{})
-	go func() {
-		defer close(gone)
-		_ = ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait))
-		ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait)) })
-		for {
-			if _, _, err := ws.ReadMessage(); err != nil {
-				return
-			}
-		}
-	}()
-	return gone
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -604,7 +605,7 @@ func killLifecycleTarget(t *lifecycleTarget) error {
 	}
 	// Bounded: the escalation ladder runs this from inside a waiting stop's
 	// request goroutine, under the launch lock.
-	if err := runTmuxCommand("kill-pane", "-t", t.paneID); err != nil {
+	if err := core.RunTmuxCommand("kill-pane", "-t", t.paneID); err != nil {
 		logLifecycleStopFailure("kill", t.paneID, t.sessionID, err)
 		return err
 	}
@@ -947,7 +948,7 @@ func lifecycleSessionAlive(tmuxSession string) (alive, known bool) {
 // NOT a dead server — a wedged server still owns live panes — and any other
 // failure keeps the unknown contract.
 func tmuxServerNotRunning(err error) bool {
-	if err == nil || errors.Is(err, errTmuxCommandTimeout) {
+	if err == nil || errors.Is(err, core.ErrTmuxCommandTimeout) {
 		return false
 	}
 	msg := err.Error()

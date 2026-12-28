@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -25,9 +26,9 @@ import (
 func TestDashboardPeerUploadSendsChunksUnderUnrestrictedTrust(t *testing.T) {
 	setupTestDB(t)
 	withDashboardAuth(t)
-	previousBase := spawnAttachmentsBase
-	spawnAttachmentsBase = testutil.CanonicalTempDir(t)
-	t.Cleanup(func() { spawnAttachmentsBase = previousBase })
+	previousBase := core.SpawnAttachmentsBase
+	core.SpawnAttachmentsBase = testutil.CanonicalTempDir(t)
+	t.Cleanup(func() { core.SpawnAttachmentsBase = previousBase })
 	id, err := proto.NewIdentity()
 	require.NoError(t, err)
 	trust := func(level string) {
@@ -78,7 +79,7 @@ func TestDashboardPeerUploadSendsChunksUnderUnrestrictedTrust(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	registerDashboardPeerUploadRoutes(mux)
-	content := make([]byte, 2*peerUploadChunk+12345)
+	content := make([]byte, 2*core.PeerUploadChunk+12345)
 	for i := range content {
 		content[i] = byte(i % 251)
 	}
@@ -127,7 +128,7 @@ func pathOf(uri string) string {
 // Only the chunk route's request, and a drawing board export's pick, may
 // carry more than a control request.
 func TestPeerViewBodyLimitOpensOnlyForUploadChunksAndExports(t *testing.T) {
-	require.Equal(t, peerUploadChunk, peerViewBodyLimit(peerUploadChunkPath))
+	require.Equal(t, core.PeerUploadChunk, peerViewBodyLimit(peerUploadChunkPath))
 	require.Equal(t, drawingBoardExportBodyLimit, peerViewBodyLimit("/api/drawing-boards/plan/export"))
 	for _, p := range []string{"/api/drawing-boards/plan", "/api/drawing-boards/a/b/export", "/api/drawing-boards//export", "/v1/drawing-boards/plan/export"} {
 		require.Equal(t, fedPeerViewBodyLimit, peerViewBodyLimit(p), p)
@@ -136,7 +137,7 @@ func TestPeerViewBodyLimitOpensOnlyForUploadChunksAndExports(t *testing.T) {
 	require.Equal(t, fedPeerViewBodyLimit, peerViewBodyLimit("/api/spawn-attachments"))
 	require.Equal(t, fedPeerViewBodyLimit, peerViewBodyLimit(peerUploadFinishPath))
 	// A chunk, base64-encoded in its JSON frame, fits the frame limit.
-	require.Less(t, (peerUploadChunk+2)/3*4+8192, fedPeerViewRequestLimit)
+	require.Less(t, (core.PeerUploadChunk+2)/3*4+8192, fedPeerViewRequestLimit)
 }
 
 // A staged upload is appended to and finished only by the peer that opened

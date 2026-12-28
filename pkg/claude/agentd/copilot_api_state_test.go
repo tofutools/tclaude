@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/copilotapi"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -913,7 +914,7 @@ func TestCopilotAPIStateReleasesAPermissionMarkerItCanNoLongerClear(t *testing.T
 			"released to working, not idle: the successor state is unknown and idle "+
 				"is the guess that says the agent is available")
 		assert.Empty(t, row.StatusDetail)
-		assert.False(t, isAwaitingHumanInput(row.Status),
+		assert.False(t, core.IsAwaitingHumanInput(row.Status),
 			"the point of the release is that delivery stops being held")
 	})
 

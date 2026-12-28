@@ -43,7 +43,7 @@ func cronSpawnUnstartable(job *db.AgentCronJob, ownerConv string) (*unstartable,
 	}
 	g, err := db.GetAgentGroupByID(job.GroupID)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if g == nil || g.IsArchived() {
 		return &unstartable{"invalid_group", "its group is not there or is archived"}, nil
@@ -52,7 +52,7 @@ func cronSpawnUnstartable(job *db.AgentCronJob, ownerConv string) (*unstartable,
 		allowed, err := durableOwnerAllows("cron", ownerConv, PermGroupsMessagesSchedule,
 			ActionContext{Group: g.Name, structuralGroup: g.Name})
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if !allowed {
 			return &unstartable{"permission_denied", fmt.Sprintf("owner lacks %s for group %s", PermGroupsMessagesSchedule, g.Name)}, nil
@@ -67,7 +67,7 @@ func spawnUnstartable(g *db.AgentGroup, profile string, roles []string, ownerCon
 	case "":
 		return nil, nil
 	case "io":
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", detail}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: detail}
 	}
 	return &unstartable{kind, detail}, nil
 }
@@ -93,7 +93,7 @@ func savesUnstartable(r *http.Request) bool {
 func asksToSaveUnstartable(w http.ResponseWriter, r *http.Request, u *unstartable, what string) (*http.Request, bool) {
 	caller := peerFromContext(r.Context()).ConvID
 	asking := r.Clone(r.Context())
-	if !askOperatorFor(w, asking, caller, PermGroupsMembersSpawn, &spawnFailure{http.StatusForbidden, u.kind, u.detail},
+	if !askOperatorFor(w, asking, caller, PermGroupsMembersSpawn, &spawnFailure{Status: http.StatusForbidden, Kind: u.kind, Msg: u.detail},
 		what+"\nIt can't start agents as things are. If you approve, it goes through, but it still starts none: "+
 			"each run is refused until the reason below is gone. "+operatorOwnsIt,
 		"Why it can't start: ") {

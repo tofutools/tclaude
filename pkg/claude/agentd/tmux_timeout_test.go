@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const tmuxTimeoutHelperMarker = "tclaude-tmux-timeout-helper"
@@ -19,7 +20,7 @@ func TestRunCommandWithTimeoutCapturesStderr(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell assertion is Unix-only")
 	}
-	err := runCommandWithTimeout(exec.Command("sh", "-c", "echo pane-missing >&2; exit 1"), time.Second)
+	err := core.RunCommandWithTimeout(exec.Command("sh", "-c", "echo pane-missing >&2; exit 1"), time.Second)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "pane-missing")
 }
@@ -35,7 +36,7 @@ func TestRunCommandWithTimeoutKillsHungProcess(t *testing.T) {
 	done := make(chan struct{})
 	var gotErr error
 	go func() {
-		gotErr = runCommandWithTimeoutTimer(cmd, 10*time.Millisecond, func(timeout time.Duration) (<-chan time.Time, func()) {
+		gotErr = core.RunCommandWithTimeoutTimer(cmd, 10*time.Millisecond, func(timeout time.Duration) (<-chan time.Time, func()) {
 			timerStarted <- timeout
 			return timeoutFired, func() {}
 		})
@@ -72,7 +73,7 @@ func TestRunCommandWithTimeoutKillsHungProcess(t *testing.T) {
 		t.Fatal("command did not return after its timeout fired")
 	}
 
-	require.ErrorIs(t, gotErr, errTmuxCommandTimeout)
+	require.ErrorIs(t, gotErr, core.ErrTmuxCommandTimeout)
 	// ProcessState is populated only by Wait, so its presence proves the child
 	// was reaped before runCommandWithTimeoutTimer returned. Exited reports false
 	// for signal termination on Unix and is therefore not the right assertion.

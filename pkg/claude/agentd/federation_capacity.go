@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/hostmetrics"
@@ -134,7 +135,7 @@ func acquireNodeLaunch(p *spawnParams) (func(), *spawnFailure) {
 	// durable reservation already counts (triggers, templates, AWB pickups,
 	// bundle imports) does not take a slot ahead of the queue's head.
 	if queued > 0 && !p.capacityQueueHead && !p.capacityPreAdmitted && p.pendingSpawnLabel == "" {
-		return nil, &spawnFailure{Status: 409, Kind: fedCodeNodeBusy,
+		return nil, &spawnFailure{Status: 409, Kind: core.FedCodeNodeBusy,
 			Msg: fmt.Sprintf("node capacity reached: %d queued spawn(s) wait ahead", queued)}
 	}
 	if p.AgentID == "" {
@@ -143,7 +144,7 @@ func acquireNodeLaunch(p *spawnParams) (func(), *spawnFailure) {
 	if reason, err := nodeCapacityFullLocked(limits, p.AgentID, []string{p.Cwd}); err != nil {
 		return nil, &spawnFailure{Status: 503, Kind: "node_capacity_unknown", Msg: "cannot observe node capacity: " + err.Error()}
 	} else if reason != "" {
-		return nil, &spawnFailure{Status: 409, Kind: fedCodeNodeBusy, Msg: reason}
+		return nil, &spawnFailure{Status: 409, Kind: core.FedCodeNodeBusy, Msg: reason}
 	}
 	p.nodeCapacityReserved = true
 	launchID := p.AgentID

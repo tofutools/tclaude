@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func registerDashboardPeerRoutes(mux *http.ServeMux) {
@@ -66,11 +67,11 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 		}
 	}
 	fail := func(err error) {
-		if errors.Is(err, errPeerViewNoAgents) {
+		if errors.Is(err, core.ErrPeerViewNoAgents) {
 			writeError(w, http.StatusConflict, "peer_lacks_agent_views", "the peer does not serve agent peer views; its operator must upgrade it")
 			return
 		}
-		if errors.Is(err, errPeerViewBusy) {
+		if errors.Is(err, core.ErrPeerViewBusy) {
 			writeError(w, 503, "peer_busy", "peer view concurrency limit reached")
 			return
 		}
@@ -87,7 +88,7 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 		writeJSON(w, status, out)
 	}
 	if rt == nil {
-		fail(errPeerViewOffline)
+		fail(core.ErrPeerViewOffline)
 		return
 	}
 	limit := peerProxyBodyLimit(r.PathValue("tail"))
@@ -122,7 +123,7 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 		return
 	}
 	req := fedPeerViewRequest{Method: r.Method, URI: target.RequestURI(), Header: peerViewRequestHeaders(r.Header), Body: body}
-	var reply fedPeerViewReply
+	var reply core.FedPeerViewReply
 	cachedRead := cached && peerReadPollInterval(r, body) > 0
 	if cachedRead {
 		reply, err = peerReads.read(r.Context(), rt, peer, req)
@@ -150,9 +151,9 @@ func servePeerViewProxyWith(w http.ResponseWriter, r *http.Request, cached bool)
 			peerReads.invalidate(peer.InstanceID)
 		}
 	}
-	valid := validPeerViewReply(reply)
+	valid := core.ValidPeerViewReply(reply)
 	if job {
-		valid = reply.Status >= 200 && reply.Status <= 599 && len(reply.Body) <= fedPeerViewResponseBodyLimit
+		valid = reply.Status >= 200 && reply.Status <= 599 && len(reply.Body) <= core.FedPeerViewResponseBodyLimit
 	}
 	if !valid {
 		writeError(w, 502, "peer_invalid_response", "peer returned an invalid response")
@@ -203,13 +204,13 @@ var errPeerViewTimeout = errors.New("peer view timed out")
 
 // exchangePeerView runs one request/reply with peer over a fresh relayed
 // stream. Timeouts come back as errPeerViewTimeout, busy as errPeerViewBusy.
-func exchangePeerView(parent context.Context, rt *fedRuntime, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
-	ctx, cancel := context.WithTimeout(parent, fedPeerViewTimeout)
+func exchangePeerView(parent context.Context, rt *fedRuntime, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
+	ctx, cancel := context.WithTimeout(parent, core.FedPeerViewTimeout)
 	defer cancel()
 	stopRuntime := context.AfterFunc(rt.ctx, cancel)
 	defer stopRuntime()
 	classify := func(err error) error {
-		if errors.Is(err, errPeerViewBusy) {
+		if errors.Is(err, core.ErrPeerViewBusy) {
 			return err
 		}
 		deadline, hasDeadline := ctx.Deadline()
@@ -227,7 +228,7 @@ func exchangePeerView(parent context.Context, rt *fedRuntime, peer *db.Federatio
 	req.Header.Set("Accept-Encoding", "gzip")
 	conn, err := rt.openPeerView(ctx, peer)
 	if err != nil {
-		return fedPeerViewReply{}, classify(err)
+		return core.FedPeerViewReply{}, classify(err)
 	}
 	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -235,18 +236,13 @@ func exchangePeerView(parent context.Context, rt *fedRuntime, peer *db.Federatio
 	deadline, _ := ctx.Deadline()
 	_ = conn.SetDeadline(deadline)
 	if err := writePeerViewFrame(conn, fedPeerViewRequestLimit, req); err != nil {
-		return fedPeerViewReply{}, classify(err)
+		return core.FedPeerViewReply{}, classify(err)
 	}
-	var reply fedPeerViewReply
+	var reply core.FedPeerViewReply
 	if err := readPeerViewFrame(conn, fedPeerViewResponseLimit, &reply); err != nil {
-		return fedPeerViewReply{}, classify(err)
+		return core.FedPeerViewReply{}, classify(err)
 	}
 	return gunzipPeerViewReply(reply)
-}
-
-func validPeerViewReply(reply fedPeerViewReply) bool {
-	return reply.Status >= 200 && reply.Status <= 599 && len(reply.Body) <= fedPeerViewResponseBodyLimit &&
-		(len(reply.Body) == 0 || (json.Valid(reply.Body) && reply.Status != http.StatusNoContent && reply.Status != http.StatusNotModified))
 }
 
 // peerProxyBodyLimit is the request body a peer view proxy to tail takes.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // handleLinksAll is GET /v1/links — every link in the system, with
@@ -389,8 +390,8 @@ func groupLinkModeFailure(mode string) *spawnFailure {
 	if db.ValidLinkMode(mode) {
 		return nil
 	}
-	return &spawnFailure{http.StatusBadRequest, "invalid_arg",
-		fmt.Sprintf("unknown mode %q (supported: %s, %s)",
+	return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+		Msg: fmt.Sprintf("unknown mode %q (supported: %s, %s)",
 			mode, db.LinkModeMembersToMembers, db.LinkModeOwnersToMembers)}
 }
 
@@ -410,7 +411,7 @@ func groupLinkModeFailure(mode string) *spawnFailure {
 // messages only. The reverse edge opens FROM's, which the caller may.
 func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string, mayTo, approved bool) (map[string]any, *spawnFailure) {
 	if from.IsArchived() || to.IsArchived() {
-		return nil, &spawnFailure{http.StatusConflict, "archived", errGroupArchived.Error()}
+		return nil, &spawnFailure{Status: http.StatusConflict, Kind: "archived", Msg: errGroupArchived.Error()}
 	}
 	mode := strings.TrimSpace(body.Mode)
 	if mode == "" {
@@ -422,9 +423,9 @@ func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string, m
 	id, err := db.InsertAgentGroupLink(from.ID, to.ID, mode, grantedBy, mayTo || approved)
 	if err != nil {
 		if errors.Is(err, db.ErrLinkExists) {
-			return nil, &spawnFailure{http.StatusConflict, "exists", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 		}
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	out := map[string]any{"id": id, "from": from.Name, "to": to.Name, "mode": mode}
 	addLinkChannels(out, id, to.Name, mayTo || approved)
@@ -453,7 +454,7 @@ func addLinkChannels(out map[string]any, id int64, to string, channels bool) {
 	out["channels"] = channels
 	if !channels {
 		out["channels_note"] = fmt.Sprintf("it carries messages only: opening the chat channels of %s takes %s for that group. The operator, or an agent that has it for %s, can open them: tclaude agent groups link set %s %d --channels on",
-			to, PermGroupsLinkAdd, to, chatShellArg(to), id)
+			to, PermGroupsLinkAdd, to, core.ChatShellArg(to), id)
 	}
 }
 
@@ -472,18 +473,18 @@ func linkChannelsShown(l *db.AgentGroupLink) *bool {
 func loadScopedGroupLink(g *db.AgentGroup, idStr string) (*db.AgentGroupLink, *spawnFailure) {
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "link id must be integer"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "link id must be integer"}
 	}
 	link, err := db.GetAgentGroupLinkByID(id)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if link == nil {
-		return nil, &spawnFailure{http.StatusNotFound, "not_found", fmt.Sprintf("no link %d", id)}
+		return nil, &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: fmt.Sprintf("no link %d", id)}
 	}
 	if link.FromGroupID != g.ID && link.ToGroupID != g.ID {
-		return nil, &spawnFailure{http.StatusNotFound, "not_found",
-			fmt.Sprintf("link %d does not touch group %q", id, g.Name)}
+		return nil, &spawnFailure{Status: http.StatusNotFound, Kind: "not_found",
+			Msg: fmt.Sprintf("link %d does not touch group %q", id, g.Name)}
 	}
 	return link, nil
 }
@@ -496,10 +497,10 @@ type linkChange struct {
 
 func readLinkChange(r *http.Request) (body linkChange, fail *spawnFailure) {
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		return body, &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return body, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	if body.Channels != nil && strings.TrimSpace(body.Mode) != "" {
-		return body, &spawnFailure{http.StatusBadRequest, "invalid_arg", "change mode or channels, one at a time"}
+		return body, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "change mode or channels, one at a time"}
 	}
 	return body, nil
 }
@@ -517,11 +518,11 @@ func setGroupLinkChannels(link *db.AgentGroupLink, on bool) (map[string]any, *sp
 func linkChangeFailure(link *db.AgentGroupLink, err error) *spawnFailure {
 	switch {
 	case errors.Is(err, db.ErrLinkExists):
-		return &spawnFailure{http.StatusConflict, "exists", "another link with the same from/to/mode already exists"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: "another link with the same from/to/mode already exists"}
 	case errors.Is(err, db.ErrLinkChanged):
-		return &spawnFailure{http.StatusConflict, "changed", fmt.Sprintf("link %d was changed or removed in the meantime; look at it and try again", link.ID)}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "changed", Msg: fmt.Sprintf("link %d was changed or removed in the meantime; look at it and try again", link.ID)}
 	}
-	return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+	return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 }
 
 // updateGroupLinkMode changes link's mode. mayTo says whether the caller has a say in the TO
@@ -553,10 +554,10 @@ func updateGroupLinkMode(link *db.AgentGroupLink, mode string, mayTo bool) (map[
 func removeGroupLink(link *db.AgentGroupLink) *spawnFailure {
 	n, err := db.DeleteAgentGroupLink(link.ID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if n == 0 {
-		return &spawnFailure{http.StatusNotFound, "not_found", fmt.Sprintf("no link %d", link.ID)}
+		return &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: fmt.Sprintf("no link %d", link.ID)}
 	}
 	return nil
 }

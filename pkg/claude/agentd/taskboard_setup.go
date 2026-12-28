@@ -17,15 +17,6 @@ import (
 // the caller leaves them out ("board options" in the dashboard,
 // --no-board-options in the CLI, board_options=false on the wire).
 
-// queryFalse reports whether a query or form value turns something off.
-func queryFalse(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "false", "0", "no", "off":
-		return true
-	}
-	return false
-}
-
 // sanitizeTaskboardSetup checks a setup from outside (a file, a template)
 // for a board that has the custom columns existing: each column a valid
 // slug and label, new to the board and within the cap, each state one a

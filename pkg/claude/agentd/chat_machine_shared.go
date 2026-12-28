@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"net/http"
 	"slices"
 	"sync"
@@ -25,7 +26,7 @@ type chatSharedKey struct{ peer, uri string }
 
 type chatSharedRead struct {
 	done  chan struct{} // closed once reply, err and at are there
-	reply fedPeerViewReply
+	reply core.FedPeerViewReply
 	err   error
 	at    time.Time
 }
@@ -40,14 +41,14 @@ var chatSharedRun = goBackground
 
 // askShared is do for the operator's readings: who asks for what is being read just now, or was read
 // a moment ago, gets that answer. Whether a link still opens it was asked before, for each.
-func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error) {
+func (c chatMachineCall) askShared(ctx context.Context) (core.FedPeerViewReply, error) {
 	key := chatSharedKey{c.peer.InstanceID, c.req.URI}
 	chatSharedReads.Lock()
 	read := chatSharedReads.reads[key]
 	if read != nil {
 		select {
 		case <-read.done:
-			if noticeNow().Sub(read.at) >= chatSharedFor {
+			if core.NoticeNow().Sub(read.at) >= chatSharedFor {
 				read = nil
 			}
 		default:
@@ -55,7 +56,7 @@ func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error
 	}
 	if err := ctx.Err(); read == nil && err != nil {
 		chatSharedReads.Unlock()
-		return fedPeerViewReply{}, err // nobody would wait for it
+		return core.FedPeerViewReply{}, err // nobody would wait for it
 	}
 	if read == nil {
 		read = &chatSharedRead{done: make(chan struct{})}
@@ -65,7 +66,7 @@ func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatMachineWait)
 			defer cancel()
 			read.reply, read.err = askChatMachine(ctx, c.peer, c.req)
-			read.at = noticeNow()
+			read.at = core.NoticeNow()
 			settleChatShared(key, read)
 		})
 	}
@@ -74,7 +75,7 @@ func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error
 	case <-read.done:
 		return read.reply, read.err
 	case <-ctx.Done():
-		return fedPeerViewReply{}, ctx.Err()
+		return core.FedPeerViewReply{}, ctx.Err()
 	}
 }
 
@@ -90,7 +91,7 @@ func settleChatShared(key chatSharedKey, read *chatSharedRead) {
 		delete(chatSharedReads.reads, key)
 		return
 	}
-	noticeAfter(chatSharedFor, func() {
+	core.NoticeAfter(chatSharedFor, func() {
 		chatSharedReads.Lock()
 		defer chatSharedReads.Unlock()
 		if chatSharedReads.reads[key] == read {
@@ -128,13 +129,13 @@ func (g chatGroupThere) key() chatGroupKey { return chatGroupKey{g.peer.Instance
 
 // keepChatLastList keeps the group's channels as its machine gave them, just now or for another
 // window up to chatSharedFor ago. A list that is too long to keep leaves none.
-func keepChatLastList(g chatGroupThere, reply fedPeerViewReply, channels []chatChannelJSON) {
+func keepChatLastList(g chatGroupThere, reply core.FedPeerViewReply, channels []chatChannelJSON) {
 	if len(reply.Body) > chatSharedBytes {
 		channels = nil
 	}
 	chatLastLists.Lock()
 	defer chatLastLists.Unlock()
-	chatLastLists.of[g.key()] = chatLastList{channels: slices.Clone(channels[:min(len(channels), chatLastListMost)]), at: noticeNow()}
+	chatLastLists.of[g.key()] = chatLastList{channels: slices.Clone(channels[:min(len(channels), chatLastListMost)]), at: core.NoticeNow()}
 }
 
 // lastChatListOf is the last list of a group whose machine gave none now. One that opens nothing any
@@ -164,7 +165,7 @@ func forgetChatLastListsBut(groups []chatGroupThere) {
 }
 
 // do sends the request.
-func (c chatMachineCall) do(ctx context.Context) (fedPeerViewReply, error) {
+func (c chatMachineCall) do(ctx context.Context) (core.FedPeerViewReply, error) {
 	if c.as != nil {
 		return askChatMachine(withPeerViewPrincipal(ctx, c.as), c.peer, c.req)
 	}

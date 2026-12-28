@@ -10,22 +10,8 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
-)
-
-// What waits in the chat for this node's operator, for the operator of a linked machine: usually
-// the same person, at another desk. They read the questions and the proposals that wait here, and
-// the threads of those, and answer them as this node's operator. Nothing else of the chat is open
-// by this: no list of channels, no search, and no thread that waits for somebody else. An agent
-// over there never gets it, whoever it acts for.
-//
-// Two rights, of which neither brings the other along, cover the channels of their groups, private
-// ones too, and without a scope all of them and the operator's direct messages. Full trust has
-// both, once this node's operator was told of it (tellOfPeerHumanChat). The switch per machine
-// (db.PeerHumanChat) shuts it whatever its rights.
-const (
-	PermHumanChatRead   = "human.chat.read"
-	PermHumanChatAnswer = "human.chat.answer"
 )
 
 const (
@@ -35,14 +21,12 @@ const (
 	// peerHumanChatStays is how long a thread can be read and answered in after it was last in
 	// the list, so that it doesn't close under the hands of whoever answers it.
 	peerHumanChatStays = 10 * time.Minute
-
-	peerHumanChatAnswerPath = "/api/human-chat/answer"
 )
 
 func addPeerHumanChatRules(rules map[string]peerViewRule) {
 	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, summary: true, serve: servePeerHumanChat(peerHumanChatList)}
 	rules["GET /api/human-chat/thread"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatThread)}
-	rules["POST "+peerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
+	rules["POST "+core.PeerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
 }
 
 // peerHumanChatOpen reports whether the machine's rights count at all: the chat is on, the
@@ -400,7 +384,7 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		Explain bool   `json:"explain"`
 		Key     string `json:"key"`
 	}
-	if !decodePeerActionLimit(w, r, &body, chatPeerPostBodyLimit) {
+	if !core.DecodePeerActionLimit(w, r, &body, core.ChatPeerPostBodyLimit) {
 		return
 	}
 	peer := v.peer.InstanceID

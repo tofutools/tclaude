@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Questions for the operator (tk_aa049a67, tk_8b2c86f7, docs/taskboard.md):
@@ -52,15 +53,8 @@ func taskboardQuestionWaiting(id string, n int, now time.Time) bool {
 	return ok && now.Sub(v.(time.Time)) < taskboardWaitFresh
 }
 
-// taskboardQuestionView is a question on the wire: Waiting marks one whose
-// asker is polling for the answer (ask-operator --wait) right now.
-type taskboardQuestionView struct {
-	*db.GroupTaskQuestion
-	Waiting bool `json:"waiting,omitempty"`
-}
-
-func taskboardQuestionViewOf(taskID string, q *db.GroupTaskQuestion, now time.Time) *taskboardQuestionView {
-	return &taskboardQuestionView{GroupTaskQuestion: q, Waiting: q.Open() && taskboardQuestionWaiting(taskID, q.N, now)}
+func taskboardQuestionViewOf(taskID string, q *db.GroupTaskQuestion, now time.Time) *core.TaskboardQuestionView {
+	return &core.TaskboardQuestionView{GroupTaskQuestion: q, Waiting: q.Open() && taskboardQuestionWaiting(taskID, q.N, now)}
 }
 
 // taskboardQuestionN reads {n} ("2" or "Q2"); 0 when the route has none.
@@ -93,7 +87,7 @@ func handleTaskboardAskOperator(w http.ResponseWriter, r *http.Request, t *db.Gr
 		AttachExisting []string `json:"attach_existing"`
 	}
 	// Files are gated as attaching them is, before their bytes are read.
-	multipart := isMultipart(r)
+	multipart := core.IsMultipart(r)
 	if multipart && !requireTaskboardTaskChange(w, r, g, t) {
 		return
 	}

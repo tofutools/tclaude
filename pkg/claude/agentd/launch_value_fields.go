@@ -422,7 +422,7 @@ func resolveRemoteControlLaunchSource(h *harness.Harness, tiers []launchProfileT
 	spec := launchBoolFieldSpecs[launchBoolRemoteControl]
 	if explicit != nil {
 		if _, err := spec.validate(h)(*explicit); err != nil {
-			return false, "", "", &spawnFailure{http.StatusBadRequest, "invalid_remote_control", err.Error()}
+			return false, "", "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_remote_control", Msg: err.Error()}
 		}
 	}
 	profileValue, profileSet, profileSource, note, fail := resolveBoolLaunchField(spec.name, false, false, h.Name, tiers,
