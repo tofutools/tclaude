@@ -104,6 +104,9 @@ logs or objects are links that lead out of the git directory, as
 `git-new-workdir` makes them. For objects on another disk use
 `objects/info/alternates`, or keep the whole repository there.
 
+After a fetch the daemon updates the refs in the agent's repository, and git
+writes nowhere else then. `tclaude doctor` says when a system can't see to that.
+
 Permissions, both scopable to a `remote` dimension:
 
 - `proxy.git.read` — `remotes`, `ls-remote`, `fetch`, `pull`.

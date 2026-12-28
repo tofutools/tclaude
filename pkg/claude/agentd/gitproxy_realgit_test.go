@@ -1102,6 +1102,12 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 		"no logs": func(t *testing.T, w *realGitFetchWorld) {
 			require.NoError(t, os.RemoveAll(filepath.Join(w.agent, ".git", "logs")))
 		},
+		"shared reftable": func(t *testing.T, w *realGitFetchWorld) {
+			w.mustGit(w.agent, "config", "core.sharedRepository", "group")
+			if out, err := w.git(w.agent, "refs", "migrate", "--ref-format=reftable"); err != nil {
+				t.Skip("this git can't: " + out)
+			}
+		},
 		"shared": func(_ *testing.T, w *realGitFetchWorld) {
 			w.mustGit(w.agent, "config", "core.sharedRepository", "0666")
 		},
@@ -1146,12 +1152,16 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 						assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Args[at+1])
 					}
 					assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Dir)
+					res, err := real(ctx, cmd)
+					res.Stderr += "git: error: couldn't create cache file\n"
+					return res, err
 				}
 				return real(ctx, cmd)
 			})()
 			imported, fault := xfer.importRefs(ctx, w.session, "origin", true)
 			require.Nil(t, fault, "%+v", fault)
 			require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+			assert.Empty(t, imported.Stderr, "it went well")
 			assert.Equal(t, 1, updates)
 			assert.NoFileExists(t, ran)
 			xfer.cleanup()
@@ -1169,12 +1179,56 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 				for _, kind := range []string{"refs", "logs/refs"} {
 					info, err := os.Stat(filepath.Join(w.agent, ".git", kind, "remotes/origin/in/side"))
 					require.NoError(t, err)
-					assert.Equal(t, os.FileMode(0o666), info.Mode().Perm(), kind)
+					assert.Equal(t, os.FileMode(0o664), info.Mode().Perm(), kind)
+				}
+			}
+			if name == "shared reftable" {
+				tables, err := filepath.Glob(filepath.Join(w.agent, ".git", "reftable", "*.ref"))
+				require.NoError(t, err)
+				require.NotEmpty(t, tables)
+				for _, table := range tables {
+					info, err := os.Stat(table)
+					require.NoError(t, err)
+					assert.Equal(t, os.FileMode(0o060), info.Mode().Perm()&0o060, "the group reads and writes "+table)
 				}
 			}
 			w.mustGit(w.agent, "fsck", "--no-dangling")
 		})
 	}
+}
+
+func TestSharedUmask(t *testing.T) {
+	for setting, want := range map[string]string{"": "", "umask": "", "false": "", "0": "", "junk": "", "0400": "", "07777": "",
+		"group": "u+rwx,g+rwx", "True": "u+rwx,g+rwx", "2": "u+rwx,g+rwx,o+rx",
+		"0660": "007", "0640": "027", "0666": "002", "0600": "077"} {
+		assert.Equal(t, want, sharedUmask(setting), setting)
+	}
+}
+
+func TestRepositoryFolder_onlyTheAgentsOwn(t *testing.T) {
+	w := newRealGitFetchWorld(t)
+	w.session.ownRoot = w.agent
+	_, folder, fault := w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
+	require.Nil(t, fault)
+	assert.NoError(t, folder.Close())
+	_, _, fault = w.session.repositoryFolder(filepath.Join(w.seed, ".git"))
+	assert.NotNil(t, fault, "another repository")
+
+	linked := filepath.Join(w.root, "linked")
+	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "other", linked)
+	w.session.ownRoot = linked
+	_, folder, fault = w.session.repositoryFolder(filepath.Join(w.agent, ".git"))
+	require.Nil(t, fault, "a linked worktree's")
+	assert.NoError(t, folder.Close())
+
+	registered := filepath.Join(linked, ".git") + "\n"
+	admin := filepath.Join(w.agent, ".git", "worktrees", "linked")
+	assert.True(t, registersWorkTree(registered, admin, linked))
+	assert.True(t, registersWorkTree("../../../../linked/.git\n", admin, linked))
+	assert.False(t, registersWorkTree(registered, admin, w.agent))
+	other := filepath.Join(w.root, "another")
+	require.NoError(t, os.Mkdir(other, 0o755))
+	assert.False(t, registersWorkTree(registered, admin, other))
 }
 
 // realGitFetchWorld is the fixture the fetch tests share: an upstream, a seed
