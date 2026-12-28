@@ -287,10 +287,11 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 		}
 		out.Pick = one
 	}
+	out.WillExplain = p.WillExplain
 	if a := p.Asked; a != nil {
 		one := &chatAskedJSON{To: v.who(a.To.ID, a.To.Name), Words: a.Words}
 		if e := a.Ended; e != nil {
-			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), Why: chatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
+			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), How: chatOutsideWord(e.How), Why: chatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
 		}
 		out.Asked = one
 	}

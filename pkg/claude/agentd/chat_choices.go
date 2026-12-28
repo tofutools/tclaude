@@ -92,7 +92,7 @@ func chatOptionLines(p *db.ChatPost, reader, target string) (out string) {
 	if p.Choices.Multi {
 		several = ", or several: --pick 1,2"
 	}
-	fmt.Fprintf(&b, "\nPick with: tclaude agent message %s --thread %s --pick 1%s. Or answer in words.", target, p.Thread(), several)
+	fmt.Fprintf(&b, "\nPick with: tclaude agent message %s --thread %s --pick 1%s. Or answer in words. To pick none: tclaude agent chat withdraw %s", target, p.Thread(), several, p.ID)
 	return b.String()
 }
 

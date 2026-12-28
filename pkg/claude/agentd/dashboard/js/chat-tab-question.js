@@ -11,16 +11,21 @@ import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// ENDS stands for what is picked when the question is ended instead (createPicks).
+// ENDS stands for what is picked when the question is ended instead (createPicks), and EXPLAINS
+// when what to do instead follows in words.
 export const ENDS = Object.freeze([]);
+export const EXPLAINS = Object.freeze([]);
 export const ending = (entry) => !!entry && !entry.options.length && entry.state !== 'failed';
 
 const nameOf = ({ id, name }) => (id === OPERATOR ? 'you' : name || id);
 
-// endedText is how a question ended: "No longer relevant (you)".
+const DISMISSED = 'Dismissed';
+const EXPLAINED = 'Dismissed, explained in the thread';
+
+// endedText is how a question ended: "Dismissed (you)".
 export function endedText(post) {
-  const { by, why } = post.question.ended;
-  return `${by.id === post.author ? 'Withdrawn' : 'No longer relevant'} (${nameOf(by)})${why ? `: ${why}` : ''}`;
+  const { by, why, how } = post.question.ended;
+  return `${by.id === post.author ? 'Withdrawn' : how === 'will_explain' ? EXPLAINED : DISMISSED} (${nameOf(by)})${why ? `: ${why}` : ''}`;
 }
 
 // settledText is what became of a question, "" for one that is open. One with no options
@@ -52,7 +57,7 @@ export function Ended({ post, picks, bare = false }) {
   const over = !entry || (['sent', 'failed'].includes(entry.state) && post.version > entry.version);
   const { ended, can_end: canEnd, can_reopen: canReopen } = post.question;
   const failed = !over && entry.state === 'failed' && !entry.options.length;
-  if (!over && ending(entry)) return html`<div class="chat-ended"><span role="status">${entry.quiet ? 'Withdrawn' : 'No longer relevant'}${entry.state === 'waits' ? ' in a moment' : ''}</span>
+  if (!over && ending(entry)) return html`<div class="chat-ended"><span role="status">${entry.quiet ? 'Withdrawn' : DISMISSED}${entry.state === 'waits' ? ' in a moment' : ''}</span>
     ${entry.state === 'waits' && html`<${Act} class="chat-ended-undo" onClick=${() => picks.undo(post.id)}>Undo<//>`}</div>`;
   if (ended) return html`<div class="chat-ended"><span>${endedText(post)}</span> ${canReopen && picks && html`<${Act} onClick=${() => picks.reopen(post)}>Reopen<//>`}</div>`;
   if (!failed && (bare || !canEnd || !picks)) return null;
@@ -60,7 +65,7 @@ export function Ended({ post, picks, bare = false }) {
 }
 
 export const endWords = (post) => (post.author === OPERATOR ? { words: 'Withdraw', title: 'Withdraw the question: you need no answer any more' }
-  : { words: 'Not relevant', title: 'The question is not relevant any more: whoever asked is told' });
+  : { words: 'Dismiss', title: 'No choice: whoever asked is told that no option was chosen' });
 
 export function EndButton({ post, picks }) {
   const { words, title } = endWords(post);

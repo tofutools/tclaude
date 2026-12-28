@@ -1024,8 +1024,10 @@ type NewChatPost struct {
 	// Pick makes it a pick for the thread's question, from ChatPickFor, and Body is
 	// then Pick.Text. A retry has only the Options and the Words.
 	Pick *ChatPick
-	// Ends is a question that the reply ends, and EndWhy why.
+	// Ends is a question that the reply ends, and EndWhy why. EndExplains: the author will explain
+	// what to do instead.
 	Ends, EndWhy string
+	EndExplains  bool
 	// Done marks the thread done with this reply, and Reopen opens it again.
 	Done, Reopen bool
 	// Propose proposes the thread as done, for ProposeTo to confirm. A retry needs no
@@ -1081,6 +1083,9 @@ func (in *NewChatPost) sent(root string) string {
 	}
 	if in.Ends != "" {
 		what = fmt.Append(what, " ends ", in.Ends)
+		if in.EndExplains {
+			what = fmt.Append(what, " explains")
+		}
 	}
 	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
@@ -1320,12 +1325,12 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		return post, created, err
 	}
 	if in.Ends != "" {
-		if err := endChatQuestionTx(tx, in.Ends, in.Author, in.EndWhy, c.Version+1, now); err != nil {
+		if err := endChatQuestionTx(tx, in.Ends, in.Author, in.EndWhy, in.EndExplains, c.Version+1, now); err != nil {
 			return post, created, err
 		}
 		// It answers that question alone: another one of the thread goes on waiting, and so
 		// does a proposal that it is done.
-		_, err := tx.Exec(`UPDATE chat_posts SET ended = ? WHERE id = ?`, (&ChatQuestionEnd{Ends: true}).stored(), id)
+		_, err := tx.Exec(`UPDATE chat_posts SET ended = ? WHERE id = ?`, (&ChatQuestionEnd{Ends: true, Explains: in.EndExplains}).stored(), id)
 		return post, created, err
 	}
 	if in.Propose {

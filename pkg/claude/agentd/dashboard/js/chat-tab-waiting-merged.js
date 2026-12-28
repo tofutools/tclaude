@@ -39,8 +39,9 @@ export function postHere(post, node, answerable) {
   return { ...post, id: idAt(post.id, node), thread: idAt(post.thread, node), author: who(post.author, node), channels: undefined, reactions: undefined,
     mentions: post.mentions?.map((one) => person(one, node)),
     ...(post.state ? { state: stateHere(post.state, node) } : {}),
-    // To end a question is for that machine alone.
-    ...(post.question ? { question: { ...post.question, can_end: false } } : {}),
+    // One that is older doesn't say can_dismiss, and takes no dismissal from here. To ask again is for that machine alone.
+    ...(post.question ? { question: { ...post.question, can_end: !!post.question.can_dismiss && answerable, can_dismiss: !!post.question.can_dismiss && answerable, can_reopen: false,
+      ...(post.question.ended ? { ended: { ...post.question.ended, by: person(post.question.ended.by, node) } } : {}) } } : {}),
     ...(post.choices ? { choices: { ...post.choices, can_pick: !!post.choices.can_pick && answerable, picked_by: who(post.choices.picked_by, node) } } : {}) };
 }
 

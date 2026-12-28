@@ -61,7 +61,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
       bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
     writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
       bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
-    writing?.picks && there && post.question?.can_end && { key: 'end', icon: '⊘', label: post.author === OPERATOR ? 'Withdraw the question' : 'Not relevant any more', run: () => writing.picks.choose(post, ENDS) },
+    writing?.picks && there && post.question?.can_end && { key: 'end', icon: '⊘', label: post.author === OPERATOR ? 'Withdraw the question' : 'Dismiss the question', run: () => writing.picks.choose(post, ENDS) },
     writing?.picks && there && post.question?.can_reopen && { key: 'ask-again', icon: '↺', label: 'Ask again', run: () => writing.picks.reopen(post) },
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
   ], [

@@ -9,10 +9,17 @@ import (
 )
 
 // A question can be ended without an answer: whoever asked withdraws it, and whoever is
-// asked says that it is no longer relevant. It then waits for nobody and takes no pick.
+// asked dismisses it, maybe to explain in the thread what to do instead. It then waits for nobody and takes no pick.
 // Either of them can open it again.
 
 const chatEndWhyMax = 300
+
+// How a question ended.
+const (
+	ChatEndWithdrawn   = "withdrawn"
+	ChatEndDismissed   = "dismissed"
+	ChatEndWillExplain = "will_explain"
+)
 
 var (
 	// ErrChatNotYourQuestion: neither asked nor asking.
@@ -32,6 +39,9 @@ type ChatQuestionEnd struct {
 	By  string `json:"by,omitempty"`
 	Why string `json:"why,omitempty"`
 	At  string `json:"at,omitempty"`
+	// Explains: whoever is asked dismissed it, and says in the thread what to do instead. It is
+	// on both posts.
+	Explains bool `json:"explains,omitempty"`
 	// Since is the number of the channel's last post when it was opened again: what whoever
 	// is asked wrote before that is no answer.
 	Since int64 `json:"since,omitempty"`
@@ -47,6 +57,22 @@ func (e *ChatQuestionEnd) stored() string {
 
 // IsEnded: somebody ended the question.
 func (p *ChatPost) IsEnded() bool { return p.Ended != nil && p.Ended.By != "" }
+
+// EndedHow is how the question ended, "" for one that did not.
+func (p *ChatPost) EndedHow() string {
+	switch {
+	case !p.IsEnded():
+		return ""
+	case p.Ended.Explains:
+		return ChatEndWillExplain
+	case p.Ended.By == p.Author:
+		return ChatEndWithdrawn
+	}
+	return ChatEndDismissed
+}
+
+// EndsToExplain: the post dismissed a question, and its author will explain what to do instead.
+func (p *ChatPost) EndsToExplain() bool { return p.Ended != nil && p.Ended.Ends && p.Ended.Explains }
 
 // chatLiveQuestion is the condition for a post, by its alias, that asks and is neither
 // deleted nor ended. The newest one of a thread is the one that it waits for.
@@ -72,7 +98,7 @@ func chatQuestionToChange(p *ChatPost, by string) error {
 	return nil
 }
 
-func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.Time) error {
+func endChatQuestionTx(tx *sql.Tx, id, by, why string, explains bool, version int64, now time.Time) error {
 	p, err := getChatPost(tx, id)
 	if err != nil {
 		return err
@@ -90,7 +116,10 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.T
 			return ErrChatQuestionPicked
 		}
 	}
-	end := &ChatQuestionEnd{By: by, Why: why, At: now.UTC().Format(time.RFC3339)}
+	if explains && by != p.Asks {
+		return ErrChatNotAsked
+	}
+	end := &ChatQuestionEnd{By: by, Why: why, Explains: explains, At: now.UTC().Format(time.RFC3339)}
 	if _, err := tx.Exec(`UPDATE chat_posts SET ended = ?, version = ? WHERE id = ?`, end.stored(), version, id); err != nil {
 		return err
 	}
@@ -142,7 +171,7 @@ func EndChatQuestion(id, by, why string, end bool) (*ChatPost, error) {
 			return err
 		}
 		if end {
-			err = endChatQuestionTx(tx, id, by, why, version, now)
+			err = endChatQuestionTx(tx, id, by, why, false, version, now)
 		} else {
 			err = reopenChatQuestionTx(tx, p, c, by, version, now)
 		}

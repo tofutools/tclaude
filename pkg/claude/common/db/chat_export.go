@@ -88,7 +88,7 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 			post.Pick = json.RawMessage(p.Pick.stored())
 		}
 		if p.IsEnded() {
-			post.Ended = &groupexport.ChatEnded{By: p.Ended.By, Why: p.Ended.Why, At: p.Ended.At}
+			post.Ended = &groupexport.ChatEnded{By: p.Ended.By, Why: p.Ended.Why, At: p.Ended.At, Explains: p.Ended.Explains}
 		}
 		post.Ends = p.Ended != nil && p.Ended.Ends
 		out = append(out, post)
@@ -554,7 +554,7 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 			body = in.text(p.Body)
 		}
 		if p.Ended != nil {
-			ended = &ChatQuestionEnd{By: in.ids[p.Ended.By], Why: in.text(p.Ended.Why), At: p.Ended.At}
+			ended = &ChatQuestionEnd{By: in.ids[p.Ended.By], Why: in.text(p.Ended.Why), At: p.Ended.At, Explains: p.Ended.Explains && p.Ended.By == p.Asks}
 		} else if p.Ends {
 			ended = &ChatQuestionEnd{Ends: true}
 		}

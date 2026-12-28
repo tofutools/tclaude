@@ -230,12 +230,13 @@ new question is both, and counts once.
 - A question can have options: click one to pick it. Your answer stands in the thread at
   once, and for three seconds **Undo** takes it back; then it is sent. Leaving the page sends it
   too. Config → **Chat** → **Time to undo** changes the time, and 0 sends at once. Until the thread is done you can pick another one, and the answer says what it was
-  before. **Something else…** opens the thread's field, for an answer in words. In
-  **Waiting for you** the options are there too. One is marked **recommended** if whoever asks advises it. Where several
+  before. In **Waiting for you** the options are there too, also for a linked machine. One is marked **recommended** if whoever asks advises it. Where several
   may be picked, tick them and press **Send**.
-- **Not relevant** beside the options ends a question that needs no answer, and tells whoever asked;
-  **Withdraw** ends one of yours. Both can be undone for the same time, and **Reopen** in the thread
-  asks again. A question without options has them in its menu, and in **Waiting for you**.
+- When you want none of the options, **Dismiss** ends the question: whoever asked reads that you
+  dismissed it and that no option was chosen. **Something else…** ends it too and opens the thread's
+  field: they read that you will explain what to do instead, and wait for it. **Dismiss** is still
+  there when you answered in words without a click. **Withdraw** ends a question of yours. All can be
+  undone for the same time, and **Reopen** in the thread asks again. A question without options has them in its menu, and in **Waiting for you**.
 - A question with options that was answered, and any that was ended, is two short lines in the
   channel: how it begins, and what became of it. Its thread has all of it, also to pick another option.
 

@@ -288,6 +288,35 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 	assert.Contains(t, read.Body.String(), `"author_name":"operator, from bob"`)
 }
 
+// A question there is dismissed from here, also after an answer in words, and the thread says who
+// did and whether an explanation follows.
+func TestPeerHumanChat_Dismisses(t *testing.T) {
+	h := newHumanChatFlow(t)
+	h.trust(db.FederationTrustUnrestricted)
+	h.tell()
+	q, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, Author: h.carl, AuthorName: "carl", Body: "Which colour?", WaitsFor: db.ChatOperator,
+		Choices: &db.ChatChoices{Options: []db.ChatOption{{Label: "Blue"}, {Label: "Green"}}}})
+	require.NoError(t, err)
+	require.Contains(t, threadsOf(h.list("").Questions), q.ID)
+	page := func() string { return h.get(h.operator, "/api/human-chat/thread?post="+q.ID).Body.String() }
+	assert.Contains(t, page(), `"can_dismiss":true`)
+	say := func(body map[string]any) int {
+		body["thread"], body["question"] = q.ID, q.ID
+		return h.answer(h.operator, body).Code
+	}
+	assert.Equal(t, http.StatusBadRequest, say(map[string]any{"explain": true}))
+	assert.Equal(t, http.StatusBadRequest, say(map[string]any{"dismiss": true, "pick": []int{1}}))
+	require.Equal(t, http.StatusOK, say(map[string]any{"body": "Neither."}))
+	assert.Contains(t, page(), `"can_dismiss":true`)
+	require.Equal(t, http.StatusOK, say(map[string]any{"dismiss": true, "explain": true, "key": "d"}))
+	require.Equal(t, http.StatusOK, say(map[string]any{"dismiss": true, "explain": true, "key": "d"}), "sent twice")
+	assert.Equal(t, http.StatusConflict, say(map[string]any{"dismiss": true, "key": "e"}), "it is ended")
+	assert.Contains(t, page(), `"how":"will_explain"`)
+	assert.Contains(t, page(), "dismissed the question and will explain what to do instead. No option was chosen.")
+	assert.NotContains(t, page(), `"can_dismiss":true`)
+	require.Equal(t, http.StatusOK, say(map[string]any{"body": "Paint it red."}), "the explanation")
+}
+
 // What a thread points at is not opened with it.
 func TestPeerHumanChat_NothingButTheThread(t *testing.T) {
 	h := newHumanChatFlow(t)

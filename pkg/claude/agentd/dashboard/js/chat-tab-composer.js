@@ -89,6 +89,8 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     }
     onSend();
     const settled = await drafts.send(at, { channel, thread }, async (post) => {
+      // A question that was dismissed here a moment ago is so before the words come.
+      if (thread) await picks?.settle?.(thread);
       const answer = await actions.send(post);
       sent.current = answer;
       offline?.sent(place, answer);

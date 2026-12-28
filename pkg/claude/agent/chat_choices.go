@@ -58,7 +58,7 @@ func printChoices(stdout io.Writer, p chatPost) {
 		if thread == "" {
 			thread = p.ID
 		}
-		fmt.Fprintf(stdout, "    Pick with: tclaude agent message %s --thread %s --pick 1. Or answer in words.\n", p.ChannelID, thread)
+		fmt.Fprintf(stdout, "    Pick with: tclaude agent message %s --thread %s --pick 1. Or answer in words. To pick none: tclaude agent chat withdraw %s\n", p.ChannelID, thread, p.ID)
 	}
 }
 

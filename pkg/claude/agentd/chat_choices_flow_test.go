@@ -238,7 +238,7 @@ func TestChatChoices_WhatAQuestionCanGive(t *testing.T) {
 // channel and in a direct message, and the command works.
 func TestChatChoices_AnAgentIsAsked(t *testing.T) {
 	h := newChatFlow(t)
-	command := regexp.MustCompile(`Pick with: tclaude agent (message .* --pick 1)\. Or answer in words\.`)
+	command := regexp.MustCompile(`Pick with: tclaude agent (message .* --pick 1)\. Or answer in words\. To pick none: tclaude agent chat (withdraw po_\w+)`)
 	for name, ask := range map[string]map[string]any{
 		"channel": {"channel": "ch:alpha", "ask": "bob"},
 		"direct":  {"channel": "dm:bob", "ask": "bob"},

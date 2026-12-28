@@ -433,6 +433,9 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	if post.DeletedAt != "" {
 		text.body = "(deleted)"
 	}
+	if post.WillExplain && text.body != "" {
+		text.body += "\n" + chatWaitToHear
+	}
 	if len(post.Files) > 0 && text.body != "" {
 		text.body += fmt.Sprintf("\n(with %d files, which stay on that machine)", len(post.Files))
 	}

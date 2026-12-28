@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 
@@ -17,15 +18,19 @@ type chatAskedJSON struct {
 	Ended *chatEndedJSON `json:"ended,omitempty"`
 	// Words: it was answered in words, and nothing is picked.
 	Words bool `json:"words,omitempty"`
-	// CanEnd and CanReopen are the reader's.
-	CanEnd    bool `json:"can_end,omitempty"`
-	CanReopen bool `json:"can_reopen,omitempty"`
+	// CanEnd and CanReopen are the reader's, and CanDismiss is CanEnd for the one who is asked.
+	CanEnd     bool `json:"can_end,omitempty"`
+	CanDismiss bool `json:"can_dismiss,omitempty"`
+	CanReopen  bool `json:"can_reopen,omitempty"`
 }
 
 type chatEndedJSON struct {
-	By  chatParticipant `json:"by"`
-	Why string          `json:"why,omitempty"`
-	At  string          `json:"at"`
+	By chatParticipant `json:"by"`
+	// How is withdrawn, dismissed, or will_explain: dismissed, and what to do instead is said in
+	// the thread.
+	How string `json:"how"`
+	Why string `json:"why,omitempty"`
+	At  string `json:"at"`
 }
 
 func chatQuestionViews(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, *chatAskedJSON, error) {
@@ -40,9 +45,13 @@ func chatQuestionViews(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, *chatAs
 	asked := &chatAskedJSON{To: chatParticipant{ID: p.Asks, Name: chatParticipantName(p.Asks)}, Words: state.Words}
 	if p.IsEnded() {
 		asked.Words, asked.CanReopen = false, mine && !state.Done
-		asked.Ended = &chatEndedJSON{By: chatParticipant{ID: p.Ended.By, Name: chatParticipantName(p.Ended.By)}, Why: p.Ended.Why, At: p.Ended.At}
+		asked.Ended = &chatEndedJSON{By: chatParticipant{ID: p.Ended.By, Name: chatParticipantName(p.Ended.By)}, How: p.EndedHow(), Why: p.Ended.Why, At: p.Ended.At}
 	} else {
-		asked.CanEnd = mine && !state.Done && !state.Words && state.Picked == nil
+		// Words settle a question without options. One with options stands there still, so whom it
+		// asks can put it away.
+		me := by.ID == p.Asks
+		asked.CanEnd = mine && !state.Done && state.Picked == nil && (!state.Words || me && p.Choices != nil)
+		asked.CanDismiss = asked.CanEnd && me
 	}
 	if p.Choices == nil {
 		return nil, asked, nil
@@ -55,24 +64,69 @@ func chatQuestionViews(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, *chatAs
 	return choices, asked, nil
 }
 
-// chatEndedLine says to an agent that reads the question that it needs no answer.
+// chatWaitToHear is what an agent reads besides, when whom it asked will explain.
+const chatWaitToHear = "(Wait for that explanation: it comes in this thread and reaches you. Do not choose or go on by yourself.)"
+
+// chatEndedLine says to an agent that reads the question how it ended.
 func chatEndedLine(p *db.ChatPost) string {
 	line := "\n(No answer is needed any more"
+	switch p.EndedHow() {
+	case db.ChatEndDismissed:
+		line = "\n(Dismissed, no option was chosen"
+	case db.ChatEndWillExplain:
+		line = "\n(Dismissed, no option was chosen; what to do instead is explained in the thread"
+	}
 	if p.Ended.Why != "" {
 		line += ": " + p.Ended.Why
 	}
 	return line + ")"
 }
 
+// chatEndText is the post that ends the question.
+func chatEndText(by chatCaller, p *db.ChatPost, explains bool, why string) string {
+	if by.ID != p.Asks {
+		return "I don't need an answer any more: " + why
+	}
+	name := cmp.Or(db.OperatorName(), "The operator")
+	if !by.operator() {
+		name = chatParticipantName(by.ID)
+	}
+	// A name wakes nobody.
+	text := strings.ReplaceAll(name, "@", "") + " dismissed the question"
+	if explains {
+		text += " and will explain what to do instead"
+	}
+	text += "."
+	if p.Choices != nil {
+		text += " No option was chosen."
+	}
+	if why != "" {
+		text += " Why: " + why
+	}
+	return text
+}
+
+// sendChatQuestionEnd ends an open question with an answer in its thread, which reaches who asked
+// as any other.
+func sendChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller, p *db.ChatPost, explains bool, why, key string) (chatSent, bool) {
+	if explains && by.ID != p.Asks {
+		writeChatError(w, db.ErrChatNotAsked)
+		return chatSent{}, false
+	}
+	return sendChatPost(w, r, by, chatPostBody{Thread: p.Thread(), Body: chatEndText(by, p, explains, why), Key: key,
+		ends: p.ID, endWhy: why, endExplains: explains}, &chatPostFiles{})
+}
+
 // handleChatQuestionEnd ends a question, or opens it again. Who is asked says so with an
-// answer in the thread, which reaches who asked as any other; who asked does with a why,
-// and else nobody is told.
+// answer in the thread; who asked does with a why, and else nobody is told.
 func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body struct {
 		Question string `json:"question"`
 		// End is false to open it again.
 		End *bool  `json:"end"`
 		Why string `json:"why"`
+		// Explain: who is asked will say in the thread what to do instead.
+		Explain bool `json:"explain"`
 		// Key is that of the answer.
 		Key string `json:"key"`
 	}
@@ -80,8 +134,8 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	why := strings.TrimSpace(body.Why)
-	if body.End == nil || !*body.End && why != "" {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send end, true or false; why goes with true")
+	if body.End == nil || !*body.End && (why != "" || body.Explain) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send end, true or false; why and explain go with true")
 		return
 	}
 	p, c, err := chatPostToAnswer(r, by, body.Question)
@@ -94,19 +148,10 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	out := map[string]any{"question": p.ID, "ended": *body.End}
-	switch asked := by.ID == p.Asks; {
-	case *body.End && !p.IsEnded() && (asked || why != ""):
+	switch {
+	case *body.End && !p.IsEnded() && (by.ID == p.Asks || why != "" || body.Explain):
 		setAuditDetail(r, "ended a question")
-		text := "I don't need an answer any more"
-		if asked {
-			text = "Not relevant any more"
-		}
-		if why != "" {
-			text += ": " + why
-		} else {
-			text += "."
-		}
-		sent, ok := sendChatPost(w, r, by, chatPostBody{Thread: p.Thread(), Body: text, Key: body.Key, ends: p.ID, endWhy: why}, &chatPostFiles{})
+		sent, ok := sendChatQuestionEnd(w, r, by, p, body.Explain, why, body.Key)
 		if !ok {
 			return
 		}

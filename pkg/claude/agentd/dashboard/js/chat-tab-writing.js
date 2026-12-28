@@ -24,8 +24,10 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const wait = () => { const seconds = snapshot.peek()?.chat?.undo_seconds; return seconds === undefined ? UNDO_MS : seconds * 1000; };
-  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, end: actions.endQuestion, notify: actions.notify, wait }) : null), []);
-  const farPicks = useMemo(() => (state.merged ? createPicks({ pick: ({ thread, question, pick, key, keepalive }) => state.merged.answer(thread, question, { pick }, { key, keepalive }), notify: actions.notify, wait }) : null), []);
+  const called = () => snapshot.peek()?.chat?.operator_name || '';
+  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, end: actions.endQuestion && ((body) => actions.endQuestion(body)), called, notify: actions.notify, wait }) : null), []);
+  const farPicks = useMemo(() => (state.merged ? createPicks({ pick: ({ thread, question, pick, key, keepalive }) => state.merged.answer(thread, question, { pick }, { key, keepalive }),
+    end: ({ question, explain, key, keepalive }, thread) => state.merged.answer(thread, question, { dismiss: true, ...(explain ? { explain } : {}) }, { key, keepalive }), called, notify: actions.notify, wait }) : null), []);
   const confirms = useMemo(() => (actions.confirmSeen ? createConfirms({ confirm: actions.confirmSeen, refresh: actions.refresh, notify: actions.notify, wait }) : null), []);
   const reactions = useMemo(() => (actions.react ? createReactions({ react: actions.react, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked, and confirmed.

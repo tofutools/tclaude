@@ -446,6 +446,9 @@ func chatPostTexts(agentID string, all []*db.ChatPost) ([]string, error) {
 		}
 		var b strings.Builder
 		b.WriteString(agent.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, agentID, p.ChannelID))
+		if p.EndsToExplain() {
+			b.WriteString("\n" + chatWaitToHear)
+		}
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {

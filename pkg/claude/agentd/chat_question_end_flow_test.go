@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,11 +13,13 @@ import (
 )
 
 type chatAskedView struct {
-	Words     bool
-	CanEnd    bool `json:"can_end"`
-	CanReopen bool `json:"can_reopen"`
-	Ended     *struct {
+	Words      bool
+	CanEnd     bool `json:"can_end"`
+	CanReopen  bool `json:"can_reopen"`
+	CanDismiss bool `json:"can_dismiss"`
+	Ended      *struct {
 		By  struct{ ID, Name string }
+		How string
 		Why string
 	}
 }
@@ -103,7 +106,8 @@ func TestChatQuestionEnd_WhoIsAskedDismisses(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.endQuestion("", q.ID, body))
 	require.Equal(t, http.StatusOK, h.endQuestion("", q.ID, body), "sent twice")
 	view, texts := h.asked(chatAnn, q.ID, q.ID)
-	assert.Equal(t, []string{"Not relevant any more."}, texts)
+	assert.Equal(t, []string{"The operator dismissed the question. No option was chosen."}, texts)
+	assert.Equal(t, "dismissed", view.Ended.How)
 	require.NotNil(t, view.Ended)
 	assert.Equal(t, "operator", view.Ended.By.ID)
 	assert.Empty(t, h.waiting("", ""))
@@ -125,7 +129,9 @@ func TestChatQuestionEnd_WordsAndNewerQuestions(t *testing.T) {
 	h.send("", map[string]any{"thread": q.ID, "body": "Neither, make it red."})
 	view, _ := h.asked("", q.ID, q.ID)
 	assert.True(t, view.Words)
-	assert.False(t, view.CanEnd)
+	assert.True(t, view.CanDismiss, "its options stand there still")
+	theirs, _ := h.asked(chatAnn, q.ID, q.ID)
+	assert.False(t, theirs.CanEnd, "Ann has her answer")
 	first := h.choiceThread("", q.ID).First
 	assert.True(t, first.Choices.CanPick)
 	assert.Greater(t, first.Version, before, "a reader of changes gets it again")
@@ -207,7 +213,44 @@ func TestChatQuestionEnd_ANewerOneThatIsGone(t *testing.T) {
 	assert.Empty(t, h.waiting("", "?on=me"))
 }
 
-// Scenario: "Not relevant" is sent again with its key after the question was opened again.
+// Scenario: no option fits, and the operator will say what to do instead. Ann hears that nothing
+// was chosen and that she is to wait, which she can tell from a pick and from a plain dismissal.
+func TestChatQuestionEnd_WillExplain(t *testing.T) {
+	h := newChatFlow(t)
+	q := h.askColour(chatAnn, "operator")
+	h.send("", map[string]any{"thread": q.ID, "body": "Neither."})
+	assert.Equal(t, http.StatusForbidden, h.endQuestion(chatAnn, q.ID, map[string]any{"end": true, "explain": true}), "Ann is not asked")
+	assert.Equal(t, http.StatusBadRequest, h.endQuestion("", q.ID, map[string]any{"end": false, "explain": true}))
+	require.Equal(t, http.StatusOK, h.endQuestion("", q.ID, map[string]any{"end": true, "explain": true}))
+	view, texts := h.asked(chatAnn, q.ID, q.ID)
+	const says = "The operator dismissed the question and will explain what to do instead. No option was chosen."
+	assert.Equal(t, []string{"Neither.", says}, texts)
+	require.NotNil(t, view.Ended)
+	assert.Equal(t, "will_explain", view.Ended.How)
+	assert.Equal(t, http.StatusConflict, h.sendCode("", map[string]any{"thread": q.ID, "pick": []int{1}}))
+	var told []string
+	for _, m := range inboxOf(t, chatAnn) {
+		told = append(told, agentd.MessageNudgeTextForTest(m.ID))
+	}
+	assert.Contains(t, strings.Join(told, "\n"), says+"\n(Wait for that explanation")
+	out, _, rc := h.cli(chatAnn, "thread", q.ID, "--json")
+	require.Zero(t, rc)
+	assert.Contains(t, out, `"how": "will_explain"`)
+	out, _, _ = h.cli(chatAnn, "thread", q.ID)
+	assert.Contains(t, out, "Dismissed, no option was chosen; what to do instead is explained in the thread")
+}
+
+// Scenario: an agent is asked, and no option fits.
+func TestChatQuestionEnd_AnAgentDismisses(t *testing.T) {
+	h := newChatFlow(t)
+	q := h.askColour(chatAnn, "bob")
+	_, errs, rc := h.cli(chatBob, "withdraw", q.ID, "--explain")
+	require.Zero(t, rc, errs)
+	_, texts := h.asked(chatAnn, q.ID, q.ID)
+	assert.Equal(t, []string{"bob dismissed the question and will explain what to do instead. No option was chosen."}, texts)
+}
+
+// Scenario: "Dismiss" is sent again with its key after the question was opened again.
 // The answer says how it stands now.
 func TestChatQuestionEnd_ARetrySaysHowItStands(t *testing.T) {
 	h := newChatFlow(t)

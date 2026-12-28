@@ -88,7 +88,8 @@ export function WaitingThread({ merged, writing, here, onBack, onClose = null })
   const latest = useRef(null);
   latest.current = asked;
   const may = ready && !channel.read_only;
-  const now = ready && isHere(row, first, posts) && may && !closed && (!!row.proposed || !!asked.choices);
+  // Once it was answered in words the list has it no more, and its options can still be put away.
+  const now = ready && may && !closed && (row ? isHere(row, first, posts) && (!!row.proposed || !!asked.choices) : !!asked.choices && !!asked.question?.can_dismiss);
   // Its options are over the field, where they can be picked, and not in the post as well.
   const without = (post) => (now && post?.id === asked.id ? { ...post, choices: undefined } : post);
   const feed = merged.reading.feed.value;
@@ -105,8 +106,8 @@ export function WaitingThread({ merged, writing, here, onBack, onClose = null })
     ${!ready && !error && html`<div class="empty" role="status">Asking ${name}…</div>`}
     ${ready && html`<${PostList} key=${address} of=${address} feed=${plainFeed} here=${here} label="Replies" since=${first.created_at} endRef=${end} anchor=${first}
         before=${html`<div class="chat-first"><${PostRow} root post=${without(first)} /></div>`} />
-      ${now && (row.proposed ? html`<div class="chat-waiting-now"><${Proposed} thread=${row} id=${address} actions=${actionsThere(merged, row, writing.actions.notify)} /></div>`
-        : html`<div class="chat-waiting-now"><${Choices} key=${asked.id} post=${asked} picks=${writing.farPicks} /></div>`)}
+      ${now && (row?.proposed ? html`<div class="chat-waiting-now"><${Proposed} thread=${row} id=${address} actions=${actionsThere(merged, row, writing.actions.notify)} /></div>`
+        : html`<div class="chat-waiting-now"><${Choices} key=${asked.id} post=${asked} picks=${writing.farPicks} onWords=${() => {}} /></div>`)}
       ${may ? html`<${Composer} key=${address} plain picks=${writing.farPicks} at=${address} thread=${address} people=${[]} members=${[]} actions=${actions} drafts=${writing.drafts} phone=${!!writing.phone} placeholder=${`Answer on ${name}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">${channel.read_only && row?.answerable !== false ? 'This thread can be read, not answered in.' : `Only ${name}’s own operator answers here: human.chat.answer is missing.`}</div>`}`}
   </section><//><//>`;
